@@ -40,8 +40,11 @@ def test_runner_jobs_come_from_the_registry():
         "injury",
         "checkin",
         "insight",
+        "replan",
     )
-    assert JOBS[:-1] == REPORT_JOBS  # every model task but the insight writes a report
+    # Every model task but the insight and the replan (#229: the revision is its output)
+    # writes a report.
+    assert JOBS[:-2] == REPORT_JOBS
     assert runner.ENTRY_TYPES == {
         "morning": "morning",
         "evening": "evening",

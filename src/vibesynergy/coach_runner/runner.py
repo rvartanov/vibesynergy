@@ -52,6 +52,7 @@ from vibesynergy.coach_runner.tools import (
     ToolBox,
     insight_guard,
     kb_guard,
+    replan_guard,
 )
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.core.user_datetime import format_user_date
@@ -408,6 +409,14 @@ def start_message(
             + _insight_lines(p, run_key)
             + _preloaded(rt, job, for_date, harness, activity_ids=p.get("activity_ids") or [])
         )
+    if job == "replan":
+        from vibesynergy.coach_runner import replan
+
+        p = payload or {}
+        prepared = p.get("prepared") or {}
+        return f"{head}\n{replan.start_lines(prepared)}" + _preloaded(
+            rt, job, for_date, harness, replan=prepared
+        )
     key = entry_key(job, for_date, run_key)
     entry = ENTRY_TYPES[job]
     replied = _reply_lines(replies or [], prompts.athlete_name(rt.settings))
@@ -763,7 +772,31 @@ def notify_failure(rt, job: str, for_date: date, error: str) -> list[str]:
         return []
 
 
+def _replan_prepare(rt, row, for_date, payload) -> dict[str, Any]:
+    """The replan task's code part before the model (#229 phase 3): the cause, and the
+    builder's revision from the first affected week. Kept in the run's harness, so a retry
+    does not build again."""
+    from vibesynergy.coach_runner import replan
+
+    # Today as it is now, not the day it was queued: past days are never changed.
+    today = max(for_date, utc_now().astimezone(zone(rt)).date())
+    prepared = replan.prepare(rt, row, payload, today)
+    _save(rt, row["id"], harness={**(row.get("harness") or {}), "replan": prepared})
+    row["harness"] = {**(row.get("harness") or {}), "replan": prepared}
+    return prepared
+
+
 def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
+    prepared: dict[str, Any] | None = None
+    if job == "replan":
+        from vibesynergy.coach_runner import replan
+
+        prepared = _replan_prepare(rt, row, for_date, payload)
+        if replan.nothing_to_do(prepared):
+            # The builder changed nothing and no comment waits: no model call.
+            _save(rt, row["id"], status="done", finished_at=utc_now(), stop_reason="no_change")
+            return RunResult(status="done", run_id=row["id"], stop="no_change")
+        payload = {**(payload or {}), "prepared": prepared}
     provider = provider_for(cfg, job)
     model = _client(rt, client, provider)
     model_name = row.get("model") or model_for(cfg, job)
@@ -798,6 +831,20 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             run=under,
         )
         replies: list[dict[str, Any]] = []
+    elif job == "replan":
+        # The revision is this run's output (#229 phase 3): the AI coach changes it only
+        # with vibesynergy_revision_tune, which reads the run (revision, cause) from here.
+        prepared = prepared or {}
+        under.update(
+            revision=prepared.get("revision"),
+            cause=prepared.get("cause"),
+            horizon_end=prepared.get("horizon_end"),
+            run_id=row["id"],
+        )
+        box = ToolBox(
+            rt, COACH_SCOPES | set(registry.BY_ID[job].scopes), guard=replan_guard(), run=under
+        )
+        replies = []
     else:
         box = ToolBox(
             rt,
@@ -817,6 +864,8 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
         "rules": prompts.RULES_VERSION,
         "prompt": prompts.prompt_version(rt.settings, job, rt.engine),
     }
+    if prepared is not None:
+        harness["replan"] = prepared
     if advice_target is not None:
         # The inputs this version starts from: new data after this is a change (#90).
         from vibesynergy.coach_runner import triggers
@@ -959,6 +1008,13 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             return result
         _mail(rt, row, job, for_date, entry, result, advice_day=advice_target)
         return result
+    if job == "replan":
+        from vibesynergy.coach_runner import replan
+
+        # The tuning may have made the run's revision (an injury, a comment).
+        final = {**(prepared or {}), "revision": under.get("revision")}
+        replan.finish(rt, row["id"], final)
+        _save(rt, row["id"], harness={**harness, "replan": final})
     _save(rt, row["id"], status="done", finished_at=finished)
     return result
 

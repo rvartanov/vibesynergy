@@ -42,11 +42,12 @@ TASKS = (
     "injury",
     "checkin",
     "insight",
+    "replan",
     "catch_up",
 )
 # Tasks started by an event, not a clock: their switch is "on" in the task; the
 # reports keep theirs in the schedule.
-EVENT_TASKS = ("test", "injury", "checkin", "insight", "catch_up")
+EVENT_TASKS = ("test", "injury", "checkin", "insight", "replan", "catch_up")
 STATE_DOC = "state"
 
 DEFAULT_CAP_USD = 95.0

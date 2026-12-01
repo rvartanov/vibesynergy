@@ -43,7 +43,9 @@ from vibesynergy.store.schema import (
 
 APPLIED, REVERTED = "applied", "reverted"
 # Causes that explain a revision; any other (or none) is flagged as no clear cause.
-CLEAR_CAUSES = frozenset({"race", "event", "injury", "disruption", "settings", "build"})
+# ``comment``: the athlete's own comment on a revision, which the replan task follows (#229
+# phase 3).
+CLEAR_CAUSES = frozenset({"race", "event", "injury", "disruption", "settings", "build", "comment"})
 WEEK_KEYS = ("phase", "kind", "hours", "hours_label", "note")
 TARGET_KEYS = tuple(plan_model.TARGET_FIELDS)
 SESSION_KEYS = (
@@ -307,8 +309,28 @@ def flags(
             )
     if (cause or {}).get("kind") not in CLEAR_CAUSES:
         out.append({"kind": "no_clear_cause"})
-    out += [{"kind": "setting", **n} for n in notes or []]
+    for note in notes or []:
+        flag = {"kind": "setting", **note}
+        if flag["kind"] == "setting" and not flag.get("text"):
+            flag["text"] = setting_text(flag)
+        out.append(flag)
     return out
+
+
+def setting_text(flag: dict[str, Any]) -> str:
+    """What a chosen setting that did not fit says in the entry (the plan's language), so the
+    athlete sees the setting and what was done instead (#229: settings are hard input)."""
+    if flag.get("setting") == "taper_weeks":
+        race = f" vóór {flag['race']}" if flag.get("race") else ""
+        return (
+            f"Je gekozen afbouw van {flag.get('chosen')} weken paste niet{race}: "
+            f"{flag.get('used')} weken in de plaats."
+        )
+    setting = flag.get("setting") or "een instelling"
+    return (
+        f"Je gekozen instelling {setting} ({flag.get('chosen')}) paste niet: "
+        f"{flag.get('used')} in de plaats."
+    )
 
 
 def week_summary(changes: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
@@ -450,8 +472,10 @@ def _entry_text(reason: str, found: list[dict[str, Any]]) -> str:
             lines.append("Grote wijziging buiten de horizon.")
         elif flag["kind"] == "no_clear_cause":
             lines.append("Zonder duidelijke aanleiding.")
-        elif flag["kind"] == "setting" and flag.get("text"):
-            lines.append(str(flag["text"]))
+        elif flag["kind"] == "setting":
+            lines.append(str(flag.get("text") or setting_text(flag)))
+        elif flag["kind"] == "kb_rule_missing" and flag.get("rule"):
+            lines.append(f"Regel ontbreekt in de seizoensmethode: {flag['rule']}.")
     return "\n".join(lines)[:REASON_LIMIT]
 
 
@@ -571,7 +595,7 @@ def _row(conn: Any, row: Any, *, full: bool) -> dict[str, Any]:
     if not full:
         data.pop("changes")
     data["comments"] = [
-        {**dict(c), "at": c["at"].isoformat()}
+        _comment(c)
         for c in conn.execute(
             select(plan_revision_comment)
             .where(plan_revision_comment.c.revision_id == data["id"])
@@ -579,6 +603,13 @@ def _row(conn: Any, row: Any, *, full: bool) -> dict[str, Any]:
         ).mappings()
     ]
     return data
+
+
+def _comment(row: Any) -> dict[str, Any]:
+    out = dict(row)
+    for key in ("at", "read_at", "answered_at"):
+        out[key] = out[key].isoformat() if out.get(key) else None
+    return out
 
 
 def get(engine: Engine, revision_id: int, *, full: bool = True) -> dict[str, Any]:
@@ -766,8 +797,246 @@ def applied_since(engine: Engine, since: Any) -> list[dict[str, Any]]:
                 plan_revision.c.reason,
                 plan_revision.c.flags,
                 plan_revision.c.created_at,
+                plan_revision.c.author,
             )
             .where(plan_revision.c.created_at > since)
             .order_by(plan_revision.c.id)
         ).mappings()
         return [dict(r) for r in rows]
+
+
+# --- the AI coach's fine-tuning and the comments it read (#229, phase 3) -----------------------
+
+
+def _item_key(kind: str, item: dict[str, Any]) -> Any:
+    if kind == "sessions":
+        return item["id"]
+    if kind == "targets":
+        return (item["week"], item["sport"])
+    return item["week"]
+
+
+def merge_changes(
+    base: dict[str, list[dict[str, Any]]], extra: dict[str, list[dict[str, Any]]]
+) -> dict[str, list[dict[str, Any]]]:
+    """A revision's changes with later changes to the same plan on top: an item already in
+    the revision keeps its state before and takes the new state after; a new item is added;
+    an item that ends where it began is no change any more. Undo stays item-wise."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for kind in ("weeks", "targets", "sessions"):
+        items = [dict(i) for i in base.get(kind) or []]
+        index = {_item_key(kind, i): n for n, i in enumerate(items)}
+        for item in extra.get(kind) or []:
+            key = _item_key(kind, item)
+            if key in index:
+                items[index[key]]["after"] = item["after"]
+            else:
+                index[key] = len(items)
+                items.append(dict(item))
+        out[kind] = [i for i in items if i["before"] != i["after"]]
+    return out
+
+
+def _update_feed(conn: Any, revision: dict[str, Any], text: str, change: dict[str, Any]) -> None:
+    """The revision's own feed entry, brought up to date after a fine-tuning."""
+    from vibesynergy.store.schema import coach_decision_log
+
+    rows = conn.execute(
+        select(coach_decision_log.c.id, coach_decision_log.c.meta).where(
+            coach_decision_log.c.entry_type == "plan_change",
+            coach_decision_log.c.plan_version_id == str(revision["version"]),
+        )
+    ).all()
+    for ident, meta in rows:
+        plan_meta = (meta or {}).get("plan") or {}
+        if plan_meta.get("action") != "revision" or plan_meta.get("revision") != revision["id"]:
+            continue
+        conn.execute(
+            update(coach_decision_log)
+            .where(coach_decision_log.c.id == ident)
+            .values(text=text[:REASON_LIMIT], meta={**meta, "plan": {**plan_meta, **change}})
+        )
+
+
+def amend(
+    engine: Engine,
+    revision_id: int,
+    *,
+    reason: str,
+    author: str,
+    today: date,
+    horizon_end: date,
+    weeks: list[dict[str, Any]] | None = None,
+    targets: list[dict[str, Any]] | None = None,
+    sessions: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """The AI coach's fine-tuning of an applied revision (the replan task, #229 phase 3).
+
+    The changes go in one new plan version and become part of the revision itself: its items
+    take their new state after (the state before stays), its flags are worked out again,
+    its feed entry says what the AI coach changed and why, and ``tuning`` records it. So one
+    undo ("Herstellen") still reverts the whole revision, the fine-tuning included. Applied
+    at once, like the revision (the athlete's decision of 01-12-2026)."""
+    if not (reason or "").strip():
+        raise ValueError("a reason is required")
+    with engine.connect() as conn:
+        row = (
+            conn.execute(select(plan_revision).where(plan_revision.c.id == int(revision_id)))
+            .mappings()
+            .first()
+        )
+    if row is None:
+        raise LookupError(f"no plan revision {revision_id}")
+    if row["status"] != APPLIED:
+        raise ValueError(f"plan revision {revision_id} is {row['status']}: not changed")
+    revision = dict(row)
+    plan_id = revision["plan_id"]
+    changes = _diff(
+        engine,
+        plan_id,
+        weeks=weeks or [],
+        targets=targets or [],
+        sessions=sessions or [],
+        today=today,
+    )
+    counts = {k: len(v) for k, v in changes.items()}
+    out: dict[str, Any] = {"revision": int(revision_id), "version": None, "counts": counts}
+    if not any(counts.values()):
+        return out
+    merged = merge_changes(revision["changes"], changes)
+    kept_flags = [
+        f
+        for f in revision["flags"] or []
+        if f.get("kind") not in ("large_beyond_horizon", "no_clear_cause")
+    ]
+    found = flags(
+        engine, merged, cause=revision["cause"], horizon_end=horizon_end, notes=kept_flags
+    )
+    note = reason.strip()[:REASON_LIMIT]
+    now = utc_now()
+    with engine.begin() as conn:
+        n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]
+            conn,
+            plan_id,
+            author=author,
+            reason=f"{note} (revision {int(revision_id)}, fine-tuned by the AI coach)",
+            summary={"revision": int(revision_id), "tuning": counts},
+        )
+        for item in changes["weeks"]:
+            _write_week(conn, plan_id, item, item["after"], n)
+        for item in changes["targets"]:
+            _write_target(conn, plan_id, item, item["after"], n)
+        for item in changes["sessions"]:
+            _write_session(conn, plan_id, item["id"], item["after"], n)
+        _ensure_plan_end(conn, plan_id, changes)
+        tuning = [
+            *(revision.get("tuning") or []),
+            {
+                "at": now.isoformat(),
+                "author": author,
+                "reason": note,
+                "version": n,
+                "counts": counts,
+            },
+        ]
+        conn.execute(
+            update(plan_revision)
+            .where(plan_revision.c.id == int(revision_id))
+            .values(changes=merged, flags=found, tuning=tuning)
+        )
+        lines = [_entry_text(revision["reason"], found)]
+        lines += [f"AI-coach: {t['reason']}" for t in tuning]
+        _update_feed(
+            conn,
+            revision,
+            "\n".join(lines),
+            {
+                "flags": found,
+                "weeks": week_summary(merged),
+                "counts": {k: len(v) for k, v in merged.items()},
+                "tuning": tuning,
+            },
+        )
+    out.update(version=n, flags=found, weeks=week_summary(merged))
+    return out
+
+
+def open_comments(
+    engine: Engine, *, exclude_author: str | None = None, limit: int = 20
+) -> list[dict[str, Any]]:
+    """Comments on the plan's revisions that no replan run has read yet, oldest first, with
+    the revision they are about. ``exclude_author``: the AI coach's own (it never answers
+    itself)."""
+    with engine.connect() as conn:
+        query = (
+            select(
+                plan_revision_comment,
+                plan_revision.c.reason.label("revision_reason"),
+                plan_revision.c.status.label("revision_status"),
+                plan_revision.c.created_at.label("revision_at"),
+            )
+            .join(plan_revision, plan_revision.c.id == plan_revision_comment.c.revision_id)
+            .where(plan_revision_comment.c.read_at.is_(None))
+            .order_by(plan_revision_comment.c.id)
+            .limit(max(1, int(limit)))
+        )
+        if exclude_author:
+            query = query.where(plan_revision_comment.c.author != exclude_author)
+        rows = list(conn.execute(query).mappings())
+    out = []
+    for row in rows:
+        item = _comment({k: v for k, v in row.items() if not k.startswith("revision_")})
+        item["revision_id"] = row["revision_id"]
+        item["revision"] = {
+            "reason": str(row["revision_reason"] or "").split("\n")[0][:300],
+            "status": row["revision_status"],
+            "created_at": row["revision_at"].isoformat() if row["revision_at"] else None,
+        }
+        out.append(item)
+    return out
+
+
+def mark_read(engine: Engine, comment_ids: list[int], run_id: int | None) -> int:
+    """The replan run read these comments: they no longer start a replan or show as open."""
+    ids = [int(i) for i in comment_ids]
+    if not ids:
+        return 0
+    with engine.begin() as conn:
+        return conn.execute(
+            update(plan_revision_comment)
+            .where(plan_revision_comment.c.id.in_(ids), plan_revision_comment.c.read_at.is_(None))
+            .values(read_at=utc_now(), read_run_id=run_id)
+        ).rowcount
+
+
+def answer_comment(
+    engine: Engine, comment_id: int, text: str, *, run_id: int | None = None
+) -> dict[str, Any]:
+    """The AI coach's answer to one comment: stored with it, and the comment is read."""
+    body = (text or "").strip()
+    if not body:
+        raise ValueError("an answer needs text")
+    if len(body) > COMMENT_LIMIT:
+        raise ValueError(f"an answer is at most {COMMENT_LIMIT} characters")
+    now = utc_now()
+    with engine.begin() as conn:
+        row = (
+            conn.execute(
+                select(plan_revision_comment).where(plan_revision_comment.c.id == int(comment_id))
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise LookupError(f"no revision comment {comment_id}")
+        conn.execute(
+            update(plan_revision_comment)
+            .where(plan_revision_comment.c.id == int(comment_id))
+            .values(
+                answer=body,
+                answered_at=now,
+                read_at=row["read_at"] or now,
+                read_run_id=row["read_run_id"] or run_id,
+            )
+        )
+    return {"id": int(comment_id), "revision_id": row["revision_id"], "answer": body}

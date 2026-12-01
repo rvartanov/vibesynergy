@@ -139,6 +139,29 @@ def kb_guard() -> Guard:
     return check
 
 
+# The replan task (#229 phase 3) may write only these: the tuning of its revision, and a KB
+# rule that is missing, as a proposal the athlete approves.
+REPLAN_WRITES = frozenset({"vibesynergy_revision_tune", "vibesynergy_kb_propose_change"})
+
+
+def replan_guard() -> Guard:
+    """Schema herzien: the plan changes only through the run's revision (one entry, one
+    notice, one undo); every other write tool is refused with what to use instead."""
+    from vibesynergy.mcp.roles import WRITE_POLICY
+
+    def check(name: str, arguments: dict[str, Any]) -> str | None:
+        if name in WRITE_POLICY and name not in REPLAN_WRITES:
+            return (
+                f"In this run {name} is not used. Change the plan with "
+                "vibesynergy_revision_tune (sessions, weeks, targets, and answers to the "
+                "athlete's comments); it goes into this run's revision, applied at once. "
+                "Propose a missing KB rule with vibesynergy_kb_propose_change."
+            )
+        return None
+
+    return check
+
+
 def _compact(text: str) -> str:
     """Tool envelopes are pretty-printed JSON; the model reads compact JSON just as well."""
     try:

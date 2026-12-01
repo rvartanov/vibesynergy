@@ -1,11 +1,8 @@
-"""The replan trigger (#229): when the season plan should be revised.
+"""The replan trigger and the replan task (#229): when and how the season plan is revised.
 
-Phase 1 only watches and logs. Phase 3 adds the replan task, which this check will then
-queue; until then a change is written down and nothing runs.
-
-What it watches, as a fingerprint like the advice inputs (``triggers``): values, not
-``updated_at``, so a rewrite of the same data is no change, and no write path needs a hook
-(the portal, the MCP, an approved proposal, an import).
+**The trigger** (phase 1) compares a fingerprint like the advice inputs (``triggers``):
+values, not ``updated_at``, so a rewrite of the same data is no change, and no write path
+needs a hook (the portal, the MCP, an approved proposal, an import).
 
 - ``races``: every race and event that is not over: date, end date, priority, distance,
   sport, kind and whether it is deleted (one short hash per race, so the change names it);
@@ -15,12 +12,44 @@ What it watches, as a fingerprint like the advice inputs (``triggers``): values,
 - ``injury``: the injuries (kind ``injury``) that started: a new one is a change; one
   that ends is not;
 - ``missed_week``: last week (Monday to Sunday) had planned sessions and no activity at
-  all. A newly missed week is a change; the week rolling out of view is not.
+  all. A newly missed week is a change; the week rolling out of view is not;
+- ``comments``: the athlete's comments on a plan revision that no replan run has read yet
+  (phase 3): a new one is a change, so a comment gets a reaction.
 
-``check`` runs on every scheduler tick, next to the advice triggers (``schedule.due_runs``),
-with a few small reads. The first check stores the fingerprint and reports nothing. A change
-is logged, kept in the runner's state (``STATE_DOC``: the fingerprint, when it was checked and
-the last change) and written to the audit log as ``replan.would_run`` with what changed.
+``check`` runs on every scheduler tick, next to the advice triggers (``schedule.due_runs``).
+The first check stores the fingerprint and reports nothing. A change is logged, kept in the
+runner's state (``STATE_DOC``: the fingerprint, when it was checked and the last change) and
+written to the audit log (``replan.would_run``, or ``replan.pending`` once the task is on).
+
+**Queueing** (phase 3). With ``[coach_runner] replan = true`` in config.toml (``enabled``;
+**off by default**, so an install that does not switch it on only logs, as in phase 1), a
+change is added to the pending changes in the state and ``due`` queues the task
+**replan** ("Schema herzien") once nothing changed for ``DEBOUNCE`` (several race edits in a
+few minutes give one replan), at most ``MAX_WAIT`` after the first change. Never two at once:
+while a replan is queued or running, new changes wait for the next one. At most ``per_day``
+replans a local day (``[coach_runner] replans_per_day``, default ``DEFAULT_PER_DAY``); like
+every run, nothing is queued while the runner is off or over its monthly cap, or with the
+task switched off in Coach → Settings. Its notice waits for the contact window
+(``alerts._plan_revisions``).
+
+**The task** (``prepare`` before the model's first turn, ``finish`` after a good run):
+
+1. The cause and the first affected week from the pending changes (``cause_of``,
+   ``first_affected``): a race or event added, changed or removed (with its name and
+   priority), a settings change, an injury start, a missed week, a comment.
+2. When the builder's own inputs changed (races, events, settings), ``plan_builder.apply``
+   from that week: the one engine rebuilds the season layer from there and merges it with
+   past days, agreements and hand edits, as one plan revision with the cause and its feed
+   entry. That revision stands whatever the AI coach does next.
+3. The AI coach then fine-tunes within the KB rules (prompt ``coach-prompt-replan``): it sees
+   the revision (per-week before and after, flags, cause), the open comments and the
+   athlete's context, and changes sessions, week notes, hours and targets with
+   ``vibesynergy_revision_tune``. Those changes go **into the same revision** (``plan_revision.
+   amend``): one entry, one notice, one undo. Without a builder revision (an injury, a
+   missed week, a comment) its first change makes a new revision with the run's cause.
+   No approval step (the athlete's decision of 01-12-2026).
+4. The comments the run was shown are marked read; the AI coach's answers are stored with
+   them.
 """
 
 from __future__ import annotations
@@ -38,10 +67,21 @@ from vibesynergy.core.timeutil import utc_now
 log = logging.getLogger(__name__)
 
 STATE_DOC = "replan_trigger"
-ACTION = "replan.would_run"
-KINDS = ("races", "settings", "injury", "missed_week")
+ACTION = "replan.would_run"  # a change while the task is off (phase 1)
+PENDING = "replan.pending"  # a change the task will follow
+QUEUED = "replan.queued"  # the task was queued
+TASK = "replan"
+TRIGGER = "replan"
+KINDS = ("races", "settings", "injury", "missed_week", "comments")
 # The race fields a revision depends on (#229); notes, links and the like are not.
 RACE_FIELDS = ("date", "end_date", "priority", "distance_m", "sport", "kind")
+DEBOUNCE = timedelta(minutes=5)
+MAX_WAIT = timedelta(minutes=30)
+DEFAULT_PER_DAY = 4
+MAX_PER_DAY = 24
+# The builder's own inputs: only these make it run again. An injury, a missed week or a
+# comment is for the AI coach (the builder does not read them).
+BUILDER_KINDS = frozenset({"races", "settings"})
 
 
 def _digest(value: Any) -> str:
@@ -49,20 +89,63 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
-def _races(rt, today: date) -> dict[str, str]:
-    """One hash per race or event that is not over yet (a deleted one included)."""
+# --- the switch and the limits ------------------------------------------------------------------
+
+
+def _config(rt) -> dict[str, Any]:
+    return getattr(getattr(rt, "settings", None), "coach_runner", None) or {}
+
+
+def enabled(rt) -> bool:
+    """``[coach_runner] replan`` in config.toml: off by default (#229 phase 3). Off, the
+    trigger only logs, as in phase 1. Phase 5 switches it on after the first revision."""
+    return _config(rt).get("replan") is True
+
+
+def per_day(rt) -> int:
+    """Replans per local day (``[coach_runner] replans_per_day``; 0 stops them)."""
+    raw = _config(rt).get("replans_per_day", DEFAULT_PER_DAY)
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        return DEFAULT_PER_DAY
+    return max(0, min(MAX_PER_DAY, raw))
+
+
+# --- the fingerprint -------------------------------------------------------------------------
+
+
+def _race_rows(rt, today: date) -> list[dict[str, Any]]:
     from vibesynergy.store.schema import race
 
     with rt.engine.connect() as conn:
-        rows = conn.execute(
-            select(race.c.id, race.c.deleted_at, *[race.c[k] for k in RACE_FIELDS]).where(
-                func.coalesce(race.c.end_date, race.c.date) >= today
-            )
-        ).mappings()
-        return {
-            row["id"]: _digest([*(row[k] for k in RACE_FIELDS), row["deleted_at"] is not None])
-            for row in rows
+        return [
+            dict(r)
+            for r in conn.execute(
+                select(race.c.id, race.c.name, race.c.deleted_at, *[race.c[k] for k in RACE_FIELDS])
+                .where(func.coalesce(race.c.end_date, race.c.date) >= today)
+                .order_by(race.c.date, race.c.id)
+            ).mappings()
+        ]
+
+
+def _races(rows: list[dict[str, Any]]) -> dict[str, str]:
+    """One hash per race or event that is not over yet (a deleted one included)."""
+    return {
+        row["id"]: _digest([*(row[k] for k in RACE_FIELDS), row["deleted_at"] is not None])
+        for row in rows
+    }
+
+
+def _race_info(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """What the cause and the first affected week need of each race (not compared)."""
+    return {
+        row["id"]: {
+            "date": row["date"].isoformat(),
+            "priority": row["priority"],
+            "kind": row["kind"],
+            "deleted": row["deleted_at"] is not None,
         }
+        for row in rows
+    }
 
 
 def _settings(rt) -> dict[str, str]:
@@ -111,12 +194,24 @@ def _missed_week(rt, today: date) -> str | None:
     return monday.isoformat() if planned and not done else None
 
 
+def _comments(rt) -> list[int]:
+    """The athlete's comments on a revision that no replan run read yet."""
+    from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
+    from vibesynergy.query import plan_revision
+
+    found = plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR, limit=200)
+    return sorted(int(c["id"]) for c in found)
+
+
 def fingerprint(rt, today: date) -> dict[str, Any]:
+    rows = _race_rows(rt, today)
     return {
-        "races": _races(rt, today),
+        "races": _races(rows),
+        "race_info": _race_info(rows),
         "settings": _settings(rt),
         "injury": _injuries(rt),
         "missed_week": _missed_week(rt, today),
+        "comments": _comments(rt),
     }
 
 
@@ -146,12 +241,30 @@ def changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     missed = after["missed_week"]
     if missed is not None and missed != before.get("missed_week"):
         out["missed_week"] = {"monday": missed}
+    # Only a new comment counts; one that a replan run read leaves the list (no change).
+    new = sorted(set(after.get("comments") or []) - set(before.get("comments") or []))
+    if new:
+        out["comments"] = {"new": new}
+    return out
+
+
+def _merge(pending: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
+    """Changes still waiting for a replan, with new ones added (lists joined)."""
+    out = json.loads(json.dumps(pending or {}))
+    for kind, value in found.items():
+        mine = out.setdefault(kind, {})
+        for key, item in value.items():
+            if isinstance(item, list):
+                mine[key] = sorted({*(mine.get(key) or []), *item}, key=str)
+            else:
+                mine[key] = item
     return out
 
 
 def check(rt, now: datetime | None = None) -> dict[str, Any] | None:
     """Compare the fingerprint with the stored one; log and record a change. Returns the
-    changes (None when there were none, or on the first check). Never queues a run."""
+    changes (None when there were none, or on the first check). With the task on, a change
+    is added to the pending changes that ``due`` queues."""
     from vibesynergy.coach_runner import runner
     from vibesynergy.coach_runner import settings as runner_settings
 
@@ -168,13 +281,29 @@ def check(rt, now: datetime | None = None) -> dict[str, Any] | None:
     doc["checked_at"] = now.isoformat()
     if found:
         doc["last"] = {"at": now.isoformat(), "changes": found}
-        log.info("replan would run (phase 1 logs only): %s", found)
-        _audit(rt, now, found)
+        on = enabled(rt)
+        if on:
+            waiting = dict(doc.get("pending") or {})
+            # The races as they were before this change: the first affected week needs
+            # a moved race's old date too.
+            before = dict(waiting.get("race_before") or {})
+            for ident, info in ((stored or {}).get("race_info") or {}).items():
+                before.setdefault(ident, info)
+            doc["pending"] = {
+                "changes": _merge(waiting.get("changes") or {}, found),
+                "race_before": before,
+                "first": waiting.get("first") or now.isoformat(),
+                "last": now.isoformat(),
+            }
+            log.info("replan pending: %s", found)
+        else:
+            log.info("replan would run (the replan task is off): %s", found)
+        _audit(rt, now, PENDING if on else ACTION, {"changes": found, "kinds": sorted(found)})
     store.set(STATE_DOC, doc)
     return found or None
 
 
-def _audit(rt, now: datetime, found: dict[str, Any]) -> None:
+def _audit(rt, now: datetime, action: str, detail: dict[str, Any]) -> None:
     from vibesynergy.store.schema import audit_log
 
     with rt.engine.begin() as conn:
@@ -182,16 +311,353 @@ def _audit(rt, now: datetime, found: dict[str, Any]) -> None:
             audit_log.insert().values(
                 at=now,
                 actor="coach_runner",
-                action=ACTION,
+                action=action,
                 target="plan",
                 outcome="logged",
-                detail={"changes": found, "kinds": sorted(found), "queued": False},
+                detail={**detail, "queued": action == QUEUED},
             )
         )
 
 
 def state(rt) -> dict[str, Any]:
-    """The stored fingerprint, when it was last checked and the last change."""
+    """The stored fingerprint, when it was last checked, the last change and what waits."""
     from vibesynergy.coach_runner import settings as runner_settings
 
     return dict(runner_settings.store(rt).get(STATE_DOC) or {})
+
+
+# --- queueing --------------------------------------------------------------------------------
+
+
+def busy(rt) -> bool:
+    """A replan is queued or running: never two at once."""
+    from vibesynergy.coach_runner import schedule
+    from vibesynergy.store.schema import job as job_table
+
+    with rt.engine.connect() as conn:
+        rows = conn.execute(
+            select(job_table.c.payload).where(
+                job_table.c.kind == schedule.JOB, job_table.c.status.in_(("queued", "running"))
+            )
+        ).scalars()
+        return any(isinstance(p, dict) and p.get("job") == TASK for p in rows)
+
+
+def runs_today(rt, now: datetime) -> int:
+    from vibesynergy.coach_runner import runner, triggers
+    from vibesynergy.store.schema import coach_run
+
+    start = triggers.day_start(rt, now.astimezone(runner.zone(rt)).date())
+    with rt.engine.connect() as conn:
+        return int(
+            conn.scalar(
+                select(func.count()).where(coach_run.c.job == TASK, coach_run.c.started_at >= start)
+            )
+            or 0
+        )
+
+
+def run_key(pending: dict[str, Any]) -> str:
+    """One run per batch of changes: the same batch is never queued twice."""
+    return f"replan-{_digest([pending.get('changes'), pending.get('first')])}"
+
+
+def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
+    """The replan to queue now, if any (the scheduler, every tick; ``check`` first). The
+    state is only read here, so asking twice in one tick gives the same answer; the run
+    clears the pending changes it takes (``prepare``)."""
+    from vibesynergy.coach_runner import runner
+
+    now = now or utc_now()
+    try:
+        check(rt, now)
+    except Exception:  # a failure here never stops the other runs
+        log.exception("checking the replan fingerprint failed")
+        return None
+    if not enabled(rt) or (cfg.tasks.get(TASK) or {}).get("on") is False:
+        return None
+    pending = state(rt).get("pending")
+    if not isinstance(pending, dict) or not pending.get("changes"):
+        return None
+    quiet = now - datetime.fromisoformat(pending["last"]) >= DEBOUNCE
+    waited = now - datetime.fromisoformat(pending["first"]) >= MAX_WAIT
+    if not (quiet or waited):
+        return None
+    if busy(rt) or runs_today(rt, now) >= per_day(rt):
+        return None  # waits for the running replan, or for tomorrow
+    key = run_key(pending)
+    if runner.get_run(rt, TASK, key) is not None:
+        return None
+    return {
+        "job": TASK,
+        "run_key": key,
+        "for_date": now.astimezone(runner.zone(rt)).date().isoformat(),
+        "trigger": TRIGGER,
+        "payload": {
+            "changes": pending["changes"],
+            "race_before": pending.get("race_before") or {},
+        },
+    }
+
+
+def queued(rt, item: dict[str, Any], job_id: int, now: datetime | None = None) -> None:
+    """Write down that a replan was queued (audit)."""
+    _audit(
+        rt,
+        now or utc_now(),
+        QUEUED,
+        {
+            "run_key": item["run_key"],
+            "job_id": job_id,
+            "changes": (item.get("payload") or {}).get("changes"),
+        },
+    )
+
+
+# --- the cause and the first affected week -----------------------------------------------------
+
+
+def _race_now(rt, ident: str) -> dict[str, Any] | None:
+    from vibesynergy.store.schema import race
+
+    with rt.engine.connect() as conn:
+        row = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    return dict(row) if row else None
+
+
+def cause_of(rt, found: dict[str, Any]) -> dict[str, Any]:
+    """The revision's cause from the changes: its kind (the first of race, event, injury,
+    settings, disruption, comment), a text per change in the athlete's language ("Race
+    added: Hometown 10K (B)") and the changes themselves."""
+    from vibesynergy import i18n
+    from vibesynergy.core.user_datetime import format_user_date
+
+    tr = i18n.for_settings(rt.settings)
+    items: list[dict[str, Any]] = []
+    races = found.get("races") or {}
+    for how in ("added", "changed"):
+        for ident in races.get(how) or []:
+            row = _race_now(rt, ident)
+            if row is None:
+                continue
+            is_race = row["kind"] == "race"
+            what = "removed" if row["deleted_at"] is not None else how
+            name = str(row["name"] or "")
+            if is_race and row.get("priority"):
+                name = f"{name} ({row['priority']})"
+            texts = {
+                (True, "added"): "Race added: {name}",
+                (True, "changed"): "Race changed: {name}",
+                (True, "removed"): "Race removed: {name}",
+                (False, "added"): "Event added: {name}",
+                (False, "changed"): "Event changed: {name}",
+                (False, "removed"): "Event removed: {name}",
+            }
+            items.append(
+                {
+                    "kind": "race" if is_race else "event",
+                    "id": ident,
+                    "what": what,
+                    "priority": row.get("priority"),
+                    "text": tr(texts[(is_race, what)], name=name),
+                }
+            )
+    if found.get("injury"):
+        items.append({"kind": "injury", "text": tr("Injury started")})
+    if found.get("settings"):
+        keys = sorted({k for v in found["settings"].values() for k in v})
+        items.append({"kind": "settings", "settings": keys, "text": tr("Plan settings changed")})
+    if found.get("missed_week"):
+        monday = date.fromisoformat(found["missed_week"]["monday"])
+        items.append(
+            {
+                "kind": "disruption",
+                "monday": monday.isoformat(),
+                "text": tr("Missed week: the week of {date}", date=format_user_date(monday)),
+            }
+        )
+    if found.get("comments"):
+        items.append(
+            {
+                "kind": "comment",
+                "comments": list(found["comments"].get("new") or []),
+                "text": tr("Your comment on a plan revision"),
+            }
+        )
+    order = ("race", "event", "injury", "settings", "disruption", "comment")
+    kinds = [k for k in order if any(i["kind"] == k for i in items)]
+    text = "; ".join(i["text"] for i in items) or tr("Plan inputs changed")
+    return {
+        "kind": kinds[0] if kinds else "replan",
+        "kinds": kinds,
+        "text": text[:300],
+        "items": items,
+    }
+
+
+def first_affected(rt, found: dict[str, Any], before: dict[str, Any], today: date) -> date | None:
+    """The first day the builder rebuilds from; None when its inputs did not change.
+
+    - A settings change, or a race that anchors the season (an A race, or the last race,
+      before or after the change): from next Monday, since every week of the season
+      depends on it.
+    - A B or C race, or an event: from the Monday of the week of its earliest date (old or
+      new), minus the easy days before it that the KB season method gives that priority.
+    """
+    from vibesynergy.query import season_method
+
+    if not BUILDER_KINDS & set(found):
+        return None
+    start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)  # next Monday
+    if found.get("settings"):
+        return start
+    kb = season_method.load(rt.engine)
+    current = _race_info(_race_rows(rt, today))
+    live = [
+        date.fromisoformat(i["date"])
+        for i in current.values()
+        if i["kind"] == "race" and not i["deleted"]
+    ]
+    last = max(live, default=None)
+    days: list[date] = []
+    races = found.get("races") or {}
+    for ident in [*(races.get("added") or []), *(races.get("changed") or [])]:
+        states = [s for s in (before.get(ident), current.get(ident)) if s]
+        if not states:
+            continue
+        for info in states:
+            day = date.fromisoformat(info["date"])
+            anchor = info["kind"] == "race" and (
+                info.get("priority") == "A" or last is None or day >= last
+            )
+            if anchor:
+                return start
+            reach = 0
+            if info["kind"] == "race" and info.get("priority") in ("B", "C"):
+                found_days = season_method.number(kb, "races", info["priority"], "easy_days_before")
+                reach = int(found_days or 0)
+            first = day - timedelta(days=reach)
+            days.append(first - timedelta(days=first.weekday()))
+    if not days:
+        return start
+    return max(min(days), today + timedelta(days=1))
+
+
+# --- the run ---------------------------------------------------------------------------------
+
+
+def _clear_pending(rt, payload: dict[str, Any]) -> None:
+    """The run takes its changes: what still waits is only what came after."""
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    store = runner_settings.store(rt)
+    doc = dict(store.get(STATE_DOC) or {})
+    pending = doc.get("pending")
+    if isinstance(pending, dict) and pending.get("changes") == payload.get("changes"):
+        doc.pop("pending", None)
+        store.set(STATE_DOC, doc)
+
+
+def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date) -> dict[str, Any]:
+    """Before the model's first turn: the cause, the first affected week, and the builder's
+    revision from that week (once: a retry finds it in the run's harness)."""
+    from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
+    from vibesynergy.query import horizon, plan_builder, plan_model, plan_revision
+
+    payload = payload or {}
+    earlier = (row.get("harness") or {}).get("replan")
+    if isinstance(earlier, dict) and earlier.get("cause"):
+        return earlier
+    _clear_pending(rt, payload)
+    found = payload.get("changes") or {}
+    cause = cause_of(rt, found)
+    horizon_end = horizon.window(rt.settings.data_dir, today)[1]
+    first = first_affected(rt, found, payload.get("race_before") or {}, today)
+    out: dict[str, Any] = {
+        "cause": {k: cause[k] for k in ("kind", "kinds", "text", "items")},
+        "from_day": first.isoformat() if first else None,
+        "horizon_end": horizon_end.isoformat(),
+        "revision": None,
+        "builder": None,
+    }
+    if first is not None and plan_model.current_plan_id(rt.engine):
+        try:
+            done = plan_builder.apply(
+                rt.engine,
+                rt.settings.data_dir,
+                today,
+                reason=cause["text"],
+                author=RUNNER_AUTHOR,
+                cause=out["cause"],
+                from_day=first,
+                horizon_end=horizon_end,
+            )
+        except ValueError as exc:  # no race chosen, nothing to build: the AI coach still runs
+            out["builder"] = {"error": str(exc)}
+        else:
+            out["revision"] = done["revision"]
+            out["builder"] = {
+                "counts": done["counts"],
+                "kept": done["kept"][:40],
+                "flags": done["flags"],
+                "season": done["season"],
+            }
+            if done["revision"] and getattr(rt, "jobs", None) is not None:
+                plan_model.mirror_soon(rt.jobs)
+    elif first is not None:
+        out["builder"] = {"error": "there is no plan yet"}
+    comments = plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR)
+    out["comments"] = [int(c["id"]) for c in comments]
+    return out
+
+
+def finish(rt, run_id: int, prepared: dict[str, Any]) -> None:
+    """After a good run: the comments it was shown are read."""
+    from vibesynergy.query import plan_revision
+
+    plan_revision.mark_read(rt.engine, prepared.get("comments") or [], run_id)
+
+
+def start_lines(prepared: dict[str, Any]) -> str:
+    """What the replan run is about, for its first message (Dutch, like the prompts)."""
+    lines = [f"Aanleiding: {prepared['cause']['text']}."]
+    if prepared.get("revision"):
+        lines.append(
+            f"De planbouwer heeft het seizoen vanaf {prepared['from_day']} opnieuw opgebouwd: "
+            f"herziening #{prepared['revision']}, al toegepast (blok revision). Stem haar af "
+            "met vibesynergy_revision_tune; je wijzigingen komen in dezelfde herziening."
+        )
+    elif prepared.get("from_day"):
+        error = (prepared.get("builder") or {}).get("error")
+        lines.append(
+            "De planbouwer veranderde niets"
+            + (f" ({error})" if error else "")
+            + ". Is er toch iets nodig, dan maakt je eerste vibesynergy_revision_tune een "
+            "nieuwe herziening met deze aanleiding."
+        )
+    else:
+        lines.append(
+            "De planbouwer leest deze aanleiding niet; er is nog geen herziening. Is er iets "
+            "nodig, dan maakt je eerste vibesynergy_revision_tune een nieuwe herziening met "
+            "deze aanleiding."
+        )
+    if prepared.get("comments"):
+        lines.append(
+            "Er zijn open opmerkingen van de atleet (blok revision_comments): beantwoord ze "
+            "met answers in vibesynergy_revision_tune."
+        )
+    return "\n".join(lines)
+
+
+def nothing_to_do(prepared: dict[str, Any]) -> bool:
+    """The builder ran and changed nothing, and no comment waits: no model call is needed.
+    An injury or a missed week always goes to the AI coach (the builder does not read
+    them)."""
+    kinds = set(prepared["cause"].get("kinds") or [])
+    return (
+        not prepared.get("revision")
+        and not prepared.get("comments")
+        and not (prepared.get("builder") or {}).get("error")
+        and bool(prepared.get("from_day"))
+        and kinds <= {"race", "event", "settings"}
+    )

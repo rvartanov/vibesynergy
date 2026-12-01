@@ -193,10 +193,11 @@ def test_the_rules_are_versioned():
             prompts.RUNNER_RULES,
             prompts.MCP_RULES,
             prompts.INSIGHT_RULES,
+            prompts.REPLAN_RULES,
         )
     )
     digest = hashlib.sha256(text.encode()).hexdigest()[:12]
-    assert (prompts.RULES_VERSION, digest) == (12, RULES_DIGEST), digest
+    assert (prompts.RULES_VERSION, digest) == (13, RULES_DIGEST), digest
     assert contract.parse_stamp(contract.stamp(14, 2, 2)) == {
         "harness": contract.HARNESS_VERSION,
         "rules": 2,
@@ -206,10 +207,11 @@ def test_the_rules_are_versioned():
     assert contract.parse_stamp("latest") is None
 
 
-RULES_DIGEST = "5373009b7499"
+RULES_DIGEST = "c26f03c2347c"
 
 
-@pytest.mark.parametrize("job", [t for t in registry.live() if t != "insight"])
+# The insight and the replan (#229) write no report: their own rules, tested with them.
+@pytest.mark.parametrize("job", [t for t in registry.live() if t not in ("insight", "replan")])
 def test_the_rules_are_numbered_steps_any_model_can_follow(job):
     rules = prompts.rules_for(job, "Alex")
     daily = job in registry.daily()
@@ -229,6 +231,13 @@ def test_the_rules_are_numbered_steps_any_model_can_follow(job):
         }
         assert json.dumps(example["reasons"][0], ensure_ascii=False) in rules
         assert contract.check_safety(example, FLAG)["level"] == "ease"
+
+
+def test_the_replan_rules_have_no_report_and_one_write_path():
+    rules = prompts.rules_for("replan", "Alex")
+    assert rules.startswith("## Harnasregels v")
+    assert "vibesynergy_revision_tune" in rules and "geen\n   vibesynergy_coach_write" in rules
+    assert "{" not in rules and "Alex" in rules
 
 
 # --- the same harness over MCP ------------------------------------------------------------

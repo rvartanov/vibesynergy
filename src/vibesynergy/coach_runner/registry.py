@@ -276,6 +276,37 @@ TASKS: tuple[Task, ...] = (
         approval=(),
     ),
     Task(
+        id="replan",
+        title="Plan revision",
+        # #229 phase 3: the season plan follows its inputs. Off until ``[coach_runner]
+        # replan`` is switched on (phase 5); until then the trigger only logs.
+        triggers=(
+            Trigger(
+                "event",
+                "a race or event, the plan builder settings, a new injury or a missed week "
+                "changed, or the athlete commented on a plan revision",
+            ),
+        ),
+        contract=Contract(None),
+        prompt="replan",
+        chain=(
+            "revision",
+            "revision_comments",
+            "races",
+            "plan_horizon",
+            "fitness",
+            "recent_words",
+        ),
+        writes=(
+            "plan revision from the first affected week (the builder)",
+            "fine-tuning inside that revision",
+            "answers to revision comments",
+        ),
+        approval=(),
+        notes="Applied at once with a feed entry, a notice, undo and comments (the athlete's "
+        "decision of 01-12-2026). Off unless [coach_runner] replan = true.",
+    ),
+    Task(
         id="catch_up",
         title="Catch up a missed report",
         triggers=(Trigger("event", "coach.run_missed"),),

@@ -115,6 +115,9 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_plan_revision_revert": PLAN,
     # A comment on a plan revision: a note, every role.
     "vibesynergy_revision_comment": OPEN,
+    # The replan run's fine-tuning of its own revision (#229 phase 3): the handler refuses
+    # it outside that run, so no connection over MCP can use it.
+    "vibesynergy_revision_tune": TRUSTED,
     # Races and events (#91): the athlete's own agent writes at once; an AI coach's own
     # race change is a proposal (or carries the athlete's approval_id).
     "vibesynergy_race_add": PLAN,

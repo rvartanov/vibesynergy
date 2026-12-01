@@ -1314,6 +1314,8 @@ plan_revision = Table(
     Column("flags", JSON, nullable=False),
     Column("reverted_at", UTCDateTime),
     Column("reverted_version", Integer),
+    # The AI coach's fine-tuning after the builder applied it (#229 phase 3), a list.
+    Column("tuning", JSON),
     Index("ix_plan_revision_plan_id", "plan_id", "id"),
 )
 
@@ -1326,6 +1328,11 @@ plan_revision_comment = Table(
     Column("at", UTCDateTime, nullable=False),
     Column("author", String, nullable=False),
     Column("text", Text, nullable=False),
+    # Read by the replan run (#229 phase 3), and the AI coach's answer.
+    Column("read_at", UTCDateTime),
+    Column("read_run_id", Integer),
+    Column("answer", Text),
+    Column("answered_at", UTCDateTime),
     Index("ix_plan_revision_comment_revision_id", "revision_id"),
 )
 

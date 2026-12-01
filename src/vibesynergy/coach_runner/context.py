@@ -25,8 +25,9 @@ log = logging.getLogger(__name__)
 # advice gets ``day_thread``, #115; 5: the safety block's ``sleep_check`` is the night's
 # sleep check, #100; 6: the insight gets ``insight_rewrite`` and the activity's notes are
 # marked context only, #114; 7: the athlete's own words of the last days in ``recent_words``
-# for every advice task and the insight, and today's check-in note only there, #170).
-VERSION = 7
+# for every advice task and the insight, and today's check-in note only there, #170; 8: the
+# replan task's ``revision`` and ``revision_comments``, #229 phase 3).
+VERSION = 8
 
 
 @dataclass(frozen=True)
@@ -804,6 +805,43 @@ def _insight_rewrite(rt, day, cache):
     return out or None
 
 
+def _revision(rt, day, cache):
+    """The replan run's revision (#229 phase 3): its cause, the first affected week, the
+    per-week before and after, the flags and what was kept; or why there is none."""
+    from vibesynergy.query import plan_revision
+
+    prepared = cache.get("replan") or {}
+    out: dict[str, Any] = {
+        "cause": prepared.get("cause"),
+        "from_day": prepared.get("from_day"),
+        "horizon_through": prepared.get("horizon_end"),
+    }
+    builder = prepared.get("builder") or {}
+    if builder.get("error"):
+        out["builder_error"] = builder["error"]
+    if prepared.get("revision"):
+        found = plan_revision.get(rt.engine, prepared["revision"], full=False)
+        out["revision"] = {
+            k: found.get(k) for k in ("id", "status", "reason", "flags", "counts", "weeks")
+        }
+        out["kept"] = builder.get("kept") or []
+        out["season"] = builder.get("season")
+    else:
+        out["revision"] = None
+    return out
+
+
+def _revision_comments(rt, day, cache):
+    """The athlete's comments on plan revisions that no replan run has read yet."""
+    from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
+    from vibesynergy.query import plan_revision
+
+    return [
+        {k: c.get(k) for k in ("id", "revision_id", "at", "author", "text", "revision")}
+        for c in plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR)
+    ] or None
+
+
 BLOCKS: dict[str, Block] = {
     b.name: b
     for b in (
@@ -893,6 +931,20 @@ BLOCKS: dict[str, Block] = {
         Block("kb_due", "Kennisbank: te controleren", 3000, _kb_due),
         Block("threshold_signals", "Drempelsignalen", 4000, _threshold_signals),
         Block("block", "Blok dat eindigt", 6000, _block),
+        # #229 phase 3: the replan task's revision and the comments on revisions.
+        Block(
+            "revision",
+            "Herziening van deze run: aanleiding, eerste week, per week voor en na, vlaggen, "
+            "wat bewaard bleef",
+            16000,
+            _revision,
+        ),
+        Block(
+            "revision_comments",
+            "Open opmerkingen van de atleet op herzieningen (beantwoord ze met answers)",
+            4000,
+            _revision_comments,
+        ),
     )
 }
 

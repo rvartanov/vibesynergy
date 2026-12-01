@@ -470,6 +470,177 @@ def register(kit: ToolKit) -> None:
         return envelope({"comment": found})
 
     @tool(ICU_WRITE, "plan.write")
+    def vibesynergy_revision_tune(
+        reason: str,
+        sessions: list[dict[str, Any]] | None = None,
+        weeks: list[dict[str, Any]] | None = None,
+        targets: list[dict[str, Any]] | None = None,
+        answers: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Only in the AI coach's replan run inside VibeSynergy (task "Schema herzien",
+        #229): fine-tune that run's plan revision, applied at once without approval. The
+        changes go into the same revision (one entry, one notice, one undo); without a
+        revision yet, the first call makes one with the run's cause. Anywhere else it is
+        refused: use the plan tools.
+
+        sessions: {"session_id"?, "date", "name"?, "sport"?, "description"?, "template_id"?,
+        "template_params"?} to add or change one (template_id from
+        vibesynergy_workout_library builds the text from the workout method), or
+        {"session_id", "remove": true} to take one out. Every session is complete on its
+        own. weeks: {"monday", "note"?, "phase"?, "kind"?, "hours"?} (only what you give
+        changes). targets: {"monday", "sport", "time_s"?, "distance_m"?, "load"?} (no values
+        removes it). answers: {"comment_id", "answer"}: your answer to one of the athlete's
+        comments on a revision; it is stored with the comment. reason: why, in one or two
+        sentences for the athlete; it is added to the revision's entry. Never a day on or
+        before today, an ended week, an agreement or the athlete's own session."""
+        from vibesynergy.coach_runner import contract as harness_contract
+        from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
+        from vibesynergy.query import (
+            plan_model,
+            plan_revision,
+            self_contained,
+            workout_library,
+            workout_method,
+            workout_rerender,
+        )
+
+        under = harness_contract.current_run()
+        if not under or under.get("task") != "replan":
+            raise ToolError(
+                "vibesynergy_revision_tune works only in the AI coach's replan run inside "
+                "VibeSynergy. Change the plan with vibesynergy_plan_session_set, "
+                "vibesynergy_plan_week_set and vibesynergy_plan_target_set."
+            )
+        if not (reason or "").strip():
+            raise ToolError("a reason is required")
+        method = None
+        items: list[dict[str, Any]] = []
+        for raw in sessions or []:
+            if not isinstance(raw, dict):
+                raise ToolError("each session is an object")
+            ident = raw.get("session_id") or raw.get("id")
+            if raw.get("remove"):
+                if not ident:
+                    raise ToolError("a session to take out needs its session_id")
+                items.append({"id": str(ident), "remove": True})
+                continue
+            if not raw.get("date"):
+                raise ToolError("each session needs a date")
+            name = str(raw.get("name") or "").strip()
+            sport = raw.get("sport")
+            description = str(raw.get("description") or "")
+            template = None
+            if raw.get("template_id"):
+                if description.strip():
+                    raise ToolError("pass description or template_id, not both")
+                method = method or workout_method.load(engine)
+                try:
+                    built = workout_library.render(
+                        str(raw["template_id"]), "nl", method, **(raw.get("template_params") or {})
+                    )
+                except (TypeError, ValueError) as exc:
+                    raise ToolError(str(exc)) from exc
+                description = built["text"]
+                name = name or built["name"]
+                sport = sport or built["type"]
+                template = workout_rerender.stamp(built, method, "nl")
+            elif not description.strip():
+                raise ToolError("each session needs a description or a template_id")
+            if not name:
+                raise ToolError("each session needs a name")
+            try:
+                self_contained.refuse(description)
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
+            items.append(
+                {
+                    "id": str(ident) if ident else None,
+                    "date": _date(str(raw["date"])),
+                    "name": name,
+                    "sport": sport,
+                    "description": description,
+                    "slot": raw.get("slot"),
+                    "template": template,
+                    "layer": "season",
+                }
+            )
+        week_items = []
+        for raw in weeks or []:
+            if not isinstance(raw, dict) or not raw.get("monday"):
+                raise ToolError("each week needs its monday")
+            week_items.append(
+                {"monday": _date(str(raw["monday"]))}
+                | {k: raw[k] for k in ("note", "phase", "kind", "hours") if k in raw}
+            )
+        target_items = []
+        for raw in targets or []:
+            if not isinstance(raw, dict) or not raw.get("monday") or not raw.get("sport"):
+                raise ToolError("each target needs its monday and sport")
+            target_items.append(
+                {"monday": _date(str(raw["monday"])), "sport": raw["sport"]}
+                | {k: raw.get(k) for k in ("time_s", "distance_m", "load")}
+            )
+        day = today()
+        horizon_end = (
+            _date(str(under["horizon_end"]))
+            if under.get("horizon_end")
+            else day + timedelta(days=8)
+        )
+        out: dict[str, Any] = {"revision": under.get("revision"), "changed": None}
+        try:
+            if items or week_items or target_items:
+                if under.get("revision"):
+                    found = plan_revision.amend(
+                        engine,
+                        int(under["revision"]),
+                        reason=reason,
+                        author=RUNNER_AUTHOR,
+                        today=day,
+                        horizon_end=horizon_end,
+                        weeks=week_items,
+                        targets=target_items,
+                        sessions=items,
+                    )
+                else:
+                    found = plan_revision.apply(
+                        engine,
+                        reason=reason,
+                        author=RUNNER_AUTHOR,
+                        cause=under.get("cause") or {"kind": "replan"},
+                        today=day,
+                        horizon_end=horizon_end,
+                        weeks=week_items,
+                        targets=target_items,
+                        sessions=items,
+                    )
+                    if found.get("revision"):
+                        under["revision"] = found["revision"]
+                out = {
+                    "revision": found.get("revision") or under.get("revision"),
+                    "changed": found.get("counts"),
+                    "flags": found.get("flags"),
+                    "weeks": found.get("weeks"),
+                }
+                if found.get("version"):
+                    plan_model.mirror_soon(rt.jobs)
+            answered = []
+            for raw in answers or []:
+                if not isinstance(raw, dict) or not raw.get("comment_id"):
+                    raise ToolError("each answer needs its comment_id")
+                answered.append(
+                    plan_revision.answer_comment(
+                        engine,
+                        int(raw["comment_id"]),
+                        str(raw.get("answer") or ""),
+                        run_id=under.get("run_id"),
+                    )
+                )
+            out["answered"] = answered
+        except (LookupError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
+        return envelope(out)
+
+    @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_target_set(
         reason: str,
         week: int,

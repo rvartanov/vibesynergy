@@ -249,6 +249,15 @@ Details: [SOURCES.md](SOURCES.md).
   copied to intervals.icu or delivered to Garmin until the horizon reaches them. Portal API:
   `GET /api/plan/revisions`, `GET /api/plan/revisions/{id}`, `POST …/{id}/revert`,
   `POST …/{id}/comments`; the season view with undo and comment buttons comes later.
+- **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
+  settings, a new injury or a missed week change, or you comment on a revision, your AI coach
+  revises the season a few minutes after the last change (one at a time, at most
+  `[coach_runner] replans_per_day` a day): the plan builder rebuilds from the first week that
+  changes, then the AI coach fine-tunes within the knowledge base's rules in the same
+  revision and answers your comments. Applied at once, with the cause in the entry and the
+  notice ("Wedstrijd toegevoegd: Hometown 10K (B)"); a chosen setting that did not fit is
+  named with what was done instead. Coach → Settings has its switch and model. **Off** until
+  the install sets `[coach_runner] replan = true`; until then the trigger only logs.
   Garmin and intervals.icu events are no races; the races they held moved into VibeSynergy
   once, and `vibesynergy plan import-races` copies new ones on request.
 - **Races and events, added, changed and deleted** (#91): Planning & progress → "Races and

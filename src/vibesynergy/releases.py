@@ -494,6 +494,23 @@ ITEMS: tuple[Item, ...] = (
         "comments before you change the plan again. vibesynergy_plan_revision_revert undoes "
         "a whole revision. A write with approval_id now records the approval in its reason.",
     ),
+    Item(
+        "229-replan-task",
+        "you",
+        "Your AI coach can now revise your season plan by itself when a race, an event, a "
+        "plan setting, an injury or a missed week changes, or when you comment on a "
+        "revision. Each revision comes with a notice, undo and comments. It starts once your "
+        "plan has its first revision.",
+    ),
+    Item(
+        "229-ai-replan-task",
+        "ai",
+        "The harness has a replan task (Schema herzien): the plan builder rebuilds from the "
+        "first affected week, then the AI coach fine-tunes inside the same revision with "
+        "vibesynergy_revision_tune, applied at once, and answers the athlete's comments on "
+        "revisions. That tool works only in that run; elsewhere use the plan tools. Revision "
+        "comments now carry read_at and the AI coach's answer.",
+    ),
 )
 
 VERSION = RELEASES[0].version

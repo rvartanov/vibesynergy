@@ -229,7 +229,7 @@ def register(kit: ToolKit) -> None:
         Without template_id: the catalogue (id, sport, purpose, phases, load
         easy/moderate/hard, params with defaults, the easier alternative). With template_id
         (and params to change the defaults): the workout's name, intervals.icu type and
-        text and planned seconds. Fill day 9 from here rather than typing steps: pass the
+        text and planned seconds. Fill the horizon from here rather than typing steps: pass the
         same template_id and params to vibesynergy_plan_session_set.
 
         Every value (cadence band, cues, % FTP, zones, warm-up and cool-down minutes,
