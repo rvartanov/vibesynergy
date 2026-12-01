@@ -263,14 +263,18 @@ def plan_rerender(
 
 @plan_app.command("garmin-compare")
 def plan_garmin_compare(
-    days: Annotated[int, typer.Option(help="days ahead, from today")] = 9,
+    days: Annotated[
+        int | None, typer.Option(help="days ahead, from today (default: the plan horizon)")
+    ] = None,
     config: ConfigOpt = None,
 ) -> None:
     """Per planned session: is intervals.icu's copy on the Garmin, and VibeSynergy's."""
     from vibesynergy.core.timeutil import today_in
+    from vibesynergy.portal import prefs
     from vibesynergy.query import horizon
 
     rt = _runtime(config)
+    days = days or prefs.horizon_days(rt.settings.data_dir)
     table = Table("date", "sport", "session", "intervals.icu", "VibeSynergy", "also on Garmin")
     for row in horizon.compare(rt.engine, today_in(rt.settings.timezone), days):
         table.add_row(

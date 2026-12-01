@@ -35,7 +35,7 @@ def register(kit: ToolKit) -> None:
         from mcp.server.mcpserver.exceptions import ToolError
 
         from vibesynergy.mcp.scopes import scope_denied
-        from vibesynergy.query import plan_model, plan_proposals
+        from vibesynergy.query import horizon, plan_model, plan_proposals
 
         author = current_author() or "mcp"
         held = plan_proposals.gate(
@@ -46,6 +46,7 @@ def register(kit: ToolKit) -> None:
             approval_id=approval_id,
             author=author,
             author_name=current_label(),
+            horizon=horizon.window(rt.settings.data_dir, today()),
         )
         if held is not None:
             return envelope(held)

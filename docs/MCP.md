@@ -42,7 +42,9 @@ provider or model, and the server enforces them for every write tool
 - **Standing approval: filling the horizon.** The primary AI coach's
   `vibesynergy_plan_session_set` without `session_id` is written directly, without
   `approval_id`, when the slot it fills (that day and `slot`, or that day and sport) never
-  held a session (a skipped one counts as held) and the plan week of that day has a note
+  held a session (a skipped one counts as held), the day is inside the plan horizon
+  (`vibesynergy_coach_handbook` `connection.plan_horizon`: `days`, `from`, `through`; #229)
+  and the plan week of that day has a note
   (a week note is written by the athlete or with his approval). Everything else (changing,
   moving, skipping, week notes, targets) needs the reference. Not for an advisory AI coach.
 - **Approval reference.** `approval_id` on the plan and intervals.icu write tools:
@@ -337,8 +339,11 @@ provider or model, and the server enforces them for every write tool
   - Every write stores a before and after snapshot on `audit_log` (`actor` `race`) and a
     "Plan change" on the coach feed with its reason. `vibesynergy_coach_state` has `races`
     and `events`.
-- Race priority: `vibesynergy_race_set_priority` (`plan.propose`) stores A, B or C on one of
-  VibeSynergy's races (#111). Null clears it. `vibesynergy_coach_state` races include
+- Race priority: `vibesynergy_race_set_priority` (`plan.write`, a plan tool) stores A, B or C
+  on one of VibeSynergy's races (#111). Null clears it. Since #229 it is a race change like
+  `vibesynergy_race_update`: an optional `reason` (default "priority set to A"), an
+  `audit_id` that `vibesynergy_race_revert` undoes, a plan change on the coach feed, and the
+  plan gate (`approval_id`; without it an AI coach's own change is a proposal). `vibesynergy_coach_state` races include
   `source` (`vibesynergy`), `source_id` (the race id) and `priority` (A, B, C, or null). A
   Garmin or intervals.icu id of a race's copy is accepted as `source_id` too. No sync
   changes a race or its priority. The portal calendar page edits it. `vibesynergy_plan`
@@ -794,12 +799,16 @@ example queries. Also available as resource `vibesynergy://schema`.
 #### `vibesynergy_day`
 Everything about one day, unified.
 - As built: `next_race` (`name`, `date`, `days_to_go`, `distance_m`, `priority`) and
-  `plan_phase` (`phase`, `days_left`) are projected as of the requested local date.
+  `plan_phase` (`phase`, `days_left`, `source`, `week_phase`, `week_kind`) are projected as
+  of the requested local date.
   `distance_m` is null when the race has no distance. `priority` is A, B, C, or null: the
   race's own letter in VibeSynergy. `priority_origin` is `saved` or `unset`. `is_primary`
   is true for the next A race. `source` is `vibesynergy` and `source_id` the race id
-  (#111). A recorded race is in `taper`
-  from 14 days before race day; otherwise the projected phase is `build` until then.
+  (#111). The phase comes from the plan's weeks (#229): `race_week` in the race's own week,
+  `taper` in the unbroken run of taper weeks (kind `taper` or a phase named taper) before
+  it, else `build`, with `days_left` the days until the taper starts. `source` is `plan`,
+  or `race_date` when the plan has no week for that date: then no taper is known and only
+  the race week counts. `week_phase` and `week_kind` are the plan's own words for the week.
   Both fields are null when no future race is recorded.
 - Params: `date` (default today), `detail`, `include` (subset of
   `sleep, recovery, activity, body, nutrition, intraday, notes, plan`).

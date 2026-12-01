@@ -201,7 +201,12 @@ def test_the_next_a_race_sets_the_phase_and_is_primary(runtime) -> None:
     shifted = plan.plan(runtime.engine, Window(today, today), today)
     assert shifted["next_race"]["source_id"] == tune
     assert shifted["next_race"]["is_primary"] is True
-    assert shifted["plan_phase"] == {"phase": "build", "days_left": 6}
+    # No plan: no taper is known, only the race week counts (#229).
+    race_day = today + timedelta(days=20)
+    race_monday = race_day - timedelta(days=race_day.weekday())
+    assert shifted["plan_phase"]["phase"] == "build"
+    assert shifted["plan_phase"]["days_left"] == (race_monday - today).days
+    assert shifted["plan_phase"]["source"] == "race_date"
     assert {row["source_id"]: row["priority_origin"] for row in shifted["races"]}[main] == "unset"
 
     mcp = _call(runtime, "vibesynergy_plan", period="this_week")["data"]

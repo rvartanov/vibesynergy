@@ -298,13 +298,11 @@ def _completed(engine: Engine, today: date) -> dict[str, Any]:
 
 
 def _horizon_args(rt) -> tuple:
-    from vibesynergy.query import horizon
+    from vibesynergy.portal import prefs
 
     data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
     if data_dir is None:
-        return horizon.DAYS, ()
-    from vibesynergy.portal import prefs
-
+        return prefs.HORIZON_DEFAULT, ()
     stored = prefs.load(data_dir)
     sports = tuple(stored.get("garmin_delivery") or ())
     from vibesynergy.query import garmin_strength
@@ -340,7 +338,7 @@ def _coach_runs(rt, engine, timezone: str, tr) -> list:
 
 
 def _attention_block(
-    engine, today, recovery, load, injuries, sources, tr, gear, horizon_args=(6, ())
+    engine, today, recovery, load, injuries, sources, tr, gear, horizon_args=None
 ) -> list:
     if any(_failed(part) for part in (recovery, load, injuries)):
         raise RuntimeError("attention inputs failed")
@@ -348,7 +346,7 @@ def _attention_block(
     from vibesynergy.query import horizon
 
     attention += _plan_checks(engine, today, tr)
-    guard = horizon.status(engine, today, *horizon_args)
+    guard = horizon.status(engine, today, *(horizon_args or _horizon_args(None)))
     for item in guard["missing"]:
         # Why, in a few words (#232); the Planning page has the details and "Try again".
         why = horizon.cause_text(tr, item.get("cause"))
@@ -903,7 +901,8 @@ def _advice(
     """
     sessions = plan["today"]
     race = plan["next_race"]
-    taper = plan["plan_phase"] and plan["plan_phase"]["phase"] == "taper"
+    # The taper and the race week, as the plan has them (#229).
+    taper = plan["plan_phase"] and plan["plan_phase"]["phase"] in plan_q.TAPERING
     finished = [s for s in sessions if s["status"] in ("done", "changed")]
     # A session that could not be matched is not "to do": on a red day there is nothing to
     # swap when another session is certain, and it never leads the advice.

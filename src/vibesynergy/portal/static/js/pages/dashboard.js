@@ -25,7 +25,7 @@ import { weatherHtml } from "../weather_day.js";
 import { setWeatherUnits } from "../weather_units.js";
 import { workoutHtml } from "../workout_text.js";
 
-const PHASES = { build: N("Build"), peak: N("Peak"), taper: N("Taper"), recovery: N("Recovery") };
+const PHASES = { build: N("Build"), peak: N("Peak"), taper: N("Taper"), race_week: N("Race week"), recovery: N("Recovery") };
 const CHIP = {
   done: ["good", N("done")],
   changed: ["warning", N("≈ changed")],
@@ -557,8 +557,12 @@ function capitalise(text) {
 function raceLine(d) {
   const race = d.next_race;
   if (!race?.name) return "";
+  // The phase as the plan has it (#229): the taper and race week by name, else the plan
+  // week's own phase ("Base 2"), else Build.
   const phase = d.plan_phase?.phase;
-  const phaseLabel = phase ? t(PHASES[phase] || phase) : "";
+  const tapering = phase === "taper" || phase === "race_week";
+  const own = !tapering && d.plan_phase?.week_phase;
+  const phaseLabel = own ? own : phase ? t(PHASES[phase] || phase) : "";
   const n = Number(race.days_to_go);
   const raceBit = n === 0
     ? t("{name} is today", { name: race.name })

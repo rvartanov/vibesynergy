@@ -328,7 +328,7 @@ def test_a_foreign_garmin_workout_shows_nowhere(runtime, monkeypatch) -> None:
         sources=[],
     )
     assert [i["source"] for i in board["plan"]["today"]] == ["vibesynergy"]
-    guard = horizon.status(runtime.engine, SATURDAY)
+    guard = horizon.status(runtime.engine, SATURDAY, 6)
     overview = training_plan.overview(runtime.engine, SATURDAY)
     preloaded = {
         task: context.preload(runtime, task, SATURDAY)["text"] for task in ("morning", "weekly")

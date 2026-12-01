@@ -1,7 +1,8 @@
 """The whole training plan for the Training plan page (read-only).
 
 Weeks come from VibeSynergy's own plan (``plan_model.week_rows``) and only from there
-(#111). The next nine days list the plan workouts in full. Races are VibeSynergy's own race
+(#111). The plan horizon (``prefs.horizon_days``, 9 days by default) lists the plan workouts
+in full. Races are VibeSynergy's own race
 list (``races``), as in ``plan``.
 """
 
@@ -18,7 +19,6 @@ from vibesynergy.core.timeutil import Window
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import activity_unified
 
-UPCOMING_DAYS = 9
 # The kind of week, from the note title, in the plan's own words (Dutch or English).
 _KINDS = (
     ("recovery", ("herstel", "recovery", "rest")),
@@ -55,7 +55,9 @@ def parse_title(title: str | None) -> dict[str, Any]:
     return {"number": number, "phase": phase, "kind": kind, "hours_label": hours}
 
 
-def overview(engine: Engine, today: date) -> dict[str, Any]:
+def overview(engine: Engine, today: date, upcoming_days: int | None = None) -> dict[str, Any]:
+    """The plan page's plan; ``upcoming_days`` is the plan horizon (the one setting, #229)."""
+    from vibesynergy.portal import prefs
     from vibesynergy.query import plan_model
 
     monday = today - timedelta(days=today.weekday())
@@ -121,7 +123,7 @@ def overview(engine: Engine, today: date) -> dict[str, Any]:
                     "weeks": [week["number"]],
                 }
             )
-    end = today + timedelta(days=UPCOMING_DAYS - 1)
+    end = today + timedelta(days=(upcoming_days or prefs.HORIZON_DEFAULT) - 1)
     calendar = plan_q.plan(engine, Window(today, end), today, include_sync_status=False)
     from vibesynergy.query import races as own_races
 
@@ -139,6 +141,7 @@ def overview(engine: Engine, today: date) -> dict[str, Any]:
         "upcoming": {
             "start": str(today),
             "end": str(end),
+            "days": (end - today).days + 1,
             "items": [_session(i) for i in calendar["items"] if i["kind"] in plan_q.TRAINING_KINDS],
         },
     }

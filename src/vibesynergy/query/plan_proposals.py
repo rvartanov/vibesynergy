@@ -6,9 +6,9 @@ A plan write is carried out at once only when it is approved:
 - the primary AI coach with an **approval reference**: ``proposal:<id>`` (a proposal the
   athlete approved) or ``reply:<id>`` (his 'akkoord' reply to a coach entry), not older
   than ``APPROVAL_HOURS``;
-- the primary AI coach **adding** a session in a slot that never held one, in a plan week
-  that has its (approved) note: the standing approval for filling the horizon
-  (``is_horizon_fill``);
+- the primary AI coach **adding** a session in a slot that never held one, on a day inside
+  the plan horizon (``prefs.horizon_days``, #229), in a plan week that has its (approved)
+  note: the standing approval for filling the horizon (``is_horizon_fill``);
 - anything else (the primary without a reference, an advisory AI coach always) is stored
   as a **proposal**: the tool call as it came in. The athlete approves or rejects it under
   Waiting for you; approving carries it out, in the proposer's name.
@@ -47,7 +47,8 @@ APPROVAL_HELP = (
     "approval_id is 'proposal:<id>' (a proposal the athlete approved under Waiting for "
     "you) or 'reply:<id>' (the athlete's 'akkoord' reply to a coach entry), not older than "
     f"{APPROVAL_HOURS} hours. Without approval_id the change is stored as a proposal; only "
-    "adding a new session in a free slot of a week that has its note needs none."
+    "adding a new session in a free slot inside the plan horizon, in a week that has its "
+    "note, needs none."
 )
 
 
@@ -147,6 +148,9 @@ RACE_TOOLS: dict[str, tuple[str, str | None]] = {
     "vibesynergy_race_update": ("update", None),
     "vibesynergy_race_delete": ("delete", None),
     "vibesynergy_race_revert": ("revert", None),
+    # A race's A/B/C priority (#229): a race change like the others, named by its
+    # calendar row (source and source_id).
+    "vibesynergy_race_set_priority": ("priority", "race"),
 }
 
 
@@ -186,6 +190,20 @@ def _execute_race(
         return race_events.delete(
             engine, str(a.get("race_id") or ""), reason=reason, author=author, expect=expect
         )
+    if action == "priority":
+        from vibesynergy.query import race_priority
+
+        try:
+            return race_priority.set_priority(
+                engine,
+                str(a.get("source") or ""),
+                str(a.get("source_id") or ""),
+                a.get("priority") or None,
+                reason=reason,
+                author=author,
+            )
+        except LookupError as exc:
+            raise race_events.RaceError(str(exc)) from exc
     return race_events.revert(engine, int(a.get("audit_id") or 0), reason=reason, author=author)
 
 
@@ -281,6 +299,15 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
 
     if tool in RACE_TOOLS:
         action, expect = RACE_TOOLS[tool]
+        if action == "priority":
+            from vibesynergy.query import race_priority
+
+            return race_priority.describe(
+                engine,
+                str(arguments.get("source") or ""),
+                str(arguments.get("source_id") or ""),
+                arguments.get("priority") or None,
+            )
         values = {**_race_values(arguments), "race_id": arguments.get("race_id")}
         if action == "add" and expect == "race":
             values["kind"] = "race"
@@ -404,21 +431,30 @@ def propose(
         return _row(row)
 
 
-def is_horizon_fill(engine: Engine, tool: str, arguments: dict[str, Any]) -> bool:
+def is_horizon_fill(
+    engine: Engine,
+    tool: str,
+    arguments: dict[str, Any],
+    horizon: tuple[date, date] | None = None,
+) -> bool:
     """The standing approval (the athlete's decision of 19-11-2026): the primary AI coach
     may **add** a session where there was none, within a week whose note is approved,
-    without a separate approval (filling the horizon, the morning run's "day 9").
+    without a separate approval (filling the horizon, the morning run's last horizon day).
 
-    True only for ``vibesynergy_plan_session_set`` without ``session_id``, when the slot
-    it would fill (that day and slot, or that day and sport) never held a session (a
-    skipped one counts: putting it back is a change) and the plan week of that day has a
-    note. A week note is written by the athlete or with his approval, so a note that is
-    there is approved. Changing, moving or skipping a session, a week note and a target are
-    never a fill."""
+    True only for ``vibesynergy_plan_session_set`` without ``session_id``, when the day is
+    inside ``horizon`` (its first and last day: today and the plan horizon setting,
+    ``horizon.window``; without one there is no standing approval), the slot it would fill
+    (that day and slot, or that day and sport) never held a session (a skipped one counts:
+    putting it back is a change) and the plan week of that day has a note. A week note is
+    written by the athlete or with his approval, so a note that is there is approved. A day
+    beyond the horizon is season planning, never a fill (#229). Changing, moving or skipping
+    a session, a week note and a target are never a fill."""
     from vibesynergy.query import plan_model
     from vibesynergy.store.schema import plan_session, plan_week
 
     if tool != "vibesynergy_plan_session_set" or arguments.get("session_id"):
+        return False
+    if horizon is None:
         return False
     plan_id = plan_model.current_plan_id(engine)
     if plan_id is None:
@@ -426,6 +462,8 @@ def is_horizon_fill(engine: Engine, tool: str, arguments: dict[str, Any]) -> boo
     try:
         day = _day(arguments.get("date"))
     except ValueError:
+        return False
+    if not horizon[0] <= day <= horizon[1]:
         return False
     slot = arguments.get("slot") or (arguments.get("sport") or "session").lower()
     ident = f"{plan_id}:{day.isoformat()}:{slot}"  # the id plan_model.set_session gives it
@@ -449,17 +487,19 @@ def gate(
     approval_id: str | None,
     author: str,
     author_name: str | None = None,
+    horizon: tuple[date, date] | None = None,
 ) -> dict[str, Any] | None:
     """Before a plan tool writes: ``None`` when the write is approved and goes ahead, else
     the stored proposal (nothing changed in the plan). A reference that does not hold is
-    refused (``ApprovalError``), never silently turned into a proposal."""
+    refused (``ApprovalError``), never silently turned into a proposal. ``horizon`` is the
+    plan horizon's first and last day (``horizon.window``), for the standing approval."""
     role = roles.current(engine)
     if role == roles.OWN:
         return None
     if role == roles.PRIMARY and (approval_id or "").strip():
         check_approval(engine, approval_id or "")
         return None
-    if role == roles.PRIMARY and is_horizon_fill(engine, tool, arguments):
+    if role == roles.PRIMARY and is_horizon_fill(engine, tool, arguments, horizon):
         return None  # the standing approval: a new session in a free slot of an approved week
     found = propose(
         engine,

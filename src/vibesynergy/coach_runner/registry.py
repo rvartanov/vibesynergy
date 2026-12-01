@@ -85,7 +85,7 @@ TASKS: tuple[Task, ...] = (
         ),
         # The standing approval (#118): a new session in a free slot of a week that has
         # its note is written directly; every other plan write needs an approval reference.
-        writes=("report", "fill day 9 of the horizon"),
+        writes=("report", "fill the last day of the horizon"),
         approval=("change today or tomorrow",),
     ),
     Task(

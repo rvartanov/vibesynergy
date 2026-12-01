@@ -145,13 +145,14 @@ def register(kit: PortalKit) -> None:
     def planning_page(week: str | None = None, range: int = 90) -> dict[str, Any]:
         """Planning & progress page: the chosen week against the plan, the trend over
         the weeks and phases, fitness (intervals.icu's), the projection to each race, and
-        the plan itself (weeks, phases, races, next nine days)."""
+        the plan itself (weeks, phases, races, the plan horizon's days)."""
         chosen = None
         if week:
             try:
                 chosen = date.fromisoformat(week)
             except ValueError as exc:
                 raise ValueError("week must be a date (YYYY-MM-DD)") from exc
+        from vibesynergy.portal import prefs
         from vibesynergy.query import horizon
 
         data = planning.page(
@@ -162,6 +163,7 @@ def register(kit: PortalKit) -> None:
             athlete=settings.athlete,
             fitness_days=range,
             parquet=rt.parquet,
+            upcoming_days=prefs.horizon_days(settings.data_dir),
         )
         # Are the coming days on the Garmin? The dashboard's warnings link here.
         # Only with a plan and a connected Garmin: without either there is nothing to check.

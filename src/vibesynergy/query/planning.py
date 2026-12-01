@@ -387,13 +387,15 @@ def page(
     athlete: dict[str, Any] | None = None,
     fitness_days: int = 90,
     parquet=None,
+    upcoming_days: int | None = None,
 ) -> dict[str, Any]:
     """Everything the planning & progress page shows, for the week of ``week``.
-    ``fitness_days`` is how much past the fitness chart shows: 42, 90, 182 or 365."""
+    ``fitness_days`` is how much past the fitness chart shows: 42, 90, 182 or 365.
+    ``upcoming_days`` is the plan horizon (``prefs.horizon_days``)."""
     if fitness_days not in FITNESS_RANGES:
         raise ValueError(f"fitness range must be one of {sorted(FITNESS_RANGES)} days")
     monday = monday_of(week or today)
-    overview = training_plan.overview(engine, today)
+    overview = training_plan.overview(engine, today, upcoming_days)
     # The trend ends with the chosen week, or with this one when a future week is chosen.
     trend_last = min(monday, monday_of(today))
     return {

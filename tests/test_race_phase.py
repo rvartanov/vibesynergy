@@ -51,24 +51,22 @@ def test_no_race_is_null_in_shared_and_mcp_outputs(runtime):
         assert {key: data[key] for key in expected} == expected
 
 
-def test_taper_starts_fourteen_days_before_race():
+def test_without_a_plan_only_the_race_week_counts():
+    """#229: no fixed taper. Without plan weeks the race week is the only phase known."""
     from datetime import date
 
     race = {
-        "date": date(2026, 10, 10),
+        "date": date(2026, 10, 10),  # a Saturday; its week starts Monday 5-10
         "title": "Synthetic Ultra",
         "is_race": True,
         "primary": False,
         "extra": {},
     }
-    assert plan.race_phase_from_events([race], date(2026, 9, 26))["plan_phase"] == {
-        "phase": "taper",
-        "days_left": 14,
-    }
-    assert plan.race_phase_from_events([race], date(2026, 9, 25))["plan_phase"] == {
-        "phase": "build",
-        "days_left": 1,
-    }
+    in_week = plan.race_phase_from_events([race], date(2026, 10, 5))["plan_phase"]
+    assert in_week["phase"] == "race_week" and in_week["days_left"] == 5
+    before = plan.race_phase_from_events([race], date(2026, 9, 26))["plan_phase"]
+    assert before["phase"] == "build" and before["days_left"] == 9
+    assert before["source"] == "race_date"
 
 
 def test_race_in_nine_days_reaches_mcp_portal_and_coaching_state(runtime):
@@ -85,7 +83,11 @@ def test_race_in_nine_days_reaches_mcp_portal_and_coaching_state(runtime):
         "priority_origin": "saved",
         "is_primary": True,
     }
-    expected_phase = {"phase": "taper", "days_left": 9}
+    race_day = today + timedelta(days=9)
+    race_monday = race_day - timedelta(days=race_day.weekday())
+    expected_phase = plan.plan_phase(runtime.engine, race_day, today)
+    assert expected_phase["phase"] == "build"  # no plan: only the race week counts (#229)
+    assert expected_phase["days_left"] == (race_monday - today).days
     server = build_server(runtime)
     for tool, args in (("vibesynergy_day", {"date": str(today)}), ("vibesynergy_overview", {})):
         data = server._tool_manager.get_tool(tool).fn(**args)["data"]

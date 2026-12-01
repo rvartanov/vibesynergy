@@ -57,7 +57,7 @@ const BASE_CONTEXT = ["athlete", "communication_rule", "safety", "coach_memory"]
 const CONTEXT_NAMES = {
   today: N("today"),
   recovery: N("recovery"),
-  plan_horizon: N("plan for the next 9 days"),
+  plan_horizon: N("plan for the coming days"),
   plan_next_week: N("plan for next week"),
   week: N("this week"),
   weather: N("weather"),

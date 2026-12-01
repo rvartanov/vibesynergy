@@ -8,8 +8,9 @@ checks nor lists them (#153). Two
 copies matched by name are fine for strength and pilates (VibeSynergy's emoji copy next to
 intervals.icu's); for other sports they are a duplicate.
 
-The window is ``DAYS``: intervals.icu pushes about six days ahead (today + 5). It grows to
-9 to 14 days when VibeSynergy delivers every sport itself.
+The window is the plan horizon, the one setting ``prefs.horizon_days`` (#229: 9 days by
+default, 7 to 14 in Settings): ``window`` and ``for_runtime`` read it. Sessions intervals.icu
+still delivers are checked only ``PUSH_DAYS`` ahead, as far as it pushes.
 
 Two more checks:
 - content: a workout VibeSynergy delivers itself must carry the plan's current content (the
@@ -40,7 +41,6 @@ from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import garmin_strength_delivery
 
-DAYS = 6
 # intervals.icu pushes about six days ahead; sessions it still delivers (indoor rides for
 # Zwift, sports not switched to VibeSynergy) are checked only that far.
 PUSH_DAYS = 6
@@ -66,10 +66,17 @@ def optional(title: str | None) -> bool:
     return bool(_OPTIONAL.search(title or ""))
 
 
+def window(data_dir: Any, today: date) -> tuple[date, date]:
+    """The plan horizon from ``today``: its first and last day (the one setting, #229)."""
+    from vibesynergy.portal import prefs
+
+    return today, today + timedelta(days=prefs.horizon_days(data_dir) - 1)
+
+
 def status(
     engine: Any,
     today: date,
-    days: int = DAYS,
+    days: int,
     vibesynergy_sports: tuple[str, ...] = (),
     now: datetime | None = None,
     mark: str | dict[str, str] | None = None,
@@ -320,7 +327,7 @@ def _delivered(engine: Any) -> set[str]:
         return {f"workout:{row[0]}" for row in rows}
 
 
-def compare(engine: Any, today: date, days: int = DAYS) -> list[dict[str, Any]]:
+def compare(engine: Any, today: date, days: int) -> list[dict[str, Any]]:
     """Per planned session in the window: is intervals.icu's copy on the Garmin, is
     VibeSynergy's, and what else sits there (the parallel week before switching the
     intervals.icu push off per sport)."""

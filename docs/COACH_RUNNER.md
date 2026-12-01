@@ -401,6 +401,18 @@ waits for those syncs (deferred without using an attempt, at most 10 minutes). W
 (setting, runner off, budget) only the syncs run. A run that fails gives the fallback with
 its reason.
 
+## Replan trigger (#229)
+
+On the same scheduler tick as the advice triggers, `coach_runner/replan.py` compares the
+season plan's inputs with a stored fingerprint: every race and event that is not over (date,
+end date, priority, distance, sport, kind, deleted), the stored plan builder settings, the
+injuries (kind `injury`) that started, and whether last week had planned sessions and no
+activity (a missed week). A new injury or missed week counts; one that ends or rolls out of
+view does not, and neither does a race that is over. Phase 1 only logs: a change is written
+as `audit_log` action `replan.would_run` (detail `changes`, `queued: false`) and kept in the
+runner's state doc `replan_trigger` (`fingerprint`, `checked_at`, `last`). The replan task
+that it will queue comes in phase 3. Tests: `tests/test_replan_foundations.py`.
+
 ## Continuous advice (#90)
 
 Decided by the athlete on 17-11-2026: the advice is revised all the time, and every view

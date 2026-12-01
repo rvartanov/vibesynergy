@@ -39,7 +39,7 @@ def test_missing_and_double_sessions_are_reported(monkeypatch) -> None:
             _item(date(2026, 11, 8), "Brick", "cycling", ["plan_tag", "name"]),
         ],
     )
-    out = horizon.status(None, TODAY)
+    out = horizon.status(None, TODAY, 6)
     assert out["level"] == "warn" and out["checked"] == 5
     # Without an engine nothing is known about why: not sent (#232).
     assert out["missing"] == [
@@ -56,7 +56,7 @@ def test_missing_and_double_sessions_are_reported(monkeypatch) -> None:
 
 def test_all_on_garmin_is_ok(monkeypatch) -> None:
     _fake(monkeypatch, [_item(TODAY, "Pilates 60'", "strength_training", ["name"])])
-    assert horizon.status(None, TODAY)["level"] == "ok"
+    assert horizon.status(None, TODAY, 6)["level"] == "ok"
 
 
 def test_vibesynergy_sports_are_checked_further_and_may_have_two_copies(monkeypatch) -> None:

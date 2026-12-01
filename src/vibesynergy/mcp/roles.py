@@ -118,6 +118,8 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_race_update": PLAN,
     "vibesynergy_race_delete": PLAN,
     "vibesynergy_race_revert": PLAN,
+    # A race's priority is a race change too (#229): audited, and a proposal unless approved.
+    "vibesynergy_race_set_priority": PLAN,
     # Writes outside VibeSynergy's plan: intervals.icu itself.
     "vibesynergy_icu_create_event": APPROVAL,
     "vibesynergy_icu_update_event": APPROVAL,
@@ -125,7 +127,6 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_icu_delete_event": APPROVAL,
     "vibesynergy_icu_revert": APPROVAL,
     # Direct changes an advisory AI coach suggests instead.
-    "vibesynergy_race_set_priority": TRUSTED,
     "vibesynergy_coach_memory_write": TRUSTED,
     "vibesynergy_kb_upsert": TRUSTED,
     "vibesynergy_harness_run": TRUSTED,
@@ -144,8 +145,6 @@ _INSTEAD: dict[str, str] = {
     "vibesynergy_icu_delete_event": "propose it with vibesynergy_plan_session_skip; it is "
     "stored as a proposal the athlete approves",
     "vibesynergy_icu_revert": "say what should be undone in a note (vibesynergy_coach_write, "
-    "entry_type note)",
-    "vibesynergy_race_set_priority": "suggest the priority in a note (vibesynergy_coach_write, "
     "entry_type note)",
     "vibesynergy_coach_memory_write": "write what you noticed as a note "
     "(vibesynergy_coach_write, entry_type note); the primary AI coach keeps the memory",
