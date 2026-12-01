@@ -20,7 +20,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, insert, select, update
+from sqlalchemy import Engine, insert, select
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import icu_event, planned_item, race, race_priority
@@ -196,20 +196,6 @@ def resolve(engine: Engine, source: str, source_id: str) -> str | None:
         (r["id"] for r in found if str((r["links"] or {}).get(target) or "") == str(source_id)),
         None,
     )
-
-
-def set_priority(engine: Engine, race_id: str, priority: str | None) -> dict[str, Any]:
-    if priority is not None and priority not in PRIORITIES:
-        raise ValueError("priority must be A, B, C or null")
-    with engine.begin() as conn:
-        done = conn.execute(
-            update(race)
-            .where(race.c.id == race_id, race.c.deleted_at.is_(None), race.c.kind == RACE)
-            .values(priority=priority, updated_at=utc_now())
-        ).rowcount
-    if not done:
-        raise LookupError("race not found")
-    return {"source": SOURCE, "source_id": race_id, "priority": priority}
 
 
 # Copy from the calendars ---------------------------------------------------------------

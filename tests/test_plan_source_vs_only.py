@@ -18,7 +18,7 @@ from test_plan_intervals import MONDAY, SATURDAY, _seed
 
 from vibesynergy.coach_runner import context
 from vibesynergy.core.timeutil import Window
-from vibesynergy.query import dashboard, plan, training_plan, week_progress
+from vibesynergy.query import dashboard, plan, race_priority, training_plan, week_progress
 from vibesynergy.store.schema import icu_event
 
 BLOCKS = ("today", "plan_horizon", "plan_next_week", "week", "races", "plan_match")
@@ -142,7 +142,7 @@ def test_an_intervals_icu_change_changes_nothing(runtime, monkeypatch) -> None:
         runtime.engine, week=1, note="Een nieuwe week.", reason="test", author="test"
     )
     (winter,) = [r for r in races.rows(runtime.engine, MONDAY) if r["title"] == "WINTER TRAIL"]
-    races.set_priority(runtime.engine, winter["race_id"], "B")
+    race_priority.set_priority(runtime.engine, "vibesynergy", winter["race_id"], "B")
     changed = _snapshot(runtime, monkeypatch, MONDAY)
     assert changed != before[MONDAY] and "Een nieuwe week." in changed
 

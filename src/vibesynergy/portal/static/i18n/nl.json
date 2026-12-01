@@ -1798,10 +1798,10 @@
  "Recovery week": "Herstelweek",
  "Race week": "Raceweek",
  "Taper week": "Taperweek",
- "Next 9 days": "Komende 9 dagen",
+ "Next {n} days": "Komende {n} dagen",
  "Next week": "Volgende week",
  "Previous week": "Vorige week",
- "Nothing planned in the next 9 days.": "Niets gepland in de komende 9 dagen.",
+ "Nothing planned in the next {n} days.": "Niets gepland in de komende {n} dagen.",
  "Phases": "Fases",
  "this week": "deze week",
  "Workout details": "Details van de training",
@@ -2650,7 +2650,7 @@
  "Test started. The report is in your mail in a few minutes and under Last run.": "Test gestart. Het rapport staat over een paar minuten in je mail en onder Laatste run.",
  "fitness": "fitheid",
  "plan for next week": "plan voor volgende week",
- "plan for the next 9 days": "plan voor de komende 9 dagen",
+ "plan for the coming days": "plan voor de komende dagen",
  "recent reports": "recente rapporten",
  "recovery": "herstel",
  "what was planned that day": "wat die dag gepland stond",
@@ -3522,5 +3522,7 @@
  "intervals.icu did not accept {n} sessions of your plan.": "intervals.icu nam {n} trainingen van je plan niet aan.",
  "Not copied": "Niet gekopieerd",
  "Your planned workouts now reach your Garmin straight from your plan, also when intervals.icu does not take them. When one is not on your watch yet, the Planning page says why and has a Try again button.": "Je geplande trainingen komen nu rechtstreeks vanuit je plan op je Garmin, ook als intervals.icu ze niet aanneemt. Staat er een nog niet op je horloge, dan zegt de pagina Planning waarom en heeft ze een knop Opnieuw proberen.",
- "Plan sessions reach Garmin from VibeSynergy's plan itself, not through intervals.icu. vibesynergy_plan_session_set stores sport as intervals.icu's type (running becomes Run, strength becomes WeightTraining) and refuses an unknown one; the horizon in vibesynergy_today gives each missing session a cause and lists pending ones apart.": "Trainingen uit het plan komen op Garmin vanuit het plan van VibeSynergy zelf, niet via intervals.icu. vibesynergy_plan_session_set slaat sport op als het type van intervals.icu (running wordt Run, strength wordt WeightTraining) en weigert een onbekende; de horizon in vibesynergy_today geeft elke ontbrekende training een oorzaak en noemt wat onderweg is apart."
+ "Plan sessions reach Garmin from VibeSynergy's plan itself, not through intervals.icu. vibesynergy_plan_session_set stores sport as intervals.icu's type (running becomes Run, strength becomes WeightTraining) and refuses an unknown one; the horizon in vibesynergy_today gives each missing session a cause and lists pending ones apart.": "Trainingen uit het plan komen op Garmin vanuit het plan van VibeSynergy zelf, niet via intervals.icu. vibesynergy_plan_session_set slaat sport op als het type van intervals.icu (running wordt Run, strength wordt WeightTraining) en weigert een onbekende; de horizon in vibesynergy_today geeft elke ontbrekende training een oorzaak en noemt wat onderweg is apart.",
+ "The taper now comes from your plan's own weeks. The start page shows your plan's phase, and the race week by name.": "De afbouw komt nu uit de weken van je eigen schema. De startpagina toont de fase van je schema, en de raceweek bij naam.",
+ "plan_phase is read from the plan's weeks (race_week, taper or build, with source, week_phase and week_kind); there is no fixed 14-day taper. The standing approval to fill a free slot holds only inside the plan horizon (coach handbook, connection.plan_horizon). vibesynergy_race_set_priority is a plan tool now: audited with an audit_id, and an AI coach's own change is a proposal.": "plan_phase komt uit de weken van het schema (race_week, taper of build, met source, week_phase en week_kind); er is geen vaste afbouw van 14 dagen meer. De vaste toestemming om een lege plek te vullen geldt alleen binnen de planhorizon (coach-handboek, connection.plan_horizon). vibesynergy_race_set_priority is nu een plantool: vastgelegd met een audit_id, en een eigen wijziging van een AI-coach wordt een voorstel."
 }

@@ -142,16 +142,33 @@ def _refresh_min(value: Any) -> int:
     return value
 
 
+# The plan horizon (#195, #229): the days ahead, today included, that the AI coach adapts
+# daily, that VibeSynergy keeps on Garmin and checks, and where the primary AI coach may fill
+# a free slot without a separate approval. One setting (Settings → Plan), read by every
+# consumer through ``horizon_days``.
+HORIZON_DEFAULT = 9
+HORIZON_MIN = 7
+HORIZON_MAX = 14
+
+
 def _horizon_days(value: Any) -> int:
     """Days ahead VibeSynergy keeps on Garmin and checks (/#195): 7 to 14, default 9."""
-    if isinstance(value, bool) or not isinstance(value, int) or not 7 <= value <= 14:
-        raise ValueError("plan_horizon_days: whole days from 7 to 14")
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not HORIZON_MIN <= value <= HORIZON_MAX
+    ):
+        raise ValueError(f"plan_horizon_days: whole days from {HORIZON_MIN} to {HORIZON_MAX}")
     return value
 
 
 def horizon_days(data_dir) -> int:
+    """The plan horizon in days, today included: the one setting every consumer reads."""
+    if data_dir is None:
+        return HORIZON_DEFAULT
     value = load(data_dir).get("plan_horizon_days")
-    return value if isinstance(value, int) and 7 <= value <= 14 else 9
+    ok = isinstance(value, int) and not isinstance(value, bool)
+    return value if ok and HORIZON_MIN <= value <= HORIZON_MAX else HORIZON_DEFAULT
 
 
 def _weather_location(value: Any) -> dict[str, Any]:

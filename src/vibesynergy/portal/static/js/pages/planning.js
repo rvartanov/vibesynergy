@@ -388,10 +388,11 @@ function phasesHtml(phases, weeks, today) {
     <ul class="trends">${rows}</ul></section>`;
 }
 
-// Next nine days ------------------------------------------------------------------------
+// The plan horizon's days (Settings → Plan, 9 by default) -------------------------------
 
 function upcomingHtml(upcoming) {
   const items = upcoming?.items || [];
+  const span = Number(upcoming?.days) || 9;
   const byDay = new Map();
   for (const item of items) {
     if (!byDay.has(item.date)) byDay.set(item.date, []);
@@ -402,8 +403,8 @@ function upcomingHtml(upcoming) {
       ${rows.map(sessionHtml).join("")}
     </li>`).join("");
   return `<section class="card" aria-labelledby="plan-next-title">
-    <h2 id="plan-next-title">${t("Next 9 days")}</h2>
-    ${days ? `<ol class="plan-days">${days}</ol>` : `<p class="empty">${t("Nothing planned in the next 9 days.")}</p>`}
+    <h2 id="plan-next-title">${t("Next {n} days", { n: number(span) })}</h2>
+    ${days ? `<ol class="plan-days">${days}</ol>` : `<p class="empty">${t("Nothing planned in the next {n} days.", { n: number(span) })}</p>`}
   </section>`;
 }
 

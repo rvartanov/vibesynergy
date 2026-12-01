@@ -318,7 +318,9 @@ def test_primary_race_wins(runtime):
     phase = plan.race_phase(runtime.engine, today)
     assert phase["next_race"]["name"] == "Veluwe Ultra Trail 75 km"
     assert phase["next_race"]["days_to_go"] == 43
-    assert phase["plan_phase"] == {"phase": "build", "days_left": 43 - plan.TAPER_DAYS}
+    # No plan weeks: no taper is known, so build until the race week (Monday 23-11, #229).
+    assert phase["plan_phase"]["phase"] == "build"
+    assert phase["plan_phase"]["days_left"] == (date(2026, 11, 23) - today).days
     # Garmin's primary race became an A race in VibeSynergy; primary is the next A race.
     assert phase["next_race"]["source"] == "vibesynergy"
     assert phase["next_race"]["source_id"] == "2026-11-28-veluwe-ultra-trail-75-km"

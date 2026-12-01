@@ -50,7 +50,9 @@ _FAMILIES = (
 )
 TRAINING_KINDS = {"workout", "plan_workout"}
 ENDED = {"completed", "cancelled", "canceled", "ended", "abandoned"}
-TAPER_DAYS = 14
+# The phase toward the primary race (``plan_phase``, #229): read from the plan's weeks, never
+# from a fixed number of days. ``TAPERING`` are the phases in which freshness comes first.
+TAPERING = frozenset({"taper", "race_week"})
 # A matched session is "changed" when duration or distance is off by more than this,
 # or when both sides name an intensity and those names differ.
 _CHANGE = 0.25
@@ -477,7 +479,7 @@ def plan(
         "commitments": [i for i in items if i["kind"] == "commitment"],
         "next_event": race_rows[0] if race_rows else None,
         "races": race_rows[:5],
-        **race_phase_from_events(upcoming, today),
+        **race_phase_from_events(upcoming, today, engine),
         "items": items,
         "plan_source": VIBESYNERGY
         if layer["plan_start"] is not None and layer["plan_start"] <= window.end
@@ -856,11 +858,14 @@ def _event_day(event: dict[str, Any]) -> date:
     return date.fromisoformat(str(value)[:10])
 
 
-def race_phase_from_events(events: list[dict[str, Any]], today: date) -> dict[str, Any]:
+def race_phase_from_events(
+    events: list[dict[str, Any]], today: date, engine: Engine | None = None
+) -> dict[str, Any]:
     """The next A race sets the phase. An earlier race is a tune-up, not the taper.
 
     ``events`` are VibeSynergy's races (``races.rows``); the priority is their own letter.
     The primary race is the next A race (#120). With no A race the soonest race leads.
+    The phase is read from the plan's weeks (``engine``; ``plan_phase``).
     """
     races = [event for event in events if event.get("is_race") or event.get("primary")]
     races.sort(key=_event_day)
@@ -898,10 +903,7 @@ def race_phase_from_events(events: list[dict[str, Any]], today: date) -> dict[st
             "priority_origin": origin,
             "is_primary": bool(race.get("primary")),
         },
-        "plan_phase": {
-            "phase": "taper" if days <= TAPER_DAYS else "build",
-            "days_left": days if days <= TAPER_DAYS else days - TAPER_DAYS,
-        },
+        "plan_phase": plan_phase(engine, race_day, today),
         "supporting": [
             {
                 "name": event.get("title") or "",
@@ -915,6 +917,72 @@ def race_phase_from_events(events: list[dict[str, Any]], today: date) -> dict[st
             }
             for event, letter, event_origin in supporting
         ],
+    }
+
+
+def _tapering_week(week: dict[str, Any]) -> bool:
+    """A plan week that is part of a taper: its kind is ``taper`` or its phase says so (the
+    plan's own word, "Taper", in either language)."""
+    return week.get("kind") == "taper" or "taper" in str(week.get("phase") or "").casefold()
+
+
+def _plan_weeks(engine: Engine | None, first: date, last: date) -> dict[date, dict[str, Any]]:
+    """The leading plan's weeks whose Monday is in ``first``..``last``, by Monday."""
+    if engine is None:
+        return {}
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_week
+
+    own = plan_model.leading_plan(engine)
+    if own is None:
+        return {}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_week.c.monday, plan_week.c.phase, plan_week.c.kind).where(
+                plan_week.c.plan_id == own, plan_week.c.monday.between(first, last)
+            )
+        ).mappings()
+        return {row["monday"]: dict(row) for row in rows}
+
+
+def plan_phase(engine: Engine | None, race_day: date, today: date) -> dict[str, Any]:
+    """Where today stands toward the primary race, read from the plan (#229).
+
+    One taper source: the plan's weeks (``plan_week``), never a fixed number of days.
+
+    - ``race_week``: today is in the race's own week (Monday to Sunday);
+    - ``taper``: today is in the taper, the unbroken run of taper weeks (kind ``taper``, or
+      a phase named taper) right before the race week;
+    - ``build``: before that. ``days_left`` is then the days until the taper (or, without
+      taper weeks, the race week) starts; in the taper and race week the days to the race.
+
+    ``week_phase`` and ``week_kind`` are the plan's own words for this week. ``source`` says
+    where the phase comes from: ``plan`` when the plan has a week for today; ``race_date``
+    when it has none (no plan yet, or the plan ends before today). Then no taper is known:
+    VibeSynergy holds no taper length of its own (coaching values come from the plan and
+    the KB method), so only the race week itself counts and the phase is ``build`` before
+    it."""
+    this_monday = today - timedelta(days=today.weekday())
+    race_monday = race_day - timedelta(days=race_day.weekday())
+    weeks = _plan_weeks(engine, this_monday, race_monday)
+    current = weeks.get(this_monday)
+    start = race_monday
+    if current is not None:
+        while (week := weeks.get(start - timedelta(days=7))) is not None and _tapering_week(week):
+            start -= timedelta(days=7)
+    days = (race_day - today).days
+    if this_monday >= race_monday:
+        phase, left = "race_week", days
+    elif this_monday >= start:
+        phase, left = "taper", days
+    else:
+        phase, left = "build", (start - today).days
+    return {
+        "phase": phase,
+        "days_left": left,
+        "source": "plan" if current is not None else "race_date",
+        "week_phase": (current or {}).get("phase"),
+        "week_kind": (current or {}).get("kind"),
     }
 
 
@@ -935,7 +1003,7 @@ def race_phase(engine: Engine, today: date) -> dict[str, Any]:
     """Cheap shared projection for daily reads that do not need a full calendar."""
     from vibesynergy.query import races
 
-    return race_phase_from_events(races.rows(engine, today, since=today), today)
+    return race_phase_from_events(races.rows(engine, today, since=today), today, engine)
 
 
 def _mirror_title_key(item: dict) -> tuple[date, str] | None:

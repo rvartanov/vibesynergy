@@ -457,6 +457,21 @@ ITEMS: tuple[Item, ...] = (
         "Run, strength becomes WeightTraining) and refuses an unknown one; the horizon in "
         "vibesynergy_today gives each missing session a cause and lists pending ones apart.",
     ),
+    Item(
+        "229-taper-from-plan",
+        "you",
+        "The taper now comes from your plan's own weeks. The start page shows your plan's "
+        "phase, and the race week by name.",
+    ),
+    Item(
+        "229-ai-foundations",
+        "ai",
+        "plan_phase is read from the plan's weeks (race_week, taper or build, with source, "
+        "week_phase and week_kind); there is no fixed 14-day taper. The standing approval "
+        "to fill a free slot holds only inside the plan horizon (coach handbook, "
+        "connection.plan_horizon). vibesynergy_race_set_priority is a plan tool now: "
+        "audited with an audit_id, and an AI coach's own change is a proposal.",
+    ),
 )
 
 VERSION = RELEASES[0].version

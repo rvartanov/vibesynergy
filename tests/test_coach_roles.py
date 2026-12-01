@@ -288,7 +288,6 @@ def test_two_clients_with_different_roles_write_the_plan_differently(rt) -> None
             "vibesynergy_activity_publish",
             {"id": "garmin:1", "destination": "strava", "preview_version": "1"},
         ),
-        ("vibesynergy_race_set_priority", {"source": "vibesynergy", "source_id": "x"}),
     ],
 )
 def test_an_advisory_write_outside_its_role_is_refused_with_a_clear_error(

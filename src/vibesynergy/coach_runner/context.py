@@ -195,11 +195,22 @@ def _recovery(rt, day, cache):
     return _brief(rt, day, cache).get("recovery")
 
 
+def _horizon_days(rt) -> int:
+    """The plan horizon in days (the one setting, ``prefs.horizon_days``, #229)."""
+    from vibesynergy.portal import prefs
+
+    return prefs.horizon_days(getattr(getattr(rt, "settings", None), "data_dir", None))
+
+
 def _plan_horizon(rt, day, cache):
     from vibesynergy.query import plan_model
 
-    found = plan_model.view(rt.engine, day, day + timedelta(days=8))
+    last = day + timedelta(days=_horizon_days(rt) - 1)
+    found = plan_model.view(rt.engine, day, last)
     return {
+        # The horizon: its length and last day (the day the morning run fills).
+        "days": _horizon_days(rt),
+        "through": last.isoformat(),
         "version": found.get("version"),
         "sessions": [
             {
@@ -239,7 +250,7 @@ def _weather(rt, day, cache):
     from vibesynergy.query import activity_weather
 
     found = activity_weather.forecast(rt)
-    found["days"] = (found.get("days") or [])[:9]  # the plan horizon
+    found["days"] = (found.get("days") or [])[: _horizon_days(rt)]  # the plan horizon
     return found
 
 
@@ -465,9 +476,16 @@ def _kb_due(rt, day, cache):
 
 
 def _races(rt, day, cache):
+    """The races, and where today stands toward the primary race as the plan has it
+    (``plan_phase``: race week, taper or build, from the plan's weeks, #229)."""
     from vibesynergy.query import plan
 
-    return plan.calendar_races(rt.engine, day)
+    phase = plan.race_phase(rt.engine, day)
+    return {
+        "races": plan.calendar_races(rt.engine, day),
+        "next_race": phase.get("next_race"),
+        "plan_phase": phase.get("plan_phase"),
+    }
 
 
 ACTIVITY_BUDGET = 8000  # characters for the whole block: a brick of up to five activities
@@ -803,8 +821,9 @@ BLOCKS: dict[str, Block] = {
         Block("today", "Vandaag", 3000, _today, version=3),
         Block("recovery", "Herstel", 1200, _recovery),
         # Version 2 (#153): Garmin workouts and events that are not VibeSynergy's own
-        # (Garmin Coach, added by hand) are gone from the guard and the week.
-        Block("plan_horizon", "Plan komende 9 dagen", 10000, _plan_horizon, version=2),
+        # (Garmin Coach, added by hand) are gone from the guard and the week. Version 3
+        # (#229): the window is the plan horizon setting, with ``days`` and ``through``.
+        Block("plan_horizon", "Plan: de horizon", 10000, _plan_horizon, version=3),
         Block("plan_next_week", "Plan volgende week", 2500, _plan_next_week),
         Block("week", "Deze week", 6000, _week, version=2),
         Block("weather", "Weer", 2000, _weather),
@@ -868,7 +887,9 @@ BLOCKS: dict[str, Block] = {
         ),
         Block("month", "Vorige maand", 4000, _month),
         # Version 2 (#111): VibeSynergy's own races; the primary race is the next A race.
-        Block("races", "Wedstrijden", 1500, _races, version=2),
+        # Version 3 (#229): with the next race and the phase from the plan (race week,
+        # taper or build), for the race brief and the block review.
+        Block("races", "Wedstrijden en fase", 2500, _races, version=3),
         Block("kb_due", "Kennisbank: te controleren", 3000, _kb_due),
         Block("threshold_signals", "Drempelsignalen", 4000, _threshold_signals),
         Block("block", "Blok dat eindigt", 6000, _block),

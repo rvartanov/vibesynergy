@@ -310,11 +310,22 @@ def register(kit: PortalKit) -> None:
 
     @router.post("/race-priority")
     def save_race_priority(request: RacePriorityRequest) -> dict[str, Any]:
-        """Store A, B or C on one of VibeSynergy's races. Null clears it. No sync changes it."""
+        """Store A, B or C on one of VibeSynergy's races. Null clears it. No sync changes it.
+        Your own change: written at once, with an audit row (undo with its audit_id) and a
+        plan change on the coach feed, like every race change (#229)."""
+        from vibesynergy.query import plan_model
         from vibesynergy.query.race_priority import set_priority
 
         try:
-            saved = set_priority(engine, request.source, request.source_id, request.priority)
+            saved = set_priority(
+                engine,
+                request.source,
+                request.source_id,
+                request.priority,
+                reason="priority set in the portal",
+                author="portal",
+            )
+            plan_model.mirror_soon(rt.jobs)
             return envelope(saved)
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "race_not_found"})

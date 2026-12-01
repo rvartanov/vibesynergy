@@ -13,6 +13,18 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The taper now comes from your plan: the start page, the daily advice, the race brief and
+  the block review call it a taper when your plan's weeks say so, and the race week by name.
+  Without a plan only the race week itself counts (#229).
+- One plan horizon everywhere: the days you set under Settings (9 by default) are the days
+  the AI coach adapts, the days on your Garmin and the "Next days" on the Planning page. The
+  AI coach adds new sessions on its own only inside those days (#229).
+- Changing a race's priority is now saved like every other race change: with an undo, on the
+  coach feed, and an AI coach's own change waits for your yes (#229).
+- VibeSynergy now notices when a race, an event, your plan settings, a new injury or a
+  missed week would call for a revised plan, and notes it for the coming plan revisions
+  (#229).
+
 ## 0.1.0-beta.0.40 – 1-12-2026
 
 - Your planned workouts reach your Garmin straight from your plan, also when intervals.icu does

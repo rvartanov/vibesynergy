@@ -18,6 +18,10 @@ Continuous advice (#90): between the fixed runs, new data makes a new version of
 current advice (``triggers.due``: the change, the wait, the daily limit). That is also how
 the injury check and the check-in reaction start.
 
+Replan (#229): on the same tick ``replan.check`` compares the season plan's inputs (races and
+events, the plan builder settings, a new injury, a missed week) with the stored fingerprint.
+For now it only logs a change (``replan.would_run``); the replan task follows in phase 3.
+
 The insight run is not scheduled: ``on_agent_event`` is an internal subscriber of the agent
 events (``query/agent_events.py``) and queues a ``coach_run`` for every ``activity.published``
 event with an activity still missing its public insight, in the same transaction as the event.
@@ -93,6 +97,9 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
     # injury, a workout, the plan, a reply. The injury and check-in tasks run from here.
     if (update := triggers.due(rt, cfg, now)) is not None:
         out.append(update)
+    # A race, event, plan setting or large disruption changed (#229): phase 1 logs that a
+    # revision would run; the replan task that it will queue comes in phase 3.
+    _replan_check(rt, now)
     # The insight follows VibeSynergy's texts (#114): a text changed after it, or the
     # athlete's correction, rewrites that one insight.
     out.extend(insight_rewrite.due(rt, cfg, now))
@@ -106,6 +113,15 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+def _replan_check(rt, now: datetime) -> None:
+    from vibesynergy.coach_runner import replan
+
+    try:
+        replan.check(rt, now)
+    except Exception:  # a failure here never stops the other runs
+        log.exception("checking the replan fingerprint failed")
 
 
 def tests_done(rt, cfg, day: date) -> list[tuple[str, list[str]]]:

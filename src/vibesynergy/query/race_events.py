@@ -152,7 +152,10 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
     sport = str(sport).strip().lower() if sport not in (None, "") else None
     if sport is not None and sport not in SPORTS:
         raise RaceError(f"sport must be one of {', '.join(SPORTS)}")
-    if kind == RACE and sport is None:
+    # A race needs a sport. An older race stored without one (adopted from a calendar) can
+    # still be changed otherwise, its priority say, without choosing a sport first (#229).
+    legacy = current is not None and (current.get("kind") or RACE) == RACE and "sport" not in given
+    if kind == RACE and sport is None and not legacy:
         raise RaceError("a race needs a sport")
     row["sport"] = sport
     row["distance_m"] = merged["distance_m"]

@@ -228,7 +228,10 @@ Details: [SOURCES.md](SOURCES.md).
   (#153). VibeSynergy's own copies on Garmin fold into their session; the synced Garmin
   calendar stays in the database and VibeSynergy does not change it.
 - **Races**: VibeSynergy's own race list with an A/B/C priority per race (Calendar page,
-  `vibesynergy_race_set_priority`); the next A race is the primary race and sets the taper.
+  `vibesynergy_race_set_priority`); the next A race is the primary race. A priority change is
+  saved like every race change: with a reason, an undo and a plan change on the coach feed;
+  an AI coach's own change waits for your yes (#229). The taper and the race week come from
+  your plan's weeks; without a plan only the race week itself counts (#229).
   Garmin and intervals.icu events are no races; the races they held moved into VibeSynergy
   once, and `vibesynergy plan import-races` copies new ones on request.
 - **Races and events, added, changed and deleted** (#91): Planning & progress → "Races and
@@ -413,7 +416,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   second opinion and proposals only). VibeSynergy enforces it for every write, whatever
   the app or model. Plan changes an AI coach may not make by itself wait under Waiting for
   you with Approve and Reject; approving carries them out. The primary AI coach may still
-  fill the horizon by itself: a new session in a free slot of a week that has its note. An advisory AI coach's advice
+  fill the horizon by itself: a new session in a free slot inside the plan horizon (Settings,
+  9 days by default, #229), in a week that has its note. An advisory AI coach's advice
   shows as "Second opinion" with the day's advice on the start page and the Coach page,
   flagged where it differs from your AI coach in safety level or a session decision.
 

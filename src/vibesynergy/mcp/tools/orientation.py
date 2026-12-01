@@ -90,8 +90,9 @@ def register(kit: ToolKit) -> None:
         knowledge-base articles (slugs to read with vibesynergy_kb_get), the active rule ids
         (cite them in kb_rules), this connection's scopes against what the coach loop
         needs, and connection: your role next to other AI coaches (the athlete's own agent,
-        primary AI coach or advisory AI coach), what that role may write, and the author
-        suffix for your idempotency keys. include_protocol=false
+        primary AI coach or advisory AI coach), what that role may write, the author
+        suffix for your idempotency keys and plan_horizon (the days, from today, that the
+        AI coach adapts daily and may fill; the athlete sets it). include_protocol=false
         returns only the index and protocol_version, for later runs.
         """
         from vibesynergy.mcp import roles
@@ -111,27 +112,62 @@ def register(kit: ToolKit) -> None:
                 "key_suffix": suffix,
                 "idempotency_key_example": f"morning-{today().isoformat()}-{suffix}",
                 "writes_daily_advice": role != roles.ADVISORY,
+                # The plan horizon (#229): the days the AI coach adapts daily and may fill a
+                # free slot of without a separate approval (the primary AI coach).
+                "plan_horizon": _horizon_view(),
             },
         )
         return envelope(data, warnings=warnings)
 
-    @tool(WRITE, "plan.propose")
+    def _horizon_view() -> dict[str, Any]:
+        from vibesynergy.query import horizon
+
+        first, last = horizon.window(rt.settings.data_dir, today())
+        return {
+            "days": (last - first).days + 1,
+            "from": first.isoformat(),
+            "through": last.isoformat(),
+        }
+
+    @tool(WRITE, "plan.write")
     def vibesynergy_race_set_priority(
-        source: str, source_id: str, priority: str | None = None
+        source: str,
+        source_id: str,
+        priority: Literal["A", "B", "C"] | None = None,
+        reason: str | None = None,
+        approval_id: str | None = None,
     ) -> dict[str, Any]:
         """Set one race to A, B or C (null: unset). Races are VibeSynergy's own (#111):
         source vibesynergy and source_id the race id, as vibesynergy_coach_state and
         vibesynergy_plan list them; a Garmin or intervals.icu id of the race's copy also
         works. The next A race is the primary race. A change in Garmin or intervals.icu
-        never changes it. Add, change or delete races with vibesynergy_race_add, _update and
-        _delete."""
-        from vibesynergy.query.race_priority import set_priority
+        never changes it. Like every race change (#229) it is stored with its reason (give
+        one; without it "priority set to A" is stored) and an audit_id that
+        vibesynergy_race_revert undoes, and goes through the same approval as
+        vibesynergy_race_update: the athlete's own agent writes at once, an AI coach's own
+        change is stored as a proposal (written: false) unless approval_id carries the
+        athlete's approval. Add, change or delete races with vibesynergy_race_add, _update
+        and _delete."""
+        from vibesynergy.query import race_events, race_priority
 
         try:
-            saved = set_priority(engine, source, source_id, priority)
-        except (LookupError, ValueError) as exc:
+            race_priority.race_id(engine, source, source_id)
+        except LookupError as exc:
             raise ToolError(str(exc)) from exc
-        return envelope(saved)
+        why = (reason or "").strip() or race_priority.default_reason(priority)
+        try:
+            out = _plan_write(
+                "vibesynergy_race_set_priority",
+                {"source": source, "source_id": source_id, "priority": priority},
+                why,
+                approval_id,
+            )
+        except race_events.RaceError as exc:
+            raise ToolError(str(exc)) from exc
+        data = out.get("data") or {}
+        if "proposal" in data:
+            return out
+        return envelope({**data, "written": True})
 
     @tool(READ, "read")
     def vibesynergy_icu_events(
@@ -194,7 +230,7 @@ def register(kit: ToolKit) -> None:
         """One plan tool call: written when it is approved for this connection's role,
         else stored as a proposal (query.plan_proposals, #118)."""
         from vibesynergy.mcp.scopes import scope_denied
-        from vibesynergy.query import plan_model, plan_proposals
+        from vibesynergy.query import horizon, plan_model, plan_proposals
 
         author = current_author() or "mcp"
         held = plan_proposals.gate(
@@ -205,6 +241,7 @@ def register(kit: ToolKit) -> None:
             approval_id=approval_id,
             author=author,
             author_name=current_label(),
+            horizon=horizon.window(rt.settings.data_dir, today()),
         )
         if held is not None:
             return envelope(held)
@@ -241,11 +278,13 @@ def register(kit: ToolKit) -> None:
         triathlon, duathlon or brick, one Garmin multisport workout. approval_id: the
         athlete's approval, see vibesynergy_coach_handbook (connection); without it an AI
         coach's change is stored as a proposal (written: false). Only the primary AI coach
-        adding a new session (no session_id) in a slot that held none, in a week that has its
-        note, needs none. sport is intervals.icu's type: Run, TrailRun, VirtualRun, Ride,
-        VirtualRide, MountainBikeRide, GravelRide, Swim, OpenWaterSwim, WeightTraining,
-        Workout, Walk, Hike, Yoga, Rowing, NordicSki or Other; running, cycling, strength and
-        the like are stored as that type, anything else is refused. The session reaches
+        adding a new session (no session_id) in a slot that held none, on a day inside the
+        plan horizon (today and the next days, Settings → Plan; vibesynergy_coach_handbook),
+        in a week that has its note, needs none. sport is intervals.icu's type: Run,
+        TrailRun, VirtualRun, Ride, VirtualRide, MountainBikeRide, GravelRide, Swim,
+        OpenWaterSwim, WeightTraining, Workout, Walk, Hike, Yoga, Rowing, NordicSki or Other;
+        running, cycling, strength and the like are stored as that type, anything else is
+        refused. The session reaches
         Garmin from the plan itself, also when intervals.icu refuses its copy."""
         from vibesynergy.query import workout_library, workout_method, workout_rerender
 

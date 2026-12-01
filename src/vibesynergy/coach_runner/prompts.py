@@ -45,7 +45,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES or INSIGHT_RULES change. A test pins the
 # text to this number, so the rules cannot change without a new version (#88).
-RULES_VERSION = 11
+RULES_VERSION = 12
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -188,7 +188,8 @@ RUNNER_RULES = """\
   VibeSynergy voert het dan zelf uit. Schrijf het daarna niet opnieuw; noem het voorstel in
   je rapport.
 - Eén ding mag zonder approval_id: de horizon aanvullen. Een NIEUWE sessie
-  (vibesynergy_plan_session_set zonder session_id) op een plek waar nog niets stond, in een
+  (vibesynergy_plan_session_set zonder session_id) op een plek waar nog niets stond, op een
+  dag binnen de horizon (vandaag tot en met "through" in het blok "plan_horizon") en in een
   week die een weeknotitie heeft, schrijft VibeSynergy direct door. Blijf binnen de
   weeknotitie en de weekdoelen van die week. Een bestaande sessie wijzigen, verplaatsen of
   overslaan, een weeknotitie en een weekdoel hebben altijd approval_id nodig.
@@ -234,8 +235,8 @@ MCP_RULES = """\
     override_reason.
   - primaire AI-coach: jouw advies is het dagadvies. Een planwijziging heeft approval_id
     nodig ("proposal:<id>" of "reply:<id>"); zonder wordt het een voorstel. Alleen een
-    nieuwe sessie op een lege plek in een week met weeknotitie (de horizon aanvullen) mag
-    zonder.
+    nieuwe sessie op een lege plek binnen de horizon, in een week met weeknotitie (de
+    horizon aanvullen), mag zonder.
   - adviserende AI-coach: je geeft een second opinion. Je ochtend- en avondentry staan
     naast het dagadvies, niet in plaats ervan; je planwijzigingen worden altijd een
     voorstel dat {name} goedkeurt. Een write buiten je rol wordt geweigerd, met de reden.
