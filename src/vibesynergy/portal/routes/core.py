@@ -32,6 +32,7 @@ from vibesynergy.portal.api import (
     GearOwnRequest,
     GearServiceAdd,
     GearServiceDone,
+    PlanRevisionComment,
     PortalKit,
     WorkoutGearRequest,
     WorkoutMediaChange,
@@ -358,6 +359,53 @@ def register(kit: PortalKit) -> None:
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         return envelope({"proposal": found, "inbox": inbox.inbox(rt, today())})
+
+    @router.get("/plan/revisions")
+    def plan_revisions_route(limit: int = 10) -> dict[str, Any]:
+        """The plan's latest revisions (#229): cause, reason, what the entry must say, the
+        per-week before and after, and the comments. Newest first."""
+        from vibesynergy.query import plan_revision
+
+        return envelope({"revisions": plan_revision.latest(engine, limit)})
+
+    @router.get("/plan/revisions/{revision_id}")
+    def plan_revision_route(revision_id: int):
+        """One revision with every change's state before and after."""
+        from vibesynergy.query import plan_revision
+
+        try:
+            return envelope({"revision": plan_revision.get(engine, revision_id)})
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+
+    @router.post("/plan/revisions/{revision_id}/revert")
+    def plan_revision_revert(revision_id: int):
+        """ "Herstellen": the athlete undoes a whole revision, at once."""
+        from vibesynergy.query import plan_model, plan_revision
+
+        try:
+            done = plan_revision.revert(
+                engine, revision_id, author="portal", today=today(), reason="undone in the portal"
+            )
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+        plan_model.mirror_soon(rt.jobs)
+        return envelope(done)
+
+    @router.post("/plan/revisions/{revision_id}/comments")
+    def plan_revision_comment(revision_id: int, request: PlanRevisionComment):
+        """ "Commentaar geven": the athlete's comment on a revision; the AI coach reads it."""
+        from vibesynergy.query import plan_revision
+
+        try:
+            found = plan_revision.add_comment(engine, revision_id, request.text, author="user")
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+        return envelope({"comment": found})
 
     @router.post("/plan_conflict/{mirror}/resume")
     def plan_conflict_resume(mirror: str):

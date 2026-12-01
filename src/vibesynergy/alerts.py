@@ -78,6 +78,8 @@ KINDS: dict[str, tuple[str, list[str]]] = {
     "plan_conflict": ("Another app keeps overwriting your plan", ALL),
     # A RunSynergy group training to adopt as a workout, with its day (#113).
     "group_training": ("A group training from RunSynergy to adopt", ["portal", "push"]),
+    # A revision of the season plan, applied at once (#229): what changed and why, with undo.
+    "plan_revision": ("Your plan was revised", ["portal", "push"]),
 }
 # Kinds whose end is no news: the athlete handled it himself.
 QUIET_END = frozenset({"group_training"})
@@ -415,6 +417,7 @@ def collect(rt: Any, today: date, since: datetime | None = None) -> list[Alert]:
     out += _daily(rt, contact.coach_since(rt, since))
     out += _expiring_tokens(rt)
     out += _plan_conflicts(rt)
+    out += _plan_revisions(rt, since)
     out += _group_trainings(rt, today)
     return Collected(out, frozenset(hold))
 
@@ -487,6 +490,47 @@ def _plan_conflicts(rt: Any) -> list[Alert]:
             kind="plan_conflict",
         )
         for item in found
+    ]
+
+
+def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
+    """The notice for one applied plan revision (#229): "Schema herzien: …" with its reason,
+    and what it must say about itself."""
+    reason = _headline(str(revision.get("reason") or "").split("\n")[0], 160)
+    text = tr("Plan revised: {reason}", reason=reason)
+    kinds = {f.get("kind") for f in revision.get("flags") or []}
+    if "large_beyond_horizon" in kinds:
+        text += " " + tr("Large change beyond the horizon.")
+    if "no_clear_cause" in kinds:
+        text += " " + tr("No clear cause.")
+    if "setting" in kinds:
+        text += " " + tr("A setting you chose did not fit; see what was done instead.")
+    return text + " " + tr("You can undo it or comment on it.")
+
+
+def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
+    """A plan revision applied since the previous check: a one-off notice (#229). The link
+    opens the coach feed, where its entry has the per-week before and after."""
+    if not since:
+        return []
+    from vibesynergy.query import plan_revision
+
+    try:
+        found = plan_revision.applied_since(rt.engine, since)
+    except Exception:  # an alert check never breaks the others
+        log.warning("reading the plan revisions failed", exc_info=True)
+        return []
+    tr = i18n.for_settings(rt.settings)
+    return [
+        Alert(
+            f"plan_revision:{str(r['id']).translate(_LETTERS)}",
+            "info",
+            plan_revision_text(r, tr),
+            "#/coach",
+            event=True,
+            kind="plan_revision",
+        )
+        for r in found
     ]
 
 

@@ -1126,10 +1126,34 @@ stays in the plan's history.
 - Returns: `session_id`, `status` (`skipped`), `version`.
 
 #### `vibesynergy_plan_week_set` *(scope `plan.write`)*
-Change the note of one week (its intent and structure). A week that is not in the plan yet
-is added with its first note.
-- Params: `reason`, `week` (the plan's week number), `note`.
-- Returns: `week`, `version`.
+Change one week in one plan version: its note (intent and structure) and its season layer
+(#229). Only what is given changes. A week that is not in the plan yet is added.
+- Params: `reason`, `week` (the plan's week number), and any of `note` (`""` clears it),
+  `phase` (base, build, peak, taper, recovery, race, or the plan's own word), `kind` (`load`,
+  `recovery`, `taper`, `race`), `hours` (hours per sport, `{"run": 3.5}`; sets the hours
+  label too), `targets` (per sport `{"time_s", "distance_m", "load"}`; no values removes that
+  target), `approval_id`.
+- Returns: `week`, `version`, the fields that were set and `targets`.
+
+#### `vibesynergy_plan_revisions`
+The plan's revisions (#229), newest first: `id`, `cause`, `reason`, `status` (`applied` or
+`reverted`), `version`, `flags` (`large_beyond_horizon`, `no_clear_cause`, `setting` with
+`setting`, `chosen`, `used`; `kb_rule_missing` with `rule`), `weeks` (per week before and
+after: phase, kind, hours, targets, sessions added, changed, moved and removed) and
+`comments`. Read the comments before you change the plan again.
+- Params: `revision_id` (one revision with every item's full state before and after),
+  `limit` (default 5).
+
+#### `vibesynergy_plan_revision_revert` *(scope `plan.write`)*
+Undo a whole revision in one new plan version. An item changed again since, or now in the
+past, is kept and listed in `kept`. A plan tool: an AI coach's undo is a proposal unless
+approved.
+- Params: `reason`, `revision_id`, `approval_id`.
+- Returns: `revision`, `version`, `restored` (counts), `kept`.
+
+#### `vibesynergy_revision_comment` *(scope `coach.write`)*
+Add a comment to a revision; it changes nothing in the plan.
+- Params: `revision_id`, `text`.
 
 #### `vibesynergy_plan_target_set` *(scope `plan.write`)*
 Set one weekly target for a sport.

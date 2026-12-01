@@ -24,6 +24,16 @@ The short "What changed" the portal shows after an update is in
 - VibeSynergy now notices when a race, an event, your plan settings, a new injury or a
   missed week would call for a revised plan, and notes it for the coming plan revisions
   (#229).
+- Your whole season can now live in your plan, up to your A race (and your last race when
+  that is later): each week's phase, kind, hours per sport and targets, and a complete session
+  for every training day, built by the plan builder with your B and C races and your events
+  in it. A rebuild keeps past days, what you agreed and what you changed by hand. Sessions
+  further ahead than your plan horizon stay in VibeSynergy until the horizon reaches them; only
+  then they go to intervals.icu and your Garmin (#229).
+- A plan revision is applied at once and tells you what changed per week and why, with a
+  notice "Schema herzien". It says so when it is a large change beyond your horizon, when it
+  has no clear cause, or when a setting you chose did not fit. You can undo the whole
+  revision in one go and leave a comment on it for your AI coach (#229).
 
 ## 0.1.0-beta.0.40 – 1-12-2026
 

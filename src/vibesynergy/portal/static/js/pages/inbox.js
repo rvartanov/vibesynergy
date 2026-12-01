@@ -39,7 +39,12 @@ export function planChangeText(change) {
     case "skip":
       return t("Drop {name} on {day}.", { name, day });
     case "week":
-      return t("New note for plan week {week}.", { week: c.week });
+      return c.phase || c.kind || c.hours || c.targets
+        ? t("Change plan week {week}.", { week: c.week })
+        : t("New note for plan week {week}.", { week: c.week });
+    // Undo a whole plan revision (#229).
+    case "revision_revert":
+      return t("Undo plan revision {n}.", { n: c.revision });
     case "target":
       return t("New weekly target for plan week {week}{sport}.", { week: c.week, sport: sport(c) });
     // Races and events (#91).

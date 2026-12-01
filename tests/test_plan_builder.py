@@ -75,7 +75,7 @@ def test_draft_phases_and_hours() -> None:
     assert weeks[-1] == ("race", "race") and weeks[-3:-1] == [("taper", "taper")] * 2
     assert weeks[-5:-3] == [("peak", "load")] * 2
     assert ("base", "recovery") in weeks  # the 3:1 rhythm puts in a recovery week
-    hours = plan_builder._hours(weeks, 6.0, 10.0, 2)
+    hours = plan_builder._hours(weeks, 6.0, 10.0)
     loads = [h for (p, k), h in zip(weeks, hours, strict=True) if k == "load" and p != "peak"]
     assert loads[0] == 6.0 and loads[-1] == 10.0 and loads == sorted(loads)
     assert hours[-1] == 4.0  # race week: 40 % of the maximum

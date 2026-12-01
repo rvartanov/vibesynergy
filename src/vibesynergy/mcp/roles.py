@@ -111,6 +111,10 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_plan_session_skip": PLAN,
     "vibesynergy_plan_week_set": PLAN,
     "vibesynergy_plan_target_set": PLAN,
+    # Undoing a whole plan revision (#229) is a plan change like the others.
+    "vibesynergy_plan_revision_revert": PLAN,
+    # A comment on a plan revision: a note, every role.
+    "vibesynergy_revision_comment": OPEN,
     # Races and events (#91): the athlete's own agent writes at once; an AI coach's own
     # race change is a proposal (or carries the athlete's approval_id).
     "vibesynergy_race_add": PLAN,

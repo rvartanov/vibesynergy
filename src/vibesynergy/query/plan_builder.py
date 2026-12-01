@@ -287,6 +287,7 @@ SPLITS = {
 RECOVERY_SHARE = 0.65
 TAPER_SHARES = (0.7, 0.5, 0.5, 0.5)
 RACE_SHARE = 0.4
+PEAK_SHARE = 0.9
 PEAK_WEEKS = 2
 
 
@@ -298,11 +299,11 @@ def _race_date(current: dict[str, Any], races: list[dict[str, Any]]) -> date | N
     return date.fromisoformat(found["date"][:10]) if found else None
 
 
-def _phases(n: int, taper: int, rhythm: str) -> list[tuple[str, str]]:
+def _phases(n: int, taper: int, rhythm: str, peak_weeks: int = PEAK_WEEKS) -> list[tuple[str, str]]:
     """(phase, kind) per week: kind is load, recovery, taper or race."""
     out: list[tuple[str, str]] = []
     taper = min(taper, max(n - 1, 0))
-    peak = min(PEAK_WEEKS, max(n - 1 - taper, 0))
+    peak = min(peak_weeks, max(n - 1 - taper, 0))
     rest = max(n - 1 - taper - peak, 0)
     base = round(rest * 0.6)
     cycle = 4 if rhythm == "3:1" else 3
@@ -321,25 +322,39 @@ def _round_quarter(hours: float) -> float:
     return round(hours * 4) / 4
 
 
-def _hours(weeks: list[tuple[str, str]], low: float, high: float, taper: int) -> list[float]:
+def _hours(
+    weeks: list[tuple[str, str]],
+    low: float,
+    high: float,
+    values: dict[str, Any] | None = None,
+) -> list[float]:
+    """Hours per week: rising from ``low`` to ``high`` over the load weeks, then the shares
+    of recovery, peak, taper and race week (``_kb_values``; the code's own without one)."""
+    values = values or {
+        "recovery_share": RECOVERY_SHARE,
+        "taper_shares": TAPER_SHARES,
+        "race_share": RACE_SHARE,
+        "peak_share": PEAK_SHARE,
+    }
     loading = sum(1 for p, k in weeks if p in ("base", "build") and k == "load")
     out: list[float] = []
     seen, last = 0, low
     taper_i = 0
+    shares = values["taper_shares"]
     for phase, kind in weeks:
         if phase in ("base", "build") and kind == "load":
             last = low + (high - low) * (seen / max(loading - 1, 1))
             seen += 1
             out.append(_round_quarter(last))
         elif kind == "recovery":
-            out.append(_round_quarter(last * RECOVERY_SHARE))
+            out.append(_round_quarter(last * values["recovery_share"]))
         elif phase == "peak":
-            out.append(_round_quarter(high * 0.9))
+            out.append(_round_quarter(high * values["peak_share"]))
         elif kind == "taper":
-            out.append(_round_quarter(high * TAPER_SHARES[min(taper_i, len(TAPER_SHARES) - 1)]))
+            out.append(_round_quarter(high * shares[min(taper_i, len(shares) - 1)]))
             taper_i += 1
         else:
-            out.append(_round_quarter(high * RACE_SHARE))
+            out.append(_round_quarter(high * values["race_share"]))
     return out
 
 
@@ -382,6 +397,7 @@ def _sessions(
     minutes: dict[str, float],
     current: dict[str, Any],
     method: Any = None,
+    pattern: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """The week's sessions. Sessions of a fixed length (intervals, tests, strength, swims,
     the brick) count against the week's hours; the endurance sessions share what is left,
@@ -393,7 +409,7 @@ def _sessions(
     # (day, sport, template, wanted minutes or None for the template's own length)
     specs: list[tuple[int, str, str, float | None]] = []
     for sport, total in minutes.items():
-        rows = list(PATTERN[sport][key])
+        rows = list((pattern or PATTERN)[sport][key])
         if current.get("tests") and kind == "recovery" and sport in TESTS:
             rows.append(TESTS[sport] + (None,))
         for day, template, share in rows:
@@ -419,6 +435,10 @@ def _sessions(
             "minutes": round(done["seconds"] / 60),
             # The session's text; its notes start with the gear line when it uses gear (#112).
             "description": done["text"],
+            # What built it, for the season layer's template stamp (#142, #229).
+            "params": done["params"],
+            "load": done["load"],
+            "easier": done["easier"],
         }
 
     budget = sum(minutes.values())
@@ -472,46 +492,521 @@ def _current_weeks(engine: Any, start: date, end: date) -> dict[str, dict[str, A
     return out
 
 
-def draft(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
-    """A first plan from the builder's settings, week by week. Nothing is written."""
+# The season (#229, phase 2) ---------------------------------------------------------
+# One engine for building and revising: ``_season`` computes the whole season up to the A
+# race (and up to the last race when that is later), with the B and C races and events in
+# it; ``draft`` shows it, ``apply`` stores it as the season layer through a plan revision.
+# The builder settings the athlete chose are hard input and never change here. Coaching
+# values that are not settings come from the KB season method (``season_method``).
+# TODO(#155): the weekly pattern (PATTERN, TESTS, STRENGTH, STRENGTH_DAYS) and the shares
+# (SPLITS, RECOVERY_SHARE, TAPER_SHARES, RACE_SHARE, PEAK_SHARE, PEAK_WEEKS) are still in code.
+# They move to the KB season method (``[builder]`` and ``[pattern]``), a KB change the athlete
+# approves; until then a value the article has wins over the one here (``_kb_values``).
+
+
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _kb_values(kb: dict[str, Any]) -> dict[str, Any]:
+    """The builder's shares and pattern, with what the KB season method has on top."""
+    from vibesynergy.query import season_method
+
+    out: dict[str, Any] = {
+        "recovery_share": RECOVERY_SHARE,
+        "taper_shares": TAPER_SHARES,
+        "race_share": RACE_SHARE,
+        "peak_share": PEAK_SHARE,
+        "peak_weeks": PEAK_WEEKS,
+        "pattern": PATTERN,
+    }
+    for key in ("recovery_share", "race_share", "peak_share", "peak_weeks"):
+        found = season_method.number(kb, "builder", key)
+        if found is not None:
+            out[key] = int(found) if key == "peak_weeks" else found
+    builder = kb.get("builder")
+    shares = builder.get("taper_shares") if isinstance(builder, dict) else None
+    if isinstance(shares, list) and shares and all(isinstance(x, (int, float)) for x in shares):
+        out["taper_shares"] = tuple(float(x) for x in shares)
+    pattern = kb.get("pattern")
+    if isinstance(pattern, dict):
+        merged = {sport: dict(rows) for sport, rows in PATTERN.items()}
+        for sport, keys in pattern.items():
+            if sport not in merged or not isinstance(keys, dict):
+                continue
+            for key, rows in keys.items():
+                parsed = _pattern_rows(rows)
+                if parsed is not None:
+                    merged[sport][key] = parsed
+        out["pattern"] = merged
+    return out
+
+
+def _pattern_rows(rows: Any) -> list[tuple[int, str, float | None]] | None:
+    """``[[1, "run_easy", 0.3], [6, "run_long"]]`` from the KB: weekday, template, share."""
+    from vibesynergy.query import workout_library
+
+    if not isinstance(rows, list):
+        return None
+    out: list[tuple[int, str, float | None]] = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) not in (2, 3):
+            return None
+        day, template = row[0], row[1]
+        share = row[2] if len(row) == 3 else None
+        if isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6:
+            return None
+        if template not in workout_library.BY_ID:
+            return None
+        if share is not None and (isinstance(share, bool) or not isinstance(share, (int, float))):
+            return None
+        out.append((day, template, float(share) if share is not None else None))
+    return out
+
+
+_SPORT_TYPE = {"run": "Run", "ride": "Ride", "swim": "Swim", "strength": "WeightTraining"}
+
+
+def _fixed_text(session: dict[str, Any]) -> str:
+    """A fixed moment as a complete session: its name and its length."""
+    return f"{session['name']}\n\n- {int(session['minutes'])}m"
+
+
+def _race_days(found: list[dict[str, Any]]) -> set[date]:
+    return {r["date"] for r in found}
+
+
+def _segments(
+    goal: date, goal_name: str, upcoming: list[dict[str, Any]], start: date, current: dict, kb
+):
+    """The season's weeks as (monday, phase, kind, hours) plus what the entry must name.
+
+    A segment ends at an anchor: the goal race, each later A race and the last race. An A
+    race's taper is the chosen ``taper_weeks``; a later B or C race that ends the season
+    takes ``taper_weeks`` of its priority from the KB, and the weeks after an A race start
+    with the KB's ``recovery_weeks``. A missing KB value is named, never filled in."""
+    from vibesynergy.query import season_method
+
+    values = _kb_values(kb)
+    rhythm = current.get("rhythm") or "3:1"
+    low = float(current.get("hours_min") or 6)
+    high = float(current.get("hours_max") or 10)
+    chosen_taper = int(current.get("taper_weeks") or 2)
+    last = max([goal] + [r["date"] for r in upcoming])
+    anchors: dict[date, tuple[str, str]] = {goal: ("A", goal_name)}
+    for r in upcoming:
+        if r["date"] > goal and (r.get("priority") == "A" or r["date"] == last):
+            anchors.setdefault(r["date"], (r.get("priority") or "C", r["title"]))
+    weeks: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = []
+    seg_start = start
+    previous: str | None = None
+    for day in sorted(anchors):
+        priority, name = anchors[day]
+        n = (_monday(day) - seg_start).days // 7 + 1
+        if n <= 0:
+            continue
+        recovery = 0
+        if previous == "A":
+            found = season_method.number(kb, "races", "A", "recovery_weeks")
+            if found is None:
+                notes.append({"kind": "kb_rule_missing", "rule": "races.A.recovery_weeks"})
+            recovery = min(int(found or 0), max(n - 1, 0))
+        if priority == "A":
+            taper = chosen_taper
+        else:
+            found = season_method.number(kb, "races", priority, "taper_weeks")
+            if found is None:
+                notes.append({"kind": "kb_rule_missing", "rule": f"races.{priority}.taper_weeks"})
+            taper = int(found or 0)
+        room = max(n - recovery - 1, 0)
+        if priority == "A" and taper > room:
+            # The chosen taper does not fit: the closest fit, the other settings kept.
+            notes.append(
+                {
+                    "kind": "setting",
+                    "setting": "taper_weeks",
+                    "chosen": taper,
+                    "used": room,
+                    "race": name,
+                    "date": day.isoformat(),
+                }
+            )
+        phases = [("recovery", "recovery")] * recovery + _phases(
+            n - recovery, taper, rhythm, values["peak_weeks"]
+        )
+        hours = [_round_quarter(low * values["recovery_share"])] * recovery + _hours(
+            phases[recovery:], low, high, values
+        )
+        for i, ((phase, kind), total) in enumerate(zip(phases, hours, strict=True)):
+            weeks.append(
+                {
+                    "monday": seg_start + timedelta(days=7 * i),
+                    "phase": phase,
+                    "kind": kind,
+                    "hours": total,
+                    "race": (priority, name, day) if i == n - 1 else None,
+                }
+            )
+        seg_start = _monday(day) + timedelta(days=7)
+        previous = priority
+    return weeks, notes, values
+
+
+def _easy_window(kb: dict[str, Any], priority: str) -> tuple[int, int]:
+    """Days before and after a B or C race with only easy sessions (KB season method)."""
+    from vibesynergy.query import season_method
+
+    before = season_method.number(kb, "races", priority, "easy_days_before")
+    after = season_method.number(kb, "races", priority, "easy_days_after")
+    return int(before or 0), int(after or 0)
+
+
+def _ease(session: dict[str, Any], method: Any) -> dict[str, Any] | None:
+    """A session that must be easy: as it is, its ``easier`` template, or left out."""
+    from vibesynergy.query import workout_library
+
+    if session.get("fixed") or session.get("load") in (None, "easy"):
+        return session
+    easier = session.get("easier")
+    if not easier or easier not in workout_library.BY_ID:
+        return None
+    params: dict[str, Any] = {}
+    if "minutes" in workout_library.defaults(easier, method) and session.get("minutes"):
+        params["minutes"] = max(20, int(round(session["minutes"] / 5) * 5))
+    done = workout_library.render(easier, "nl", method, **params)
+    return {
+        **session,
+        "template": easier,
+        "name": done["name"],
+        "minutes": round(done["seconds"] / 60),
+        "description": done["text"],
+        "params": done["params"],
+        "load": done["load"],
+        "easier": done["easier"],
+    }
+
+
+def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
+    """The whole season from next Monday, week by week, with a session for every day the
+    pattern trains. Nothing is written."""
+    from vibesynergy.query import races as own_races
+    from vibesynergy.query import season_method, workout_method
+
     info = settings(engine, data_dir, today)
     current = info["settings"]
     race = _race_date(current, info["races"])
     if race is None or race <= today:
         raise ValueError("choose a race in the future first")
-    start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
-    n = min(52, (race - start).days // 7 + 1)
-    phases = _phases(n, int(current.get("taper_weeks") or 2), current.get("rhythm") or "3:1")
-    hours = _hours(
-        phases,
-        float(current.get("hours_min") or 6),
-        float(current.get("hours_max") or 10),
-        int(current.get("taper_weeks") or 2),
+    goal = current.get("goal") or {}
+    goal_name = (goal.get("new") or {}).get("name") or next(
+        (r["title"] for r in info["races"] if r["id"] == goal.get("race")), ""
     )
+    start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+    upcoming = [r for r in own_races.rows(engine, today, since=start) if r["date"] >= start]
+    kb = season_method.load(engine)
+    frame, notes, values = _segments(race, goal_name, upcoming, start, current, kb)
+    frame = frame[:104]  # two years at most
     if current.get("sport") == "triathlon":
         split = SPLITS["long" if current.get("distance") in ("middle", "full") else "short"]
     else:
         split = SPLITS["run"]
-    now = _current_weeks(engine, start, start + timedelta(days=7 * n))
-    from vibesynergy.query import workout_method
-
     method = workout_method.load(engine)
+    end = frame[-1]["monday"] + timedelta(days=6) if frame else start
+    events = own_races.event_rows(engine, start, end)
+    off: set[date] = set()
+    for event in events:
+        if season_method.trains_on(kb, event.get("event_kind") or ""):
+            continue
+        first = event["date"]
+        last = date.fromisoformat(event["extra"]["end"]) - timedelta(days=1)
+        off |= {first + timedelta(days=i) for i in range((last - first).days + 1)}
+    race_days = _race_days(upcoming) | {race}
+    side = [
+        r for r in upcoming if r.get("priority") in ("B", "C") and r["date"] != frame_end(frame)
+    ]
+    missing = {n.get("rule") for n in notes}
+    for r in side:
+        if season_method.race_rule(kb, r["priority"]) is None:
+            rule = f"races.{r['priority']}"
+            if rule not in missing:
+                notes.append({"kind": "kb_rule_missing", "rule": rule})
+                missing.add(rule)
     weeks = []
-    for i, ((phase, kind), total) in enumerate(zip(phases, hours, strict=True)):
-        monday = start + timedelta(days=7 * i)
+    for w in frame:
+        monday = w["monday"]
+        total = w["hours"]
+        sunday = monday + timedelta(days=6)
+        in_week = [r for r in side if monday <= r["date"] <= sunday]
+        for r in in_week:
+            share = season_method.number(kb, "races", r["priority"], "week_hours_share")
+            if share is not None:
+                total = _round_quarter(total * share)
         minutes = {sport: total * 60 * share for sport, share in split.items()}
-        found = _sessions(monday, phase, kind, minutes, current, method)
-        sessions = _when(monday, kind, found, current)
+        found = _sessions(
+            monday, w["phase"], w["kind"], minutes, current, method, values["pattern"]
+        )
+        sessions = _when(monday, w["kind"], found, current)
+        kept = []
+        for s in sessions:
+            day = date.fromisoformat(s["date"])
+            if day in off or day in race_days:
+                continue  # not available, or a race day: the race is the session
+            near = [
+                r
+                for r in side
+                if -_easy_window(kb, r["priority"])[0]
+                <= (day - r["date"]).days
+                <= _easy_window(kb, r["priority"])[1]
+            ]
+            if near:
+                eased = _ease(s, method)
+                if eased is None:
+                    continue
+                s = eased
+            if s.get("fixed"):
+                s = {**s, "description": _fixed_text(s)}
+            kept.append(s)
         weeks.append(
             {
                 "start": monday.isoformat(),
-                "phase": phase,
-                "kind": kind,
+                "phase": w["phase"],
+                "kind": w["kind"],
                 "hours": total,
                 "sports": {sport: round(m / 60, 2) for sport, m in minutes.items()},
-                "sessions": sessions,
-                # The same week in the plan you have now, to compare (nothing is changed).
-                "current": now.get(monday.isoformat()),
+                "sessions": kept,
+                "races": [
+                    {"title": r["title"], "date": r["date"].isoformat(), "priority": r["priority"]}
+                    for r in upcoming
+                    if monday <= r["date"] <= sunday
+                ],
             }
         )
-    return {"race_date": race.isoformat(), "start": start.isoformat(), "weeks": weeks}
+    return {
+        "race_date": race.isoformat(),
+        "end_date": (frame_end(frame) or race).isoformat(),
+        "start": start.isoformat(),
+        "weeks": weeks,
+        "notes": notes,
+        "method": {"season_method": kb.get("_version"), "workout_method": method.version},
+    }
+
+
+def frame_end(frame: list[dict[str, Any]]) -> date | None:
+    """The last race of the season (the race in its last week)."""
+    for w in reversed(frame):
+        if w.get("race"):
+            return w["race"][2]
+    return None
+
+
+def draft(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
+    """The season from the builder's settings, week by week, to look at. Nothing is
+    written; ``apply`` stores the same season."""
+    season = _season(engine, data_dir, today)
+    if season["weeks"]:
+        first = date.fromisoformat(season["weeks"][0]["start"])
+        now = _current_weeks(engine, first, first + timedelta(days=7 * len(season["weeks"])))
+        for w in season["weeks"]:
+            # The same week in the plan you have now, to compare (nothing is changed).
+            w["current"] = now.get(w["start"])
+    return season
+
+
+# Applying the season (#229, phase 2) ---------------------------------------------------------
+
+# A plan version made with the athlete's yes: an approved proposal, an approval reference,
+# or the athlete's own change in the portal. A revision keeps what such a version wrote.
+_AGREED = re.compile(r"approved by the athlete|goedgekeurd door de atleet", re.IGNORECASE)
+AGREED_AUTHORS = frozenset({"portal", "user"})
+
+
+def agreements(engine: Any, plan_id: str) -> set[int]:
+    """The plan versions that carry the athlete's agreement."""
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_version
+
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_version.c.n, plan_version.c.author, plan_version.c.reason).where(
+                plan_version.c.plan_id == plan_id
+            )
+        ).all()
+    return {r.n for r in rows if r.author in AGREED_AUTHORS or _AGREED.search(r.reason or "")}
+
+
+def _hand_made(engine: Any, row: dict[str, Any], methods: list[Any]) -> bool:
+    """A session not from a template: the same check as ``workout_rerender``."""
+    from vibesynergy.query import plan_model, workout_rerender
+
+    made = (row.get("workout") or {}).get("template")
+    if made:
+        return False
+    text = plan_model.session_text(row)
+    return workout_rerender.recognise(row["name"], row["date"], text, methods) is None
+
+
+def _sport_family(sport: str | None) -> str | None:
+    from vibesynergy.query.plan import family
+
+    return family(sport) or (sport or "").lower() or None
+
+
+def merge(
+    engine: Any,
+    plan_id: str,
+    season: dict[str, Any],
+    *,
+    first: date,
+    today: date,
+) -> dict[str, Any]:
+    """The season from ``first`` merged with what must stay: past days, agreements (plan
+    versions with the athlete's yes) and hand edits (a session without a template, or one
+    the athlete changed). Returns the revision's weeks, targets and sessions, and what was
+    kept."""
+    from sqlalchemy import select
+
+    from vibesynergy.query import sport_types, workout_method, workout_rerender
+    from vibesynergy.store.schema import plan_session, plan_week
+
+    agreed = agreements(engine, plan_id)
+    methods = workout_method.versions(engine)
+    method = workout_method.load(engine)
+    first = max(first, today + timedelta(days=1))
+    first_monday = _monday(first)
+    wanted = [w for w in season["weeks"] if date.fromisoformat(w["start"]) >= first_monday]
+    last = date.fromisoformat(wanted[-1]["start"]) + timedelta(days=6) if wanted else first_monday
+    with engine.connect() as conn:
+        weeks = {
+            r["monday"]: dict(r)
+            for r in conn.execute(
+                select(plan_week).where(plan_week.c.plan_id == plan_id)
+            ).mappings()
+        }
+        current = [
+            dict(r)
+            for r in conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.date >= first_monday,
+                    plan_session.c.date <= last,
+                )
+            ).mappings()
+        ]
+    kept: list[dict[str, Any]] = []
+    out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
+    for w in wanted:
+        monday = date.fromisoformat(w["start"])
+        row = weeks.get(monday)
+        if row is not None and row["version"] in agreed:
+            kept.append({"week": row["n"], "monday": monday.isoformat(), "why": "agreement"})
+            continue
+        out["weeks"].append(
+            {"monday": monday, "phase": w["phase"], "kind": w["kind"], "hours": w["sports"]}
+        )
+        for sport, hours in w["sports"].items():
+            out["targets"].append(
+                {"monday": monday, "sport": sport, "time_s": round(hours * 3600) or None}
+            )
+    protected: list[dict[str, Any]] = []
+    replaceable: dict[str, dict[str, Any]] = {}
+    for row in current:
+        why = None
+        if row["date"] <= today:
+            why = "past"
+        elif row["version"] in agreed:
+            why = "agreement"
+        elif row["status"] == "planned" and _hand_made(engine, row, methods):
+            why = "hand_edit"
+        if why:
+            protected.append(row)
+            if row["status"] == "planned":
+                kept.append({"session": row["id"], "date": row["date"].isoformat(), "why": why})
+        elif row["status"] == "planned":
+            replaceable[row["id"]] = row
+    taken = {(r["date"], _sport_family(r["sport"])) for r in protected if r["status"] == "planned"}
+    protected_ids = {r["id"] for r in protected}
+    ids: set[str] = set()
+    for w in wanted:
+        for s in w["sessions"]:
+            day = date.fromisoformat(s["date"])
+            if day < first:
+                continue
+            sport = sport_types.normalise(_SPORT_TYPE.get(s["sport"], s["sport"]))
+            if (day, _sport_family(sport)) in taken:
+                continue  # a hand edit or an agreement holds that day for this sport
+            slot, k = s["sport"], 2
+            while f"{plan_id}:{day.isoformat()}:{slot}" in ids:
+                slot, k = f"{s['sport']}-{k}", k + 1
+            ident = f"{plan_id}:{day.isoformat()}:{slot}"
+            if ident in protected_ids:
+                continue
+            ids.add(ident)
+            stamp = None
+            if not s.get("fixed"):
+                stamp = workout_rerender.stamp(
+                    {"template": s["template"], "params": s.get("params") or {}}, method, "nl"
+                )
+            out["sessions"].append(
+                {
+                    "id": ident,
+                    "date": day,
+                    "name": s["name"],
+                    "sport": sport,
+                    "description": s["description"],
+                    "slot": slot,
+                    "template": stamp,
+                    "layer": "season",
+                }
+            )
+    for ident, row in replaceable.items():
+        if ident not in ids and row["date"] >= first:
+            out["sessions"].append({"id": ident, "remove": True})
+    return {**out, "kept": kept}
+
+
+def apply(
+    engine: Any,
+    data_dir: Any,
+    today: date,
+    *,
+    reason: str,
+    author: str,
+    cause: dict[str, Any] | None = None,
+    from_day: date | None = None,
+    horizon_end: date | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Store the season as the season layer, as one plan revision (``plan_revision``):
+    week phase, kind, hours per sport, time targets and a session for every training day,
+    from ``from_day`` (the first affected day; default the whole season from next Monday).
+    It is the builder run again, merged with what must stay (``merge``). A chosen setting
+    that did not fit and a KB rule that is missing are named in the revision."""
+    from vibesynergy.query import horizon, plan_model, plan_revision
+
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id is None:
+        raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
+    season = _season(engine, data_dir, today)
+    first = from_day or date.fromisoformat(season["start"])
+    found = merge(engine, plan_id, season, first=first, today=today)
+    if horizon_end is None:
+        horizon_end = horizon.window(data_dir, today)[1]
+    out = plan_revision.apply(
+        engine,
+        reason=reason,
+        author=author,
+        cause=cause or {"kind": "build"},
+        today=today,
+        horizon_end=horizon_end,
+        weeks=found["weeks"],
+        targets=found["targets"],
+        sessions=found["sessions"],
+        notes=season["notes"],
+        plan_id=plan_id,
+        dry_run=dry_run,
+    )
+    out["kept"] = found["kept"]
+    out["season"] = {k: season[k] for k in ("start", "race_date", "end_date", "method")}
+    return out

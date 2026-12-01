@@ -472,6 +472,21 @@ ITEMS: tuple[Item, ...] = (
         "connection.plan_horizon). vibesynergy_race_set_priority is a plan tool now: "
         "audited with an audit_id, and an AI coach's own change is a proposal.",
     ),
+    Item(
+        "229-season-revisions",
+        "you",
+        "When your plan is revised, you get a notice that says what changed per week and why. "
+        "You can undo the whole revision in one go, or leave a comment for your AI coach.",
+    ),
+    Item(
+        "229-ai-season-layer",
+        "ai",
+        "vibesynergy_plan_week_set also sets a week's phase, kind, hours per sport and "
+        "targets in one plan version. vibesynergy_plan_revisions lists the plan's revisions "
+        "with their flags, per-week before and after and the athlete's comments; read the "
+        "comments before you change the plan again. vibesynergy_plan_revision_revert undoes "
+        "a whole revision. A write with approval_id now records the approval in its reason.",
+    ),
 )
 
 VERSION = RELEASES[0].version

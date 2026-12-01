@@ -140,6 +140,9 @@ def _day(text: Any) -> date:
         raise ValueError(f"dates look like 2026-09-24, got {text!r}") from exc
 
 
+# The season-layer fields of a week (#229) that vibesynergy_plan_week_set also takes.
+WEEK_SEASON_FIELDS = ("phase", "kind", "hours")
+
 # Races and events (#91): plan tools that need no plan. Tool -> (action, kind it expects).
 RACE_TOOLS: dict[str, tuple[str, str | None]] = {
     "vibesynergy_race_add": ("add", "race"),
@@ -246,8 +249,27 @@ def execute(
         )
     if tool == "vibesynergy_plan_week_set":
         return plan_model.set_week(
-            engine, week=int(a["week"]), note=a.get("note") or "", reason=reason, author=author
+            engine,
+            week=int(a["week"]),
+            note=a.get("note"),
+            targets=a.get("targets"),
+            reason=reason,
+            author=author,
+            **{k: a[k] for k in WEEK_SEASON_FIELDS if k in a},
         )
+    if tool == "vibesynergy_plan_revision_revert":
+        from vibesynergy.query import plan_revision
+
+        try:
+            return plan_revision.revert(
+                engine,
+                int(a.get("revision_id") or 0),
+                author=author,
+                reason=reason,
+                today=utc_now().date(),
+            )
+        except LookupError as exc:
+            raise ValueError(str(exc)) from exc
     if tool == "vibesynergy_plan_target_set":
         return plan_model.set_target(
             engine,
@@ -359,7 +381,26 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
             "date": before["date"].isoformat(),
         }
     if tool == "vibesynergy_plan_week_set":
-        return {"action": "week", "week": int(a["week"]), "text": a.get("note") or ""}
+        plan_model.week_fields(**{k: a[k] for k in WEEK_SEASON_FIELDS if k in a})
+        for values in (a.get("targets") or {}).values():
+            plan_model.target_values(values)
+        return {
+            "action": "week",
+            "week": int(a["week"]),
+            "text": a.get("note") or "",
+            **{k: a[k] for k in WEEK_SEASON_FIELDS if k in a},
+            "targets": a.get("targets"),
+        }
+    if tool == "vibesynergy_plan_revision_revert":
+        from vibesynergy.query import plan_revision
+
+        try:
+            found = plan_revision.get(engine, int(a.get("revision_id") or 0), full=False)
+        except LookupError as exc:
+            raise ValueError(str(exc)) from exc
+        if found["status"] != plan_revision.APPLIED:
+            raise ValueError(f"plan revision {found['id']} is {found['status']}")
+        return {"action": "revision_revert", "revision": found["id"], "text": found["reason"]}
     if tool == "vibesynergy_plan_target_set":
         return {
             "action": "target",

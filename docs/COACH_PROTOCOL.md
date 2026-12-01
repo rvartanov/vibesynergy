@@ -55,6 +55,19 @@ length, 9 days by default, #229) and the plan week of that day has its note. Sta
 note and targets. Changing, moving or skipping a session, a week note and a target always
 need the reference; an advisory AI coach always proposes.
 
+**Plan revisions apply without approval (the athlete, 01-12-2026, #229).** A rewrite of the
+season (the plan builder's apply step now; the replan task from phase 3) is one plan
+revision, applied at once in one plan version, with a feed entry and a notice ("Schema
+herzien") that say per week what changed and why. There is no approval step for it: the
+stability rule of the KB season method only decides whether the entry says "grote wijziging
+buiten de horizon"; a revision without a clear cause still applies and says so; a chosen
+builder setting that does not fit gets the closest fit, named in the entry. The athlete can
+undo the whole revision and comment on it: read the comments (`vibesynergy_plan_revisions`)
+before you change the plan again. A revision keeps past days, agreements (a plan version
+whose reason says "approved by the athlete", which a write with `approval_id` now records,
+or the athlete's own change) and hand edits. Approval stays where it was for your own plan
+tools and for KB coaching texts (`vibesynergy_kb_propose_change`).
+
 **Conflicting advice.** Where an advisory AI coach differs from the primary on the safety
 level or a session decision, the athlete sees both, flagged, and the primary AI coach gets
 the second opinion in its next run (context block `coach_team`). The primary has the last
