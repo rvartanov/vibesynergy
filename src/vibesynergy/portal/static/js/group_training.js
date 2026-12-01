@@ -1,6 +1,6 @@
 // Today → "Group training from RunSynergy": a "Training geven" session whose workout can be
-// the group schedule from RunSynergy (warm-up and cool-down until lap, the core on time so
-// you can blow the whistle, Z1 for yourself). Nothing changes until "Adopt" is chosen; then
+// the group schedule from RunSynergy (#235: one time step per block, no target, so you can
+// blow the whistle). Nothing changes until "Adopt" is chosen; then
 // the plan's normal delivery puts it on the watch. The same proposal shows under Waiting
 // for you and on Planning, always with its day, a mark when that has passed and the plan's
 // other sessions that day (#113).
@@ -55,7 +55,7 @@ export function groupTrainingHtml(p) {
     ? `<p class="sub">${esc(t("The core could not be read as steps; it is one timed block with the schedule's text."))}</p>`
     : "";
   return `<div class="notice" data-group-training="${esc(p.session_id)}">${head}
-    <p>${esc(t("A workout from the group schedule for your Training geven session: {minutes} min, with the core on time so you can blow the whistle. You run along in Z1.", { minutes: p.minutes }))}</p>
+    <p>${esc(t("A workout from the group schedule for your Training geven session: {minutes} min, with every block on time and no target, so you can blow the whistle.", { minutes: p.minutes }))}</p>
     ${read}
     <details><summary>${esc(t("Show the workout"))}</summary>${stepsHtml(p.steps)}</details>
     <p><button class="btn primary" type="button" data-adopt-group="${esc(p.session_id)}">${esc(t("Adopt"))}</button></p>

@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- A group training adopted from RunSynergy is now a trainer workout: warm-up and cool-down
+  until you press lap, the core in time steps, one per block of the group schedule, and no
+  heart-rate target anywhere. Each step says what the runners do, and the session's name
+  says the workout's real length (#235).
 - The taper now comes from your plan: the start page, the daily advice, the race brief and
   the block review call it a taper when your plan's weeks say so, and the race week by name.
   Without a plan only the race week itself counts (#229).

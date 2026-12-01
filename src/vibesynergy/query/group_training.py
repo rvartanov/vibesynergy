@@ -1,7 +1,7 @@
 """Group trainings from RunSynergy as the workout for a "Training geven" session.
 
-The athlete gives group trainings and runs along easy (Z1) the whole time. The plan holds a
-"Training geven" session for each, with a generic Z1 workout. RunSynergy's group schedule has
+The athlete gives group trainings and runs along easy the whole time. The plan holds a
+"Training geven" session for each, with a generic workout. RunSynergy's group schedule has
 the real content: warm-up and technique, the core on time (so he can blow the whistle) and
 the cool-down. This module builds a workout from that schedule for the matching session and
 lets him adopt it, after which the normal plan delivery puts it on the watch.
@@ -9,11 +9,20 @@ lets him adopt it, after which the normal plan delivery puts it on the watch.
 * **Match:** a coached run session (``coaching.is_coached_title``) and a RunSynergy group
   training (``soort`` groep, ``rol`` coach or assistent) on the same day. With more than one
   on a day, the club name in the session title decides.
-* **Workout:** warm-up and technique, then cool-down, each until the lap button. The core is
-  on time, read from ``kern_stappen`` when RunSynergy sends it, else from the core text
-  (``7x 4' DL2 / 2' DL3``). The zone names are the step texts, so he knows what the runners
-  do. His own target is Z1 HR throughout. A core that can't be read is one timed step with
-  the core text.
+* **Workout (#235):** a trainer workout, no target anywhere (``free``); every cue says
+  what the runners do, and his own "rustig mee" is in the intro with RunSynergy's full text
+  per part. The warm-up (with the technique block) is one step until the lap button, its
+  minutes RunSynergy's, all its parts in the cue; the cool-down likewise. The core is on
+  time, one step per RunSynergy block: the group's own ``kern`` part (not the per-level
+  variants with ``niveau``), split into its blocks (``doorlopen (6 min): …``). A block is
+  read as a repeat (``7x (3 min DL3 + 1 min DL1-dribbel)``, ``7x 4' DL2 / 2' DL3``,
+  ``7x op de 4-minutenklok``), a pyramid (``1-2-3-2-1 min DL3, na elk blok 1 min DL1``)
+  or timed parts (``4 min DL3, daarna 2 min DL1``), and must add up to the minutes
+  RunSynergy states for it; else it is one timed step with its text. ``kern_stappen``, when
+  sent, is the core. Times are RunSynergy's own; the defaults only fill a part it does not
+  send.
+* **Name:** adopting sets the length in the session name to the steps' total
+  ("Training geven Run group 58'"), so the name never contradicts the steps.
 * **Proposal:** shown while the session's workout differs from the one built here, so a
   change in RunSynergy makes a new one. Nothing is written until he adopts it.
 * **Its day (#113):** each proposal says which day it is for (``when``: "do 20 nov, 19:30"),
@@ -31,24 +40,45 @@ from typing import Any
 from sqlalchemy import Engine, select
 
 from vibesynergy.core.user_datetime import format_user_short_day
-from vibesynergy.query import coaching, workout_model
+from vibesynergy.query import coaching, plan_lint, workout_model
 from vibesynergy.store.schema import plan_session, planned_item
 
 SOURCE = "runsynergy"
 COACH_ROLES = {"coach", "assistent", "assistent-coach", "assistant"}
 REASON = "Groepstraining uit RunSynergy overgenomen"
-Z1 = {"type": "hr_zone", "low": 1, "high": 1}
+FREE = {"type": "none"}
+# Only when RunSynergy gives no part at all: the step still needs a length.
 DEFAULT_WARMUP_MIN = 15
 DEFAULT_COOLDOWN_MIN = 10
 DEFAULT_CORE_MIN = 30
-CUE_MAX = 160
-# "7x 4' DL2 / 2' DL3", "5 x 4 min DL2 + 2 min DL3", "6x (3' DL3, 1' DL1)"
-_MIN = r"(\d+(?:[.,]\d+)?)\s*(?:'|\u2019|\u2032|min\.?|minuten|m\b)"
-_REPEAT = re.compile(
-    rf"(?P<n>\d+)\s*[x\u00d7]\s*\(?\s*{_MIN}\s*(?P<z1>[A-Za-z][A-Za-z0-9]*)?\s*"
-    rf"(?:/|\+|,|en|;)\s*{_MIN}\s*(?P<z2>[A-Za-z][A-Za-z0-9]*)?\s*\)?",
+CUE_MAX = 100  # a short cue on the watch; the full text is in the description
+LAP_CUE_MAX = 500  # warm-up and cool-down name all their parts (Garmin keeps 512)
+PART_NAME = {
+    "warming_up": "Warming-up",
+    "techniek": "Techniek",
+    "kern": "Kern",
+    "cooling_down": "Cooling-down",
+}
+# "3 min", "3'", "3 minuten" (not "20 m": that is metres, nor "4-minutenklok").
+_MIN = r"(\d+(?:[.,]\d+)?)\s*(?:'|\u2019|\u2032|minuten\b|min\b\.?)"
+_MIN_TOKEN = re.compile(_MIN, re.IGNORECASE)
+# A part's own length up front: "12 min: 8 min inlopen DL1, …".
+_PART_HEAD = re.compile(rf"^\s*{_MIN}\s*:\s*", re.IGNORECASE)
+# A block in a part: "7x op de 4-minutenklok (28 min): …; doorlopen (6 min): 6 min DL1."
+_BLOCK_HEAD = re.compile(
+    r"(?:^|(?<=[;.]))\s*(?P<label>[^;:.()]+?)\s*\(\s*(?P<min>\d+(?:[.,]\d+)?)\s*min\.?\s*\)\s*:",
     re.IGNORECASE,
 )
+_TIMES = re.compile(r"(?<![\w-])(?P<n>\d+)\s*[x\u00d7]\s*", re.IGNORECASE)
+_CLOCK = re.compile(r"(?P<n>\d+)\s*[x\u00d7]\s*op de (?P<m>\d+)-minutenklok", re.IGNORECASE)
+# "1-2-3-4-3-2-1 min DL3, na elk blok 1 min DL1-dribbel"
+_PYRAMID = re.compile(
+    rf"(?P<steps>\d+(?:\s*-\s*\d+)+)\s*min\.?\s+(?P<work>[^,;.]+?)\s*,\s*na elk blok\s+{_MIN}"
+    r"\s*(?P<easy>[^,;.]+)",
+    re.IGNORECASE,
+)
+# Where a timed part starts: at the start, or after ",", ";" or "." (and "daarna", "dan", "en").
+_PART_START = re.compile(rf"(?:^|(?<=[,;.]))\s*(?:(?:daarna|dan|en)\s+)?{_MIN}\s*", re.IGNORECASE)
 
 
 def _minutes(value: Any) -> float | None:
@@ -59,9 +89,10 @@ def _minutes(value: Any) -> float | None:
     return number if 0 < number < 600 else None
 
 
-def _cue(text: str) -> str:
+def _cue(text: str, limit: int = CUE_MAX) -> str:
     """Step text that the step syntax reads back as text only: one line, no token that
-    looks like a duration or distance (``20m``), no ``Press lap``."""
+    looks like a duration or distance (``20m``), no ``Press lap``; short, cut between
+    words."""
     words = []
     for word in " ".join(str(text or "").split()).split(" "):
         if not word:
@@ -70,32 +101,148 @@ def _cue(text: str) -> str:
             word = re.sub(r"^(\d+(?:[.,]\d+)?)(.*)$", r"\1 \2", word)
         words.append(word)
     cue = " ".join(words)
-    cue = re.sub(r"(?i)press\s+lap", "lap", cue)
-    return cue[:CUE_MAX].strip(" ,;")
+    cue = re.sub(r"(?i)press\s+lap", "lap", cue).strip(" ,;:.")
+    if len(cue) > limit:
+        cue = cue[: limit + 1].rsplit(" ", 1)[0].rstrip(" ,;:.(") + "…"
+    return cue[:1].upper() + cue[1:]
 
 
-def _parts(data: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
-    out: dict[str, list[dict[str, Any]]] = {}
-    for part in data.get("onderdelen") or []:
-        if isinstance(part, dict) and part.get("deel"):
-            out.setdefault(str(part["deel"]), []).append(part)
+def _main_parts(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The parts in training order. RunSynergy adds per-level variants of the core
+    (``niveau``); the group's own part is the one without, else the first variant."""
+    parts = [p for p in data.get("onderdelen") or [] if isinstance(p, dict) and p.get("deel")]
+    out: list[dict[str, Any]] = []
+    for deel in PART_NAME:
+        mine = [p for p in parts if p["deel"] == deel]
+        main = [p for p in mine if not p.get("niveau")]
+        out += main or mine[:1]
     return out
 
 
-def _text(parts: list[dict[str, Any]]) -> str:
-    return " · ".join(str(p.get("tekst") or "").strip() for p in parts if p.get("tekst"))
-
-
-def _sum_min(parts: list[dict[str, Any]], default: int) -> int:
-    total = sum(m for p in parts if (m := _minutes(p.get("min"))))
-    return round(total) or default
-
-
-def _work(minutes: float, cue: str) -> dict[str, Any]:
-    step: dict[str, Any] = {"kind": "work", "duration_s": round(minutes * 60), "target": dict(Z1)}
-    if cue:
-        step["cue"] = _cue(cue)
+def _step(kind: str, minutes: float, cue: str) -> dict[str, Any]:
+    step: dict[str, Any] = {"kind": kind, "duration_s": round(minutes * 60), "target": dict(FREE)}
+    if cue := _cue(cue):
+        step["cue"] = cue
     return step
+
+
+def _join(label: str, text: str) -> str:
+    label, text = label.strip(" ,;:."), text.strip(" ,;:.")
+    return f"{label}: {text}" if label and text else label or text
+
+
+def _timed(text: str) -> list[tuple[float, str]] | None:
+    """``"8 min inlopen DL1, daarna 4 min loopscholing: …"`` as (minutes, text) parts.
+    None when the text has no timed part or has text before the first one."""
+    starts = list(_PART_START.finditer(text))
+    if not starts or text[: starts[0].start()].strip(" ,;."):
+        return None
+    out = []
+    for index, match in enumerate(starts):
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
+        minutes = _minutes(match.group(1))
+        if minutes is None:
+            return None
+        out.append((minutes, text[match.end() : end].strip(" ,;.")))
+    return out
+
+
+def _repeat(body: str, kind: str) -> tuple[dict[str, Any], str, str] | None:
+    """``7x (3 min DL3 + 1 min DL1-dribbel)`` or ``7x 4' DL2 / 2' DL3``: the first repeat
+    that reads, the text before it and the text after it."""
+    for match in _TIMES.finditer(body):
+        found = _repeat_at(body, match, kind)
+        if found is not None:
+            return found
+    return None
+
+
+def _repeat_at(
+    body: str, match: re.Match[str], kind: str
+) -> tuple[dict[str, Any], str, str] | None:
+    times = int(match.group("n"))
+    rest = body[match.end() :]
+    if rest.startswith("("):
+        close = rest.find(")")
+        if close < 0:
+            return None
+        inner, after = rest[1:close], rest[close + 1 :]
+    else:
+        cut = re.search(r"[.;]", rest)
+        inner, after = (rest[: cut.start()], rest[cut.start() :]) if cut else (rest, "")
+    tokens = list(_MIN_TOKEN.finditer(inner))
+    if not tokens or inner[: tokens[0].start()].strip() or not 1 <= times <= 50:
+        return None
+    steps = []
+    for index, token in enumerate(tokens):
+        end = tokens[index + 1].start() if index + 1 < len(tokens) else len(inner)
+        label = re.sub(r"(?i)\s*(?:\+|/|,|;|\ben)\s*$", "", inner[token.end() : end])
+        minutes = _minutes(token.group(1))
+        if minutes is None:
+            return None
+        steps.append(_step(kind, minutes, label))
+    return {"kind": "repeat", "times": times, "steps": steps}, body[: match.start()], after
+
+
+def _block(kind: str, label: str, minutes: float | None, body: str) -> tuple[list, bool]:
+    """One RunSynergy block as steps, and whether its time was read (not one fallback step).
+    The steps must add up to the block's stated minutes."""
+    body = body.strip(" ,;.")
+    whole = _join(label, body)
+    found: list[dict[str, Any]] | None = None
+    repeat = _repeat(body, kind)
+    clock = _CLOCK.search(f"{label} {body}")
+    pyramid = _PYRAMID.search(body)
+    if repeat is not None and not _MIN_TOKEN.search(repeat[1]):
+        step, _before, after = repeat
+        note = after.strip(" ,;.")
+        if note and step["steps"]:
+            first = step["steps"][0]
+            first["cue"] = _cue(f"{first.get('cue', '')} ({note})")
+        found = [step]
+    elif pyramid is not None and not body[: pyramid.start()].strip():
+        easy = _minutes(pyramid.group(3)) or 0
+        found = []
+        for value in re.findall(r"\d+", pyramid.group("steps")):
+            found += [
+                _step(kind, float(value), pyramid.group("work")),
+                _step(kind, easy, pyramid.group("easy")),
+            ]
+    elif clock is not None:
+        found = [
+            {
+                "kind": "repeat",
+                "times": int(clock.group("n")),
+                "steps": [_step(kind, float(clock.group("m")), body or label)],
+            }
+        ]
+    elif (parts := _timed(body)) is not None:
+        if len(parts) == 1 and label:
+            parts = [(parts[0][0], _join(label, parts[0][1]))]
+        found = [_step(kind, m, text) for m, text in parts]
+    if found and (minutes is None or workout_model.total_seconds(found) == round(minutes * 60)):
+        return found, True
+    if minutes is None:
+        return [], False
+    return [_step(kind, minutes, whole)], bool(label) and not _MIN_TOKEN.search(body)
+
+
+def _part_blocks(part: dict[str, Any]) -> list[tuple[str, float | None, str]]:
+    """A part as (label, minutes, body) blocks: ``label (N min): body`` each, else the
+    whole part with its own minutes."""
+    text = " ".join(str(part.get("tekst") or "").split())
+    minutes = _minutes(part.get("min"))
+    if (head := _PART_HEAD.match(text)) is not None:
+        minutes = _minutes(head.group(1)) or minutes
+        text = text[head.end() :]
+    heads = list(_BLOCK_HEAD.finditer(text))
+    if not heads or text[: heads[0].start()].strip(" ,;."):
+        return [("", minutes, text)]
+    out = []
+    for index, head in enumerate(heads):
+        end = heads[index + 1].start() if index + 1 < len(heads) else len(text)
+        out.append((head.group("label"), _minutes(head.group("min")), text[head.end() : end]))
+    return out
 
 
 def _from_structured(blocks: Any) -> list[dict[str, Any]] | None:
@@ -121,74 +268,83 @@ def _from_structured(blocks: Any) -> list[dict[str, Any]] | None:
         if minutes is None:
             return None
         label = " ".join(str(block.get(k) or "").strip() for k in ("zone", "tekst")).strip()
-        out.append(_work(minutes, label))
+        out.append(_step("work", minutes, label))
     return out
 
 
-def _from_text(text: str) -> list[dict[str, Any]] | None:
-    match = _REPEAT.search(text or "")
-    if not match:
-        return None
-    times = int(match.group("n"))
-    first, second = _minutes(match.group(2)), _minutes(match.group(4))
-    if not first or not second or not 1 <= times <= 50:
-        return None
-    rest = text[match.end() :].strip(" ,;.-")
-    cue_one = match.group("z1") or ""
-    cue_two = ", ".join(x for x in (match.group("z2") or "", rest) if x)
-    return [
-        {"kind": "repeat", "times": times, "steps": [_work(first, cue_one), _work(second, cue_two)]}
-    ]
+def _part_steps(part: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
+    kind = "work"
+    steps: list[dict[str, Any]] = []
+    read = True
+    for label, minutes, body in _part_blocks(part):
+        found, ok = _block(kind, label, minutes, body)
+        steps += found
+        read = read and ok
+    return steps, read
 
 
 def core_steps(data: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
-    """The core as steps and how it was read: ``structured``, ``text`` or ``fallback``."""
+    """The core as steps and how it was read: ``structured``, ``text`` or ``fallback``
+    (a block that is one timed step with its text)."""
     structured = _from_structured(data.get("kern_stappen"))
     if structured:
         return structured, "structured"
-    core = _parts(data).get("kern") or []
-    text = _text(core)
-    parsed = _from_text(text)
-    if parsed:
-        return parsed, "text"
-    return [_work(_sum_min(core, DEFAULT_CORE_MIN), text or "Kern volgens het groepsschema")], (
-        "fallback"
-    )
+    steps: list[dict[str, Any]] = []
+    read = True
+    for part in (p for p in _main_parts(data) if p["deel"] == "kern"):
+        found, ok = _part_steps(part)
+        steps += found
+        read = read and ok
+    if not steps:
+        return [_step("work", DEFAULT_CORE_MIN, "Kern volgens het groepsschema")], "fallback"
+    return steps, "text" if read else "fallback"
+
+
+def _lap_step(
+    parts: list[dict[str, Any]], deel: tuple[str, ...], kind: str, default: int, empty: str
+) -> dict[str, Any]:
+    """Warm-up (with technique) or cool-down: one step until the lap button, its minutes
+    RunSynergy's own, every part in the cue."""
+    mine = [p for p in parts if p["deel"] in deel]
+    minutes = sum(m for p in mine if (m := _minutes(p.get("min")))) or default
+    texts = []
+    for part in mine:
+        text = " ".join(str(part.get("tekst") or "").split())
+        text = _PART_HEAD.sub("", text).strip(" ;.")
+        if part["deel"] == "techniek" and text:
+            text = f"{PART_NAME['techniek']}: {text}"
+        if text:
+            texts.append(text)
+    step = _step(kind, minutes, "")
+    step["cue"] = _cue("; ".join(texts) or empty, LAP_CUE_MAX)
+    step["until_lap"] = True
+    return step
 
 
 def build(data: dict[str, Any]) -> tuple[str, str]:
-    """intervals.icu text for the session, and how the core was read."""
-    parts = _parts(data)
-    warm = parts.get("warming_up", []) + parts.get("techniek", [])
-    cool = parts.get("cooling_down", [])
+    """intervals.icu text for the session, and how the core was read. A trainer workout,
+    no target anywhere: warm-up and cool-down until lap, the core one time step per
+    RunSynergy block; each cue says what the runners do."""
+    parts = _main_parts(data)
     core, how = core_steps(data)
-    steps: list[dict[str, Any]] = [
-        {
-            "kind": "warmup",
-            "duration_s": _sum_min(warm, DEFAULT_WARMUP_MIN) * 60,
-            "target": dict(Z1),
-            "until_lap": True,
-            "cue": _cue(_text(warm) or "Inlopen en voorbereiding"),
-        },
+    steps = [
+        _lap_step(parts, ("warming_up", "techniek"), "warmup", DEFAULT_WARMUP_MIN, "Inlopen"),
         *core,
-        {
-            "kind": "cooldown",
-            "duration_s": _sum_min(cool, DEFAULT_COOLDOWN_MIN) * 60,
-            "target": dict(Z1),
-            "until_lap": True,
-            "cue": _cue(_text(cool) or "Uitlopen"),
-        },
+        _lap_step(parts, ("cooling_down",), "cooldown", DEFAULT_COOLDOWN_MIN, "Uitlopen"),
     ]
     club = str(data.get("club") or "").strip()
     title = str(data.get("titel") or "").strip()
     head = ": ".join(x for x in (club, title) if x) or "Groepstraining"
-    intro = (
+    lines = [
         f"Training geven, {head}. Tijden volgens het groepsschema in RunSynergy, om te "
-        "fluiten; de teksten zeggen wat de lopers doen. Zelf rustig mee in Z1. "
-        "Warming-up en cooling-down: druk op Lap als je klaar bent."
-    )
-    intro = " ".join(intro.split())
-    text = workout_model.to_intervals(workout_model.Workout(steps=steps, intro=intro))
+        "fluiten; elke stap zegt wat de lopers doen, zonder doel op het horloge. "
+        "Zelf rustig mee. Warming-up en cooling-down: druk op Lap als je klaar bent."
+    ]
+    for part in parts:
+        text = " ".join(str(part.get("tekst") or "").split())
+        if text:
+            lines.append(f"{PART_NAME[part['deel']]}: {text}")
+    text = workout_model.to_intervals(workout_model.Workout(steps=steps, intro="\n".join(lines)))
     return text, how
 
 
@@ -386,7 +542,8 @@ def adopt(engine: Engine, session_id: str, *, author: str = "athlete") -> dict[s
         engine,
         session_id=session_id,
         day=session["date"],
-        name=session["name"],
+        # The name says the steps' length, so no name_duration check after adopting.
+        name=plan_lint.with_minutes(session["name"] or "", proposal["minutes"]),
         sport=session["sport"],
         description=proposal["workout"],
         reason=REASON,

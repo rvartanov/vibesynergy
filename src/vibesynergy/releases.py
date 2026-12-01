@@ -473,6 +473,13 @@ ITEMS: tuple[Item, ...] = (
         "audited with an audit_id, and an AI coach's own change is a proposal.",
     ),
     Item(
+        "235-group-trainer",
+        "you",
+        "A group training you adopt from RunSynergy is now a trainer workout: warm-up and "
+        "cool-down until you press lap, the core in time steps per block, and no "
+        "heart-rate target anywhere. Each step says what the runners do.",
+    ),
+    Item(
         "229-season-revisions",
         "you",
         "When your plan is revised, you get a notice that says what changed per week and why. "

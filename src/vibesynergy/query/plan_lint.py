@@ -88,6 +88,15 @@ def name_minutes(name: str | None) -> int | None:
     return int(found[-1]) if len(found) == 1 else None
 
 
+def with_minutes(name: str, minutes: int) -> str:
+    """The name with the total it states set to ``minutes`` ("Training geven 1u15" →
+    "Training geven 58'"). A name that states no total stays as it is."""
+    if name_minutes(name) is None:
+        return name
+    stem = _MINUTES.sub("", _HOURS.sub("", name))
+    return f"{' '.join(stem.split())} {minutes}'"
+
+
 def _text(row: dict[str, Any]) -> str:
     workout = row.get("workout") or {}
     return f"{row.get('description') or ''}\n{workout.get('garmin_block') or ''}"
