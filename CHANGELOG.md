@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.40 – 1-12-2026
+
 - Your planned workouts reach your Garmin straight from your plan, also when intervals.icu does
   not take them or is not set up. A workout with a sport intervals.icu does not know (such as
   "running") is now saved as its proper type, so intervals.icu takes it too. When a workout is
