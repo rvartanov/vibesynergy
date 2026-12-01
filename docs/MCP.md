@@ -1155,6 +1155,19 @@ approved.
 Add a comment to a revision; it changes nothing in the plan.
 - Params: `revision_id`, `text`.
 
+#### `vibesynergy_revision_tune` *(scope `plan.write`)*
+Only in the AI coach's replan run inside VibeSynergy (task "Schema herzien", #229 phase 3);
+refused anywhere else, so over MCP use the plan tools. Fine-tunes that run's revision,
+applied at once: the changes go into the same revision (`plan_revision.amend`: one entry,
+one notice, one undo; the revision's `tuning` lists them). Without a revision yet, the first
+call makes one with the run's cause. Comments get `read_at`, `read_run_id`, `answer` and
+`answered_at`.
+- Params: `reason`; `sessions` (`{session_id?, date, name?, sport?, description?,
+  template_id?, template_params?}` or `{session_id, remove: true}`), `weeks` (`{monday,
+  note?, phase?, kind?, hours?}`), `targets` (`{monday, sport, time_s?, distance_m?,
+  load?}`), `answers` (`{comment_id, answer}`).
+- Returns: `revision`, `changed` (counts), `flags`, `weeks`, `answered`.
+
 #### `vibesynergy_plan_target_set` *(scope `plan.write`)*
 Set one weekly target for a sport.
 - Params: `reason`, `week`, `sport` (`run`, `ride`, `swim`, …), and any of `time_s`

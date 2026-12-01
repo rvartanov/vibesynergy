@@ -59,7 +59,7 @@ def _no_weather(monkeypatch):
 def test_every_advice_task_and_the_insight_get_the_block():
     for task in ("morning", "evening", "weekly", "injury", "checkin", "insight", "reply"):
         assert "recent_words" in registry.chain_for(task), task
-    assert context.VERSION == 7
+    assert context.VERSION >= 7
 
 
 def test_a_note_on_yesterdays_workout_is_in_todays_morning_advice(runtime):

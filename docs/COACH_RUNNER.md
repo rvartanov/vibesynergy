@@ -401,17 +401,48 @@ waits for those syncs (deferred without using an attempt, at most 10 minutes). W
 (setting, runner off, budget) only the syncs run. A run that fails gives the fallback with
 its reason.
 
-## Replan trigger (#229)
+## Replan trigger and task (#229)
 
 On the same scheduler tick as the advice triggers, `coach_runner/replan.py` compares the
 season plan's inputs with a stored fingerprint: every race and event that is not over (date,
 end date, priority, distance, sport, kind, deleted), the stored plan builder settings, the
-injuries (kind `injury`) that started, and whether last week had planned sessions and no
-activity (a missed week). A new injury or missed week counts; one that ends or rolls out of
-view does not, and neither does a race that is over. Phase 1 only logs: a change is written
-as `audit_log` action `replan.would_run` (detail `changes`, `queued: false`) and kept in the
-runner's state doc `replan_trigger` (`fingerprint`, `checked_at`, `last`). The replan task
-that it will queue comes in phase 3. Tests: `tests/test_replan_foundations.py`.
+injuries (kind `injury`) that started, whether last week had planned sessions and no
+activity (a missed week), and the athlete's comments on a plan revision that no replan run
+read yet. A new injury, missed week or comment counts; one that ends or rolls out of view
+does not, and neither does a race that is over. Every change is kept in the runner's state
+doc `replan_trigger` (`fingerprint`, `checked_at`, `last`, `pending`) and the audit log.
+
+**Switch: `[coach_runner] replan` in config.toml, `false` by default.** Off, the trigger only
+logs, as in phase 1 (`audit_log` `replan.would_run`, `queued: false`); deploying phase 3
+changes nothing. Phase 5 switches it on after the first revision on the live plan:
+
+```toml
+[coach_runner]
+replan = true          # queue the replan task (default false)
+replans_per_day = 4    # at most this many a local day (default 4; 0 stops them)
+```
+
+On, a change is added to `pending` (`replan.pending`) and the task **replan** ("Schema
+herzien", task 20 in [AI_HARNESS.md](AI_HARNESS.md)) is queued once nothing changed for five
+minutes (at most 30 minutes after the first change), so several race edits give one replan
+(`replan.queued`, run key `replan-<hash>`). Never two at once: while one is queued or running,
+new changes wait for the next. Like every run nothing is queued with the runner off, over its
+monthly cap, or with the task switched off in Coach → Settings; the notice of a revision the
+AI coach made waits for the contact window.
+
+The run: `replan.prepare` takes the pending changes, works out the cause ("Race added:
+Hometown 10K (B)", in the athlete's language) and the first affected week (a settings change
+or a race that anchors the season, an A race or the last race: next Monday; a B or C race or
+an event: its week, minus the KB's easy days before it), and runs `plan_builder.apply` from
+there when the builder's inputs changed: one revision with that cause, merged with past days,
+agreements and hand edits. Then the AI coach (prompt `coach-prompt-replan`, rules
+`REPLAN_RULES`, context blocks `revision` and `revision_comments`) fine-tunes with
+`vibesynergy_revision_tune` inside that same revision, and answers comments; every other
+write tool is refused in this run. An injury, a missed week or a comment has no builder
+revision: the AI coach's first change makes one with the run's cause. When the builder
+changed nothing and no comment waits, the run ends without a model call (`no_change`). After
+a good run the comments it was shown are marked read. Tests:
+`tests/test_replan_foundations.py`, `tests/test_replan_task.py`.
 
 ## Continuous advice (#90)
 

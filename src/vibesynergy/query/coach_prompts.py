@@ -30,6 +30,7 @@ JOBS = (
     "injury",
     "checkin",
     "insight",
+    "replan",
 )
 TOPIC = knowledge.PROMPT_TOPIC
 SEED_AUTHOR = "seed:docs/coach-prompts"
@@ -46,6 +47,7 @@ TITLES = {
     "injury": "Routine-opdracht blessurecheck",
     "checkin": "Routine-opdracht reactie op de check-in",
     "insight": "Routine-opdracht inzicht na training",
+    "replan": "Routine-opdracht schema herzien",
 }
 _LEADING_COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.DOTALL)
 

@@ -503,8 +503,20 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
         text += " " + tr("Large change beyond the horizon.")
     if "no_clear_cause" in kinds:
         text += " " + tr("No clear cause.")
-    if "setting" in kinds:
-        text += " " + tr("A setting you chose did not fit; see what was done instead.")
+    for flag in revision.get("flags") or []:
+        if flag.get("kind") != "setting":
+            continue
+        if flag.get("setting") == "taper_weeks":
+            # The chosen setting and what was done instead, named (#229 phase 3).
+            text += " " + tr(
+                "Your chosen taper of {chosen} weeks did not fit before {race}: {used} weeks "
+                "instead.",
+                chosen=flag.get("chosen"),
+                race=flag.get("race") or "",
+                used=flag.get("used"),
+            )
+        else:
+            text += " " + tr("A setting you chose did not fit; see what was done instead.")
     return text + " " + tr("You can undo it or comment on it.")
 
 
@@ -513,25 +525,40 @@ def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
     opens the coach feed, where its entry has the per-week before and after."""
     if not since:
         return []
+    from vibesynergy.coach_runner import contact
+    from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
     from vibesynergy.query import plan_revision
 
+    # A revision the AI coach made (the replan task, #229 phase 3) is a message from the AI
+    # coach: it waits for the contact window (#119), like its other messages. The dedupe
+    # keeps one that was already sent from going out again when the window reopens.
+    coach_since = contact.coach_since(rt, since)
     try:
-        found = plan_revision.applied_since(rt.engine, since)
+        found = plan_revision.applied_since(rt.engine, min(since, coach_since or since))
     except Exception:  # an alert check never breaks the others
         log.warning("reading the plan revisions failed", exc_info=True)
         return []
     tr = i18n.for_settings(rt.settings)
-    return [
-        Alert(
-            f"plan_revision:{str(r['id']).translate(_LETTERS)}",
-            "info",
-            plan_revision_text(r, tr),
-            "#/coach",
-            event=True,
-            kind="plan_revision",
+    out = []
+    for r in found:
+        if r.get("author") == RUNNER_AUTHOR:
+            if coach_since is None or r["created_at"] <= coach_since:
+                continue
+        elif r["created_at"] <= since:
+            continue
+        key = f"plan_revision:{str(r['id']).translate(_LETTERS)}"
+        out.append(
+            Alert(
+                key,
+                "info",
+                plan_revision_text(r, tr),
+                "#/coach",
+                event=True,
+                kind="plan_revision",
+                dedupe=key,
+            )
         )
-        for r in found
-    ]
+    return out
 
 
 def _expiring_tokens(rt: Any) -> list[Alert]:

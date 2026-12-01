@@ -38,6 +38,13 @@ The short "What changed" the portal shows after an update is in
   notice "Schema herzien". It says so when it is a large change beyond your horizon, when it
   has no clear cause, or when a setting you chose did not fit. You can undo the whole
   revision in one go and leave a comment on it for your AI coach (#229).
+- Your AI coach can now revise your season plan on its own when a race, an event, your plan
+  settings, a new injury or a missed week change, or when you comment on a revision: a few
+  minutes after the last change, from the first week that changes, within the rules of the
+  knowledge base, and applied at once with a notice, undo and comments. It answers your
+  comments on a revision. A setting you chose that no longer fits is named with what was done
+  instead. It starts working once your season plan has its first revision; until then
+  nothing changes (#229).
 
 ## 0.1.0-beta.0.40 – 1-12-2026
 

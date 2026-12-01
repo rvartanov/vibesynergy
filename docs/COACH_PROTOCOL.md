@@ -56,7 +56,7 @@ note and targets. Changing, moving or skipping a session, a week note and a targ
 need the reference; an advisory AI coach always proposes.
 
 **Plan revisions apply without approval (the athlete, 01-12-2026, #229).** A rewrite of the
-season (the plan builder's apply step now; the replan task from phase 3) is one plan
+season (the plan builder's apply step, and the replan task, #229 phase 3) is one plan
 revision, applied at once in one plan version, with a feed entry and a notice ("Schema
 herzien") that say per week what changed and why. There is no approval step for it: the
 stability rule of the KB season method only decides whether the entry says "grote wijziging
@@ -67,6 +67,16 @@ before you change the plan again. A revision keeps past days, agreements (a plan
 whose reason says "approved by the athlete", which a write with `approval_id` now records,
 or the athlete's own change) and hand edits. Approval stays where it was for your own plan
 tools and for KB coaching texts (`vibesynergy_kb_propose_change`).
+
+**The replan task ("Schema herzien", #229 phase 3).** When a race or event, the plan builder
+settings, a new injury or a missed week change, or the athlete comments on a revision,
+the AI coach inside VibeSynergy revises the season from the first affected week: the plan builder
+rebuilds (one engine), then the AI coach fine-tunes within the KB rules with
+`vibesynergy_revision_tune`. Its changes apply at once, without `approval_id`, and go into the
+same revision: one entry, one notice, one undo. It never changes the builder settings, past
+days, agreements or hand edits, and answers each open comment. `vibesynergy_revision_tune`
+works only in that run; an AI coach over MCP uses the plan tools and their approval as above.
+It is off until the install switches it on (`[coach_runner] replan`).
 
 **Conflicting advice.** Where an advisory AI coach differs from the primary on the safety
 level or a session decision, the athlete sees both, flagged, and the primary AI coach gets
