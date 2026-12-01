@@ -14,7 +14,14 @@ from sqlalchemy import select
 from vibesynergy.core.config import load_settings
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import group_training, plan, plan_model, workout_model
+from vibesynergy.query import (
+    garmin_endurance,
+    group_training,
+    plan,
+    plan_lint,
+    plan_model,
+    workout_model,
+)
 from vibesynergy.runtime import Runtime
 from vibesynergy.sources.runsynergy import (
     AHEAD_DAYS,
@@ -227,23 +234,135 @@ def test_source_fetch_sends_the_etag_and_keeps_nothing_on_304(settings, monkeypa
 # -- the workout ----------------------------------------------------------------------------
 
 
-def test_the_group_schedule_becomes_a_whistle_workout_in_z1() -> None:
-    text, how = group_training.build(TUESDAY)
+# Shaped like RunSynergy's group training (made-up wording): a part's own minutes up front,
+# blocks with their minutes, and per-level variants of the core next to the group's own.
+THURSDAY = TUESDAY | {
+    "club": "Run group",
+    "titel": "Groepstraining: Interval op de klok",
+    "onderdelen": [
+        {
+            "deel": "warming_up",
+            "min": 12,
+            "tekst": "12 min: 8 min inlopen DL1, daarna 4 min loopscholing: knieheffen, "
+            "hakken-billen, A-loop (2x20 m per oefening).",
+        },
+        {
+            "deel": "techniek",
+            "min": 6,
+            "tekst": "A-loop en knie-inzet (6 min): A-loop, knieheffen, B-loop (aanzet) 2x20 m.",
+        },
+        {
+            "deel": "kern",
+            "min": 34,
+            "tekst": "7x op de 4-minutenklok (28 min): 7x (3 min DL3 + 1 min DL1-dribbel); "
+            "doorlopen (6 min): 6 min DL1.",
+        },
+        {
+            "deel": "cooling_down",
+            "min": 6,
+            "tekst": "6 min: 4 min uitlopen DL1, 2 min rekken: kuit, hamstring, heupbuiger.",
+        },
+        {
+            "deel": "kern",
+            "min": 28,
+            "tekst": "7x op de 4-minutenklok (28 min): 5x (3 min DL3 + 1 min DL1-dribbel).",
+            "niveau": "Basis",
+        },
+    ],
+}
+
+
+def _flat(steps: list[dict]) -> list[dict]:
+    return [inner for s in steps for inner in (s["steps"] if s["kind"] == "repeat" else [s])]
+
+
+def _shape(steps: list[dict]) -> list:
+    return [
+        (s["times"], [(x["duration_s"] // 60, x["cue"]) for x in s["steps"]])
+        if s["kind"] == "repeat"
+        else (s["duration_s"] // 60, s["cue"])
+        for s in steps
+    ]
+
+
+def test_the_group_schedule_becomes_a_trainer_workout_with_the_core_on_time() -> None:
+    text, how = group_training.build(THURSDAY)
     assert how == "text"
     parsed = workout_model.parse_intervals(text)
     assert parsed.unparsed == []
-    warm, core, cool = parsed.steps
-    assert warm["until_lap"] and warm["duration_s"] == 28 * 60 and warm["kind"] == "warmup"
-    assert core["kind"] == "repeat" and core["times"] == 7
-    assert [(s["duration_s"], s["cue"]) for s in core["steps"]] == [
-        (240, "DL2"),
-        (120, "DL3, zonder stilstaan"),
-    ]
-    assert cool["until_lap"] and cool["duration_s"] == 20 * 60
-    every = [warm, *core["steps"], cool]
-    assert all(s["target"] == {"type": "hr_zone", "low": 1, "high": 1} for s in every)
-    assert workout_model.total_seconds(parsed.steps) == 90 * 60
-    assert "Loopgroep Stad: Wisselduurloop DL2/DL3" in parsed.intro
+    warm, *core, cool = parsed.steps
+    # Warm-up with technique, and cool-down: one step each until lap, every part in the cue.
+    assert warm["kind"] == "warmup" and warm["until_lap"] and warm["duration_s"] == 18 * 60
+    assert warm["cue"] == (
+        "8 min inlopen DL1, daarna 4 min loopscholing: knieheffen, hakken-billen, A-loop "
+        "(2x20 m per oefening); Techniek: A-loop en knie-inzet (6 min): A-loop, knieheffen, "
+        "B-loop (aanzet) 2x20 m"
+    )
+    assert cool["kind"] == "cooldown" and cool["until_lap"] and cool["duration_s"] == 6 * 60
+    assert cool["cue"] == "4 min uitlopen DL1, 2 min rekken: kuit, hamstring, heupbuiger"
+    # The core: one time step per block.
+    assert _shape(core) == [(7, [(3, "DL3"), (1, "DL1-dribbel")]), (6, "Doorlopen: DL1")]
+    assert not any(s.get("until_lap") for s in _flat(core))
+    every = _flat(parsed.steps)
+    assert all(s["target"] == {"type": "none"} for s in every)
+    assert workout_model.total_seconds(parsed.steps) == 58 * 60
+    # The full text and his own "rustig mee" are in the intro, not on the steps.
+    assert "rustig mee" in parsed.intro and "Z1" not in parsed.intro
+    assert "Kern: 7x op de 4-minutenklok (28 min)" in parsed.intro
+    assert "Basis" not in text and "5x" not in text
+
+
+def test_the_garmin_workout_from_it_has_no_heart_rate_target() -> None:
+    text, _ = group_training.build(THURSDAY)
+    workout = garmin_endurance.build_run(
+        "Training geven Run group 58'", workout_model.parse_intervals(text), {"lthr": 170.0}
+    )
+    steps = workout["workoutSegments"][0]["workoutSteps"]
+    flat = [x for s in steps for x in s.get("workoutSteps", [s])]
+    assert flat and all(s["targetType"]["workoutTargetTypeKey"] == "no.target" for s in flat)
+    ends = [s["endCondition"]["conditionTypeKey"] for s in flat]
+    assert ends == ["lap.button", "time", "time", "time", "lap.button"]
+    assert steps[1]["numberOfIterations"] == 7
+
+
+@pytest.mark.parametrize(
+    ("tekst", "minutes", "expected"),
+    [
+        (
+            "7x 4' DL2 / 2' DL3, zonder stilstaan",
+            42,
+            [(7, [(4, "DL2"), (2, "DL3, zonder stilstaan")])],
+        ),
+        (
+            "6x op de 5-minutenklok (30 min): 4 min DL3, rest wandelen",
+            30,
+            [(6, [(5, "4 min DL3, rest wandelen")])],
+        ),
+        (
+            "Piramide (7 min): 1-2-1 min DL3, na elk blok 1 min DL1",
+            7,
+            [(1, "DL3"), (1, "DL1"), (2, "DL3"), (1, "DL1"), (1, "DL3"), (1, "DL1")],
+        ),
+        ("Spel (10 min): Tikkertje in twee teams", 10, [(10, "Spel: Tikkertje in twee teams")]),
+    ],
+)
+def test_core_forms(tekst: str, minutes: int, expected: list) -> None:
+    data = TUESDAY | {"onderdelen": [{"deel": "kern", "min": minutes, "tekst": tekst}]}
+    steps, how = group_training.core_steps(data)
+    assert how == "text" and _shape(steps) == expected
+
+
+def test_a_block_that_does_not_add_up_is_one_step_with_its_text() -> None:
+    tekst = "Strides (8 min): 4 versnellingen van 20 s, daarna 4 min spel."
+    data = TUESDAY | {"onderdelen": [{"deel": "kern", "min": 8, "tekst": tekst}]}
+    steps, how = group_training.core_steps(data)
+    assert how == "fallback"
+    assert _shape(steps) == [(8, "Strides: 4 versnellingen van 20 s, daarna 4 min spel")]
+
+
+def test_a_long_cue_is_cut_between_words() -> None:
+    cue = group_training._cue("woord " * 40)
+    assert len(cue) <= group_training.CUE_MAX + 1 and cue.endswith("woord\u2026")
 
 
 def test_structured_core_wins_and_an_unreadable_core_is_one_block() -> None:
@@ -259,7 +378,8 @@ def test_structured_core_wins_and_an_unreadable_core_is_one_block() -> None:
     assert how == "fallback"
     parsed = workout_model.parse_intervals(text)
     assert parsed.unparsed == []
-    assert parsed.steps[1]["duration_s"] == 1800 and "20 m" in parsed.steps[1]["cue"]
+    core = parsed.steps[1]
+    assert core["duration_s"] == 1800 and "20 m" in core["cue"]
 
 
 # -- matching and adopting ------------------------------------------------------------------
@@ -291,7 +411,9 @@ def test_a_coached_session_gets_the_proposal_and_adopting_writes_it(runtime) -> 
             .mappings()
             .one()
         )
-    assert row["name"] == "Training geven Loopgroep Stad 1u15" and row["duration_s"] == 5400
+    # The name says the steps' length, so the plan check has nothing to say.
+    assert row["name"] == "Training geven Loopgroep Stad 90'" and row["duration_s"] == 5400
+    assert plan_lint.check_name_duration(dict(row)) == []
     again = group_training.proposals(runtime.engine, date(2026, 11, 16), date(2026, 11, 22))
     assert again[session_id]["state"] == "adopted"
     # A change in RunSynergy makes a new proposal.

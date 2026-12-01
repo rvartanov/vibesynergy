@@ -80,8 +80,10 @@ Details: [SOURCES.md](SOURCES.md).
   something and how many changes it made, with what was copied under Details (#141).
 - **RunSynergy** (the running-group app): the group trainings you give, read from your personal
   calendar link (Settings → Sources → RunSynergy). Each becomes a workout proposal for the
-  plan's "Training geven" session that day: warm-up and cool-down until lap, the core on time
-  so you can blow the whistle, Z1 for yourself. Adopt it on Today, under Waiting for you or on
+  plan's "Training geven" session that day, a trainer workout with no target: warm-up (with
+  technique) and cool-down until lap, the core in time steps, one per block of the group
+  schedule, so you can blow the whistle; each step says what the runners do, and the
+  session's name gets the workout's length (#235). Adopt it on Today, under Waiting for you or on
   Planning, and it reaches the watch and counts as planned. Each proposal shows its day and
   start time ("do 20 nov, 19:30"), says when that day has passed or already has another
   session in the plan, comes as a notice (portal and push), and is in the MCP plan view
