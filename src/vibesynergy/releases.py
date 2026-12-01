@@ -472,6 +472,13 @@ ITEMS: tuple[Item, ...] = (
         "connection.plan_horizon). vibesynergy_race_set_priority is a plan tool now: "
         "audited with an audit_id, and an AI coach's own change is a proposal.",
     ),
+    Item(
+        "235-group-trainer",
+        "you",
+        "A group training you adopt from RunSynergy is now a trainer workout: warm-up and "
+        "cool-down until you press lap, the core in time steps per block, and no "
+        "heart-rate target anywhere. Each step says what the runners do.",
+    ),
 )
 
 VERSION = RELEASES[0].version
