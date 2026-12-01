@@ -380,7 +380,20 @@ def run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
     run = utc_now().isoformat(timespec="microseconds")  # one run for the plan and the races
     rules = plan_conflict.limits(settings)
     if plan_id and source(engine, plan_id) == "vibesynergy":
-        out = mirror(engine, IntervalsIcuClient.from_env(), plan_id=plan_id, run=run, rules=rules)
+        horizon_end = None
+        if settings is not None:
+            from vibesynergy.core.timeutil import today_in
+            from vibesynergy.query import horizon
+
+            horizon_end = horizon.window(settings.data_dir, today_in(settings.timezone))[1]
+        out = mirror(
+            engine,
+            IntervalsIcuClient.from_env(),
+            plan_id=plan_id,
+            run=run,
+            rules=rules,
+            horizon_end=horizon_end,
+        )
         if out.get("put_back"):
             log.warning("plan: changed in intervals.icu, put back: %s", out["put_back"])
         if out.get("held"):
@@ -508,33 +521,18 @@ def set_session(
     plan_id = _required_plan(engine, plan_id)
     if not (reason or "").strip():
         raise ValueError("a reason is required")
-    # One vocabulary (#232): intervals.icu's type, or a clear refusal with the allowed ones.
-    sport = sport_types.normalise(sport)
-    parsed = workout_model.parse_intervals(description)
-    if parsed.unparsed:
-        raise ValueError(f"steps not understood: {parsed.unparsed}")
-    from vibesynergy.query import garmin_strength, gear_line, self_contained
-
-    garmin_strength.check_description(description)  # a BlockError is a ValueError
-    # A reference to another session with nameless steps: nothing on the watch (#192).
-    self_contained.refuse(description)
-    ident = session_id or f"{plan_id}:{day.isoformat()}:{slot or (sport or 'session').lower()}"
-    seconds, metres = workout_model.planned_totals(parsed.steps, swim=family(sport) == "swim")
-    row = {
-        "date": day,
-        "slot": slot,
-        "sport": sport,
-        "name": name,
-        "duration_s": seconds,
-        "distance_m": metres,
-        "workout": {"steps": parsed.steps, "garmin_block": parsed.garmin_block},
-        # The gear the steps name, as the first line of the notes, unless it is there (#112).
-        "description": gear_line.add(parsed.intro, parsed.steps, sport),
-        "status": "planned",
-    }
-    made = template or _recognised(engine, name, day, description)
-    if made:
-        row["workout"]["template"] = made
+    ident, row = session_row(
+        engine,
+        plan_id=plan_id,
+        session_id=session_id,
+        day=day,
+        name=name,
+        sport=sport,
+        description=description,
+        slot=slot,
+        template=template,
+    )
+    sport = row["sport"]
     with engine.begin() as conn:
         current = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
         if not current:
@@ -581,6 +579,65 @@ def set_session(
         "version": n,
         "checks": _checks(engine, plan_id, ident, days, name),
     }
+
+
+def session_row(
+    engine: Engine,
+    *,
+    plan_id: str,
+    session_id: str | None,
+    day: date,
+    name: str,
+    sport: str | None,
+    description: str,
+    slot: str | None = None,
+    template: dict[str, Any] | None = None,
+    layer: str | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """The id and stored row of one planned session, checked as every plan write checks
+    it: one sport vocabulary, steps understood, a valid Garmin block, complete on its own.
+    ``layer`` ``season`` marks a session the season layer wrote (#229): beyond the plan
+    horizon it is not copied to intervals.icu or delivered to Garmin yet."""
+    # One vocabulary (#232): intervals.icu's type, or a clear refusal with the allowed ones.
+    sport = sport_types.normalise(sport)
+    parsed = workout_model.parse_intervals(description)
+    if parsed.unparsed:
+        raise ValueError(f"steps not understood: {parsed.unparsed}")
+    from vibesynergy.query import garmin_strength, gear_line, self_contained
+
+    garmin_strength.check_description(description)  # a BlockError is a ValueError
+    # A reference to another session with nameless steps: nothing on the watch (#192).
+    self_contained.refuse(description)
+    ident = session_id or f"{plan_id}:{day.isoformat()}:{slot or (sport or 'session').lower()}"
+    seconds, metres = workout_model.planned_totals(parsed.steps, swim=family(sport) == "swim")
+    row: dict[str, Any] = {
+        "date": day,
+        "slot": slot,
+        "sport": sport,
+        "name": name,
+        "duration_s": seconds,
+        "distance_m": metres,
+        "workout": {"steps": parsed.steps, "garmin_block": parsed.garmin_block},
+        # The gear the steps name, as the first line of the notes, unless it is there (#112).
+        "description": gear_line.add(parsed.intro, parsed.steps, sport),
+        "status": "planned",
+    }
+    made = template or _recognised(engine, name, day, description)
+    if made:
+        row["workout"]["template"] = made
+    if layer:
+        row["workout"]["layer"] = layer
+    return ident, row
+
+
+SEASON = "season"  # ``workout.layer`` of a session the season layer wrote (#229)
+
+
+def season_beyond(row: dict[str, Any], horizon_end: date) -> bool:
+    """A session the season layer wrote, dated beyond the plan horizon: it stays in
+    VibeSynergy until the horizon reaches it (no intervals.icu copy, no Garmin delivery)."""
+    workout = row.get("workout") or {}
+    return workout.get("layer") == SEASON and row["date"] > horizon_end
 
 
 def _recognised(engine: Engine, name: str, day: date, description: str) -> dict | None:
@@ -806,29 +863,138 @@ def _feed_change(
     )
 
 
-def set_week(
-    engine: Engine, *, week: int, note: str, reason: str, author: str, plan_id: str | None = None
+WEEK_KINDS = ("load", "recovery", "taper", "race")  # ``training_plan.week_kind``
+_PHASE_LIMIT = 40
+_UNSET: Any = object()
+
+
+def hours_label(hours: dict[str, float] | None) -> str | None:
+    """``~6u``: a week's short hours label (the plan's own form) from its hours per sport."""
+    total = sum((hours or {}).values())
+    if not total:
+        return None
+    rounded = round(total * 4) / 4
+    return f"~{rounded:g}u".replace(".", ",")
+
+
+def week_fields(
+    *,
+    phase: Any = _UNSET,
+    kind: Any = _UNSET,
+    hours: Any = _UNSET,
+    note: Any = _UNSET,
 ) -> dict[str, Any]:
-    """Set the note of one plan week (the week's intent and structure); a week the plan
-    does not have yet is added."""
+    """The season-layer fields of a week, checked (#229). Only the ones given: ``None``
+    clears a field. ``hours`` is the planned hours per sport; it also sets the label."""
+    out: dict[str, Any] = {}
+    if phase is not _UNSET:
+        text = str(phase or "").strip()
+        if len(text) > _PHASE_LIMIT:
+            raise ValueError(f"a phase is at most {_PHASE_LIMIT} characters")
+        out["phase"] = text or None
+    if kind is not _UNSET:
+        if kind not in (None, "", *WEEK_KINDS):
+            raise ValueError(f"kind is one of {', '.join(WEEK_KINDS)}")
+        out["kind"] = kind or None
+    if hours is not _UNSET:
+        if hours is not None and not isinstance(hours, dict):
+            raise ValueError('hours are hours per sport, e.g. {"run": 3.5}')
+        clean: dict[str, float] = {}
+        for sport, value in (hours or {}).items():
+            name = str(sport or "").strip().lower()
+            if not name:
+                raise ValueError("hours need a sport")
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError("hours are numbers")
+            if not 0 <= value <= 40:
+                raise ValueError("hours per sport are 0 to 40")
+            if value:
+                clean[name] = round(float(value), 2)
+        out["hours"] = clean or None
+        out["hours_label"] = hours_label(clean)
+    if note is not _UNSET:
+        out["note"] = (note or "").strip() or None
+    return out
+
+
+def target_values(values: Any) -> dict[str, float | None]:
+    """One weekly target's values, checked: positive numbers, ``None`` for none."""
+    if not isinstance(values, dict) or set(values) - set(TARGET_FIELDS):
+        raise ValueError("a target has time_s, distance_m and/or load")
+    out = {k: values.get(k) for k in TARGET_FIELDS}
+    for value in out.values():
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0
+        ):
+            raise ValueError("targets are positive numbers")
+    return out
+
+
+def set_week(
+    engine: Engine,
+    *,
+    week: int,
+    reason: str,
+    author: str,
+    note: str | None = None,
+    phase: Any = _UNSET,
+    kind: Any = _UNSET,
+    hours: Any = _UNSET,
+    targets: dict[str, Any] | None = None,
+    plan_id: str | None = None,
+) -> dict[str, Any]:
+    """Set one plan week in one plan version: its note (the week's intent and structure),
+    and the season layer (#229): phase, kind, planned hours per sport and weekly targets
+    per sport (``{"run": {"time_s": 12600}}``; no values removes that target). Only what is
+    given changes: ``note`` ``None`` keeps the note, ``""`` clears it. A week the plan does
+    not have yet is added."""
     plan_id = _required_plan(engine, plan_id)
+    fields = week_fields(
+        phase=phase,
+        kind=kind,
+        hours=hours,
+        **({} if note is None else {"note": note}),
+    )
+    goals = {
+        str(sport).strip().lower(): target_values(values)
+        for sport, values in (targets or {}).items()
+    }
+    if any(not sport for sport in goals):
+        raise ValueError("a target needs a sport")
+    if not fields and not goals:
+        raise ValueError("nothing to change: give a note, phase, kind, hours or targets")
     with engine.begin() as conn:
         n = _bump(conn, plan_id, author=author, reason=reason, summary={"week": week})
         _ensure_week(conn, plan_id, week, n)
         conn.execute(
             update(plan_week)
             .where(plan_week.c.plan_id == plan_id, plan_week.c.n == week)
-            .values(note=(note or "").strip() or None, version=n)
+            .values(version=n, **fields)
         )
+        key = (plan_target.c.plan_id == plan_id, plan_target.c.week == week)
+        for sport, values in goals.items():
+            conn.execute(delete(plan_target).where(*key, plan_target.c.sport == sport))
+            if any(v is not None for v in values.values()):
+                conn.execute(
+                    insert(plan_target).values(
+                        plan_id=plan_id, week=week, sport=sport, version=n, **values
+                    )
+                )
+        season = sorted(k for k in fields if k not in ("note", "hours_label"))
         _feed_change(
             conn,
             author=author,
             reason=reason,
             day=_week_monday(conn, plan_id, week),
             version=n,
-            change={"action": "week_note", "week": week},
+            change={
+                "action": "week_note" if set(fields) == {"note"} and not goals else "week_set",
+                "week": week,
+                "fields": season + (["note"] if "note" in fields else []),
+                "targets": sorted(goals),
+            },
         )
-    return {"week": week, "version": n}
+    return {"week": week, "version": n, **{k: v for k, v in fields.items()}, "targets": goals}
 
 
 def set_target(
@@ -929,6 +1095,8 @@ def _mirror_weeks(
         note = (w["note"] or "").strip()
         if row is not None and (row["description"] or "").strip() == note:
             continue
+        if row is None and not note:
+            continue  # a season week without a note yet (#229): no empty note there
         jobs.append(
             (
                 f"{plan_id}:week:{n:02d}",
@@ -1152,10 +1320,13 @@ def mirror(
     author: str = MIRROR_AUTHOR,
     run: str | None = None,
     rules: plan_conflict.Limits | None = None,
+    horizon_end: date | None = None,
 ) -> dict[str, Any]:
     """One-way: write every session, week note and weekly target whose intervals.icu copy
-    differs from the model. The copies are audit rows (``mirror_run`` names this run), not
-    plan changes on the coach feed (#141): see ``last_copy``.
+    differs from the model. A session the season layer wrote (#229) is copied once the plan
+    horizon (last day ``horizon_end``, default the default horizon from today) reaches it;
+    until then it is left out (``later``). The copies are audit rows (``mirror_run`` names
+    this run), not plan changes on the coach feed (#141): see ``last_copy``.
 
     A session another app changed there is put back (``put_back``) and noted in
     ``plan_conflict`` (#110); while that mirror is held, it is left as it is (``held``)."""
@@ -1172,7 +1343,12 @@ def mirror(
         "errors": [],
         "put_back": [],
         "held": [],
+        "later": 0,
     }
+    if horizon_end is None:
+        from vibesynergy.portal import prefs
+
+        horizon_end = utc_now().date() + timedelta(days=prefs.HORIZON_DEFAULT - 1)
     outside = {d["session_id"]: d for d in drift(engine, plan_id)}
     drifted = set(outside)
     stopped = not dry_run and plan_conflict.held(engine, plan_conflict.INTERVALS)
@@ -1191,6 +1367,9 @@ def mirror(
             for r in conn.execute(select(plan_link).where(plan_link.c.target == "intervals"))
         }
     for s in sessions:
+        if season_beyond(s, horizon_end):
+            result["later"] += 1
+            continue
         text = session_text(s)
         fp = fingerprint(s["date"], s["name"], s["sport"], text)
         link = links.get(s["id"])
@@ -1340,6 +1519,8 @@ def view(engine: Engine, start: date, end: date, plan_id: str | None = None) -> 
                 "phase": w["phase"],
                 "kind": w["kind"],
                 "hours": w["hours_label"],
+                # Planned hours per sport, the season layer (#229).
+                "hours_by_sport": w["hours"],
                 "note": w["note"],
                 "targets": [
                     {k: t[k] for k in ("sport", "time_s", "distance_m", "load")}
@@ -1441,6 +1622,7 @@ def week_rows(
             "phase": w["phase"],
             "kind": w["kind"],
             "hours_label": w["hours_label"],
+            "hours": w["hours"],
         }
         for w in weeks
     ]
@@ -1520,8 +1702,15 @@ def delivery_rows(engine: Engine, start: date, end: date) -> list[Any]:
     plan_id = leading_plan(engine)
     if not plan_id:
         return []
+    from vibesynergy.portal import prefs
+
+    # Garmin is horizon-only (#229): a season session is never delivered beyond the longest
+    # horizon, whatever window a caller asks for (its callers pass the horizon itself).
+    last = start + timedelta(days=prefs.HORIZON_MAX - 1)
     with engine.connect() as conn:
-        sessions = _planned_sessions(conn, plan_id, start, end)
+        sessions = [
+            s for s in _planned_sessions(conn, plan_id, start, end) if not season_beyond(s, last)
+        ]
         links = dict(
             conn.execute(
                 select(plan_link.c.session_id, plan_link.c.remote_id).where(

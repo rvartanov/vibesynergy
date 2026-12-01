@@ -314,8 +314,8 @@ task.
 | 16 | Missed-run watch | event: coach.run_missed | alert; today's report caught up once | the alert, the catch-up | – | code, in the registry (since 10-11) |
 | 17 | Plan fallback | on demand | Excel and PDF of the plan (Planning → Download) | – | – | portal download (since 10-11; the Google Sheet routine is retired) |
 | 18 | Knowledge-base care | schedule: 15th of the month (default 10:34) | five oldest articles checked, change proposals | the report, the proposals | KB changes (approved in VibeSynergy; direct writes refused) | API runner (since 10-11) |
-| 19 | Plan draft | manual | draft plan | – | applying it | new |
-| 20 | Replan (#229) | event: a race or event, the plan builder settings, a new injury or a missed week changed (`coach_runner/replan.py`, a fingerprint like the advice triggers) | revised season plan | – | – | phase 1: the trigger only logs (`audit_log` `replan.would_run`, runner state `replan_trigger`); the task comes in phase 3 |
+| 19 | Plan draft | manual | draft plan; `plan_builder.apply` stores it as the season layer through one plan revision (#229 phase 2) | the revision (applied at once, with undo and comments) | – | new |
+| 20 | Replan (#229) | event: a race or event, the plan builder settings, a new injury or a missed week changed (`coach_runner/replan.py`, a fingerprint like the advice triggers) | revised season plan | – | – | phase 1: the trigger only logs (`audit_log` `replan.would_run`, runner state `replan_trigger`); phase 2: the engine (`plan_builder.apply` → `plan_revision.apply`: one version, per-week before and after, flags, undo, comments); the task comes in phase 3 |
 
 ## Any provider
 

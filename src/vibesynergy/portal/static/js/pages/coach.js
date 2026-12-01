@@ -383,6 +383,26 @@ function coachSummary(entry) {
   return { advice, caveat };
 }
 
+const REVISION_FLAGS = {
+  large_beyond_horizon: N("Large change beyond the horizon."),
+  no_clear_cause: N("No clear cause."),
+};
+
+/** A plan revision (#229): the weeks it changed, and what its entry must say. */
+function revisionLine(plan) {
+  const weeks = (plan.weeks || []).map((w) => w.week).filter((n) => n != null);
+  const bits = [weeks.length
+    ? t("Plan revised: weeks {weeks}", { weeks: weeks.join(", ") })
+    : t("Plan revised")];
+  for (const flag of plan.flags || []) {
+    if (REVISION_FLAGS[flag.kind]) bits.push(t(REVISION_FLAGS[flag.kind]));
+    if (flag.kind === "setting" && flag.setting === "taper_weeks") {
+      bits.push(t("Your chosen taper of {chosen} weeks did not fit before {race}: {used} weeks instead.", { chosen: flag.chosen, race: flag.race || "", used: flag.used }));
+    }
+  }
+  return bits.join(" ");
+}
+
 // What a change to VibeSynergy's own plan did (meta.plan, #141), for its Details.
 function planChangeLine(plan) {
   if (!plan || !plan.action) return "";
@@ -396,6 +416,10 @@ function planChangeLine(plan) {
   if (plan.action === "session_change") return t("Session changed: {name}, {date}", { name, date });
   if (plan.action === "session_skip") return t("Session taken out of the plan: {name}, {date}", { name, date });
   if (plan.action === "week_note") return t("Week {week}: note changed", { week: plan.week });
+  if (plan.action === "week_set") return t("Week {week}: changed", { week: plan.week });
+  // A plan revision (#229): one rewrite of the season, with undo and comments.
+  if (plan.action === "revision") return revisionLine(plan);
+  if (plan.action === "revision_revert") return t("Plan revision {n} undone", { n: plan.revision });
   // Races and events (#91).
   if (plan.action === "race_add") return t("Race added: {name}, {date}", { name, date });
   if (plan.action === "race_change") return t("Race changed: {name}, {date}", { name, date });

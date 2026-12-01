@@ -247,6 +247,9 @@ def register(kit: ToolKit) -> None:
             return envelope(held)
         if "plan.write" not in current_scopes():
             raise ToolError(scope_denied("plan.write"))
+        if (approval_id or "").strip():
+            # The plan version says it carries the athlete's yes: a revision keeps it (#229).
+            reason = f"{reason} (approved by the athlete, {(approval_id or '').strip()})"
         out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason)
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
@@ -394,15 +397,77 @@ def register(kit: ToolKit) -> None:
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_week_set(
-        reason: str, week: int, note: str, approval_id: str | None = None
+        reason: str,
+        week: int,
+        note: str | None = None,
+        phase: str | None = None,
+        kind: str | None = None,
+        hours: dict[str, float] | None = None,
+        targets: dict[str, dict[str, float | None]] | None = None,
+        approval_id: str | None = None,
     ) -> dict[str, Any]:
-        """Change the note of one week in VibeSynergy's plan (its intent and structure; only
-        when vibesynergy_plan_model says source vibesynergy). It reaches intervals.icu within
-        minutes. Change the week's sessions and targets with it (COACH-5). approval_id: the
-        athlete's approval; without it an AI coach's change is stored as a proposal."""
+        """Change one week of VibeSynergy's plan in one plan version (only when
+        vibesynergy_plan_model says source vibesynergy): its note (intent and structure) and
+        its season layer (#229): phase (base, build, peak, taper, recovery, race, or the
+        plan's own word), kind (load, recovery, taper or race), hours per sport
+        ({"run": 3.5, "ride": 4}; it sets the week's hours label too) and weekly targets per
+        sport ({"run": {"time_s": 12600}}; no values removes that target). Only what you give
+        changes; note "" clears the note. It reaches intervals.icu within minutes. Change the
+        week's sessions with it (COACH-5). approval_id: the athlete's approval; without it
+        an AI coach's change is stored as a proposal."""
+        arguments: dict[str, Any] = {"week": week, "note": note, "targets": targets}
+        for key, value in (("phase", phase), ("kind", kind), ("hours", hours)):
+            if value is not None:
+                arguments[key] = value
+        return _plan_write("vibesynergy_plan_week_set", arguments, reason, approval_id)
+
+    @tool(READ, "read")
+    def vibesynergy_plan_revisions(
+        revision_id: int | None = None, limit: int = 5
+    ) -> dict[str, Any]:
+        """The plan's revisions (#229): each rewrite of the season, applied at once as one plan
+        version. Per revision: cause, reason, status (applied or reverted), flags (what its
+        entry says: large_beyond_horizon, no_clear_cause, a chosen setting that did not fit,
+        a KB rule that is missing), the per-week before and after, and the athlete's
+        comments. Read the comments before you change the plan again: adapt to them with a
+        new change. revision_id: one revision with every item's full state before and after.
+        Undo one with vibesynergy_plan_revision_revert."""
+        from vibesynergy.query import plan_revision
+
+        if revision_id is not None:
+            try:
+                return envelope({"revision": plan_revision.get(engine, revision_id)})
+            except LookupError as exc:
+                raise ToolError(str(exc)) from exc
+        return envelope({"revisions": plan_revision.latest(engine, limit)})
+
+    @tool(ICU_WRITE, "plan.write")
+    def vibesynergy_plan_revision_revert(
+        reason: str, revision_id: int, approval_id: str | None = None
+    ) -> dict[str, Any]:
+        """Undo a whole plan revision in one new plan version: every week, target and session
+        it touched goes back to its state before; an item changed again since, or now in the
+        past, is kept and listed. approval_id: the athlete's approval; without it an AI
+        coach's undo is stored as a proposal."""
         return _plan_write(
-            "vibesynergy_plan_week_set", {"week": week, "note": note}, reason, approval_id
+            "vibesynergy_plan_revision_revert", {"revision_id": revision_id}, reason, approval_id
         )
+
+    @tool(WRITE, "coach.write")
+    def vibesynergy_revision_comment(revision_id: int, text: str) -> dict[str, Any]:
+        """Add a comment to a plan revision ("Commentaar geven"), for the athlete's own agent
+        or to answer one of his comments. It changes nothing in the plan."""
+        from vibesynergy.query import plan_revision
+
+        try:
+            found = plan_revision.add_comment(
+                engine, revision_id, text, author=current_author() or "mcp"
+            )
+        except LookupError as exc:
+            raise ToolError(str(exc)) from exc
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        return envelope({"comment": found})
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_target_set(

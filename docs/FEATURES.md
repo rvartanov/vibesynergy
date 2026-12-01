@@ -213,7 +213,10 @@ Details: [SOURCES.md](SOURCES.md).
   steps) and every page, the advice and the AI coach read it there and only there; started in
   VibeSynergy (`vibesynergy plan create`) or copied once from intervals.icu
   (`vibesynergy plan import`), a plan builder (goal race, sport and distance, method,
-  hours, rhythm, rest days, fixed sessions), delivery of the plan's workouts to Garmin (per
+  hours, rhythm, rest days, fixed sessions) whose season (up to the A race, and up to the last
+  race when that is later, with the B and C races and the events in it) is stored as the
+  plan's season layer: per week phase, kind, hours per sport and targets, and a complete
+  session for every training day (#229); delivery of the plan's workouts to Garmin (per
   sport, with a mark in front of the name: one for all, ⚡ by default, one per workout type with multisport joining its sports' marks, or none) and to intervals.icu;
   Garmin delivery reads the plan itself, so a workout reaches the watch also when
   intervals.icu refuses its copy or is not set up; a session's sport is one of intervals.icu's
@@ -234,6 +237,18 @@ Details: [SOURCES.md](SOURCES.md).
   saved like every race change: with a reason, an undo and a plan change on the coach feed;
   an AI coach's own change waits for your yes (#229). The taper and the race week come from
   your plan's weeks; without a plan only the race week itself counts (#229).
+- **Plan revisions** (#229): a rewrite of the season (week phase, kind, hours, targets and
+  sessions) is one plan revision in one plan version, applied at once. Its entry on the coach
+  feed and its notice ("Schema herzien") say what changed per week, before and after, and
+  why; they say so when it is a large change beyond the plan horizon (the KB season method's
+  stability rule), when it has no clear cause, and when a chosen builder setting did not fit
+  (with what was done instead). One undo ("Herstellen") reverts the whole revision; the athlete
+  can comment on it ("Commentaar geven") and the AI coach reads the comments. A rebuild keeps
+  past days, agreements (a plan version with the athlete's yes, or his own change) and hand
+  edits (a session not from a template). Season sessions beyond the plan horizon are not
+  copied to intervals.icu or delivered to Garmin until the horizon reaches them. Portal API:
+  `GET /api/plan/revisions`, `GET /api/plan/revisions/{id}`, `POST …/{id}/revert`,
+  `POST …/{id}/comments`; the season view with undo and comment buttons comes later.
   Garmin and intervals.icu events are no races; the races they held moved into VibeSynergy
   once, and `vibesynergy plan import-races` copies new ones on request.
 - **Races and events, added, changed and deleted** (#91): Planning & progress → "Races and

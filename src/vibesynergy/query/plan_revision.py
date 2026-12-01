@@ -1,0 +1,773 @@
+"""Plan revisions: one rewrite of the season as one plan version (#229, phase 2).
+
+A revision holds every week, target and session change of one rewrite in **one** plan
+version, with each item's state before and after, the cause and a reason. It is applied at
+once (the athlete's decision of 01-12-2026: no approval step for a revision) and then:
+
+- the coach feed gets one "Plan change" entry with the per-week before and after, the cause
+  and what the entry must say (``flags``); the alert check turns a new revision into a
+  notification, "Schema herzien: …" (``alerts``);
+- ``revert`` undoes the whole revision ("Herstellen") in one new plan version: every week,
+  target and session it touched goes back to its state before, unless it changed again
+  since (that item is kept and listed);
+- the athlete can comment on it ("Commentaar geven", ``add_comment``); the AI coach reads
+  the comments with the revision (``get``, ``latest``) on its next run.
+
+``flags`` replaces a gate. The stability rule of the KB season method (``season_method``)
+decides only whether the entry says "grote wijziging buiten de horizon"; a revision without a
+clear cause (a race or event, an injury or another disruption, a settings change, a build)
+still applies and says so; a chosen builder setting that did not fit is named with what was
+done instead (``notes``). A revision never changes past days: a session on or before today,
+or a week that has ended, is refused.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Any
+
+from sqlalchemy import Engine, delete, insert, select, update
+
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query import plan_model, season_method
+from vibesynergy.store.schema import (
+    plan,
+    plan_link,
+    plan_revision,
+    plan_revision_comment,
+    plan_session,
+    plan_target,
+    plan_version,
+    plan_week,
+)
+
+APPLIED, REVERTED = "applied", "reverted"
+# Causes that explain a revision; any other (or none) is flagged as no clear cause.
+CLEAR_CAUSES = frozenset({"race", "event", "injury", "disruption", "settings", "build"})
+WEEK_KEYS = ("phase", "kind", "hours", "hours_label", "note")
+TARGET_KEYS = tuple(plan_model.TARGET_FIELDS)
+SESSION_KEYS = (
+    "date",
+    "slot",
+    "sport",
+    "name",
+    "duration_s",
+    "distance_m",
+    "workout",
+    "description",
+    "status",
+)
+COMMENT_LIMIT = 2000
+REASON_LIMIT = 4000
+
+
+# --- states as stored in a revision (JSON) ---------------------------------------------------
+
+
+def _session_state(row: Any) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    out = {k: row[k] for k in SESSION_KEYS}
+    out["date"] = row["date"].isoformat()
+    return out
+
+
+def _session_values(state: dict[str, Any]) -> dict[str, Any]:
+    return {**state, "date": date.fromisoformat(state["date"])}
+
+
+def _week_state(row: Any) -> dict[str, Any] | None:
+    return None if row is None else {k: row[k] for k in WEEK_KEYS}
+
+
+def _target_state(row: Any) -> dict[str, Any] | None:
+    return None if row is None else {k: row[k] for k in TARGET_KEYS}
+
+
+# --- reading the plan ---------------------------------------------------------------------------
+
+
+def _weeks(conn: Any, plan_id: str) -> dict[date, dict[str, Any]]:
+    return {
+        r["monday"]: dict(r)
+        for r in conn.execute(select(plan_week).where(plan_week.c.plan_id == plan_id)).mappings()
+    }
+
+
+def _week_number(conn: Any, plan_id: str, monday: date, known: dict[date, dict]) -> int:
+    """The plan's number for the week of ``monday`` (week 1 is the week of the plan's start)."""
+    if monday in known:
+        return known[monday]["n"]
+    if known:
+        anchor, row = next(iter(known.items()))
+        n = row["n"] + (monday - anchor).days // 7
+    else:
+        start = conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
+        if start is None:
+            raise ValueError(f"plan {plan_id!r} has no start date to count weeks from")
+        n = 1 + (monday - (start - timedelta(days=start.weekday()))).days // 7
+    if n < 1:
+        raise ValueError(f"the week of {monday.isoformat()} is before the plan's first week")
+    return n
+
+
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+# --- applying ---------------------------------------------------------------------------------
+
+
+def _prepare_sessions(
+    engine: Engine, plan_id: str, sessions: list[dict[str, Any]]
+) -> list[tuple[str, dict[str, Any] | None]]:
+    """(id, wanted row or None to take it out) per session change; rows checked as every
+    plan write checks them."""
+    out: list[tuple[str, dict[str, Any] | None]] = []
+    for item in sessions:
+        if item.get("remove"):
+            if not item.get("id"):
+                raise ValueError("a session to take out needs its id")
+            out.append((str(item["id"]), None))
+            continue
+        ident, row = plan_model.session_row(
+            engine,
+            plan_id=plan_id,
+            session_id=item.get("id"),
+            day=item["date"],
+            name=item.get("name") or "",
+            sport=item.get("sport"),
+            description=item.get("description") or "",
+            slot=item.get("slot"),
+            template=item.get("template"),
+            layer=item.get("layer"),
+        )
+        out.append((ident, row))
+    return out
+
+
+def _diff(
+    engine: Engine,
+    plan_id: str,
+    *,
+    weeks: list[dict[str, Any]],
+    targets: list[dict[str, Any]],
+    sessions: list[dict[str, Any]],
+    today: date,
+) -> dict[str, list[dict[str, Any]]]:
+    """Every change with its state before and after; changes that change nothing left out."""
+    wanted_sessions = _prepare_sessions(engine, plan_id, sessions)
+    out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
+    with engine.connect() as conn:
+        known = _weeks(conn, plan_id)
+        week_changes: dict[date, dict[str, Any]] = {}
+        for item in weeks:
+            monday = _monday(item["monday"])
+            fields = plan_model.week_fields(
+                **{k: item[k] for k in ("phase", "kind", "hours", "note") if k in item}
+            )
+            week_changes.setdefault(monday, {}).update(fields)
+        for monday, fields in sorted(week_changes.items()):
+            if monday + timedelta(days=6) < today:
+                raise ValueError(f"the week of {monday.isoformat()} has ended: never changed")
+            row = known.get(monday)
+            before = _week_state(row)
+            after = {**(before or dict.fromkeys(WEEK_KEYS)), **fields}
+            if after == before:
+                continue
+            n = _week_number(conn, plan_id, monday, known)
+            out["weeks"].append(
+                {"week": n, "monday": monday.isoformat(), "before": before, "after": after}
+            )
+        target_rows = {
+            (r["week"], r["sport"]): r
+            for r in conn.execute(
+                select(plan_target).where(plan_target.c.plan_id == plan_id)
+            ).mappings()
+        }
+        for item in targets:
+            monday = _monday(item["monday"])
+            if monday + timedelta(days=6) < today:
+                raise ValueError(f"the week of {monday.isoformat()} has ended: never changed")
+            sport = str(item.get("sport") or "").strip().lower()
+            if not sport:
+                raise ValueError("a target needs a sport")
+            values = plan_model.target_values({k: item.get(k) for k in TARGET_KEYS})
+            n = _week_number(conn, plan_id, monday, known)
+            before = _target_state(target_rows.get((n, sport)))
+            after = values if any(v is not None for v in values.values()) else None
+            if after == before:
+                continue
+            out["targets"].append(
+                {
+                    "week": n,
+                    "monday": monday.isoformat(),
+                    "sport": sport,
+                    "before": before,
+                    "after": after,
+                }
+            )
+        for ident, row in wanted_sessions:
+            current = (
+                conn.execute(
+                    select(plan_session).where(
+                        plan_session.c.plan_id == plan_id, plan_session.c.id == ident
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            if (
+                current is None
+                and conn.execute(
+                    select(plan_session.c.id).where(plan_session.c.id == ident)
+                ).first()
+            ):
+                raise ValueError(f"session {ident!r} belongs to another plan")
+            before = _session_state(current)
+            if row is None:
+                if before is None or before["status"] != "planned":
+                    continue  # nothing planned there to take out
+                after = {**before, "status": plan_model.SKIPPED}
+            else:
+                after = _session_state(row)
+            days = [d for d in ((before or {}).get("date"), (after or {}).get("date")) if d]
+            if any(date.fromisoformat(d) <= today for d in days):
+                raise ValueError(f"session {ident!r} is on or before today: never changed")
+            if after == before:
+                continue
+            out["sessions"].append({"id": ident, "before": before, "after": after})
+    return out
+
+
+def _beyond(changes: dict[str, list[dict[str, Any]]], horizon_end: date) -> dict[str, Any]:
+    """What the revision changes beyond the plan horizon (a week counts when its Monday is)."""
+    weeks: set[int] = set()
+    shares: list[float] = []
+    for item in changes["weeks"]:
+        if date.fromisoformat(item["monday"]) > horizon_end:
+            weeks.add(item["week"])
+            before = sum(((item["before"] or {}).get("hours") or {}).values())
+            after = sum(((item["after"] or {}).get("hours") or {}).values())
+            if before:
+                shares.append(abs(after - before) / before)
+            elif after:
+                shares.append(1.0)
+    for item in changes["targets"]:
+        if date.fromisoformat(item["monday"]) > horizon_end:
+            weeks.add(item["week"])
+    sessions = 0
+    for item in changes["sessions"]:
+        days = [s["date"] for s in (item["before"], item["after"]) if s]
+        if any(date.fromisoformat(d) > horizon_end for d in days):
+            sessions += 1
+    return {"weeks": len(weeks), "hours_share": max(shares, default=0.0), "sessions": sessions}
+
+
+def flags(
+    engine: Engine,
+    changes: dict[str, list[dict[str, Any]]],
+    *,
+    cause: dict[str, Any],
+    horizon_end: date,
+    notes: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """What the revision's entry must say. Never a gate: the revision applies either way.
+
+    - ``large_beyond_horizon``: the changes beyond the horizon exceed the KB stability rule
+      (``season_method``). Without the rule, every change beyond the horizon is large.
+    - ``no_clear_cause``: no race or event, injury, disruption, settings change or build.
+    - ``setting``: a chosen builder setting that did not fit, with what was done instead.
+    """
+    out: list[dict[str, Any]] = []
+    beyond = _beyond(changes, horizon_end)
+    if beyond["weeks"] or beyond["sessions"]:
+        method = season_method.load(engine)
+        rule = season_method.stability(method)
+        if rule is None:
+            large = True
+        else:
+
+            def limit(key: str) -> float:
+                return season_method.number(method, "stability", key) or 0.0
+
+            large = (
+                beyond["weeks"] > limit("max_weeks")
+                or beyond["hours_share"] > limit("max_hours_share")
+                or beyond["sessions"] > limit("max_sessions")
+            )
+        if large:
+            out.append(
+                {
+                    "kind": "large_beyond_horizon",
+                    **beyond,
+                    "rule": rule is not None,
+                    "method_version": method.get("_version"),
+                }
+            )
+    if (cause or {}).get("kind") not in CLEAR_CAUSES:
+        out.append({"kind": "no_clear_cause"})
+    out += [{"kind": "setting", **n} for n in notes or []]
+    return out
+
+
+def week_summary(changes: dict[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Per week, what changed: phase, kind and hours before and after, targets, and the
+    sessions added, changed, moved or taken out (the entry's per-week before and after)."""
+    by_week: dict[str, dict[str, Any]] = {}
+
+    def week(monday: str) -> dict[str, Any]:
+        return by_week.setdefault(
+            monday,
+            {
+                "monday": monday,
+                "week": None,
+                "before": None,
+                "after": None,
+                "targets": [],
+                "added": [],
+                "changed": [],
+                "moved": [],
+                "removed": [],
+            },
+        )
+
+    for item in changes["weeks"]:
+        found = week(item["monday"])
+        found["week"] = item["week"]
+        pick = ("phase", "kind", "hours", "hours_label")
+        found["before"] = item["before"] and {k: item["before"].get(k) for k in pick}
+        found["after"] = item["after"] and {k: item["after"].get(k) for k in pick}
+    for item in changes["targets"]:
+        found = week(item["monday"])
+        found["week"] = found["week"] or item["week"]
+        found["targets"].append(
+            {"sport": item["sport"], "before": item["before"], "after": item["after"]}
+        )
+    for item in changes["sessions"]:
+        before: dict[str, Any] = item["before"] or {}
+        after: dict[str, Any] = item["after"] or {}
+        was, now = before.get("status") == "planned", after.get("status") == "planned"
+        line = {"id": item["id"], "name": after.get("name") or before.get("name")}
+        if not (was or now):
+            continue
+        day = after["date"] if now else before["date"]
+        bucket = week(_monday(date.fromisoformat(day)).isoformat())
+        line["date"] = day
+        if now and not was:
+            bucket["added"].append(line)
+        elif was and not now:
+            bucket["removed"].append(line)
+        elif before["date"] != after["date"]:
+            bucket["moved"].append({**line, "from": before["date"]})
+        else:
+            bucket["changed"].append(line)
+    return [by_week[k] for k in sorted(by_week)]
+
+
+def _write_week(conn: Any, plan_id: str, item: dict[str, Any], state: Any, n: int) -> None:
+    where = (plan_week.c.plan_id == plan_id, plan_week.c.n == item["week"])
+    if state is None:
+        conn.execute(delete(plan_week).where(*where))
+        return
+    exists = conn.execute(select(plan_week.c.n).where(*where)).first()
+    if exists:
+        conn.execute(update(plan_week).where(*where).values(version=n, **state))
+    else:
+        conn.execute(
+            insert(plan_week).values(
+                plan_id=plan_id,
+                n=item["week"],
+                monday=date.fromisoformat(item["monday"]),
+                version=n,
+                **state,
+            )
+        )
+
+
+def _write_target(conn: Any, plan_id: str, item: dict[str, Any], state: Any, n: int) -> None:
+    conn.execute(
+        delete(plan_target).where(
+            plan_target.c.plan_id == plan_id,
+            plan_target.c.week == item["week"],
+            plan_target.c.sport == item["sport"],
+        )
+    )
+    if state is not None:
+        conn.execute(
+            insert(plan_target).values(
+                plan_id=plan_id, week=item["week"], sport=item["sport"], version=n, **state
+            )
+        )
+
+
+def _write_session(conn: Any, plan_id: str, ident: str, state: Any, n: int) -> None:
+    exists = conn.execute(select(plan_session.c.id).where(plan_session.c.id == ident)).first()
+    if state is None:
+        # An added session undone: gone, or out of the plan when intervals.icu has a copy
+        # (the mirror then removes that copy).
+        linked = conn.execute(
+            select(plan_link.c.session_id).where(plan_link.c.session_id == ident)
+        ).first()
+        if linked:
+            conn.execute(
+                update(plan_session)
+                .where(plan_session.c.id == ident)
+                .values(status=plan_model.SKIPPED, version=n)
+            )
+        else:
+            conn.execute(delete(plan_session).where(plan_session.c.id == ident))
+        return
+    values = _session_values(state)
+    if exists:
+        conn.execute(
+            update(plan_session).where(plan_session.c.id == ident).values(version=n, **values)
+        )
+    else:
+        conn.execute(insert(plan_session).values(id=ident, plan_id=plan_id, version=n, **values))
+
+
+def _ensure_plan_end(conn: Any, plan_id: str, changes: dict[str, list]) -> None:
+    """A season longer than the plan moves the plan's last day along."""
+    days = [date.fromisoformat(w["monday"]) + timedelta(days=6) for w in changes["weeks"]]
+    days += [
+        date.fromisoformat(s["after"]["date"])
+        for s in changes["sessions"]
+        if s["after"] and s["after"]["status"] == "planned"
+    ]
+    if not days:
+        return
+    end = conn.execute(select(plan.c.end).where(plan.c.id == plan_id)).scalar()
+    if end is None or max(days) > end:
+        conn.execute(update(plan).where(plan.c.id == plan_id).values(end=max(days)))
+
+
+def _entry_text(reason: str, found: list[dict[str, Any]]) -> str:
+    """The feed entry's text: the reason, then what it must say (in the plan's language)."""
+    lines = [reason.strip()]
+    for flag in found:
+        if flag["kind"] == "large_beyond_horizon":
+            lines.append("Grote wijziging buiten de horizon.")
+        elif flag["kind"] == "no_clear_cause":
+            lines.append("Zonder duidelijke aanleiding.")
+        elif flag["kind"] == "setting" and flag.get("text"):
+            lines.append(str(flag["text"]))
+    return "\n".join(lines)[:REASON_LIMIT]
+
+
+def apply(
+    engine: Engine,
+    *,
+    reason: str,
+    author: str,
+    cause: dict[str, Any] | None,
+    today: date,
+    horizon_end: date,
+    weeks: list[dict[str, Any]] | None = None,
+    targets: list[dict[str, Any]] | None = None,
+    sessions: list[dict[str, Any]] | None = None,
+    notes: list[dict[str, Any]] | None = None,
+    plan_id: str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Apply one revision at once, in one plan version.
+
+    ``weeks``: ``{"monday", "phase"?, "kind"?, "hours"?, "note"?}`` (only the fields given
+    change). ``targets``: ``{"monday", "sport", "time_s", "distance_m", "load"}`` (no values
+    takes the target out). ``sessions``: ``{"id"?, "date", "name", "sport", "description",
+    "slot"?, "template"?, "layer"?}``, or ``{"id", "remove": True}`` to take one out.
+    ``cause``: ``{"kind": "race" | "event" | "injury" | "disruption" | "settings" |
+    "build" | …, "text"?, …}``. ``notes``: chosen settings that did not fit, each
+    ``{"setting", "text"}``. Without any change nothing is written (``revision`` None)."""
+    plan_id = plan_id or plan_model.current_plan_id(engine)
+    if not plan_id:
+        raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
+    if not (reason or "").strip():
+        raise ValueError("a reason is required")
+    cause = dict(cause or {})
+    changes = _diff(
+        engine,
+        plan_id,
+        weeks=weeks or [],
+        targets=targets or [],
+        sessions=sessions or [],
+        today=today,
+    )
+    found = flags(engine, changes, cause=cause, horizon_end=horizon_end, notes=notes)
+    counts = {k: len(v) for k, v in changes.items()}
+    summary = week_summary(changes)
+    out: dict[str, Any] = {
+        "revision": None,
+        "version": None,
+        "counts": counts,
+        "flags": found,
+        "weeks": summary,
+        "changes": changes,
+        "dry_run": dry_run,
+    }
+    if dry_run or not any(counts.values()):
+        return out
+    now = utc_now()
+    with engine.begin() as conn:
+        n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]
+            conn, plan_id, author=author, reason=reason, summary={"revision": counts}
+        )
+        ident = conn.execute(
+            insert(plan_revision)
+            .values(
+                plan_id=plan_id,
+                created_at=now,
+                author=author,
+                reason=reason.strip()[:REASON_LIMIT],
+                cause=cause,
+                status=APPLIED,
+                version=n,
+                changes=changes,
+                flags=found,
+            )
+            .returning(plan_revision.c.id)
+        ).scalar_one()
+        conn.execute(
+            update(plan_version)
+            .where(plan_version.c.plan_id == plan_id, plan_version.c.n == n)
+            .values(summary={"revision": ident, **counts})
+        )
+        for item in changes["weeks"]:
+            _write_week(conn, plan_id, item, item["after"], n)
+        for item in changes["targets"]:
+            _write_target(conn, plan_id, item, item["after"], n)
+        for item in changes["sessions"]:
+            _write_session(conn, plan_id, item["id"], item["after"], n)
+        _ensure_plan_end(conn, plan_id, changes)
+        first = min((date.fromisoformat(w["monday"]) for w in summary), default=None)
+        plan_model._feed_change(  # pyright: ignore[reportPrivateUsage]
+            conn,
+            author=author,
+            reason=_entry_text(reason, found),
+            day=first,
+            version=n,
+            change={
+                "action": "revision",
+                "revision": ident,
+                "cause": cause,
+                "flags": found,
+                "weeks": summary,
+                "counts": counts,
+            },
+        )
+    out.update(revision=ident, version=n)
+    return out
+
+
+# --- reading, undo and comments ------------------------------------------------------------------
+
+
+def _row(conn: Any, row: Any, *, full: bool) -> dict[str, Any]:
+    data = dict(row)
+    for key in ("created_at", "reverted_at"):
+        data[key] = data[key].isoformat() if data.get(key) else None
+    data["weeks"] = week_summary(data["changes"])
+    data["counts"] = {k: len(v) for k, v in data["changes"].items()}
+    if not full:
+        data.pop("changes")
+    data["comments"] = [
+        {**dict(c), "at": c["at"].isoformat()}
+        for c in conn.execute(
+            select(plan_revision_comment)
+            .where(plan_revision_comment.c.revision_id == data["id"])
+            .order_by(plan_revision_comment.c.id)
+        ).mappings()
+    ]
+    return data
+
+
+def get(engine: Engine, revision_id: int, *, full: bool = True) -> dict[str, Any]:
+    """One revision: cause, reason, flags, per-week summary, every change and comments."""
+    with engine.connect() as conn:
+        row = (
+            conn.execute(select(plan_revision).where(plan_revision.c.id == int(revision_id)))
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise LookupError(f"no plan revision {revision_id}")
+        return _row(conn, row, full=full)
+
+
+def latest(engine: Engine, limit: int = 10, plan_id: str | None = None) -> list[dict[str, Any]]:
+    """The newest revisions of the plan, newest first, with per-week summary and comments
+    (without every item's full before and after: ``get`` has those)."""
+    plan_id = plan_id or plan_model.current_plan_id(engine)
+    if not plan_id:
+        return []
+    with engine.connect() as conn:
+        rows = list(
+            conn.execute(
+                select(plan_revision)
+                .where(plan_revision.c.plan_id == plan_id)
+                .order_by(plan_revision.c.id.desc())
+                .limit(max(1, min(int(limit), 50)))
+            ).mappings()
+        )
+        return [_row(conn, r, full=False) for r in rows]
+
+
+def _current(conn: Any, plan_id: str, kind: str, item: dict[str, Any]) -> Any:
+    if kind == "weeks":
+        row = (
+            conn.execute(
+                select(plan_week).where(
+                    plan_week.c.plan_id == plan_id, plan_week.c.n == item["week"]
+                )
+            )
+            .mappings()
+            .first()
+        )
+        return _week_state(row)
+    if kind == "targets":
+        row = (
+            conn.execute(
+                select(plan_target).where(
+                    plan_target.c.plan_id == plan_id,
+                    plan_target.c.week == item["week"],
+                    plan_target.c.sport == item["sport"],
+                )
+            )
+            .mappings()
+            .first()
+        )
+        return _target_state(row)
+    row = (
+        conn.execute(select(plan_session).where(plan_session.c.id == item["id"])).mappings().first()
+    )
+    return _session_state(row)
+
+
+def revert(
+    engine: Engine,
+    revision_id: int,
+    *,
+    author: str,
+    today: date,
+    reason: str | None = None,
+) -> dict[str, Any]:
+    """Undo a whole revision ("Herstellen") in one new plan version: each week, target and
+    session it touched goes back to its state before. An item changed again since, or a
+    session that is now on or before today, is kept as it is and listed in ``kept``."""
+    with engine.connect() as conn:
+        row = (
+            conn.execute(select(plan_revision).where(plan_revision.c.id == int(revision_id)))
+            .mappings()
+            .first()
+        )
+    if row is None:
+        raise LookupError(f"no plan revision {revision_id}")
+    if row["status"] != APPLIED:
+        raise ValueError(f"plan revision {revision_id} is {row['status']}: nothing to undo")
+    plan_id = row["plan_id"]
+    changes = row["changes"]
+    why = (reason or "").strip() or f"revision {revision_id} undone"
+    now = utc_now()
+    restored: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
+    kept: list[dict[str, Any]] = []
+    with engine.begin() as conn:
+        for kind in ("weeks", "targets", "sessions"):
+            for item in changes[kind]:
+                if _current(conn, plan_id, kind, item) != item["after"]:
+                    kept.append({"kind": kind, **_label(kind, item), "why": "changed since"})
+                    continue
+                if kind == "weeks" and date.fromisoformat(item["monday"]) + timedelta(6) < today:
+                    kept.append({"kind": kind, **_label(kind, item), "why": "past"})
+                    continue
+                if kind == "sessions":
+                    days = [s["date"] for s in (item["before"], item["after"]) if s]
+                    if any(date.fromisoformat(d) <= today for d in days):
+                        kept.append({"kind": kind, **_label(kind, item), "why": "past"})
+                        continue
+                restored[kind].append({**item, "before": item["after"], "after": item["before"]})
+        counts = {k: len(v) for k, v in restored.items()}
+        if not any(counts.values()):
+            raise ValueError(
+                f"nothing of plan revision {revision_id} can be undone: it all changed since "
+                "or is in the past"
+            )
+        n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]
+            conn,
+            plan_id,
+            author=author,
+            reason=why,
+            summary={"revert": int(revision_id), **counts},
+        )
+        for item in restored["weeks"]:
+            _write_week(conn, plan_id, item, item["after"], n)
+        for item in restored["targets"]:
+            _write_target(conn, plan_id, item, item["after"], n)
+        for item in restored["sessions"]:
+            _write_session(conn, plan_id, item["id"], item["after"], n)
+        conn.execute(
+            update(plan_revision)
+            .where(plan_revision.c.id == int(revision_id))
+            .values(status=REVERTED, reverted_at=now, reverted_version=n)
+        )
+        summary = week_summary(restored)
+        first = min((date.fromisoformat(w["monday"]) for w in summary), default=None)
+        plan_model._feed_change(  # pyright: ignore[reportPrivateUsage]
+            conn,
+            author=author,
+            reason=why,
+            day=first,
+            version=n,
+            change={
+                "action": "revision_revert",
+                "revision": int(revision_id),
+                "weeks": summary,
+                "counts": counts,
+                "kept": kept,
+            },
+        )
+    return {"revision": int(revision_id), "version": n, "restored": counts, "kept": kept}
+
+
+def _label(kind: str, item: dict[str, Any]) -> dict[str, Any]:
+    if kind == "sessions":
+        return {"id": item["id"]}
+    if kind == "targets":
+        return {"week": item["week"], "sport": item["sport"]}
+    return {"week": item["week"]}
+
+
+def add_comment(engine: Engine, revision_id: int, text: str, *, author: str) -> dict[str, Any]:
+    """The athlete's comment on a revision ("Commentaar geven"); the AI coach reads it."""
+    body = (text or "").strip()
+    if not body:
+        raise ValueError("a comment needs text")
+    if len(body) > COMMENT_LIMIT:
+        raise ValueError(f"a comment is at most {COMMENT_LIMIT} characters")
+    now = utc_now()
+    with engine.begin() as conn:
+        if not conn.execute(
+            select(plan_revision.c.id).where(plan_revision.c.id == int(revision_id))
+        ).first():
+            raise LookupError(f"no plan revision {revision_id}")
+        ident = conn.execute(
+            insert(plan_revision_comment)
+            .values(revision_id=int(revision_id), at=now, author=author or "user", text=body)
+            .returning(plan_revision_comment.c.id)
+        ).scalar_one()
+    return {"id": ident, "revision_id": int(revision_id), "at": now.isoformat(), "text": body}
+
+
+def applied_since(engine: Engine, since: Any) -> list[dict[str, Any]]:
+    """Revisions applied after ``since`` (for the notification), oldest first."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                plan_revision.c.id,
+                plan_revision.c.reason,
+                plan_revision.c.flags,
+                plan_revision.c.created_at,
+            )
+            .where(plan_revision.c.created_at > since)
+            .order_by(plan_revision.c.id)
+        ).mappings()
+        return [dict(r) for r in rows]

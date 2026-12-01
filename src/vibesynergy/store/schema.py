@@ -1257,6 +1257,8 @@ plan_week = Table(
     Column("hours_label", String),
     Column("note", Text),
     Column("version", Integer, nullable=False),
+    # Planned hours per sport ({"run": 3.5, "ride": 4.0}), the season layer (#229).
+    Column("hours", JSON),
     PrimaryKeyConstraint("plan_id", "n"),
 )
 
@@ -1289,6 +1291,42 @@ plan_session = Table(
     Column("status", String, nullable=False),
     Column("version", Integer, nullable=False),
     Index("ix_plan_session_plan_date", "plan_id", "date"),
+)
+
+# One plan revision (#229): every week, target and session change of one rewrite of the
+# season, in one plan version (``version``), with each item's state before and after
+# (``changes``), the cause and a reason. A revision applies at once (the athlete's decision
+# of 01-12-2026); ``flags`` says what the entry must state (a large change beyond the
+# horizon, no clear cause, a chosen setting that did not fit). ``status`` is applied or
+# reverted (``reverted_version``, ``reverted_at``): one undo reverts the whole revision.
+plan_revision = Table(
+    "plan_revision",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("plan_id", String, nullable=False),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("author", String, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("cause", JSON, nullable=False),
+    Column("status", String, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("changes", JSON, nullable=False),
+    Column("flags", JSON, nullable=False),
+    Column("reverted_at", UTCDateTime),
+    Column("reverted_version", Integer),
+    Index("ix_plan_revision_plan_id", "plan_id", "id"),
+)
+
+# The athlete's comments on a revision ("Commentaar geven"); the AI coach reads them.
+plan_revision_comment = Table(
+    "plan_revision_comment",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("revision_id", Integer, nullable=False),
+    Column("at", UTCDateTime, nullable=False),
+    Column("author", String, nullable=False),
+    Column("text", Text, nullable=False),
+    Index("ix_plan_revision_comment_revision_id", "revision_id"),
 )
 
 # Where a session lives outside VibeSynergy (intervals.icu event, Garmin workout) and its sync

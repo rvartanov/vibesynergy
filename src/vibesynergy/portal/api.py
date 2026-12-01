@@ -128,6 +128,13 @@ class PlanSessionChange(BaseModel):
     date: str | None = Field(default=None, max_length=10)  # move: the new day
 
 
+class PlanRevisionComment(BaseModel):
+    """The athlete's comment on a plan revision ("Commentaar geven", #229)."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=2000)
+
+
 class GearServiceAdd(BaseModel):
     model_config = ConfigDict(extra="forbid")
     what: str = Field(min_length=1, max_length=80)
