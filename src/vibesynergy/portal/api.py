@@ -129,7 +129,8 @@ class PlanSessionChange(BaseModel):
 
 
 class PlanRevisionComment(BaseModel):
-    """The athlete's comment on a plan revision ("Commentaar geven", #229)."""
+    """The athlete's comment on a plan revision or any applied change ("Commentaar geven",
+    #229, #236)."""
 
     model_config = ConfigDict(extra="forbid")
     text: str = Field(min_length=1, max_length=2000)

@@ -43,6 +43,8 @@ COACH_FEED_ENTRY_TYPES = frozenset(
         "note",
         "threshold_change",
         "plan_change",
+        # A knowledge-base change applied without approval, and its undo (#236).
+        "kb_change",
     }
 )
 

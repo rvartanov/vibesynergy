@@ -7,6 +7,7 @@ import { coachMemory, coachSettings } from "../coach_settings.js";
 import { coachShell, coachTabsHtml } from "../coach_tabs.js";
 import { coachRunnerSettings } from "../coach_runner_settings.js";
 import { bindReplies, repliesHtml } from "../coach_replies.js";
+import { bindChangeEntries, changeEntryHtml } from "../change_entry.js";
 import {
   dailyKindHtml,
 } from "../daily_review.js";
@@ -354,6 +355,7 @@ const COACH_ENTRY_TYPES = {
   block: N("Block review"),
   note: N("Note"),
   plan_change: N("Plan change"),
+  kb_change: N("Knowledge base change"),
   threshold_change: N("Threshold change"),
   data_check: N("Data check"),
 };
@@ -379,7 +381,16 @@ function coachSummary(entry) {
   let advice = entry.advice_text || (entry.text || "").split("\n")[0] || "";
   // The calendar's own reasons are fixed English texts ("moved in the calendar").
   if (entry.entry_type === "plan_change") advice = t(advice);
-  const caveat = entry.caveat || (entry.text || "").split("\n")[1] || "";
+  let caveat = entry.caveat || (entry.text || "").split("\n")[1] || "";
+  // A knowledge-base change (#236): its title in the portal language, then the reason.
+  if (entry.entry_type === "kb_change") {
+    const kb = entry.meta?.kb || {};
+    const title = kb.title || entry.change?.title || "";
+    advice = entry.meta?.action === "kb.change_revert"
+      ? t("Knowledge base restored: {title}", { title })
+      : t("Knowledge base changed: {title}", { title });
+    if (entry.meta?.action === "kb.change_revert") caveat = "";
+  }
   return { advice, caveat };
 }
 
@@ -494,7 +505,12 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
   const changed = entry.plan_session
     ? `<ul class="coach-sessions"><li>${workoutRefHtml(entry.plan_session, { label: (html) => withSportIcon(entry.plan_session.sport, html) })}</li></ul>`
     : "";
-  const coach = `<p>${esc(advice)}</p>${caveat ? `<p class="sub">${esc(caveat)}</p>` : ""}${sessionsHtml(entry.advice_sessions || entry.meta?.sessions)}${changed}`;
+  // A plan revision or a KB change applied without asking (#236): what changed, undo and
+  // comments, the same for both. The undo's own entry gets no actions.
+  const applied = entry.change && !String(entry.meta?.action || "").endsWith("_revert")
+    ? changeEntryHtml(entry.change)
+    : "";
+  const coach = `<p>${esc(advice)}</p>${caveat ? `<p class="sub">${esc(caveat)}</p>` : ""}${sessionsHtml(entry.advice_sessions || entry.meta?.sessions)}${changed}${applied}`;
   const body = entry.advice_mode === "safety_override"
     ? `${safety}<details class="coach-note"><summary>${t("Your AI coach's note")}</summary>${coach}</details>`
     : `${safety}${coach}`;
@@ -601,6 +617,7 @@ async function coachFeed(
       }
     }
     bindReplies(el, (id) => entries.find((entry) => entry.id === id));
+    bindChangeEntries(el, reload);
     const status = el.querySelector("[data-coach-status]");
     for (const button of el.querySelectorAll("[data-threshold-confirm]")) {
       button.addEventListener("click", async () => {

@@ -23,6 +23,7 @@ const TONES = {
   block: "advice",
   activity_assessment: "success",
   plan_change: "planned",
+  kb_change: "info",
   threshold_change: "info",
   note: "info",
   data_check: "warning",

@@ -62,14 +62,17 @@ ROLE_MAY: dict[str, str] = {
         "is stored as a proposal the athlete approves under Waiting for you. One standing "
         "approval: adding a new session (vibesynergy_plan_session_set without session_id) in "
         "a slot that held none, in a plan week that has its note, is written directly; keep "
-        "it within that week's note and targets."
+        "it within that week's note and targets. A knowledge-base change "
+        "(vibesynergy_kb_propose_change) applies at once when grounded: the athlete asked "
+        "for it (requested_by_athlete with request_ref) or it names its basis (basis)."
     ),
     ADVISORY: (
         "You give a second opinion: notes, assessments and proposals. Your morning and "
         "evening entries are shown as a second opinion beside the primary AI coach's "
         "advice, never as the daily advice. Your plan changes (vibesynergy_plan_session_set, "
         "_move, _skip, vibesynergy_plan_week_set, vibesynergy_plan_target_set) and race or "
-        "event changes are stored as proposals the athlete approves. You cannot write to "
+        "event changes, and your knowledge-base changes even with a basis, are stored as "
+        "proposals the athlete approves. You cannot write to "
         "intervals.icu, publish, change the knowledge base directly, or write the AI coach's "
         "memory."
     ),
@@ -115,6 +118,8 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_plan_revision_revert": PLAN,
     # A comment on a plan revision: a note, every role.
     "vibesynergy_revision_comment": OPEN,
+    # A comment on any applied change (#236), or the answer to one: a note, every role.
+    "vibesynergy_change_comment": OPEN,
     # The replan run's fine-tuning of its own revision (#229 phase 3): the handler refuses
     # it outside that run, so no connection over MCP can use it.
     "vibesynergy_revision_tune": TRUSTED,

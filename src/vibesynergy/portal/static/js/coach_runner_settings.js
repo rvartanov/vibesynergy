@@ -76,6 +76,7 @@ const CONTEXT_NAMES = {
   recent_words: N("your own words of the last days"),
   revision: N("the plan revision"),
   revision_comments: N("your comments on plan revisions"),
+  kb_comments: N("your comments on knowledge-base changes"),
 };
 const MODEL_HINTS = ["claude-opus-5-5", "claude-sonnet-5", "claude-haiku-4-5-20251001", "gpt-5", "gpt-5-mini", "grok-4", "llama3.1", "qwen2.5"];
 

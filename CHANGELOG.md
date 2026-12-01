@@ -45,6 +45,15 @@ The short "What changed" the portal shows after an update is in
   comments on a revision. A setting you chose that no longer fits is named with what was done
   instead. It starts working once your season plan has its first revision; until then
   nothing changes (#229).
+- Your AI coach can now change a coaching text at once when you asked for it, or when the
+  change rests on a source, your own data or a setting you chose. You get a notice and a
+  coach feed entry with the changed lines and why; Methods & rules marks the text, and you
+  can restore the previous version or leave a comment. Plan revisions on the coach feed get
+  the same two buttons (#236).
+- For AI apps: `vibesynergy_kb_propose_change` takes `requested_by_athlete` with
+  `request_ref`, or a `basis`, and then applies at once for your own agent or primary AI
+  coach. `vibesynergy_changes` lists plan revisions and knowledge-base changes in one shape
+  with your comments, and `vibesynergy_change_comment` answers them (#236).
 
 ## 0.1.0-beta.0.40 – 1-12-2026
 

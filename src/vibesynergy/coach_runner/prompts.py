@@ -45,7 +45,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES or REPLAN_RULES change. A
 # test pins the text to this number, so the rules cannot change without a new version (#88).
-RULES_VERSION = 13
+RULES_VERSION = 14
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -187,6 +187,14 @@ RUNNER_RULES = """\
   wijziging als voorstel (written: false): {name} keurt het goed onder Wacht op jou en
   VibeSynergy voert het dan zelf uit. Schrijf het daarna niet opnieuw; noem het voorstel in
   je rapport.
+- Een kennisbankwijziging (vibesynergy_kb_propose_change) gaat meteen door, zonder
+  akkoord, als ze onderbouwd is: {name} vroeg erom (requested_by_athlete met request_ref:
+  zijn woorden, of "comment:<id>" van zijn commentaar) of je noemt de basis (basis: een bron
+  uit de kennisbank, een gemeten patroon in zijn eigen data met metric en period, of een
+  gevolg van een instelling die hij koos). VibeSynergy zet er een feedregel en de melding
+  "Kennisbank aangepast: …" bij, met de gewijzigde regels, je reden en de basis; {name} kan
+  het herstellen of er commentaar op geven. Zonder onderbouwing blijft het een voorstel.
+  Verzin nooit een basis: zonder bron, eigen data of instelling is het een voorstel.
 - Eén ding mag zonder approval_id: de horizon aanvullen. Een NIEUWE sessie
   (vibesynergy_plan_session_set zonder session_id) op een plek waar nog niets stond, op een
   dag binnen de horizon (vandaag tot en met "through" in het blok "plan_horizon") en in een
@@ -238,8 +246,17 @@ MCP_RULES = """\
     nieuwe sessie op een lege plek binnen de horizon, in een week met weeknotitie (de
     horizon aanvullen), mag zonder.
   - adviserende AI-coach: je geeft een second opinion. Je ochtend- en avondentry staan
-    naast het dagadvies, niet in plaats ervan; je planwijzigingen worden altijd een
-    voorstel dat {name} goedkeurt. Een write buiten je rol wordt geweigerd, met de reden.
+    naast het dagadvies, niet in plaats ervan; je plan- en kennisbankwijzigingen worden
+    altijd een voorstel dat {name} goedkeurt. Een write buiten je rol wordt geweigerd, met
+    de reden.
+- Als eigen agent of primaire AI-coach gaat een kennisbankwijziging
+  (vibesynergy_kb_propose_change) meteen door als ze onderbouwd is: {name} vroeg erom
+  (requested_by_athlete met request_ref: zijn woorden, of "comment:<id>") of je noemt de
+  basis (basis: een bron uit de kennisbank, een gemeten patroon in zijn eigen data met
+  metric en period, of een gevolg van een instelling die hij koos). Er komt een feedregel
+  en een melding bij; {name} kan het herstellen of er commentaar op geven. Zonder
+  onderbouwing blijft het een voorstel. Verzin nooit een basis. Lees zijn commentaar met
+  vibesynergy_changes en antwoord met vibesynergy_change_comment (answer_to).
 - Gebruik een idempotency_key per auteur: <taak>-<datum>-<key_suffix>.
 - Schrijf of wijzig je een sessie die materiaal nodig heeft (pullbuoy, paddles, vinnen,
   snorkel, plank, band, wetsuit; fietstrainer, trailschoenen), zet dan bovenaan de

@@ -511,6 +511,23 @@ ITEMS: tuple[Item, ...] = (
         "revisions. That tool works only in that run; elsewhere use the plan tools. Revision "
         "comments now carry read_at and the AI coach's answer.",
     ),
+    Item(
+        "236-kb-grounded",
+        "you",
+        "Your AI coach can now change a coaching text at once when you asked for it, or when the "
+        "change rests on a source, your own data or your settings. You see what changed and why, "
+        "and you can restore the previous version or leave a comment.",
+    ),
+    Item(
+        "236-ai-kb-grounded",
+        "ai",
+        "vibesynergy_kb_propose_change applies a change at once, for the athlete's own agent or "
+        "the primary AI coach, when it is grounded: requested_by_athlete with request_ref, or a "
+        "basis (a KB source, a pattern in the athlete's own data with metric and period, or a "
+        "setting). Without grounds it stays a proposal; an advisory AI coach's change always "
+        "waits. vibesynergy_changes lists plan revisions and KB changes in one shape with the "
+        "athlete's comments; vibesynergy_change_comment answers them.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -80,6 +80,8 @@ KINDS: dict[str, tuple[str, list[str]]] = {
     "group_training": ("A group training from RunSynergy to adopt", ["portal", "push"]),
     # A revision of the season plan, applied at once (#229): what changed and why, with undo.
     "plan_revision": ("Your plan was revised", ["portal", "push"]),
+    # A coaching text changed without approval, grounded (#236): what, why, with undo.
+    "kb_change": ("A coaching text was changed", ["portal", "push"]),
 }
 # Kinds whose end is no news: the athlete handled it himself.
 QUIET_END = frozenset({"group_training"})
@@ -418,6 +420,7 @@ def collect(rt: Any, today: date, since: datetime | None = None) -> list[Alert]:
     out += _expiring_tokens(rt)
     out += _plan_conflicts(rt)
     out += _plan_revisions(rt, since)
+    out += _kb_changes(rt, since)
     out += _group_trainings(rt, today)
     return Collected(out, frozenset(hold))
 
@@ -555,6 +558,71 @@ def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
                 "#/coach",
                 event=True,
                 kind="plan_revision",
+                dedupe=key,
+            )
+        )
+    return out
+
+
+def kb_change_text(change: dict[str, Any], tr: Any) -> str:
+    """The notice for one grounded KB change (#236): "Kennisbank aangepast: …", why, and on
+    what it rests."""
+    title = _headline(str(change.get("title") or ""), 80)
+    text = tr("Knowledge base changed: {title}.", title=title)
+    reason = _headline(" ".join(str(change.get("reason") or "").split()), 160)
+    if reason:
+        text += " " + reason
+    grounds = change.get("grounds") or {}
+    basis = grounds.get("basis") or {}
+    if grounds.get("requested_by_athlete"):
+        text += " " + tr("You asked for it.")
+    elif basis.get("kind") == "source":
+        text += " " + tr("Based on a source in the knowledge base.")
+    elif basis.get("kind") == "own_data":
+        text += " " + tr(
+            "Based on your own data: {metric}, {period}.",
+            metric=basis.get("metric") or "",
+            period=basis.get("period") or "",
+        )
+    elif basis.get("kind") == "settings":
+        text += " " + tr("Based on your setting: {setting}.", setting=basis.get("setting") or "")
+    return text + " " + tr("You can undo it or comment on it.")
+
+
+def _kb_changes(rt: Any, since: datetime | None) -> list[Alert]:
+    """A grounded KB change applied since the previous check: a one-off notice (#236),
+    like a plan revision's; the AI coach's own waits for the contact window."""
+    if not since:
+        return []
+    from vibesynergy.coach_runner import contact
+    from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
+    from vibesynergy.query import knowledge
+
+    coach_since = contact.coach_since(rt, since)
+    try:
+        found = knowledge.kb_changes_since(rt.engine, min(since, coach_since or since))
+    except Exception:  # an alert check never breaks the others
+        log.warning("reading the knowledge-base changes failed", exc_info=True)
+        return []
+    tr = i18n.for_settings(rt.settings)
+    out = []
+    for change in found:
+        if change.get("author") == RUNNER_AUTHOR:
+            if coach_since is None or change["created_at"] <= coach_since:
+                continue
+        elif change["created_at"] <= since:
+            continue
+        key = f"kb_change:{str(change['id']).translate(_LETTERS)}"
+        article = change.get("article")
+        link = f"#/coach/methods/{article}" if article else "#/coach/methods"
+        out.append(
+            Alert(
+                key,
+                "info",
+                kb_change_text(change, tr),
+                link,
+                event=True,
+                kind="kb_change",
                 dedupe=key,
             )
         )

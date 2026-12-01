@@ -151,8 +151,12 @@ How to use it well:
 - Knowledge: vibesynergy_kb_search and vibesynergy_kb_get read articles, rules and sources.
   vibesynergy_coach_prompt gives a routine its current instructions (the athlete edits them).
   vibesynergy_kb_upsert writes a new version and keeps the old ones. vibesynergy_kb_propose_change
-  only suggests a change; the athlete approves it in the portal. Pass revert_to to copy an
-  older article version forward.
+  suggests a change the athlete approves in the portal; a grounded one (asked for by the
+  athlete with request_ref, or with a basis) from his own agent or the primary AI coach
+  applies at once, with an entry he can undo or comment on. vibesynergy_changes lists the
+  changes applied without approval (plan revisions and KB changes) with their comments;
+  vibesynergy_change_comment answers one. Pass revert_to to copy an older article version
+  forward.
 - Races and events (a camp, a holiday, a time the athlete cannot train) are VibeSynergy's
   own: vibesynergy_races lists them; vibesynergy_race_add, vibesynergy_event_add,
   vibesynergy_race_update, vibesynergy_race_delete and vibesynergy_race_revert change them,

@@ -6,7 +6,15 @@ moves when the athlete approves it.
 
 A proposal that only fixes ``lint`` warnings mechanically (an old name, a rule range, a
 fixed threshold now read live) is applied at once as a version by ``lint/editorial`` (#137):
-the server decides, never the caller. Every other proposal waits for the athlete.
+the server decides, never the caller.
+
+A grounded change from a trusted author is applied at once too (#236): asked for by the
+athlete (``requested_by_athlete`` with ``request_ref``) or with a named ``basis`` (a KB
+source, a measured pattern in the athlete's own data, or his settings). The server checks
+the shape of the grounds, never the coaching content. Each one becomes a ``kb_change``, an
+entry of the shared change model (``change_entry``): a feed entry and a notice with a short
+diff, the reason and its basis, an undo ("Herstellen") and comments. Every other proposal
+waits for the athlete.
 
 The FTS5 table ``kb_fts`` is derived. It is created on use, not in the migration, so the
 relational schema stays what Alembic compares.
@@ -29,6 +37,7 @@ from vibesynergy.query import kb_fix, kb_lint, neutral, text_diff
 from vibesynergy.store.schema import (
     kb_article,
     kb_article_revision,
+    kb_change,
     kb_proposal,
     kb_rule,
     kb_rule_revision,
@@ -83,6 +92,21 @@ class KbRuleInput(BaseModel):
     text: str
     grade: str = "C"
     active: bool = True
+
+
+class KbBasisInput(BaseModel):
+    """What a change rests on (#236). ``kind``: ``source`` (``source_id``: a KB source, or
+    the source this change adds), ``own_data`` (``metric`` and ``period``: a measured
+    pattern in the athlete's own data) or ``settings`` (``setting``: a consequence of the
+    athlete's chosen settings). ``detail``: one line on how it supports the change."""
+
+    model_config = ConfigDict(extra="ignore")
+    kind: str
+    source_id: str | None = None
+    metric: str | None = None
+    period: str | None = None
+    setting: str | None = None
+    detail: str | None = None
 
 
 class KbSourceInput(BaseModel):
@@ -233,8 +257,18 @@ def propose_change(
     changes: dict[str, Any],
     replace: bool = False,
     editorial: bool = False,
+    requested_by_athlete: bool = False,
+    request_ref: str | None = None,
+    basis: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Store a change for the athlete to approve. The current text stays as it is.
+
+    Unless it is grounded and the author may (#236, ``_trusted_author``): asked for by the
+    athlete (``requested_by_athlete`` with ``request_ref``, a quote or a reference such as
+    ``comment:<id>``) or with a ``basis`` (``KbBasisInput``). Then it is applied at once as
+    a new version by its author (status ``applied``, ``grounds.applied``) and becomes a
+    ``kb_change`` with a feed entry, a notice, an undo and comments. Grounds of the wrong
+    shape are refused; a change without grounds, or from an advisory AI coach, waits.
 
     Unless it is a pure lint fix (#137, ``_editorial_check``): then it is applied at once as
     a new version by ``lint/editorial`` (status ``applied``), and the athlete sees it
@@ -261,12 +295,27 @@ def propose_change(
         base = _version_of(conn, kind, target)
         if kind == "rule" and base and "text" in cleaned and not replace:
             _refuse_unrelated_rule(conn, target, str(cleaned["text"]))
+        grounds = _grounds(
+            conn,
+            kind,
+            target,
+            requested_by_athlete=requested_by_athlete,
+            request_ref=request_ref,
+            basis=basis,
+        )
         proposal_id = new_id("kbprop")
         now = utc_now()
         check = _editorial_check(
             conn, _lint_context(conn), kind, target, cleaned, trusted=trusted, author=author
         )
         check["requested"] = bool(editorial)
+        if grounds is not None:
+            if check["applied"]:
+                grounds.update(applied=False, reason="editorial")
+            elif not trusted:
+                grounds.update(applied=False, reason="advisory_author")
+            else:
+                grounds.update(applied=True, reason=None)
         conn.execute(
             kb_proposal.update()
             .where(
@@ -291,9 +340,30 @@ def propose_change(
                 decided_at=None,
                 decided_by=None,
                 editorial=check,
+                grounds=grounds,
             )
         )
-        if check["applied"]:
+        if grounds is not None and grounds["applied"]:
+            change_id = _apply_grounded(
+                conn,
+                proposal_id,
+                kind=kind,
+                target=target,
+                changes=cleaned,
+                author=author,
+                reason=rationale,
+                grounds=grounds,
+                base=base,
+                now=now,
+            )
+            grounds["change_id"] = change_id
+            conn.execute(
+                kb_proposal.update()
+                .where(kb_proposal.c.id == proposal_id)
+                .values(status="applied", decided_at=now, decided_by=GROUNDED, grounds=grounds)
+            )
+            _rebuild(conn)
+        elif check["applied"]:
             row = {"kind": kind, "target": target, "changes": cleaned, "author": author}
             _apply_proposal(conn, row, author=EDITORIAL_AUTHOR)
             conn.execute(
@@ -834,7 +904,11 @@ def editorial_changes(
         rows = (
             conn.execute(
                 select(kb_proposal)
-                .where(kb_proposal.c.status == "applied", kb_proposal.c.decided_at >= since)
+                .where(
+                    kb_proposal.c.status == "applied",
+                    kb_proposal.c.decided_by == EDITORIAL_AUTHOR,
+                    kb_proposal.c.decided_at >= since,
+                )
                 .order_by(kb_proposal.c.decided_at.desc())
                 .limit(limit)
             )
@@ -886,6 +960,352 @@ def _same_as_version(conn: Connection, kind: str, target: str, version: int) -> 
     return old is not None and old["text"] == row["text"]
 
 
+# --- grounded changes without approval (#236) ---------------------------------------------
+
+# ``decided_by`` of a proposal applied because it is grounded (the version's author is the
+# proposal's own).
+GROUNDED = "grounds"
+BASIS_KINDS = ("source", "own_data", "settings")
+CHANGE_DAYS = 30  # Coach → Methods & rules marks texts changed in this many days
+DIFF_LINES = 40  # a change's entry shows at most this many changed lines per field
+# Why grounds did not apply a change, for the AI coach (the portal has its own words).
+GROUNDS_REASONS = {
+    "advisory_author": "a change from an advisory AI coach always waits for the athlete",
+    "editorial": "it is a pure lint fix, applied as an editorial fix",
+}
+
+
+def _text(value: Any, field: str, limit: int) -> str:
+    out = " ".join(str(value or "").split())
+    if not out:
+        raise ValueError(f"{field} is empty")
+    return out[:limit]
+
+
+def _grounds(
+    conn: Connection,
+    kind: str,
+    target: str,
+    *,
+    requested_by_athlete: bool,
+    request_ref: str | None,
+    basis: Mapping[str, Any] | None,
+) -> dict[str, Any] | None:
+    """The change's grounds, checked for shape only (#236); ``None`` without any. A request
+    needs its reference (a quote, or ``comment:<id>`` of an existing comment); a basis its
+    kind and that kind's fields, and a source that exists (or the source this change adds).
+    The coaching content is never judged here."""
+    if not requested_by_athlete and request_ref:
+        raise ValueError("request_ref goes with requested_by_athlete=true")
+    if not requested_by_athlete and not basis:
+        return None
+    out: dict[str, Any] = {"requested_by_athlete": bool(requested_by_athlete)}
+    if requested_by_athlete:
+        if not str(request_ref or "").strip():
+            raise ValueError(
+                "requested_by_athlete needs request_ref: the athlete's words, or a reference "
+                "such as comment:<id>"
+            )
+        ref = _text(request_ref, "request_ref", 1000)
+        if ref.startswith("comment:"):
+            from vibesynergy.store.schema import change_comment
+
+            number = ref.removeprefix("comment:").strip()
+            found = (
+                number.isdigit()
+                and conn.execute(
+                    select(change_comment.c.id).where(change_comment.c.id == int(number))
+                ).first()
+            )
+            if not found:
+                raise ValueError(f"request_ref {ref}: there is no such comment")
+        out["request_ref"] = ref
+    if basis:
+        if not isinstance(basis, Mapping):
+            raise ValueError("basis is an object with kind and its fields")
+        found_kind = str(basis.get("kind") or "").strip()
+        if found_kind not in BASIS_KINDS:
+            raise ValueError(f"basis.kind must be one of {', '.join(BASIS_KINDS)}")
+        checked: dict[str, Any] = {"kind": found_kind}
+        if found_kind == "source":
+            source_id = _text(basis.get("source_id"), "basis.source_id", 80)
+            own = kind == "source" and source_id == target
+            if not own and _one(conn, kb_source, kb_source.c.id == source_id) is None:
+                raise ValueError(
+                    f"basis.source_id {source_id}: no such KB source. Add the source first "
+                    "(a change of kind source), or name another basis"
+                )
+            checked["source_id"] = source_id
+        elif found_kind == "own_data":
+            checked["metric"] = _text(basis.get("metric"), "basis.metric", 120)
+            checked["period"] = _text(basis.get("period"), "basis.period", 120)
+        else:
+            checked["setting"] = _text(basis.get("setting"), "basis.setting", 120)
+        if str(basis.get("detail") or "").strip():
+            checked["detail"] = _text(basis.get("detail"), "basis.detail", 500)
+        out["basis"] = checked
+    return out
+
+
+def _change_title(conn: Connection, kind: str, target: str) -> tuple[str, str | None]:
+    """(title, article slug) of a text as it is now, for the entry."""
+    current = _current_snapshot(conn, kind, target) or {}
+    if kind == "article":
+        return str(current.get("title") or target), current.get("slug") or target
+    if kind == "rule":
+        title = f"{target} ({current['article_title']})" if current.get("article_title") else target
+        return title, current.get("article_slug")
+    return str(current.get("citation") or target)[:200], current.get("article_slug")
+
+
+def _short_diff(
+    kind: str, before: Mapping[str, Any] | None, changes: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """Changed lines only (no context), capped; a new text is its first lines."""
+    if before is None:
+        fields = [f for f in _DIFF_TEXT[kind] if changes.get(f)]
+        out = [
+            {
+                "field": f,
+                "type": "text",
+                "lines": text_diff.lines("", str(changes[f]), context=0),
+            }
+            for f in fields
+        ]
+    else:
+        out = proposal_diff(kind, before, changes, context=0)
+    for item in out:
+        lines = item.get("lines")
+        if lines and len(lines) > DIFF_LINES:
+            item["lines"] = [
+                *lines[:DIFF_LINES],
+                {"op": "more", "text": str(len(lines) - DIFF_LINES)},
+            ]
+    return out
+
+
+def _feed_kb(conn: Connection, *, author: str, text_value: str, meta: dict[str, Any]) -> None:
+    """One entry on the coach feed (``coach_decision_log``, entry type ``kb_change``)."""
+    from vibesynergy.store.schema import coach_decision_log
+
+    conn.execute(
+        coach_decision_log.insert().values(
+            subject_id=1,
+            at=utc_now(),
+            kind="note",
+            author=author,
+            entry_type="kb_change",
+            text=text_value[:4000],
+            meta=meta,
+        )
+    )
+
+
+def _apply_grounded(
+    conn: Connection,
+    proposal_id: str,
+    *,
+    kind: str,
+    target: str,
+    changes: dict[str, Any],
+    author: str,
+    reason: str,
+    grounds: dict[str, Any],
+    base: int,
+    now: datetime,
+) -> int:
+    """Write a grounded change as a version by its author, with its entry: the
+    ``kb_change`` row (short diff, reason, grounds) and the feed entry."""
+    before = _current_snapshot(conn, kind, target)
+    diff = _short_diff(kind, before, changes)
+    _apply_proposal(conn, {"kind": kind, "target": target, "changes": changes, "author": author})
+    version = _version_of(conn, kind, target)
+    if version == base:
+        raise ValueError("this changes nothing: the text is already like this")
+    title, article = _change_title(conn, kind, target)
+    change_id = conn.execute(
+        kb_change.insert()
+        .values(
+            proposal_id=proposal_id,
+            kind=kind,
+            target=canonical_slug(target) if kind == "article" else target,
+            title=title,
+            article=article,
+            created_at=now,
+            author=author,
+            reason=reason,
+            grounds={k: v for k, v in grounds.items() if k not in ("applied", "reason")},
+            base_version=base,
+            version=version,
+            diff=diff,
+            status="applied",
+        )
+        .returning(kb_change.c.id)
+    ).scalar_one()
+    _feed_kb(
+        conn,
+        author=author,
+        text_value=f"Kennisbank aangepast: {title}\n{' '.join(reason.split())}",
+        meta={
+            "action": "kb.change",
+            "change": {"subject": "kb_change", "id": change_id},
+            "kb": {"kind": kind, "target": target, "title": title, "version": version},
+        },
+    )
+    return change_id
+
+
+def _change_undo(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
+    """Can "Herstellen" undo this change now? ``why`` when it cannot."""
+    if row["status"] != "applied":
+        return {"available": False, "why": row["status"]}
+    if row["kind"] == "source" and not row["base_version"]:
+        return {"available": False, "why": "new_source"}
+    if _version_of(conn, row["kind"], row["target"]) != row["version"]:
+        return {"available": False, "why": "changed_since"}
+    return {"available": True}
+
+
+def _kb_entry(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
+    from vibesynergy.query import change_entry
+
+    entry = change_entry.shape(
+        change_entry.KB_CHANGE,
+        ident=row["id"],
+        title=row["title"],
+        at=_iso(row["created_at"]),
+        author=row["author"],
+        status=row["status"],
+        reason=row["reason"],
+        cause=dict(row["grounds"] or {}),
+        diff={"kind": "lines", "fields": list(row["diff"] or [])},
+        undo=_change_undo(conn, row),
+        comments=change_entry.comments_of(conn, change_entry.KB_CHANGE, row["id"]),
+        link=f"#/coach/methods/{row['article']}" if row["article"] else "#/coach/methods",
+    )
+    entry["kb"] = {
+        "kind": row["kind"],
+        "target": row["target"],
+        "article": row["article"],
+        "version": row["version"],
+        "base_version": row["base_version"],
+        "proposal_id": row["proposal_id"],
+        "reverted_at": _iso(row["reverted_at"]),
+    }
+    return entry
+
+
+def kb_change_entry(engine: Engine, change_id: int) -> dict[str, Any]:
+    """One grounded KB change in the shared entry shape (``change_entry``)."""
+    with engine.connect() as conn:
+        row = _one(conn, kb_change, kb_change.c.id == int(change_id))
+        if row is None:
+            raise LookupError(f"no knowledge-base change {change_id}")
+        return _kb_entry(conn, row)
+
+
+def kb_change_entries(
+    engine: Engine, *, limit: int = 20, days: int | None = None
+) -> list[dict[str, Any]]:
+    """Grounded KB changes, newest first (in the last ``days`` when given)."""
+    query = select(kb_change).order_by(kb_change.c.id.desc()).limit(max(1, int(limit)))
+    if days is not None:
+        query = query.where(kb_change.c.created_at >= utc_now() - timedelta(days=days))
+    with engine.connect() as conn:
+        return [_kb_entry(conn, row) for row in conn.execute(query).mappings().all()]
+
+
+def kb_changes_since(engine: Engine, since: datetime) -> list[dict[str, Any]]:
+    """Grounded KB changes applied after ``since`` (for the notice), oldest first."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(kb_change).where(kb_change.c.created_at > since).order_by(kb_change.c.id)
+        ).mappings()
+        return [dict(r) for r in rows]
+
+
+def revert_change(engine: Engine, change_id: int, *, author: str) -> dict[str, Any]:
+    """ "Herstellen": bring the version before a grounded change back as the newest one
+    (the #137 undo, ``coach_log.revert``). A new article is archived and a new rule turned
+    off; a new source stays. Refused when the text changed again since."""
+    from vibesynergy.query import coach_log
+
+    author = _author(author)
+    with engine.connect() as conn:
+        row = _one(conn, kb_change, kb_change.c.id == int(change_id))
+        if row is None:
+            raise LookupError(f"no knowledge-base change {change_id}")
+        undo = _change_undo(conn, row)
+    if not undo["available"]:
+        raise KnowledgeError(
+            {
+                "reverted": "this change was already undone",
+                "changed_since": "the text changed again since this change",
+                "new_source": "a new source cannot be taken out again",
+            }.get(undo["why"], "this change cannot be undone"),
+            code=str(undo["why"]),
+        )
+    kind, target, base = row["kind"], row["target"], int(row["base_version"])
+    if base:
+        coach_log.revert(engine, kind, target, base, actor=author)
+    else:
+        with engine.begin() as conn:
+            if kind == "article":
+                _apply_article(
+                    conn,
+                    canonical_slug(target),
+                    author,
+                    title=None,
+                    body_md=None,
+                    topic=None,
+                    evidence_grade=None,
+                    status="retired",
+                    revert_to=None,
+                )
+            else:
+                _apply_rule(conn, target, author, {"active": False})
+            _rebuild(conn)
+    now = utc_now()
+    with engine.begin() as conn:
+        version = _version_of(conn, kind, target)
+        conn.execute(
+            kb_change.update()
+            .where(kb_change.c.id == int(change_id))
+            .values(status="reverted", reverted_at=now, reverted_version=version)
+        )
+        _feed_kb(
+            conn,
+            author=author,
+            text_value=f"Kennisbank hersteld: {row['title']}",
+            meta={
+                "action": "kb.change_revert",
+                "change": {"subject": "kb_change", "id": int(change_id)},
+                "kb": {"kind": kind, "target": target, "title": row["title"], "version": version},
+            },
+        )
+    return {"change": int(change_id), "version": version, "restored": base}
+
+
+def recent_marks(engine: Engine, *, days: int = CHANGE_DAYS) -> dict[str, dict[str, Any]]:
+    """``{"article:<slug>" | "rule:<id>": {"id", "at"}}``: the texts a grounded change
+    still in place changed in the last ``days`` (Coach → Methods & rules marks them)."""
+    since = utc_now() - timedelta(days=days)
+    out: dict[str, dict[str, Any]] = {}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(kb_change)
+            .where(kb_change.c.created_at >= since, kb_change.c.status == "applied")
+            .order_by(kb_change.c.id)
+        ).mappings()
+        for row in rows:
+            mark = {"id": row["id"], "at": _iso(row["created_at"])}
+            if row["kind"] == "rule":
+                out[f"rule:{row['target']}"] = mark
+            if row["article"]:
+                out[f"article:{row['article']}"] = mark
+    return out
+
+
 def archived_articles(engine: Engine) -> list[dict[str, Any]]:
     """Articles out of use (draft or retired): hidden from the normal views, never deleted."""
     return [row for row in list_articles(engine) if row["status"] != "active"]
@@ -927,6 +1347,7 @@ def methods_index(engine: Engine) -> dict[str, Any]:
     """The coach's prompts, working method and evidence articles in use, with their rules,
     and the lint warnings about the knowledge base's text."""
     groups: dict[str, list[dict[str, Any]]] = {"prompts": [], "method": [], "evidence": []}
+    marks = recent_marks(engine)
     with engine.connect() as conn:
         articles = (
             conn.execute(
@@ -964,6 +1385,8 @@ def methods_index(engine: Engine) -> dict[str, Any]:
                     "version": article["version"],
                     "updated_at": _iso(article["updated_at"]),
                     "sources": int(sources or 0),
+                    # Changed by a grounded change in the last CHANGE_DAYS (#236).
+                    "recent_change": marks.get(f"article:{article['slug']}"),
                     "rules": [
                         {
                             "id": rule["id"],
@@ -971,6 +1394,7 @@ def methods_index(engine: Engine) -> dict[str, Any]:
                             "grade": rule["grade"],
                             "active": bool(rule["active"]),
                             "version": rule["version"],
+                            "recent_change": marks.get(f"rule:{rule['id']}"),
                         }
                         for rule in rules
                     ],
@@ -992,6 +1416,8 @@ def methods_index(engine: Engine) -> dict[str, Any]:
         "warnings": lint(engine),
         "editorial": editorial_changes(engine),
         "proposals": waiting,
+        # Grounded changes applied without approval (#236), each with undo and comments.
+        "changes": kb_change_entries(engine, days=CHANGE_DAYS),
     }
 
 
@@ -1689,7 +2115,11 @@ _DIFF_VALUE = {
 
 
 def proposal_diff(
-    kind: str, current: Mapping[str, Any] | None, changes: Mapping[str, Any]
+    kind: str,
+    current: Mapping[str, Any] | None,
+    changes: Mapping[str, Any],
+    *,
+    context: int = text_diff.CONTEXT_LINES,
 ) -> list[dict[str, Any]]:
     if current is None:
         return []
@@ -1699,7 +2129,8 @@ def proposal_diff(
             continue
         before, after = str(current.get(field) or ""), str(changes[field] or "")
         if kb_fix.normal(before) != kb_fix.normal(after):
-            out.append({"field": field, "type": "text", "lines": text_diff.lines(before, after)})
+            lines = text_diff.lines(before, after, context=context)
+            out.append({"field": field, "type": "text", "lines": lines})
     for field in _DIFF_VALUE[kind]:
         if field in changes and changes[field] != current.get(field):
             out.append(

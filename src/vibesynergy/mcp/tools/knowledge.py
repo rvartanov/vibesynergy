@@ -119,6 +119,59 @@ def register(kit: ToolKit) -> None:
             )
         return envelope(found)
 
+    @tool(READ, "read")
+    def vibesynergy_changes(
+        subject: Literal["plan_revision", "kb_change"] | None = None,
+        change_id: int | None = None,
+        limit: int = 5,
+    ) -> dict[str, Any]:
+        """Changes applied without an approval step, plan revisions and knowledge-base
+        changes alike (#236), newest first, in one shape: subject, id, title, at, author,
+        status (applied or reverted), reason, cause (a revision's cause, or a KB change's
+        grounds), diff (per-week before and after, or the changed lines), undo (whether
+        "Herstellen" can still undo it) and the athlete's comments with your answers. Read
+        the open comments before you change the same text or plan again. ``subject`` and
+        ``change_id``: one change."""
+        from vibesynergy.query import change_entry
+
+        try:
+            if change_id is not None:
+                if subject is None:
+                    raise ToolError("pass subject with change_id")
+                return envelope({"change": change_entry.get(engine, subject, change_id)})
+            return envelope({"changes": change_entry.latest(engine, subject=subject, limit=limit)})
+        except (LookupError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
+
+    @tool(WRITE, "coach.write")
+    def vibesynergy_change_comment(
+        subject: Literal["plan_revision", "kb_change"],
+        change_id: int,
+        text: str,
+        answer_to: int | None = None,
+    ) -> dict[str, Any]:
+        """Comment on an applied change ("Commentaar geven"), for the athlete's own agent;
+        or, with ``answer_to`` (a comment id), answer one of the athlete's comments on it:
+        the answer is stored with that comment, which is then read. It changes nothing in
+        the plan or the text; a follow-up change is a new change with its own entry."""
+        from vibesynergy.query import change_entry
+
+        try:
+            if answer_to is not None:
+                found = change_entry.get_comment(engine, answer_to)
+                if found is None or (found["subject"], found["subject_id"]) != (
+                    subject,
+                    int(change_id),
+                ):
+                    raise ToolError(f"comment {answer_to} is not about this change")
+                return envelope({"answered": change_entry.answer_comment(engine, answer_to, text)})
+            found = change_entry.add_comment(
+                engine, subject, change_id, text, author=current_author() or "mcp"
+            )
+        except (LookupError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
+        return envelope({"comment": found})
+
     @tool(WRITE, "coach.write")
     def vibesynergy_kb_upsert(
         slug: str,
@@ -195,8 +248,31 @@ def register(kit: ToolKit) -> None:
         article_slug: str | None = None,
         replace: bool = False,
         editorial: bool = False,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
+        basis: knowledge.KbBasisInput | None = None,
     ) -> dict[str, Any]:
-        """Suggest a change. The current text stays until the athlete approves it in the portal.
+        """Suggest a change. Without grounds the current text stays until the athlete approves
+        it in the portal.
+
+        A grounded change applies at once as a new version, when you are the athlete's own
+        agent or the primary AI coach (an advisory AI coach's change always waits):
+
+        - ``requested_by_athlete=true`` with ``request_ref``: the athlete asked for it. Quote
+          his words, or refer to them (``comment:<id>`` for his comment on a change, or a
+          note or chat message);
+        - or ``basis``, what the change rests on: ``{"kind": "source", "source_id"}`` (an
+          existing KB source, or the source this change adds), ``{"kind": "own_data",
+          "metric", "period"}`` (a measured pattern in his own data) or ``{"kind":
+          "settings", "setting"}`` (a consequence of a setting he chose), each with an
+          optional ``detail`` line.
+
+        The server checks only the shape (present, not empty, the source or comment exists),
+        never the coaching content: that is your responsibility. A grounded change gets an
+        entry (feed and notice "Kennisbank aangepast: …") with the changed lines, your
+        rationale and its basis; the athlete can undo it or comment on it
+        (``grounds.change_id``; read comments with vibesynergy_changes). Without grounds,
+        or when they do not apply, ``grounds.reason`` says why it waits.
 
         Except a pure lint fix: when every changed part only fixes a lint warning the
         mechanical way (old slug -> current slug, the old app name -> VibeSynergy, a rule range
@@ -239,10 +315,22 @@ def register(kit: ToolKit) -> None:
                 changes=changes,
                 replace=replace,
                 editorial=editorial,
+                requested_by_athlete=requested_by_athlete,
+                request_ref=request_ref,
+                basis=basis.model_dump(exclude_none=True) if basis is not None else None,
             )
         except (LookupError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
         warnings = knowledge.change_warnings(engine, kind, target, changes)
+        grounds = proposal.get("grounds") or {}
+        if grounds and not grounds.get("applied") and grounds.get("reason") != "editorial":
+            warnings.append(
+                "Not applied: "
+                + knowledge.GROUNDS_REASONS.get(
+                    str(grounds.get("reason")), str(grounds.get("reason"))
+                )
+                + ". It waits for the athlete's approval."
+            )
         check = proposal.get("editorial") or {}
         if editorial and not check.get("applied"):
             warnings.append(

@@ -1051,7 +1051,37 @@ kb_proposal = Table(
     # The server's check whether this is a pure lint fix (#137): {"applied", "reason",
     # "fixes": [{"field", "check", "found", "fixed"}]}. Null on proposals made before it.
     Column("editorial", JSON),
+    # Why the change may apply without approval (#236): {"requested_by_athlete",
+    # "request_ref", "basis": {"kind", ...}}. Null when none was given.
+    Column("grounds", JSON),
     Index("ix_kb_proposal_status", "status"),
+)
+
+# One grounded knowledge-base change applied without approval (#236): asked for by the
+# athlete or with a named basis, by a trusted author. The same entry model as a plan
+# revision (``change_entry``): the reason and its grounds, a short diff (changed lines
+# only), who made it, and ``status`` applied or reverted ("Herstellen" brings
+# ``base_version`` back as ``reverted_version``). Comments are in ``change_comment``.
+kb_change = Table(
+    "kb_change",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("proposal_id", String, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("target", String, nullable=False),
+    Column("title", String, nullable=False),
+    Column("article", String),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("author", String, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("grounds", JSON, nullable=False),
+    Column("base_version", Integer, nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("diff", JSON, nullable=False),
+    Column("status", String, nullable=False),
+    Column("reverted_at", UTCDateTime),
+    Column("reverted_version", Integer),
+    Index("ix_kb_change_created_at", "created_at"),
 )
 
 # intervals.icu calendar cache. ``id`` is the intervals.icu event id. ``source`` is
@@ -1319,21 +1349,24 @@ plan_revision = Table(
     Index("ix_plan_revision_plan_id", "plan_id", "id"),
 )
 
-# The athlete's comments on a revision ("Commentaar geven"); the AI coach reads them.
-plan_revision_comment = Table(
-    "plan_revision_comment",
+# The athlete's comments on an applied change ("Commentaar geven", #229, #236): one table
+# for every entry of the shared change model (``change_entry``): ``subject`` is
+# ``plan_revision`` or ``kb_change`` and ``subject_id`` its id. The AI coach reads them.
+change_comment = Table(
+    "change_comment",
     metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
-    Column("revision_id", Integer, nullable=False),
+    Column("subject", String, nullable=False, server_default="plan_revision"),
+    Column("subject_id", Integer, nullable=False),
     Column("at", UTCDateTime, nullable=False),
     Column("author", String, nullable=False),
     Column("text", Text, nullable=False),
-    # Read by the replan run (#229 phase 3), and the AI coach's answer.
+    # Read by an AI coach's run (#229 phase 3), and the AI coach's answer.
     Column("read_at", UTCDateTime),
     Column("read_run_id", Integer),
     Column("answer", Text),
     Column("answered_at", UTCDateTime),
-    Index("ix_plan_revision_comment_revision_id", "revision_id"),
+    Index("ix_change_comment_subject", "subject", "subject_id"),
 )
 
 # Where a session lives outside VibeSynergy (intervals.icu event, Garmin workout) and its sync

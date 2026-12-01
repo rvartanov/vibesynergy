@@ -225,7 +225,18 @@ provider or model, and the server enforces them for every write tool
   request only; when it is not applied, `meta.warnings` says why. Coach → Methods & rules
   lists the fixes of the last 30 days, each with an undo (the change log's revert), and
   Waiting for you → Notices has one line for those of the last week; nothing is pushed or
-  mailed. Proposals made before #137 keep their rows (`editorial` null). A new proposal for the same target replaces the same author's proposal that
+  mailed. Proposals made before #137 keep their rows (`editorial` null). **A grounded
+  change** (#236) applies at once too, as a version by its author, when the author is the
+  athlete's own agent or the primary AI coach and it carries `requested_by_athlete=true`
+  with `request_ref` (his words, or `comment:<id>`) or a `basis` (`{"kind": "source",
+  "source_id"}`, `{"kind": "own_data", "metric", "period"}` or `{"kind": "settings",
+  "setting"}`, each with an optional `detail`). The server checks the shape only (a
+  malformed basis, a source or comment that does not exist, or a request without its
+  reference is refused); `grounds` on the proposal says whether it applied (`applied`,
+  `reason`: `advisory_author`, `editorial`) and its `change_id`. The change gets an entry
+  (`vibesynergy_changes`, feed entry type `kb_change`, a notice "Kennisbank aangepast: …")
+  with the changed lines only, the reason, the basis and the author, and the athlete can
+  undo it or comment on it. A new proposal for the same target replaces the same author's proposal that
   is still waiting (status `superseded`), so the athlete only decides on the latest
   wording. The athlete can also edit articles and rules directly (Coach → Methods &
   rules); those versions have author `user` and show in Coach → Change log with a diff and
@@ -1155,6 +1166,23 @@ approved.
 Add a comment to a revision; it changes nothing in the plan.
 - Params: `revision_id`, `text`.
 
+#### `vibesynergy_changes`
+Changes applied without approval (#236), plan revisions and knowledge-base changes in one
+shape, newest first: `subject` (`plan_revision` or `kb_change`), `id`, `title`, `at`,
+`author`, `status` (`applied` or `reverted`), `reason`, `cause` (a revision's cause and
+flags, or a KB change's grounds), `diff` (`{"kind": "weeks", "weeks"}` or `{"kind":
+"lines", "fields"}`: the changed lines only), `undo` (`available`, or `why` not:
+`reverted`, `changed_since`, `new_source`), `comments` (with `read_at` and `answer`) and
+`link`. A KB change also has `kb` (`kind`, `target`, `article`, `version`,
+`base_version`, `proposal_id`).
+- Params: `subject`, `change_id` (one change; needs `subject`), `limit` (default 5).
+
+#### `vibesynergy_change_comment` *(scope `coach.write`)*
+Comment on an applied change, or with `answer_to` answer one of the athlete's comments on
+it (stored with that comment, which is then read). It changes nothing; a follow-up change is
+a new change with its own entry.
+- Params: `subject`, `change_id`, `text`, `answer_to`.
+
 #### `vibesynergy_revision_tune` *(scope `plan.write`)*
 Only in the AI coach's replan run inside VibeSynergy (task "Schema herzien", #229 phase 3);
 refused anywhere else, so over MCP use the plan tools. Fine-tunes that run's revision,
@@ -1462,7 +1490,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 101 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 118 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

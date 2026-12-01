@@ -14,13 +14,19 @@ CONTEXT_LINES = 2
 
 def lines(before: str, after: str, *, context: int = CONTEXT_LINES) -> list[dict[str, str]]:
     """``[{"op": "same" | "del" | "add" | "gap", "text": ...}]``. A ``gap`` holds the number
-    of unchanged lines folded away."""
+    of unchanged lines folded away. ``context=0``: the changed lines only."""
     old, new = before.splitlines(), after.splitlines()
     out: list[dict[str, str]] = []
     matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
             same = old[i1:i2]
+            if not context:
+                # Changed lines only (#236): an unchanged run is a gap between two changes,
+                # and nothing before the first or after the last.
+                if i1 > 0 and i2 < len(old):
+                    out.append({"op": "gap", "text": str(len(same))})
+                continue
             if len(same) > 2 * context + 1:
                 head = same[:context] if i1 > 0 else []
                 tail = same[-context:] if i2 < len(old) else []
