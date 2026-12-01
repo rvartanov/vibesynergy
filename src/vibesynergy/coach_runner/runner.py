@@ -853,6 +853,17 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             run=under,
         )
         replies = coach_replies.unread(rt.engine)
+    # The comments on KB changes the run is shown (#236): read once the run went well.
+    kb_comment_ids: list[int] = []
+    if "kb_comments" in registry.chain_for(job):
+        from vibesynergy.query import change_entry
+
+        kb_comment_ids = [
+            int(c["id"])
+            for c in change_entry.open_comments(
+                rt.engine, subject=change_entry.KB_CHANGE, exclude_author=RUNNER_AUTHOR
+            )
+        ]
     try:
         system = system_blocks(rt, job)
     except prompts.PromptError as exc:
@@ -995,6 +1006,10 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             )
             return result
         coach_replies.mark_read(rt.engine, [r["id"] for r in replies], row["id"])
+        if kb_comment_ids:
+            from vibesynergy.query import change_entry
+
+            change_entry.mark_read(rt.engine, kb_comment_ids, row["id"])
         _save(rt, row["id"], status="done", entry_id=entry["id"], finished_at=finished)
         if advice_target is not None and not _real_change(rt, advice_target, entry):
             # A new version that only reports or rewords the advice: no push or mail (#90,

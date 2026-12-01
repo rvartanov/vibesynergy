@@ -267,11 +267,28 @@ layers (#60, #61, #62):
      daily fix job (`query/kb_editorial.py`). The server decides per hunk
      (`query/kb_fix.py`); anything more, and every proposal from an advisory AI coach, waits
      for the athlete, who sees it as a diff. Coaching facts (content, rule meaning, plan
-     facts, new rules) always need approval. Applied fixes are listed on Coach → Methods &
-     rules with an undo.
+     facts, new rules) always need approval, unless grounded (below). Applied fixes are
+     listed on Coach → Methods & rules with an undo.
+   - **Grounded KB changes** (#236, the athlete's decision of 01-12-2026): a proposal from
+     the athlete's own agent or the primary AI coach applies at once as a version by its
+     author when it is asked for by the athlete (`requested_by_athlete` with `request_ref`)
+     or names its basis (`basis`: a KB source that exists or that the change adds, a metric
+     and period of his own data, or a setting). `knowledge._grounds` checks only that shape;
+     the coaching content is the AI coach's responsibility. Each one is a `kb_change` row,
+     an entry of the shared change model (`query/change_entry.py`, the same shape as a plan
+     revision): a feed entry (`kb_change`) and a notice "Kennisbank aangepast: …" with the
+     changed lines only, the reason, its basis and the author; Coach → Methods & rules marks
+     the text as recently changed and lists it with "Herstellen" (`knowledge.revert_change`,
+     the #137 undo through `coach_log.revert`) and "Commentaar geven". Comments of plan
+     revisions and KB changes live in one table (`change_comment`, subject and id). The
+     knowledge-base care task reads open KB comments (context block `kb_comments`, marked
+     read after a good run) and answers with `vibesynergy_change_comment`; a follow-up
+     change is a new grounded change with its own entry. An advisory AI coach's change, and
+     any change without grounds, waits for the athlete.
    - **Workout values** (#142): the workout library's coaching values are the article
      `workout-method` (a `toml` block per template), not code. `vibesynergy_kb_upsert`
-     refuses it; a change is a `vibesynergy_kb_propose_change` that waits for the athlete.
+     refuses it; a change is a `vibesynergy_kb_propose_change` that waits for the athlete
+     unless it is grounded (#236).
      A value it lacks or holds in the wrong form comes from the built-in seed and is a
      `workout_value` lint warning. `tests/test_workout_method.py` fails when a template in
      `query/workout_library.py` holds a coaching value again. Sessions record the template
@@ -313,7 +330,7 @@ task.
 | 15 | Prediction scoring | after every sync | scored predictions | scores | – | code (`predictions.score_due`); not switchable: bookkeeping, no model, no cost |
 | 16 | Missed-run watch | event: coach.run_missed | alert; today's report caught up once | the alert, the catch-up | – | code, in the registry (since 10-11) |
 | 17 | Plan fallback | on demand | Excel and PDF of the plan (Planning → Download) | – | – | portal download (since 10-11; the Google Sheet routine is retired) |
-| 18 | Knowledge-base care | schedule: 15th of the month (default 10:34) | five oldest articles checked, change proposals | the report, the proposals | KB changes (approved in VibeSynergy; direct writes refused) | API runner (since 10-11) |
+| 18 | Knowledge-base care | schedule: 15th of the month (default 10:34) | five oldest articles checked, change proposals, answers to the athlete's comments on KB changes | the report; grounded KB changes (applied at once with an entry, #236); answers to comments (context `kb_comments`) | KB changes without grounds (approved in VibeSynergy; direct writes refused) | API runner (since 10-11) |
 | 19 | Plan draft | manual | draft plan; `plan_builder.apply` stores it as the season layer through one plan revision (#229 phase 2) | the revision (applied at once, with undo and comments) | – | new |
 | 20 | Replan, "Schema herzien" (#229) | event: a race or event, the plan builder settings, a new injury or a missed week changed, or the athlete commented on a revision (`coach_runner/replan.py`, a fingerprint like the advice triggers; after five quiet minutes, one at a time, at most `[coach_runner] replans_per_day`) | revised season plan: one plan revision with feed entry, notice, undo and comments | the builder's revision from the first affected week (`plan_builder.apply`); the AI coach's fine-tuning inside that revision (`vibesynergy_revision_tune` → `plan_revision.amend`); answers to comments | – (the athlete's decision of 01-12-2026: applied at once) | API runner since phase 3, **off** unless `[coach_runner] replan = true` (then it only logs, `replan.would_run`); prompt `coach-prompt-replan`, rules `REPLAN_RULES`, context `revision`, `revision_comments`, `races`, `plan_horizon`, `fitness`, `recent_words` |
 

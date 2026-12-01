@@ -126,13 +126,16 @@ def insight_guard(
 
 
 def kb_guard() -> Guard:
-    """Knowledge-base care (task 18): changes only as a proposal the athlete approves."""
+    """Knowledge-base care (task 18): changes only through vibesynergy_kb_propose_change,
+    applied at once when grounded (#236), else a proposal the athlete approves."""
 
     def check(name: str, arguments: dict[str, Any]) -> str | None:
         if name == "vibesynergy_kb_upsert":
             return (
-                "In this run the knowledge base is not written directly. Propose the change "
-                "with vibesynergy_kb_propose_change; the athlete approves it."
+                "In this run the knowledge base is not written directly. Use "
+                "vibesynergy_kb_propose_change: with requested_by_athlete and request_ref, or "
+                "a basis, it applies at once with an entry the athlete can undo; without, the "
+                "athlete approves it."
             )
         return None
 

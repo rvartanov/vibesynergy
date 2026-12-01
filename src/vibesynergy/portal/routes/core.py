@@ -407,6 +407,58 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         return envelope({"comment": found})
 
+    @router.get("/changes")
+    def changes_route(subject: str | None = None, limit: int = 10):
+        """Changes applied without approval, plan revisions and KB changes in one shape
+        (#236), newest first."""
+        from vibesynergy.query import change_entry
+
+        try:
+            return envelope({"changes": change_entry.latest(engine, subject=subject, limit=limit)})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.post("/changes/{subject}/{change_id}/revert")
+    def change_revert(subject: str, change_id: int):
+        """ "Herstellen" for any applied change (#236): a plan revision as a whole, or a KB
+        change (the version before it comes back)."""
+        from vibesynergy.query import change_entry, knowledge, plan_model, plan_revision
+
+        try:
+            if subject == change_entry.PLAN_REVISION:
+                done = plan_revision.revert(
+                    engine, change_id, author="portal", today=today(), reason="undone in the portal"
+                )
+                plan_model.mirror_soon(rt.jobs)
+            elif subject == change_entry.KB_CHANGE:
+                done = knowledge.revert_change(engine, change_id, author="user")
+            else:
+                return JSONResponse(status_code=404, content={"error": "not_found"})
+            return envelope({**done, "change": change_entry.get(engine, subject, change_id)})
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+        except knowledge.KnowledgeError as exc:
+            return JSONResponse(status_code=409, content={"error": exc.code})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.post("/changes/{subject}/{change_id}/comments")
+    def change_comment_route(subject: str, change_id: int, request: PlanRevisionComment):
+        """ "Commentaar geven" on any applied change (#236); the AI coach reads it."""
+        from vibesynergy.query import change_entry
+
+        if subject not in change_entry.SUBJECTS:
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+        try:
+            found = change_entry.add_comment(
+                engine, subject, change_id, request.text, author="user"
+            )
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+        return envelope({"comment": found, "change": change_entry.get(engine, subject, change_id)})
+
     @router.post("/plan_conflict/{mirror}/resume")
     def plan_conflict_resume(mirror: str):
         """The athlete confirms the other app is stopped (#110): the mirror puts the plan
@@ -738,4 +790,9 @@ def register(kit: PortalKit) -> None:
             entry["advice_view"] = shown.get(entry.get("id"))
         # The sessions an advice lists, linked to their workout or activity (#181).
         advice_view.with_session_links(rt, entries)
+        # A plan revision or a KB change applied without approval, as it is now: undo and
+        # comments, one shape for both (#236).
+        from vibesynergy.query import change_entry
+
+        change_entry.attach(engine, entries)
         return envelope({"entries": entries})

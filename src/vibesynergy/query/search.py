@@ -105,6 +105,7 @@ def search(rt: Any, query: str) -> dict[str, Any]:
                         "activity_assessment",
                         "plan_change",
                         "threshold_change",
+                        "kb_change",
                     )
                 ),
                 coach_workouts.shown_on_feed(),  # not the mirror's old copies (#141)

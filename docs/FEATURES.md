@@ -422,10 +422,18 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   from your own agent or primary AI coach, never from an advisory AI coach; Methods & rules
   lists each fix with an undo, and Notices has one line for them. A change that still waits
   for you shows only the changed lines, with the full text one click away.
+  A coaching text also changes without your approval when you asked for it, or when your own
+  agent or primary AI coach names what the change rests on: a source in the knowledge base,
+  a pattern in your own data, or a setting you chose (never from an advisory AI coach). You
+  get a notice "Kennisbank aangepast: …" and a coach feed entry with the changed lines, the
+  reason and its basis; Methods & rules marks the text as recently changed and lists the
+  change with **Herstellen** (the previous version back) and **Commentaar geven** (a comment
+  your AI coach reads at its next knowledge-base care run, and may answer or follow up). A
+  plan revision on the coach feed has the same two buttons.
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 101 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 118 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth with your passphrase, or personal access tokens that expire.

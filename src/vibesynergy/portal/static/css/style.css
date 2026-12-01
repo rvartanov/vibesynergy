@@ -789,6 +789,17 @@ textarea.btn { font: inherit; resize: vertical; }
 .coach-diff del { background: var(--msg-danger-bg); border-left: 4px solid var(--msg-danger-border); }
 .coach-diff-same { border-left: 4px solid transparent; }
 .coach-diff-gap { color: var(--secondary); font-style: italic; border-left: 4px solid transparent; }
+/* A change applied without asking (#236): what changed, comments, undo and comment. */
+.kb-change + .kb-change { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--subtle); }
+.kb-change h3 { margin: 0 0 4px; }
+.change-entry { margin-top: var(--space-2); }
+.change-entry .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.change-comments { list-style: none; padding: 0; margin: var(--space-2) 0; }
+.change-comments li + li { margin-top: var(--space-2); }
+.change-answer { margin: 4px 0 0; padding-left: var(--space-2); border-left: 4px solid var(--subtle); }
+.change-comment-form summary { display: inline-flex; align-items: center; min-height: var(--control); cursor: pointer; }
+.change-comment-form label { display: block; margin: var(--space-2) 0 4px; }
+.change-comment-form textarea { width: 100%; max-width: var(--measure); }
 /* Coach → Settings → Coach via API: the weekdays of a report in one row. */
 .day-picks { display: flex; flex-wrap: wrap; gap: 4px 12px; border: 0; padding: 0; margin: 8px 0 0; }
 .day-picks legend { padding: 0; margin-bottom: 4px; }

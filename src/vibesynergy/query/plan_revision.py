@@ -29,12 +29,11 @@ from typing import Any
 from sqlalchemy import Engine, delete, insert, select, update
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import plan_model, season_method
+from vibesynergy.query import change_entry, plan_model, season_method
 from vibesynergy.store.schema import (
     plan,
     plan_link,
     plan_revision,
-    plan_revision_comment,
     plan_session,
     plan_target,
     plan_version,
@@ -59,7 +58,7 @@ SESSION_KEYS = (
     "description",
     "status",
 )
-COMMENT_LIMIT = 2000
+COMMENT_LIMIT = change_entry.COMMENT_LIMIT
 REASON_LIMIT = 4000
 
 
@@ -595,21 +594,35 @@ def _row(conn: Any, row: Any, *, full: bool) -> dict[str, Any]:
     if not full:
         data.pop("changes")
     data["comments"] = [
-        _comment(c)
-        for c in conn.execute(
-            select(plan_revision_comment)
-            .where(plan_revision_comment.c.revision_id == data["id"])
-            .order_by(plan_revision_comment.c.id)
-        ).mappings()
+        _comment(c) for c in change_entry.comments_of(conn, change_entry.PLAN_REVISION, data["id"])
     ]
     return data
 
 
-def _comment(row: Any) -> dict[str, Any]:
-    out = dict(row)
-    for key in ("at", "read_at", "answered_at"):
-        out[key] = out[key].isoformat() if out.get(key) else None
-    return out
+def _comment(item: dict[str, Any]) -> dict[str, Any]:
+    """A comment as the plan revision tools give it (``revision_id``, as before #236)."""
+    return {**item, "revision_id": item["subject_id"]}
+
+
+def entry(revision: dict[str, Any]) -> dict[str, Any]:
+    """A revision (``get``/``latest``) in the shared entry shape (``change_entry``)."""
+    undo = {"available": revision["status"] == APPLIED}
+    if not undo["available"]:
+        undo["why"] = revision["status"]
+    return change_entry.shape(
+        change_entry.PLAN_REVISION,
+        ident=revision["id"],
+        title=str(revision.get("reason") or "").split("\n")[0][:300],
+        at=revision.get("created_at"),
+        author=revision.get("author") or "",
+        status=revision["status"],
+        reason=revision.get("reason") or "",
+        cause={**(revision.get("cause") or {}), "flags": revision.get("flags") or []},
+        diff={"kind": "weeks", "weeks": revision.get("weeks") or []},
+        undo=undo,
+        comments=revision.get("comments") or [],
+        link="#/coach",
+    )
 
 
 def get(engine: Engine, revision_id: int, *, full: bool = True) -> dict[str, Any]:
@@ -769,23 +782,18 @@ def _label(kind: str, item: dict[str, Any]) -> dict[str, Any]:
 
 def add_comment(engine: Engine, revision_id: int, text: str, *, author: str) -> dict[str, Any]:
     """The athlete's comment on a revision ("Commentaar geven"); the AI coach reads it."""
-    body = (text or "").strip()
-    if not body:
-        raise ValueError("a comment needs text")
-    if len(body) > COMMENT_LIMIT:
-        raise ValueError(f"a comment is at most {COMMENT_LIMIT} characters")
-    now = utc_now()
-    with engine.begin() as conn:
-        if not conn.execute(
-            select(plan_revision.c.id).where(plan_revision.c.id == int(revision_id))
-        ).first():
-            raise LookupError(f"no plan revision {revision_id}")
-        ident = conn.execute(
-            insert(plan_revision_comment)
-            .values(revision_id=int(revision_id), at=now, author=author or "user", text=body)
-            .returning(plan_revision_comment.c.id)
-        ).scalar_one()
-    return {"id": ident, "revision_id": int(revision_id), "at": now.isoformat(), "text": body}
+    try:
+        found = change_entry.add_comment(
+            engine, change_entry.PLAN_REVISION, revision_id, text, author=author
+        )
+    except LookupError:
+        raise LookupError(f"no plan revision {revision_id}") from None
+    return {
+        "id": found["id"],
+        "revision_id": int(revision_id),
+        "at": found["at"],
+        "text": found["text"],
+    }
 
 
 def applied_since(engine: Engine, since: Any) -> list[dict[str, Any]]:
@@ -967,76 +975,37 @@ def open_comments(
     """Comments on the plan's revisions that no replan run has read yet, oldest first, with
     the revision they are about. ``exclude_author``: the AI coach's own (it never answers
     itself)."""
-    with engine.connect() as conn:
-        query = (
-            select(
-                plan_revision_comment,
-                plan_revision.c.reason.label("revision_reason"),
-                plan_revision.c.status.label("revision_status"),
-                plan_revision.c.created_at.label("revision_at"),
-            )
-            .join(plan_revision, plan_revision.c.id == plan_revision_comment.c.revision_id)
-            .where(plan_revision_comment.c.read_at.is_(None))
-            .order_by(plan_revision_comment.c.id)
-            .limit(max(1, int(limit)))
-        )
-        if exclude_author:
-            query = query.where(plan_revision_comment.c.author != exclude_author)
-        rows = list(conn.execute(query).mappings())
     out = []
-    for row in rows:
-        item = _comment({k: v for k, v in row.items() if not k.startswith("revision_")})
-        item["revision_id"] = row["revision_id"]
-        item["revision"] = {
-            "reason": str(row["revision_reason"] or "").split("\n")[0][:300],
-            "status": row["revision_status"],
-            "created_at": row["revision_at"].isoformat() if row["revision_at"] else None,
-        }
-        out.append(item)
+    for item in change_entry.open_comments(
+        engine, subject=change_entry.PLAN_REVISION, exclude_author=exclude_author, limit=limit
+    ):
+        about = item.pop("about")
+        out.append(
+            {
+                **_comment(item),
+                "revision": {
+                    "reason": about["title"],
+                    "status": about["status"],
+                    "created_at": about["created_at"],
+                },
+            }
+        )
     return out
 
 
 def mark_read(engine: Engine, comment_ids: list[int], run_id: int | None) -> int:
     """The replan run read these comments: they no longer start a replan or show as open."""
-    ids = [int(i) for i in comment_ids]
-    if not ids:
-        return 0
-    with engine.begin() as conn:
-        return conn.execute(
-            update(plan_revision_comment)
-            .where(plan_revision_comment.c.id.in_(ids), plan_revision_comment.c.read_at.is_(None))
-            .values(read_at=utc_now(), read_run_id=run_id)
-        ).rowcount
+    return change_entry.mark_read(engine, comment_ids, run_id)
 
 
 def answer_comment(
     engine: Engine, comment_id: int, text: str, *, run_id: int | None = None
 ) -> dict[str, Any]:
-    """The AI coach's answer to one comment: stored with it, and the comment is read."""
-    body = (text or "").strip()
-    if not body:
-        raise ValueError("an answer needs text")
-    if len(body) > COMMENT_LIMIT:
-        raise ValueError(f"an answer is at most {COMMENT_LIMIT} characters")
-    now = utc_now()
-    with engine.begin() as conn:
-        row = (
-            conn.execute(
-                select(plan_revision_comment).where(plan_revision_comment.c.id == int(comment_id))
-            )
-            .mappings()
-            .first()
+    """The AI coach's answer to one comment on a revision: stored with it, and read."""
+    try:
+        found = change_entry.answer_comment(
+            engine, comment_id, text, run_id=run_id, subject=change_entry.PLAN_REVISION
         )
-        if row is None:
-            raise LookupError(f"no revision comment {comment_id}")
-        conn.execute(
-            update(plan_revision_comment)
-            .where(plan_revision_comment.c.id == int(comment_id))
-            .values(
-                answer=body,
-                answered_at=now,
-                read_at=row["read_at"] or now,
-                read_run_id=row["read_run_id"] or run_id,
-            )
-        )
-    return {"id": int(comment_id), "revision_id": row["revision_id"], "answer": body}
+    except LookupError:
+        raise LookupError(f"no revision comment {comment_id}") from None
+    return {"id": found["id"], "revision_id": found["subject_id"], "answer": found["answer"]}

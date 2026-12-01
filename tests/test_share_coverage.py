@@ -97,6 +97,7 @@ OWNER_ONLY = {
     ("GET", "/mcp_clients"),
     ("GET", "/knowledge/archive"),
     ("POST", "/coach-log/revert"),
+    ("POST", "/changes"),  # undo and comment on an applied change (#236) are the owner's
     ("POST", "/coach/replies"),
     ("POST", "/coach/threshold-confirm"),
     ("POST", "/knowledge/article/edit"),

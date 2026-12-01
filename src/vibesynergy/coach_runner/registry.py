@@ -204,11 +204,17 @@ TASKS: tuple[Task, ...] = (
         triggers=(Trigger("schedule", "monthly"), Trigger("manual", "test now")),
         contract=Contract("note", ("summary", "for_date"), max_words=100),
         prompt="kb",
-        chain=("kb_due", "replies"),
-        writes=("report", "KB change proposal"),
-        approval=("KB changes",),
+        chain=("kb_due", "kb_comments", "replies"),
+        writes=(
+            "report",
+            "grounded KB change (asked for by the athlete, or with a basis), applied at once",
+            "answers to comments on KB changes",
+        ),
+        approval=("KB changes without grounds",),
         scopes=("plan.propose",),
-        notes="Five articles a month, oldest first; vibesynergy_kb_upsert is refused in this task.",
+        notes="Five articles a month, oldest first; vibesynergy_kb_upsert is refused in this "
+        "task. Open comments on KB changes are read here and marked read after a good run "
+        "(#236).",
     ),
     Task(
         id="injury",

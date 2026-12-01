@@ -26,8 +26,9 @@ log = logging.getLogger(__name__)
 # sleep check, #100; 6: the insight gets ``insight_rewrite`` and the activity's notes are
 # marked context only, #114; 7: the athlete's own words of the last days in ``recent_words``
 # for every advice task and the insight, and today's check-in note only there, #170; 8: the
-# replan task's ``revision`` and ``revision_comments``, #229 phase 3).
-VERSION = 8
+# replan task's ``revision`` and ``revision_comments``, #229 phase 3; 9: the knowledge-base
+# care task's ``kb_comments``, the athlete's comments on grounded KB changes, #236).
+VERSION = 9
 
 
 @dataclass(frozen=True)
@@ -842,6 +843,27 @@ def _revision_comments(rt, day, cache):
     ] or None
 
 
+def _kb_comments(rt, day, cache):
+    """The athlete's comments on grounded KB changes (#236) that no run has read yet, each
+    with the change it is about and whether it still stands."""
+    from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
+    from vibesynergy.query import change_entry
+
+    return [
+        {
+            "id": c["id"],
+            "change_id": c["subject_id"],
+            "at": c["at"],
+            "author": c["author"],
+            "text": c["text"],
+            "change": c["about"],
+        }
+        for c in change_entry.open_comments(
+            rt.engine, subject=change_entry.KB_CHANGE, exclude_author=RUNNER_AUTHOR
+        )
+    ] or None
+
+
 BLOCKS: dict[str, Block] = {
     b.name: b
     for b in (
@@ -944,6 +966,15 @@ BLOCKS: dict[str, Block] = {
             "Open opmerkingen van de atleet op herzieningen (beantwoord ze met answers)",
             4000,
             _revision_comments,
+        ),
+        # #236: comments on KB changes applied without approval, for the KB care task.
+        Block(
+            "kb_comments",
+            "Open opmerkingen van de atleet op kennisbankwijzigingen (beantwoord ze met "
+            "vibesynergy_change_comment, answer_to; een vervolgwijziging is een nieuwe "
+            "vibesynergy_kb_propose_change met request_ref comment:<id>)",
+            4000,
+            _kb_comments,
         ),
     )
 }

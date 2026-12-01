@@ -5,6 +5,10 @@
 // Archived articles leave these views; they stay in the change log.
 // A change waiting for you shows only what it changes, with the full text one click away
 // (#137); a pure lint fix does not wait at all (Methods & rules lists it, with an undo).
+// A grounded change (you asked for it, or it names a source, your data or a setting) does
+// not wait either (#236): Methods & rules lists it with what changed, why, an undo and a
+// comment, and marks the texts it changed.
+import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
 import { linesHtml } from "./kb_diff.js";
 import { bindEditorial, lintCard } from "./kb_lint.js";
 import { gradeChip } from "./symbols.js";
@@ -252,7 +256,7 @@ export async function renderMethods(view, { args = [], stale, share = null }) {
         ${waiting.map((proposal) => proposalCard(proposal, { canDecide: !share || share.can_write })).join("")}
       </section>`
     : "";
-  body.innerHTML = waitingCard + lintCard(data.warnings, data.editorial, { canUndo: !share || share.can_write }) + GROUPS.map(([key, label, hint]) => {
+  body.innerHTML = waitingCard + changesCard(data.changes, { canAct: !share || share.can_write }) + lintCard(data.warnings, data.editorial, { canUndo: !share || share.can_write }) + GROUPS.map(([key, label, hint]) => {
     const articles = data.groups?.[key] || [];
     const empty = key === "prompts"
       ? `<p class="empty">${esc(t("The routine instructions are not here yet."))}</p>
@@ -269,6 +273,10 @@ export async function renderMethods(view, { args = [], stale, share = null }) {
   const refresh = () => renderMethods(view, { args, stale, share });
   cleanups.set(view, bindRules(body, refresh));
   bindEditorial(body, async () => {
+    if (stale() || !view.isConnected) return;
+    await refresh();
+  });
+  bindChangeEntries(body, async () => {
     if (stale() || !view.isConnected) return;
     await refresh();
   });
@@ -292,8 +300,30 @@ export async function renderMethods(view, { args = [], stale, share = null }) {
   });
 }
 
+function changeAuthor(author) {
+  if (author === "user" || author === "portal") return t("You");
+  if (author === "client:coach-runner") return t("AI coach");
+  return t("Your AI app");
+}
+
+// Changes applied without asking you (#236), newest first, each with undo and comment.
+function changesCard(changes, { canAct }) {
+  if (!changes?.length) return "";
+  return `<section class="card" aria-labelledby="methods-changes" data-methods-changes>
+    <h2 id="methods-changes">${esc(t("Recently changed"))}</h2>
+    <p class="sub">${esc(t("Applied at once because you asked for it, or because it rests on a source, your own data or your settings. You can restore the previous version or leave a comment for your AI coach."))}</p>
+    ${changes.map((change) => `<article class="kb-change">
+      <h3>${esc(t("Knowledge base changed: {title}", { title: change.title }))}</h3>
+      <p class="sub">${esc(changeAuthor(change.author))} · ${esc(userDateTime(change.at))}</p>
+      ${change.reason ? `<p>${esc(change.reason)}</p>` : ""}
+      ${changeEntryHtml(change, { canAct })}
+    </article>`).join("")}
+  </section>`;
+}
+
 function methodCard(article) {
   const rules = article.rules || [];
+  const recent = article.recent_change || rules.some((rule) => rule.recent_change);
   const meta = [
     // A routine instruction is not a research claim, so it shows no evidence grade.
     article.topic === "coach-prompts" ? "" : gradeLabel(article.evidence_grade),
@@ -301,8 +331,9 @@ function methodCard(article) {
     article.sources ? t("Sources: {count}", { count: article.sources }) : "",
     article.updated_at ? t("Changed {when}", { when: userDateTime(article.updated_at) }) : "",
   ].filter(Boolean);
+  const mark = recent ? ` <span class="chip info" data-recent-change>${esc(t("Recently changed"))}</span>` : "";
   return `<article class="kb-method">
-    <h3><a href="${articleHref("methods", article.slug)}">${esc(article.title)}</a></h3>
+    <h3><a href="${articleHref("methods", article.slug)}">${esc(article.title)}</a>${mark}</h3>
     <p class="sub">${esc(meta.join(" · "))}</p>
     ${rules.length ? `<details data-refresh-key="method-rules-${esc(article.slug)}"><summary>${esc(t("Rules"))} (${rules.length})</summary>
       ${rules.map((rule) => ruleEditor(rule, { level: 4 })).join("")}

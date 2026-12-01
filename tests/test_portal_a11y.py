@@ -459,6 +459,27 @@ def populate(rt: Runtime) -> dict:
         author="client:coach",
     )
     coach_prompts.seed(rt.engine)
+    # A grounded change by the primary AI coach, applied at once (#236): on Methods & rules
+    # and the coach feed with its changed lines, basis, undo and comment.
+    knowledge.upsert_article(
+        rt.engine,
+        slug="evidence-synthetic-sleep",
+        title="Synthetic sleep evidence",
+        body_md="Synthetic sleep line one.\nSynthetic sleep line two.",
+        topic="sleep",
+        evidence_grade="B",
+        author="client:coach",
+        sources=[{"id": "src-synthetic-sleep", "citation": "Synthetic sleep source, 2021."}],
+    )
+    knowledge.propose_change(
+        rt.engine,
+        kind="article",
+        target="evidence-synthetic-sleep",
+        rationale="Synthetic reason: the source says two lines.",
+        author="client:coach-runner",
+        changes={"body_md": "Synthetic sleep line one.\nSynthetic sleep line 2, grounded."},
+        basis={"kind": "source", "source_id": "src-synthetic-sleep"},
+    )
     # Yesterday's coach note with long ids in its Details: opening it must not widen the
     # page on a phone.
     coach_workouts.coach_write(
@@ -1603,3 +1624,63 @@ def _coach_settings_axe(page, base: str, findings: list[dict]) -> None:
         findings.append({"where": "nl light coach settings", "axe": violations})
     if page.locator("[data-sync-agents], [data-agent-links]").count():
         findings.append({"where": "coach settings", "found": "the removed coach links card"})
+
+
+def test_change_entry_keyboard(portal, browser, axe) -> None:
+    """A change applied without asking (#236): comment and restore by keyboard only, the
+    status says what happened and keeps the focus, axe stays clean."""
+    findings: list[dict] = []
+    context = _context(browser, axe, "nl", "light", 1280, 900)
+    page = context.new_page()
+    _open(page, portal.base, "#/dashboard")
+    _set_language(page, "nl")
+    _open(page, portal.base, "#/coach/methods")
+    box = page.locator('[data-methods-changes] [data-change="kb_change"]').first
+    try:
+        box.wait_for(timeout=8000)
+        page.locator("[data-recent-change]").first.wait_for(timeout=8000)
+    except Exception as exc:
+        findings.append({"where": "methods changes", "error": str(exc)})
+    violations = run_axe(page)
+    if violations:
+        findings.append({"where": "methods changes", "axe": violations})
+    if not tab_until(
+        page,
+        "() => document.activeElement?.closest('.change-comment-form')"
+        " && document.activeElement.tagName === 'SUMMARY'",
+        steps=120,
+    ):
+        findings.append({"where": "change comment", "missing": "not reached by Tab"})
+    else:
+        page.keyboard.press("Enter")
+        page.keyboard.press("Tab")
+        page.keyboard.type("Synthetic comment.")
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        try:
+            page.locator(".change-comments").get_by_text("Synthetic comment.").first.wait_for(
+                timeout=8000
+            )
+        except Exception as exc:
+            findings.append({"where": "change comment", "error": str(exc)})
+        try:
+            page.wait_for_function(
+                "() => document.activeElement?.hasAttribute('data-change-status')", timeout=8000
+            )
+        except Exception:
+            findings.append({"where": "change comment", "focus": "not on the status"})
+    restore = page.get_by_role("button", name="Herstellen").first
+    restore.focus()
+    page.keyboard.press("Enter")
+    try:
+        page.locator("[data-methods-changes]").get_by_text("Ongedaan gemaakt").first.wait_for(
+            timeout=8000
+        )
+    except Exception as exc:
+        findings.append({"where": "change restore", "error": str(exc)})
+    _open(page, portal.base, "#/coach")
+    violations = run_axe(page)
+    if violations:
+        findings.append({"where": "coach feed change entry", "axe": violations})
+    context.close()
+    _clean(findings)

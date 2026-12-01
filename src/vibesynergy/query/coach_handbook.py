@@ -58,7 +58,8 @@ def protocol_text() -> str | None:
 
 # What an article is and who keeps it. Routines (the prompts and the coach loop) are
 # the athlete's: changed in the portal or with their approval. Evidence and methods the coach
-# keeps up, with source corrections proposed (vibesynergy_kb_propose_change), not applied.
+# keeps up, with source corrections proposed (vibesynergy_kb_propose_change), applied at once
+# only when grounded (#236).
 ROUTINE_TOPICS = frozenset({"coach-prompts", "coach-loop"})
 # The workout library's values (#142): coaching facts, proposed and approved, never upserted.
 WORKOUT_TOPIC = "workout-method"
@@ -182,6 +183,12 @@ def approval_index() -> dict[str, Any]:
             "AI coach is refused and told what to do instead",
         },
         "tasks": {task.id: list(task.approval) for task in registry.TASKS if task.approval},
+        # #236: a grounded KB change from a trusted author needs no approval.
+        "kb_grounded": "vibesynergy_kb_propose_change applies at once, for the athlete's own "
+        "agent and the primary AI coach, when the athlete asked for it (requested_by_athlete "
+        "with request_ref) or it names its basis (basis: a KB source, his own data with "
+        "metric and period, or a setting); it gets an entry he can undo or comment on "
+        "(vibesynergy_changes). Without grounds, or from an advisory AI coach, it waits.",
     }
 
 
