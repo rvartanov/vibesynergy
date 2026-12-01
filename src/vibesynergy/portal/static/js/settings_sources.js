@@ -1,7 +1,7 @@
 // Settings → Sources (split from pages/settings.js): each source's card with its
 // connection, data and sync frequency, Garmin delivery per sport and intervals.icu notes.
 import { get } from "./api.js";
-import { esc, number, sourceName, timeOfDay, userDateTime } from "./format.js";
+import { esc, longDate, number, sourceName, timeOfDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 import { icuConnectHtml } from "./icu_connect.js";
 import { runsynergyConnectHtml } from "./runsynergy_connect.js";
@@ -47,7 +47,7 @@ export function connectionCard(src, { shared, settings }) {
     ${shared ? "" : id === "strava" ? stravaConnect(src) : ""}
     ${shared ? "" : id === "intervals_icu" ? icuConnectHtml(src) : ""}
     ${shared ? "" : id === "intervals_icu" ? icuNotesHtml(src) : ""}
-    ${shared ? "" : id === "intervals_icu" ? icuPlanCopyHtml(src.plan_copy) : ""}
+    ${shared ? "" : id === "intervals_icu" ? icuPlanCopyHtml(src.plan_copy) + icuCopyErrorsHtml(src.plan_copy_errors) : ""}
     ${shared ? "" : id === "runsynergy" ? runsynergyConnectHtml(src) : ""}
     ${shared ? "" : id === "garmin" ? garminDeliveryHtml(src) : ""}
     ${shared ? "" : `<p><button class="btn" type="button" data-sync-now="${esc(id)}">${t("Sync now")}</button></p>
@@ -156,6 +156,20 @@ export function icuPlanCopyHtml(copy) {
     <p class="sub">${t("VibeSynergy copies your plan to intervals.icu after every sync, only what differs. A copy is not a plan change, so it is not in your AI coach's messages.")}</p>
     ${items.length ? `<ul>${items.join("")}</ul>` : ""}${more}
     </details>
+  </div>`;
+}
+
+// Sessions intervals.icu did not accept at the last copy (#232), each with its reason. They
+// still reach Garmin when VibeSynergy delivers that sport itself.
+export function icuCopyErrorsHtml(errors) {
+  if (!Array.isArray(errors) || !errors.length) return "";
+  const line = errors.length === 1
+    ? t("intervals.icu did not accept 1 session of your plan.")
+    : t("intervals.icu did not accept {n} sessions of your plan.", { n: errors.length });
+  const items = errors.map((e) => `<li>${esc(e.name || "")} (${esc(longDate(e.date))})<br><span class="sub">${esc(e.error || "")}</span></li>`);
+  return `<div data-icu-copy-errors>
+    <p><span class="chip warning">${esc(t("Not copied"))}</span> ${esc(line)}</p>
+    <details><summary>${t("Details")}</summary><ul>${items.join("")}</ul></details>
   </div>`;
 }
 

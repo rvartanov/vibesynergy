@@ -298,7 +298,8 @@ def test_a_workout_removed_from_garmin_again_and_again_is_held(runtime, monkeypa
     clock.later(hours=1)
     removed_on_garmin()
     out = gs.reconcile(runtime.engine, lambda: api, TODAY)
-    assert out["held"] == [str(EVENT["id"])] and len(uploads()) == 4
+    # Keyed by plan session (#232).
+    assert out["held"] == [f"test:icu:{EVENT['id']}"] and len(uploads()) == 4
     # Confirmed: delivered again.
     plan_conflict.resume(runtime.engine, "garmin")
     gs.reconcile(runtime.engine, lambda: api, TODAY)

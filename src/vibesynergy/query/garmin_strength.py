@@ -23,10 +23,12 @@ VibeSynergy's. intervals.icu's Garmin push is off since 7-11-2026; the copies it
 pushed stay on Garmin under the plain name, so ``_drop_copies`` takes a same-day workout with
 that name (marks aside) that is not ours off the calendar. The planned load stays on the
 intervals.icu event, which still matches the activity.
-``garmin_strength_delivery`` remembers what was delivered, so
-an edit or a move in intervals.icu replaces ours, a removed block or event takes ours off the
-calendar, and a re-push by intervals.icu is taken off again. Running, cycling and swimming
-stay with intervals.icu.
+Delivery reads VibeSynergy's plan itself (#232): ``garmin_strength_delivery`` remembers what
+was delivered by plan session id, so a session reaches Garmin whether or not intervals.icu
+took its copy. A change to the session replaces ours, a removed block or session (or one
+that left the horizon) takes ours off the calendar, and a re-push by intervals.icu is taken
+off again. Running, cycling and swimming stay with intervals.icu until they are switched on
+(``garmin_endurance``).
 """
 
 from __future__ import annotations
@@ -541,8 +543,8 @@ def name_key(name: str | None) -> str:
 def desired(
     engine, today: date, lookahead: int = LOOKAHEAD_DAYS, mark: Marks = MARK
 ) -> dict[str, dict[str, Any]]:
-    """Upcoming sessions of VibeSynergy's plan with a valid block, by the id of their
-    intervals.icu copy. The content is the plan's own (#111), not the copy's."""
+    """Upcoming sessions of VibeSynergy's plan with a valid block, by session id (#232).
+    The content is the plan's own (#111)."""
     from vibesynergy.query import plan_model
 
     out: dict[str, dict[str, Any]] = {}
@@ -551,13 +553,13 @@ def desired(
         try:
             block = parse_block(row.description)
         except BlockError as exc:
-            log.info("Garmin strength: event %s has an invalid block (%s)", row.id, exc)
+            log.info("Garmin strength: session %s has an invalid block (%s)", row.id, exc)
             continue
         if block is None:
             continue
         name = marked((row.name or "").strip() or "Kracht", mark, block.sport)
         out[str(row.id)] = {
-            "event_id": str(row.id),
+            "session_id": str(row.id),
             "date": row.date,
             "name": name,
             "workout": build_workout(name, row.description, block),
@@ -569,25 +571,25 @@ def desired(
 def _deliveries(engine) -> dict[str, dict[str, Any]]:
     with engine.connect() as conn:
         rows = conn.execute(select(garmin_strength_delivery)).mappings().all()
-    return {row["icu_event_id"]: dict(row) for row in rows}
+    return {row["session_id"]: dict(row) for row in rows}
 
 
-def _save(engine, event_id: str, **values: Any) -> None:
+def _save(engine, key: str, **values: Any) -> None:
     values["updated_at"] = utc_now()
     with engine.begin() as conn:
         found = conn.execute(
-            select(garmin_strength_delivery.c.icu_event_id).where(
-                garmin_strength_delivery.c.icu_event_id == event_id
+            select(garmin_strength_delivery.c.session_id).where(
+                garmin_strength_delivery.c.session_id == key
             )
         ).first()
         if found:
             conn.execute(
                 garmin_strength_delivery.update()
-                .where(garmin_strength_delivery.c.icu_event_id == event_id)
+                .where(garmin_strength_delivery.c.session_id == key)
                 .values(**values)
             )
         else:
-            conn.execute(garmin_strength_delivery.insert().values(icu_event_id=event_id, **values))
+            conn.execute(garmin_strength_delivery.insert().values(session_id=key, **values))
 
 
 def _garmin_day(engine, day: date) -> list[dict[str, Any]]:
@@ -747,17 +749,17 @@ def reconcile(
     calendar_at = _calendar_synced_at(engine)
     stopped = plan_conflict.held(engine, plan_conflict.GARMIN)
     put_back: list[dict[str, Any]] = []
-    for event_id, want in wanted.items():
-        row = known.get(event_id) or {}
+    for key, want in wanted.items():
+        row = known.get(key) or {}
         try:
             if _went_missing(engine, row, want["date"], calendar_at):
                 if stopped and row.get("fingerprint") == want["fingerprint"]:
                     # Another app keeps removing it (#110): wait for the athlete. A change
                     # VibeSynergy made to the session itself still goes out.
-                    result.setdefault("held", []).append(event_id)
+                    result.setdefault("held", []).append(key)
                     continue
                 # Gone from Garmin's calendar (removed there by hand): put it back.
-                log.info("Garmin strength: event %s is no longer on Garmin, redelivering", event_id)
+                log.info("Garmin: session %s is no longer on Garmin, redelivering", key)
                 row = {**row, "state": "missing"}
                 missing = row.get("fingerprint") == want["fingerprint"]
             else:
@@ -765,14 +767,14 @@ def reconcile(
             if row.get("fingerprint") != want["fingerprint"] or row.get("state") != "delivered":
                 if row.get("state") in ("delivered", "uploaded", "missing"):
                     _withdraw(api, row)
-                    _save(engine, event_id, state="withdrawn", scheduled_id=None, workout_id=None)
+                    _save(engine, key, state="withdrawn", scheduled_id=None, workout_id=None)
                 created = api.upload_workout(want["workout"])
                 workout_id = _id(created, "workoutId", "workout_id", "id")
                 if workout_id is None:
                     raise RuntimeError("Garmin did not return a workout id")
                 _save(
                     engine,
-                    event_id,
+                    key,
                     event_date=want["date"],
                     fingerprint=want["fingerprint"],
                     workout_id=workout_id,
@@ -782,14 +784,14 @@ def reconcile(
                 )
                 scheduled = api.schedule_workout(workout_id, want["date"].isoformat())
                 scheduled_id = _id(scheduled, "workoutScheduleId", "scheduledWorkoutId", "id")
-                _save(engine, event_id, scheduled_id=scheduled_id, state="delivered")
+                _save(engine, key, scheduled_id=scheduled_id, state="delivered")
                 row = {**row, "workout_id": workout_id, "scheduled_id": scheduled_id}
                 result["delivered"] += 1
                 if missing:
-                    put_back.append({"item": event_id, "name": want["name"]})
+                    put_back.append({"item": key, "name": want["name"]})
         except Exception as exc:
-            log.warning("Garmin strength: event %s not delivered (%s)", event_id, exc)
-            _save(engine, event_id, event_date=want["date"], last_error=str(exc)[:500])
+            log.warning("Garmin: session %s not delivered (%s)", key, exc)
+            _save(engine, key, event_date=want["date"], last_error=str(exc)[:500])
             result["errors"] += 1
     if put_back:
         plan_conflict.record(engine, plan_conflict.GARMIN, put_back, rules=rules)
@@ -798,18 +800,18 @@ def reconcile(
     except Exception as exc:
         log.warning("Garmin strength: intervals.icu copies not removed (%s)", exc)
         result["errors"] += 1
-    for event_id, row in known.items():
-        if event_id in wanted or row.get("state") not in ("delivered", "uploaded"):
+    for key, row in known.items():
+        if key in wanted or row.get("state") not in ("delivered", "uploaded"):
             continue
         if row.get("event_date") and row["event_date"] < today:
             continue  # a past session stays as it was
         try:
             _withdraw(api, row)
-            _save(engine, event_id, state="withdrawn", scheduled_id=None, workout_id=None)
+            _save(engine, key, state="withdrawn", scheduled_id=None, workout_id=None)
             result["withdrawn"] += 1
         except Exception as exc:
-            log.warning("Garmin strength: event %s not withdrawn (%s)", event_id, exc)
-            _save(engine, event_id, last_error=str(exc)[:500])
+            log.warning("Garmin: session %s not withdrawn (%s)", key, exc)
+            _save(engine, key, last_error=str(exc)[:500])
             result["errors"] += 1
     return result
 

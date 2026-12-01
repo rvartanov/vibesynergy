@@ -3511,5 +3511,16 @@
  "The Today card on the start page and the Coach page now always shows the current colour on its edge, also once the day is done. Without a colour the edge stays grey, never green, and a short line says why.": "De kaart Vandaag op de startpagina en de Coach-pagina toont nu altijd de huidige kleur op de rand, ook als de dag gedaan is. Zonder kleur blijft de rand grijs, nooit groen, en een korte regel zegt waarom.",
  "A chart in a start-page block you open again (such as the timeline) now fills the block instead of being squeezed.": "Een grafiek in een blok op de startpagina dat je weer openklapt (zoals de tijdlijn) vult nu het blok in plaats van samengeperst te staan.",
  "Help is offline for now. The video manuals are gone; Help comes back later as written guides.": "Hulp is voorlopig offline. De videohandleidingen zijn weg; Hulp komt later terug als geschreven handleidingen.",
- "A new version comes at most once a day, with everything since the last one.": "Een nieuwe versie komt hooguit één keer per dag, met alles sinds de vorige."
+ "A new version comes at most once a day, with everything since the last one.": "Een nieuwe versie komt hooguit één keer per dag, met alles sinds de vorige.",
+ "intervals.icu did not accept it, so it cannot pass it on.": "intervals.icu nam hem niet aan, dus kan hem niet doorgeven.",
+ "Garmin did not accept it.": "Garmin nam hem niet aan.",
+ "It was sent; it shows here after the next Garmin sync.": "Hij is verstuurd; hij staat hier na de volgende Garmin-synchronisatie.",
+ "It has not been sent yet.": "Hij is nog niet verstuurd.",
+ "On its way to your Garmin: {title} ({day}).": "Onderweg naar je Garmin: {title} ({day}).",
+ "Sent again. It reaches your watch within a few minutes.": "Opnieuw verstuurd. Hij staat binnen een paar minuten op je horloge.",
+ "intervals.icu did not accept 1 session of your plan.": "intervals.icu nam 1 training van je plan niet aan.",
+ "intervals.icu did not accept {n} sessions of your plan.": "intervals.icu nam {n} trainingen van je plan niet aan.",
+ "Not copied": "Niet gekopieerd",
+ "Your planned workouts now reach your Garmin straight from your plan, also when intervals.icu does not take them. When one is not on your watch yet, the Planning page says why and has a Try again button.": "Je geplande trainingen komen nu rechtstreeks vanuit je plan op je Garmin, ook als intervals.icu ze niet aanneemt. Staat er een nog niet op je horloge, dan zegt de pagina Planning waarom en heeft ze een knop Opnieuw proberen.",
+ "Plan sessions reach Garmin from VibeSynergy's plan itself, not through intervals.icu. vibesynergy_plan_session_set stores sport as intervals.icu's type (running becomes Run, strength becomes WeightTraining) and refuses an unknown one; the horizon in vibesynergy_today gives each missing session a cause and lists pending ones apart.": "Trainingen uit het plan komen op Garmin vanuit het plan van VibeSynergy zelf, niet via intervals.icu. vibesynergy_plan_session_set slaat sport op als het type van intervals.icu (running wordt Run, strength wordt WeightTraining) en weigert een onbekende; de horizon in vibesynergy_today geeft elke ontbrekende training een oorzaak en noemt wat onderweg is apart."
 }

@@ -218,6 +218,7 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
                         "kind": f"horizon_{key}",
                         "title": item["title"],
                         "date": item["date"],
+                        "cause": item.get("cause"),
                         "link": "#/planning",
                     }
                 )

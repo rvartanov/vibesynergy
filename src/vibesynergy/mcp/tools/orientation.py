@@ -234,7 +234,7 @@ def register(kit: ToolKit) -> None:
         the workout method in the knowledge base and records the template and method
         version, so vibesynergy_workout_rerender can rebuild it after a method change (name
         and sport default to the template's). The change reaches intervals.icu (and from
-        there Zwift and Garmin) within minutes; changes made in intervals.icu itself are put
+        there Zwift) and Garmin within minutes; changes made in intervals.icu itself are put
         back. Keep the week note and week targets in step (COACH-5). slot names a new
         session's id; slots ms1-swim, ms2-ride, ms3-run (ms<n>-<sport>, msb1-... for a second
         one that day) link that day's sessions into one multisport in that order: a
@@ -242,7 +242,11 @@ def register(kit: ToolKit) -> None:
         athlete's approval, see vibesynergy_coach_handbook (connection); without it an AI
         coach's change is stored as a proposal (written: false). Only the primary AI coach
         adding a new session (no session_id) in a slot that held none, in a week that has its
-        note, needs none."""
+        note, needs none. sport is intervals.icu's type: Run, TrailRun, VirtualRun, Ride,
+        VirtualRide, MountainBikeRide, GravelRide, Swim, OpenWaterSwim, WeightTraining,
+        Workout, Walk, Hike, Yoga, Rowing, NordicSki or Other; running, cycling, strength and
+        the like are stored as that type, anything else is refused. The session reaches
+        Garmin from the plan itself, also when intervals.icu refuses its copy."""
         from vibesynergy.query import workout_library, workout_method, workout_rerender
 
         template = None

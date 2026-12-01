@@ -375,6 +375,18 @@ def register(kit: PortalKit) -> None:
             rt.jobs.enqueue(garmin_strength.JOB, {}, dedupe_key=garmin_strength.JOB, priority=5)
         return envelope({**done, "inbox": inbox.inbox(rt, today())})
 
+    @router.post("/garmin/deliver_now")
+    def garmin_deliver_now():
+        """ "Try again" on the horizon card (#232): copy the plan to intervals.icu and deliver
+        to Garmin now instead of at the next run. Both jobs are queued, once."""
+        from vibesynergy.query import garmin_strength, plan_model
+
+        mirror = plan_model.mirror_soon(rt.jobs)
+        garmin = rt.jobs.enqueue(
+            garmin_strength.JOB, {}, dedupe_key=garmin_strength.JOB, priority=5
+        )
+        return envelope({"queued": True, "jobs": {"mirror": mirror, "garmin": garmin}})
+
     @router.get("/releases/news")
     def release_news_route(request: Request) -> dict[str, Any]:
         """The "What changed" card, once after a release (#140): the unseen releases with

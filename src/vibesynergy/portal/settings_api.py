@@ -450,6 +450,8 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 from vibesynergy.query import plan_model
 
                 row["plan_copy"] = plan_model.last_copy(rt.engine)
+                # Sessions intervals.icu did not take, with its reason (#232).
+                row["plan_copy_errors"] = plan_model.copy_errors(rt.engine)
             if sid == "garmin":
                 from vibesynergy.portal import prefs as portal_prefs
                 from vibesynergy.query import garmin_strength

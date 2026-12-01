@@ -350,15 +350,16 @@ def _attention_block(
     attention += _plan_checks(engine, today, tr)
     guard = horizon.status(engine, today, *horizon_args)
     for item in guard["missing"]:
+        # Why, in a few words (#232); the Planning page has the details and "Try again".
+        why = horizon.cause_text(tr, item.get("cause"))
+        message = tr(
+            "Not on your Garmin yet: {title} ({day}).", title=item["title"], day=item["date"]
+        )
         attention.append(
             {
                 "level": "warning",
                 "area": "plan",
-                "message": tr(
-                    "Not on your Garmin yet: {title} ({day}).",
-                    title=item["title"],
-                    day=item["date"],
-                ),
+                "message": f"{message} {why}".strip(),
                 "link": "#/planning",
             }
         )

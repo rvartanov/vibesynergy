@@ -189,11 +189,10 @@ def test_a_brick_becomes_one_multisport_workout_next_to_its_parts(runtime) -> No
         ],
     )
     found = ge.desired(runtime.engine, TODAY, ("ride", "run"), 21)
-    brick = found["brick:1+3"]  # the longest ride that day, not the coffee ride
-    assert brick["name"] == "⚡ Lange rit Z2 1u45 + Brickloop Z2 20'" and brick["parts"] == [
-        "1",
-        "3",
-    ]
+    # Keyed by plan session (#232); the longest ride that day, not the coffee ride.
+    brick = found["brick:race27:2026-11-07:ride+race27:2026-11-07:brick-run"]
+    assert brick["name"] == "⚡ Lange rit Z2 1u45 + Brickloop Z2 20'"
+    assert brick["parts"] == ["race27:2026-11-07:ride", "race27:2026-11-07:brick-run"]
     workout = brick["workout"]
     assert workout["sportType"]["sportTypeKey"] == "multi_sport"
     assert workout["isSessionTransitionEnabled"] is True
@@ -204,7 +203,8 @@ def test_a_brick_becomes_one_multisport_workout_next_to_its_parts(runtime) -> No
     )
     assert [s["stepOrder"] for s in ride["workoutSteps"]] == [1, 2]
     assert [s["stepOrder"] for s in run["workoutSteps"]] == [3]
-    assert {"1", "2", "3"} <= set(found)  # the separate copies stay (PLAN-7)
+    separate = {"race27:2026-11-07:ride", "race27:icu:2", "race27:2026-11-07:brick-run"}
+    assert separate <= set(found)  # the separate copies stay (PLAN-7)
     # One sport switched on: no brick.
     assert not any(k.startswith("brick") for k in ge.desired(runtime.engine, TODAY, ("run",), 21))
 
@@ -250,8 +250,9 @@ def test_a_triathlon_linked_by_slot_becomes_one_multisport_workout(runtime) -> N
         ],
     )  # fmt: skip
     found = ge.desired(runtime.engine, TODAY, ("swim", "ride", "run"), 21)
-    tri = found["brick:11+12+13"]
-    assert tri["parts"] == ["11", "12", "13"]
+    parts = ["tri27:2026-11-08:ms1-swim", "tri27:2026-11-08:ms2-ride", "tri27:2026-11-08:ms3-run"]
+    tri = found["brick:" + "+".join(parts)]
+    assert tri["parts"] == parts
     assert tri["name"] == "⚡ Zwem 1500 + Fiets 1u + Loop 20'"
     workout = tri["workout"]
     assert workout["sportType"]["sportTypeKey"] == "multi_sport"
@@ -260,7 +261,7 @@ def test_a_triathlon_linked_by_slot_becomes_one_multisport_workout(runtime) -> N
     assert [s["sportType"]["sportTypeKey"] for s in segments] == ["swimming", "cycling", "running"]
     assert [s["segmentOrder"] for s in segments] == [1, 2, 3]
     assert [s["workoutSteps"][0]["stepOrder"] for s in segments] == [1, 2, 3]
-    assert {"11", "12", "13", "14"} <= set(found)  # the separate copies stay
+    assert {*parts, "tri27:icu:14"} <= set(found)  # the separate copies stay
     assert sum(k.startswith("brick:") for k in found) == 1  # the coffee ride is no brick
     # Swim not delivered: no half triathlon, and the ride and run are no brick either.
     rest = ge.desired(runtime.engine, TODAY, ("ride", "run"), 21)
@@ -283,7 +284,8 @@ def test_a_duathlon_run_ride_run_keeps_its_order(runtime) -> None:
     found = ge.desired(runtime.engine, TODAY, ("ride", "run"), 21)
     (key,) = [k for k in found if k.startswith("brick:")]
     keys = [s["sportType"]["sportTypeKey"] for s in found[key]["workout"]["workoutSegments"]]
-    assert key == "brick:21+22+23" and keys == ["running", "cycling", "running"]
+    order = ["tri27:2026-11-09:ms1-run", "tri27:2026-11-09:ms2-ride", "tri27:2026-11-09:ms3-run"]
+    assert key == "brick:" + "+".join(order) and keys == ["running", "cycling", "running"]
 
 
 def test_a_long_multisport_name_fits_garmins_80_characters(runtime) -> None:
@@ -302,7 +304,8 @@ def test_a_long_multisport_name_fits_garmins_80_characters(runtime) -> None:
         ],
     )  # fmt: skip
     found = ge.desired(runtime.engine, TODAY, ("swim", "ride", "run"), 21)
-    name = found["brick:31+32+33"]["name"]
+    (key,) = [k for k in found if k.startswith("brick:")]
+    name = found[key]["name"]
     assert len(name) <= 80 and name.startswith("⚡ Example-simulatie: zwemmen")
     assert name.count(" + ") == 2 and name.count("Example") == 1
-    assert found["brick:31+32+33"]["workout"]["workoutName"] == name
+    assert found[key]["workout"]["workoutName"] == name

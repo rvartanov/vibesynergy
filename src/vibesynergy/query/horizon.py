@@ -16,6 +16,12 @@ Two more checks:
   delivery fingerprint equals the plan's). A plan change (the session's plan version) older
   than an hour that is still not on Garmin is ``outdated`` (the delivery job runs every few
   minutes). Delivery reads the plan's own content; a change in intervals.icu is no change.
+- cause (#232): each missing session says why. ``pending`` (changed in the last
+  ``PENDING``, or just delivered and not yet seen by a calendar sync) is listed apart and is
+  no warning; else ``garmin_refused`` (VibeSynergy delivers it and Garmin refused, with
+  Garmin's error), ``mirror_refused`` (intervals.icu delivers it and refused the copy, with
+  its error), ``sent`` (delivered, but the last Garmin calendar sync did not list it yet) or
+  ``not_sent`` (nothing went wrong that VibeSynergy knows of: not sent yet).
 - fill: the coach keeps the plan filled up to the last day of the window. Single rest
   days are normal, so the plan is ``behind`` when the last planned workout is two or more
   days before the window's end. Without a plan (nothing planned in the last four weeks or
@@ -40,6 +46,15 @@ DAYS = 6
 PUSH_DAYS = 6
 # How long a plan change may wait for VibeSynergy's delivery job before it counts as outdated.
 DELIVERY_GRACE = timedelta(hours=1)
+# A session changed (or delivered) this recently is on its way: pending, not missing (#232).
+PENDING = timedelta(minutes=15)
+# Why a session is not on Garmin, for the pages (``cause_text``).
+CAUSES = {
+    "mirror_refused": "intervals.icu did not accept it, so it cannot pass it on.",
+    "garmin_refused": "Garmin did not accept it.",
+    "sent": "It was sent; it shows here after the next Garmin sync.",
+    "not_sent": "It has not been sent yet.",
+}
 
 
 # A session planned as a choice ("Vrijdag optie: rust, pilates of zwemmen", "optioneel",
@@ -63,6 +78,7 @@ def status(
     calendar = plan_q.plan(engine, Window(today, end), today, include_sync_status=False)
     missing: list[dict[str, Any]] = []
     duplicates: list[dict[str, Any]] = []
+    absent: list[tuple[dict[str, Any], dict[str, Any], bool]] = []
     checked = 0
     for item in calendar["items"]:
         if (
@@ -81,13 +97,15 @@ def status(
         entry = {"date": day.isoformat(), "title": item.get("title")}
         if not copies:
             if not optional(item.get("title")):
-                missing.append(entry)
+                absent.append((item, entry, own))
         elif (
             sum(1 for c in copies if c.get("match") == "name") > 1
             and not own  # VibeSynergy's emoji copy next to intervals.icu's is on purpose
         ):
             duplicates.append(entry)
-    outdated = _outdated(engine, today, end, vibesynergy_sports, now or utc_now(), mark)
+    now = now or utc_now()
+    missing, pending = _causes(engine, absent, now)
+    outdated = _outdated(engine, today, end, vibesynergy_sports, now, mark)
     has_plan = bool(checked) or _has_plan(engine, today)
     fill = _fill(engine, today, end) if has_plan else {"planned_through": None, "behind": False}
     level = "ok" if not (missing or duplicates or outdated or fill["behind"]) else "warn"
@@ -97,11 +115,77 @@ def status(
         "through": end.isoformat(),
         "checked": checked,
         "missing": missing,
+        "pending": pending,
         "duplicates": duplicates,
         "outdated": outdated,
         "fill": fill,
         "has_plan": has_plan,
     }
+
+
+def _causes(
+    engine: Any, absent: list[tuple[dict[str, Any], dict[str, Any], bool]], now: datetime
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The sessions not on Garmin, split into missing (with their cause) and pending."""
+    ids = [str(item["session_id"]) for item, _, _ in absent if item.get("session_id")]
+    changed: dict[str, Any] = {}
+    sent: dict[str, Any] = {}
+    refused: dict[str, str] = {}
+    if engine is not None and ids:
+        from vibesynergy.query import plan_model
+        from vibesynergy.store.schema import plan_link
+
+        changed = plan_model.changed_at(engine, ids)
+        with engine.connect() as conn:
+            sent = {
+                r.session_id: r
+                for r in conn.execute(
+                    select(garmin_strength_delivery).where(
+                        garmin_strength_delivery.c.session_id.in_(ids)
+                    )
+                )
+            }
+            refused = dict(
+                conn.execute(
+                    select(plan_link.c.session_id, plan_link.c.last_error).where(
+                        plan_link.c.target == "intervals",
+                        plan_link.c.session_id.in_(ids),
+                        plan_link.c.last_error.is_not(None),
+                    )
+                ).all()
+            )
+    missing: list[dict[str, Any]] = []
+    pending: list[dict[str, Any]] = []
+    for item, entry, own in absent:
+        ident = item.get("session_id")
+        found = {**entry, "session_id": ident}
+        key = str(ident) if ident else ""
+        since = changed.get(key)
+        row = sent.get(key)
+        fresh_delivery = (
+            own
+            and row is not None
+            and row.state == "delivered"
+            and not row.last_error
+            and row.updated_at is not None
+            and now - row.updated_at < PENDING
+        )
+        if (since is not None and now - since < PENDING) or fresh_delivery:
+            pending.append(found)
+        elif own and row is not None and row.last_error:
+            missing.append({**found, "cause": "garmin_refused", "error": row.last_error})
+        elif own and row is not None and row.state == "delivered":
+            missing.append({**found, "cause": "sent", "error": None})
+        elif not own and key in refused:
+            missing.append({**found, "cause": "mirror_refused", "error": refused[key]})
+        else:
+            missing.append({**found, "cause": "not_sent", "error": None})
+    return missing, pending
+
+
+def cause_text(tr: Any, cause: str | None) -> str:
+    """The cause of a missing session in the reader's language ("" when unknown)."""
+    return tr(CAUSES[cause]) if cause in CAUSES else ""
 
 
 def _vibesynergy_delivers(item: dict[str, Any], sports: tuple[str, ...]) -> bool:
@@ -110,7 +194,9 @@ def _vibesynergy_delivers(item: dict[str, Any], sports: tuple[str, ...]) -> bool
     family = plan_q.family(item.get("sport"))
     if family == "strength":
         return True
-    sport = (item.get("sport") or "").lower()
+    # The calendar row's sport is the family ("cycling"); the plan's own type says "virtual".
+    icu_type = (item.get("extra") or {}).get("icu_type") or ""
+    sport = f"{item.get('sport') or ''} {icu_type}".lower()
     if family == "ride" and "virtual" in sport:
         return False
     return {"run": "run", "ride": "ride", "swim": "swim"}.get(family or "") in sports
@@ -137,23 +223,23 @@ def _outdated(
         return []
     with engine.connect() as conn:
         rows = {
-            r.icu_event_id: r
+            r.session_id: r
             for r in conn.execute(
                 select(garmin_strength_delivery).where(
-                    garmin_strength_delivery.c.icu_event_id.in_(list(wanted))
+                    garmin_strength_delivery.c.session_id.in_(list(wanted))
                 )
             )
         }
     # The plan changed when its session did, not when the copy in intervals.icu did.
     changed = plan_model.changed_at(
-        engine, [p for w in wanted.values() for p in (w.get("parts") or [w["event_id"]])]
+        engine, [p for w in wanted.values() for p in (w.get("parts") or [w["session_id"]])]
     )
     out = []
-    for event_id, want in wanted.items():
-        row = rows.get(event_id)
+    for key, want in wanted.items():
+        row = rows.get(key)
         if row is not None and row.state == "delivered" and row.fingerprint == want["fingerprint"]:
             continue
-        parts = want.get("parts") or [event_id]  # a brick changes with either part
+        parts = want.get("parts") or [key]  # a brick changes with either part
         stamps = [changed[p] for p in parts if changed.get(p) is not None]
         since = max(stamps) if stamps else None
         if since is not None and now - since < DELIVERY_GRACE:
@@ -163,6 +249,7 @@ def _outdated(
             {
                 "date": day.isoformat() if isinstance(day, date) else str(day),
                 "title": want["name"],
+                "session_id": key,
                 "error": row.last_error if row is not None else None,
             }
         )
