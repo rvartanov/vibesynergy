@@ -6,7 +6,7 @@
 // "Training analysis" tab holds the former Training page (load model, volume, zones, power
 // curve). The plan changes through the coach; races and events are added, changed and
 // deleted here (race_events.js, #91).
-import { get, url } from "../api.js";
+import { get, post, url } from "../api.js";
 import { mount, series, token, tooltipBase } from "../charts.js";
 import { addDays, dayMonth, esc, hoursMinutes, isNum, km, longDate, number, shortDate, sportName } from "../format.js";
 import { N, language, t } from "../i18n.js";
@@ -67,7 +67,7 @@ export async function render(view, ctx) {
       <div class="plan-main">
         ${weekCardHtml(progress, weeks, d.today)}
         ${ctx.meta?.data?.share ? "" : groupCardHtml(d.group_trainings)}
-        ${garminHtml(d.horizon)}
+        ${garminHtml(d.horizon, Boolean(ctx.meta?.data?.share))}
         ${trendHtml(d.trend)}
         ${formLinkHtml(d.fitness)}
         ${upcomingHtml(plan.upcoming)}
@@ -85,6 +85,7 @@ export async function render(view, ctx) {
   };
   view.querySelector("#plan-week-picker")?.addEventListener("change", (event) => go({ week: event.target.value }));
   bindGroupTrainings(view);
+  bindGarminRetry(view);
   const trendEl = view.querySelector(".planning-trend");
   if (trendEl) trendChart(trendEl, d.trend.weeks);
   const raceCard = view.querySelector("[data-race-events]");
@@ -132,24 +133,68 @@ function noPlanHtml() {
 
 // On your Garmin: the dashboard's horizon warnings point here. Null without a plan or
 // without a connected Garmin (the server leaves it out): then there is nothing to check.
-function garminHtml(h) {
+// Each missing session says why (#232), with the service's own words under Details, and
+// "Try again" sends the plan to intervals.icu and Garmin now. A session changed minutes
+// ago is on its way: a quiet line, not something to check.
+const GARMIN_CAUSES = {
+  mirror_refused: N("intervals.icu did not accept it, so it cannot pass it on."),
+  garmin_refused: N("Garmin did not accept it."),
+  sent: N("It was sent; it shows here after the next Garmin sync."),
+  not_sent: N("It has not been sent yet."),
+};
+
+function missingHtml(item) {
+  const line = t("Not on your Garmin yet: {title} ({day}).", { title: item.title, day: longDate(item.date) });
+  const why = GARMIN_CAUSES[item.cause] ? ` ${t(GARMIN_CAUSES[item.cause])}` : "";
+  const details = item.error
+    ? `<details><summary>${esc(t("Details"))}</summary><p class="sub">${esc(item.error)}</p></details>`
+    : "";
+  return `<li>${esc(line + why)}${details}</li>`;
+}
+
+function garminHtml(h, share) {
   if (!h || h.has_plan === false) return "";
   const rows = [
-    ...h.missing.map((i) => t("Not on your Garmin yet: {title} ({day}).", { title: i.title, day: longDate(i.date) })),
-    ...h.duplicates.map((i) => t("Twice on your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) })),
-    ...h.outdated.map((i) => t("Old version on your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) })),
+    ...(h.missing || []).map(missingHtml),
+    ...h.duplicates.map((i) => `<li>${esc(t("Twice on your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) }))}</li>`),
+    ...h.outdated.map((i) => `<li>${esc(t("Old version on your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) }))}</li>`),
     ...(h.fill?.behind
-      ? [h.fill.planned_through
+      ? [`<li>${esc(h.fill.planned_through
         ? t("Your plan runs only to {day}. Ask your AI coach to fill it up to {end}.", { day: longDate(h.fill.planned_through), end: longDate(h.through) })
-        : t("Nothing is planned for the coming days. Ask your AI coach to fill your plan up to {end}.", { end: longDate(h.through) })]
+        : t("Nothing is planned for the coming days. Ask your AI coach to fill your plan up to {end}.", { end: longDate(h.through) }))}</li>`]
       : []),
   ];
+  const pending = (h.pending || []).map((i) => `<li>${esc(t("On its way to your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) }))}</li>`);
   const ok = !rows.length;
+  const retry = !share && ((h.missing || []).length || (h.outdated || []).length)
+    ? `<p><button class="btn" type="button" data-garmin-retry>${esc(t("Try again"))}</button></p>
+      <p class="sub" role="status" data-garmin-retry-status></p>`
+    : "";
   return `<section class="card" aria-labelledby="plan-garmin-title">
     <h2 id="plan-garmin-title">${esc(t("Are your workouts on your watch?"))} <span class="chip ${ok ? "success" : "warning"}">${esc(ok ? t("Yes") : t("{n} to check", { n: rows.length }))}</span></h2>
     <p class="sub">${esc(t("VibeSynergy puts your planned workouts on your Garmin. This shows whether that worked for the coming days."))}</p>
-    ${ok ? `<p>${esc(t("Everything planned up to {day} is on your Garmin.", { day: longDate(h.through) }))}</p>` : `<ul class="plain">${rows.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>`}
+    ${ok ? `<p>${esc(t("Everything planned up to {day} is on your Garmin.", { day: longDate(h.through) }))}</p>` : `<ul class="plain">${rows.join("")}</ul>`}
+    ${pending.length ? `<ul class="plain sub">${pending.join("")}</ul>` : ""}
+    ${retry}
   </section>`;
+}
+
+// "Try again": queue the copy to intervals.icu and the delivery to Garmin now.
+function bindGarminRetry(view) {
+  const button = view.querySelector("[data-garmin-retry]");
+  const status = view.querySelector("[data-garmin-retry-status]");
+  if (!button || !status) return;
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    status.textContent = t("Sending…");
+    try {
+      await post("garmin/deliver_now", {});
+      status.textContent = t("Sent again. It reaches your watch within a few minutes.");
+    } catch {
+      status.textContent = t("Something went wrong. Try again.");
+      button.disabled = false;
+    }
+  });
 }
 
 // Week picker ---------------------------------------------------------------------------

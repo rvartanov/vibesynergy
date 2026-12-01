@@ -24,7 +24,7 @@ from typing import Any
 from sqlalchemy import Engine, and_, delete, func, insert, or_, select, update
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import plan_conflict, training_plan, workout_model
+from vibesynergy.query import plan_conflict, sport_types, training_plan, workout_model
 from vibesynergy.query.plan import family
 from vibesynergy.store.schema import (
     audit_log,
@@ -117,7 +117,8 @@ def _read(engine: Engine, prefix: str) -> dict[str, Any]:
                         "id": ext,
                         "date": row["date"],
                         "slot": slot,
-                        "sport": row["type"],
+                        # intervals.icu's own type, in the plan's spelling (#232).
+                        "sport": sport_types.lenient(row["type"]),
                         "name": row["name"],
                         "duration_s": raw.get("moving_time"),
                         "distance_m": raw.get("distance"),
@@ -507,6 +508,8 @@ def set_session(
     plan_id = _required_plan(engine, plan_id)
     if not (reason or "").strip():
         raise ValueError("a reason is required")
+    # One vocabulary (#232): intervals.icu's type, or a clear refusal with the allowed ones.
+    sport = sport_types.normalise(sport)
     parsed = workout_model.parse_intervals(description)
     if parsed.unparsed:
         raise ValueError(f"steps not understood: {parsed.unparsed}")
@@ -1052,6 +1055,92 @@ def _mirror_skipped(
 
 
 MIRROR_AUTHOR = "VibeSynergy"  # who the mirror's copies are written as
+COPY_FAILED = "mirror.failed"  # the audit action of a session intervals.icu did not take
+
+
+def _copy_failed(
+    engine: Engine, session: dict[str, Any], link: Any, error: str, *, author: str, run: str
+) -> None:
+    """A session intervals.icu did not take (#232): a log warning every time, and the reason on
+    its link (``last_error``, Settings → Connections → intervals.icu) with an audit row when
+    the reason is new. A session without a copy gets a link without a remote id; the next
+    run tries again, and a copy that succeeds replaces the link and clears the reason."""
+    log.warning(
+        "plan mirror: %s (%s) not copied to intervals.icu: %s",
+        session["id"],
+        session.get("sport"),
+        error,
+    )
+    with engine.begin() as conn:
+        if link is not None and link.last_error == error:
+            return
+        if link is not None:
+            conn.execute(
+                update(plan_link)
+                .where(plan_link.c.session_id == session["id"], plan_link.c.target == "intervals")
+                .values(last_error=error)
+            )
+        else:
+            conn.execute(
+                insert(plan_link).values(
+                    session_id=session["id"], target="intervals", last_error=error
+                )
+            )
+        conn.execute(
+            insert(audit_log).values(
+                at=utc_now(),
+                actor="plan",
+                action=COPY_FAILED,
+                detail={
+                    "reason": "plan mirror: intervals.icu did not take the session",
+                    "session_id": session["id"],
+                    "name": session.get("name"),
+                    "sport": session.get("sport"),
+                    "date": session["date"].isoformat(),
+                    "error": error,
+                    "mirror_run": run,
+                },
+                author=author,
+                scope="plan.write",
+                target=str(session["id"])[:200],
+                outcome="error",
+            )
+        )
+
+
+def copy_errors(engine: Engine, plan_id: str | None = None) -> list[dict[str, Any]]:
+    """Planned sessions that intervals.icu did not take at the last try, with the reason
+    (Settings → Connections → intervals.icu and the horizon guard, #232)."""
+    plan_id = plan_id or current_plan_id(engine)
+    if not plan_id:
+        return []
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                plan_session.c.id,
+                plan_session.c.date,
+                plan_session.c.name,
+                plan_session.c.sport,
+                plan_link.c.last_error,
+            )
+            .join(plan_link, plan_link.c.session_id == plan_session.c.id)
+            .where(
+                _planned(plan_id),
+                plan_link.c.target == "intervals",
+                plan_link.c.last_error.is_not(None),
+            )
+            .order_by(plan_session.c.date, plan_session.c.id)
+        ).all()
+    return [
+        {
+            "session_id": r.id,
+            "date": r.date.isoformat(),
+            "name": r.name,
+            "sport": r.sport,
+            "error": r.last_error,
+        }
+        for r in rows
+    ]
 
 
 def mirror(
@@ -1174,7 +1263,9 @@ def mirror(
                 )
                 result["created"].append(s["id"])
         except Exception as exc:  # one failed session must not stop the others
-            result["errors"].append({"session_id": s["id"], "error": str(exc)[:300]})
+            error = str(exc)[:300]
+            result["errors"].append({"session_id": s["id"], "error": error})
+            _copy_failed(engine, s, link, error, author=author, run=run)
             continue
         with engine.begin() as conn:
             conn.execute(
@@ -1371,9 +1462,9 @@ def plan_layer(engine: Engine, plan_id: str, start: date, end: date) -> dict[str
     plan layer the calendar merge in ``plan.plan`` reads.
 
     ``workouts`` are the planned sessions (a skipped one is out of the plan) with their step
-    text. ``icu_id`` is the id of a session's copy in intervals.icu, when it has one: Garmin
-    delivery and the activity pairing are keyed by it. Nothing of that copy is read: what
-    it says in intervals.icu never changes the plan (#111).
+    text. ``icu_id`` is the id of a session's copy in intervals.icu, when it has one: the
+    activity pairing uses it (Garmin delivery is keyed by the session, #232). Nothing of
+    that copy is read: what it says in intervals.icu never changes the plan (#111).
     ``plan_start`` is the first day with a planned session.
     """
 
@@ -1416,12 +1507,13 @@ def plan_layer(engine: Engine, plan_id: str, start: date, end: date) -> dict[str
 
 
 def delivery_rows(engine: Engine, start: date, end: date) -> list[Any]:
-    """The plan's sessions between ``start`` and ``end`` that have a copy in intervals.icu,
-    for Garmin delivery and its check (``garmin_strength`` / ``garmin_endurance``).
+    """The plan's sessions between ``start`` and ``end``, for Garmin delivery and its check
+    (``garmin_strength`` / ``garmin_endurance``).
 
-    Keyed by that copy's id (the delivery ledger is), but with VibeSynergy's own day, name,
-    sport and step text: what the copy says in intervals.icu is never read (#111). A
-    workout that is only in intervals.icu is not in the plan and is not delivered.
+    Keyed by the session's own id (#232): delivery reads VibeSynergy's plan, so a session
+    reaches Garmin whether or not intervals.icu took its copy, or is set up at all.
+    ``icu_id`` is that copy's id when there is one; nothing of the copy is read (#111).
+    Without a plan VibeSynergy leads there is nothing to deliver.
     """
     from types import SimpleNamespace
 
@@ -1441,16 +1533,16 @@ def delivery_rows(engine: Engine, start: date, end: date) -> list[Any]:
         )
     rows = [
         SimpleNamespace(
-            id=str(links[s["id"]]),
+            id=str(s["id"]),
             date=s["date"],
             name=s["name"],
             description=session_text(s),
             type=s["sport"],
             external_id=s["id"],
             brick_part=s["slot"] if s.get("slot") in ("fiets", "loop") else None,
+            icu_id=links.get(s["id"]),
         )
         for s in sessions
-        if s["id"] in links
     ]
     return sorted(rows, key=lambda r: (r.date, r.id))
 
@@ -1480,12 +1572,11 @@ def session_steps(engine: Engine, plan_id: str, start: date, end: date) -> dict[
     return {s["id"]: (s["workout"] or {}).get("steps") or [] for s in sessions}
 
 
-def changed_at(engine: Engine, event_ids: list[str]) -> dict[str, Any]:
-    """When the plan last changed each session, by the id of its intervals.icu copy."""
+def changed_at(engine: Engine, session_ids: list[str]) -> dict[str, Any]:
+    """When the plan last changed each session, by session id."""
     with engine.connect() as conn:
         rows = conn.execute(
-            select(plan_link.c.remote_id, plan_version.c.created_at)
-            .join(plan_session, plan_session.c.id == plan_link.c.session_id)
+            select(plan_session.c.id, plan_version.c.created_at)
             .join(
                 plan_version,
                 and_(
@@ -1493,9 +1584,9 @@ def changed_at(engine: Engine, event_ids: list[str]) -> dict[str, Any]:
                     plan_version.c.n == plan_session.c.version,
                 ),
             )
-            .where(plan_link.c.target == "intervals", plan_link.c.remote_id.in_(event_ids))
+            .where(plan_session.c.id.in_(session_ids))
         ).all()
-    return {r.remote_id: r.created_at for r in rows}
+    return {r.id: r.created_at for r in rows}
 
 
 # Export: the plan as a table, readable without VibeSynergy ----------------------------

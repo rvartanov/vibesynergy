@@ -72,6 +72,7 @@ OWNER_ONLY = {
     ("GET", "/weather/places"),  # choosing the weather place is the owner's (Settings)
     ("GET", "/events/subscriptions"),  # the coach's webhook links (Coach → Settings)
     ("POST", "/events/subscriptions"),
+    ("POST", "/garmin/deliver_now"),  # "Try again" on the watch card (#232): the owner's
     ("GET", "/plan/builder"),  # the plan builder's settings are the owner's
     ("POST", "/plan/session/move"),  # changing the plan is the owner's
     ("POST", "/plan/session/skip"),

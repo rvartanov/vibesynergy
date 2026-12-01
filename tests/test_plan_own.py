@@ -5,12 +5,12 @@ targets come from the model, and a session can be moved and skipped from the cal
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
-from vibesynergy.core.timeutil import Window
+from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.derive import unify
 from vibesynergy.model import Activity, PlannedItem
 from vibesynergy.normalize.normaliser import write_records
@@ -154,9 +154,23 @@ def test_a_garmin_copy_folds_in_and_a_foreign_workout_is_not_shown(runtime) -> N
     assert "not_in_plan" not in out
     assert "workout:foreign" not in json.dumps(out, default=str)
     # The horizon guard checks the model's sessions: the swim has no copy on Garmin.
-    guard = horizon.status(runtime.engine, MONDAY, 3)
+    ids = {s["title"]: s["session_id"] for s in _sessions(out)}
+    # Just written: on its way, no warning (#232).
+    fresh = horizon.status(runtime.engine, MONDAY, 3)
+    assert [p["title"] for p in fresh["pending"]] == ["Zwemmen techniek"]
+    assert fresh["missing"] == []
+    later = utc_now() + timedelta(hours=1)
+    guard = horizon.status(runtime.engine, MONDAY, 3, now=later)
     assert guard["has_plan"] is True and guard["checked"] == 3
-    assert guard["missing"] == [{"date": "2026-11-04", "title": "Zwemmen techniek"}]
+    assert guard["missing"] == [
+        {
+            "date": "2026-11-04",
+            "title": "Zwemmen techniek",
+            "session_id": ids["Zwemmen techniek"],
+            "cause": "not_sent",
+            "error": None,
+        }
+    ]
     assert guard["fill"] == {"planned_through": "2026-11-04", "behind": False}
     # The guard neither checks nor lists Garmin's own workouts (#153).
     assert "not_in_plan" not in guard
@@ -176,7 +190,7 @@ def test_a_skipped_session_is_not_planned(runtime) -> None:
 
 
 def test_a_session_with_a_copy_carries_the_intervals_event_id(runtime) -> None:
-    # Garmin delivery and the activity pairing are still keyed by the intervals.icu event.
+    # The activity pairing is still keyed by the intervals.icu event (Garmin delivery: #232).
     from test_plan_model import EVENTS, _put
 
     _put(runtime, EVENTS)
@@ -300,4 +314,6 @@ def test_a_plan_change_dates_from_the_session_not_from_the_intervals_copy(runtim
         at = conn.execute(
             select(plan_version.c.created_at).where(plan_version.c.n == moved["version"])
         ).scalar()
-    assert plan_model.changed_at(runtime.engine, ["3", "404"]) == {"3": at}
+    # By plan session (#232), not by the intervals.icu copy.
+    session = "race27:2026-11-17:run-test"
+    assert plan_model.changed_at(runtime.engine, [session, "race27:nope"]) == {session: at}

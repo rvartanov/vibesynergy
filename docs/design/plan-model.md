@@ -14,7 +14,7 @@ Non-goals for this phase: the planner, delivery to Garmin for endurance sports, 
 |---|---|---|
 | Sessions, week notes, TARGETs | intervals.icu, cached in `icu_event` (raw JSON, `external_id` `race27:<date>:<slot>`, `race27:week:NN`, `race27:target:NN:<sport>`) | The plan's source of truth. The coach writes it through `query/icu_plan.py` (version tokens, reason, audit). |
 | Plan text, rules | KB `spring-race-2027-plan` (phases, week structure, strength, tests) | Prose. Not machine-readable. |
-| Garmin calendar | `planned_item` (source garmin) | Copies of the intervals.icu pushes plus VibeSynergy's strength workouts (`garmin_strength_delivery`). |
+| Garmin calendar | `planned_item` (source garmin) | Copies of the intervals.icu pushes plus VibeSynergy's own workouts (`garmin_strength_delivery`, by plan session id since #232). |
 | Readers | `plan.py` (`_merge_intervals`), `training_plan.py`, `week_progress`, `daily_coach`, `coach_brief` | All read `icu_event`. |
 
 ## Model

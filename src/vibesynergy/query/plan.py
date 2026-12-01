@@ -565,7 +565,7 @@ def _model_item(row: dict[str, Any]) -> dict[str, Any]:
         "ownership": "vibesynergy_plan",
     }
     if row.get("icu_id"):
-        # Garmin delivery and the activity pairing are keyed by the intervals.icu copy.
+        # The activity pairing uses the intervals.icu copy (Garmin delivery: the session, #232).
         extra["icu_id"] = row["icu_id"]
     if duration := _positive(row.get("duration_s")):
         extra["duration_s"] = duration

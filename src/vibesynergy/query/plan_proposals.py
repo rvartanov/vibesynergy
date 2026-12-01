@@ -271,7 +271,13 @@ def _session(engine: Engine, session_id: str) -> dict[str, Any]:
 def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """What a proposal would do, for the athlete: checked as far as it can be without
     writing, so a proposal that can never be carried out is refused when it is made."""
-    from vibesynergy.query import garmin_strength, plan_model, race_events, workout_model
+    from vibesynergy.query import (
+        garmin_strength,
+        plan_model,
+        race_events,
+        sport_types,
+        workout_model,
+    )
 
     if tool in RACE_TOOLS:
         action, expect = RACE_TOOLS[tool]
@@ -290,6 +296,7 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
         if parsed.unparsed:
             raise ValueError(f"steps not understood: {parsed.unparsed}")
         garmin_strength.check_description(a.get("description") or "")
+        sport_types.normalise(a.get("sport"))  # an unknown sport is refused now (#232)
         if a.get("session_id"):
             before = _session(engine, a["session_id"])
             return {

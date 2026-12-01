@@ -41,7 +41,16 @@ def test_missing_and_double_sessions_are_reported(monkeypatch) -> None:
     )
     out = horizon.status(None, TODAY)
     assert out["level"] == "warn" and out["checked"] == 5
-    assert out["missing"] == [{"date": "2026-11-07", "title": "Zwemmen duur 40'"}]
+    # Without an engine nothing is known about why: not sent (#232).
+    assert out["missing"] == [
+        {
+            "date": "2026-11-07",
+            "title": "Zwemmen duur 40'",
+            "session_id": None,
+            "cause": "not_sent",
+            "error": None,
+        }
+    ]
     assert out["duplicates"] == [{"date": "2026-11-08", "title": "Lange rit"}]
 
 
@@ -60,7 +69,7 @@ def test_vibesynergy_sports_are_checked_further_and_may_have_two_copies(monkeypa
         ],
     )
     out = horizon.status(None, TODAY, 9, ("run", "swim"))
-    assert out["missing"] == [{"date": "2026-11-12", "title": "Duurloop"}]
+    assert [(m["date"], m["title"]) for m in out["missing"]] == [("2026-11-12", "Duurloop")]
     assert out["duplicates"] == [] and out["checked"] == 2
 
 

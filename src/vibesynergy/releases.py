@@ -441,6 +441,21 @@ ITEMS: tuple[Item, ...] = (
         "you",
         "A new version comes at most once a day, with everything since the last one.",
     ),
+    Item(
+        "232-garmin-direct",
+        "you",
+        "Your planned workouts now reach your Garmin straight from your plan, also when "
+        "intervals.icu does not take them. When one is not on your watch yet, the Planning "
+        "page says why and has a Try again button.",
+    ),
+    Item(
+        "232-ai-sport",
+        "ai",
+        "Plan sessions reach Garmin from VibeSynergy's plan itself, not through intervals.icu. "
+        "vibesynergy_plan_session_set stores sport as intervals.icu's type (running becomes "
+        "Run, strength becomes WeightTraining) and refuses an unknown one; the horizon in "
+        "vibesynergy_today gives each missing session a cause and lists pending ones apart.",
+    ),
 )
 
 VERSION = RELEASES[0].version

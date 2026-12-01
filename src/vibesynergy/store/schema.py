@@ -867,13 +867,14 @@ calendar_mirror = Table(
     Index("uq_calendar_mirror_uid", "calendar_url", "uid", unique=True),
 )
 
-# Strength and pilates sessions VibeSynergy delivered to Garmin with exercise steps, by
-# intervals.icu event. fingerprint is the session as built; replaced lists the scheduled ids
-# of intervals.icu's empty copies VibeSynergy took off the calendar.
+# Workouts VibeSynergy delivered to Garmin itself (strength and pilates with exercise steps,
+# the switched-on endurance sports, multisports), by plan session id since #232 (migration
+# 0071; a multisport is ``brick:<id>+<id>``). fingerprint is the workout as built; replaced
+# lists the scheduled ids of intervals.icu's empty copies VibeSynergy took off the calendar.
 garmin_strength_delivery = Table(
     "garmin_strength_delivery",
     metadata,
-    Column("icu_event_id", String, primary_key=True),
+    Column("session_id", String, primary_key=True),
     Column("event_date", Date),
     Column("fingerprint", String),
     Column("workout_id", Integer),

@@ -1068,14 +1068,17 @@ The five plan writes share these rules (scope `plan.write`):
 - They are refused unless VibeSynergy leads the plan ("intervals.icu still leads the plan",
   with the `vibesynergy_icu_*` tool to use instead).
 - Every write makes a new plan version and returns its number as `version`. The change
-  reaches intervals.icu (and from there Zwift and Garmin) within minutes through the
-  one-way mirror; a change made in intervals.icu itself is put back.
+  reaches intervals.icu (and from there Zwift) within minutes through the one-way mirror; a
+  change made in intervals.icu itself is put back. Garmin gets its workouts from the plan
+  itself, also when intervals.icu refuses a copy (#232).
 - Keep the week's note, targets and sessions in step: change them together.
 
 #### `vibesynergy_plan_session_set` *(scope `plan.write`)*
 Create or change one session.
 - Params: `reason`, `date`, `name`, `description` (intervals.icu step text: the cue first,
-  then the steps; unknown steps are refused), `sport` (optional), `session_id` (the session
+  then the steps; unknown steps are refused), `sport` (optional; intervals.icu's type such as
+  `Run`, `Ride`, `Swim`, `WeightTraining`, `Workout`: `running`, `cycling` or `strength` is
+  stored as that type, an unknown sport is refused with the allowed list), `session_id` (the session
   to change; omit to create one), `slot` (optional, for a new session's id; `ms1-swim`, `ms2-ride`, `ms3-run` link the
   sessions of one day into one multisport in that order, such as a triathlon).
 - Or `template_id` and `template_params` (from `vibesynergy_workout_library`) instead of

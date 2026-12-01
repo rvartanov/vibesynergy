@@ -213,6 +213,13 @@ Details: [SOURCES.md](SOURCES.md).
   (`vibesynergy plan import`), a plan builder (goal race, sport and distance, method,
   hours, rhythm, rest days, fixed sessions), delivery of the plan's workouts to Garmin (per
   sport, with a mark in front of the name: one for all, ⚡ by default, one per workout type with multisport joining its sports' marks, or none) and to intervals.icu;
+  Garmin delivery reads the plan itself, so a workout reaches the watch also when
+  intervals.icu refuses its copy or is not set up; a session's sport is one of intervals.icu's
+  types (`running` is stored as `Run`, an unknown sport is refused); the Planning page's
+  "Are your workouts on your watch?" says per missing workout why (intervals.icu or Garmin did
+  not accept it, not sent yet), shows one changed minutes ago as on its way, and has **Try
+  again**; Settings → Connections → intervals.icu lists the sessions it did not accept, with
+  the reason;
   a triathlon, duathlon or brick is one session per sport linked by slot (`ms1-swim`,
   `ms2-ride`, `ms3-run`), one entry in the calendar and one Garmin multisport workout. A
   Garmin calendar workout or event that is not VibeSynergy's own (Garmin Coach's "Basis",

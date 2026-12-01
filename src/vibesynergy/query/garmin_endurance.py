@@ -20,7 +20,11 @@ from vibesynergy.query import evidence, garmin_strength, thresholds, workout_mod
 
 # Indoor rides (VirtualRide) stay with intervals.icu, which also feeds Zwift.
 SPORTS = ("swim", "run", "ride")
-_ICU_TYPES = {"swim": ("Swim",), "run": ("Run", "TrailRun"), "ride": ("Ride", "MountainBikeRide")}
+_ICU_TYPES = {
+    "swim": ("Swim",),
+    "run": ("Run", "TrailRun"),
+    "ride": ("Ride", "MountainBikeRide", "GravelRide"),
+}
 _RIDE = {"sportTypeId": 2, "sportTypeKey": "cycling"}
 _THRESHOLD_SPORT = {"swim": "swim", "run": "run", "ride": "bike"}
 _RUN = {"sportTypeId": 1, "sportTypeKey": "running"}
@@ -289,7 +293,7 @@ def _combined_entry(
     day = out[ids[-1]]["date"]
     key = "brick:" + "+".join(ids)
     return key, {
-        "event_id": key,
+        "session_id": key,
         "date": day,
         "name": name[:80],
         "workout": workout,
@@ -331,7 +335,7 @@ def _bricks(
 
 
 def _linked_groups(engine, today: date, lookahead: int) -> list[list[str]]:
-    """The planned multisports in the window, as event ids in order, whatever the sports."""
+    """The planned multisports in the window, as session ids in order, whatever the sports."""
     from vibesynergy.query import multisport, plan_model
 
     rows = plan_model.delivery_rows(engine, today, today + timedelta(days=lookahead))
@@ -353,8 +357,9 @@ def desired(
     lookahead: int,
     mark: garmin_strength.Marks = garmin_strength.MARK,
 ) -> dict[str, dict]:
-    """Upcoming sessions of VibeSynergy's plan in the switched-on sports, by the id of
-    their intervals.icu copy. The content is the plan's own (#111), not the copy's."""
+    """Upcoming sessions of VibeSynergy's plan in the switched-on sports, by session id
+    (#232): they reach Garmin whether or not intervals.icu took their copy. The content is
+    the plan's own (#111)."""
     from vibesynergy.query import plan_model, threshold_push
 
     out: dict[str, dict] = {}
@@ -381,7 +386,7 @@ def desired(
                 workout = build_run(name, parsed, values)
             seen[str(row.id)] = row
             out[str(row.id)] = {
-                "event_id": str(row.id),
+                "session_id": str(row.id),
                 "date": row.date,
                 "name": name,
                 "title": (row.name or "").strip() or sport.capitalize(),
