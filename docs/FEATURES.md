@@ -239,6 +239,10 @@ Details: [SOURCES.md](SOURCES.md).
   not accept it, not sent yet), shows one changed minutes ago as on its way, and has **Try
   again**; Settings → Connections → intervals.icu lists the sessions it did not accept, with
   the reason;
+  a pool swim reaches the watch like one made in Garmin's own swim editor (#244): each step's
+  intensity as Garmin's swim intensity (Easy, Moderate, Hard; which word is which comes from
+  the workout method's `[garmin_swim]` table, without it the step has only its text), never a
+  speed in km/h, distances in metres in a 25 m pool and rests as a rest at the wall;
   a triathlon, duathlon or brick is one session per sport linked by slot (`ms1-swim`,
   `ms2-ride`, `ms3-run`), one entry in the calendar and one Garmin multisport workout. A
   Garmin calendar workout or event that is not VibeSynergy's own (Garmin Coach's "Basis",

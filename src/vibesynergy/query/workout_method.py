@@ -65,9 +65,30 @@ MOBILITY_PLACEMENTS = ("after_easy", "rest_day", "before_run")
 MOBILITY_REQUIRED = ("name", "cue", "load", "params", "round_minutes", "exercises")
 
 
+# How a swim step's intensity shows on a Garmin watch (#244): the plan's words (``Licht``,
+# ``Middel``, ``Zwaar``) and pace zones as Garmin's swim intensities. Which word is which
+# intensity is a coaching choice, so it comes from the article only: without the table a swim
+# step goes to Garmin with no target and its text, never with a speed.
+GARMIN_SWIM = "garmin_swim"
+# Garmin's swim intensities (``swim.instruction``), in Garmin's own order (ids 1-10).
+GARMIN_SWIM_INTENSITIES = (
+    "recovery",
+    "very_easy",
+    "easy",
+    "moderate",
+    "hard",
+    "very_hard",
+    "all_out",
+    "fast",
+    "ascend",
+    "descend",
+)
+
+
 def kb_only(table: str) -> bool:
-    """A table that comes from the article only, never from the seed (mobility, #126)."""
-    return table == MOBILITY or table.startswith(KB_ONLY_PREFIX + "_")
+    """A table that comes from the article only, never from the seed (mobility, #126; the
+    Garmin swim intensities, #244)."""
+    return table in (MOBILITY, GARMIN_SWIM) or table.startswith(KB_ONLY_PREFIX + "_")
 
 
 # --- the form of the block ------------------------------------------------------------------
@@ -162,6 +183,25 @@ MOBILITY_FIELDS = {
 }
 
 
+def _intensities(keys) -> Any:
+    def check(value: Any) -> bool:
+        return (
+            isinstance(value, dict)
+            and bool(value)
+            and all(keys(k) and v in GARMIN_SWIM_INTENSITIES for k, v in value.items())
+        )
+
+    return check
+
+
+# The [garmin_swim] table (#244): per word (the first word of a step's cue) and per pace zone
+# the Garmin swim intensity the watch shows. A step's word goes first, then its zone.
+GARMIN_SWIM_FIELDS = {
+    "words": _intensities(lambda k: bool(k.strip()) and " " not in k),
+    "pace_zone": _intensities(lambda k: k.isdigit()),
+}
+
+
 def _exercises_ok(value: Any) -> bool:
     if not isinstance(value, list):
         return False
@@ -230,7 +270,8 @@ class Method:
     # Tables that come from the article only (mobility, #126) and are not (fully) there:
     # ``mobility_hips``, or ``mobility.per_week`` for one value.
     missing: list[str] = field(default_factory=list)
-    # Tables that are not templates: ``mobility`` (the builder's mobility defaults).
+    # Tables that are not templates: ``mobility`` (the builder's mobility defaults) and
+    # ``garmin_swim`` (the swim intensities on a Garmin watch, #244).
     settings: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def values(self, template_id: str) -> dict[str, Any]:
@@ -362,6 +403,31 @@ def _mobility_settings(
     return out
 
 
+def _garmin_swim_settings(
+    mine: Any, problems: list[str], missing: list[str]
+) -> dict[str, Any] | None:
+    """The [garmin_swim] table from the article alone (#244), or None when it is not there or
+    holds nothing usable."""
+    if not isinstance(mine, dict):
+        if mine is not None:
+            problems.append(f"{GARMIN_SWIM} is not a table")
+        missing.append(GARMIN_SWIM)
+        return None
+    out: dict[str, Any] = {}
+    for key, value in mine.items():
+        check = GARMIN_SWIM_FIELDS.get(key)
+        if check is None:
+            problems.append(f"{GARMIN_SWIM}.{key} is not a Garmin swim value")
+        elif check(value):
+            out[key] = dict(value)
+        else:
+            problems.append(f"{GARMIN_SWIM}.{key} has the wrong form")
+    if not out:
+        missing.append(GARMIN_SWIM)
+        return None
+    return out
+
+
 def merge_all(
     data: dict[str, Any] | None, seed: dict[str, Any]
 ) -> tuple[dict, dict, list[str], list[str], dict[str, dict[str, Any]]]:
@@ -375,7 +441,7 @@ def merge_all(
     problems += [f"{tid} is not a template" for tid in data if kb_only(tid) and tid not in seed]
     missing: list[str] = []
     for tid in seed:
-        if kb_only(tid) and tid != MOBILITY:
+        if kb_only(tid) and tid not in (MOBILITY, GARMIN_SWIM):
             found = _kb_only_template(tid, data.get(tid), problems, missing)
             if found is not None:
                 templates[tid] = found
@@ -384,6 +450,10 @@ def merge_all(
         found = _mobility_settings(data.get(MOBILITY), templates, problems, missing)
         if found is not None:
             settings[MOBILITY] = found
+    if GARMIN_SWIM in seed:
+        found = _garmin_swim_settings(data.get(GARMIN_SWIM), problems, missing)
+        if found is not None:
+            settings[GARMIN_SWIM] = found
     return templates, fallbacks, problems, missing, settings
 
 
@@ -503,8 +573,9 @@ def lint_body(body_md: str | None) -> list[str]:
     for tid, keys in method.fallback.items():
         out += [tid if key == "*" else f"{tid}.{key}" for key in keys]
     out += [problem.split(" ", 1)[0] for problem in method.problems]
-    # Mobility (#126) is optional: an article without it is fine, one with part of it is not.
-    absent = {MOBILITY, *(t for t in _seed_tables() if kb_only(t))}
+    # Mobility (#126) and the Garmin swim intensities (#244) are optional: an article without
+    # them is fine, one with part of them is not.
+    absent = {MOBILITY, GARMIN_SWIM, *(t for t in _seed_tables() if kb_only(t))}
     out += [name.split(":", 1)[0] for name in method.missing if name not in absent]
     return list(dict.fromkeys(out))
 
@@ -529,6 +600,7 @@ def explain(engine: Engine | None, template_id: str | None = None) -> dict[str, 
         "problems": method.problems,
         "missing": method.missing,
         "mobility": method.settings.get(MOBILITY),
+        "garmin_swim": method.settings.get(GARMIN_SWIM),
         "templates": {
             tid: {"values": method.values(tid), "from_seed": method.fallback.get(tid, [])}
             for tid in ids

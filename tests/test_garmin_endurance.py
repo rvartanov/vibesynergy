@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 
 from tests_helpers import adopt_icu_plan
@@ -10,7 +11,7 @@ from tests_helpers import adopt_icu_plan
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.query import garmin_endurance as ge
 from vibesynergy.query import garmin_strength as gs
-from vibesynergy.query import thresholds
+from vibesynergy.query import knowledge, thresholds, workout_method
 from vibesynergy.query.workout_model import parse_intervals
 from vibesynergy.sources.intervals_icu.mappers import map_events
 
@@ -29,24 +30,133 @@ Cooldown
 TODAY = date(2026, 11, 5)
 
 
-def test_swim_steps_become_garmin_steps_with_pace_targets_from_the_css() -> None:
-    workout = ge.build_swim("🏊 Zwemmen", parse_intervals(SWIM), 120)
+TABLE = {
+    "words": {"Licht": "easy", "Middel": "moderate", "Zwaar": "hard"},
+    "pace_zone": {"1": "easy", "2": "moderate"},
+}
+
+
+def _speeds(steps):
+    """Every target on the steps, primary and secondary (a pace target in m/s shows as km/h)."""
+    for step in steps:
+        if step["type"] == "RepeatGroupDTO":
+            yield from _speeds(step["workoutSteps"])
+        else:
+            yield step["targetType"]["workoutTargetTypeKey"]
+            yield (step.get("secondaryTargetType") or {}).get("workoutTargetTypeKey")
+
+
+def test_swim_steps_get_garmins_swim_intensity_never_a_speed() -> None:
+    """#244: Licht/Middel become Garmin's Easy/Moderate swim intensity, as Garmin's own swim
+    editor writes it: no primary target, the intensity as the secondary target."""
+    workout = ge.build_swim("🏊 Zwemmen", parse_intervals(SWIM), TABLE)
     assert workout["sportType"]["sportTypeKey"] == "swimming" and workout["poolLength"] == 25.0
+    assert workout["poolLengthUnit"]["unitKey"] == "meter"
     steps = workout["workoutSegments"][0]["workoutSteps"]
+    assert "pace.zone" not in set(_speeds(steps))
     warm, repeat, cool = steps
     assert warm["stepType"]["stepTypeKey"] == "warmup"
     assert (warm["endCondition"]["conditionTypeKey"], warm["endConditionValue"]) == (
         "distance",
         300.0,
     )
-    # Z1 for CSS 2:00: slower than 2:35/100 m (155 s) -> up to 0.6452 m/s
-    assert warm["targetType"]["workoutTargetTypeKey"] == "pace.zone"
-    assert warm["targetValueTwo"] == round(100 / 155, 4)
+    assert warm["preferredEndConditionUnit"]["unitKey"] == "meter"
+    assert warm["targetType"]["workoutTargetTypeKey"] == "no.target"
+    assert warm["secondaryTargetType"] == {
+        "workoutTargetTypeId": 18,
+        "workoutTargetTypeKey": "swim.instruction",
+    }
+    assert warm["secondaryTargetValueOne"] == 3.0  # Easy
+    assert warm["strokeType"]["strokeTypeKey"] == "any_stroke"
+    assert warm["description"] == "Licht"
     work, rest = repeat["workoutSteps"]
     assert repeat["numberOfIterations"] == 3 and work["stepType"]["stepTypeKey"] == "interval"
-    assert rest["stepType"]["stepTypeKey"] == "rest" and rest["endConditionValue"] == 30.0
+    assert work["secondaryTargetValueOne"] == 4.0  # Moderate
+    # A rest at the wall, as Garmin's swim editor makes it: not 30 s of swimming.
+    assert rest["stepType"]["stepTypeKey"] == "rest"
+    assert (rest["endCondition"], rest["endConditionValue"]) == (
+        {"conditionTypeId": 8, "conditionTypeKey": "fixed.rest"},
+        30.0,
+    )
     assert rest["targetType"]["workoutTargetTypeKey"] == "no.target"
-    assert cool["stepType"]["stepTypeKey"] == "cooldown"
+    assert "secondaryTargetType" not in rest and "strokeType" not in rest
+    assert cool["stepType"]["stepTypeKey"] == "cooldown" and cool["secondaryTargetValueOne"] == 3.0
+
+
+def test_a_swim_step_without_a_word_takes_its_zone_and_the_word_goes_first() -> None:
+    text = "Main set\n- Catch-up 50mtr Z2 Pace\n- Zwaar 100mtr Z1 Pace\n- 100mtr Z3 Pace"
+    drill, hard, unknown = ge.build_swim("x", parse_intervals(text), TABLE)["workoutSegments"][0][
+        "workoutSteps"
+    ]
+    assert drill["secondaryTargetValueOne"] == 4.0 and drill["description"] == "Catch-up"
+    assert hard["secondaryTargetValueOne"] == 5.0  # the word, not zone 1
+    # Zone 3 is not in the table: no target, never a guess.
+    assert "secondaryTargetType" not in unknown
+    assert unknown["targetType"]["workoutTargetTypeKey"] == "no.target"
+
+
+def test_without_the_method_table_a_swim_has_no_target_and_keeps_its_text() -> None:
+    steps = ge.build_swim("x", parse_intervals(SWIM))["workoutSegments"][0]["workoutSteps"]
+    assert set(_speeds(steps)) == {"no.target", None}
+    assert steps[0]["description"] == "Licht" and steps[0]["endConditionValue"] == 300.0
+
+
+def _read_back(step: dict) -> dict:
+    """What Garmin's API gives back for a step, in the shape the athlete's Garmin MCP shows
+    (the issue's example): end condition, value, target and its unit."""
+    out = {
+        "type": step["stepType"]["stepTypeKey"],
+        "end_condition": step["endCondition"]["conditionTypeKey"],
+        "end_condition_value": step.get("endConditionValue"),
+        "target_type": step["targetType"]["workoutTargetTypeKey"],
+    }
+    if step["targetType"]["workoutTargetTypeKey"] == "pace.zone":
+        out["target_value_unit"] = "meters_per_second"
+    if step.get("preferredEndConditionUnit"):
+        out["end_condition_unit"] = step["preferredEndConditionUnit"]["unitKey"]
+    if step.get("secondaryTargetType"):
+        out["secondary_target_type"] = step["secondaryTargetType"]["workoutTargetTypeKey"]
+        out["secondary_target_value_low"] = step["secondaryTargetValueOne"]
+    return out
+
+
+def test_the_read_back_shape_is_metres_and_intensities() -> None:
+    """A fake Garmin keeps what it was given and gives it back: every distance in metres in a
+    25 m pool, rests at the wall, no step with a speed target."""
+    stored: dict = {}
+
+    class Garmin:
+        def upload_workout(self, workout):
+            stored[7] = json.loads(json.dumps(workout))
+            return {"workoutId": 7}
+
+        def get_workout_by_id(self, workout_id):
+            return stored[workout_id]
+
+    api = Garmin()
+    api.upload_workout(ge.build_swim("x", parse_intervals(SWIM), TABLE))
+    back = api.get_workout_by_id(7)
+    assert (back["poolLength"], back["poolLengthUnit"]["unitKey"]) == (25.0, "meter")
+    warm, repeat, cool = back["workoutSegments"][0]["workoutSteps"]
+    work, rest = repeat["workoutSteps"]
+    assert _read_back(work) == {
+        "type": "interval",
+        "end_condition": "distance",
+        "end_condition_value": 300.0,
+        "end_condition_unit": "meter",
+        "target_type": "no.target",
+        "secondary_target_type": "swim.instruction",
+        "secondary_target_value_low": 4.0,
+    }
+    assert _read_back(rest) == {
+        "type": "rest",
+        "end_condition": "fixed.rest",
+        "end_condition_value": 30.0,
+        "target_type": "no.target",
+    }
+    for step in (warm, cool):
+        assert _read_back(step)["end_condition_unit"] == "meter"
+        assert step["endConditionValue"] % back["poolLength"] == 0
 
 
 def _swim_event(runtime) -> None:
@@ -101,6 +211,82 @@ def test_swim_is_delivered_only_when_switched_on(runtime) -> None:
     result = gs.reconcile(runtime.engine, lambda: api, TODAY, ("swim",))
     assert result["delivered"] == 1
     assert api.calls == [("upload", "⚡ Zwemmen duur 40'"), ("schedule", 9, "2026-11-11")]
+
+
+def _method_without_garmin_swim(runtime) -> None:
+    """The workout-method article as an install has it before #244: no [garmin_swim]."""
+    body = knowledge.get_article(runtime.engine, workout_method.SLUG)["body_md"]
+    head, sep, block = body.partition("```toml\n")
+    toml, end, tail = block.rpartition("```")
+    kept = [t for t in re.split(r"(?m)^(?=\[)", toml) if not t.startswith("[garmin_swim]")]
+    knowledge.upsert_article(
+        runtime.engine,
+        slug=workout_method.SLUG,
+        title=workout_method.TITLE,
+        topic=workout_method.TOPIC,
+        body_md=head + sep + "".join(kept) + end + tail,
+        author="athlete",
+        status="active",
+    )
+
+
+def test_a_delivered_swim_is_rebuilt_when_its_targets_change(runtime) -> None:
+    """#244: the new targets change the fingerprint, so a swim already on Garmin (here: built
+    without the method's table) is replaced by one with the swim intensities."""
+    _swim_event(runtime)
+    _method_without_garmin_swim(runtime)
+    assert workout_method.load(runtime.engine).settings.get("garmin_swim") is None
+    assert (
+        workout_method.lint_body(
+            knowledge.get_article(runtime.engine, workout_method.SLUG)["body_md"]
+        )
+        == []
+    )  # leaving the table out is no lint warning
+    (before,) = ge.desired(runtime.engine, TODAY, ("swim",), 21).values()
+    steps = before["workout"]["workoutSegments"][0]["workoutSteps"]
+    assert set(_speeds(steps)) == {"no.target", None}
+
+    class Garmin:
+        def __init__(self):
+            self.calls = []
+            self.next = 40
+
+        def upload_workout(self, workout):
+            self.next += 1
+            self.calls.append(("upload", workout["workoutName"]))
+            return {"workoutId": self.next}
+
+        def schedule_workout(self, workout_id, day):
+            self.calls.append(("schedule", workout_id, day))
+            return {"workoutScheduleId": workout_id + 100}
+
+        def unschedule_workout(self, scheduled_id):
+            self.calls.append(("unschedule", scheduled_id))
+
+        def delete_workout(self, workout_id):
+            self.calls.append(("delete", workout_id))
+
+    api = Garmin()
+    assert gs.reconcile(runtime.engine, lambda: api, TODAY, ("swim",))["delivered"] == 1
+
+    knowledge.upsert_article(
+        runtime.engine,
+        slug=workout_method.SLUG,
+        title=workout_method.TITLE,
+        topic=workout_method.TOPIC,
+        body_md=workout_method.seed_body() or "",
+        author="athlete",
+        status="active",
+    )
+    (after,) = ge.desired(runtime.engine, TODAY, ("swim",), 21).values()
+    assert after["fingerprint"] != before["fingerprint"]
+    assert "swim.instruction" in set(
+        _speeds(after["workout"]["workoutSegments"][0]["workoutSteps"])
+    )
+    api.calls.clear()
+    gs.reconcile(runtime.engine, lambda: api, TODAY, ("swim",))
+    assert api.calls[:2] == [("unschedule", 141), ("delete", 41)]
+    assert api.calls[2] == ("upload", "⚡ Zwemmen duur 40'")
 
 
 def test_run_steps_get_heart_rate_targets_from_lthr_zones() -> None:

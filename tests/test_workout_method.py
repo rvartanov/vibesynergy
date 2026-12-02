@@ -15,6 +15,7 @@ from mcp import Client
 
 from vibesynergy.mcp.server import build_server
 from vibesynergy.query import (
+    garmin_endurance,
     knowledge,
     plan_model,
     plan_proposals,
@@ -62,8 +63,11 @@ def _z2_band(body: str, band: str, cue: str) -> str:
 
 def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
     seed = workout_method._seed_tables()
-    # Every template, and the [mobility] table of the builder's defaults (#126).
-    assert set(seed) == set(workout_library.BY_ID) | {workout_method.MOBILITY}
+    # Every template, the [mobility] table of the builder's defaults (#126) and [garmin_swim].
+    assert set(seed) == set(workout_library.BY_ID) | {
+        workout_method.MOBILITY,
+        workout_method.GARMIN_SWIM,  # the swim intensities on a Garmin watch (#244)
+    }
     assert workout_method.seed_method().missing == []
     assert workout_method.lint_body(workout_method.seed_body()) == []
     for template in workout_library.TEMPLATES:
@@ -438,3 +442,35 @@ def test_the_library_tool_names_the_method_version(runtime) -> None:
     listed = _call(runtime, "vibesynergy_workout_library", {})
     assert listed.structured_content["data"]["method"]["slug"] == "workout-method"
     assert json.dumps(listed.structured_content["data"]["templates"])
+
+
+# --- the Garmin swim intensities (#244) -------------------------------------------------------
+
+
+def test_the_garmin_swim_table_is_read_from_the_article_only_and_checked() -> None:
+    seed = workout_method.seed_method().settings[workout_method.GARMIN_SWIM]
+    assert seed["words"]["Licht"] == "easy" and seed["pace_zone"]["2"] == "moderate"
+    body = workout_method.seed_body() or ""
+    good = 'words = { Licht = "easy", Middel = "moderate", Zwaar = "hard" }'
+    assert good in body
+    # A name Garmin does not know, or a zone that is no number: named, and not used.
+    broken = body.replace(good, 'words = { Licht = "gentle" }\nspeed = 3').replace(
+        'pace_zone = { 1 = "easy", 2 = "moderate", 3 = "hard" }', 'pace_zone = { Z1 = "easy" }'
+    )
+    method = workout_method.from_body(broken, version=2)
+    assert workout_method.GARMIN_SWIM not in method.settings
+    assert {
+        "garmin_swim.words has the wrong form",
+        "garmin_swim.speed is not a Garmin swim value",
+        "garmin_swim.pace_zone has the wrong form",
+    } <= set(method.problems)
+    assert "garmin_swim.words" in workout_method.lint_body(broken)
+    # Garmin's ten swim intensities, ids 1-10 in Garmin's order.
+    assert list(garmin_endurance.SWIM_INTENSITY_IDS.items())[:5] == [
+        ("recovery", 1),
+        ("very_easy", 2),
+        ("easy", 3),
+        ("moderate", 4),
+        ("hard", 5),
+    ]
+    assert garmin_endurance.SWIM_INTENSITY_IDS["descend"] == 10

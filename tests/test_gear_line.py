@@ -94,7 +94,7 @@ def test_the_builder_writes_the_line_in_generated_sessions() -> None:
 def test_the_line_reaches_the_garmin_workout_description() -> None:
     week = date(2026, 11, 16).isocalendar()[1]
     text = workout_library.render("swim_technique", "nl", None, week=week)["text"]
-    workout = garmin_endurance.build_swim("Techniek", workout_model.parse_intervals(text), 1.8)
+    workout = garmin_endurance.build_swim("Techniek", workout_model.parse_intervals(text))
     assert workout["description"].startswith("Materiaal: ")
 
 
