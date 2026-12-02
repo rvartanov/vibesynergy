@@ -52,6 +52,17 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .btn.primary { background: var(--action); color: var(--on-action); border-color: var(--action); }
 .version-notice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-3) auto; max-width: var(--content); }
 .version-notice .btn { min-width: var(--control); }
+/* Refresh by hand (#266): one small line under the header on every page. */
+.page-refresh { max-width: var(--content); margin: 0 auto; padding: 0 var(--space-3); display: flex; flex-direction: column; align-items: flex-end; }
+.page-refresh-line { margin: 0; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--space-1); font-size: var(--type-secondary); color: var(--ink-2); }
+.page-refresh-line .foot-link { padding: 0 var(--space-2); }
+.page-refresh-ask { align-self: stretch; margin: var(--space-2) 0; }
+.page-refresh-ask[hidden] { display: none; }
+/* Fixed moments in the plan builder: one closed row each, one open at a time. */
+.fixed-moments { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
+.fixed-moment > summary { flex-wrap: wrap; column-gap: var(--space-2); }
+.fixed-moment > fieldset { margin-top: var(--space-2); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: var(--space-3); align-items: end; }
+.fixed-moment > fieldset > .sub, .fixed-moment > fieldset > [data-fixed-remove] { grid-column: 1 / -1; justify-self: start; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible,
 textarea:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 /* Sticky header is about two control rows when the menu wraps. Keep a focused
