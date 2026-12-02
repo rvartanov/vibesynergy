@@ -7,7 +7,11 @@
 // kind) first shows a preview (#245, plan_preview.js): carry it out, keep it as a draft or
 // cancel. A change of the name, place, link, notes or times saves at once. Open drafts of
 // races and events are listed in the card.
+// While the form is open the page does not refresh by itself, and what you type is kept in
+// this tab (#266, dirty_forms.js): after a reload the card offers it back, until you save,
+// carry it out, keep it as a draft or cancel.
 import { get, post } from "./api.js";
+import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, isNum, longDate, number } from "./format.js";
 import { N, t } from "./i18n.js";
 import { zoneText } from "./form_block.js";
@@ -83,7 +87,7 @@ function formHtml(item, kinds, sports, draftId = null) {
   const sportOptions = options([["", t("No sport")], ...sports.map((s) => [s, t(SPORT_LABELS[s] || s)])], v.sport || "");
   const priorityOptions = options([["", t("Not set")], ["A", "A"], ["B", "B"], ["C", "C"]], v.priority || "");
   const heading = draftId ? t("Edit draft: {name}", { name: v.name || "" }) : item?.id ? t("Edit {name}", { name: item.name }) : t("Add a race or event");
-  return `<form class="race-form" data-race-form="${esc(v.id || "")}"${draftId ? ` data-draft-id="${esc(String(draftId))}"` : ""} novalidate aria-labelledby="race-form-title">
+  return `<form class="race-form" data-dirty-key="race-event" data-hold-refresh data-race-form="${esc(v.id || "")}"${draftId ? ` data-draft-id="${esc(String(draftId))}"` : ""} novalidate aria-labelledby="race-form-title">
     <h3 id="race-form-title">${esc(heading)}</h3>
     <div class="race-form-grid">
       ${field("kind", t("What"), `<select id="race-kind" name="kind">${kindOptions}</select>`)}
@@ -185,6 +189,8 @@ async function send(path, body) {
   }
 }
 
+const UNSAVED = "race-event";
+
 /** Mount the card into `el` (a <section>). `projection` is the planning page's; a shared
  * page (`readOnly`) shows the list without the form. */
 export async function mountRaceEvents(el, { projection = null, stale = () => false, readOnly = false } = {}) {
@@ -217,12 +223,14 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
   }
 
   function closeForm() {
+    dropUnsaved(UNSAVED);
     el.querySelector("[data-race-form-slot]").innerHTML = "";
     el.querySelector("[data-race-add]")?.setAttribute("aria-expanded", "false");
     (lastFocus && el.contains(lastFocus) ? lastFocus : el.querySelector("[data-race-add]"))?.focus();
   }
 
   async function reloadAndSay(html, focusId = null) {
+    dropUnsaved(UNSAVED); // saved, carried out or kept as a draft: the form closes
     if (!(await load())) return;
     status(html);
     const target = focusId ? el.querySelector(`[data-race-edit="${CSS.escape(focusId)}"]`) : null;
@@ -257,9 +265,18 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     }
   });
 
+  // What you type stays in this tab, for after a reload (#266).
+  const remember = (event) => {
+    const form = event.target.closest?.("form[data-race-form]");
+    if (!form) return;
+    keepUnsaved(UNSAVED, { id: form.dataset.raceForm || "", draftId: form.dataset.draftId ? Number(form.dataset.draftId) : null, values: formValues(form) });
+    el.querySelector(`[data-unsaved-restore="${UNSAVED}"]`)?.remove();
+  };
+  el.addEventListener("input", remember);
   el.addEventListener("change", (event) => {
     const form = event.target.closest("form[data-race-form]");
     if (form && event.target.name === "kind") showRaceFields(form);
+    remember(event);
   });
 
   // The preview of a change that reshapes the plan, then your choice (#245). A change that
@@ -335,5 +352,19 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     await previewAndChoose(form, edit, form.querySelector('button[type="submit"]'));
   });
 
-  await load();
+  if (!(await load()) || readOnly) return;
+  const kept = storedUnsaved(UNSAVED);
+  if (kept?.values) {
+    offerRestore(el, UNSAVED, {
+      before: el.querySelector("[data-race-form-slot]"),
+      onRestore: () => {
+        lastFocus = null;
+        openForm(draftItem({ edit: { id: kept.id || undefined, values: kept.values } }, data.items), kept.draftId);
+        markDirty(UNSAVED);
+        keepUnsaved(UNSAVED, kept);
+        status(esc(t("Your unsaved changes are back in the form.")));
+      },
+      onDiscard: () => el.querySelector("[data-race-add]")?.focus(),
+    });
+  }
 }

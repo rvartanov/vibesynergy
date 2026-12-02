@@ -7,7 +7,7 @@ import { get, post, prefs as loadAllPrefs } from "../api.js";
 import { recoverySummaryText } from "../recovery_summary.js";
 import { dashboardCoachingHtml, dashboardCoachingPlan, dayCoachingHtml } from "../daily_review.js";
 import { adviceHtml, adviceLevel, bindAdviceRefresh, tomorrowAdviceHtml } from "../daily_advice.js";
-import { addDays, esc, hoursMinutes, isNum, km, longDate, number, sourceName, sportName, userDateTime, weekday } from "../format.js";
+import { addDays, esc, hoursMinutes, isNum, km, longDate, number, sourceName, sportName, weekday } from "../format.js";
 import { bindEffort, effortHtml } from "../effort.js";
 import { N, t } from "../i18n.js";
 import { bindGroupTrainings, groupTrainingsHtml } from "../group_training.js";
@@ -525,9 +525,6 @@ function headerHtml(d, zone, { date, today, showBoard }) {
   const warning = showBoard ? syncWarning(d.delivery) : "";
   const tune = showBoard ? tuneUpHtml(d.supporting) : "";
   const race = showBoard ? raceLine(d) : "";
-  const updated = showBoard && d.updated_at
-    ? `<p class="sub dash-updated">${esc(t("Updated {when}", { when: userDateTime(d.updated_at, zone) }))}</p>`
-    : "";
   const title = capitalise(isToday ? longDate(date).replace(/\s\d{4}$/, "") : longDate(date));
   const next = `<a class="btn" href="${dayHref(addDays(date, 1), today)}" aria-label="${esc(t("Next day"))}">›</a>`;
   return `<header class="dash-head">
@@ -535,7 +532,6 @@ function headerHtml(d, zone, { date, today, showBoard }) {
       <h1>${esc(title)}</h1>
       ${race ? `<p class="dash-race">${esc(race)}</p>` : ""}
       ${tune}
-      ${updated}
     </div>
     <div class="dash-head-status">
       <nav class="stepper" aria-label="${esc(t("Days"))}">

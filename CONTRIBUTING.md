@@ -13,7 +13,7 @@ Portal changes also run the browser tests (they skip without Playwright or Chrom
 steps of `.github/workflows/ci.yml`, one command per step:
 
 ```bash
-VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_portal_a11y.py tests/test_calendar_settings_a11y.py tests/test_coach_runner_a11y.py tests/test_login_a11y.py tests/test_bug_report_a11y.py tests/test_future_day_a11y.py tests/test_workout_page_a11y.py tests/test_workout_gear_a11y.py tests/test_workout_media_a11y.py tests/test_season_view_a11y.py tests/test_ical_feed_a11y.py tests/test_plan_preview_a11y.py tests/test_fixed_moments_a11y.py tests/test_recent_start_a11y.py tests/test_method_cards_a11y.py tests/test_race_blocks_a11y.py -q
+VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_portal_a11y.py tests/test_calendar_settings_a11y.py tests/test_coach_runner_a11y.py tests/test_login_a11y.py tests/test_bug_report_a11y.py tests/test_future_day_a11y.py tests/test_workout_page_a11y.py tests/test_workout_gear_a11y.py tests/test_workout_media_a11y.py tests/test_season_view_a11y.py tests/test_ical_feed_a11y.py tests/test_plan_preview_a11y.py tests/test_fixed_moments_a11y.py tests/test_recent_start_a11y.py tests/test_method_cards_a11y.py tests/test_race_blocks_a11y.py tests/test_unsaved_forms_a11y.py -q
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_language_appearance.py tests/test_portal_polish.py -q
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_dashboard_phone.py tests/test_alert_click_dismiss.py tests/test_chart_fit_browser.py tests/test_first_load_browser.py -q
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_settings_tabs.py tests/test_start_page_browser.py tests/test_portal_quicklog.py -q

@@ -9,6 +9,8 @@
 // stability (#250) are choices next to strength: on or off, how often, how long and when;
 // what you leave as it is follows your training method. Fixed moments (#249) are every kind of session that is
 // always in your week, with load, time of day and how often.
+// They are an accordion: one closed row each with a summary ("Thu · evening — Pilates 60' ·
+// easy · every week"), one open at a time; a new one opens with focus in its first field.
 // Your edits stay on the page until you choose Save (#245): then a preview shows what they
 // would change in your season plan, and you carry them out, keep them as a draft or cancel
 // (plan_preview.js). Open drafts of these settings are listed above the form.
@@ -16,9 +18,13 @@
 // one VS proposes); a B or C race in another sport than the goal's gets a race block, and per
 // such sport you choose whether to train it and with which sport method. One Save covers the
 // settings and the race priorities together.
+// What you fill in is also kept in this tab (#266, dirty_forms.js): after a reload the
+// builder offers it back, until you carry it out or save it as a draft. While the form has
+// unsaved input the page never refreshes by itself.
 import { get } from "./api.js";
+import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
-import { N, t } from "./i18n.js";
+import { N, locale, t } from "./i18n.js";
 import { bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText } from "./plan_preview.js";
 
 const LABELS = {
@@ -82,11 +88,35 @@ function kindDefaults(kind, c) {
   return { load: found.load || "moderate", counts_toward_hours: Boolean(found.counts_toward_hours) };
 }
 
-function fixedHtml(m, i) {
+// The one-line summary of a closed moment (#266 follow-up): "Mon · evening — Pilates 60' ·
+// easy · every week".
+const FIXED_OFTEN = { weekly: N("every week"), biweekly: N("every other week"), optional: N("sometimes") };
+const KIND_NAMES = Object.fromEntries(FIXED_GROUPS.flatMap(([, items]) => items));
+
+function shortWeekday(day) {
+  // 1 January 2024 was a Monday; day 0 is Monday.
+  const name = new Date(Date.UTC(2024, 0, 1 + day)).toLocaleDateString(locale(), { weekday: "short", timeZone: "UTC" }).replace(/\.$/, "");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+export function fixedSummary(m) {
+  const lower = (key, values) => (values[key] ? t(values[key]).toLowerCase() : "");
+  const what = (m.name || "").trim() || t(KIND_NAMES[m.kind] || "Fixed moment");
+  const when = [shortWeekday(Number(m.day) || 0), lower(m.time || "evening", FIXED_TIMES)].filter(Boolean).join(" · ");
+  const rest = [`${what} ${Math.round(Number(m.minutes) || 60)}'`, lower(m.load || "moderate", FIXED_LOADS), lower(m.frequency || "weekly", FIXED_OFTEN)].filter(Boolean).join(" · ");
+  return `${when} — ${rest}`;
+}
+
+// A closed row per moment; one is open at a time (a named <details> group, and the toggle
+// handler in mountBuilder for browsers without it). `open` is the index shown open.
+function fixedHtml(m, i, open) {
   const id = `fixed-${i}`;
   const kinds = FIXED_GROUPS.map(([group, items]) => `<optgroup label="${esc(t(group))}">${items.map(([k, l]) => `<option value="${k}"${k === m.kind ? " selected" : ""}>${esc(t(l))}</option>`).join("")}</optgroup>`).join("");
   const biweekly = m.frequency === "biweekly";
-  return `<fieldset class="settings-field" data-fixed="${i}"><legend>${esc(t("Fixed moment {n}", { n: i + 1 }))}</legend>
+  const title = t("Fixed moment {n}", { n: i + 1 });
+  return `<details class="fixed-moment collapsible" name="fixed-moments" data-fixed="${i}"${i === open ? " open" : ""}>
+    <summary><b>${esc(title)}</b> <span class="sub" data-fixed-summary>${esc(fixedSummary(m))}</span></summary>
+    <fieldset class="settings-field"><legend class="visually-hidden">${esc(title)}</legend>
       <label>${esc(t("Kind"))} <select class="btn" name="fixed_kind">${kinds}</select></label>
       <label>${esc(t("Name"))} <input class="btn" name="fixed_name" maxlength="80" value="${esc(m.name)}"></label>
       <label>${esc(t("Day"))} <select class="btn" name="fixed_day">${DAYS.map((d, j) => `<option value="${j}"${j === m.day ? " selected" : ""}>${esc(t(d))}</option>`).join("")}</select></label>
@@ -99,20 +129,20 @@ function fixedHtml(m, i) {
       <label class="check"><input type="checkbox" name="fixed_race_week"${m.in_race_week ? " checked" : ""}> <span>${esc(t("Also in race week"))}</span></label>
       <p class="sub" id="${id}-often">${esc(t("Sometimes: not planned, but that day stays light so you can join."))}</p>
       <button class="btn" type="button" data-fixed-remove="${i}">${esc(t("Remove"))}</button>
-    </fieldset>`;
+    </fieldset></details>`;
 }
 
 // When you train (rest days and fixed moments such as a group training.
-function whenHtml(s, c) {
+function whenHtml(s, c, open = null) {
   const rest = new Set(s.rest_days || []);
   const days = DAYS.map((d, i) => `<label class="check"><input type="checkbox" name="rest_day" value="${i}"${rest.has(i) ? " checked" : ""}> <span>${esc(t(d))}</span></label>`).join("");
-  const rows = (s.fixed || []).map(fixedHtml).join("");
+  const rows = (s.fixed || []).map((m, i) => fixedHtml(m, i, open)).join("");
   const max = c.fixed?.max || 10;
   return `<h2>${esc(t("When you train"))}</h2>
     <p class="sub">${esc(t("Days you never train and sessions that are always there, like a group training. You can change this at any time, also while the plan runs."))}</p>
     <p class="sub">${esc(t("A fixed moment takes the place of a session of the same kind that day; a class comes on top. Every moment gets a complete workout."))}</p>
     <fieldset class="day-picks"><legend>${esc(t("Rest days"))}</legend>${days}</fieldset>
-    <div class="settings-grid">${rows}</div>
+    <div class="fixed-moments" data-fixed-list>${rows}</div>
     ${(s.fixed || []).length < max ? `<button class="btn" type="button" data-fixed-add>${esc(t("Add a fixed moment"))}</button>` : ""}`;
 }
 
@@ -365,7 +395,7 @@ function formHtml(data) {
       : [[ownKm[s.sport] || "run_km", t("Distance (km)")]])
         .map(([k, l]) => `<label>${esc(l)} <input class="btn" type="number" min="0.1" step="0.1" name="${k}" value="${esc(custom[k] ?? "")}"></label>`).join("")
     : "";
-  return `<form class="card settings-section" data-builder novalidate>
+  return `<form class="card settings-section" data-builder data-dirty-key="plan-builder" novalidate>
     <h2>${esc(t("Goal"))}</h2>
     <div class="settings-grid">
       <label>${esc(t("Race"))} <select class="btn" name="goal">${races}<option value="new"${isNew ? " selected" : ""}>${esc(t("A new race…"))}</option></select></label>
@@ -396,7 +426,7 @@ function formHtml(data) {
     </div>
     ${lightHtml("mobility", s, c)}
     ${lightHtml("core", s, c)}
-    ${whenHtml(s, c)}
+    ${whenHtml(s, c, data.openFixed ?? null)}
     <p class="actions"><button class="btn primary" type="button" data-builder-save>${esc(t("Save…"))}</button>
       <span class="sub">${esc(t("You first see what it changes in your plan."))}</span></p>
     <p class="sub" role="status" aria-live="polite" data-builder-status></p>
@@ -501,6 +531,17 @@ function draftsCardHtml(drafts) {
     <h2 id="builder-drafts-title" tabindex="-1">${esc(t("Drafts"))}</h2>${draftsHtml(mine, { heading: false })}</section>`;
 }
 
+const UNSAVED = "plan-builder";
+
+// The race priorities picked in the form so far (#254).
+function picksOf(form) {
+  return Object.fromEntries([...form.querySelectorAll('[name="season_race"]')].map((x) => [x.dataset.race, x.value]));
+}
+
+function withPicks(races, picks = {}) {
+  return (races || []).map((r) => (r.id in picks ? { ...r, picked: picks[r.id] } : r));
+}
+
 export async function mountBuilder(host, stale) {
   let [{ data }, drafts] = await Promise.all([get("plan/builder"), loadDrafts()]);
   if (stale() || !host.isConnected) return;
@@ -510,9 +551,12 @@ export async function mountBuilder(host, stale) {
     const line = host.querySelector("[data-builder-status]");
     if (line) line.textContent = text;
   };
-  const draw = (shown) => {
+  // `openFixed` on `shown` picks the fixed moment shown open; else the one open now stays open.
+  const draw = ({ openFixed, ...shown }) => {
+    const was = host.querySelector("details[data-fixed][open]")?.dataset.fixed;
+    const open = openFixed !== undefined ? openFixed : was === undefined ? null : Number(was);
     current = shown;
-    host.innerHTML = draftsCardHtml(drafts) + formHtml(shown);
+    host.innerHTML = draftsCardHtml(drafts) + formHtml({ ...shown, openFixed: open });
     const form = host.querySelector("[data-builder]");
     form.addEventListener("change", (event) => {
       const settings = collect(form, shown.choices.sports, shown);
@@ -532,30 +576,83 @@ export async function mountBuilder(host, stale) {
         || kindChanged || Boolean(moment && name === "fixed_frequency" && (before?.frequency === "biweekly") !== (moment.frequency === "biweekly"));
       if (redraw) {
         // Keep the race priorities picked so far (#254).
-        const picks = Object.fromEntries([...form.querySelectorAll('[name="season_race"]')].map((x) => [x.dataset.race, x.value]));
-        draw({ ...shown, settings, season_races: (shown.season_races || []).map((r) => (r.id in picks ? { ...r, picked: picks[r.id] } : r)) });
+        draw({ ...shown, settings, season_races: withPicks(shown.season_races, picksOf(form)) });
         // Keep the place you were: the redrawn form has the same field (WCAG 2.4.3).
         if (name) (row ? host.querySelector(`[data-fixed="${row.dataset.fixed}"] [name="${name}"]`) : host.querySelector(`[name="${name}"]`))?.focus();
-      } else current = { ...shown, settings };
+      } else {
+        current = { ...shown, settings };
+        summarise(event.target);
+      }
       say(t("Not saved yet. Choose Save to see what it changes in your plan."));
+      remember();
     });
   };
+  // Keep the form's input in this tab, for after a reload (#266).
+  const remember = () => {
+    const form = host.querySelector("[data-builder]");
+    if (!form) return;
+    try {
+      keepUnsaved(UNSAVED, { settings: collect(form, current.choices.sports, current), picks: picksOf(form), editing });
+    } catch {
+      return; // a form between two draws
+    }
+    host.querySelector(`[data-unsaved-restore="${UNSAVED}"]`)?.remove(); // you started anew
+  };
+  // A closed moment's summary follows what you change in it.
+  const summarise = (target) => {
+    const row = target?.closest?.("[data-fixed]");
+    const form = host.querySelector("[data-builder]");
+    if (!row || !form) return;
+    const moment = collect(form, current.choices.sports, current).fixed[Number(row.dataset.fixed)];
+    const line = row.querySelector("[data-fixed-summary]");
+    if (moment && line) line.textContent = fixedSummary(moment);
+  };
+  // One moment open at a time, also where <details name> is not supported.
+  host.addEventListener("toggle", (event) => {
+    const opened = event.target;
+    if (!opened.matches?.("details[data-fixed]") || !opened.open) return;
+    for (const other of host.querySelectorAll("details[data-fixed][open]")) if (other !== opened) other.open = false;
+  }, true);
+  const firstField = () => host.querySelector("[data-builder] select, [data-builder] input");
   const reload = async () => {
     [{ data }, drafts] = await Promise.all([get("plan/builder"), loadDrafts()]);
     editing = null;
   };
   draw(data);
+  // Input from before a reload: offer it back, unless it is what the form shows already.
+  const kept = storedUnsaved(UNSAVED);
+  const fresh = host.querySelector("[data-builder]");
+  if (kept?.settings && JSON.stringify({ s: kept.settings, p: kept.picks || {} }) !== JSON.stringify({ s: collect(fresh, data.choices.sports, data), p: picksOf(fresh) })) {
+    offerRestore(host, UNSAVED, {
+      onRestore: () => {
+        editing = kept.editing ?? null;
+        draw({ ...data, settings: { ...data.settings, ...kept.settings }, season_races: withPicks(data.season_races, kept.picks) });
+        markDirty(UNSAVED);
+        say(t("Your unsaved changes are back. Choose Save to see what they change in your plan."));
+        firstField()?.focus();
+      },
+      onDiscard: () => firstField()?.focus(),
+    });
+  } else if (kept) dropUnsaved(UNSAVED);
+  host.addEventListener("input", (event) => {
+    if (!event.target.closest?.("[data-builder]")) return;
+    summarise(event.target);
+    remember();
+  });
   bindDrafts(host, {
     drafts: () => drafts.filter((d) => d.kind === "settings"),
     onEdit: (draft) => {
       editing = draft.id;
       draw({ ...data, settings: { ...data.settings, ...draft.edit.settings } });
+      markDirty(UNSAVED);
+      remember();
       say(t("The draft is in the form. Choose Save to see what it changes."));
-      host.querySelector("[data-builder] select, [data-builder] input")?.focus();
+      firstField()?.focus();
     },
     after: async (text, focusOn) => {
       await reload();
       if (stale() || !host.isConnected) return;
+      dropUnsaved(UNSAVED);
       draw(data);
       say(text);
       (focusOn?.isConnected ? focusOn : host.querySelector("[data-builder-save]"))?.focus();
@@ -569,7 +666,10 @@ export async function mountBuilder(host, stale) {
       const settings = collect(form, current.choices.sports, current);
       if (add) settings.fixed.push({ day: 1, kind: "run", name: t("Group training"), minutes: 60, time: "evening", frequency: "weekly", in_race_week: false, ...kindDefaults("run", current.choices) });
       else settings.fixed.splice(Number(remove.dataset.fixedRemove), 1);
-      draw({ ...current, settings });
+      // A new moment opens with focus in its first field; after a remove all are closed.
+      draw({ ...current, settings, openFixed: add ? settings.fixed.length - 1 : null });
+      markDirty(UNSAVED);
+      remember();
       host.querySelector(add ? "[data-fixed]:last-of-type [name=fixed_kind]" : "[data-fixed-add]")?.focus();
       say(t("Not saved yet. Choose Save to see what it changes in your plan."));
       return;
@@ -588,10 +688,12 @@ export async function mountBuilder(host, stale) {
         const result = await previewChange({ edits, opener: saveButton, draftId: editing });
         if (stale() || !host.isConnected) return;
         if (result.action === "cancel") {
+          // The form still holds your input, so it stays kept for after a reload.
           say(t("Not saved yet. Choose Save to see what it changes in your plan."));
           return;
         }
         await reload();
+        dropUnsaved(UNSAVED); // carried out or saved as a draft
         draw(data);
         say(outcomeText(result));
         host.querySelector("[data-builder-save]")?.focus();

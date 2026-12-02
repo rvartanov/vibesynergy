@@ -13,6 +13,17 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The page no longer refreshes by itself while you are filling something in. The plan
+  builder, the race and event form and Settings only refresh when you ask; any other page
+  waits while a form on it has changes you did not save, also at midnight and after an
+  update (then "New version available" shows instead). After a reload the plan builder and
+  the race and event form offer your unsaved changes back (#266).
+- Every page has "Updated 14:05 · Refresh" right under the header: when its data was drawn,
+  and a button that draws the page again where you are. Handy when automatic refresh is off
+  and in the home-screen app. With unsaved changes on the page it asks first (#266).
+- Fixed moments in the plan builder are now closed rows with a short summary ("Thu · evening
+  — Pilates 60' · easy · every week"); open one to change it. One is open at a time, and a
+  new one opens with the cursor in its first field (#266).
 - The plan builder no longer lists a card for every training method. Only the method you
   chose has its description, closed, right under the choice; open it to read it. Choose
   another method and the card shows that one (#252).

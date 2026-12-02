@@ -720,6 +720,23 @@ ITEMS: tuple[Item, ...] = (
         "replan.triggers_off).",
     ),
     Item(
+        "266-unsaved-forms",
+        "you",
+        "The page no longer refreshes while you fill something in. After a reload the plan "
+        "builder and the race form offer your unsaved changes back.",
+    ),
+    Item(
+        "266-refresh-button",
+        "you",
+        "Every page shows when it was updated, with a Refresh button right under the header.",
+    ),
+    Item(
+        "266-fixed-accordion",
+        "you",
+        "Fixed moments in the plan builder are closed rows with a short summary; open one to "
+        "change it.",
+    ),
+    Item(
         "260-caching",
         "you",
         "Your AI coach costs less: every run starts with the same text about you, kept "
