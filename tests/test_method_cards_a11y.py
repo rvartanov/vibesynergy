@@ -1,9 +1,10 @@
-"""Training methods in the plan builder (#252, #253), by keyboard only: a card per method
-on offer for the sport and distance, the chosen one open and the others closed; a card opens
-with the keyboard; choosing another method fills in its defaults and greys out what it
-excludes, with the reason; the choices have their one-line help from the knowledge base. Axe
-clean at desktop and phone width, and in the preview after Save. A throwaway portal with
-synthetic data."""
+"""Training methods in the plan builder (#252, #253), by keyboard only: the methods on offer
+fit the sport and distance; only the chosen method has a card, closed, right under the
+choice; it opens with the keyboard; choosing another method swaps the card for the new one,
+closed again, keeps focus on the choice, fills in the new method's defaults and greys out
+what it excludes, with the reason; the choices have their one-line help from the knowledge
+base. Axe clean at desktop and phone width, and in the preview after Save. A throwaway
+portal with synthetic data."""
 
 import json
 
@@ -37,31 +38,37 @@ def test_method_cards_by_keyboard(runtime):
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
 
-        cards = page.locator("[data-method-card]")
-        ids = [cards.nth(i).get_attribute("data-method-card") for i in range(cards.count())]
-        # Marathon: the running methods are there, the swim and bike methods are not.
+        options = page.locator("[name=method] option")
+        ids = [options.nth(i).get_attribute("value") for i in range(options.count())]
+        # Marathon: the running methods are offered, the swim and bike methods are not.
         assert {"friel", "daniels", "hansons", "pfitzinger"} <= set(ids), ids
         assert "css" not in ids and "coggan" not in ids
-        assert page.locator("[data-method-card='friel']").get_attribute("open") is not None
-        assert page.locator("[data-method-card='daniels']").get_attribute("open") is None
-        friel = page.locator("[data-method-card='friel']").inner_text()
-        assert "Kernprincipes" in friel and "Bronnen" in friel and "Voordelen" in friel
+
+        # One card only: the chosen method's, closed, right under the choice.
+        cards = page.locator("[data-method-card]")
+        assert cards.count() == 1
+        assert cards.get_attribute("data-method-card") == "friel"
+        assert cards.get_attribute("open") is None
+        assert page.locator(".method-field > [data-method-card='friel']").count() == 1
         assert page.locator("#help-taper").inner_text().startswith("Taperweken")
 
-        # Open another card with the keyboard.
-        assert tab_until(
-            page,
-            "() => document.activeElement?.closest('[data-method-card=\"daniels\"]')"
-            " && document.activeElement.tagName === 'SUMMARY'",
-            steps=200,
-        ), "the Daniels card is not reached by Tab"
+        # The next stop after the choice is the card, and Enter opens it.
+        page.locator("[name=method]").focus()
+        page.keyboard.press("Tab")
+        assert page.evaluate(
+            "() => document.activeElement?.tagName === 'SUMMARY'"
+            " && document.activeElement.closest('[data-method-card=\"friel\"]') !== null"
+        ), "the card is not the next Tab stop after the method"
+        assert "Friel" in page.locator("[data-method-card='friel'] summary").inner_text()
         page.keyboard.press("Enter")
         page.wait_for_function(
-            "() => document.querySelector('[data-method-card=\"daniels\"]').open", timeout=5000
+            "() => document.querySelector('[data-method-card=\"friel\"]').open", timeout=5000
         )
+        friel = page.locator("[data-method-card='friel']").inner_text()
+        assert "Kernprincipes" in friel and "Bronnen" in friel and "Voordelen" in friel
 
-        # Choose Hansons with the keyboard: its defaults come in, tests and doubles are
-        # greyed out with the reason.
+        # Choose Hansons with the keyboard: the card swaps to Hansons, closed; its defaults
+        # come in, tests and doubles are greyed out with the reason.
         method = page.locator("[name=method]")
         method.focus()
         for _ in range(len(ids)):
@@ -76,7 +83,16 @@ def test_method_cards_by_keyboard(runtime):
         )
         assert not page.locator("[name=tests]").is_checked()
         assert "Past niet bij" in page.locator("label:has([name=tests])").inner_text()
-        assert page.locator("[data-method-card='hansons']").get_attribute("open") is not None
+        assert page.evaluate("() => document.activeElement?.name") == "method"
+        cards = page.locator("[data-method-card]")
+        assert cards.count() == 1
+        assert cards.get_attribute("data-method-card") == "hansons"
+        assert cards.get_attribute("open") is None
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        page.wait_for_function(
+            "() => document.querySelector('[data-method-card=\"hansons\"]').open", timeout=5000
+        )
 
         for width in (1280, 390):
             page.set_viewport_size({"width": width, "height": 900})

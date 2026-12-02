@@ -13,6 +13,9 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The plan builder no longer lists a card for every training method. Only the method you
+  chose has its description, closed, right under the choice; open it to read it. Choose
+  another method and the card shows that one (#252).
 - You can subscribe to your plan in any calendar app: Settings → Publishing and sync has a
   calendar link with every session of your season and its workout, your races and events
   and the week notes. Make a new link when the old one got out; the old one stops at once

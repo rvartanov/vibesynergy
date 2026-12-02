@@ -1,9 +1,9 @@
 // Planning & progress → Build a plan: what a new plan is built for and how. The goal
 // is one of your races or a new one; the sport is running, triathlon, cycling or swimming,
 // every distance or a custom one, and its type. The training methods come from the knowledge
-// base (#253): only those that fit the sport and distance are offered, each with a card that
-// says how VibeSynergy applies it (#252); choosing one fills in its defaults, and an option it
-// excludes is greyed out with the reason. The builder's choices have a one-line explanation
+// base (#253): only those that fit the sport and distance are offered; the chosen one has a
+// closed card right under the choice that says how VibeSynergy applies it (#252). Choosing
+// one fills in its defaults, and an option it excludes is greyed out with the reason. The builder's choices have a one-line explanation
 // from the knowledge base too. Filled in from the current plan. "Build on your recent training"
 // (#251, on by default) starts the plan from where you are instead of from zero. Mobility (#126) and core &
 // stability (#250) are choices next to strength: on or off, how often, how long and when;
@@ -215,9 +215,12 @@ function cardSectionHtml(section) {
   return `<h3>${esc(section.title)}</h3>${section.text ? `<p>${esc(section.text)}</p>` : ""}${items ? `<ul>${items}</ul>` : ""}`;
 }
 
-function methodCardHtml(id, s, c) {
+// The description of the chosen method only, right under the choice and closed (#252):
+// choosing another method redraws the form, so the card always follows the choice.
+function methodCardHtml(s, c) {
+  const id = s.method;
+  if (!id) return "";
   const info = methodInfo(c, id);
-  const chosen = id === s.method;
   const body = info.card_complete && (info.card || []).length
     ? info.card.map(cardSectionHtml).join("")
     : `<p class="sub">${esc(t("The description of this method is missing in the knowledge base."))}</p>`;
@@ -226,20 +229,17 @@ function methodCardHtml(id, s, c) {
   const missing = (info.missing || []).length && !info.builtin
     ? `<p class="sub">${esc(t("Not complete in the knowledge base: {list}", { list: info.missing.slice(0, 6).join(", ") }))}</p>` : "";
   const link = info.builtin ? "" : `<p><a href="#/coach/knowledge/${encodeURIComponent(info.slug || `method-${id}`)}">${esc(t("Read the whole method"))}</a></p>`;
-  return `<details class="collapsible method-card" data-method-card="${esc(id)}"${chosen ? " open" : ""}>
-    <summary>${esc(info.name || label(id))}${chosen ? ` <span class="sub">· ${esc(t("your choice"))}</span>` : ""}</summary>
+  return `<details class="collapsible method-card" data-method-card="${esc(id)}">
+    <summary>${esc(t("About {method}", { method: info.name || label(id) }))}</summary>
     ${body}${addons ? `<h3>${esc(t("What it includes"))}</h3><ul>${addons}</ul>` : ""}${missing}${link}</details>`;
 }
 
-function methodsHtml(s, c) {
+// Methods that would fit but miss part of their article in the knowledge base.
+function missingMethodsHtml(s, c) {
   const ids = offeredMethods(s, c);
   const not = (c.unavailable || []).filter((m) => !ids.includes(m.id) && fits(m, s.sport, s.distance));
-  const notLine = not.length
+  return not.length
     ? `<p class="sub" data-methods-missing>${esc(t("Not available yet, because the knowledge base misses part of it: {list}.", { list: not.map((m) => m.name).join(", ") }))}</p>` : "";
-  return `<section class="method-cards" aria-labelledby="builder-methods-title">
-    <h2 id="builder-methods-title">${esc(t("Training methods"))}</h2>
-    <p class="sub">${esc(t("What each method does in your plan. Your choice is open; open the others to compare."))}</p>
-    ${ids.map((id) => methodCardHtml(id, s, c)).join("")}${notLine}</section>`;
 }
 
 // One line from the knowledge base under a choice (#252); nothing without the article.
@@ -384,7 +384,7 @@ function formHtml(data) {
     </div>
     <h2>${esc(t("How"))}</h2>
     <div class="settings-grid">
-      <label>${esc(t("Method"))} <select class="btn" name="method">${methodOptions(s, c)}</select></label>
+      <div class="method-field"><label>${esc(t("Method"))} <select class="btn" name="method">${methodOptions(s, c)}</select></label>${methodCardHtml(s, c)}${missingMethodsHtml(s, c)}</div>
       <label>${esc(t("Hours per week, at least"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_min" value="${esc(s.hours_min)}"></label>
       <label>${esc(t("Hours per week, at most"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_max" value="${esc(s.hours_max)}"></label>
       <div><label>${esc(t("Rhythm"))} <select class="btn" name="rhythm"${described(c, rhythmKey(s.rhythm), "help-rhythm")}>${options(rhythms, s.rhythm)}</select></label>${helpLine(c, rhythmKey(s.rhythm), "help-rhythm")}</div>
@@ -394,7 +394,6 @@ function formHtml(data) {
       ${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}
       <label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>
     </div>
-    ${methodsHtml(s, c)}
     ${lightHtml("mobility", s, c)}
     ${lightHtml("core", s, c)}
     ${whenHtml(s, c)}
