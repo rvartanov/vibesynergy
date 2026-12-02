@@ -14,5 +14,8 @@
  "sport.mobility": "Pilates and mobility",
  "sport.brick": "Brick",
  "sport.walk": "Walk",
- "sport.other": "Other"
+ "sport.other": "Other",
+ "sport.running": "running",
+ "sport.cycling": "cycling",
+ "sport.swimming": "swimming"
 }

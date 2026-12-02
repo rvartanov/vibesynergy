@@ -480,9 +480,17 @@ def _entry_text(reason: str, found: list[dict[str, Any]]) -> str:
             lines.append(str(flag["text"]))  # a rule of another method (mobility, #126)
         elif flag["kind"] == "kb_rule_missing" and flag.get("rule"):
             lines.append(f"Regel ontbreekt in de seizoensmethode: {flag['rule']}.")
-        elif flag["kind"] in ("mobility", "core", "recent", "method") and flag.get("text"):
+        elif flag["kind"] in (
+            "mobility",
+            "core",
+            "recent",
+            "method",
+            "block",
+            "block_plan",
+        ) and flag.get("text"):
             # The mobility or core values from the method, so the athlete can change them
-            # (#126, #250); the starting point of a build on recent training (#251).
+            # (#126, #250); the starting point of a build on recent training (#251); a race
+            # block in another sport and one that does not fit (#254).
             lines.append(str(flag["text"]))
     return "\n".join(lines)[:REASON_LIMIT]
 

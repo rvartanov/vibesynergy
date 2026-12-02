@@ -680,6 +680,22 @@ ITEMS: tuple[Item, ...] = (
         "sport_methods; the replan run's revision block has the method's adjust rules, the "
         "daily advice inputs too.",
     ),
+    Item(
+        "254-mixed",
+        "you",
+        "A B or C race in another sport than your goal race now gets its own block in your "
+        "plan, borrowed from your main sport's easy hours. If it does not fit, the preview "
+        "lets you choose: aim to finish, make it a C race, raise your hours or accept the "
+        "risk. The plan builder lists all races in your season.",
+    ),
+    Item(
+        "254-mixed-ai",
+        "ai",
+        "B/C races in another sport than the A race get race blocks from the season method's "
+        "[blocks] (dose per distance, borrow share, taper share). vibesynergy_plan_preview "
+        "returns blocks, new_sports and block warnings with choices and their edits; "
+        "vibesynergy_plan_settings_set takes block_sports and race_blocks.",
+    ),
 )
 
 VERSION = RELEASES[0].version

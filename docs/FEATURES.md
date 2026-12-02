@@ -405,6 +405,23 @@ Details: [SOURCES.md](SOURCES.md).
   the method's adjust rules. Friel without its article builds as before. A card per method
   (how VibeSynergy applies it, goal, pros, cons, for whom, sources) and a one-line help per
   builder choice from `plan-builder-help`; seeds in `docs/plan-methods`.
+- **Mixed-sport seasons** (#254): the A race's sport and the chosen method set the season's
+  backbone; each sport has its sport method (the main method's default, the KB's suggestion
+  or the athlete's choice). A B or C race in another sport gets a race block of that sport
+  (`race_blocks`): a maintenance dose all season, sharpening weeks before a B race (the long
+  session building up, a specific session a week), then the B/C taper and easy days. The
+  dose per distance, the block's length, how much of a week's hours it may borrow and the
+  taper share are KB rules (`[blocks]` in `season-method`); without them no block is built
+  and the rule is named. The block borrows from the main sport's easy volume, never its key
+  sessions, keeps the week's hours, and its hard session keeps the hard-day spacing across
+  sports (else it is eased). When the hours or the weeks do not cover the dose the preview
+  warns and offers the choices (goal "finish", move to C, raise the hours, accept the risk),
+  each a ready edit that runs the preview again. Adding a race in a sport the plan does not
+  train asks whether to add the sport and with which method (`block_sports`,
+  `sport_methods`); Doorvoeren makes one revision. The plan builder lists every race in the
+  season with its priority or the one VS proposes (A for the goal, B or C by date, distance
+  and sport from `[blocks]`); one Save carries out the settings and priorities together. The
+  preview, the draft and the revision's entry list the blocks per race.
 - **Build on your recent training** (#251): a checkbox in the plan builder, "Bouw verder op je
   recente training", on by default and stored with the builder settings (`recent`). On, a
   build or revision starts from where the athlete is: the first new week from his average

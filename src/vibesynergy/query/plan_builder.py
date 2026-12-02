@@ -9,6 +9,7 @@ nothing is built or written to the plan here.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -16,6 +17,8 @@ from contextvars import ContextVar
 from datetime import date, timedelta
 from typing import Any
 
+# Per race at most this many block choices are stored (an input limit, #254).
+MAX_RACE_CHOICES = 50
 # The methods before #253. The methods on offer now come from the knowledge base
 # (``plan_methods``): any id of the form below is stored; the builder says whether it is there.
 METHODS = ("friel", "polarised", "pyramidal")
@@ -215,6 +218,22 @@ def validate(value: Any) -> dict[str, Any]:
             ):
                 raise ValueError("plan_builder.sport_methods: run, ride or swim -> a method id")
             out[key] = dict(item)
+        elif key == "block_sports":
+            # Per sport whether a B or C race in it gets a race block (#254; default yes).
+            if not isinstance(item, dict) or any(
+                k not in ("run", "ride", "swim") or not isinstance(v, bool) for k, v in item.items()
+            ):
+                raise ValueError("plan_builder.block_sports: run, ride or swim -> true or false")
+            out[key] = dict(item)
+        elif key == "race_blocks":
+            # Per race the athlete's choice when its block does not fit (#254).
+            if not isinstance(item, dict) or len(item) > MAX_RACE_CHOICES:
+                raise ValueError(
+                    f"plan_builder.race_blocks: at most {MAX_RACE_CHOICES} race ids -> a choice"
+                )
+            if any(v not in ("finish", "accept") for v in item.values()):
+                raise ValueError("plan_builder.race_blocks: each choice is finish or accept")
+            out[key] = {str(k)[:200]: v for k, v in item.items()}
         elif key in ("hours_min", "hours_max"):
             hours = float(item)
             if not 1 <= hours <= 40:
@@ -750,12 +769,17 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         for r in training_plan.overview(engine, today)["races"]
     ]
     methods = method_choices(engine, current, method)
+    season = season_races(engine, current, today, method)
     return {
         "settings": current,
         "chosen": sorted(chosen),
         "races": races,
+        # Every race in the season with its priority or the one VS proposes (#254).
+        "season_races": season["races"],
         "choices": {
             **methods,
+            # Per sport with a race block: the method VS suggests and the ones on offer.
+            "block_sports": season["sports"],
             "sports": {
                 k: {n: v if isinstance(v, str) else list(v) for n, v in d.items()}
                 for k, d in SPORTS.items()
@@ -784,6 +808,67 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 "defaults": core_defaults(method),
             },
         },
+    }
+
+
+def _split(current: dict[str, Any]) -> dict[str, float]:
+    """The season's own sports and their share of the hours."""
+    if current.get("sport") == "triathlon":
+        return SPLITS["long" if current.get("distance") in ("middle", "full") else "short"]
+    return SPLITS.get(current.get("sport") or "run", SPLITS["run"])
+
+
+def season_races(engine: Any, current: dict[str, Any], today: date, workout: Any) -> dict[str, Any]:
+    """Building from the calendar (#254): every race from today with its stored priority or
+    the one VS proposes (the goal race A; others B or C by the KB's ``[blocks]``), whether
+    it is in another sport than the season's (and so gets a race block), and per such sport
+    the sport method VS suggests and the ones on offer."""
+    from vibesynergy.query import race_blocks, season_method
+    from vibesynergy.query import races as own_races
+
+    kb = season_method.load(engine)
+    found = own_races.rows(engine, today, since=today)
+    listed = [{"id": r["source_id"], "title": r["title"], "date": str(r["date"])} for r in found]
+    goal_day = _race_date(current, listed)
+    goal = (current.get("goal") or {}).get("race")
+    main = set(_split(current))
+    out: list[dict[str, Any]] = []
+    sports: dict[str, list[str]] = {}
+    for r in found:
+        is_goal = r["source_id"] == goal
+        proposed = "A" if is_goal else race_blocks.propose(kb, r, goal_day)
+        priority = r.get("priority") or proposed
+        sport = race_blocks.sport_of(r)
+        block = sport is not None and sport not in main and priority in ("B", "C") and not is_goal
+        if block and sport is not None:
+            sports.setdefault(sport, []).append(r["title"])
+        km = race_blocks.race_km(r)
+        out.append(
+            {
+                "id": r["source_id"],
+                "title": r["title"],
+                "date": r["date"].isoformat(),
+                "sport": r.get("sport"),
+                "distance_km": round(km, 2) if km else None,
+                "priority": r.get("priority"),
+                "proposed": proposed if not r.get("priority") or is_goal else None,
+                "goal": is_goal,
+                "block": block,
+            }
+        )
+    return {
+        "races": out,
+        "sports": [
+            {
+                "sport": sport,
+                "races": titles,
+                "on": race_blocks.wanted(current, sport),
+                "chosen": (current.get("sport_methods") or {}).get(sport),
+                "suggested": race_blocks.suggested_method(engine, current, sport, kb),
+                "methods": race_blocks.method_choices(engine, sport, workout),
+            }
+            for sport, titles in sorted(sports.items())
+        ],
     }
 
 
@@ -1100,22 +1185,7 @@ def _sessions(
         specs = _legacy_specs(key, phase, kind, minutes, current, method, pattern, no_tests)
 
     def render(day: int, sport: str, template: str, params: dict[str, Any]) -> dict[str, Any]:
-        if template == "swim_technique":  # the drill focus of that week (swim_drills)
-            params["week"] = (start + timedelta(days=day)).isocalendar()[1]
-        done = workout_library.render(template, "nl", method, **params)
-        return {
-            "date": (start + timedelta(days=day)).isoformat(),
-            "sport": sport,
-            "template": template,
-            "name": done["name"],
-            "minutes": round(done["seconds"] / 60),
-            # The session's text; its notes start with the gear line when it uses gear (#112).
-            "description": done["text"],
-            # What built it, for the season layer's template stamp (#142, #229).
-            "params": done["params"],
-            "load": done["load"],
-            "easier": done["easier"],
-        }
+        return _render(start, day, sport, template, params, method)
 
     budget = sum(minutes.values())
     fixed_rows = [(spec, render(*spec[:3], {})) for spec in specs if spec[3] is None]
@@ -1153,6 +1223,30 @@ def _sessions(
         factor *= left / got
     out += _counted_out(shared_rows, counted, render)
     return sorted(out, key=lambda s: (s["date"], s["sport"]))
+
+
+def _render(
+    start: date, day: int, sport: str, template: str, params: dict[str, Any], method: Any
+) -> dict[str, Any]:
+    """One session of the week from a template."""
+    from vibesynergy.query import workout_library
+
+    if template == "swim_technique":  # the drill focus of that week (swim_drills)
+        params["week"] = (start + timedelta(days=day)).isocalendar()[1]
+    done = workout_library.render(template, "nl", method, **params)
+    return {
+        "date": (start + timedelta(days=day)).isoformat(),
+        "sport": sport,
+        "template": template,
+        "name": done["name"],
+        "minutes": round(done["seconds"] / 60),
+        # The session's text; its notes start with the gear line when it uses gear (#112).
+        "description": done["text"],
+        # What built it, for the season layer's template stamp (#142, #229).
+        "params": done["params"],
+        "load": done["load"],
+        "easier": done["easier"],
+    }
 
 
 def _test_due(test: dict[str, Any], week: dict[str, Any], last: int | None, index: int) -> bool:
@@ -1271,17 +1365,23 @@ def _hard_days(
             and not s.get("fixed")
             and (s["sport"] not in _NOT_HARD or (strength and s["sport"] == "strength"))
             and s["template"] not in tests
+            # A race block whose risk the athlete accepted keeps its hard session (#254).
+            and not s.get("block_accept")
         )
 
-    groups: dict[str, list[date]] = {}
+    # The season's own hard sessions first, then a race block's (#254): a block never
+    # takes a hard day from the main sport's key sessions; its hard session is eased.
+    groups: dict[str, list[tuple[bool, date]]] = {}
     for s in sessions:
         if hard(s):
             key = "all" if rules.get("across_sports", True) else s["sport"]
-            groups.setdefault(key, []).append(date.fromisoformat(s["date"]))
+            groups.setdefault(key, []).append((bool(s.get("block")), date.fromisoformat(s["date"])))
     keep: set[tuple[str, date]] = set()
     for key, days in groups.items():
         kept: list[date] = []
-        for day in sorted(set(days)):
+        for _, day in sorted(set(days)):
+            if day in kept:
+                continue
             if len(kept) < limit and all(abs((day - k).days) >= gap for k in kept):
                 kept.append(day)
         keep |= {(key, d) for d in kept}
@@ -1910,10 +2010,197 @@ def _core_week(
     return out, turn
 
 
+# Race blocks (#254) ----------------------------------------------------------------------------
+# A B or C race in another sport gets a block of that sport (``race_blocks``): its sessions
+# come from the sport method's roles (or the KB's templates without a method), take at most
+# the KB's share of the week's hours from the main sport's easy volume, and keep the hard-day
+# spacing with the main sport's key sessions.
+
+_BLOCK_STD = {"maintain": "base", "sharpen": "build", "taper": "taper", "race": "taper"}
+
+
+def _block_template(
+    kb: dict[str, Any], sport: str, kind: str, std: str, plan: Any, method: Any, lacking: set[str]
+) -> str | None:
+    """The template for one of a block's sessions: the role the KB names for it, filled by
+    the sport's method (or by ``[blocks.<sport>] templates`` without one)."""
+    from vibesynergy.query import race_blocks, workout_library
+
+    role = race_blocks.role_of(kb, sport, kind)
+    if role is None:
+        lacking.add(f"blocks.{sport}.roles.{kind}")
+        return None
+
+    def usable(template: str | None) -> bool:
+        return (
+            bool(template)
+            and method.has(template)
+            and workout_library.template(str(template), method) is not None
+        )
+
+    if plan is not None:
+        found = plan.template(sport, [std], std, role)
+        if usable(found):
+            return found
+    found = race_blocks.own_template(kb, sport, role)
+    if usable(found):
+        return found
+    lacking.add(f"blocks.{sport}.templates.{role}")
+    return None
+
+
+def _block_week(
+    monday: date,
+    items: dict[str, dict[str, Any]],
+    total: float,
+    kb: dict[str, Any],
+    plan: Any,
+    method: Any,
+    lacking: set[str],
+    scale: float = 1.0,
+    check: bool = True,
+) -> tuple[list[tuple[str, dict[str, Any]]], dict[str, float], dict[str, float]]:
+    """The block sessions of a week, rendered without a day yet, as (kind, session); the
+    minutes per block sport; and per race the share of the cap it wanted (above 1: it did not
+    fit). A block that does not fit the KB's share of the week's hours keeps its set-length
+    sessions and shortens the others, then leaves out its easy ones, last first; an accepted
+    risk builds the whole dose. ``scale``: in the season's recovery weeks the block's
+    sessions shorten by the same share as the week (and ``check`` is off: the fit is judged
+    on the load weeks)."""
+    from vibesynergy.query import race_blocks, workout_library
+
+    share = race_blocks.borrow_cap(kb)
+    cap = share * total * 60 if share is not None else None
+    if share is None and items:
+        lacking.add("blocks.max_borrow_share")
+    out: list[tuple[str, dict[str, Any]]] = []
+    minutes: dict[str, float] = {}
+    ratios: dict[str, float] = {}
+    for sport, item in items.items():
+        std = _BLOCK_STD[item["stage"]]
+        rows: list[tuple[str, str, float | None]] = []
+        for kind, wanted in item["sessions"]:
+            template = _block_template(kb, sport, kind, std, plan, method, lacking)
+            if template is None:
+                continue
+            takes = "minutes" in workout_library.defaults(template, method)
+            rows.append((kind, template, wanted * scale if takes and wanted is not None else None))
+
+        def build(
+            rows: list[tuple[str, str, float | None]], factor: float, sport: str = sport
+        ) -> list[Any]:
+            return [
+                (
+                    kind,
+                    _render(
+                        monday,
+                        0,
+                        sport,
+                        template,
+                        {"minutes": max(20, int(round(w * factor / 5) * 5))} if w else {},
+                        method,
+                    ),
+                )
+                for kind, template, w in rows
+            ]
+
+        done = build(rows, 1.0)
+        got = sum(s["minutes"] for _, s in done)
+        mine = cap / max(len(items), 1) if cap is not None else None
+        if check and mine is not None and got > mine and item["stage"] in ("maintain", "sharpen"):
+            key = item["key"]
+            ratios[key] = max(ratios.get(key, 1.0), got / mine if mine else math.inf)
+        if mine is not None and got > mine and not item["accept"]:
+            # Shorten the sessions that take minutes; then leave out easy ones, last first.
+            fixed = sum(s["minutes"] for (k, s), r in zip(done, rows, strict=True) if r[2] is None)
+            for _ in range(len(rows) + 1):
+                flexible = [r for r in rows if r[2] is not None]
+                left = mine - fixed
+                if not flexible or left >= 20 * len(flexible):
+                    break
+                easy = [i for i, r in enumerate(rows) if r[0] == "maintenance"]
+                if not easy:
+                    break
+                rows.pop(easy[-1])
+            flexible = [r for r in rows if r[2] is not None]
+            wanted_sum = sum(r[2] or 0 for r in flexible)
+            factor = min(1.0, max(mine - fixed, 0) / wanted_sum) if wanted_sum else 1.0
+            done = build(rows, factor)
+            while done and sum(s["minutes"] for _, s in done) > mine + 5:
+                drop = [i for i, (k, _) in enumerate(done) if k != "long"] or [len(done) - 1]
+                done.pop(drop[-1])
+        for _, session in done:
+            session["block"] = item["key"]
+            session["block_stage"] = item["stage"]
+            if item["accept"]:
+                session["block_accept"] = True
+        out += done
+        minutes[sport] = float(sum(s["minutes"] for _, s in done))
+    return out, minutes, ratios
+
+
+def _block_days(
+    monday: date,
+    block: list[tuple[str, dict[str, Any]]],
+    found: list[dict[str, Any]],
+    current: dict[str, Any],
+    gap: int,
+    last: dict[str, int],
+    method: Any,
+) -> list[dict[str, Any]]:
+    """The block's sessions on days of the week: the hard one first, at least ``gap`` days
+    from every hard session of the main sport (else it is eased); the long one on the day with
+    the fewest sessions, late in the week; the easy ones spread over the quietest days. One
+    block session a day, never on a rest day, and in race week only before the race."""
+    rest = set(current.get("rest_days") or [])
+    count = [0] * 7
+    hard: set[int] = set()
+    for s in found:
+        day = (date.fromisoformat(s["date"]) - monday).days
+        count[day] += 1
+        if s.get("load") == "hard" and not s.get("fixed") and s["sport"] not in _NOT_HARD:
+            hard.add(day)
+    used: dict[int, dict[str, Any]] = {}
+    order = sorted(block, key=lambda b: {"specific": 0, "long": 1}.get(b[0], 2))
+    for kind, session in order:
+        limit = last.get(session["sport"], 6)
+        days = [d for d in range(limit + 1) if d not in rest and d not in used]
+        if not days:
+            continue
+        if session.get("load") == "hard":
+            ok = [d for d in days if all(abs(d - h) >= max(gap, 1) for h in hard)]
+            if ok or session.get("block_accept"):
+                day = min(
+                    ok or [d for d in days if d not in hard] or days, key=lambda d: (count[d], d)
+                )
+                hard.add(day)
+            else:
+                eased = _ease(session, method)
+                if eased is None:
+                    continue
+                session = {**eased, "eased_for": "hard_days"}
+                day = min(days, key=lambda d: (count[d], d))
+        elif kind == "long":
+            day = min(days, key=lambda d: (count[d], -d))
+        else:
+            day = min(
+                days,
+                key=lambda d: (count[d], -min([abs(d - u) for u in used] or [7]), d),
+            )
+        used[day] = {**session, "date": (monday + timedelta(days=day)).isoformat()}
+    return [used[d] for d in sorted(used)]
+
+
 def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written."""
-    from vibesynergy.query import plan_methods, recent_start, season_method, workout_method
+    from vibesynergy.query import (
+        plan_methods,
+        race_blocks,
+        recent_start,
+        season_method,
+        workout_method,
+    )
     from vibesynergy.query import races as own_races
 
     info = settings(engine, data_dir, today)
@@ -1929,15 +2216,29 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     upcoming = [r for r in own_races.rows(engine, today, since=start) if r["date"] >= start]
     kb = season_method.load(engine)
     method = workout_method.load(engine)
+    split = _split(current)
+    # A sport with a race block (#254) gets the sport method the athlete chose, the one the
+    # main method names, or the KB's suggestion; the settings themselves stay as they are.
+    with_blocks = dict(current)
+    chosen_methods = dict(current.get("sport_methods") or {})
+    for r in upcoming:
+        sport = race_blocks.sport_of(r)
+        if (
+            sport is not None
+            and sport not in split
+            and sport not in chosen_methods
+            and r.get("priority") in ("B", "C")
+            and race_blocks.wanted(current, sport)
+        ):
+            suggested = race_blocks.suggested_method(engine, current, sport, kb)
+            if suggested:
+                chosen_methods[sport] = suggested
+    with_blocks["sport_methods"] = chosen_methods
     # The training method from the KB drives the season (#253); None: the builder of before
     # (Friel without its article, or a method that is not complete, named in the notes).
-    plan, method_notes = plan_methods.season_plan(engine, current, method)
+    plan, method_notes = plan_methods.season_plan(engine, with_blocks, method)
     if plan is not None:
         kb = method_kb(kb, plan)
-    if current.get("sport") == "triathlon":
-        split = SPLITS["long" if current.get("distance") in ("middle", "full") else "short"]
-    else:
-        split = SPLITS.get(current.get("sport") or "run", SPLITS["run"])
     # Build on the recent training (#251): where the athlete is, or None to build from the
     # settings alone (the setting off, a KB rule missing, or nothing done to build on).
     begin, start_point, recent_notes = recent_start.start_point(
@@ -1989,6 +2290,22 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             if rule not in missing:
                 notes.append({"kind": "kb_rule_missing", "rule": rule})
                 missing.add(rule)
+    # Race blocks for B and C races in another sport (#254).
+    blocks = race_blocks.layout(
+        kb, current, [r for r in upcoming if r.get("priority") in ("B", "C")], frame, set(split)
+    )
+    for note in blocks["notes"]:
+        if note.get("kind") != "kb_rule_missing" or note.get("rule") not in missing:
+            notes.append(note)
+            missing.add(note.get("rule"))
+    gap = plan.min_gap_days if plan is not None else 0
+    if blocks["blocks"] and not gap:
+        found_gap = race_blocks.hard_gap_days(kb)
+        if found_gap is None and plan is None:
+            notes.append({"kind": "kb_rule_missing", "rule": "blocks.hard_gap_days"})
+        gap = found_gap or 1
+    by_key = {b["key"]: b for b in blocks["blocks"]}
+    block_lacking: set[str] = set()
     weeks = []
     for w in frame:
         monday = w["monday"]
@@ -1999,7 +2316,34 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             share = season_method.number(kb, "races", r["priority"], "week_hours_share")
             if share is not None:
                 total = _round_quarter(total * share)
-        minutes = {sport: total * 60 * share for sport, share in split.items()}
+        items = blocks["weeks"][frame.index(w)]
+        block, block_minutes, ratios = _block_week(
+            monday,
+            items,
+            total,
+            kb,
+            plan,
+            method,
+            block_lacking,
+            values["recovery_share"] if w["kind"] == "recovery" else 1.0,
+            w["kind"] == "load",
+        )
+        for key, ratio in ratios.items():
+            b = by_key[key]
+            b["needed_ratio"] = max(b["needed_ratio"], ratio)
+            if ratio > 1.0:
+                b["fits"] = False
+        for sport, m in block_minutes.items():
+            b = by_key[items[sport]["key"]]
+            b["borrowed_hours"] = max(b["borrowed_hours"], _round_quarter(m / 60))
+        main_minutes = max(total * 60 - sum(block_minutes.values()), 0)
+        minutes = {sport: main_minutes * share for sport, share in split.items()}
+        # Block sports end with their race: in race week only the days before it.
+        race_day = {
+            sport: (item["race"]["date"] - monday).days - 1
+            for sport, item in items.items()
+            if item["stage"] == "race"
+        }
         # A sport tested recently gets no new test yet (#251).
         fresh = {sport for sport, until in no_tests.items() if monday < until}
         specs = None
@@ -2019,6 +2363,11 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             no_tests=fresh,
             specs=specs,
         )
+        if block:
+            found = sorted(
+                found + _block_days(monday, block, found, current, gap, race_day, method),
+                key=lambda s: (s["date"], s["sport"]),
+            )
         sessions, effect = _place(monday, w["kind"], found, current, method)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).
@@ -2040,10 +2389,24 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 fresh,
                 specs,
             )
+            if block:
+                found = sorted(
+                    found + _block_days(monday, block, found, current, gap, race_day, method),
+                    key=lambda s: (s["date"], s["sport"]),
+                )
             sessions, effect = _place(monday, w["kind"], found, current, method)
         if plan is not None:
             tests = {spec[2] for spec in specs or [] if spec[1].endswith(":test")}
             sessions = _hard_days(sessions, w, plan, method, tests)
+        for s in sessions:
+            if (
+                s.get("block")
+                and s.get("eased_for") == "hard_days"
+                and s["block_stage"] == "sharpen"
+                and w["kind"] == "load"
+            ):
+                # The method's hard days leave no room for the block's specific session.
+                by_key[s["block"]]["eased_specific"] += 1
         kept = []
         for s in sessions:
             day = date.fromisoformat(s["date"])
@@ -2101,7 +2464,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             "phase": w["phase"],
             "kind": w["kind"],
             "hours": total,
-            "sports": {sport: round(m / 60, 2) for sport, m in minutes.items()},
+            "sports": {
+                sport: round(m / 60, 2) for sport, m in {**minutes, **block_minutes}.items()
+            },
             "sessions": kept,
             "races": [
                 {"title": r["title"], "date": r["date"].isoformat(), "priority": r["priority"]}
@@ -2158,6 +2523,13 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 f"{', '.join(sorted(lacking)[:6])}; die sessies staan niet in het schema.",
             }
         )
+    # A block that does not fit asks the athlete to choose; each block in one line (#254).
+    for rule in sorted(block_lacking - missing):
+        notes.append({"kind": "kb_rule_missing", "rule": rule})
+    notes += race_blocks.finish_notes(blocks["blocks"], current)
+    for b in blocks["blocks"]:
+        b["text"] = race_blocks.summary_text(b)
+        notes.append({"kind": "block_plan", "race": b["race"], "text": b["text"]})
     if start_point is not None:
         start_point = recent_start.finish(start_point, weeks)
         if start_point.get("used"):
@@ -2169,6 +2541,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         "start_point": start_point,
         "weeks": weeks,
         "notes": notes,
+        "blocks": blocks["blocks"],
+        "block_methods": {sport: chosen_methods.get(sport) for sport in blocks["sports"]},
         "method": {
             "season_method": kb.get("_version"),
             "workout_method": method.version,
@@ -2366,6 +2740,10 @@ def merge(
     return {**out, "kept": kept}
 
 
+# What a revision's result carries of the season it was built from.
+SEASON_KEYS = ("start", "race_date", "end_date", "method", "start_point", "blocks", "block_methods")
+
+
 def apply(
     engine: Any,
     data_dir: Any,
@@ -2413,9 +2791,7 @@ def apply(
             notes=season["notes"],
         )
         out["kept"] = found["kept"]
-        out["season"] = {
-            k: season[k] for k in ("start", "race_date", "end_date", "method", "start_point")
-        }
+        out["season"] = {k: season[k] for k in SEASON_KEYS}
         return out
     out = plan_revision.apply(
         engine,
@@ -2432,7 +2808,5 @@ def apply(
         dry_run=dry_run,
     )
     out["kept"] = found["kept"]
-    out["season"] = {
-        k: season[k] for k in ("start", "race_date", "end_date", "method", "start_point")
-    }
+    out["season"] = {k: season[k] for k in SEASON_KEYS}
     return out

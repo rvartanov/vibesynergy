@@ -77,6 +77,17 @@ The short "What changed" the portal shows after an update is in
   cons, who it suits and its sources. Your choice is open; open the others to compare. The
   builder's other choices (rhythm, taper, doubles, tests, strength, mobility, core) have a
   one-line explanation too (#252).
+- Seasons with races in more than one sport: your goal race and your training method still
+  set the season, and a B or C race in another sport (a half marathon in a cycling season,
+  say) now gets its own block of that sport: a few sessions a week all season, sharper weeks
+  before a B race with a longer long session and one specific session, then the taper and
+  easy days around the race. The block borrows hours from your main sport's easy sessions,
+  never from its key sessions, stays within your hours, and a hard run and a hard ride count
+  together for your hard days. When your hours or the weeks left are too few, the preview
+  says so and lets you choose: aim to finish, make it a C race, raise your hours or accept
+  the risk. Adding a race in a sport your plan does not train yet asks whether to add that
+  sport and with which method. The plan builder lists all races in your season with the
+  priority VibeSynergy proposes, and the preview and draft show each block (#254).
 
 ## 0.1.0-beta.0.41 – 2-12-2026
 
