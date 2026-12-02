@@ -304,6 +304,22 @@ Details: [SOURCES.md](SOURCES.md).
   the install sets `[coach_runner] replan = true`; until then the trigger only logs.
   Garmin and intervals.icu events are no races; the races they held moved into VibeSynergy
   once, and `vibesynergy plan import-races` copies new ones on request.
+- **More replan triggers, from the knowledge base** (#259): a revision also starts on a
+  partial week (done hours under the season method's `[recent] missed_share` of planned), a
+  key or long session the AI coach could not move, unplanned extra load (adds recovery), an
+  injury cleared (a return ramp), low readiness for several days (HRV, resting HR,
+  readiness), a new confirmed threshold, fitness (CTL) off the plan's curve for weeks, a B or
+  C race result and the end of the season after an A race (recovery, then a prompt for the
+  next season); a race or event in a sport the plan does not train yet is named as such.
+  Each trigger, its thresholds and its action come from `[triggers.<id>]` in the season
+  method, overridable per training method, which can add its own (MAF stagnation, a grey-zone
+  drift for polarised and 80/20, Lydiard's phase criteria, Daniels' race result, a new CSS
+  or FTP for a sport method in a mixed plan). The action is the lightest that works: tune
+  (the AI coach inside the horizon), rerender (sessions rebuilt from their templates with the
+  new values; hand edits and agreements stay) or replan (the builder from next Monday). Each
+  occurrence gives at most one revision, through the usual debounce and daily limit, and
+  the audit row and the revision entry name the trigger and its data. A trigger without its
+  rule stays off and is named (`replan.triggers_off`).
 - **Races and events, added, changed and deleted** (#91): Planning & progress → "Races and
   events" lists your races (countdown, priority, projected race-day form) and your other
   events (group training, training camp, holiday, not available, other, over one or more

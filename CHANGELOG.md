@@ -77,6 +77,17 @@ The short "What changed" the portal shows after an update is in
   cons, who it suits and its sources. Your choice is open; open the others to compare. The
   builder's other choices (rhythm, taper, doubles, tests, strength, mobility, core) have a
   one-line explanation too (#252).
+- Your plan now also gets revised when your training, body or season asks for it: a week
+  with clearly fewer hours than planned, a long or key session you could not make up,
+  unplanned extra load (you get recovery, not more training), an injury that is over, several
+  days of low readiness, a new threshold, fitness clearly behind or ahead of the plan for
+  weeks, a B or C race result, and the end of your season after your A race (recovery first,
+  then a prompt to plan the next one). A race in a sport your plan does not train yet is
+  named as such. Your training method can add its own signals, such as a MAF test that stops
+  improving or too much grey-zone time. Each one gives at most one revision, with the usual
+  notice, undo and comments, and it does the least that works: adjust the coming days,
+  rebuild the workouts with new values, or revise the season. Every signal and its
+  thresholds come from the knowledge base (#259).
 
 ## 0.1.0-beta.0.41 – 2-12-2026
 

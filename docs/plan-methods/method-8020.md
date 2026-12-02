@@ -207,6 +207,16 @@ substitute_run = "ride_endurance"
 applies = { triathlon = ["middle", "full"] }
 [variants.long_course.intensity]
 specific = { low = 0.80, moderate_high = 0.20, avoid = ["Y"], allow = ["X"] }   # zone X = racetempo
+
+# Signalen voor een herziening (#259). 80/20: meer dan 10 % van de tijd in de matige zone
+# (zone 3 van vijf) twee weken op rij = de verdeling herstellen binnen de horizon.
+[triggers.grey_zone]
+kind = "intensity_drift"
+action = "tune"
+zone_kind = "hr"
+zones = [3]
+max_share = 0.10
+weeks = 2
 ```
 
 ## Wat hier interpretatie is

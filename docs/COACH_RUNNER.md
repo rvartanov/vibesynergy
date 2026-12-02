@@ -444,6 +444,36 @@ changed nothing and no comment waits, the run ends without a model call (`no_cha
 a good run the comments it was shown are marked read. Tests:
 `tests/test_replan_foundations.py`, `tests/test_replan_task.py`.
 
+### KB triggers (#259)
+
+The fingerprint also holds `signals` (`coach_runner/replan_triggers.py`): per trigger the
+keys of its current occurrences. Which triggers exist, their thresholds and their action
+come only from the KB: `[triggers.<id>]` in `season-method`, deep-merged with the chosen
+training method's `[triggers]` (which may also add its own, with `kind` naming the
+detector, or switch one off with `on = false`); a sport method's triggers act on its sport
+only and take over the season's trigger of the same id there. Detectors: `partial_week`,
+`missed_key`, `extra_load`, `injury_cleared`, `low_readiness`, `new_threshold`,
+`fitness_drift`, `race_result`, `season_end`, `intensity_drift`, `test_trend` (`lactate` has
+no data yet). The shape is in [plan-methods/README.md](plan-methods/README.md#replan-triggers-259).
+
+A new key of a trigger that was there before is a change (`triggers.fired`, `<id>:<key>`);
+a trigger seen for the first time only sets its baseline, so a new KB rule never floods.
+Streaks (low readiness, fitness drift, grey zone) keep the key they started with, so they
+fire once. The pending changes carry `trigger_info` (the trigger, its action, its rule's
+article and its data); `replan.pending` / `replan.would_run` hold it in `detail.triggers`,
+and the revision's cause has one item per trigger (`kind` `trigger`, a clear cause). A
+trigger with a key missing or not valid, or whose data VibeSynergy lacks, stays off; the
+list is in the state doc (`triggers_off`) and in the audit log (`replan.triggers_off`)
+whenever it changes. The heavier detectors run at most every 15 minutes (`HEAVY_EVERY`).
+
+The action is the heaviest that the fired triggers name, each the lightest that works for
+itself: `tune` sends the run to the AI coach without a builder revision; `rerender` builds
+the planned sessions after today again from their templates (`workout_rerender`), skipping
+hand edits and agreements, as one revision (no changes and nothing to tune: no model call);
+`replan` runs the builder from next Monday, like a settings change. The run's first message
+names each trigger with its data and, after an A race, asks the AI coach to prompt for the
+next season. Tests: `tests/test_replan_triggers.py`.
+
 ## Continuous advice (#90)
 
 Decided by the athlete on 17-11-2026: the advice is revised all the time, and every view

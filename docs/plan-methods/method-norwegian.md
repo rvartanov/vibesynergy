@@ -293,6 +293,14 @@ warmup = { minutes = 15, hr_zone = [1] }
 work = { target = "lthr_pct" }
 recovery = { hr_zone = [1], cue = "Lactaat meten" }
 cooldown = { minutes = 10, hr_zone = [1] }
+
+# Signalen voor een herziening (#259). Noorse methode: lactaat boven de bovengrens van de
+# drempelsessies = de drempelintensiteit omlaag. VS heeft nog geen lactaatwaarden; tot die
+# er zijn staat dit signaal uit en noemt VS het.
+[triggers.lactate_high]
+kind = "lactate"
+action = "tune"
+above_mmol = 4.5
 ```
 
 ## Wat hier interpretatie is

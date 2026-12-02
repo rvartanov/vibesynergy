@@ -173,6 +173,12 @@ ease_to = "easier"
 missed_week = { css_offset_add = 1 }
 # Nieuwe CSS pas overnemen na controle van de lap-data (SWIMDQ-1).
 new_threshold_check = ["SWIMDQ-1"]
+
+# Signalen voor een herziening (#259). CSS: een nieuwe CSS geeft nieuwe zwemsets (zelfde
+# opbouw, nieuwe tijden). In een schema met meer sporten geldt dit alleen voor het zwemmen.
+[triggers.new_threshold]
+action = "rerender"
+metrics = ["css"]
 ```
 
 ## Wat hier interpretatie is
