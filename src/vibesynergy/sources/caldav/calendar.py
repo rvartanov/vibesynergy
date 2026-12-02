@@ -15,6 +15,9 @@ from vibesynergy.sources.caldav.client import calendar_url, object_url
 from vibesynergy.store.raw import RawRecord
 
 LEGACY_SOURCE = "hermes-garmin-v2"
+# The keys an owned mirror may carry: the VibeSynergy plan's (``vs:``, #229) and the Garmin
+# schedule's from before (``garmin:``). The UID and resource name are derived from the key.
+MIRROR_PREFIXES = ("vs:", "garmin:")
 MAX_OCCURRENCES = 10000
 
 
@@ -42,7 +45,7 @@ def parse_object(obj: dict, base: str) -> tuple[Calendar, str | None]:
         raise ValueError("Suspicious recurring or multi-event legacy mirror")
     event = events[0]
     key = event.get("X-HERMES-KEY")
-    if not isinstance(key, str) or not key.startswith("garmin:"):
+    if not isinstance(key, str) or not key.startswith(MIRROR_PREFIXES):
         raise ValueError("Invalid legacy mirror key")
     digest = hashlib.sha256(key.encode()).hexdigest()
     if (

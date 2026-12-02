@@ -1,4 +1,5 @@
-"""Guarded Garmin → CalDAV mirror. Synthetic calendars only; copying stays opt-in."""
+"""Guarded plan → CalDAV mirror (the Garmin schedule before #229). Synthetic calendars only;
+copying stays opt-in."""
 
 from __future__ import annotations
 
@@ -232,56 +233,6 @@ def test_reconcile_processes_large_changes_in_batches_instead_of_aborting(runtim
     assert second["created"] == 5
     assert second["skipped"] is None
     assert second["batch_limited"] is False
-
-
-def test_title_and_date_without_a_native_key_do_not_create(runtime):
-    raw = runtime.raw.put(
-        source="garmin",
-        dataset="scheduled_workouts",
-        item_key="synthetic",
-        payload=b"{}",
-        content_type="application/json",
-    )
-    with runtime.engine.begin() as conn:
-        write_records(
-            conn,
-            [PlannedItem("workout:17", DAY, "workout", title="Tempo")],
-            source="garmin",
-            raw_item_id=raw.id,
-        )
-    wanted, unkeyed = calendar_mirror.load_desired(runtime.engine, date(2026, 10, 5))
-    assert wanted == [] and unkeyed == 1
-    calendar = MemoryCalendar()
-    assert run(runtime, calendar, wanted, unkeyed_future=unkeyed)["created"] == 0
-    assert calendar.calls == []
-
-
-def test_load_desired_ignores_garmin_history_outside_create_window(runtime):
-    old = date(2024, 1, 1)
-    raw = runtime.raw.put(
-        source="garmin",
-        dataset="scheduled_workouts",
-        item_key="synthetic",
-        payload=b"{}",
-        content_type="application/json",
-    )
-    with runtime.engine.begin() as conn:
-        write_records(
-            conn,
-            [
-                PlannedItem(
-                    "workout:old",
-                    old,
-                    "workout",
-                    title="Old plan",
-                    extra={"native_calendar_key": "garmin:workout:old"},
-                )
-            ],
-            source="garmin",
-            raw_item_id=raw.id,
-        )
-    wanted, _unkeyed = calendar_mirror.load_desired(runtime.engine, date(2026, 10, 5))
-    assert wanted == []
 
 
 def test_coach_copy_stays_on_the_calendar_and_not_on_garmin(runtime):
@@ -606,22 +557,6 @@ def test_writer_sends_etag_preconditions_and_not_the_password_in_the_url():
         writer.put(href, b"calendar", match='"1"')
 
 
-def test_stale_garmin_coverage_blocks_writes(runtime):
-    stale = utc_now() - timedelta(days=3)
-    with runtime.engine.begin() as conn:
-        conn.execute(
-            insert(dataset_state).values(
-                source="garmin",
-                dataset="scheduled_workouts",
-                last_attempt_at=stale,
-                last_success_at=stale,
-                synced_from=date(2026, 10, 1),
-                synced_until=date(2026, 10, 31),
-            )
-        )
-    assert calendar_mirror.garmin_coverage(runtime.engine) is None
-
-
 @pytest.mark.parametrize("operation", ["create", "update", "delete"])
 def test_process_interruption_recovers_saved_intent_before_new_revision(runtime, operation):
     class InterruptedCalendar(MemoryCalendar):
@@ -676,7 +611,6 @@ def test_timeout_recovery_uses_saved_revision_when_garmin_changes(runtime):
 def test_preview_projects_adoption_without_modifying_ledger(runtime, monkeypatch, wanted, op):
     calendar = MemoryCalendar([mirror(title="Old")])
     monkeypatch.setattr(calendar_mirror, "load_desired", lambda *_: (wanted, 0))
-    monkeypatch.setattr(calendar_mirror, "garmin_coverage", lambda *_: COVERED)
     preview = calendar_mirror.preview(
         runtime.engine,
         calendar,
@@ -698,7 +632,6 @@ def test_preview_includes_external_edit_conflicts(runtime, monkeypatch):
     run(runtime, calendar, wanted)
     calendar.objects[href_for(BASE, KEY)] = mirror(title="Personal edit")
     monkeypatch.setattr(calendar_mirror, "load_desired", lambda *_: (wanted, 0))
-    monkeypatch.setattr(calendar_mirror, "garmin_coverage", lambda *_: COVERED)
     result = calendar_mirror.preview(
         runtime.engine,
         calendar,
@@ -716,3 +649,162 @@ def test_no_creates_or_updates_outside_recent_coverage(runtime):
     run(runtime, calendar, wanted, covered_until=date(2026, 10, 9))
     result = run(runtime, calendar, wanted, covered_until=date(2026, 10, 9))
     assert result["created"] == result["updated"] == 0
+
+
+# --- the VibeSynergy plan as the source (#229 phase 4) ------------------------------------------
+
+TODAY = date(2026, 10, 5)
+
+
+def _plan_session(rt, day: date, name: str = "Duurloop 45'") -> str:
+    from vibesynergy.query import plan_model, plan_revision
+
+    if plan_model.current_plan_id(rt.engine) is None:
+        plan_model.create_plan(
+            rt.engine,
+            name="Season",
+            start=TODAY,
+            end=TODAY + timedelta(days=7 * 30),
+            reason="new season",
+            author="athlete",
+        )
+    out = plan_revision.apply(
+        rt.engine,
+        reason="season",
+        author="athlete",
+        cause={"kind": "build"},
+        today=TODAY,
+        horizon_end=TODAY + timedelta(days=8),
+        sessions=[
+            {
+                "date": day,
+                "name": name,
+                "sport": "Run",
+                "description": "Rustig.\n\nMain set\n- 45m Z2 HR",
+                "layer": "season",
+            }
+        ],
+    )
+    return plan_revision.get(rt.engine, out["revision"])["changes"]["sessions"][0]["id"]
+
+
+def test_the_plan_is_what_is_copied_sessions_races_and_events(runtime):
+    from tests_helpers import add_race
+
+    from vibesynergy.query import race_events
+
+    near = _plan_session(runtime, DAY)
+    far = _plan_session(runtime, TODAY + timedelta(days=300), name="Lange duurloop")
+    race = add_race(runtime.engine, "Hometown 10K", TODAY + timedelta(days=60), "B")
+    camp = race_events.add(
+        runtime.engine,
+        {"kind": "camp", "name": "Synthetic camp", "date": "2026-11-20", "end_date": "2026-11-22"},
+        reason="r",
+        author="t",
+    )
+    # A Garmin schedule item is no part of it any more (#153, #229).
+    raw = runtime.raw.put(
+        source="garmin",
+        dataset="scheduled_workouts",
+        item_key="synthetic",
+        payload=b"{}",
+        content_type="application/json",
+    )
+    with runtime.engine.begin() as conn:
+        write_records(
+            conn,
+            [
+                PlannedItem(
+                    "workout:9",
+                    DAY,
+                    "workout",
+                    title="Garmin Coach",
+                    extra={"native_calendar_key": "garmin:workout:9"},
+                )
+            ],
+            source="garmin",
+            raw_item_id=raw.id,
+        )
+    wanted, unkeyed = calendar_mirror.load_desired(runtime.engine, TODAY)
+    keys = {d.origin_id: d for d in wanted}
+    assert unkeyed == 0 and not any(k.startswith("garmin:") for k in keys)
+    assert keys[f"vs:session:{near}"].title == "Duurloop 45'"
+    assert keys[f"vs:session:{far}"].day == TODAY + timedelta(days=300)  # the whole season
+    assert keys[f"vs:race:{race}"].title == "Hometown 10K (B)"
+    camp_id = camp["race"]["id"]
+    event = keys[f"vs:event:{camp_id}"]
+    assert (event.day, event.end) == (date(2026, 11, 20), date(2026, 11, 23))
+    calendar = MemoryCalendar([personal()])
+    out = run(runtime, calendar, wanted, covered_until=calendar_mirror.plan_coverage(TODAY))
+    assert out["created"] == len(wanted)
+    stored = calendar.objects[href_for(BASE, f"vs:event:{camp_id}")]["data"]
+    assert "DTSTART;VALUE=DATE:20261120" in stored and "DTEND;VALUE=DATE:20261123" in stored
+    # Every copy proves it is VibeSynergy's own; the personal event is never touched.
+    for obj in calendar.objects.values():
+        _parsed, key = parse_object(obj, BASE)
+        assert key is None or key.startswith("vs:")
+    assert calendar.objects[BASE + "personal.ics"]["etag"] == '"personal"'
+
+
+def test_a_moved_session_is_updated_and_a_removed_one_deleted(runtime):
+    from vibesynergy.query import plan_model
+
+    moved = _plan_session(runtime, DAY)
+    gone = _plan_session(runtime, DAY + timedelta(days=1), name="Intervallen")
+    calendar = MemoryCalendar()
+    covered = calendar_mirror.plan_coverage(TODAY)
+    run(runtime, calendar, calendar_mirror.load_desired(runtime.engine, TODAY)[0])
+    plan_model.move_session(
+        runtime.engine, session_id=moved, day=DAY + timedelta(days=3), reason="r", author="a"
+    )
+    plan_model.skip_session(runtime.engine, session_id=gone, reason="r", author="a")
+    out = run(
+        runtime,
+        calendar,
+        calendar_mirror.load_desired(runtime.engine, TODAY)[0],
+        covered_until=covered,
+    )
+    assert out["updated"] == 1 and out["deleted"] == 1
+    assert (
+        "DTSTART;VALUE=DATE:20261013"
+        in calendar.objects[href_for(BASE, f"vs:session:{moved}")]["data"]
+    )
+    assert href_for(BASE, f"vs:session:{gone}") not in calendar.objects
+
+
+def test_the_switch_replaces_garmin_copies_from_today_and_keeps_the_rest(runtime, monkeypatch):
+    """First runs after #229 on a calendar that holds copies of the Garmin schedule: the
+    preview counts them, the first run records them, the next removes only the owned,
+    unchanged ones from today on. Past and edited copies stay; nothing is duplicated."""
+    session = _plan_session(runtime, DAY)
+    past = mirror(key="garmin:workout:1", title="Old run", day=TODAY - timedelta(days=3))
+    future = mirror(key="garmin:workout:2", title="Duurloop 45'", day=DAY, etag='"g2"')
+    edited = mirror(key="garmin:workout:3", title="Tempo", day=DAY + timedelta(days=2), etag='"g3"')
+    calendar = MemoryCalendar([personal(), past, future, edited])
+    # The athlete changed one copy by hand before: it no longer matches what was written.
+    run(runtime, calendar, [Desired("garmin:workout:3", DAY + timedelta(days=2), "Tempo")])
+    calendar.objects[edited["url"]] = mirror(
+        key="garmin:workout:3",
+        title="Tempo, my own note",
+        day=DAY + timedelta(days=2),
+        etag='"g3b"',
+    )
+    calendar.calls.clear()
+    preview = calendar_mirror.preview(
+        runtime.engine, calendar, calendar_url=BASE, account_id="acct", today=TODAY
+    )
+    assert preview["ready_for_writes"] and preview["legacy"] == 1
+    assert preview["counts"]["create"] == 1 and preview["counts"]["conflict"] == 1
+    assert calendar.calls == []
+    desired = calendar_mirror.load_desired(runtime.engine, TODAY)[0]
+    covered = calendar_mirror.plan_coverage(TODAY)
+    for _ in range(3):
+        run(runtime, calendar, desired, covered_until=covered)
+    keys = set()
+    for obj in calendar.objects.values():
+        _parsed, key = parse_object(obj, BASE)
+        keys.add(key)
+    assert f"vs:session:{session}" in keys
+    assert "garmin:workout:2" not in keys  # replaced by the plan's own copy, no double
+    assert {"garmin:workout:1", "garmin:workout:3", None} <= keys  # past, edited, personal
+    assert all(call[1] != past["url"] and call[1] != edited["url"] for call in calendar.calls)

@@ -1,5 +1,6 @@
-// Garmin target selector: the calendar Garmin workouts are copied onto
-// (Settings → Sync between sources).
+// The calendar your plan is copied onto (Settings → Publishing and sync): the sessions,
+// races and events of your VibeSynergy plan for the whole season (#229). Before #229 this
+// copied the Garmin schedule; those older copies are replaced from today on.
 import { get, post } from "./api.js";
 import { esc, userDate } from "./format.js";
 import { t } from "./i18n.js";
@@ -9,8 +10,8 @@ export async function garminTargetSettings(el, { stale, status, sources = false 
   if (stale?.() || !el.isConnected) return;
   const calendars = data.target_calendars || [];
   el.innerHTML = `<div class="field">
-    <label for="garmin-target-calendar">${t("Calendar for Garmin workouts")}</label>
-    <p class="sub" id="garmin-target-help">${t("Choose where Garmin workouts will appear.")}</p>
+    <label for="garmin-target-calendar">${t("Calendar for your plan")}</label>
+    <p class="sub" id="garmin-target-help">${t("Choose where your plan will appear.")}</p>
     ${calendars.length ? `<select class="btn" id="garmin-target-calendar" aria-describedby="garmin-target-help">
       <option value="">${t("None")}</option>
       ${calendars.map((c) => `<option value="${esc(c.url)}"${data.garmin_target_calendar === c.url ? " selected" : ""}>${esc(c.name)}</option>`).join("")}
@@ -24,7 +25,7 @@ export async function garminTargetSettings(el, { stale, status, sources = false 
   <div class="field">
     <label class="check" for="garmin-mirror-enabled">
       <input type="checkbox" id="garmin-mirror-enabled" aria-describedby="garmin-mirror-help"${data.mirror_enabled ? " checked" : ""}${canCopy(data) ? "" : " disabled"}>
-      ${t("Copy Garmin workouts onto this calendar")}
+      ${t("Copy your plan onto this calendar")}
     </label>
     <p class="sub" id="garmin-mirror-help">${mirrorHelp(data)}</p>
     <p class="sub" data-garmin-mirror-status role="status" aria-live="polite"></p>
@@ -54,13 +55,10 @@ export async function garminTargetSettings(el, { stale, status, sources = false 
     const remove = Number(counts.delete || 0);
     const conflict = Number(counts.conflict || 0);
     const lines = [];
-    if (!result.ready_for_writes) {
-      lines.push(t("Copying is paused until Garmin planning is up to date."));
-    }
-    if (!result.deletes_allowed && result.unkeyed_future) {
+    if (result.legacy) {
       lines.push(
-        t("{n} workouts cannot be matched safely yet. Existing copies will stay.", {
-          n: result.unkeyed_future,
+        t("{n} copies of Garmin workouts from before are replaced by your plan from today on. Past days stay as they are.", {
+          n: result.legacy,
         }),
       );
     }
@@ -159,18 +157,14 @@ export async function garminTargetSettings(el, { stale, status, sources = false 
           return;
         }
         const counts = currentPreview.counts || {};
-        const confirmText = currentPreview.ready_for_writes
-          ? t(
-            "Copying will add {create}, change {update} and remove {delete} workouts, including existing copies. Turn on copying?",
-            {
-              create: Number(counts.create || 0),
-              update: Number(counts.update || 0),
-              delete: Number(counts.delete || 0),
-            },
-          )
-          : t(
-            "Garmin planning is not up to date. Turn on copying so it starts after the next complete sync?",
-          );
+        const confirmText = t(
+          "Copying will add {create}, change {update} and remove {delete} items, including existing copies. Turn on copying?",
+          {
+            create: Number(counts.create || 0),
+            update: Number(counts.update || 0),
+            delete: Number(counts.delete || 0),
+          },
+        );
         if (!window.confirm(confirmText)) {
           mirror.checked = false;
           message.textContent = t("Copying stayed off.");
@@ -181,7 +175,7 @@ export async function garminTargetSettings(el, { stale, status, sources = false 
       data.mirror_enabled = saved.mirror_enabled;
       data.mirror_active = saved.mirror_active;
       message.textContent = saved.mirror_active
-        ? t("Garmin workouts will show up here after the next sync. Your own appointments stay as they are.")
+        ? t("Your plan will show up here within a few minutes. Your own appointments stay as they are.")
         : t("Copying is off. Your calendar stays as it is.");
     } catch (error) {
       mirror.checked = Boolean(data.mirror_enabled);

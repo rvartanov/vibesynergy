@@ -38,7 +38,7 @@ def test_calendar_preview_and_classification_keyboard_and_axe(runtime, monkeypat
             }
         ]
     )
-    monkeypatch.setattr(calendar_mirror, "garmin_coverage", lambda *_: date(2026, 12, 31))
+
     monkeypatch.setattr(calendar_mirror, "load_desired", lambda *_: ([], 0))
     monkeypatch.setattr("vibesynergy.portal.caldav_api.today_in", lambda _: date(2026, 10, 5))
     app = create_portal_app(runtime, caldav_http=http)

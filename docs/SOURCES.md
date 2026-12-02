@@ -401,12 +401,34 @@ It accepts one of the selected calendar URLs or None and saves immediately as
 `[sources.caldav] garmin_target_calendar`. The Garmin `scheduled_workouts` sync reads this
 target on each fetch and records it with the fetch request. Changing the selected calendars
 or disconnecting clears a target that is no longer selected, and turns copying off with it.
-**Copy Garmin workouts onto this calendar** is a separate switch, saved immediately as
+**Copy your plan onto this calendar** is a separate switch, saved immediately as
 `[sources.caldav] mirror_enabled` (default off). While it is off, nothing is written.
-While it is on, one VibeSynergy job copies Garmin workouts, events and coach sessions that have
-a native id onto that calendar and removes only future copies it owns when Garmin no longer
-lists them. Personal appointments are never created, changed or deleted. Google sign-in stays
-read-only, so the switch cannot be turned on for Google.
+While it is on, one VibeSynergy job (`query/calendar_mirror.py`) copies **the VibeSynergy
+plan** onto that calendar (#229 phase 4): every planned session of the season (key
+`vs:session:<id>`, its name), every race (`vs:race:<id>`, with its priority) and every
+other event (`vs:event:<id>`, over its days), as all-day events from today up to 400 days
+ahead. A moved session moves, a session taken out of the plan is removed; only copies it
+owns (UID, resource name and `X-HERMES-*` proof, recorded in the ledger, content unchanged)
+are ever changed. Personal appointments are never created, changed or deleted. Google
+sign-in stays read-only, so the switch cannot be turned on for Google.
+
+*From the Garmin schedule to the plan.* Before #229 the job copied the Garmin schedule
+(keys `garmin:…`). Those copies are no longer wanted: from today on, each one the job owns
+and nobody changed is removed (an unknown one is first recorded, then removed on a later
+run) and the plan's own copy is created in its place, so nothing shows twice. Past copies
+stay as they are, and a copy someone edited stays too (a conflict, left alone). The
+**Preview calendar changes** button counts these before copying is turned on. Garmin
+Coach and other workouts that are not in the VibeSynergy plan are no longer copied (#153).
+
+**Calendar subscription (iCal)** (#132): Settings → Publishing and sync makes a secret
+link to an iCal feed of the plan (`query/ical_feed.py`), served by the public app at
+`<public_url>/vibesynergy/calendar/<token>.ics` (also without the `/vibesynergy` prefix,
+like share links), where calendar apps can fetch it. It needs `[server] public_url`. The
+token is kept encrypted in the secret store (`ical_feed`); **Make a new link** replaces it
+and the old address answers 404 at once, **Stop the link** removes it. A wrong address gets
+the same plain 404. The feed is made on request (RFC 5545: all-day dates, stable UIDs per
+session, race, event and week, `SEQUENCE` from the plan version, escaped and folded text,
+`Cache-Control: private, max-age=300` and an ETag).
 
 **Google** signs in with OAuth 2.0 (authorization code, PKCE, `state`): enter your own Google
 OAuth *Web application* client ID and secret once, register the redirect URI the page shows

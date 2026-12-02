@@ -119,7 +119,7 @@ export function publicationOptions(s) {
 export function calendarStatus(s) {
   const cal = s.cross_sync?.calendar || {};
   const parts = [];
-  if (cal.copies) parts.push(t("{n} workouts are on your calendar.", { n: number(cal.copies) }));
+  if (cal.copies) parts.push(t("{n} items of your plan are on your calendar.", { n: number(cal.copies) }));
   if (cal.last_run?.finished_at) parts.push(t("Last checked {when}.", { when: ago(cal.last_run.finished_at) }));
   if (cal.conflicts) parts.push(t("{n} copies need a look; VibeSynergy leaves them alone.", { n: number(cal.conflicts) }));
   return parts.length ? `<p>${esc(parts.join(" "))}</p>` : "";
@@ -133,9 +133,14 @@ export function syncTabHtml(s) {
       ${publicationOptions(s)}
     </section>
     <section class="card" data-sync-calendar>
-      <h2>${t("Garmin → calendar")}</h2>
-      <p class="sub">${t("Copy your Garmin workouts onto your own calendar, such as iCloud. Your appointments stay untouched.")}</p>
+      <h2>${t("Your plan → calendar")}</h2>
+      <p class="sub">${t("Copy the sessions, races and events of your plan onto your own calendar, such as iCloud. Your appointments stay untouched.")}</p>
       ${calendarStatus(s)}
       <div data-calendar-copy></div>
+    </section>
+    <section class="card" aria-labelledby="ical-feed-title">
+      <h2 id="ical-feed-title">${t("Calendar subscription")}</h2>
+      <p class="sub">${t("A link to your whole plan for any calendar app (Apple Calendar, Google Calendar, Outlook): every session with its workout, your races and events and the week notes. The app checks it every few hours.")}</p>
+      <div data-ical-feed><p class="sub" role="status" aria-busy="true">${t("Loading…")}</p></div>
     </section>`;
 }

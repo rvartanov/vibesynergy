@@ -561,6 +561,14 @@ ITEMS: tuple[Item, ...] = (
         "tomorrow makes a new version of the daily advice (change kind revision), within the "
         "daily limit and after the replan run.",
     ),
+    Item(
+        "132-ical-feed",
+        "you",
+        "Subscribe to your plan in any calendar app: Settings, Publishing and sync has a "
+        "calendar link with every session of your season and its workout, your races and "
+        "events. Copying to your own calendar now copies your plan instead of the Garmin "
+        "schedule.",
+    ),
 )
 
 VERSION = RELEASES[0].version
