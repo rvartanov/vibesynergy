@@ -35,6 +35,47 @@ text is Dutch (with `en` where the existing workout method also has it).
   sport method's phases through each phase's `maps_to` (always one of the standard phases
   `base`, `build`, `peak`, `recovery`, `taper`, `race`), so a role lookup always works.
 
+## Race blocks in another sport (#254)
+
+A B or C race in another sport than the A race gets a race block of that sport. Its rules
+live in the general `season-method` article, table `[blocks]` (never in code; without it the
+build names `blocks` and makes no block). The sport method of a block sport is the
+athlete's choice (`sport_methods`), else the one the main method names in `sport_methods`,
+else `[blocks.<sport>] method`.
+
+```toml
+[blocks]
+max_borrow_share = 0.3     # at most this share of a week's hours goes to blocks
+taper_share = 0.6          # block sessions in taper and race week, as share of maintenance
+hard_gap_days = 2          # days between a hard block session and a main hard session
+                           # (when the method has no hard_days.min_gap_h)
+[blocks.priority.B]
+sharpen = true             # a B race gets sharpening weeks
+[blocks.priority.C]
+sharpen = false            # a C race: maintenance and its easy days only
+[blocks.propose]
+c_within_days = 21         # a race without priority this close to the A race: proposed C
+
+[blocks.run]
+method = "pyramidal"       # suggested sport method when the main method names none
+roles = { maintenance = "easy", long = "long", specific = "key1" }
+templates = { easy = "run_easy", long = "run_long", key1 = "run_intervals" }  # no method
+
+[[blocks.run.doses]]       # the first row whose up_to_km covers the race (none: the rest)
+name = "halve marathon"
+up_to_km = 21.5
+maintenance_sessions = 2   # per week before sharpening
+maintenance_minutes = 40
+sharpen_weeks = 6          # before the B/C taper (races.<P>.taper_weeks)
+min_sharpen_weeks = 3      # fewer weeks left: the block does not fit (choices)
+sharpen_sessions = 3       # per week while sharpening, long and specific included
+long_from_minutes = 60     # the long session over the load weeks of sharpening
+long_to_minutes = 105
+specific_per_week = 1
+finish = { specific_per_week = 0, long_to_minutes = 90, min_sharpen_weeks = 2 }
+propose = "B"              # the priority VS proposes for such a race without one
+```
+
 ## Tables
 
 ```toml

@@ -120,8 +120,14 @@ def register(kit: ToolKit) -> None:
         large change beyond the horizon, a chosen setting that no longer fits and what is
         used instead, a missing KB rule), the first week that changes, the starting point
         (start_point: recent weekly hours per sport, the first week and its hours, the next
-        recovery week, or why the build starts from the settings alone) and the builder
-        settings as stored now. The AI coach fine-tunes a carried-out change afterwards."""
+        recovery week, or why the build starts from the settings alone), the race blocks
+        (blocks: a B or C race in another sport than the season's gets a block of that
+        sport from the KB season method's [blocks], #254, with what it borrows; a block
+        that does not fit is a warning of kind block with its choices and the edit for
+        each), new_sports (a sport a block adds that the athlete has not answered for: ask
+        him whether to add it and with which sport method, then set block_sports and
+        sport_methods) and the builder settings as stored now. The AI coach fine-tunes a
+        carried-out change afterwards."""
         from mcp.server.mcpserver.exceptions import ToolError
 
         from vibesynergy.query import plan_builder, plan_changes
@@ -164,6 +170,8 @@ def register(kit: ToolKit) -> None:
         recent: bool | None = None,
         method: str | None = None,
         sport_methods: dict[str, str] | None = None,
+        block_sports: dict[str, bool] | None = None,
+        race_blocks: dict[str, str] | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
         approval_id: str | None = None,
@@ -192,8 +200,14 @@ def register(kit: ToolKit) -> None:
         of an article method-<id>, topic plan-methods; vibesynergy_kb_search with that topic
         lists them; only a complete one that fits the sport drives the season, otherwise the
         preview names what is missing; rhythm "none" or "block" only where the method has it)
-        and sport_methods ({"run"|"ride"|"swim": method id}: which method fills that sport's
-        sessions). Only what you pass changes. These are the
+        sport_methods ({"run"|"ride"|"swim": method id}: which method fills that sport's
+        sessions), block_sports ({"run"|"ride"|"swim": true|false}: whether a B or C race in
+        that sport, when the season's own sport is another, gets a race block; default true;
+        #254) and race_blocks ({race_id: "finish"|"accept"}: the athlete's choice when a
+        race block does not fit his hours or weeks: the goal lowered to finishing, or the
+        whole block with the risk accepted; the preview's block warning lists the choices,
+        moving the race to C or raising the hours are a race change and hours_min/max).
+        Only what you pass changes. These are the
         athlete's choices: change them only when he asks. With requested_by_athlete and
         request_ref (his words, or comment:<id> of his comment on a revision) the athlete's
         own agent and the primary AI coach change it at once: the season plan is rebuilt
@@ -219,6 +233,8 @@ def register(kit: ToolKit) -> None:
                 "rhythm": rhythm,
                 "method": method,
                 "sport_methods": sport_methods,
+                "block_sports": block_sports,
+                "race_blocks": race_blocks,
                 "taper_weeks": taper_weeks,
                 "tests": tests,
                 "doubles": doubles,

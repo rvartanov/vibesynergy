@@ -10,6 +10,10 @@
 // - Annuleren: nothing happens.
 // The dialog is modal (a native <dialog>): focus goes to its heading, Escape cancels, and
 // focus returns to the button that opened it.
+// Mixed-sport seasons (#254): the race blocks for B and C races in another sport are listed;
+// a block that does not fit has its choices (finish, C, more hours, accept the risk) and a
+// sport the plan does not train yet asks whether to add it and with which method. Each
+// answer runs the preview again with that edit, and Doorvoeren carries out all of it.
 import { get, post } from "./api.js";
 import { dayMonth, esc, hoursMinutes, isNum, longDate, number, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -92,6 +96,88 @@ function racesHtml(data) {
   return `<h3>${esc(t("Taper and recovery around your races"))}</h3><ul class="plain plan-preview-races">${data.races.map(raceHtml).join("")}</ul>`;
 }
 
+// Race blocks (#254): a B or C race in another sport than the season's gets a block of that
+// sport. One line per block; the choices when one does not fit; the question whether to add a
+// sport the plan does not train yet, and with which sport method.
+const BLOCK_NAMES = { run: N("running block"), ride: N("cycling block"), swim: N("swimming block") };
+const SPORT_WORDS = { run: N("sport.running"), ride: N("sport.cycling"), swim: N("sport.swimming") };
+
+/** A race block in one line: "Half (B): running block from week 18, 2→3 sessions a week, …". */
+export function blockText(b) {
+  const race = b.race || {};
+  const name = race.priority ? `${race.title} (${race.priority})` : race.title || "";
+  const bits = [t("{name}: {block} from week {n}", { name, block: t(BLOCK_NAMES[b.sport] || b.sport), n: b.from_week })];
+  if (b.sessions_sharpen) {
+    bits.push(t("{before}→{after} sessions a week", { before: b.sessions_before, after: b.sessions_sharpen }));
+    if (b.long_to_minutes) bits.push(t("long session up to {time}", { time: hoursMinutes(b.long_to_minutes * 60) }));
+  } else {
+    bits.push(t("{n} sessions a week", { n: b.sessions_before }));
+  }
+  if (b.taper_weeks) bits.push(t("{n} week(s) taper", { n: b.taper_weeks }));
+  if (b.borrowed_hours) bits.push(t("borrows up to {hours} h a week from your main sport", { hours: hoursText(b.borrowed_hours) }));
+  if (b.goal === "finish") bits.push(t("goal: finish"));
+  if (b.goal === "accept") bits.push(t("risk accepted"));
+  return bits.join(", ");
+}
+
+function blocksHtml(data) {
+  if (!data.blocks?.length) return "";
+  return `<h3>${esc(t("Race blocks in another sport"))}</h3>
+    <ul class="plain plan-preview-blocks">${data.blocks.map((b) => `<li>${esc(blockText(b))}</li>`).join("")}</ul>`;
+}
+
+const CHOICES = {
+  finish: () => t("Lower the goal to finishing"),
+  C: () => t("Make it a C race: no sharpening, only easy days around it"),
+  hours: (c) => t("Raise your hours to {low}–{high} h a week", { low: hoursText(c.hours_min), high: hoursText(c.hours_max) }),
+  accept: () => t("Accept the risk: build the whole block"),
+};
+
+function choicesHtml(w, i) {
+  if (w.kind !== "block" || !w.choices?.length) return "";
+  const buttons = w.choices.filter((c) => c.edit && CHOICES[c.choice])
+    .map((c) => `<button class="btn small" type="button" data-preview-choice="${i}:${w.choices.indexOf(c)}">${esc(CHOICES[c.choice](c))}</button>`).join(" ");
+  return buttons ? `<p class="actions" role="group" aria-label="${esc(t("Choices for {race}", { race: w.race?.title || "" }))}">${buttons}</p>` : "";
+}
+
+function newSportsHtml(data) {
+  if (!data.new_sports?.length) return "";
+  return data.new_sports.map((ns) => {
+    const word = t(SPORT_WORDS[ns.sport] || ns.sport);
+    const id = `preview-sport-${esc(ns.sport)}`;
+    const methods = (ns.methods || []).map((m) => `<option value="${esc(m.id)}"${m.id === ns.suggested ? " selected" : ""}>${esc(m.name)}</option>`).join("");
+    return `<fieldset class="settings-field plan-preview-sport" data-preview-sport-box="${esc(ns.sport)}">
+      <legend>${esc(t("Add {sport} to your plan?", { sport: word }))}</legend>
+      <p class="sub">${esc(t("For: {races}. Your plan does not train {sport} yet; this preview adds it with the suggested method.", { races: (ns.races || []).join(", "), sport: word }))}</p>
+      <label class="check"><input type="radio" name="${id}" value="yes" checked> <span>${esc(t("Yes, with this method"))}</span></label>
+      ${methods ? `<label>${esc(t("Method for {sport}", { sport: word }))} <select class="btn" name="${id}-method">${methods}</select></label>` : ""}
+      <label class="check"><input type="radio" name="${id}" value="no"> <span>${esc(t("No: only the race, with easy days around it"))}</span></label>
+      <p class="actions"><button class="btn small" type="button" data-preview-sport="${esc(ns.sport)}">${esc(t("Use this answer"))}</button></p>
+    </fieldset>`;
+  }).join("");
+}
+
+/** The edits with one more (a choice from the preview, #254): settings merge into the
+ * settings edit, a race change into that race's edit, ``pending`` into the race being added. */
+export function withEdit(edits, edit) {
+  const out = edits.map((e) => ({ ...e, ...(e.values ? { values: { ...e.values } } : {}), ...(e.settings ? { settings: { ...e.settings } } : {}) }));
+  if (edit.pending) {
+    const add = out.find((e) => e.subject === "race" && e.action === "add");
+    if (add) add.values = { ...add.values, ...edit.values };
+    return out;
+  }
+  if (edit.subject === "settings") {
+    const found = out.find((e) => e.subject === "settings");
+    if (found) found.settings = { ...found.settings, ...edit.settings };
+    else out.unshift({ subject: "settings", settings: { ...edit.settings } });
+    return out;
+  }
+  const same = out.find((e) => e.subject === "race" && e.action !== "delete" && e.id && e.id === edit.id);
+  if (same) same.values = { ...same.values, ...edit.values };
+  else out.push({ ...edit, values: { ...edit.values } });
+  return out;
+}
+
 function warningText(w) {
   if (w.kind === "large_beyond_horizon") return t("Large change beyond the horizon: {weeks} weeks and {sessions} sessions further ahead change.", { weeks: w.weeks ?? 0, sessions: w.sessions ?? 0 });
   if (w.kind === "kb_rule_missing" && !w.text) return t("A rule is missing in the season method: {rule}. Your AI coach proposes it.", { rule: w.rule || "" });
@@ -99,9 +185,9 @@ function warningText(w) {
 }
 
 function warningsHtml(data) {
-  const lines = data.warnings.map(warningText).filter(Boolean);
+  const lines = data.warnings.map((w, i) => [warningText(w), choicesHtml(w, i)]).filter(([x]) => x);
   if (!lines.length) return "";
-  return `<div class="notice warning plan-preview-warnings"><h3>${esc(t("Note"))}</h3><ul>${lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+  return `<div class="notice warning plan-preview-warnings"><h3>${esc(t("Note"))}</h3><ul>${lines.map(([x, c]) => `<li>${esc(x)}${c}</li>`).join("")}</ul></div>`;
 }
 
 // Build on your recent training (#251): where the new season starts from, as one line.
@@ -168,6 +254,8 @@ function bodyHtml(data) {
   return `<p>${esc(summaryText(data))}</p>
     ${startPointHtml(data)}
     ${warningsHtml(data)}
+    ${newSportsHtml(data)}
+    ${blocksHtml(data)}
     ${weeksHtml(data)}
     ${listsHtml(data)}
     ${racesHtml(data)}
@@ -225,6 +313,8 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       <button class="btn" type="button" data-preview-cancel>${esc(t("Cancel"))}</button>
     </p>`;
   if (opened) opened.resolve({ action: "cancel" });
+  let shown = data;
+  let current = edits;
   return new Promise((resolve) => {
     let busy = false;
     const finish = (result) => {
@@ -246,10 +336,50 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       event.preventDefault();
       if (!busy) finish({ action: "cancel" });
     };
+    // A choice for a race block, or the answer about a new sport (#254): the preview runs
+    // again with that edit added; Doorvoeren then carries out all of it as one revision.
+    const again = async (edit, button) => {
+      busy = true;
+      problem("");
+      status(t("Working out what it changes…"));
+      try {
+        const next = withEdit(current, edit);
+        const fresh = await fetchPreview({ edits: next, drafts });
+        current = next;
+        shown = fresh;
+        el.querySelector("#plan-preview-summary").innerHTML = bodyHtml(shown);
+        const draft = el.querySelector("[data-preview-draft]");
+        if (draft) draft.hidden = current.length !== 1;
+        status(t("The preview now includes your choice."));
+        el.querySelector("#plan-preview-title").focus();
+      } catch (error) {
+        status("");
+        problem(changeProblem(error));
+        if (button?.isConnected) button.focus();
+      }
+      busy = false;
+    };
     const onClick = async (event) => {
       const button = event.target.closest("button");
       if (!button || busy) return;
       if (button.matches("[data-preview-cancel]")) return finish({ action: "cancel" });
+      if (button.dataset.previewChoice) {
+        const [i, j] = button.dataset.previewChoice.split(":").map(Number);
+        const edit = shown.warnings[i]?.choices?.[j]?.edit;
+        if (edit) await again(edit, button);
+        return;
+      }
+      if (button.dataset.previewSport) {
+        const sport = button.dataset.previewSport;
+        const ns = (shown.new_sports || []).find((x) => x.sport === sport);
+        if (!ns) return;
+        const yes = el.querySelector(`[name="preview-sport-${sport}"]:checked`)?.value !== "no";
+        const method = el.querySelector(`[name="preview-sport-${sport}-method"]`)?.value || ns.suggested;
+        const settings = { block_sports: { ...ns.block_sports, [sport]: yes } };
+        if (yes && method) settings.sport_methods = { ...ns.sport_methods, [sport]: method };
+        await again({ subject: "settings", settings }, button);
+        return;
+      }
       const apply = button.matches("[data-preview-apply]");
       if (!apply && !button.matches("[data-preview-draft]")) return;
       busy = true;
@@ -257,8 +387,8 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       status(apply ? t("Carrying out…") : t("Saving the draft…"));
       try {
         const reply = apply
-          ? await post("plan/changes", { edits, drafts })
-          : await post("plan/drafts", { edit: edits[0], ...(draftId ? { id: draftId } : {}) });
+          ? await post("plan/changes", { edits: current, drafts })
+          : await post("plan/drafts", { edit: current[0], ...(draftId ? { id: draftId } : {}) });
         busy = false;
         finish({ action: apply ? "applied" : "draft", reply: reply.data });
       } catch (error) {

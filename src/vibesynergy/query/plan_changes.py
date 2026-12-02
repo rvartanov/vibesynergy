@@ -413,6 +413,74 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
             out.append({"kind": kind, "rule": flag.get("rule"), "text": flag.get("text")})
         elif kind in ("mobility", "core", "method") and flag.get("text"):
             out.append({"kind": kind, "text": flag["text"]})
+        elif kind == "block" and flag.get("text"):
+            # A race block that does not fit, with the athlete's choices (#254).
+            out.append(
+                {
+                    k: flag.get(k)
+                    for k in ("kind", "text", "reason", "reasons", "race", "key", "choices")
+                }
+            )
+    return out
+
+
+def _choice_edits(
+    warnings: list[dict[str, Any]], current: dict[str, Any], rows: list[dict[str, Any]]
+) -> None:
+    """Each choice of a block warning as the edit that makes it (#254), for the page to add
+    to the preview: ``finish`` or ``accept`` in the builder's ``race_blocks``, ``hours`` in
+    the hours range, ``C`` as the race's priority (``pending``: the race being added)."""
+    pending = {item["id"] for item in rows if item["row"] is not None}
+    for w in warnings:
+        if w.get("kind") != "block" or not w.get("choices"):
+            continue
+        race = w.get("race") or {}
+        for c in w["choices"]:
+            if c["choice"] in ("finish", "accept"):
+                chosen = {**(current.get("race_blocks") or {}), w["key"]: c["choice"]}
+                c["edit"] = {"subject": SETTINGS, "settings": {"race_blocks": chosen}}
+            elif c["choice"] == "hours":
+                c["edit"] = {
+                    "subject": SETTINGS,
+                    "settings": {"hours_min": c["hours_min"], "hours_max": c["hours_max"]},
+                }
+            elif c["choice"] == "C":
+                ident = race.get("id")
+                if ident in pending and str(ident).startswith("~pending"):
+                    c["edit"] = {"pending": True, "values": {"priority": "C"}}
+                else:
+                    c["edit"] = {
+                        "subject": RACE,
+                        "action": "change",
+                        "id": ident,
+                        "values": {"priority": "C"},
+                    }
+
+
+def _new_sports(engine: Engine, season: dict[str, Any], current: dict[str, Any]):
+    """The sports a race block adds that the athlete has not answered for yet (#254): whether
+    to add the sport, and with which sport method."""
+    from vibesynergy.query import race_blocks, workout_method
+
+    answered = set(current.get("block_sports") or {}) | set(current.get("sport_methods") or {})
+    out = []
+    workout = None
+    for sport, suggested in sorted((season.get("block_methods") or {}).items()):
+        if sport in answered:
+            continue
+        workout = workout or workout_method.load(engine)
+        out.append(
+            {
+                "sport": sport,
+                "races": [
+                    b["race"]["title"] for b in season.get("blocks") or [] if b["sport"] == sport
+                ],
+                "suggested": suggested,
+                "methods": race_blocks.method_choices(engine, sport, workout),
+                "block_sports": dict(current.get("block_sports") or {}),
+                "sport_methods": dict(current.get("sport_methods") or {}),
+            }
+        )
     return out
 
 
@@ -447,6 +515,10 @@ def preview(
         "warnings": [],
         # Where the build starts from (#251): None with "build on recent training" off.
         "start_point": None,
+        # Race blocks for B and C races in another sport (#254), and the sports a block
+        # adds that wait for the athlete's answer (add it, and with which method).
+        "blocks": [],
+        "new_sports": [],
         "horizon_end": horizon_end.isoformat(),
     }
     before_races = races.rows(engine, today, since=today)
@@ -477,6 +549,7 @@ def preview(
         except ValueError as exc:
             out["error"] = str(exc)
             return out
+        now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
     out["counts"] = done["counts"]
     out["start_point"] = (done.get("season") or {}).get("start_point")
@@ -490,6 +563,10 @@ def preview(
             out["sessions"][k] += len(item[k])
     out["races"] = _race_windows(engine, changes, before_races, after_races)
     out["warnings"] = _warnings(done["flags"])
+    _choice_edits(out["warnings"], now, rows)
+    season = done.get("season") or {}
+    out["blocks"] = season.get("blocks") or []
+    out["new_sports"] = _new_sports(engine, season, now)
     return out
 
 

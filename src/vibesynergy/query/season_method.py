@@ -27,6 +27,11 @@ The tables it reads (see the PR of #229 phase 2 for the proposed text):
   ``max_ramp``, ``missed_share``, ``missed_in_average``, ``missed_is_recovery``,
   ``injury_max_ramp``, ``hold_below_form_pct`` and ``test_fresh_weeks``. Without every one of
   them the build names the missing rule and starts from the settings alone.
+- ``[blocks]``: race blocks for a B or C race in another sport (#254, ``race_blocks``):
+  ``max_borrow_share``, ``taper_share``, ``hard_gap_days``, ``[blocks.priority.<P>]``
+  ``sharpen``, ``[blocks.propose]`` ``c_within_days`` and per sport its ``method``,
+  ``roles``, ``templates`` and ``[[blocks.<sport>.doses]]`` (see
+  ``docs/plan-methods/README.md``). Without it no block is made and the rule is named.
 """
 
 from __future__ import annotations
