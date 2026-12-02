@@ -7,9 +7,14 @@ import pytest
 from vibesynergy.query import garmin_endurance as ge
 from vibesynergy.query import garmin_strength as gs
 from vibesynergy.query import workout_library as wl
+from vibesynergy.query import workout_method
 from vibesynergy.query.workout_model import parse_intervals
 
 RELATIVE = {"pct_ftp", "pct_lthr", "hr_zone", "pace_zone", "none"}
+
+
+def _swim_table():
+    return workout_method.seed_method().settings[workout_method.GARMIN_SWIM]
 
 
 def _targets(steps):
@@ -30,7 +35,7 @@ def test_every_template_renders_to_text_that_parses_back_and_reaches_garmin(temp
         assert out["seconds"] > 0 and "{" not in out["name"]
     values = {"ftp": 300, "lthr": 170, "max_hr": 190, "css": 120}
     build = {"run": ge.build_run, "ride": ge.build_ride}.get(out["sport"])
-    workout = build("x", parsed, values) if build else ge.build_swim("x", parsed, values["css"])
+    workout = build("x", parsed, values) if build else ge.build_swim("x", parsed, _swim_table())
     assert workout["workoutSegments"][0]["workoutSteps"]
 
 

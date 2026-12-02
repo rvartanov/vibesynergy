@@ -1,9 +1,17 @@
 """Endurance workouts from VibeSynergy straight to Garmin, sport by sport.
 
 The plan's steps (``workout_model``, parsed from the intervals.icu text) become a Garmin
-workout with real step types, distances and pace targets. Garmin wants absolute targets,
-so the relative zones are turned into speeds from the confirmed thresholds at build time
-(ICU-6); a threshold change rebuilds the workout through the fingerprint.
+workout with real step types, distances and targets. Garmin wants absolute targets, so the
+relative zones of a run or ride are turned into speeds, heart rates or watts from the
+confirmed thresholds at build time (ICU-6); a threshold change rebuilds the workout through
+the fingerprint.
+
+A pool swim is built the way Garmin's own swim editor builds one (#244): no primary target
+(a pace target there shows as a speed in km/h on the watch), the step's intensity as Garmin's
+swim intensity in the secondary target (``swim.instruction``: Easy, Moderate, ...), every
+swim step with a stroke, and a timed rest as a rest at the wall (``fixed.rest``). Which
+intensity a step gets comes from the workout method (``[garmin_swim]``); without it the step
+has no target and keeps its text.
 
 Off until a sport is switched on (portal preference ``garmin_delivery``). The name carries
 VibeSynergy's mark (``garmin_strength.MARK``); ``garmin_strength``
@@ -16,7 +24,7 @@ import copy
 from datetime import date, timedelta
 from typing import Any
 
-from vibesynergy.query import evidence, garmin_strength, thresholds, workout_model
+from vibesynergy.query import evidence, garmin_strength, thresholds, workout_method, workout_model
 
 # Indoor rides (VirtualRide) stay with intervals.icu, which also feeds Zwift.
 SPORTS = ("swim", "run", "ride")
@@ -47,20 +55,30 @@ _PACE = {"workoutTargetTypeId": 6, "workoutTargetTypeKey": "pace.zone"}
 _HR = {"workoutTargetTypeId": 4, "workoutTargetTypeKey": "heart.rate.zone"}
 _POWER = {"workoutTargetTypeId": 2, "workoutTargetTypeKey": "power.zone"}
 _METRE = {"unitId": 1, "unitKey": "meter", "factor": 100.0}
+_RESTS = ("rest", "recovery")
+# Pool swims (#244), as Garmin's swim editor writes them (GET /workout-service/workout/types).
+_SWIM_INSTRUCTION = {"workoutTargetTypeId": 18, "workoutTargetTypeKey": "swim.instruction"}
+_FIXED_REST = {"conditionTypeId": 8, "conditionTypeKey": "fixed.rest"}
+_ANY_STROKE = {"strokeTypeId": 1, "strokeTypeKey": "any_stroke"}
+# Garmin's swim intensities by name, ids 1-10 in Garmin's order.
+SWIM_INTENSITY_IDS = {
+    name: index for index, name in enumerate(workout_method.GARMIN_SWIM_INTENSITIES, start=1)
+}
 
 
-def swim_speeds(css: float | None, low: int, high: int) -> tuple[float, float] | None:
-    """Pace zones low..high (from the CSS, s/100 m) as Garmin's speeds in m/s, slow first."""
-    zones = thresholds.pace_zones("swim", css)
-    if not zones:
+def swim_intensity(step: dict[str, Any], table: dict[str, Any] | None) -> str | None:
+    """The Garmin swim intensity of a step from the method's ``[garmin_swim]`` table: the first
+    word of its cue (``Licht``), else its pace zone; None when the table names neither."""
+    if not table:
         return None
-    by = {z["zone"]: z for z in zones}
-    first, last = by.get(low), by.get(high)
-    if not first or not last:
-        return None
-    slow = first["slow"] or round(first["fast"] * 1.25)
-    fast = last["fast"] or round(last["slow"] / 1.1)
-    return round(100 / slow, 4), round(100 / fast, 4)
+    words = {k.casefold(): v for k, v in (table.get("words") or {}).items()}
+    first = (step.get("cue") or "").split()
+    if first and first[0].casefold() in words:
+        return words[first[0].casefold()]
+    target = step.get("target") or {}
+    if target.get("type") == "pace_zone":
+        return (table.get("pace_zone") or {}).get(str(target["low"]))
+    return None
 
 
 def run_bpm(
@@ -91,11 +109,8 @@ def run_speeds(values: dict[str, float], low: int, high: int) -> tuple[float, fl
 def _target(step: dict[str, Any], sport: str, values: dict[str, float]) -> dict[str, Any]:
     target = step.get("target") or {}
     kind = target.get("type")
-    if step["kind"] in ("rest", "recovery") and sport == "swim":
-        return {}
-    if sport == "swim" and kind == "pace_zone":
-        speeds = swim_speeds(values.get("css"), target["low"], target["high"])
-        return {"targetType": dict(_PACE), "range": speeds} if speeds else {}
+    if sport == "swim":
+        return {}  # never a pace (it shows as km/h); the intensity is the secondary target
     if sport == "run" and kind == "hr_zone":
         bpm = run_bpm(values, target["low"], target["high"])
         return {"targetType": dict(_HR), "range": bpm} if bpm else {}
@@ -118,8 +133,24 @@ def _target(step: dict[str, Any], sport: str, values: dict[str, float]) -> dict[
     return {}
 
 
-def _step(step: dict[str, Any], css: Any) -> dict[str, Any]:
-    type_id, type_key = _STEP_TYPES.get(step["kind"], _STEP_TYPES["work"])
+def _wall_rest(step: dict[str, Any], sport: str) -> bool:
+    """A timed rest or recovery in a swim: a rest at the wall, not swimming for time."""
+    return (
+        sport == "swim"
+        and step["kind"] in _RESTS
+        and not step.get("until_lap")
+        and "distance_m" not in step
+    )
+
+
+def _step(step: dict[str, Any], context: tuple) -> dict[str, Any]:
+    """One step. ``context`` is (sport, threshold values) and for a swim the method's
+    ``[garmin_swim]`` table as a third item."""
+    sport, values = context[0], context[1]
+    swim_table = context[2] if len(context) > 2 else None
+    rest = _wall_rest(step, sport)
+    kind = "rest" if rest else step["kind"]
+    type_id, type_key = _STEP_TYPES.get(kind, _STEP_TYPES["work"])
     out: dict[str, Any] = {
         "type": "ExecutableStepDTO",
         "stepType": {"stepTypeId": type_id, "stepTypeKey": type_key},
@@ -134,6 +165,9 @@ def _step(step: dict[str, Any], css: Any) -> dict[str, Any]:
         out["description"] = cue[:512]
     if step.get("until_lap"):
         out["endCondition"] = dict(_LAP)
+    elif rest:
+        out["endCondition"] = dict(_FIXED_REST)
+        out["endConditionValue"] = float(step.get("duration_s") or 0)
     elif "distance_m" in step:
         out["endCondition"] = dict(_DISTANCE)
         out["endConditionValue"] = float(step["distance_m"])
@@ -141,15 +175,18 @@ def _step(step: dict[str, Any], css: Any) -> dict[str, Any]:
     else:
         out["endCondition"] = dict(_TIME)
         out["endConditionValue"] = float(step.get("duration_s") or 0)
-    sport, values = css if isinstance(css, tuple) else ("swim", {"css": css})
     found = _target(step, sport, values)
     if found:
         out["targetType"] = found["targetType"]
         out["targetValueOne"], out["targetValueTwo"] = found["range"]
+    swimming = "distance_m" in step or step["kind"] not in _RESTS
+    if sport == "swim" and swimming:
+        out["strokeType"] = dict(_ANY_STROKE)
+        intensity = swim_intensity(step, swim_table)
+        if intensity in SWIM_INTENSITY_IDS:
+            out["secondaryTargetType"] = dict(_SWIM_INSTRUCTION)
+            out["secondaryTargetValueOne"] = float(SWIM_INTENSITY_IDS[intensity])
     return out
-
-
-_RESTS = ("rest", "recovery")
 
 
 def trim_rest_before_lap(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -172,7 +209,7 @@ def trim_rest_before_lap(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def _steps(steps: list[dict[str, Any]], css: Any) -> list[dict[str, Any]]:
+def _steps(steps: list[dict[str, Any]], context: tuple) -> list[dict[str, Any]]:
     out = []
     for step in steps:
         if step["kind"] == "repeat":
@@ -183,12 +220,12 @@ def _steps(steps: list[dict[str, Any]], css: Any) -> list[dict[str, Any]]:
                     "numberOfIterations": step["times"],
                     "smartRepeat": False,
                     "endCondition": dict(_ITERATIONS),
-                    "workoutSteps": _steps(step["steps"], css),
+                    "workoutSteps": _steps(step["steps"], context),
                     **({"skipLastRestStep": True} if step.get("skip_last_rest") else {}),
                 }
             )
         else:
-            out.append(_step(step, css))
+            out.append(_step(step, context))
     return out
 
 
@@ -232,8 +269,11 @@ def build_ride(
     return out
 
 
-def build_swim(name: str, workout: workout_model.Workout, css: float | None) -> dict[str, Any]:
-    steps = _steps(trim_rest_before_lap(workout.steps), css)
+def build_swim(
+    name: str, workout: workout_model.Workout, intensities: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """A pool swim; ``intensities`` is the workout method's ``[garmin_swim]`` table (#244)."""
+    steps = _steps(trim_rest_before_lap(workout.steps), ("swim", {}, intensities))
     _number(steps)
     out: dict[str, Any] = {
         "workoutName": name,
@@ -364,6 +404,11 @@ def desired(
 
     out: dict[str, dict] = {}
     seen: dict[str, Any] = {}
+    swim_table = (
+        workout_method.load(engine).settings.get(workout_method.GARMIN_SWIM)
+        if "swim" in sports
+        else None
+    )
     for sport in (s for s in sports if s in SPORTS):
         values, _ids, _zones = threshold_push.plan_for(engine, _THRESHOLD_SPORT[sport])
         rows = [
@@ -379,7 +424,7 @@ def desired(
                 (row.name or "").strip() or sport.capitalize(), mark, sport
             )
             if sport == "swim":
-                workout = build_swim(name, parsed, values.get("css"))
+                workout = build_swim(name, parsed, swim_table)
             elif sport == "ride":
                 workout = build_ride(name, parsed, values)
             else:

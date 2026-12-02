@@ -27,6 +27,12 @@ The short "What changed" the portal shows after an update is in
   round) come complete with their exercises and the gear you need, reach your watch as a
   Garmin mobility workout and never land on a hard day. A mobility, yoga or pilates activity
   counts as done for one (#126, #229).
+- Swim workouts on your Garmin watch no longer show a speed in km/h. Each step now shows its
+  intensity the way a swim made in Garmin Connect does (Easy for Licht, Moderate for Middel,
+  Hard for Zwaar), the rests count down at the wall instead of as swimming time, and every
+  distance is in metres. Swims already on your watch are replaced by the new version.
+  Which word becomes which intensity is part of your training method in the knowledge base
+  (#244).
 - Before your own change of the plan builder settings, a race or an event reshapes your
   season plan, you now see what it would change: per week the phase, kind and hours before
   and after, the sessions that move, come or go, the taper and recovery around your races,

@@ -585,6 +585,13 @@ ITEMS: tuple[Item, ...] = (
         "the builder's defaults come only from the workout-method article.",
     ),
     Item(
+        "244-swim-intensity",
+        "you",
+        "Swim workouts on your watch show their intensity (Easy, Moderate, Hard) like a swim "
+        "made in Garmin Connect, instead of a speed in km/h; rests count down at the wall and "
+        "distances are in metres.",
+    ),
+    Item(
         "245-plan-preview",
         "you",
         "Before your own change of the plan builder, a race or an event reshapes your "
