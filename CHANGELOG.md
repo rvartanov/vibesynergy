@@ -54,6 +54,11 @@ The short "What changed" the portal shows after an update is in
   (filled from RunSynergy when the group training is there), a class as one open step on
   your watch as its own Garmin type (pilates, yoga, mobility, strength or cardio). The
   preview shows what they change, and your AI coach can set them too (#249).
+- Core & stability is its own choice in the plan builder, next to strength and mobility: how
+  often, how long and when (after an easy session, on a rest day or after a strength
+  session). The sessions (anti-rotation, hip stability, a runner's and a swimmer's core
+  round) come with their exercises to your watch, never on a hard day, and a pilates or core
+  class among your fixed moments counts as one. Your AI coach can switch it for you (#250).
 
 ## 0.1.0-beta.0.41 – 2-12-2026
 

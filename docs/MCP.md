@@ -1158,11 +1158,14 @@ plan (#245): a dry run of the same engine the change then runs; nothing is writt
   (added, moved, changed, removed), `weeks` (per week phase, kind and hours before and after,
   with the session lists for the first weeks), `races` (per race the weeks around it before
   and after: taper and recovery), `warnings` (`large_beyond_horizon`, `setting` with its
-  text, `kb_rule_missing`, `mobility`), `horizon_end`, `settings` (as stored now).
+  text, `kb_rule_missing`, `mobility`, `core`), `horizon_end`, `settings` (as stored now).
 
 #### `vibesynergy_plan_settings_set` *(scope `plan.write`)*
 Change the plan builder settings (#245): `rest_days`, `fixed`, `mobility` (`on`,
-`per_week`, `minutes`, `placement`; what you leave out keeps its value), `strength`,
+`per_week`, `minutes`, `placement`; what you leave out keeps its value), `core` (core and
+stability, #250: the same keys, `placement` `after_easy`, `rest_day` or `with_strength`; a
+fixed core or pilates moment, and when the method's `[core] strength_counts` says so a
+strength session, counts as one of the week's core sessions), `strength`,
 `hours_min`, `hours_max`, `rhythm`, `taper_weeks`, `tests`, `doubles`. Only what you pass
 changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
 name, minutes, time, load, frequency, start, counts_toward_hours, in_race_week}`: `kind` one
@@ -1383,10 +1386,11 @@ reaches intervals.icu. VibeSynergy then delivers the session to Garmin itself (b
 A mobility session (#126) starts its block with `sport mobility` (Garmin's mobility workout
 type); `timed sets=2 time=60s side=both "Foamroller kuit"` is a timed step with its text for
 what Garmin has no exercise for, and a mobility workout has no lap-button pause between
-stations.
+stations. A core and stability session (#250) starts with `sport core`: Garmin's strength
+workout type with the same flowing steps (exercises and `timed` lines, no lap-button pause).
 
 #### `vibesynergy_workout_library`
-`template_id` (omit for the catalogue), `lang` (`nl`/`en`), `params`. The workout library: run, ride, swim and strength templates (strength as a `[garmin]` block without weights; add `weight=` per exercise), relative targets only, and mobility (`mobility_hips`, `mobility_ankle`, `mobility_thoracic`, `mobility_general`: type `Yoga`, a `[garmin]` block on Garmin's mobility type, load easy, `params` `minutes`) only when the knowledge-base article `workout-method` has them (#126; otherwise they are not in the catalogue and rendering one is refused). The catalogue gives id,
+`template_id` (omit for the catalogue), `lang` (`nl`/`en`), `params`. The workout library: run, ride, swim and strength templates (strength as a `[garmin]` block without weights; add `weight=` per exercise), relative targets only, and mobility (`mobility_hips`, `mobility_ankle`, `mobility_thoracic`, `mobility_general`: type `Yoga`, a `[garmin]` block on Garmin's mobility type, load easy, `params` `minutes`) and core and stability (`core_anti_rotation`, `core_hip_stability`, `core_runner`, `core_swimmer`: type `WeightTraining`, a `[garmin]` block starting `sport core`, load easy or moderate, `params` `minutes`; written in slot `core`, the default for a new session from a `core_*` template, so plan-versus-done treats it as core, #250) only when the knowledge-base article `workout-method` has them (#126; otherwise they are not in the catalogue and rendering one is refused). The catalogue gives id,
 sport, purpose, phases, load (easy/moderate/hard), params with defaults and the easier
 alternative; a template gives `name`, `type`, `text` (intervals.icu syntax), planned
 `seconds`, the `params` used and `method` (`slug`, `version`, `source`, `fallback`): the

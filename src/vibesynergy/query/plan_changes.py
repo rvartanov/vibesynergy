@@ -411,7 +411,7 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
             )
         elif kind == "kb_rule_missing":
             out.append({"kind": kind, "rule": flag.get("rule"), "text": flag.get("text")})
-        elif kind == "mobility" and flag.get("text"):
+        elif kind in ("mobility", "core") and flag.get("text"):
             out.append({"kind": kind, "text": flag["text"]})
     return out
 

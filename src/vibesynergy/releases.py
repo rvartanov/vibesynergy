@@ -625,6 +625,23 @@ ITEMS: tuple[Item, ...] = (
         "[fixed_kinds] in the workout method; a sport moment's template from "
         "[fixed_templates].",
     ),
+    Item(
+        "250-core",
+        "you",
+        "Core & stability is its own choice in the plan builder, next to strength and "
+        "mobility: how often, how long and when (after an easy session, on a rest day or "
+        "after a strength session). The sessions come with their exercises to your watch, "
+        "never on a hard day; a pilates or core class in your fixed moments counts as one.",
+    ),
+    Item(
+        "250-core-ai",
+        "ai",
+        "Core and stability sessions (core_anti_rotation, _hip_stability, _runner, _swimmer "
+        "in vibesynergy_workout_library; type WeightTraining, slot core) are light to "
+        "moderate load: never on a hard day, never in place of another session. "
+        "vibesynergy_plan_settings_set takes core like mobility; content and defaults come "
+        "only from the workout-method article.",
+    ),
 )
 
 VERSION = RELEASES[0].version

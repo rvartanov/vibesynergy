@@ -42,7 +42,7 @@ def _repeat(times: int, steps: Steps) -> dict:
 @dataclass(frozen=True)
 class Template:
     id: str
-    sport: str  # run, ride, swim, strength, mobility
+    sport: str  # run, ride, swim, strength, mobility, core
     build: Callable[..., Steps]  # (values, **params) -> steps
     # Strength and mobility: the [garmin] exercise lines instead of steps (garmin_strength).
     garmin: Callable[..., list[str]] | None = None
@@ -193,6 +193,13 @@ def _mobility(v: Values, **params: Any) -> list[str]:
     return [garmin_strength.sport_line(garmin_strength.MOBILITY), *_strength(v, sets=rounds)]
 
 
+def _core(v: Values, **params: Any) -> list[str]:
+    """A core and stability session (#250): Garmin's strength type, flowing from exercise to
+    exercise like mobility; the rounds as for mobility (``round_minutes``)."""
+    rounds = max(1, round(params["minutes"] / v.get("round_minutes")))
+    return [garmin_strength.sport_line(garmin_strength.CORE), *_strength(v, sets=rounds)]
+
+
 TEMPLATES: tuple[Template, ...] = (
     Template("run_recovery", "run", _one_step),
     Template("run_easy", "run", _one_step),
@@ -218,6 +225,11 @@ TEMPLATES: tuple[Template, ...] = (
         Template(f"mobility_{name}", "mobility", lambda v, **_: [], garmin=_mobility)
         for name in ("hips", "ankle", "thoracic", "general")
     ),
+    # Core and stability (#250): only when the workout method in the knowledge base has them.
+    *(
+        Template(f"core_{name}", "core", lambda v, **_: [], garmin=_core)
+        for name in ("anti_rotation", "hip_stability", "runner", "swimmer")
+    ),
 )
 BY_ID = {template.id: template for template in TEMPLATES}
 # intervals.icu's type per sport. Mobility is Yoga there: intervals.icu has no mobility type,
@@ -228,6 +240,7 @@ _ICU_TYPE = {
     "swim": "Swim",
     "strength": "WeightTraining",
     "mobility": "Yoga",
+    "core": "WeightTraining",  # core and stability (#250)
 }
 
 
@@ -255,7 +268,7 @@ def catalogue(lang: str = "nl", method: Method | None = None) -> list[dict[str, 
     out = []
     for t in TEMPLATES:
         if not method.has(t.id):
-            continue  # a mobility template the knowledge base does not have yet (#126)
+            continue  # a mobility or core template the KB does not have yet (#126, #250)
         v = Values(t.id, method.values(t.id))
         params = dict(v.get("params") or {})
         out.append(

@@ -161,8 +161,8 @@ How to use it well:
   own: vibesynergy_races lists them; vibesynergy_race_add, vibesynergy_event_add,
   vibesynergy_race_update, vibesynergy_race_delete and vibesynergy_race_revert change them,
   each with a reason. intervals.icu only gets a copy.
-- The plan builder settings (rest days, fixed moments, hours, strength, mobility) change with
-  vibesynergy_plan_settings_set. A setting, race or event the athlete asks you to change is
+- The plan builder settings (rest days, fixed moments, hours, strength, mobility, core) change
+  with vibesynergy_plan_settings_set. A setting, race or event the athlete asks you to change is
   carried out at once with requested_by_athlete and request_ref (his words): the season is
   rebuilt with a notice that quotes him. vibesynergy_plan_preview shows the effect first,
   without writing.

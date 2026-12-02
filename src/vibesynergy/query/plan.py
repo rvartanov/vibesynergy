@@ -45,6 +45,9 @@ _FAMILIES = (
     ("run", ("run", "trail", "treadmill")),
     ("ride", ("cycl", "bik", "ride")),
     ("swim", ("swim",)),
+    # Core and stability (#250): a planned core session (``plan_core_family``); before
+    # mobility and strength, whose words a core activity's name may also carry.
+    ("core", ("core", "kern", "stabili")),
     # Mobility (#126): a planned mobility session (intervals.icu type Yoga) is done by a
     # mobility, yoga or pilates activity. Before strength: "training" is in more names.
     ("mobility", ("mobility", "mobiliteit", "yoga", "pilates", "stretch")),
@@ -70,8 +73,19 @@ _SPORT = {
     "swim": "swimming",
     "strength": "strength_training",
     "mobility": "mobility",
+    "core": "core",
     "walk": "walking",
 }
+# The slot of a core and stability session of the plan (#250): intervals.icu's type is
+# WeightTraining, so the slot says it is core ("core", "core-2").
+_CORE_SLOT = re.compile(r"^core(?:-\d+)?$")
+
+
+def plan_core_family(slot: str | None) -> bool:
+    """Whether a plan session in this slot is a core and stability session (#250)."""
+    return bool(_CORE_SLOT.match(slot or ""))
+
+
 _DATE_HEAD = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -413,6 +427,12 @@ def plan(
             continue
         sport_family = family(item["sport"])
         matches = by_day.get((day, sport_family), []) if sport_family else []
+        if not matches and sport_family == "core":
+            # A core session (#250) is done by a core activity, else a pilates class, else a
+            # strength session that day.
+            classes = by_day.get((day, "mobility"), [])
+            pilates = [m for m in classes if "pilates" in (m["sport"] or "").lower()]
+            matches = pilates or by_day.get((day, "strength"), [])
         if not matches and sport_family == "strength" and not planned_counts[(day, "mobility")]:
             # A strength session (a pilates or yoga class planned as strength) is done by a
             # pilates or yoga activity, as before mobility had its own family (#126).
@@ -566,7 +586,11 @@ def _positive(value: Any) -> float | None:
 
 def _model_item(row: dict[str, Any]) -> dict[str, Any]:
     """A session of VibeSynergy's own plan as a calendar row."""
-    sport_family = family(row.get("type")) or family(row.get("name"))
+    sport_family = (
+        "core"
+        if plan_core_family(row.get("slot"))
+        else family(row.get("type")) or family(row.get("name"))
+    )
     extra: dict[str, Any] = {
         "brick_part": row["slot"] if row.get("slot") in ("fiets", "loop") else None,
         "multi_part": multisport.slot_part(row.get("slot")),

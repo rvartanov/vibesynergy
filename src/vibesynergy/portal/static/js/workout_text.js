@@ -74,7 +74,7 @@ export function parseWorkout(description) {
     }
     if (line.toLowerCase() === "[garmin]") {
       while (i < lines.length && lines[i].trim()) {
-        // "sport mobility" only tells Garmin the workout type (#126): not an exercise.
+        // "sport mobility" or "sport core" only tells Garmin the workout type (#126, #250).
         if (!/^sport\s/i.test(lines[i].trim())) push("exercises", lines[i].trim());
         i += 1;
       }

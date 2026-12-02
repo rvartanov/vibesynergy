@@ -227,7 +227,7 @@ Details: [SOURCES.md](SOURCES.md).
   steps) and every page, the advice and the AI coach read it there and only there; started in
   VibeSynergy (`vibesynergy plan create`) or copied once from intervals.icu
   (`vibesynergy plan import`), a plan builder (goal race, sport and distance, method,
-  hours, rhythm, strength, mobility, rest days, fixed sessions) whose season (up to the A race, and up to the last
+  hours, rhythm, strength, mobility, core, rest days, fixed sessions) whose season (up to the A race, and up to the last
   race when that is later, with the B and C races and the events in it) is stored as the
   plan's season layer: per week phase, kind, hours per sport and targets, and a complete
   session for every training day (#229); delivery of the plan's workouts to Garmin (per
@@ -348,8 +348,8 @@ Details: [SOURCES.md](SOURCES.md).
   week's hours and whether it stays in race week. A sport moment takes the place of that
   day's easy session of its sport (any session of it when the moment is hard); which kinds
   count as mobility (one mobility session fewer that week), strength (it takes the day's
-  strength session's place) or core and stability comes from the workout method
-  (`[fixed_kinds]`); anything else comes on top. Strength moves off the day before, of and
+  strength session's place) or core and stability (one core session fewer that week, #250)
+  comes from the workout method (`[fixed_kinds]`); anything else comes on top. Strength moves off the day before, of and
   after a hard moment; a "sometimes" moment is not planned but keeps its day light (no hard
   session). Every moment is a complete workout: giving a training is a trainer workout
   (filled from RunSynergy's group training when there is one, #235), a class one open step
@@ -370,6 +370,25 @@ Details: [SOURCES.md](SOURCES.md).
   the calendar and iCal feed like every session. A mobility, yoga or pilates activity counts
   as done for a planned mobility session. The AI coach adds, moves or skips mobility like any
   session (harness rules v15). `vibesynergy plan mobility on|off` switches it.
+- **Core & stability** (#250): its own choice in the plan builder next to strength and
+  mobility: on or off, sessions per week, minutes per session and when (after an easy
+  session, on a rest day, or after a strength session; each explained on the page). What you
+  leave alone follows the workout method's `[core]` defaults, and every revision names them.
+  Core is light to moderate load: never on a hard day (a strength day only when you choose
+  "after a strength session"), a race day or a day off, never in another session's place,
+  outside the week's hours, and on a day without mobility when another day fits. A fixed
+  pilates or core moment counts as one of the week's core sessions and keeps its day free of
+  another; whether a strength session's own core work counts is the method's
+  (`strength_counts`). The sessions (anti-rotation, hip stability, a runner's core round, a
+  swimmer's core round for triathlon) come from the workout method in the knowledge base
+  only, each complete with exercises, times or reps, cues and a gear line (mat, band);
+  without them the builder makes none and names the missing rule. They reach Garmin as a
+  strength workout with exercise steps (plank, dead bug, bird dog, hip raises and the like;
+  a timed step where Garmin has no exercise) that flows without lap-button pauses,
+  intervals.icu as WeightTraining, and the calendar and iCal feed as "Core & stability". A
+  core, pilates or strength activity counts as done for a planned core session. The AI coach
+  sets it with `vibesynergy_plan_settings_set` and sees it in the preview (harness rules
+  v17). `vibesynergy plan core on|off` switches it.
 - **Gear**: shoes, bikes and the rest with distance against lifetime, last use, your own
   status, limits and service reminders; default gear per sport. Gear of your own (#114):
   swim gear such as a pull buoy, paddles or fins, a wetsuit or a trainer, added on the Gear

@@ -22,7 +22,7 @@ from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.query import plan_builder, plan_changes, plan_model, plan_revision
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import metadata, plan_draft
+from vibesynergy.store.schema import metadata, plan_draft, plan_session
 from vibesynergy.store.schema import plan_revision as revision_table
 
 
@@ -400,6 +400,42 @@ def test_the_ai_coach_changes_mobility_at_once_with_a_notice(rt) -> None:
     texts = [a.text for a in alerts._plan_revisions(rt, since)]  # pyright: ignore[reportPrivateUsage]
     assert any("drie keer per week" in t for t in texts)
     assert data["queued"]["queued"] is True
+
+
+def test_the_ai_coach_switches_core_on_with_a_preview_and_a_notice(rt) -> None:
+    """Core and stability (#250): the preview shows the sessions it adds and the method's
+    defaults; the settings tool keeps the other core values and stores only what changed."""
+    from vibesynergy.mcp import roles
+
+    _season(rt, core={"on": False, "minutes": 25})
+    found = plan_changes.preview(
+        rt.engine,
+        rt.settings.data_dir,
+        _today(rt),
+        [{"subject": "settings", "settings": {"core": {"on": True, "minutes": 25}}}],
+    )
+    assert found["error"] is None and found["sessions"]["added"] > 0
+    core = [w for w in found["warnings"] if w["kind"] == "core"]
+    assert core and "Core en stabiliteit" in core[0]["text"]
+    replan.due(rt, runner_settings.load(rt), _now())
+    roles.set_role(rt.engine, "oa-coach", roles.PRIMARY)
+    out = _mcp(
+        rt,
+        "oa-coach",
+        "vibesynergy_plan_settings_set",
+        reason="Core aan",
+        core={"on": True},
+        requested_by_athlete=True,
+        request_ref="Zet core en stabiliteit aan",
+    )
+    assert out["data"]["written"] is True, out
+    stored = prefs.load(rt.settings.data_dir)["plan_builder"]["core"]
+    assert stored == {"on": True, "minutes": 25}
+    with rt.engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session.c.slot).where(plan_session.c.slot.like("core%"))
+        ).all()
+    assert rows
 
 
 def test_an_advisory_coach_settings_change_is_a_proposal(rt) -> None:

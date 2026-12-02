@@ -182,6 +182,7 @@ SPORTS = {
     "walk": "Walking",
     "strength": "Strength",
     "mobility": "Mobility",
+    "core": "Core & stability",
 }
 EVENT_KINDS = {
     "group_training": "Group training",
@@ -243,7 +244,7 @@ def render(
     """The feed as one ``VCALENDAR``: the plan's sessions from four weeks ago to the end of
     the season, the races and events, and the week notes. ``portal`` is the app's own
     address (``hosts.canonical_url``) for a link to the day; ``tr`` the athlete's language."""
-    from vibesynergy.query.plan import family
+    from vibesynergy.query.plan import family, plan_core_family
 
     stamp = _stamp(now or utc_now())
     start = today - timedelta(days=PAST_DAYS)
@@ -262,7 +263,7 @@ def render(
     base = (portal or "").rstrip("/")
     if plan_id:
         for s in _sessions(engine, plan_id, start):
-            sport = family(s.get("sport")) or ""
+            sport = "core" if plan_core_family(s.get("slot")) else family(s.get("sport")) or ""
             facts = []
             if sport in SPORTS:
                 facts.append(tr("Sport: {sport}", sport=tr(SPORTS[sport])))
