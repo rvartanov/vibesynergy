@@ -649,6 +649,8 @@ a.foot-link { display: inline-flex; align-items: center; }
 .sched-bars { display: grid; gap: 3px; }
 .sched-bar { display: block; height: 6px; border-radius: 3px; background: var(--sport-edge, var(--secondary)); }
 .sched-bar[data-state="planned"] { background: transparent; border: 1.5px dashed var(--sport-edge, var(--secondary)); height: 7px; }
+/* Beyond the plan horizon (#229): planned, but it can still change; a dotted edge, not colour alone (the text says it too). */
+.sched-bar[data-tentative] { border-style: dotted; opacity: 0.75; }
 .sched-bar[data-state="missed"] { background: transparent; border: 1.5px dashed var(--msg-warning-border); height: 7px; }
 .sched-bar[data-state="race"] { background: var(--msg-race-border); }
 .sched-legend .sched-bar { display: inline-block; width: 24px; vertical-align: middle; margin-left: var(--space-2); }

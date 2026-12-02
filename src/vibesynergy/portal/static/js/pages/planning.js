@@ -21,6 +21,7 @@ import { bindGroupTrainings, groupTrainingHtml } from "../group_training.js";
 const TABS = [
   ["", N("Plan and progress")],
   ["analysis", N("Training analysis")],
+  ["season", N("Season")],
   ["builder", N("Build a plan")],
 ];
 const KINDS = {
@@ -49,6 +50,7 @@ export async function render(view, ctx) {
   const { args = [], query, stale } = ctx;
   if (args[0] === "analysis") return renderAnalysis(view, ctx);
   if (args[0] === "builder") return renderBuilder(view, ctx);
+  if (args[0] === "season") return renderSeason(view, ctx);
   const week = query.get("week") || "";
   const reply = await get("planning", week ? { week } : {});
   if (stale()) return;
@@ -109,6 +111,21 @@ async function renderBuilder(view, ctx) {
   const { mountBuilder } = await import("../plan_builder.js");
   if (ctx.stale()) return;
   await mountBuilder(view.querySelector("[data-plan-builder]"), ctx.stale);
+}
+
+// The season (#229): every week up to the A race, and the latest plan revisions.
+async function renderSeason(view, ctx) {
+  document.title = `${t("Season")} · ${t("Planning & progress")} · VibeSynergy`;
+  view.innerHTML = `<div class="page-head"><h1>${t("Planning & progress")}</h1></div>
+    ${tabsHtml("season")}
+    <div data-season><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
+  const { mountSeason } = await import("../season_view.js");
+  if (ctx.stale()) return;
+  await mountSeason(view.querySelector("[data-season]"), {
+    stale: ctx.stale,
+    readOnly: Boolean(ctx.meta?.data?.share),
+    focus: ctx.query?.get("revision") || "",
+  });
 }
 
 // The former Training page, below the same heading and tabs.

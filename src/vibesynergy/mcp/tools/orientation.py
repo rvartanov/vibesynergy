@@ -496,7 +496,6 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.coach_runner import contract as harness_contract
         from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
         from vibesynergy.query import (
-            plan_model,
             plan_revision,
             self_contained,
             workout_library,
@@ -621,8 +620,8 @@ def register(kit: ToolKit) -> None:
                     "flags": found.get("flags"),
                     "weeks": found.get("weeks"),
                 }
-                if found.get("version"):
-                    plan_model.mirror_soon(rt.jobs)
+                # No mirror here: the run queues one mirror of the whole revision when it
+                # ends (``replan.after_run``, #229 phase 4).
             answered = []
             for raw in answers or []:
                 if not isinstance(raw, dict) or not raw.get("comment_id"):

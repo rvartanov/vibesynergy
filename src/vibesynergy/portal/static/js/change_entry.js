@@ -57,7 +57,7 @@ function commentsHtml(comments) {
  * a plan revision's feed text already says it) and the two actions with the comments.
  * ``canAct`` false (a read-only share) shows no buttons.
  */
-export function changeEntryHtml(change, { canAct = true, body = true } = {}) {
+export function changeEntryHtml(change, { canAct = true, body = true, link = true } = {}) {
   if (!change) return "";
   const n = ++counter;
   const key = `${change.subject}-${change.id}-${n}`;
@@ -65,6 +65,10 @@ export function changeEntryHtml(change, { canAct = true, body = true } = {}) {
   const lines = kb && body
     ? `${diffHtml(change.diff)}
       ${basisText(change.cause) ? `<p class="sub">${esc(basisText(change.cause))}</p>` : ""}`
+    : "";
+  // A plan revision opens in the season overview: its weeks before and after (#229).
+  const season = link && !kb && change.link
+    ? `<p><a href="${esc(change.link)}">${esc(t("See it in your season overview"))}</a></p>`
     : "";
   const undo = change.undo || {};
   let state = "";
@@ -84,6 +88,7 @@ export function changeEntryHtml(change, { canAct = true, body = true } = {}) {
   return `<div class="change-entry" data-change="${esc(change.subject)}" data-change-id="${esc(String(change.id))}">
     <span class="visually-hidden" id="change-title-${key}">${esc(change.title || "")}</span>
     ${lines}
+    ${season}
     ${commentsHtml(change.comments)}
     <p class="actions">${state}${restore}</p>
     ${form}

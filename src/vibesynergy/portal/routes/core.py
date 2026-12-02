@@ -368,6 +368,26 @@ def register(kit: PortalKit) -> None:
 
         return envelope({"revisions": plan_revision.latest(engine, limit)})
 
+    @router.get("/plan/season")
+    def plan_season_route(revisions: int = 3, revision: int | None = None) -> dict[str, Any]:
+        """The season overview (#229 phase 4): every week up to the A race or the last race
+        (phase, kind, hours per sport, races and events, this week marked, the weeks beyond
+        the horizon marked), and the latest revisions with their per-week diff."""
+        from vibesynergy.query import horizon, season_view
+
+        day = today()
+        end = horizon.window(rt.settings.data_dir, day)[1]
+        return envelope(
+            season_view.overview(
+                engine,
+                day,
+                end,
+                revisions=min(max(revisions, 1), 10),
+                include=revision,
+                data_dir=rt.settings.data_dir,
+            )
+        )
+
     @router.get("/plan/revisions/{revision_id}")
     def plan_revision_route(revision_id: int):
         """One revision with every change's state before and after."""

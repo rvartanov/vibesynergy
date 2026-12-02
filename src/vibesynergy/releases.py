@@ -528,6 +528,22 @@ ITEMS: tuple[Item, ...] = (
         "waits. vibesynergy_changes lists plan revisions and KB changes in one shape with the "
         "athlete's comments; vibesynergy_change_comment answers them.",
     ),
+    Item(
+        "229-season-view",
+        "you",
+        "Planning & progress has a Season tab: every week up to your A race with its phase, "
+        "hours per sport and the races and events on it, and your latest plan revisions with "
+        "what changed per week, undo and comments. The calendar shows your whole season; "
+        "sessions after the plan horizon say they can still change.",
+    ),
+    Item(
+        "229-ai-season-chain",
+        "ai",
+        "A plan revision now reaches intervals.icu as one batch when the replan run ends, with "
+        "the week notes and targets of the whole season. A revision that touches today or "
+        "tomorrow makes a new version of the daily advice (change kind revision), within the "
+        "daily limit and after the replan run.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -12,6 +12,10 @@ between, new data makes a new version of the current advice:
   ``injury``): at once, without waiting;
 - a workout is done or changed (``activity``);
 - the plan changes for the target day or the day after it (``plan``);
+- a plan revision (#229) that touches the target day or the day after it is applied or
+  undone (``revision``): a session on those days, or the phase, hours or targets of their
+  week. While the replan task that writes it is queued or running, these plan changes wait
+  for it, so the builder's changes and the AI coach's tuning give one new version;
 - the athlete replies to a report (``reply``).
 
 How a change is found: every daily-advice run stores a fingerprint of its inputs when it
@@ -45,7 +49,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -63,8 +67,13 @@ KINDS = (
     "injury",
     "activity",
     "plan",
+    "revision",
     "reply",
 )
+# Plan changes that wait for a queued or running replan (#229 phase 4).
+PLAN_KINDS = frozenset({"plan", "revision"})
+# Revisions created this long before the target day are not read (they are long applied).
+REVISION_DAYS = 120
 IMMEDIATE = frozenset({"note", "injury"})
 DEBOUNCE = timedelta(minutes=5)
 MAX_WAIT = timedelta(minutes=30)
@@ -204,8 +213,52 @@ def fingerprint(rt, target: date) -> dict[str, str]:
             ]
         ),
         "plan": _digest([tuple(r) for r in sessions]),
+        "revision": _digest(_revisions(rt, plan_id, target, after)),
         "reply": _digest(tuple(replies)),
     }
+
+
+def _touches(changes: dict[str, Any], first: date, last: date) -> bool:
+    """A revision's changes reach a day from ``first`` to ``last``: a session on one of
+    them (before or after), or the week, or a target of the week, they are in."""
+    for item in changes.get("sessions") or []:
+        for state in (item.get("before"), item.get("after")):
+            if state and first.isoformat() <= str(state.get("date")) <= last.isoformat():
+                return True
+    for item in [*(changes.get("weeks") or []), *(changes.get("targets") or [])]:
+        try:
+            monday = date.fromisoformat(str(item.get("monday")))
+        except ValueError:
+            continue
+        if monday <= last and monday + timedelta(days=6) >= first:
+            return True
+    return False
+
+
+def _revisions(rt, plan_id: str | None, target: date, after: date) -> list[Any]:
+    """The plan revisions that touch ``target`` or the day after, with their status and
+    tuning: applying one, tuning it or undoing it changes this."""
+    from vibesynergy.store.schema import plan_revision
+
+    if not plan_id:
+        return []
+    since = datetime.combine(target - timedelta(days=REVISION_DAYS), time(0, 0), tzinfo=UTC)
+    with rt.engine.connect() as conn:
+        rows = conn.execute(
+            select(
+                plan_revision.c.id,
+                plan_revision.c.status,
+                plan_revision.c.changes,
+                plan_revision.c.tuning,
+            )
+            .where(plan_revision.c.plan_id == plan_id, plan_revision.c.created_at >= since)
+            .order_by(plan_revision.c.id)
+        ).all()
+    return [
+        (r.id, r.status, len(r.tuning or []))
+        for r in rows
+        if _touches(r.changes or {}, target, after)
+    ]
 
 
 def _sleep_mark(rt, target: date) -> Any:
@@ -406,7 +459,9 @@ def check(rt, cfg, now: datetime | None = None, *, remember: bool = False) -> di
     urgent = bool(IMMEDIATE & set(changes))
     out["held"] = _held(rt, cfg, target, today, local) and not urgent
     out["limit"] = not out["off"] and limit_reached(rt, cfg, now)
-    out["busy"] = daily_advice._pending(rt, target)
+    out["busy"] = daily_advice._pending(rt, target) or (
+        not urgent and set(changes) <= PLAN_KINDS and _replan_busy(rt)
+    )
     if out["held"] or out["off"] or out["limit"] or out["busy"]:
         return out
     quiet = now - datetime.fromisoformat(mine["last"]) >= DEBOUNCE
@@ -427,6 +482,17 @@ def check(rt, cfg, now: datetime | None = None, *, remember: bool = False) -> di
         "payload": {"changes": changes, "target": key},
     }
     return out
+
+
+def _replan_busy(rt) -> bool:
+    """A replan (#229) is queued or running: its revision is not final yet."""
+    from vibesynergy.coach_runner import replan
+
+    try:
+        return replan.busy(rt)
+    except Exception:
+        log.debug("checking for a replan failed", exc_info=True)
+        return False
 
 
 def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
