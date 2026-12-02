@@ -1,22 +1,36 @@
-"""Garmin schedule → one selected CalDAV calendar.
+"""The VibeSynergy plan → one selected CalDAV calendar (#229 phase 4; before: the Garmin
+schedule).
+
+What is copied: every planned session of the season (key ``vs:session:<id>``, its name on
+its day), every race (``vs:race:<id>``, its name and priority) and every other event
+(``vs:event:<id>``, over its days), from today up to ``PLAN_LOOKAHEAD_DAYS`` ahead. All-day
+events: the plan has days, not start times. The plan is VibeSynergy's own data, so every
+read of it is complete: the mirror may write and delete as far as the plan reaches.
+
+**The switch from the Garmin schedule** (copies keyed ``garmin:…``): those copies are no
+longer wanted, so from today on each one VibeSynergy owns (its proof and ledger row match,
+and its content is still what was written) is removed, and the plan's own copy is created.
+Past copies stay as they are, and a copy someone edited stays too (a conflict). A copy the
+ledger did not know yet is first recorded, and removed on a later run. Nothing else on the
+calendar is touched. The preview in Settings counts these (``legacy``) before the switch is
+turned on.
 
 Personal events stay user-owned: this job never creates, updates or deletes them.
-Only a mirror whose legacy UID, href and ``X-HERMES-*`` proof match a Garmin native key
-can change, and only after that proof is stored in the ledger. Titles and dates are not
-ownership. Garmin workouts are copied onto the calendar; nothing is written back to
-Garmin.
+Only a mirror whose legacy UID, href and ``X-HERMES-*`` proof match its key can change, and
+only after that proof is stored in the ledger. Titles and dates are not ownership. Nothing
+is written back to the plan or to Garmin.
 
-The portal switch defaults off. A failed or incomplete Garmin read never authorizes a
-deletion. An existing mirror is only changed on a later reconcile, after its content has
-been recorded and is still the same — so a crash, or an edit made after that reading,
-cannot be overwritten or removed blindly. Creates of a missing object are conditional
-(``If-None-Match: *``) and are not retried until a read shows the object is still absent.
+The portal switch defaults off. An existing mirror is only changed on a later reconcile,
+after its content has been recorded and is still the same — so a crash, or an edit made
+after that reading, cannot be overwritten or removed blindly. Creates of a missing object
+are conditional (``If-None-Match: *``) and are not retried until a read shows the object is
+still absent.
 
 A write whose outcome was not seen leaves the ledger row ``uncertain``. The next complete
 read settles it: the object shows the content that was to be written (verified), still
 shows the recorded content (the conditional write is tried again against its current
-ETag), or is gone (absent). Anything else stays a conflict. A delete also needs the Garmin
-read to have reached the mirror's date. A ledger row from another account authorizes nothing.
+ETag), or is gone (absent). Anything else stays a conflict. A ledger row from another
+account authorizes nothing.
 """
 
 from __future__ import annotations
@@ -24,7 +38,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -32,7 +46,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import today_in, utc_now
-from vibesynergy.query import evidence, views
+from vibesynergy.query import evidence
 from vibesynergy.query.ownership import (
     CreateIntent,
     ExternalObjectRef,
@@ -50,7 +64,7 @@ from vibesynergy.sources.caldav.writer import (
     MirrorWriteError,
     PreconditionFailed,
 )
-from vibesynergy.store.schema import calendar_mirror, dataset_state, planned_item, raw_item
+from vibesynergy.store.schema import calendar_mirror
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +72,10 @@ JOB = "calendar_mirror"
 MAX_ACTIONS = 500
 PREVIEW_ACTIONS = 200
 CREATE_LOOKAHEAD_DAYS = 183
-GARMIN_STALE_AFTER = timedelta(hours=36)
+# How far ahead the plan is copied: a whole season (safety bound, not a coaching value).
+PLAN_LOOKAHEAD_DAYS = 400
+PLAN_PREFIX = "vs:"
+LEGACY_PREFIX = "garmin:"
 _MUTABLE = frozenset({"verified", "held"})
 _UNKNOWN_OUTCOME = frozenset({"uncertain", "reserved"})
 _UPDATABLE = _MUTABLE | {"conflict", "uncertain"}
@@ -70,6 +87,7 @@ class Desired:
     origin_id: str
     day: date
     title: str | None
+    end: date | None = None  # the day after the last day; default the day after ``day``
 
 
 @dataclass(frozen=True)
@@ -173,6 +191,7 @@ def plan_actions(
     covered_until: date | None,
     account_id: str,
     stamp: str,
+    lookahead_days: int = CREATE_LOOKAHEAD_DAYS,
 ) -> PlannedActions:
     """Decide ledger updates and conditional writes. Personal objects produce no action.
 
@@ -246,7 +265,8 @@ def plan_actions(
         if item is None:
             actions.append(Action("conflict", origin, href, uid, error="duplicate_garmin_key"))
             continue
-        end = item.day + timedelta(days=1)
+        end = item.end if item.end is not None and item.end > item.day else None
+        end = end or item.day + timedelta(days=1)
         fingerprint = content_fingerprint(item.title, item.day, end)
         found = mirrors.get(origin)
         row = known.get(origin)
@@ -262,7 +282,9 @@ def plan_actions(
                         sequence=0,
                         fingerprint=fingerprint,
                         event_date=item.day,
-                        body=render_event(origin, item.day, item.title, sequence=0, stamp=stamp),
+                        body=render_event(
+                            origin, item.day, item.title, sequence=0, stamp=stamp, end=end
+                        ),
                     )
                 )
             continue
@@ -334,7 +356,9 @@ def plan_actions(
                 sequence=sequence,
                 fingerprint=fingerprint,
                 event_date=item.day,
-                body=render_event(origin, item.day, item.title, sequence=sequence, stamp=stamp),
+                body=render_event(
+                    origin, item.day, item.title, sequence=sequence, stamp=stamp, end=end
+                ),
             )
         )
 
@@ -346,7 +370,7 @@ def plan_actions(
         may_delete = (
             deletes_allowed
             and covered_until is not None
-            and start <= min(covered_until, today + timedelta(days=CREATE_LOOKAHEAD_DAYS))
+            and start <= min(covered_until, today + timedelta(days=lookahead_days))
         )
         if (
             row is None
@@ -795,70 +819,39 @@ def _claim_or_refuse(
     idempotency_key(claim, action.op, row["intent_id"])
 
 
-def garmin_coverage(engine, today: date | None = None) -> date | None:
-    """Use the latest validated sync receipt, never accumulated historical coverage."""
-    today = today or utc_now().date()
-    status = views.sync_status(engine, "garmin")
-    row = next((d for d in status["datasets"] if d["dataset"] == "scheduled_workouts"), None)
-    if not row or row.get("last_error"):
-        return None
-    processing = row.get("processing") or {}
-    if processing.get("errors") or processing.get("pending"):
-        return None
-    with engine.connect() as conn:
-        cursor = conn.execute(
-            select(dataset_state.c.cursor).where(
-                dataset_state.c.source == "garmin",
-                dataset_state.c.dataset == "scheduled_workouts",
-            )
-        ).scalar()
-        receipt = (cursor or {}).get("calendar_coverage") or {}
-        try:
-            start = date.fromisoformat(receipt["start"])
-            end = date.fromisoformat(receipt["end"])
-            completed = datetime.fromisoformat(receipt["completed_at"]).astimezone(UTC)
-            ids = receipt["raw_ids"]
-        except (KeyError, TypeError, ValueError):
-            return None
-        if (
-            not start <= today <= end
-            or not timedelta(0) <= utc_now() - completed <= GARMIN_STALE_AFTER
-        ):
-            return None
-        if not ids:
-            return None
-        rows = conn.execute(select(raw_item).where(raw_item.c.id.in_(ids))).mappings().all()
-    if len(rows) != len(ids) or any(
-        r["source"] != "garmin"
-        or r["dataset"] != "scheduled_workouts"
-        or not r["is_current"]
-        or not r["normalised_at"]
-        or r["normalise_error"]
-        for r in rows
-    ):
-        return None
-    return end
+def plan_coverage(today: date) -> date:
+    """How far the plan is copied: the plan is VibeSynergy's own, so every read is complete."""
+    return today + timedelta(days=PLAN_LOOKAHEAD_DAYS)
 
 
 def load_desired(engine, today: date) -> tuple[list[Desired], int]:
-    with engine.connect() as conn:
-        rows = list(
-            conn.execute(select(planned_item).where(planned_item.c.source == "garmin")).mappings()
-        )
+    """The plan's sessions, races and events from today on (the second value, the Garmin
+    items without a key, is always 0 now: every plan item has its own id)."""
+    from vibesynergy.query import plan_model, races
+    from vibesynergy.store.schema import plan_session
+
+    last = plan_coverage(today)
     desired: list[Desired] = []
-    unkeyed = 0
-    latest_create_day = today + timedelta(days=CREATE_LOOKAHEAD_DAYS)
-    for row in rows:
-        extra = row["extra"] or {}
-        key = extra.get("native_calendar_key")
-        if row["date"] >= today and not key:
-            unkeyed += 1
-        if not key:
-            continue
-        if row["date"] < today or row["date"] > latest_create_day:
-            continue
-        desired.append(Desired(str(key), row["date"], row["title"]))
-    return desired, unkeyed
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                select(plan_session.c.id, plan_session.c.date, plan_session.c.name).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.status == "planned",
+                    plan_session.c.date.between(today, last),
+                )
+            ).all()
+        desired += [Desired(f"{PLAN_PREFIX}session:{r.id}", r.date, r.name) for r in rows]
+    for r in races.rows(engine, today, since=today, until=last):
+        name = r["title"] if not r.get("priority") else f"{r['title']} ({r['priority']})"
+        desired.append(Desired(f"{PLAN_PREFIX}race:{r['race_id']}", r["date"], name))
+    for e in races.event_rows(engine, today, last):
+        if e["date"] < today:
+            continue  # it started before today: a past copy stays as it is
+        end = date.fromisoformat(e["extra"]["end"])
+        desired.append(Desired(f"{PLAN_PREFIX}event:{e['source_id']}", e["date"], e["title"], end))
+    return desired, 0
 
 
 def reconcile(
@@ -895,6 +888,7 @@ def reconcile(
         covered_until=covered_until,
         account_id=account_id,
         stamp=stamp or _stamp(),
+        lookahead_days=PLAN_LOOKAHEAD_DAYS,
     )
     actions = planned.actions
     batch_limited = len(actions) > MAX_ACTIONS
@@ -937,9 +931,9 @@ def preview(
     limit: int = PREVIEW_ACTIONS,
 ) -> dict[str, Any]:
     desired, unkeyed_future = load_desired(engine, today)
-    covered_until = garmin_coverage(engine, today)
-    garmin_complete = covered_until is not None
-    deletes_allowed = garmin_complete and unkeyed_future == 0
+    covered_until = plan_coverage(today)
+    garmin_complete = True  # the plan is VibeSynergy's own: every read of it is complete
+    deletes_allowed = unkeyed_future == 0
     try:
         remote = writer.snapshot(calendar_url)
     except MirrorWriteError as exc:
@@ -969,6 +963,7 @@ def preview(
         covered_until=covered_until,
         account_id=account_id,
         stamp=_stamp(),
+        lookahead_days=PLAN_LOOKAHEAD_DAYS,
     )
     if any(action.op == "abort" for action in planned.actions):
         return {
@@ -1011,6 +1006,7 @@ def preview(
         covered_until=covered_until,
         account_id=account_id,
         stamp=_stamp(),
+        lookahead_days=PLAN_LOOKAHEAD_DAYS,
     )
     projected_actions = {a.origin_id: a for a in projected_plan.actions}
     # Conflicts saved with remember are still visible, including unchanged conflicts.
@@ -1057,6 +1053,10 @@ def preview(
             "conflict": counts.get("conflict", 0),
         },
         "total_actions": len(write_actions),
+        # Copies of the Garmin schedule from before #229 that the plan's copies replace.
+        "legacy": sum(
+            1 for a in write_actions if a.op == "delete" and a.origin_id.startswith(LEGACY_PREFIX)
+        ),
         "action_limit": MAX_ACTIONS,
         "batch_limited": len(write_actions) > MAX_ACTIONS,
         "ignored_unreadable": planned.unreadable_objects,
@@ -1076,7 +1076,8 @@ def preview(
 
 
 def run(rt) -> dict[str, Any]:
-    """One reconcile. Off unless Settings → Publishing and sync has copying turned on."""
+    """One reconcile of the plan onto the chosen calendar. Off unless Settings → Publishing
+    and sync has copying turned on."""
     if not account.mirror_enabled(rt.settings):
         return _skipped("disabled")
     if not account.writes_allowed(rt.settings):
@@ -1091,19 +1092,16 @@ def run(rt) -> dict[str, Any]:
     writer = CalendarWriter(
         account.client_for(account.store_for(rt.settings), stored, request_timeout=request_timeout)
     )
-    with (
-        SecretStore(rt.settings.secrets_dir, "garmin").lock("calendar-read-write"),
-        SecretStore(rt.settings.secrets_dir, "caldav").lock("mirror"),
-    ):
-        covered_until = garmin_coverage(rt.engine, today_in(rt.settings.timezone))
+    with SecretStore(rt.settings.secrets_dir, "caldav").lock("mirror"):
+        today = today_in(rt.settings.timezone)
         return reconcile(
             rt.engine,
             writer,
             calendar_url=target,
             account_id=account_id(stored),
-            today=today_in(rt.settings.timezone),
-            garmin_complete=covered_until is not None,
-            covered_until=covered_until,
+            today=today,
+            garmin_complete=True,
+            covered_until=plan_coverage(today),
         )
 
 

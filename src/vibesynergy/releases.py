@@ -528,6 +528,14 @@ ITEMS: tuple[Item, ...] = (
         "waits. vibesynergy_changes lists plan revisions and KB changes in one shape with the "
         "athlete's comments; vibesynergy_change_comment answers them.",
     ),
+    Item(
+        "132-ical-feed",
+        "you",
+        "Subscribe to your plan in any calendar app: Settings, Publishing and sync has a "
+        "calendar link with every session of your season and its workout, your races and "
+        "events. Copying to your own calendar now copies your plan instead of the Garmin "
+        "schedule.",
+    ),
 )
 
 VERSION = RELEASES[0].version

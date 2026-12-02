@@ -88,8 +88,14 @@ Details: [SOURCES.md](SOURCES.md).
   start time ("do 20 nov, 19:30"), says when that day has passed or already has another
   session in the plan, comes as a notice (portal and push), and is in the MCP plan view
   (#113). Read only; the link is kept encrypted.
-- **CalDAV calendars** (e.g. iCloud): events on the calendar; optionally a copy of Garmin
-  workouts in a chosen calendar.
+- **CalDAV calendars** (e.g. iCloud): events on the calendar; optionally a copy of your
+  VibeSynergy plan (sessions, races and events of the whole season) in a chosen calendar
+  (#229; before: the Garmin schedule, whose copies it replaces from today on).
+- **Calendar subscription (iCal feed)** (#132): a secret link (Settings → Publishing and
+  sync) for Apple Calendar, Google Calendar, Outlook and others: every planned session of
+  the season with its name, sport, planned duration and the full workout text, "can still
+  change" beyond the plan horizon, the races and events as all-day events and the week
+  notes. Make a new link (the old one stops at once) or stop it. Needs the public address.
 - **Files**: FIT, GPX and TCX, by upload, by a drop folder or by import
   (`vibesynergy import files <folder>`).
 - **One activity per session** across all sources (Garmin, Strava, files, trainer apps such as

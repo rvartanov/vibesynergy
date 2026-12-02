@@ -146,6 +146,37 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
                 )
             )
 
+    @router.get("/calendar/{name}")
+    def plan_calendar(name: str, request: Request) -> Response:
+        """The iCal feed of the plan (#132, #229 phase 4) for a calendar app, at the secret
+        address from Settings. A wrong or old address gets a plain 404 that says nothing
+        about the plan; the right one the whole season, made on request."""
+        from vibesynergy import i18n
+        from vibesynergy.portal import hosts
+        from vibesynergy.query import horizon, ical_feed
+
+        given = name.removesuffix(ical_feed.SUFFIX)
+        if not name.endswith(ical_feed.SUFFIX) or not ical_feed.matches(settings, given):
+            return Response(status_code=404, content="Not found", media_type="text/plain")
+        today = today_in(settings.timezone)
+        body = ical_feed.render(
+            rt.engine,
+            today,
+            horizon.window(settings.data_dir, today)[1],
+            tr=i18n.for_settings(settings),
+            portal=hosts.canonical_url(settings),
+        )
+        headers = {
+            # Calendar apps poll; a short private cache and an ETag keep that cheap.
+            "Cache-Control": f"private, max-age={ical_feed.CACHE_SECONDS}",
+            "ETag": ical_feed.etag(body),
+            "Content-Disposition": 'inline; filename="vibesynergy.ics"',
+            "X-Robots-Tag": "noindex",
+        }
+        if request.headers.get("if-none-match") == headers["ETag"]:
+            return Response(status_code=304, headers=headers)
+        return Response(content=body, media_type="text/calendar; charset=utf-8", headers=headers)
+
     @router.get("/health")
     def health() -> dict:
         from vibesynergy.sync import lanes

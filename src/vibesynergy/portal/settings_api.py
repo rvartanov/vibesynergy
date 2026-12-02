@@ -931,6 +931,43 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         """The portal's own preferences (the menu order): saved at once, no restart."""
         return {"data": prefs.save(settings.data_dir, request.changes)}
 
+    def ical_state() -> dict[str, Any]:
+        from vibesynergy.query import ical_feed
+
+        return {
+            "data": {
+                "url": ical_feed.address(settings),
+                "active": ical_feed.token(settings) is not None,
+                "public_address": bool(settings.public_url),
+            }
+        }
+
+    @router.get("/ical_feed")
+    def ical_feed_state() -> dict[str, Any]:
+        """The iCal feed of the plan (#132): its secret address, once made."""
+        return ical_state()
+
+    @router.post("/ical_feed/renew")
+    def ical_feed_renew() -> dict[str, Any]:
+        """Make the feed, or give it a new address: the old one stops working at once."""
+        from vibesynergy.query import ical_feed
+
+        if not settings.public_url:
+            raise ValueError(
+                "The calendar link needs VibeSynergy's public address: set public_url under "
+                "[server] in config.toml and restart."
+            )
+        ical_feed.renew(settings)
+        return ical_state()
+
+    @router.post("/ical_feed/stop")
+    def ical_feed_stop() -> dict[str, Any]:
+        """No feed: the address stops working."""
+        from vibesynergy.query import ical_feed
+
+        ical_feed.stop(settings)
+        return ical_state()
+
     @router.get("/share_links")
     def share_links() -> dict[str, Any]:
         """Links that still open. Revoked and expired ones stay in the database and show

@@ -534,54 +534,6 @@ def test_map_activity_extracts_gear_and_exercise_identity() -> None:
     assert "gear_ids" not in extra2 and "exercises" not in extra2
 
 
-@pytest.mark.parametrize(
-    "reply", [None, {}, {"calendarItems": None}, {"calendarItems": {}}, {"calendarItems": [None]}]
-)
-def test_incomplete_schedule_never_authorizes_mirror(garmin, monkeypatch, reply):
-    from vibesynergy.query.calendar_mirror import garmin_coverage
-
-    rt, fake = garmin
-    monkeypatch.setattr(fake, "get_scheduled_workouts", lambda *_: reply, raising=False)
-    result = rt.sync.sync("garmin", ["scheduled_workouts"], Window(DAY, DAY))[0]
-    assert result.error
-    assert garmin_coverage(rt.engine, DAY) is None
-
-
-def test_schedule_coverage_is_latest_processed_window_not_historical_union(garmin, monkeypatch):
-    from vibesynergy.query.calendar_mirror import garmin_coverage
-    from vibesynergy.store.schema import raw_item
-
-    rt, fake = garmin
-    monkeypatch.setattr(
-        fake, "get_scheduled_workouts", lambda *_: {"calendarItems": []}, raising=False
-    )
-    future = date(2027, 4, 1)
-    result = rt.sync.sync("garmin", ["scheduled_workouts"], Window(DAY, future))[0]
-    assert not result.error and not result.normalise_errors
-    assert garmin_coverage(rt.engine, DAY) == future
-    # Unchanged content must still produce a new complete receipt.
-    rt.sync.sync("garmin", ["scheduled_workouts"], Window(DAY, future))
-    assert garmin_coverage(rt.engine, DAY) == future
-    # Pending processing (even with a successful fetch) blocks mutation.
-    raw_id = rt.raw.current_id("garmin", "scheduled_workouts", "2026-09")
-    with rt.engine.begin() as conn:
-        conn.execute(raw_item.update().where(raw_item.c.id == raw_id).values(normalised_at=None))
-    assert garmin_coverage(rt.engine, DAY) is None
-    rt.raw.mark_normalised(raw_id)
-    assert garmin_coverage(rt.engine, DAY) == future
-    from datetime import timedelta
-
-    from vibesynergy.core.timeutil import utc_now
-
-    later = utc_now() + timedelta(days=2)
-    with monkeypatch.context() as clock:
-        clock.setattr("vibesynergy.query.calendar_mirror.utc_now", lambda: later)
-        assert garmin_coverage(rt.engine, DAY) is None
-    rt.sync.sync("garmin", ["scheduled_workouts"], Window(date(2024, 1, 1), date(2024, 1, 31)))
-    assert rt.sync.state("garmin", "scheduled_workouts")["synced_until"] == future
-    assert garmin_coverage(rt.engine, DAY) is None
-
-
 RAW_DATASETS = (
     "rhr",
     "sleep_summary",
@@ -735,26 +687,6 @@ def test_trend_ranges_wait_an_hour_on_a_plain_sync(garmin) -> None:
     fake.calls.clear()
     rt.sync.sync("garmin", ["weekly_steps"], Window(DAY, DAY))
     assert "get_weekly_steps" in fake.calls
-
-
-def test_partial_or_interrupted_schedule_revokes_prior_write_coverage(garmin, monkeypatch):
-    from vibesynergy.query.calendar_mirror import garmin_coverage
-
-    rt, fake = garmin
-    monkeypatch.setattr(
-        fake, "get_scheduled_workouts", lambda *_: {"calendarItems": []}, raising=False
-    )
-    rt.sync.sync("garmin", ["scheduled_workouts"], Window(DAY, DAY))
-    assert garmin_coverage(rt.engine, DAY) == DAY
-
-    def interrupted(*_):
-        assert garmin_coverage(rt.engine, DAY) is None
-        raise SystemExit("synthetic interruption")
-
-    monkeypatch.setattr(fake, "get_scheduled_workouts", interrupted)
-    with pytest.raises(SystemExit):
-        rt.sync.sync("garmin", ["scheduled_workouts"], Window(DAY, DAY))
-    assert garmin_coverage(rt.engine, DAY) is None
 
 
 def test_a_stationary_session_counts_its_whole_time() -> None:

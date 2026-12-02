@@ -54,6 +54,14 @@ The short "What changed" the portal shows after an update is in
   `request_ref`, or a `basis`, and then applies at once for your own agent or primary AI
   coach. `vibesynergy_changes` lists plan revisions and knowledge-base changes in one shape
   with your comments, and `vibesynergy_change_comment` answers them (#236).
+- You can subscribe to your plan in any calendar app: Settings → Publishing and sync has a
+  calendar link with every session of your season and its workout, your races and events
+  and the week notes. Make a new link when the old one got out; the old one stops at once
+  (#132, #229).
+- Copying to your own calendar (iCloud and the like) now copies your VibeSynergy plan for the
+  whole season (sessions, races and events) instead of the Garmin schedule. The first run
+  replaces the Garmin copies from today on with your plan's own; past days and copies you
+  edited stay as they are. The preview shows it before you turn copying on (#229).
 
 ## 0.1.0-beta.0.40 – 1-12-2026
 

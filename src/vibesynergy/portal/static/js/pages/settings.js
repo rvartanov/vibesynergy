@@ -259,6 +259,14 @@ function draw(view, ctx, flash = "") {
   if (caldav) caldavSettings(caldav, { stale, query }).catch((error) => {
     if (!stale()) caldav.textContent = error.message;
   });
+  const icalFeed = view.querySelector("[data-ical-feed]");
+  if (icalFeed) {
+    import("../ical_feed.js")
+      .then(({ icalFeedSettings }) => icalFeedSettings(icalFeed, { stale }))
+      .catch((error) => {
+        if (!stale()) icalFeed.textContent = error.message;
+      });
+  }
   const calendarCopy = view.querySelector("[data-calendar-copy]");
   if (calendarCopy) garminTargetSettings(calendarCopy, { stale, sources: true }).catch((error) => {
     if (!stale()) calendarCopy.textContent = error.message;

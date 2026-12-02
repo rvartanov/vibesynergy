@@ -332,22 +332,6 @@ class SyncEngine:
 
     def record_state(self, result: DatasetResult, attempted_at) -> None:
         values: dict = {"last_attempt_at": attempted_at, "last_error": result.error}
-        if (result.source, result.dataset) == ("garmin", "scheduled_workouts"):
-            values["cursor"] = None
-            if (
-                not result.error
-                and not result.normalise_errors
-                and result.window
-                and result.raw_ids
-            ):
-                values["cursor"] = {
-                    "calendar_coverage": {
-                        "start": result.window.start.isoformat(),
-                        "end": result.window.end.isoformat(),
-                        "completed_at": utc_now().isoformat(),
-                        "raw_ids": result.raw_ids,
-                    }
-                }
         if result.error is None:
             values["last_success_at"] = utc_now()
         stmt = insert(dataset_state).values(source=result.source, dataset=result.dataset, **values)

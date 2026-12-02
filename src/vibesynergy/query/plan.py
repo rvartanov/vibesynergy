@@ -565,6 +565,8 @@ def _model_item(row: dict[str, Any]) -> dict[str, Any]:
         "icu_type": row.get("type"),
         "description": row.get("description"),
         "ownership": "vibesynergy_plan",
+        # Its copy on your own calendar (``calendar_mirror``, #229): the ledger's key.
+        "mirror_key": f"vs:session:{row['id']}",
     }
     if row.get("icu_id"):
         # The activity pairing uses the intervals.icu copy (Garmin delivery: the session, #232).

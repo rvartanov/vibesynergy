@@ -1,6 +1,8 @@
 """Deterministic all-day mirrors compatible with the retired Garmin calendar engine.
 
-Ownership is the legacy UID, resource name and ``X-HERMES-*`` proof. Titles and dates
+Since #229 they copy the VibeSynergy plan (keys ``vs:…``); older copies carry the Garmin
+schedule's keys (``garmin:…``). Ownership is the legacy UID, resource name and
+``X-HERMES-*`` proof. Titles and dates
 never establish it. These events are single, non-recurring and date-only, which is the
 only shape ``parse_object`` accepts as a verified mirror.
 """
@@ -50,11 +52,13 @@ def render_event(
     *,
     sequence: int,
     stamp: str,
+    end: date | None = None,
 ) -> bytes:
-    """One VCALENDAR object. ``stamp`` is a UTC compact timestamp (``YYYYMMDDTHHMMSSZ``)."""
+    """One VCALENDAR object. ``stamp`` is a UTC compact timestamp (``YYYYMMDDTHHMMSSZ``).
+    ``end`` is the day after the last day (an event over several days); default one day."""
     if sequence < 0 or not stamp.endswith("Z"):
         raise ValueError("Mirror sequence and stamp are invalid")
-    end = day + timedelta(days=1)
+    end = end if end is not None and end > day else day + timedelta(days=1)
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",

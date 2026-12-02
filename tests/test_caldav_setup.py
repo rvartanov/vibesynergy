@@ -456,70 +456,47 @@ def test_mirror_switch_requires_a_selected_writable_calendar(portal, env):
 
 
 def test_mirror_preview_lists_pending_changes(portal, monkeypatch):
+    """The preview lists what copying would do: here the plan's one session (#229)."""
     from datetime import date
 
-    from sqlalchemy import insert
+    from vibesynergy.query import plan_model, plan_revision
 
-    from vibesynergy.core.timeutil import utc_now
-    from vibesynergy.model import PlannedItem
-    from vibesynergy.normalize.normaliser import write_records
-    from vibesynergy.store.schema import dataset_state
-
-    monkeypatch.setattr("vibesynergy.portal.caldav_api.today_in", lambda _: date(2026, 10, 5))
+    today = date(2026, 10, 5)
+    monkeypatch.setattr("vibesynergy.portal.caldav_api.today_in", lambda _: today)
     api, http, rt = portal
     connect(api)
     home = "https://p01-caldav.icloud.com:443/12345/calendars/home/"
     api.post("/api/caldav/calendars", json={"urls": [home]}, headers=WRITE)
     api.post("/api/caldav/garmin-target", json={"url": home}, headers=WRITE)
     http.routes[("REPORT", home)] = reply(content=multistatus())
-    raw = rt.raw.put(
-        source="garmin",
-        dataset="scheduled_workouts",
-        item_key="synthetic",
-        payload=b"{}",
-        content_type="application/json",
+    plan_model.create_plan(
+        rt.engine, name="Season", start=today, end=date(2026, 12, 31), reason="r", author="a"
     )
-    rt.raw.mark_normalised(raw.id)
-    with rt.engine.begin() as conn:
-        write_records(
-            conn,
-            [
-                PlannedItem(
-                    "workout:17",
-                    date(2026, 10, 10),
-                    "workout",
-                    title="Tempo",
-                    extra={"native_calendar_key": "garmin:workout:17"},
-                )
-            ],
-            source="garmin",
-            raw_item_id=raw.id,
-        )
-        conn.execute(
-            insert(dataset_state).values(
-                source="garmin",
-                dataset="scheduled_workouts",
-                last_attempt_at=utc_now(),
-                last_success_at=utc_now(),
-                synced_from=date(2026, 10, 1),
-                synced_until=date(2026, 10, 31),
-                cursor={
-                    "calendar_coverage": {
-                        "start": "2026-10-01",
-                        "end": "2026-10-31",
-                        "completed_at": utc_now().isoformat(),
-                        "raw_ids": [raw.id],
-                    }
-                },
-            )
-        )
+    done = plan_revision.apply(
+        rt.engine,
+        reason="season",
+        author="athlete",
+        cause={"kind": "build"},
+        today=today,
+        horizon_end=date(2026, 10, 13),
+        sessions=[
+            {
+                "date": date(2026, 10, 10),
+                "name": "Tempo",
+                "sport": "Run",
+                "description": "Tempo.\n\nMain set\n- 20m Z3 HR",
+            }
+        ],
+    )
+    session = plan_revision.get(rt.engine, done["revision"])["changes"]["sessions"][0]["id"]
     preview = api.get("/api/caldav/mirror-preview").json()["data"]
-    assert preview["error"] is None
+    assert preview["error"] is None and preview["ready_for_writes"]
     assert preview["counts"]["create"] == 1
     assert preview["counts"]["update"] == 0
-    assert preview["counts"]["delete"] == 0
+    assert preview["counts"]["delete"] == 0 and preview["legacy"] == 0
     assert preview["actions"][0]["op"] == "create"
-    assert preview["actions"][0]["origin_id"] == "garmin:workout:17"
+    assert preview["actions"][0]["origin_id"] == f"vs:session:{session}"
+    assert preview["actions"][0]["title"] == "Tempo"
 
 
 def test_config_rejects_a_target_outside_selected_calendars(env):
