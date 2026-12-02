@@ -212,7 +212,15 @@ Details: [SOURCES.md](SOURCES.md).
 - **Calendar** (`#/schedule`): month or week grid, sessions in their sport's colour with
   their title (week: also time and distance; on a phone the week is a list of days), the day
   with recovery, weather (°C/°F, wind in km/h, m/s, knots or Beaufort, and where) and the
-  plan.
+  plan. Every planned session of the season shows; one after the plan horizon is marked
+  "planned, can still change" (#229).
+- **Season** (Planning & progress → Season, `#/planning/season`, #229): every week up to the
+  A race, or the last race when that is later: phase, kind, hours per sport (from the season
+  layer, else summed from the sessions), the races and events on it, this week marked and
+  the weeks beyond the plan horizon marked. Below it the latest plan revisions with cause,
+  flags, the per-week before and after, "Herstellen" and "Commentaar geven" and the AI
+  coach's answers; a revision's notice and feed entry link to it
+  (`#/planning/season?revision=<id>`). Read-only on a share link. API: `GET /api/plan/season`.
 - **Planning & progress**: the week against the plan per sport and per workout, plan against
   done over the weeks and phases, form, the next nine days; download the plan as Excel or PDF.
 - **Training plan**: the plan lives in VibeSynergy (weeks, phases, targets, sessions with
@@ -254,7 +262,13 @@ Details: [SOURCES.md](SOURCES.md).
   edits (a session not from a template). Season sessions beyond the plan horizon are not
   copied to intervals.icu or delivered to Garmin until the horizon reaches them. Portal API:
   `GET /api/plan/revisions`, `GET /api/plan/revisions/{id}`, `POST …/{id}/revert`,
-  `POST …/{id}/comments`; the season view with undo and comment buttons comes later.
+  `POST …/{id}/comments`; the season view (Planning & progress → Season) shows them with
+  undo and comment buttons. The intervals.icu mirror copies the week notes and weekly targets
+  of the whole season and waits while a replan run writes its revision, which queues one
+  mirror when it ends. A week note or target another app changed there is put back and
+  counted like a session (#110), so a put-back loop stops. A revision that touches today or
+  tomorrow (a session, or the phase, hours or targets of their week) is a change for the
+  daily advice (`revision`), which waits while a replan is queued or running.
 - **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
   settings, a new injury or a missed week change, or you comment on a revision, your AI coach
   revises the season a few minutes after the last change (one at a time, at most

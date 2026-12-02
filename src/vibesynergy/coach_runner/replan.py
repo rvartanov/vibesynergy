@@ -602,13 +602,25 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
                 "flags": done["flags"],
                 "season": done["season"],
             }
-            if done["revision"] and getattr(rt, "jobs", None) is not None:
-                plan_model.mirror_soon(rt.jobs)
     elif first is not None:
         out["builder"] = {"error": "there is no plan yet"}
     comments = plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR)
     out["comments"] = [int(c["id"]) for c in comments]
     return out
+
+
+def after_run(rt) -> None:
+    """When a replan run ends, however it ends: one mirror of the revision to intervals.icu
+    (the builder's changes and the AI coach's tuning together, #229 phase 4). While the run
+    writes, the mirror waits (``plan_model.revision_in_progress``)."""
+    from vibesynergy.query import plan_model
+
+    if getattr(rt, "jobs", None) is None:
+        return
+    try:
+        plan_model.mirror_soon(rt.jobs)
+    except Exception:  # the run's own outcome stands
+        log.warning("queueing the mirror after the replan run failed", exc_info=True)
 
 
 def finish(rt, run_id: int, prepared: dict[str, Any]) -> None:

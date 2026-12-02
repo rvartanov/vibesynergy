@@ -440,6 +440,7 @@ CHANGE_NAMES = {
     "injury": "pijn of een blessure",
     "activity": "een training (gedaan of gewijzigd)",
     "plan": "het plan",
+    "revision": "een herziening van het schema (Schema herzien)",
     "reply": "een antwoord van {name}",
 }
 
@@ -669,37 +670,45 @@ def run(
         return RunResult(status="skipped", run_id=row["id"], entry_id=row.get("entry_id"))
     started = utc_now()
     log.info("coach runner: %s %s started (attempt %d)", job, run_key, row["attempts"])
+    # A replan run (#229 phase 4): one mirror of its revision once the run's status is
+    # saved, however it ended; the mirror waits while the run writes.
     try:
-        result = _loop(rt, cfg, row, job, for_date, payload, client, started)
-    except RunnerError as exc:
-        _save(rt, row["id"], status="failed", error=str(exc)[:500], finished_at=utc_now())
-        failed = get_run(rt, job, run_key) or row
-        result = RunResult(
-            status="failed",
-            run_id=row["id"],
-            cost_usd=failed["cost_usd"],
-            turns=failed["turns"],
-            error=str(exc),
-        )
-        _audit(rt, row, result)
-        log.warning("coach runner: %s %s failed: %s", job, run_key, exc)
-        check_budget(rt, cfg)
-        if exc.retry and row["attempts"] < MAX_ATTEMPTS:
-            raise
-        notify_failure(rt, job, for_date, result.error or "")
-        return result
-    except Exception as exc:
-        # Anything unexpected (a malformed answer from a local model server, a locked
-        # database): the run must not stay "running", or today's run is never tried again
-        # and nobody hears about it. The job queue retries; the last attempt tells the athlete.
-        message = f"{type(exc).__name__}: {exc}"[:500]
-        with contextlib.suppress(Exception):
-            _save(rt, row["id"], status="failed", error=message, finished_at=utc_now())
-        log.exception("coach runner: %s %s failed unexpectedly", job, run_key)
-        if row["attempts"] >= MAX_ATTEMPTS:
+        try:
+            result = _loop(rt, cfg, row, job, for_date, payload, client, started)
+        except RunnerError as exc:
+            _save(rt, row["id"], status="failed", error=str(exc)[:500], finished_at=utc_now())
+            failed = get_run(rt, job, run_key) or row
+            result = RunResult(
+                status="failed",
+                run_id=row["id"],
+                cost_usd=failed["cost_usd"],
+                turns=failed["turns"],
+                error=str(exc),
+            )
+            _audit(rt, row, result)
+            log.warning("coach runner: %s %s failed: %s", job, run_key, exc)
+            check_budget(rt, cfg)
+            if exc.retry and row["attempts"] < MAX_ATTEMPTS:
+                raise
+            notify_failure(rt, job, for_date, result.error or "")
+            return result
+        except Exception as exc:
+            # Anything unexpected (a malformed answer from a local model server, a locked
+            # database): the run must not stay "running", or today's run is never tried again
+            # and nobody hears about it. The job queue retries; the last attempt tells the athlete.
+            message = f"{type(exc).__name__}: {exc}"[:500]
             with contextlib.suppress(Exception):
-                notify_failure(rt, job, for_date, message)
-        raise
+                _save(rt, row["id"], status="failed", error=message, finished_at=utc_now())
+            log.exception("coach runner: %s %s failed unexpectedly", job, run_key)
+            if row["attempts"] >= MAX_ATTEMPTS:
+                with contextlib.suppress(Exception):
+                    notify_failure(rt, job, for_date, message)
+            raise
+    finally:
+        if job == "replan":
+            from vibesynergy.coach_runner import replan
+
+            replan.after_run(rt)
     _audit(rt, row, result)
     if result.status == "failed":
         notify_failure(rt, job, for_date, result.error or "")

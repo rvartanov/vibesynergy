@@ -57,6 +57,7 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/plan/export.xlsx",
             "/plan/export.pdf",
             "/plan/booklet",
+            "/plan/season",
             "/races",
         )
     },

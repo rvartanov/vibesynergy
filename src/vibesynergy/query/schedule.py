@@ -31,7 +31,12 @@ WELLNESS = {
 }
 
 
-def calendar(engine: Any, start: date, end: date, today: date) -> dict[str, Any]:
+def calendar(
+    engine: Any, start: date, end: date, today: date, horizon_end: date | None = None
+) -> dict[str, Any]:
+    """The days from ``start`` to ``end``. Every planned session of the season shows (#229);
+    one after ``horizon_end`` (the plan horizon's last day) is ``tentative``: planned, but
+    the AI coach can still change it before the horizon reaches it."""
     if end < start:
         raise ValueError("end before start")
     if (end - start).days + 1 > MAX_DAYS:
@@ -58,6 +63,9 @@ def calendar(engine: Any, start: date, end: date, today: date) -> dict[str, Any]
         days[key]["planned"].append(
             {
                 "session_id": item.get("session_id"),
+                "tentative": horizon_end is not None
+                and date.fromisoformat(key) > horizon_end
+                and item.get("status") == "upcoming",
                 "title": item.get("title"),
                 "sport": item.get("sport"),
                 "status": item.get("status"),
@@ -292,6 +300,7 @@ def calendar(engine: Any, start: date, end: date, today: date) -> dict[str, Any]
         "end": end.isoformat(),
         "today": today.isoformat(),
         "editable": editable,
+        "horizon_end": horizon_end.isoformat() if horizon_end else None,
         "days": list(days.values()),
         "weeks": weeks,
         "week_done": {k: round(v) for k, v in per_week.items()},

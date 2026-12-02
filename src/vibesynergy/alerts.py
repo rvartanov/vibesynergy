@@ -525,7 +525,8 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
 
 def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
     """A plan revision applied since the previous check: a one-off notice (#229). The link
-    opens the coach feed, where its entry has the per-week before and after."""
+    opens the season overview, where the revision has its per-week before and after, undo
+    and comments (phase 4)."""
     if not since:
         return []
     from vibesynergy.coach_runner import contact
@@ -555,7 +556,7 @@ def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
                 key,
                 "info",
                 plan_revision_text(r, tr),
-                "#/coach",
+                plan_revision.season_link(r["id"]),
                 event=True,
                 kind="plan_revision",
                 dedupe=key,

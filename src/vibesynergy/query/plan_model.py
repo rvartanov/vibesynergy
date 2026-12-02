@@ -366,6 +366,26 @@ def shadow_refresh(engine: Engine, settings: Any = None) -> dict[str, Any] | Non
 
 
 MIRROR_JOB = "plan_mirror"
+# A replan run that has not saved for this long is taken as gone: the mirror stops waiting.
+REVISION_STALE = timedelta(minutes=30)
+
+
+def revision_in_progress(engine: Engine, now: Any = None) -> bool:
+    """The AI coach's replan run (#229) is still writing its revision. The mirror waits
+    for it, so a revision reaches intervals.icu as one batch (the builder's changes and the
+    AI coach's tuning in one run), and the run queues that mirror when it ends."""
+    from vibesynergy.store.schema import coach_run
+
+    now = now or utc_now()
+    with engine.connect() as conn:
+        found = conn.execute(
+            select(coach_run.c.id).where(
+                coach_run.c.job == "replan",
+                coach_run.c.status == "running",
+                coach_run.c.updated_at >= now - REVISION_STALE,
+            )
+        ).first()
+    return found is not None
 
 
 def run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
@@ -379,7 +399,10 @@ def run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
     out: dict[str, Any] | None = None
     run = utc_now().isoformat(timespec="microseconds")  # one run for the plan and the races
     rules = plan_conflict.limits(settings)
-    if plan_id and source(engine, plan_id) == "vibesynergy":
+    if plan_id and revision_in_progress(engine):
+        log.info("plan mirror: waits for the revision being written; the run queues it")
+        out = {"deferred": True, "drift": []}
+    elif plan_id and source(engine, plan_id) == "vibesynergy":
         horizon_end = None
         if settings is not None:
             from vibesynergy.core.timeutil import today_in
@@ -1066,14 +1089,89 @@ def _icu_rows(conn: Any, plan_id: str, kind: str) -> dict[tuple, dict[str, Any]]
     return out
 
 
+WEEK_LINK = "intervals-week"  # ``plan_link.target`` of a week note's or target's copy (#229)
+
+
+def _short(value: Any) -> str:
+    text = json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _week_prints(
+    kind: str, want: dict[str, Any], row: dict[str, Any] | None
+) -> tuple[str, str | None]:
+    """What the model wants for one week note or target (``fingerprint`` of its link) and
+    what intervals.icu holds now (``remote_version``), each as a short hash. A note's name
+    and text are hashed apart, so a note whose text alone changed keeps its name there."""
+    if kind == "week":
+        mine = f"{_short(want['name'])}:{_short(want['description'])}"
+        if row is None:
+            return mine, None
+        name = (row.get("name") or "").strip()
+        return mine, f"{_short(name)}:{_short((row.get('description') or '').strip())}"
+    mine = _short(want)
+    if row is None:
+        return mine, None
+    held = row.get("targets") or {}
+    return mine, _short({k: held.get(k) for k in want})
+
+
+def _week_links(conn: Any, plan_id: str) -> dict[str, Any]:
+    return {
+        r.session_id: r
+        for r in conn.execute(
+            select(plan_link).where(
+                plan_link.c.target == WEEK_LINK, plan_link.c.session_id.like(f"{plan_id}:%")
+            )
+        )
+    }
+
+
+def _remember_week(conn: Any, external: str, remote_id: Any, mine: str, remote: str) -> None:
+    conn.execute(
+        delete(plan_link).where(plan_link.c.session_id == external, plan_link.c.target == WEEK_LINK)
+    )
+    conn.execute(
+        insert(plan_link).values(
+            session_id=external,
+            target=WEEK_LINK,
+            remote_id=None if remote_id is None else str(remote_id),
+            remote_version=remote,
+            fingerprint=mine,
+            synced_at=utc_now(),
+        )
+    )
+
+
 def _mirror_weeks(
-    engine: Engine, client: Any, plan_id: str, *, dry_run: bool, author: str, run: str
+    engine: Engine,
+    client: Any,
+    plan_id: str,
+    *,
+    dry_run: bool,
+    author: str,
+    run: str,
+    stopped: bool = False,
 ) -> dict[str, list]:
-    """Week notes and targets whose intervals.icu copy differs from the model."""
+    """Week notes and targets of the **whole season** (#229) whose intervals.icu copy
+    differs from the model, in the same run as the sessions.
+
+    Each copy remembers what the model wanted and what intervals.icu held after the last
+    write (a ``plan_link`` row, target ``WEEK_LINK``). A copy that changed there while the
+    model did not is another app's change: it is put back and counted in ``plan_conflict``
+    like a session (``put_back``), and left alone while the mirror is held (``held``), so a
+    put-back loop on the season's week notes cannot start. A copy that already matches is
+    adopted without a write."""
     from vibesynergy.query import icu_plan
     from vibesynergy.query.icu_plan import version_token
 
-    out: dict[str, list] = {"updated": [], "created": [], "errors": []}
+    out: dict[str, list] = {
+        "updated": [],
+        "created": [],
+        "errors": [],
+        "put_back": [],
+        "held": [],
+    }
     with engine.connect() as conn:
         weeks = {
             r["n"]: dict(r)
@@ -1089,43 +1187,37 @@ def _mirror_weeks(
         ]
         notes = _icu_rows(conn, plan_id, "week")
         goals = _icu_rows(conn, plan_id, "target")
-    jobs: list[tuple[str, dict[str, Any] | None, dict[str, Any]]] = []
+        links = _week_links(conn, plan_id)
+    # (external id, kind, cached copy, what the model wants there, how to create it)
+    wanted: list[tuple[str, str, dict[str, Any] | None, dict[str, Any], dict[str, Any]]] = []
     for n, w in sorted(weeks.items()):
-        row = notes.get((n,))
         note = (w["note"] or "").strip()
-        if row is not None and (row["description"] or "").strip() == note:
-            continue
+        row = notes.get((n,))
         if row is None and not note:
             continue  # a season week without a note yet (#229): no empty note there
-        jobs.append(
+        want = {"name": week_title(w), "description": note}
+        wanted.append(
             (
                 f"{plan_id}:week:{n:02d}",
+                "week",
                 row,
-                {"description": note}
-                if row is not None
-                else {
-                    "category": "NOTE",
-                    "name": week_title(w),
-                    "description": note,
-                    "day": w["monday"],
-                },
+                want,
+                {"category": "NOTE", **want, "day": w["monday"]},
             )
         )
     for t in targets:
         row = goals.get((t["week"], t["sport"]))
         want = {icu: t[mine] for mine, icu in TARGET_FIELDS.items() if t[mine] is not None}
-        if row is not None and all((row["targets"] or {}).get(k) == v for k, v in want.items()):
-            continue
         monday = weeks.get(t["week"], {}).get("monday")
         if row is None and monday is None:
             continue
-        jobs.append(
+        wanted.append(
             (
                 f"{plan_id}:target:{t['week']:02d}:{t['sport']}",
+                "target",
                 row,
-                want
-                if row is not None
-                else {
+                want,
+                {
                     "category": "TARGET",
                     "name": f"{t['sport'].capitalize()} target",
                     "sport": _ICU_SPORT.get(t["sport"], t["sport"].capitalize()),
@@ -1134,13 +1226,61 @@ def _mirror_weeks(
                 },
             )
         )
-    for external, row, change in jobs:
+    adopt: list[tuple[str, Any, str, str]] = []
+    for external, kind, row, want, create in wanted:
+        mine, remote = _week_prints(kind, want, row)
+        link = links.get(external)
+        restoring = False
+        if row is not None:
+            if kind == "week":
+                same_text = (row["description"] or "").strip() == want["description"]
+                same = same_text and (row["name"] or "").strip() == want["name"]
+            else:
+                same_text = same = all((row["targets"] or {}).get(k) == v for k, v in want.items())
+            if link is None and same_text:
+                # Copied before the links (or by an earlier run): adopt it as it is.
+                adopt.append((external, row["id"], mine, remote or ""))
+                continue
+            if link is not None and link.fingerprint == mine:
+                if link.remote_version == remote:
+                    continue  # nothing changed on either side
+                if same:
+                    adopt.append((external, row["id"], mine, remote or ""))
+                    continue
+                # The model did not change, the copy did: another app's change (#110).
+                if stopped:
+                    out["held"].append(external)
+                    continue
+                restoring = True
+                out["put_back"].append(
+                    {
+                        "item": external,
+                        "name": want.get("name") or create["name"],
+                        "changed_at": row.get("updated"),
+                        "writer": plan_conflict.icu_writer(row.get("raw")),
+                    }
+                )
+            elif same:
+                adopt.append((external, row["id"], mine, remote or ""))
+                continue
         if dry_run:
             out["updated" if row is not None else "created"].append(external)
             continue
         why = f"plan mirror: {external}"
         try:
             if row is not None:
+                if kind == "week":
+                    change = {"description": want["description"]}
+                    # The name follows the week's phase, kind and hours once the model's
+                    # title changed since the last copy, or on a put-back; a copy from
+                    # before the links keeps its name.
+                    retitled = link is not None and (
+                        restoring or (link.fingerprint or "").split(":")[0] != mine.split(":")[0]
+                    )
+                    if retitled and (row["name"] or "").strip() != want["name"]:
+                        change["name"] = want["name"]
+                else:
+                    change = want
                 icu_plan.update_event(
                     engine,
                     client,
@@ -1151,27 +1291,49 @@ def _mirror_weeks(
                     author=author,
                     mirror_run=run,
                 )
+                remote_id = row["id"]
+                left = (
+                    {**row, **change}
+                    if kind == "week"
+                    else {"targets": {**(row["targets"] or {}), **change}}
+                )
                 out["updated"].append(external)
             else:
-                icu_plan.create_event(
+                done = icu_plan.create_event(
                     engine,
                     client,
                     reason=why,
-                    category=change["category"],
-                    start_date=change["day"],
-                    name=change["name"],
-                    sport=change.get("sport"),
-                    description=change.get("description"),
+                    category=create["category"],
+                    start_date=create["day"],
+                    name=create["name"],
+                    sport=create.get("sport"),
+                    description=create.get("description"),
                     external_id=external,
                     for_week=True,
                     tags=[plan_id],
-                    targets=change.get("targets"),
+                    targets=create.get("targets"),
                     author=author,
                     mirror_run=run,
                 )
+                remote_id = done.get("event_id")
+                left = {
+                    "name": create["name"],
+                    "description": create.get("description"),
+                    "targets": create.get("targets"),
+                }
                 out["created"].append(external)
         except Exception as exc:  # one failed week must not stop the others
             out["errors"].append({"session_id": external, "error": str(exc)[:300]})
+            if restoring:
+                out["put_back"].pop()
+            continue
+        _mine, now = _week_prints(kind, want, left)
+        with engine.begin() as conn:
+            _remember_week(conn, external, remote_id, mine, now or "")
+    if adopt and not dry_run:
+        with engine.begin() as conn:
+            for external, remote_id, mine, remote in adopt:
+                _remember_week(conn, external, remote_id, mine, remote)
     return out
 
 
@@ -1465,10 +1627,14 @@ def mirror(
     result["removed"] = _mirror_skipped(
         engine, client, plan_id, dry_run=dry_run, author=author, run=run
     )
-    weekly = _mirror_weeks(engine, client, plan_id, dry_run=dry_run, author=author, run=run)
+    weekly = _mirror_weeks(
+        engine, client, plan_id, dry_run=dry_run, author=author, run=run, stopped=stopped
+    )
     result["created"] += weekly["created"]
     result["updated"] += weekly["updated"]
     result["errors"] += weekly["errors"]
+    result["held"] += weekly["held"]
+    put_back += weekly["put_back"]
     result["drift"] = sorted(drifted)
     result["put_back"] = [p["item"] for p in put_back]
     if put_back:

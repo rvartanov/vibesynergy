@@ -62,7 +62,7 @@ WHY = {
     "evening": "evening preview",
     "morning": "morning update",
 }
-_CHANGE_GROUP = {"sleep": "night", "hrv": "night", "sleep_check": "night"}
+_CHANGE_GROUP = {"sleep": "night", "hrv": "night", "sleep_check": "night", "revision": "plan"}
 _WHY_ORDER = ("injury", "note", "activity", "checkin", "night", "plan", "reply")
 
 DONE = "Done for today"

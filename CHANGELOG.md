@@ -54,6 +54,19 @@ The short "What changed" the portal shows after an update is in
   `request_ref`, or a `basis`, and then applies at once for your own agent or primary AI
   coach. `vibesynergy_changes` lists plan revisions and knowledge-base changes in one shape
   with your comments, and `vibesynergy_change_comment` answers them (#236).
+- Planning & progress has a new Season tab: every week up to your A race (or your last race)
+  with its phase, kind of week, hours per sport and the races and events on it, this week
+  marked. Below it your latest plan revisions, each with what changed per week, its cause,
+  and the buttons to undo it or comment on it. The notice and the coach feed entry of a
+  revision open it there (#229).
+- The calendar shows every planned session of your season; a session after the plan horizon
+  is marked "planned, can still change" (#229).
+- A plan revision now goes to intervals.icu in one go when your AI coach has finished it,
+  with the week notes and weekly targets of the whole season. When another app keeps
+  changing a week note or target there, VibeSynergy puts it back and stops after a few
+  times, as it does for sessions (#229).
+- When a plan revision changes today or tomorrow, your daily advice is made again, within
+  its daily limit and once the revision is finished (#229).
 - You can subscribe to your plan in any calendar app: Settings → Publishing and sync has a
   calendar link with every session of your season and its workout, your races and events
   and the week notes. Make a new link when the old one got out; the old one stops at once

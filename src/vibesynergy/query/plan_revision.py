@@ -604,6 +604,11 @@ def _comment(item: dict[str, Any]) -> dict[str, Any]:
     return {**item, "revision_id": item["subject_id"]}
 
 
+def season_link(revision_id: int) -> str:
+    """The revision in the season overview (#229 phase 4): the weeks with its diff."""
+    return f"#/planning/season?revision={int(revision_id)}"
+
+
 def entry(revision: dict[str, Any]) -> dict[str, Any]:
     """A revision (``get``/``latest``) in the shared entry shape (``change_entry``)."""
     undo = {"available": revision["status"] == APPLIED}
@@ -621,7 +626,7 @@ def entry(revision: dict[str, Any]) -> dict[str, Any]:
         diff={"kind": "weeks", "weeks": revision.get("weeks") or []},
         undo=undo,
         comments=revision.get("comments") or [],
-        link="#/coach",
+        link=season_link(revision["id"]),
     )
 
 

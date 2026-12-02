@@ -1230,7 +1230,7 @@ One call for "how should I train today?".
   (`kind` `waiting` with `changes` for new data, `running`, `new_signal`, or `stale`);
   `rules` and `differences` are the rules' own outcome beside the AI. `entry` says when the
   AI advice was written, its `trigger`, what came in before it (`changes`: `sleep`, `hrv`,
-  `checkin`, `note`, `injury`, `activity`, `plan`, `reply`) and what really changed against
+  `checkin`, `note`, `injury`, `activity`, `plan`, `revision`, `reply`) and what really changed against
   the version before (`differences`: colour, safety level, sessions). `versions` lists every
   version of the day's advice, newest first (#90): one current advice per target day; the
   evening review's advice is for tomorrow. It is the day thread (#115): each version has
