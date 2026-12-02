@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.41 – 2-12-2026
+
 - A group training adopted from RunSynergy is now a trainer workout: warm-up and cool-down
   until you press lap, the core in time steps, one per block of the group schedule, and no
   heart-rate target anywhere. Each step says what the runners do, and the session's name
