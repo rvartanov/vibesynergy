@@ -339,6 +339,23 @@ Details: [SOURCES.md](SOURCES.md).
   `checks` when the steps are written out; the start page lists it with the other plan
   checks. The plan builder writes every drill out, also in a recovery week.
 - **Strength and Pilates library** with Garmin exercise mapping.
+- **Fixed moments** (#249): sessions that are always in your week, in the plan builder and
+  through `vibesynergy_plan_settings_set`. Every kind the plan knows (road run, trail run,
+  giving a training, road ride, mountain bike, indoor ride, pool swim, open water, strength,
+  pilates, core and stability, yoga, group class, mobility, walk, hike, another workout),
+  each with day, time of day, name, minutes, load (easy, moderate, hard), how often (every
+  week, every other week from a start date, or sometimes), whether it counts toward the
+  week's hours and whether it stays in race week. A sport moment takes the place of that
+  day's easy session of its sport (any session of it when the moment is hard); which kinds
+  count as mobility (one mobility session fewer that week), strength (it takes the day's
+  strength session's place) or core and stability comes from the workout method
+  (`[fixed_kinds]`); anything else comes on top. Strength moves off the day before, of and
+  after a hard moment; a "sometimes" moment is not planned but keeps its day light (no hard
+  session). Every moment is a complete workout: giving a training is a trainer workout
+  (filled from RunSynergy's group training when there is one, #235), a class one open step
+  until you stop it, delivered as its Garmin type (pilates, yoga, mobility, strength,
+  cardio), a sport moment the method's template at its load (`[fixed_templates]`) or one
+  timed step with its name and load. Moments saved before #249 read in the new shape.
 - **Mobility** (#126): a choice in the plan builder next to strength: on or off, sessions per
   week, minutes per session and when (after an easy session, on a rest day, or before a run
   that is not hard; each explained on the page). What you leave alone follows the workout

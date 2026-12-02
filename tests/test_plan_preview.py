@@ -463,3 +463,38 @@ def test_drafts_table_is_not_read_by_the_fingerprint(rt) -> None:
             )
         )
     assert replan.fingerprint(rt, _today(rt)) == before
+
+
+def test_the_ai_coach_sets_fixed_moments_with_the_new_fields(rt) -> None:
+    """#249: every kind, load, time of day and frequency through the MCP tool."""
+    from vibesynergy.mcp import roles
+
+    _season(rt)
+    roles.set_role(rt.engine, "oa-coach", roles.PRIMARY)
+    moments = [
+        {"day": 3, "kind": "coaching", "name": "Run group", "minutes": 75},
+        {
+            "day": 0,
+            "kind": "pilates",
+            "name": "Pilates",
+            "minutes": 60,
+            "time": "morning",
+            "frequency": "biweekly",
+            "start": "2026-11-16",
+        },
+        {"day": 1, "kind": "run", "name": "Stand-in", "minutes": 60, "frequency": "optional"},
+    ]
+    out = _mcp(
+        rt,
+        "oa-coach",
+        "vibesynergy_plan_settings_set",
+        reason="Vaste momenten",
+        fixed=moments,
+        requested_by_athlete=True,
+        request_ref="Zet mijn vaste momenten erin",
+    )
+    assert out["data"]["written"] is True, out
+    stored = prefs.load(rt.settings.data_dir)["plan_builder"]["fixed"]
+    assert [m["kind"] for m in stored] == ["coaching", "pilates", "run"]
+    assert stored[0]["load"] == "easy" and stored[1]["start"] == "2026-11-16"
+    assert stored[2]["frequency"] == "optional"

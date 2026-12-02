@@ -140,15 +140,13 @@ def test_rest_days_and_fixed_moments_shape_the_draft(runtime) -> None:
         monday = date.fromisoformat(w["start"])
         friday = monday.toordinal() + 4
         assert all(date.fromisoformat(s["date"]).toordinal() != friday for s in w["sessions"])
-        tuesday_runs = [
-            s
-            for s in w["sessions"]
-            if s["sport"] == "run" and date.fromisoformat(s["date"]).weekday() == 1
-        ]
+        tuesday = [s for s in w["sessions"] if date.fromisoformat(s["date"]).weekday() == 1]
         if w["kind"] == "race":
             assert not any(s.get("fixed") for s in w["sessions"])
         else:
-            assert [s["name"] for s in tuesday_runs] == ["Loopgroep Stad"]
+            # A moment from before #249 reads as a run moment that replaces an easy run (#249).
+            assert [s["name"] for s in tuesday if s.get("fixed")] == ["Loopgroep Stad"]
+            assert not [s for s in tuesday if s["sport"] == "run" and s.get("load") == "easy"]
     assert any(s.get("moved") for w in weeks for s in w["sessions"])
 
 
@@ -159,6 +157,7 @@ def test_rest_days_and_fixed_moments_shape_the_draft(runtime) -> None:
         {"rest_days": [0, 1, 2, 3, 4, 5]},
         {"fixed": [{"day": 1, "sport": "yoga", "name": "x", "minutes": 60}]},
         {"fixed": [{"day": 1, "sport": "run", "name": "", "minutes": 60}]},
+        {"fixed": [{"day": 1, "kind": "pilates", "name": "x", "minutes": 60, "load": "max"}]},
         {"fixed": [{"day": 1, "sport": "run", "name": "x", "minutes": 5}]},
     ],
 )

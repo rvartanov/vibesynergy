@@ -607,6 +607,24 @@ ITEMS: tuple[Item, ...] = (
         "the season is rebuilt with a notice quoting him. vibesynergy_plan_preview shows the "
         "effect first, without writing.",
     ),
+    Item(
+        "249-fixed-moments",
+        "you",
+        "Fixed moments in the plan builder now cover every sport and kind: giving a "
+        "training, pilates, core and stability, yoga, a group class, mobility, mountain "
+        "biking, open water, walking and more. Give each its time of day, load and how "
+        "often (every week, every other week or sometimes); it only replaces a session "
+        "of the same kind and comes with a complete workout.",
+    ),
+    Item(
+        "249-fixed-moments-ai",
+        "ai",
+        "vibesynergy_plan_settings_set takes fixed moments with kind, time, load, "
+        "frequency (weekly, biweekly with start, optional), counts_toward_hours and "
+        "in_race_week. Which kinds count as mobility, core or strength comes from "
+        "[fixed_kinds] in the workout method; a sport moment's template from "
+        "[fixed_templates].",
+    ),
 )
 
 VERSION = RELEASES[0].version

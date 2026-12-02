@@ -219,7 +219,6 @@ def validate(value: Any) -> dict[str, Any]:
     return out
 
 
-FIXED_SPORTS = ("run", "ride", "swim", "strength")
 MAX_FIXED = 10
 
 
@@ -268,47 +267,318 @@ def switch_mobility(data_dir: Any, on: bool) -> dict[str, Any]:
     return chosen["mobility"]
 
 
-def _fixed(item: Any) -> list[dict[str, Any]]:
-    """Fixed moments: a weekday, a sport, a name and minutes (e.g. the Tuesday group run)."""
-    if not isinstance(item, list) or len(item) > MAX_FIXED:
-        raise ValueError(f"plan_builder.fixed: a list of at most {MAX_FIXED}")
-    out = []
-    for row in item:
-        if not isinstance(row, dict):
-            raise ValueError("plan_builder.fixed: day, sport, name and minutes")
-        day, sport, minutes = row.get("day"), row.get("sport"), row.get("minutes")
-        name = str(row.get("name") or "").strip()[:80]
-        if isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6:
-            raise ValueError("plan_builder.fixed.day: 0 (Monday) to 6 (Sunday)")
-        if sport not in FIXED_SPORTS:
-            raise ValueError(f"plan_builder.fixed.sport: one of {', '.join(FIXED_SPORTS)}")
-        if isinstance(minutes, bool) or not isinstance(minutes, int) or not 10 <= minutes <= 300:
-            raise ValueError("plan_builder.fixed.minutes: 10 to 300")
-        if not name:
-            raise ValueError("plan_builder.fixed.name: give it a name")
-        out.append({"day": day, "sport": sport, "name": name, "minutes": minutes})
+# Fixed moments (#249) ---------------------------------------------------------------------
+# A fixed moment is something that is always in the week: a group run, a pilates class,
+# giving a training. Per moment: weekday, time of day, kind, name, minutes, load, how often,
+# whether it counts toward the week's hours and whether it is there in race week. The kinds
+# are the plan's sport vocabulary (``sport_types``) plus giving a training (``coaching``),
+# a group class, core and stability, and mobility. Per kind: the intervals.icu type, the
+# sport family a moment replaces a session of, the Garmin class it is delivered as (one open
+# step) and the defaults the form starts from (a choice of the athlete, not a coaching
+# value). Which category a class counts as (mobility, core, strength) comes from the
+# workout method (``[fixed_kinds]``).
+
+FIXED_KINDS: dict[str, dict[str, Any]] = {
+    "run": {"type": "Run", "family": "run", "load": "moderate", "counts": True},
+    "trail_run": {"type": "TrailRun", "family": "run", "load": "moderate", "counts": True},
+    "coaching": {"type": "Run", "family": "run", "load": "easy", "counts": True},
+    "ride": {"type": "Ride", "family": "ride", "load": "moderate", "counts": True},
+    "mountain_bike": {
+        "type": "MountainBikeRide",
+        "family": "ride",
+        "load": "moderate",
+        "counts": True,
+    },
+    "virtual_ride": {"type": "VirtualRide", "family": "ride", "load": "moderate", "counts": True},
+    "swim": {"type": "Swim", "family": "swim", "load": "moderate", "counts": True},
+    "open_water": {"type": "OpenWaterSwim", "family": "swim", "load": "moderate", "counts": True},
+    "strength": {
+        "type": "WeightTraining",
+        "class": "strength_training",
+        "load": "moderate",
+        "counts": False,
+    },
+    "pilates": {"type": "Yoga", "class": "pilates", "load": "easy", "counts": False},
+    "yoga": {"type": "Yoga", "class": "yoga", "load": "easy", "counts": False},
+    "core": {
+        "type": "WeightTraining",
+        "class": "strength_training",
+        "load": "easy",
+        "counts": False,
+    },
+    "group_class": {"type": "Workout", "class": "cardio", "load": "moderate", "counts": False},
+    "mobility": {"type": "Yoga", "class": "mobility", "load": "easy", "counts": False},
+    "walk": {"type": "Walk", "family": "walk", "load": "easy", "counts": True},
+    "hike": {"type": "Hike", "family": "walk", "load": "moderate", "counts": True},
+    "workout": {"type": "Workout", "class": "cardio", "load": "moderate", "counts": False},
+}
+FIXED_TIMES = ("morning", "afternoon", "evening")
+FIXED_LOADS = ("easy", "moderate", "hard")
+FIXED_FREQUENCIES = ("weekly", "biweekly", "optional")
+FIXED_KEYS = (
+    "day",
+    "kind",
+    "name",
+    "minutes",
+    "time",
+    "load",
+    "frequency",
+    "start",
+    "counts_toward_hours",
+    "in_race_week",
+)
+# The sports of fixed moments before #249, as kinds.
+_OLD_SPORTS = {"run": "run", "ride": "ride", "swim": "swim", "strength": "strength"}
+_COACHED = re.compile(r"training geven", re.IGNORECASE)
+TIME_TEXT = {"morning": "ochtend", "afternoon": "middag", "evening": "avond"}
+LOAD_TEXT = {"easy": "licht", "moderate": "gemiddeld", "hard": "zwaar"}
+
+
+def _fixed_row(row: Any) -> dict[str, Any]:
+    """One fixed moment, checked, with what is not given filled in (a row from before #249,
+    ``{day, sport, name, minutes}``, becomes the new shape)."""
+    if not isinstance(row, dict):
+        raise ValueError("plan_builder.fixed: day, kind, name and minutes")
+    row = dict(row)
+    if "kind" not in row and "sport" in row:
+        sport = row.pop("sport")
+        if sport not in _OLD_SPORTS:
+            raise ValueError(f"plan_builder.fixed.kind: one of {', '.join(FIXED_KINDS)}")
+        kind = _OLD_SPORTS[sport]
+        if kind == "run" and _COACHED.search(str(row.get("name") or "")):
+            kind = "coaching"
+        row["kind"] = kind
+    unknown = set(row) - set(FIXED_KEYS)
+    if unknown:
+        raise ValueError(f"plan_builder.fixed: unknown field {sorted(unknown)[0]!r}")
+    day, kind, minutes = row.get("day"), row.get("kind"), row.get("minutes")
+    name = " ".join(str(row.get("name") or "").split())[:80]
+    if isinstance(day, bool) or not isinstance(day, int) or not 0 <= day <= 6:
+        raise ValueError("plan_builder.fixed.day: 0 (Monday) to 6 (Sunday)")
+    if kind not in FIXED_KINDS:
+        raise ValueError(f"plan_builder.fixed.kind: one of {', '.join(FIXED_KINDS)}")
+    if isinstance(minutes, bool) or not isinstance(minutes, int) or not 10 <= minutes <= 300:
+        raise ValueError("plan_builder.fixed.minutes: 10 to 300")
+    if not name:
+        raise ValueError("plan_builder.fixed.name: give it a name")
+    spec = FIXED_KINDS[kind]
+    time = row.get("time") or "evening"
+    if time not in FIXED_TIMES:
+        raise ValueError(f"plan_builder.fixed.time: one of {', '.join(FIXED_TIMES)}")
+    load = row.get("load") or spec["load"]
+    if load not in FIXED_LOADS:
+        raise ValueError(f"plan_builder.fixed.load: one of {', '.join(FIXED_LOADS)}")
+    frequency = row.get("frequency") or "weekly"
+    if frequency not in FIXED_FREQUENCIES:
+        raise ValueError(f"plan_builder.fixed.frequency: one of {', '.join(FIXED_FREQUENCIES)}")
+    out: dict[str, Any] = {
+        "day": day,
+        "kind": kind,
+        "name": name,
+        "minutes": minutes,
+        "time": time,
+        "load": load,
+        "frequency": frequency,
+        "counts_toward_hours": bool(row.get("counts_toward_hours", spec["counts"])),
+        "in_race_week": bool(row.get("in_race_week", False)),
+    }
+    if frequency == "biweekly":
+        try:
+            first = date.fromisoformat(str(row.get("start")))
+        except ValueError:
+            raise ValueError(
+                "plan_builder.fixed.start: every other week needs a start date (yyyy-mm-dd)"
+            ) from None
+        out["start"] = first.isoformat()
     return out
 
 
-def _when(start: date, kind: str, sessions: list[dict[str, Any]], current: dict[str, Any]):
-    """Fixed moments in every week but race week, each taking the place of a session of its
-    sport on that day; then sessions on a rest day move to the next free day of the week."""
-    rest = set(current.get("rest_days") or [])
-    fixed = (current.get("fixed") or []) if kind != "race" else []
-    out = list(sessions)
-    for moment in fixed:
-        day = (start + timedelta(days=moment["day"])).isoformat()
-        out = [s for s in out if not (s["date"] == day and s["sport"] == moment["sport"])]
-        out.append(
-            {
-                "date": day,
-                "sport": moment["sport"],
-                "template": "fixed",
-                "name": moment["name"],
-                "minutes": moment["minutes"],
-                "fixed": True,
-            }
+def _fixed(item: Any) -> list[dict[str, Any]]:
+    """Fixed moments (#249), each checked (``_fixed_row``)."""
+    if not isinstance(item, list) or len(item) > MAX_FIXED:
+        raise ValueError(f"plan_builder.fixed: a list of at most {MAX_FIXED}")
+    return [_fixed_row(row) for row in item]
+
+
+def fixed_moments(current: dict[str, Any]) -> list[dict[str, Any]]:
+    """The stored fixed moments in the current shape; a row that no longer reads is left out
+    (stored settings were checked when they were saved)."""
+    out = []
+    for row in current.get("fixed") or []:
+        try:
+            out.append(_fixed_row(row))
+        except ValueError:
+            continue
+    return out
+
+
+def _active(moment: dict[str, Any], monday: date, week_kind: str) -> bool:
+    """Is the moment there in the week of ``monday``? Not in race week unless chosen; every
+    other week from the week of its start date."""
+    if week_kind == "race" and not moment["in_race_week"]:
+        return False
+    if moment["frequency"] == "biweekly":
+        first = _monday(date.fromisoformat(moment["start"]))
+        return monday >= first and ((monday - first).days // 7) % 2 == 0
+    return True
+
+
+def fixed_categories(method: Any) -> dict[str, str]:
+    """Per kind the category it counts as (mobility, core, strength), from the workout
+    method's ``[fixed_kinds]``; empty when the knowledge base does not have it."""
+    from vibesynergy.query import workout_method
+
+    if method is None:
+        return {}
+    return dict(method.settings.get(workout_method.FIXED_KINDS) or {})
+
+
+def _fixed_name(moment: dict[str, Any]) -> str:
+    """The session name: a training you give says so ("Training geven …"), so the group
+    training from RunSynergy can fill it (#235)."""
+    name = moment["name"]
+    if moment["kind"] == "coaching" and not _COACHED.search(name):
+        return f"Training geven {name}"
+    return name
+
+
+def _moment_text(moment: dict[str, Any], method: Any) -> tuple[str, int]:
+    """A complete workout for a fixed moment and its minutes: the trainer workout for giving
+    a training, one open step until stop for a class, the method's template for a sport
+    moment at its load (``[fixed_templates]``), else one timed step with its name."""
+    from vibesynergy.query import group_training, workout_library, workout_method
+
+    kind, minutes = moment["kind"], moment["minutes"]
+    spec = FIXED_KINDS[kind]
+    when = TIME_TEXT[moment["time"]]
+    load = LOAD_TEXT[moment["load"]]
+    if kind == "coaching":
+        return group_training.placeholder(moment["name"], minutes), minutes
+    cue = group_training.step_cue(moment["name"]) or "Vast moment"
+    if "class" in spec:
+        label = moment["name"].replace('"', "'")
+        text = (
+            f"{moment['name']}: vast moment, {when}, belasting {load}. "
+            "Eén open stap: stop hem als de les klaar is."
         )
+        return f'{text}\n\n[garmin]\n{spec["class"]} "{label}"\n\n- {cue} {minutes}m', minutes
+    templates = (method.settings.get(workout_method.FIXED_TEMPLATES) or {}) if method else {}
+    template = (templates.get(spec["family"]) or {}).get(moment["load"])
+    if template and method.has(template):
+        params = {}
+        if "minutes" in workout_library.defaults(template, method):
+            params["minutes"] = minutes
+        try:
+            done = workout_library.render(template, "nl", method, **params)
+        except ValueError:
+            done = None
+        if done is not None:
+            head = f"{moment['name']}: vast moment, {when}."
+            return f"{head}\n{done['text']}", round(done["seconds"] / 60)
+    text = f"{moment['name']}: vast moment, {when}, belasting {load}."
+    return f"{text}\n\n- {cue} {minutes}m", minutes
+
+
+def _moment_session(moment: dict[str, Any], day: str, method: Any) -> dict[str, Any]:
+    name = _fixed_name(moment)
+    text, minutes = _moment_text(moment, method)
+    return {
+        "date": day,
+        "sport": FIXED_KINDS[moment["kind"]]["type"],
+        "template": "fixed",
+        "kind": moment["kind"],
+        "name": name,
+        "minutes": minutes,
+        "description": text,
+        "load": moment["load"],
+        "time": moment["time"],
+        "fixed": True,
+    }
+
+
+def _family(session: dict[str, Any]) -> str | None:
+    from vibesynergy.query.plan import family
+
+    return family(session["sport"]) or session["sport"]
+
+
+def _place(
+    start: date,
+    kind: str,
+    sessions: list[dict[str, Any]],
+    current: dict[str, Any],
+    method: Any = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The week with its fixed moments (#249), and what they changed: per sport family the
+    minutes a counted moment adds beyond the session it replaced (``extra``), the mobility
+    sessions they stand for (``mobility``) and their days, which a mobility session leaves
+    free (``mobility_days``).
+
+    A sport moment takes the place of that day's easy session of its family (any session of
+    it when the moment is hard); a moment the method counts as strength takes the place of
+    that day's strength session; nothing else is replaced. Strength moves off the day before,
+    of and after a hard moment; on the day of a hard or optional moment the other hard
+    sessions become easy, and strength moves off an optional moment's day. An optional
+    moment is not planned. Then sessions on a rest day move to the next free day."""
+    rest = set(current.get("rest_days") or [])
+    categories = fixed_categories(method)
+    out = list(sessions)
+    effect: dict[str, Any] = {"extra": {}, "mobility": 0, "mobility_days": set()}
+    light: set[str] = set()
+    # Weekdays strength moves off: around a hard moment, and the day of an optional one.
+    away: set[int] = set()
+    for moment in fixed_moments(current):
+        if not _active(moment, start, kind):
+            continue
+        day = (start + timedelta(days=moment["day"])).isoformat()
+        if moment["frequency"] == "optional":
+            light.add(day)
+            away.add(moment["day"])
+            continue
+        spec = FIXED_KINDS[moment["kind"]]
+        family = spec.get("family")
+        category = categories.get(moment["kind"])
+        same: list[dict[str, Any]] = []
+        if family in ("run", "ride", "swim"):
+            same = [
+                s
+                for s in out
+                if s["date"] == day
+                and not s.get("fixed")
+                and _family(s) == family
+                and (moment["load"] == "hard" or s.get("load") == "easy")
+            ]
+        elif category == "strength":
+            same = [
+                s
+                for s in out
+                if s["date"] == day and not s.get("fixed") and s["sport"] == "strength"
+            ]
+        replaced = same[0] if same else None
+        if replaced is not None:
+            out.remove(replaced)
+        placed = _moment_session(moment, day, method)
+        out.append(placed)
+        if moment["counts_toward_hours"] and family:
+            gone = replaced["minutes"] if replaced else 0
+            effect["extra"][family] = effect["extra"].get(family, 0) + placed["minutes"] - gone
+        if category == "mobility":
+            effect["mobility"] += 1
+            effect["mobility_days"].add(date.fromisoformat(day))
+        if moment["load"] == "hard":
+            away |= {moment["day"] + k for k in (-1, 0, 1)}
+            light.add(day)
+    if away:
+        _strength_away(start, out, away, rest)
+    if light and method is not None:
+        eased = []
+        for s in out:
+            if s["date"] in light and not s.get("fixed") and s.get("load") == "hard":
+                s = _ease(s, method)
+                if s is None:
+                    continue
+            eased.append(s)
+        out = eased
     free = [d for d in range(7) if d not in rest]
     for s in out:
         weekday = (date.fromisoformat(s["date"]) - start).days
@@ -317,7 +587,41 @@ def _when(start: date, kind: str, sessions: list[dict[str, Any]], current: dict[
         later = [d for d in free if d > weekday] or free
         s["date"] = (start + timedelta(days=later[0])).isoformat()
         s["moved"] = True
-    return sorted(out, key=lambda s: (s["date"], s["sport"]))
+    return sorted(out, key=lambda s: (s["date"], s["sport"])), effect
+
+
+def _strength_away(start: date, out: list[dict[str, Any]], blocked: set[int], rest: set[int]):
+    """Strength sessions move off the ``blocked`` weekdays (the day before, of and after a
+    hard fixed moment; the day of an optional one) to the nearest day that is none of those,
+    not a rest day and has no strength yet."""
+    for s in out:
+        if s.get("fixed") or s["sport"] != "strength":
+            continue
+        weekday = (date.fromisoformat(s["date"]) - start).days
+        if weekday not in blocked:
+            continue
+        taken = {
+            (date.fromisoformat(o["date"]) - start).days
+            for o in out
+            if o is not s and o["sport"] == "strength"
+        }
+        options = [d for d in range(7) if d not in blocked | rest | taken]
+        if not options:
+            continue
+        best = min(options, key=lambda d: (abs(d - weekday), d))
+        s["date"] = (start + timedelta(days=best)).isoformat()
+        s["moved_for_fixed"] = True
+
+
+def _when(
+    start: date,
+    kind: str,
+    sessions: list[dict[str, Any]],
+    current: dict[str, Any],
+    method: Any = None,
+) -> list[dict[str, Any]]:
+    """The week's sessions with the fixed moments and rest days (``_place``)."""
+    return _place(start, kind, sessions, current, method)[0]
 
 
 def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
@@ -326,6 +630,8 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
 
     chosen = chosen_settings(data_dir)
     current = {**defaults(engine, today), **chosen}
+    # Fixed moments from before #249 read in the current shape.
+    current["fixed"] = fixed_moments(current)
     races = [
         {
             "id": r["source_id"],
@@ -348,6 +654,17 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             "rhythms": list(RHYTHMS),
             "priorities": list(PRIORITIES),
             # Mobility's placements, and the method's defaults (None: not in the KB yet).
+            # Fixed moments (#249): the kinds with the form's defaults, and the choices.
+            "fixed": {
+                "kinds": {
+                    k: {"load": v["load"], "counts_toward_hours": v["counts"]}
+                    for k, v in FIXED_KINDS.items()
+                },
+                "times": list(FIXED_TIMES),
+                "loads": list(FIXED_LOADS),
+                "frequencies": list(FIXED_FREQUENCIES),
+                "max": MAX_FIXED,
+            },
             "mobility": {
                 "placements": list(PLACEMENTS),
                 "defaults": mobility_defaults(workout_method.load(engine)),
@@ -482,11 +799,15 @@ def _sessions(
     current: dict[str, Any],
     method: Any = None,
     pattern: dict[str, Any] | None = None,
+    counted: dict[str, float] | None = None,
 ) -> list[dict[str, Any]]:
     """The week's sessions. Sessions of a fixed length (intervals, tests, strength, swims,
     the brick) count against the week's hours; the endurance sessions share what is left,
     so the week stays within its hours (#34). When even that does not fit, strength and then
-    test sessions are left out. ``method``: the workout method the templates read (#142)."""
+    test sessions are left out. ``method``: the workout method the templates read (#142).
+    ``counted``: per sport the minutes of fixed moments that count toward the week's hours
+    (#249); the endurance sessions of that sport share what is left after them."""
+    counted = counted or {}
     from vibesynergy.query import workout_library
 
     key = kind if kind in ("recovery", "taper", "race") else phase
@@ -553,8 +874,35 @@ def _sessions(
         if got <= left + 5 or factor <= 0.05:
             break
         factor *= left / got
-    out += shared_rows
+    out += _counted_out(shared_rows, counted, render)
     return sorted(out, key=lambda s: (s["date"], s["sport"]))
+
+
+def _counted_out(
+    rows: list[dict[str, Any]], counted: dict[str, float], render: Any
+) -> list[dict[str, Any]]:
+    """The endurance sessions of a sport made shorter by the minutes of the fixed moments
+    that count toward its hours (#249); a session that no longer makes a whole workout is
+    left out (the moment takes its place)."""
+    from vibesynergy.query import workout_model
+
+    out = [r for r in rows if r["sport"] not in counted]
+    for sport, extra in counted.items():
+        mine = [r for r in rows if r["sport"] == sport]
+        total = sum(r["minutes"] for r in mine)
+        if not mine or total <= 0:
+            continue
+        keep = max(total - extra, 0) / total
+        for row in mine:
+            wanted = int(round(row["minutes"] * keep / 5) * 5)
+            if wanted < 20:
+                continue
+            day = (date.fromisoformat(row["date"]) - _monday(date.fromisoformat(row["date"]))).days
+            done = render(day, sport, row["template"], {"minutes": wanted})
+            if workout_model.parse_intervals(done["description"]).unparsed:
+                continue
+            out.append(done)
+    return out
 
 
 def _current_weeks(engine: Any, start: date, end: date) -> dict[str, dict[str, Any]]:
@@ -655,11 +1003,6 @@ _SPORT_TYPE = {
     "strength": "WeightTraining",
     "mobility": "Yoga",  # intervals.icu has no mobility type (#126)
 }
-
-
-def _fixed_text(session: dict[str, Any]) -> str:
-    """A fixed moment as a complete session: its name and its length."""
-    return f"{session['name']}\n\n- {int(session['minutes'])}m"
 
 
 def _race_days(found: list[dict[str, Any]]) -> set[date]:
@@ -982,7 +1325,26 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         found = _sessions(
             monday, w["phase"], w["kind"], minutes, current, method, values["pattern"]
         )
-        sessions = _when(monday, w["kind"], found, current)
+        sessions, effect = _place(monday, w["kind"], found, current, method)
+        # A fixed moment that counts toward the week's hours: the other sessions of its
+        # sport share what is left (#249).
+        counted = {
+            sport: extra
+            for sport, extra in effect["extra"].items()
+            if sport in minutes and extra > 0
+        }
+        if counted:
+            found = _sessions(
+                monday,
+                w["phase"],
+                w["kind"],
+                minutes,
+                current,
+                method,
+                values["pattern"],
+                counted,
+            )
+            sessions, effect = _place(monday, w["kind"], found, current, method)
         kept = []
         for s in sessions:
             day = date.fromisoformat(s["date"])
@@ -1000,14 +1362,20 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 if eased is None:
                     continue
                 s = eased
-            if s.get("fixed"):
-                s = {**s, "description": _fixed_text(s)}
             kept.append(s)
         if mobility:
+            # Each fixed moment the method counts as mobility stands for one session (#249).
+            wanted = max(mobility["per_week"] - effect["mobility"], 0)
             added, turn = _mobility_week(
-                monday, kept, current, mobility, off | race_days, method, turn
+                monday,
+                kept,
+                current,
+                {**mobility, "per_week": wanted},
+                off | race_days | effect["mobility_days"],
+                method,
+                turn,
             )
-            if len(added) < mobility["per_week"]:
+            if len(added) < wanted:
                 short.append(len(added))
             kept = sorted(kept + added, key=lambda s: (s["date"], s["sport"]))
         weeks.append(
@@ -1202,7 +1570,9 @@ def merge(
             if ident in protected_ids:
                 continue
             ids.add(ident)
-            stamp = None
+            # A fixed moment is the season's own too (#249): a next revision may replace it.
+            # Its id is no template, so a re-render leaves it as it is.
+            stamp: dict[str, Any] | None = {"id": "fixed", "kind": s.get("kind")}
             if not s.get("fixed"):
                 stamp = workout_rerender.stamp(
                     {"template": s["template"], "params": s.get("params") or {}}, method, "nl"

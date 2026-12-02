@@ -59,8 +59,19 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   zonder zo'n woord. Het woord gaat voor. Ook deze tabel komt alleen uit dit artikel:
   zonder haar gaat een zwemstap zonder doel naar Garmin, met alleen zijn tekst; nooit als
   snelheid.
-- Mobiliteit komt **alleen** uit dit artikel, nooit uit de meegeleverde basiswaarden: zonder
-  deze tabellen maakt de planbouwer geen mobiliteitssessies en noemt hij de ontbrekende regel.
+- `[fixed_kinds]` (#249): als welke categorie een soort vast moment uit de planbouwer telt.
+  `mobility`: die week één mobiliteitssessie minder; `strength`: het vaste moment neemt de
+  plaats in van de krachttraining van die dag; `core`: core en stabiliteit (voor een latere
+  keuze core in de planbouwer; nu verandert het nog niets). Soorten: `pilates`, `yoga`,
+  `core`, `mobility`, `strength`, `group_class`, `workout`. Een soort die hier niet staat,
+  telt als niets: het vaste moment komt erbij en de rest van de week blijft.
+- `[fixed_templates]` (#249, optioneel): per sport (`run`, `ride`, `swim`) en belasting
+  (`easy`, `moderate`, `hard`) het sjabloon waaruit een vast sportmoment wordt opgebouwd,
+  met de minuten van het moment als het sjabloon die kent. Zonder sjabloon is een vast
+  sportmoment één open stap op tijd, met zijn naam en belasting.
+- Mobiliteit en de tabellen voor vaste momenten komen **alleen** uit dit artikel, nooit uit
+  de meegeleverde basiswaarden: zonder de mobiliteitstabellen maakt de planbouwer geen
+  mobiliteitssessies en noemt hij de ontbrekende regel.
 
 ```toml
 [run_recovery]
@@ -276,6 +287,13 @@ cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
 [garmin_swim]
 words = { Licht = "easy", Middel = "moderate", Zwaar = "hard" }
 pace_zone = { 1 = "easy", 2 = "moderate", 3 = "hard" }
+
+[fixed_kinds]
+yoga = "mobility"
+mobility = "mobility"
+pilates = "core"
+core = "core"
+strength = "strength"
 
 [strength_aa]
 name = { nl = "Kracht AA {minutes}'", en = "Strength AA {minutes}'" }

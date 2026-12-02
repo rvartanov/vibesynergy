@@ -10,8 +10,10 @@ own exercise keys::
     SQUAT/GOBLET_SQUAT sets=2 reps=15 rest=75s "Goblet squat"
     PLANK/SIDE_PLANK sets=3 time=30s side=both rest=30s "Zijplank"
 
-or, for a group class without exercises, ``pilates "Pilatesles"`` (also ``yoga``): one open
-step that ends when the athlete stops it, so no 60-minute countdown runs during the class.
+or, for a group class without exercises, ``pilates "Pilatesles"`` (also ``yoga``, and for a
+fixed moment of the plan builder (#249) ``mobility``, ``strength_training`` and ``cardio``):
+one open step that ends when the athlete stops it, so no 60-minute countdown runs during the
+class, as a workout of that Garmin sport.
 A mobility session (#126) starts with ``sport mobility``: Garmin's own mobility workout type,
 with the same exercise lines (Garmin's stretches are in its ``WARM_UP`` category) and
 ``timed`` lines for a step Garmin has no exercise for (``timed sets=2 time=60s side=both
@@ -64,7 +66,14 @@ LOOKAHEAD_DAYS = 21
 # A calendar sync this long after a delivery has had time to normalise it.
 SEEN_AFTER = timedelta(minutes=10)
 DESCRIPTION_MAX = 1000
-CLASSES = {"pilates": (8, "pilates"), "yoga": (7, "yoga")}
+CLASSES = {
+    "pilates": (8, "pilates"),
+    "yoga": (7, "yoga"),
+    # A fixed moment of the plan builder (#249): a class of that kind, one open step.
+    "mobility": (11, "mobility"),
+    "strength_training": (5, "strength_training"),
+    "cardio": (6, "cardio_training"),
+}
 STRENGTH_SPORT = {"sportTypeId": 5, "sportTypeKey": "strength_training"}
 # Garmin's workout sport types a block can choose with a ``sport`` line (#126).
 MOBILITY = "mobility"
@@ -302,6 +311,8 @@ def parse_block(description: str | None) -> Block | None:
                 weight=_weight(options["weight"], line) if "weight" in options else None,
             )
         )
+    if any(step.kind == "class" for step in steps):
+        return Block(steps, sport)
     if sport == "strength_training" and not any(step.kind == "exercise" for step in steps):
         raise BlockError("The [garmin] block has no exercise; add at least one.")
     if sport in SPORTS and not any(step.kind in ("exercise", TIMED) for step in steps):
@@ -499,7 +510,7 @@ def fingerprint(name: str, day: date, block: Block, description: str | None) -> 
             # 4: that rest skipped with Garmin's skipLastRestStep instead of a written-out set
             "transitions": 4,
             # Classes became one open step (2 Nov 2026): redeliver the timed ones once.
-            **({"open": True} if block.sport in CLASSES else {}),
+            **({"open": True} if any(step.kind == "class" for step in block.steps) else {}),
         }
     )
 

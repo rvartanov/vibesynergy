@@ -1164,7 +1164,14 @@ plan (#245): a dry run of the same engine the change then runs; nothing is writt
 Change the plan builder settings (#245): `rest_days`, `fixed`, `mobility` (`on`,
 `per_week`, `minutes`, `placement`; what you leave out keeps its value), `strength`,
 `hours_min`, `hours_max`, `rhythm`, `taper_weeks`, `tests`, `doubles`. Only what you pass
-changes. A plan tool: the athlete's own agent writes at once, and so does the primary AI
+changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
+name, minutes, time, load, frequency, start, counts_toward_hours, in_race_week}`: `kind` one
+of `run`, `trail_run`, `coaching` (giving a training), `ride`, `mountain_bike`,
+`virtual_ride`, `swim`, `open_water`, `strength`, `pilates`, `core`, `yoga`, `group_class`,
+`mobility`, `walk`, `hike`, `workout`; `time` `morning`, `afternoon` or `evening`; `load`
+`easy`, `moderate` or `hard`; `frequency` `weekly`, `biweekly` (with `start`, a date) or
+`optional` (not planned; the day stays light). Left out: the kind's default. A row from
+before #249 (`{day, sport, name, minutes}`) is read in the new shape. A plan tool: the athlete's own agent writes at once, and so does the primary AI
 coach with `requested_by_athlete=true` and `request_ref` (his words, or `comment:<id>`);
 otherwise it is a proposal. A written change rebuilds the season from the first affected
 week at once (a revision whose reason and notice quote the request) and queues the replan.

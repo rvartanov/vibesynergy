@@ -2,7 +2,8 @@
 // is one of your races or a new one; the sport is running or triathlon, every distance or a
 // custom one, and its type. Filled in from the current plan. Mobility (#126) is a choice
 // next to strength: on or off, how often, how long and when; what you leave as it is
-// follows your training method.
+// follows your training method. Fixed moments (#249) are every kind of session that is
+// always in your week, with load, time of day and how often.
 // Your edits stay on the page until you choose Save (#245): then a preview shows what they
 // would change in your season plan, and you carry them out, keep them as a draft or cancel
 // (plan_preview.js). Open drafts of these settings are listed above the form.
@@ -37,24 +38,59 @@ const LABELS = {
 };
 const label = (key) => t(LABELS[key] || key);
 const DAYS = [N("Monday"), N("Tuesday"), N("Wednesday"), N("Thursday"), N("Friday"), N("Saturday"), N("Sunday")];
-const FIXED_SPORTS = ["run", "ride", "swim", "strength"];
+// Fixed moments (#249): every kind the plan knows, grouped, with load, time of day, how
+// often, whether it counts toward the week's hours and whether it stays in race week. The
+// defaults per kind (load, counting) come from the server (choices.fixed.kinds).
+const FIXED_GROUPS = [
+  [N("Running"), [["run", N("Road run")], ["trail_run", N("Trail run")], ["coaching", N("Giving a training")]]],
+  [N("Cycling"), [["ride", N("Road ride")], ["mountain_bike", N("Mountain bike")], ["virtual_ride", N("Indoor ride")]]],
+  [N("Swimming"), [["swim", N("Pool swim")], ["open_water", N("Open water swim")]]],
+  [N("Strength & classes"), [["strength", N("Strength")], ["pilates", N("Pilates")], ["core", N("Core & stability")], ["yoga", N("Yoga")], ["group_class", N("Group class")], ["mobility", N("Mobility")]]],
+  [N("Other"), [["walk", N("Walk")], ["hike", N("Hike")], ["workout", N("Other workout")]]],
+];
+const FIXED_TIMES = { morning: N("Morning"), afternoon: N("Afternoon"), evening: N("Evening") };
+const FIXED_LOADS = { easy: N("Easy"), moderate: N("Moderate"), hard: N("Hard") };
+const FIXED_FREQUENCIES = { weekly: N("Every week"), biweekly: N("Every other week"), optional: N("Sometimes (optional)") };
+const pick = (values, current) => Object.entries(values).map(([v, l]) => `<option value="${v}"${v === current ? " selected" : ""}>${esc(t(l))}</option>`).join("");
+
+// A new moment, or one whose kind changed, starts from that kind's defaults.
+function kindDefaults(kind, c) {
+  const found = c.fixed?.kinds?.[kind] || {};
+  return { load: found.load || "moderate", counts_toward_hours: Boolean(found.counts_toward_hours) };
+}
+
+function fixedHtml(m, i) {
+  const id = `fixed-${i}`;
+  const kinds = FIXED_GROUPS.map(([group, items]) => `<optgroup label="${esc(t(group))}">${items.map(([k, l]) => `<option value="${k}"${k === m.kind ? " selected" : ""}>${esc(t(l))}</option>`).join("")}</optgroup>`).join("");
+  const biweekly = m.frequency === "biweekly";
+  return `<fieldset class="settings-field" data-fixed="${i}"><legend>${esc(t("Fixed moment {n}", { n: i + 1 }))}</legend>
+      <label>${esc(t("Kind"))} <select class="btn" name="fixed_kind">${kinds}</select></label>
+      <label>${esc(t("Name"))} <input class="btn" name="fixed_name" maxlength="80" value="${esc(m.name)}"></label>
+      <label>${esc(t("Day"))} <select class="btn" name="fixed_day">${DAYS.map((d, j) => `<option value="${j}"${j === m.day ? " selected" : ""}>${esc(t(d))}</option>`).join("")}</select></label>
+      <label>${esc(t("Time of day"))} <select class="btn" name="fixed_time">${pick(FIXED_TIMES, m.time || "evening")}</select></label>
+      <label>${esc(t("Minutes"))} <input class="btn" type="number" min="10" max="300" step="5" name="fixed_minutes" value="${esc(m.minutes)}"></label>
+      <label>${esc(t("Load"))} <select class="btn" name="fixed_load">${pick(FIXED_LOADS, m.load || "moderate")}</select></label>
+      <label>${esc(t("How often"))} <select class="btn" name="fixed_frequency" aria-describedby="${id}-often">${pick(FIXED_FREQUENCIES, m.frequency || "weekly")}</select></label>
+      ${biweekly ? `<label>${esc(t("Every other week from"))} <input class="btn" type="date" name="fixed_start" required value="${esc(m.start || "")}"></label>` : ""}
+      <label class="check"><input type="checkbox" name="fixed_counts"${m.counts_toward_hours ? " checked" : ""}> <span>${esc(t("Counts toward the week's hours"))}</span></label>
+      <label class="check"><input type="checkbox" name="fixed_race_week"${m.in_race_week ? " checked" : ""}> <span>${esc(t("Also in race week"))}</span></label>
+      <p class="sub" id="${id}-often">${esc(t("Sometimes: not planned, but that day stays light so you can join."))}</p>
+      <button class="btn" type="button" data-fixed-remove="${i}">${esc(t("Remove"))}</button>
+    </fieldset>`;
+}
 
 // When you train (rest days and fixed moments such as a group training.
-function whenHtml(s) {
+function whenHtml(s, c) {
   const rest = new Set(s.rest_days || []);
   const days = DAYS.map((d, i) => `<label class="check"><input type="checkbox" name="rest_day" value="${i}"${rest.has(i) ? " checked" : ""}> <span>${esc(t(d))}</span></label>`).join("");
-  const rows = (s.fixed || []).map((m, i) => `<fieldset class="settings-field" data-fixed="${i}"><legend>${esc(t("Fixed moment {n}", { n: i + 1 }))}</legend>
-      <label>${esc(t("Day"))} <select class="btn" name="fixed_day">${DAYS.map((d, j) => `<option value="${j}"${j === m.day ? " selected" : ""}>${esc(t(d))}</option>`).join("")}</select></label>
-      <label>${esc(t("Sport"))} <select class="btn" name="fixed_sport">${FIXED_SPORTS.map((x) => `<option value="${x}"${x === m.sport ? " selected" : ""}>${esc(t(SPORT_NAMES[x]))}</option>`).join("")}</select></label>
-      <label>${esc(t("Name"))} <input class="btn" name="fixed_name" maxlength="80" value="${esc(m.name)}"></label>
-      <label>${esc(t("Minutes"))} <input class="btn" type="number" min="10" max="300" step="5" name="fixed_minutes" value="${esc(m.minutes)}"></label>
-      <button class="btn" type="button" data-fixed-remove="${i}">${esc(t("Remove"))}</button>
-    </fieldset>`).join("");
+  const rows = (s.fixed || []).map(fixedHtml).join("");
+  const max = c.fixed?.max || 10;
   return `<h2>${esc(t("When you train"))}</h2>
     <p class="sub">${esc(t("Days you never train and sessions that are always there, like a group training. You can change this at any time, also while the plan runs."))}</p>
+    <p class="sub">${esc(t("A fixed moment takes the place of a session of the same kind that day; a class comes on top. Every moment gets a complete workout."))}</p>
     <fieldset class="day-picks"><legend>${esc(t("Rest days"))}</legend>${days}</fieldset>
     <div class="settings-grid">${rows}</div>
-    ${(s.fixed || []).length < 10 ? `<button class="btn" type="button" data-fixed-add>${esc(t("Add a fixed moment"))}</button>` : ""}`;
+    ${(s.fixed || []).length < max ? `<button class="btn" type="button" data-fixed-add>${esc(t("Add a fixed moment"))}</button>` : ""}`;
 }
 
 // Mobility (#126): where the sessions go, each choice with what it means.
@@ -141,7 +177,7 @@ function formHtml(data) {
       <label class="check"><input type="checkbox" name="tests"${s.tests ? " checked" : ""}> <span>${esc(t("Test weeks (FTP, CSS, run test)"))}</span></label>
     </div>
     ${mobilityHtml(s, c)}
-    ${whenHtml(s)}
+    ${whenHtml(s, c)}
     <p class="actions"><button class="btn primary" type="button" data-builder-save>${esc(t("Save…"))}</button>
       <span class="sub">${esc(t("You first see what it changes in your plan."))}</span></p>
     <p class="sub" role="status" aria-live="polite" data-builder-status></p>
@@ -179,12 +215,22 @@ function collect(form, sports, current) {
     mobility: collectMobility(form, current?.settings?.mobility || {}, current?.choices?.mobility?.defaults),
   };
   out.rest_days = [...form.querySelectorAll('[name="rest_day"]:checked')].map((box) => Number(box.value));
-  out.fixed = [...form.querySelectorAll("[data-fixed]")].map((row) => ({
-    day: Number(row.querySelector('[name="fixed_day"]').value),
-    sport: row.querySelector('[name="fixed_sport"]').value,
-    name: row.querySelector('[name="fixed_name"]').value.trim() || t("Fixed moment"),
-    minutes: Math.round(Number(row.querySelector('[name="fixed_minutes"]').value) || 60),
-  }));
+  out.fixed = [...form.querySelectorAll("[data-fixed]")].map((row) => {
+    const field = (name) => row.querySelector(`[name="${name}"]`);
+    const moment = {
+      day: Number(field("fixed_day").value),
+      kind: field("fixed_kind").value,
+      name: field("fixed_name").value.trim() || t("Fixed moment"),
+      minutes: Math.round(Number(field("fixed_minutes").value) || 60),
+      time: field("fixed_time").value,
+      load: field("fixed_load").value,
+      frequency: field("fixed_frequency").value,
+      counts_toward_hours: field("fixed_counts").checked,
+      in_race_week: field("fixed_race_week").checked,
+    };
+    if (moment.frequency === "biweekly") moment.start = field("fixed_start")?.value || "";
+    return moment;
+  });
   const custom = {};
   for (const key of ["swim_km", "bike_km", "run_km"]) if (f(key)?.value) custom[key] = Number(f(key).value);
   if (Object.keys(custom).length) out.custom = custom;
@@ -194,12 +240,13 @@ function collect(form, sports, current) {
 const PHASES = { base: N("Base"), build: N("Build"), peak: N("Peak"), taper: N("Taper"), race: N("Race week") };
 const KINDS = { load: N("load week"), recovery: N("recovery week"), taper: N("taper"), race: N("race") };
 const SPORT_NAMES = { swim: N("Swim"), ride: N("Bike"), run: N("Run"), strength: N("Strength") };
+const FIXED_NOTE = { easy: N("fixed, easy"), moderate: N("fixed, moderate"), hard: N("fixed, hard") };
 
 function draftHtml(d) {
   const rows = d.weeks.map((w) => {
     const total = w.sessions.reduce((sum, x) => sum + x.minutes, 0);
     const split = Object.entries(w.sports).map(([sport, h]) => `${t(SPORT_NAMES[sport] || sport)} ${hoursMinutes(h * 3600)}`).join(" · ");
-    const sessions = w.sessions.map((x) => `<li><span class="sub">${esc(weekday(x.date))}</span> ${esc(x.name)} <span class="sub">${esc(hoursMinutes(x.minutes * 60))}${x.fixed ? ` · ${esc(t("fixed"))}` : x.moved ? ` · ${esc(t("moved from a rest day"))}` : ""}</span></li>`).join("");
+    const sessions = w.sessions.map((x) => `<li><span class="sub">${esc(weekday(x.date))}</span> ${esc(x.name)} <span class="sub">${esc(hoursMinutes(x.minutes * 60))}${x.fixed ? ` · ${esc(t(FIXED_NOTE[x.load] || "fixed"))}` : x.moved_for_fixed ? ` · ${esc(t("moved for a fixed moment"))}` : x.moved ? ` · ${esc(t("moved from a rest day"))}` : ""}</span></li>`).join("");
     const now = w.current
       ? ` <span class="sub">· ${esc(t("now: {phase}, {hours}", { phase: w.current.phase || "–", hours: w.current.hours ? hoursMinutes(w.current.hours * 3600) : "–" }))}</span>`
       : "";
@@ -232,12 +279,19 @@ export async function mountBuilder(host, stale) {
     form.addEventListener("change", (event) => {
       const settings = collect(form, shown.choices.sports, shown);
       const name = event.target?.name;
+      // A fixed moment's kind brings its defaults; every other week asks for its start.
+      const row = event.target?.closest?.("[data-fixed]");
+      const before = row ? (shown.settings.fixed || [])[Number(row.dataset.fixed)] : null;
+      const moment = row ? settings.fixed[Number(row.dataset.fixed)] : null;
+      const kindChanged = Boolean(moment && name === "fixed_kind" && before?.kind !== moment.kind);
+      if (kindChanged) Object.assign(moment, kindDefaults(moment.kind, shown.choices));
       const redraw = settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new)
-        || settings.mobility.on !== Boolean(shown.settings.mobility?.on);
+        || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
+        || kindChanged || Boolean(moment && name === "fixed_frequency" && (before?.frequency === "biweekly") !== (moment.frequency === "biweekly"));
       if (redraw) {
         draw({ ...shown, settings });
         // Keep the place you were: the redrawn form has the same field (WCAG 2.4.3).
-        if (name) host.querySelector(`[name="${name}"]`)?.focus();
+        if (name) (row ? host.querySelector(`[data-fixed="${row.dataset.fixed}"] [name="${name}"]`) : host.querySelector(`[name="${name}"]`))?.focus();
       } else current = { ...shown, settings };
       say(t("Not saved yet. Choose Save to see what it changes in your plan."));
     });
@@ -269,10 +323,10 @@ export async function mountBuilder(host, stale) {
     if (add || remove) {
       const form = host.querySelector("[data-builder]");
       const settings = collect(form, current.choices.sports, current);
-      if (add) settings.fixed.push({ day: 1, sport: "run", name: t("Group training"), minutes: 90 });
+      if (add) settings.fixed.push({ day: 1, kind: "run", name: t("Group training"), minutes: 60, time: "evening", frequency: "weekly", in_race_week: false, ...kindDefaults("run", current.choices) });
       else settings.fixed.splice(Number(remove.dataset.fixedRemove), 1);
       draw({ ...current, settings });
-      host.querySelector(add ? "[data-fixed]:last-of-type [name=fixed_name]" : "[data-fixed-add]")?.focus();
+      host.querySelector(add ? "[data-fixed]:last-of-type [name=fixed_kind]" : "[data-fixed-add]")?.focus();
       say(t("Not saved yet. Choose Save to see what it changes in your plan."));
       return;
     }

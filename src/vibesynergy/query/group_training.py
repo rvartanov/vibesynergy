@@ -348,6 +348,40 @@ def build(data: dict[str, Any]) -> tuple[str, str]:
     return text, how
 
 
+def step_cue(text: str, limit: int = CUE_MAX) -> str:
+    """A step text the step syntax reads back as text only (``_cue``)."""
+    return _cue(text, limit)
+
+
+def placeholder(name: str, minutes: int) -> str:
+    """The trainer workout for a "Training geven" fixed moment (#249) before RunSynergy has
+    the group's schedule: the same format (warm-up and cool-down each one step until the
+    lap button, the core on time, no target anywhere), its length the moment's. When the
+    group training is in RunSynergy, adopting it replaces this one (``adopt``)."""
+    warm, cool = DEFAULT_WARMUP_MIN, DEFAULT_COOLDOWN_MIN
+    if minutes < warm + cool + DEFAULT_CORE_MIN / 3:
+        share = minutes / (warm + cool + DEFAULT_CORE_MIN)
+        warm, cool = max(round(warm * share), 1), max(round(cool * share), 1)
+    core = max(minutes - warm - cool, 1)
+    steps = []
+    for kind, length, text in (
+        ("warmup", warm, "Inlopen met de groep"),
+        ("work", core, "Kern volgens het groepsschema"),
+        ("cooldown", cool, "Uitlopen met de groep"),
+    ):
+        step = _step(kind, length, "" if kind != "work" else text)
+        if kind != "work":
+            step["cue"] = _cue(text, LAP_CUE_MAX)
+            step["until_lap"] = True
+        steps.append(step)
+    intro = (
+        f"Training geven, {name}. Zelf rustig mee, zonder doel op het horloge. "
+        "Warming-up en cooling-down: druk op Lap als je klaar bent. Staat de training in "
+        "RunSynergy, dan kun je die inhoud overnemen."
+    )
+    return workout_model.to_intervals(workout_model.Workout(steps=steps, intro=intro))
+
+
 def _norm(text: str | None) -> str:
     return "\n".join(line.rstrip() for line in (text or "").strip().splitlines())
 
