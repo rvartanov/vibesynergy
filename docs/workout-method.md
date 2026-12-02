@@ -52,6 +52,13 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   (`after_easy`: na een rustige training; `rest_day`: op een rustdag; `before_run`: vóór
   een loop) en `rotation`: per sport van het plan (`run`, `triathlon`) de sjablonen die de
   weken om de beurt krijgen.
+- `[garmin_swim]` (#244): hoe de intensiteit van een zwemstap op een Garmin-horloge staat,
+  als Garmins zwemintensiteit (`recovery`, `very_easy`, `easy`, `moderate`, `hard`,
+  `very_hard`, `all_out`, `fast`, `ascend`, `descend`). `words`: per woord waarmee de cue
+  van een stap begint (`Licht`, `Middel`, `Zwaar`); `pace_zone`: per tempozone, voor een stap
+  zonder zo'n woord. Het woord gaat voor. Ook deze tabel komt alleen uit dit artikel:
+  zonder haar gaat een zwemstap zonder doel naar Garmin, met alleen zijn tekst; nooit als
+  snelheid.
 - Mobiliteit komt **alleen** uit dit artikel, nooit uit de meegeleverde basiswaarden: zonder
   deze tabellen maakt de planbouwer geen mobiliteitssessies en noemt hij de ontbrekende regel.
 
@@ -265,6 +272,10 @@ long_effort = { metres = 400, cue = "Zwaar 400 voluit" }
 rest = { minutes = 5 }
 short_effort = { metres = 200, cue = "Zwaar 200 voluit" }
 cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
+
+[garmin_swim]
+words = { Licht = "easy", Middel = "moderate", Zwaar = "hard" }
+pace_zone = { 1 = "easy", 2 = "moderate", 3 = "hard" }
 
 [strength_aa]
 name = { nl = "Kracht AA {minutes}'", en = "Strength AA {minutes}'" }
