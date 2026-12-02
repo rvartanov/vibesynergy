@@ -5,6 +5,7 @@ The API key is write-only: ``overview`` says whether one is set, never what it i
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -12,6 +13,8 @@ from sqlalchemy import select
 from vibesynergy.coach_runner import JOBS, MODEL, MODELS, contact, prompts, registry, runner
 from vibesynergy.coach_runner import schedule as runner_schedule
 from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.coach_runner.model import CACHE_CONTROL
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import coach_replies
 from vibesynergy.store.schema import coach_decision_log
 
@@ -39,6 +42,11 @@ def overview(rt) -> dict[str, Any]:
         "over_budget": used["cost_usd"] >= cap,
         "schedule": cfg.schedule,
         "advice": _advice(rt, cfg),
+        # Prompt caching (#260): the settings, what VibeSynergy steers per provider, and the
+        # cost and cache report of the last 30 days per task.
+        "caching": cfg.caching,
+        "cache_control": {p: list(CACHE_CONTROL.get(p, ())) for p in runner_settings.PROVIDERS},
+        "cache_report": cache_report(rt),
         # When an AI coach may reach the athlete (#119), for every AI coach.
         "contact": contact.state(rt),
         "timezone": runner.zone(rt).key,
@@ -61,6 +69,17 @@ def overview(rt) -> dict[str, Any]:
     }
 
 
+REPORT_DAYS = 30
+
+
+def cache_report(rt, days: int = REPORT_DAYS) -> dict[str, Any]:
+    """The cost and cache report per task (#260): runs, tokens, cost, hit rate, keep warm."""
+    from vibesynergy.coach_runner import caching
+
+    now = utc_now()
+    return {"days": days, **caching.report(rt, now - timedelta(days=days), now)}
+
+
 def _advice(rt, cfg) -> dict[str, Any]:
     """The advice during the day (#90): the daily maximum, how many ran today and what an
     update costs on average, so the page can show the cost of the maximum."""
@@ -75,7 +94,8 @@ def _advice(rt, cfg) -> dict[str, Any]:
         "cost_per_run_usd": each,
         "max_cost_per_day_usd": round(each * most, 2) if each is not None else None,
         "max_cost_per_month_usd": round(each * most * 30, 2) if each is not None else None,
-        "debounce_minutes": int(triggers.DEBOUNCE.total_seconds() // 60),
+        "debounce_minutes": int(triggers.collapse_window(cfg).total_seconds() // 60),
+        "collapse_minutes": int(triggers.collapse_window(cfg).total_seconds() // 60),
     }
 
 

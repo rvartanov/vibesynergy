@@ -205,6 +205,7 @@ class ToolBox:
         only: frozenset[str] | None = None,
         guard: Guard | None = None,
         run: dict[str, Any] | None = None,
+        offer: frozenset[str] | None = None,
     ) -> None:
         from vibesynergy.mcp.server import build_server
 
@@ -220,6 +221,16 @@ class ToolBox:
             for name, scope in by_scope.items()
             if scope in scopes and name not in NEVER and (only is None or name in only)
         }
+        # What the model is shown (#260): the tool definitions of the shared cached prefix,
+        # the same for every task of a family (``caching.offer_scopes``), so a morning run
+        # warms the cache for a check-in. A tool shown but outside this task's own scopes is
+        # refused when called, exactly as an unknown one.
+        offered = scopes | (offer or frozenset())
+        self._offered = {
+            name
+            for name, scope in by_scope.items()
+            if scope in offered and name not in NEVER and (only is None or name in only)
+        } | self._allowed
         self.calls: list[str] = []
         self.crashed: list[str] = []  # tools that crashed, for the failure warning
 
@@ -233,7 +244,7 @@ class ToolBox:
         tools = anyio.run(self._server.list_tools)
         out = []
         for item in sorted(tools, key=lambda t: t.name):
-            if item.name not in self._allowed:
+            if item.name not in self._offered:
                 continue
             out.append(
                 {
@@ -250,6 +261,8 @@ class ToolBox:
 
         self.calls.append(name)
         if name not in self._allowed:
+            if name in self._offered:
+                return f"The tool {name} is not available in this task.", True
             return f"Unknown tool {name!r}.", True
         if not isinstance(arguments, dict):
             return "Tool input must be a JSON object.", True

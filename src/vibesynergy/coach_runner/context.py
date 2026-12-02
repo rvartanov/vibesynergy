@@ -27,8 +27,16 @@ log = logging.getLogger(__name__)
 # marked context only, #114; 7: the athlete's own words of the last days in ``recent_words``
 # for every advice task and the insight, and today's check-in note only there, #170; 8: the
 # replan task's ``revision`` and ``revision_comments``, #229 phase 3; 9: the knowledge-base
-# care task's ``kb_comments``, the athlete's comments on grounded KB changes, #236).
-VERSION = 9
+# care task's ``kb_comments``, the athlete's comments on grounded KB changes, #236; 10: the
+# stable base blocks move into the shared cached prefix and the races leave ``athlete`` for
+# ``race_calendar``, #260).
+VERSION = 10
+
+# The base blocks that change only when the athlete or the AI coach changes them (#260): the
+# profile, thresholds and notes, the communication rule and the coach memory. The runner puts
+# them in the shared prompt prefix that is cached for every task (``caching``); nothing in
+# them may change per run or per day (no dates, no fresh data).
+PREFIX_BLOCKS = ("athlete", "communication_rule", "coach_memory")
 
 
 @dataclass(frozen=True)
@@ -87,9 +95,19 @@ def _brief(rt, day: date, cache: dict[str, Any]) -> dict[str, Any]:
 
 
 def _athlete(rt, day, cache):
+    """Profile, thresholds and notes: stable, so part of the cached prefix (#260). The races
+    depend on the day and are in ``race_calendar``."""
     from vibesynergy.query import coach
 
-    return coach.athlete_for_coach(rt.engine, rt.settings)
+    found = coach.athlete_for_coach(rt.engine, rt.settings)
+    found.pop("races", None)
+    return found
+
+
+def _race_calendar(rt, day, cache):
+    from vibesynergy.query import coach
+
+    return coach.athlete_for_coach(rt.engine, rt.settings).get("races")
 
 
 def _communication(rt, day, cache):
@@ -870,7 +888,9 @@ def _kb_comments(rt, day, cache):
 BLOCKS: dict[str, Block] = {
     b.name: b
     for b in (
-        Block("athlete", "Atleet", 3000, _athlete),
+        # Version 2 (#260): without the races (``race_calendar``), so it can be cached.
+        Block("athlete", "Atleet", 3000, _athlete, version=2),
+        Block("race_calendar", "Wedstrijdkalender", 1500, _race_calendar),
         Block("communication_rule", "Communicatieregel", 400, _communication),
         Block(
             "safety",
@@ -990,31 +1010,55 @@ def _render(block: Block, data: Any) -> str:
     return text
 
 
-def preload(rt, task_id: str, day: date, **extra: Any) -> dict[str, Any]:
+def _rendered(block: Block, rt, day: date, cache: dict[str, Any]) -> tuple[str, bool]:
+    try:
+        data = block.build(rt, day, cache)
+        ok = True
+    except Exception as exc:  # one block never sinks the run
+        log.warning("context block %s failed: %s", block.name, exc)
+        data = f"Niet beschikbaar ({type(exc).__name__}); gebruik de tools."
+        ok = False
+    if data in (None, [], {}):
+        data = "geen"
+    text = _render(block, data)
+    head = f'<context name="{block.name}" v="{block.version}">'
+    return f"{head}\n{block.title}: {text}\n</context>", ok
+
+
+def stable(rt, day: date) -> dict[str, Any]:
+    """The ``PREFIX_BLOCKS`` for the shared cached prefix (#260): ``{"text", "parts":
+    {name: text}, "blocks": [...]}``. Byte-identical from run to run and day to day while
+    the athlete's profile, thresholds, notes and the coach memory stay the same."""
+    cache: dict[str, Any] = {"task": "prefix"}
+    parts: dict[str, str] = {}
+    report: list[dict[str, Any]] = []
+    for name in PREFIX_BLOCKS:
+        block = BLOCKS[name]
+        text, ok = _rendered(block, rt, day, cache)
+        parts[name] = text
+        report.append({"name": name, "version": block.version, "chars": len(text), "ok": ok})
+    return {"text": "\n".join(parts.values()), "parts": parts, "blocks": report}
+
+
+def preload(
+    rt, task_id: str, day: date, *, skip: tuple[str, ...] = (), **extra: Any
+) -> dict[str, Any]:
     """The task's context, block by block: ``{"text", "blocks": [{name, version, chars, ok}]}``.
 
     Unknown chain names (a block not built yet) and failing blocks are listed, not raised.
+    ``skip``: blocks the run already has elsewhere (the runner's cached prefix, #260).
     """
     cache: dict[str, Any] = {**extra, "task": task_id}
     parts: list[str] = []
     report: list[dict[str, Any]] = []
     for name in registry.chain_for(task_id):
+        if name in skip:
+            continue
         block = BLOCKS.get(name)
         if block is None:
             report.append({"name": name, "version": None, "chars": 0, "ok": False})
             continue
-        try:
-            data = block.build(rt, day, cache)
-            ok = True
-        except Exception as exc:  # one block never sinks the run
-            log.warning("context block %s failed: %s", name, exc)
-            data = f"Niet beschikbaar ({type(exc).__name__}); gebruik de tools."
-            ok = False
-        if data in (None, [], {}):
-            data = "geen"
-        text = _render(block, data)
-        parts.append(
-            f'<context name="{name}" v="{block.version}">\n{block.title}: {text}\n</context>'
-        )
+        text, ok = _rendered(block, rt, day, cache)
+        parts.append(text)
         report.append({"name": name, "version": block.version, "chars": len(text), "ok": ok})
     return {"version": VERSION, "text": "\n".join(parts), "blocks": report}

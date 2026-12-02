@@ -44,9 +44,19 @@ def request_options(provider: str, model: str, effort: str) -> dict[str, Any]:
         out["thinking"] = {"type": "enabled", "budget_tokens": 4000}
     if "prompt_cache" in can:
         # Moves a breakpoint to the end of the conversation every turn, so each turn
-        # reads the previous ones from the cache.
+        # reads the previous ones from the cache. The 5-minute cache: the turns of one run
+        # are seconds apart. The shared prefix has its own breakpoints (``caching``, #260).
         out["cache_control"] = {"type": "ephemeral"}
     return out
+
+
+# What VibeSynergy can steer of each provider's prompt cache (#260), for Coach → Settings.
+CACHE_CONTROL = {
+    "anthropic": ("breakpoints", "ttl", "keep_warm"),
+    "openai": ("cache_key",),
+    "xai": ("conversation_id",),
+    "local": ("server_hints",),
+}
 
 
 class ModelError(Exception):
@@ -71,8 +81,13 @@ class AnthropicClient:
     def create(self, request: dict[str, Any]) -> dict[str, Any]:
         sdk = self._sdk
         try:
-            with self._client.messages.stream(**request) as stream:
-                message = stream.get_final_message()
+            if request.get("max_tokens") == 0:
+                # A keep-warm call (#260): it only reads the cached prefix and answers
+                # nothing; a request with max_tokens 0 may not stream.
+                message = self._client.messages.create(**request)
+            else:
+                with self._client.messages.stream(**request) as stream:
+                    message = stream.get_final_message()
         except (sdk.AuthenticationError, sdk.PermissionDeniedError) as exc:
             raise ModelError(f"the API key was refused ({exc.status_code})", retry=False) from exc
         except sdk.NotFoundError as exc:
@@ -95,15 +110,49 @@ class OpenAICompatClient:
     vLLM) speak it. The runner keeps talking in Anthropic's Messages shape; this client
     translates the request (system, messages with tool_use / tool_result, tools) and the
     answer (text, tool_calls, finish_reason, usage) both ways. Thinking settings, cache hints
-    and thinking blocks have no counterpart and are left out."""
+    and thinking blocks have no counterpart and are left out.
 
-    def __init__(self, base_url: str, api_key: str | None, *, http=None) -> None:
+    Prompt caching (#260): these providers cache an identical start of the request on their
+    own; the runner keeps that start stable. On top, per provider: OpenAI gets
+    ``prompt_cache_key`` (``cache_key``) so the calls land on the same cache; xAI gets the
+    ``x-grok-conv-id`` header with the same key; a local server gets ``cache_prompt``
+    (llama.cpp) and ``keep_alive`` (Ollama) only when ``local_hints`` is on, because a
+    server that does not know them may refuse the request."""
+
+    LOCAL_KEEP_ALIVE = "60m"
+
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str | None,
+        *,
+        http=None,
+        provider: str = "openai",
+        cache_key: str | None = None,
+        local_hints: bool = False,
+    ) -> None:
         import requests
 
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._key = api_key
         self._http = http or requests.post
         self._requests = requests
+        self._provider = provider
+        self._cache_key = cache_key
+        self._local_hints = local_hints
+
+    def cache_fields(self) -> tuple[dict[str, Any], dict[str, str]]:
+        """(body fields, headers) that steer the provider's prompt cache."""
+        body: dict[str, Any] = {}
+        headers: dict[str, str] = {}
+        if self._provider == "openai" and self._cache_key:
+            body["prompt_cache_key"] = self._cache_key
+        elif self._provider == "xai" and self._cache_key:
+            headers["x-grok-conv-id"] = self._cache_key
+        elif self._provider == "local" and self._local_hints:
+            body["cache_prompt"] = True
+            body["keep_alive"] = self.LOCAL_KEEP_ALIVE
+        return body, headers
 
     @staticmethod
     def to_openai(request: dict[str, Any]) -> dict[str, Any]:
@@ -194,13 +243,21 @@ class OpenAICompatClient:
         finish = choice.get("finish_reason")
         stop = {"tool_calls": "tool_use", "length": "max_tokens"}.get(finish or "", "end_turn")
         usage = data.get("usage") or {}
+        details = usage.get("prompt_tokens_details") or {}
+        try:
+            prompt = int(usage.get("prompt_tokens") or 0)
+            cached = min(prompt, int(details.get("cached_tokens") or 0))
+        except (TypeError, ValueError):
+            prompt, cached = 0, 0
         return {
             "role": "assistant",
             "content": content,
             "stop_reason": stop,
+            # The cached part of the prompt as a cache read (#260), the rest as input.
             "usage": {
-                "input_tokens": usage.get("prompt_tokens", 0),
+                "input_tokens": prompt - cached,
                 "output_tokens": usage.get("completion_tokens", 0),
+                "cache_read_input_tokens": cached,
             },
         }
 
@@ -208,9 +265,11 @@ class OpenAICompatClient:
         headers = {"Content-Type": "application/json"}
         if self._key:
             headers["Authorization"] = f"Bearer {self._key}"
+        extra, cache_headers = self.cache_fields()
+        headers.update(cache_headers)
         try:
             response = self._http(
-                self._url, json=self.to_openai(request), headers=headers, timeout=600
+                self._url, json={**self.to_openai(request), **extra}, headers=headers, timeout=600
             )
         except self._requests.RequestException as exc:
             raise ModelError("could not reach the API", retry=True) from exc

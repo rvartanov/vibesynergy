@@ -38,14 +38,18 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    next run uses it. `[coach_runner] prompts_dir` points elsewhere if wanted. The first user
    message holds the date, ISO week, the idempotency key to use, **the athlete's unread
    replies** (or, for an insight, the fire payload `event=… event_id=… activity_ids=…`) and
-   **the preloaded context**: the fixed base (athlete, communication rule, safety, coach
-   memory) and the task's own chain.
+   **the preloaded context**: the fixed base (safety and the race calendar; the athlete,
+   the communication rule and the coach memory are in the cached prefix, see "Prompt caching"
+   below) and the task's own chain.
 4. **Tools.** The same MCP server as `/vibesynergy/mcp`, called in-process
    (`MCPServer.call_tool`), so every call goes through `vibesynergy.query`, checks its scope and
    is audit-logged with client `coach-runner` (author `client:coach-runner`, label
    "AI coach (API)"). Scopes are those of an AI app that coaches: `read`, `coach.write`
-   (entries, knowledge base, public insight) and `plan.write` (VibeSynergy's plan). Never
-   offered: `sql`, `publish`, `sync` (`vibesynergy_refresh`), `diary.write`, `plan.propose`.
+   (entries, knowledge base, public insight) and `plan.write` (VibeSynergy's plan), plus a
+   task's own (`plan.propose` for the test, threshold and KB tasks). Every coach task is shown
+   the same tool definitions, those of all coach tasks together, so the cached prefix is
+   shared (#260); a tool outside the task's own scopes is refused when called. Never offered:
+   `sql`, `publish`, `sync` (`vibesynergy_refresh`), `diary.write`.
    The insight run only gets the activity, plan and knowledge tools and `vibesynergy_coach_write`
    (no diary, health or earlier entries), may only write `activity_assessment` for the
    event's activities, and a `public_insight` naming health, diary or injury details is
@@ -55,11 +59,8 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    provider and model chosen per task in Coach → Settings (the defaults are in
    `coach_runner/__init__.py`; #88 and #96 changed none of them). Where the provider has
    them: adaptive thinking with effort `high` (`[coach_runner] effort`) and prompt caching;
-   elsewhere they are left out and the run is the same otherwise. Prompt
-   caching: a breakpoint at the end of the system prompt covers the tool definitions and the
-   system (tools render first and are sorted by name, so the prefix is byte-identical
-   between runs), and top-level automatic caching moves a second breakpoint to the end of
-   the conversation every turn. No refusal fallback to another model: a refused run fails.
+   elsewhere they are left out and the run is the same otherwise. Prompt caching: see
+   "Prompt caching" below. No refusal fallback to another model: a refused run fails.
 6. **Report.** After the loop the runner finds the entry by its idempotency key and checks
    it against the task's contract once more. Its text is mailed through `alerts.deliver`
    (the `[mail]` settings and the alert address of Settings → Alerts), with a link to
@@ -690,11 +691,96 @@ still works: a run with "brick" in its name and that day's ride.
 
 Switching back: switch it off in VibeSynergy and turn the routines on again.
 
+## Prompt caching (#260)
+
+Code: `coach_runner/caching.py`; tests: `tests/test_prompt_caching.py`. Most runs are hours
+apart (morning, check-in, evening, insights), so with the default 5-minute cache almost every
+run wrote its large stable start again, and a cache write costs more than plain input. The
+model API keeps no session: every call sends its context again and a cache hit needs the
+start of the request to be byte-identical. So the design is one shared, stable start, kept
+for an hour, and continuity through memory rather than one long transcript.
+
+**One shared prefix per family.** Every call starts with the tool definitions (sorted by
+name), the MCP guide and the athlete's stable context (`context.PREFIX_BLOCKS`: profile,
+thresholds and notes; the communication rule; the coach memory). Nothing in it changes per
+run or per day: no date, run id or fresh data (the races, which depend on the day, moved to
+the `race_calendar` block). Two families: `coach` (every task but the insight, with the tool
+set of all coach tasks together) and `insight` (its own small tool set without private tools,
+INS-2; it has its own model, and a cache never crosses models). A test checks that the
+prefix is byte-identical across tasks and days.
+
+**Breakpoints** (Anthropic, at most four, the longer TTL first): (1) the end of the shared
+prefix; (2) the end of the task's prompt with its harness rules; (3) the moving breakpoint at
+the end of the conversation (top-level `cache_control`, 5 minutes), so each turn reads the
+turns before it. After them comes the run's own context in the start message: the day, the
+safety block, recent words, the day thread, replies and the rest of the chain.
+
+**Continuity through memory.** Each run writes its decisions to the coach log and the coach
+memory; the next run gets them back in compact form (the memory in the prefix; the day
+thread, recent reports and recent words after it). That reads like one ongoing conversation
+at a fraction of the cost of one growing transcript, which every call would read again in
+full.
+
+**TTL** (Coach → Settings → Cache and cost): "automatic" (default) chooses per prefix from
+the start-to-start gaps of the last 14 days of runs on the same model: a 1-hour write costs
+2x the input, a 5-minute write 1.25x, a read 0.05x to 0.1x (`pricing.py`); the 1-hour cache
+wins when enough runs follow within the hour but not within five minutes. With fewer than
+five measured gaps it is 1 hour. The task's prompt block follows its own task's gaps and is
+never longer than the prefix (a 1-hour entry may not follow a 5-minute one). "1 hour" and
+"5 minutes" fix it.
+
+**Keep warm** (Anthropic only; on by default, `caching.keep_warm`). On every scheduler tick,
+up to 10 minutes before the 1-hour prefix expires, the runner checks: inside the athlete's
+active hours (the contact window's times); a next call expected within the next hour (a
+scheduled report of that model, a queued run, or runs at this time of day on at least half
+of the last 14 days); and one cache read of the prefix cheaper than the expected saving on
+writing it again (`chance x (1-hour write - read)`). Then it queues a `keep_warm` call: the
+same tools and shared system with a one-character question and `max_tokens` 0, sent without
+streaming. It bills one cache read and refreshes the lifetime. It is a `coach_run` row (job
+`keep_warm`), so it counts toward the monthly limit; it is skipped when the prefix changed
+since. The report shows its cost against the write cost it compared with, and how many were
+followed by a run within the hour.
+
+**The prefix is rebuilt only when its content changes**: new thresholds, an edited note or
+memory, another guide or tool set (a release). Every run stores a fingerprint per part in
+`coach_run.harness.cache`; the report lists when the prefix was written again and which
+parts changed.
+
+**Re-run collapsing.** New data for the advice waits until it has been quiet for the
+collapse window (Coach → Settings, `advice.collapse_minutes`, default 5 minutes as before,
+1 to 60) and at most three windows (at least 30 minutes) after the first change; sleep, HRV
+and a check-in that come in close together make one update after the last data. A wider
+window collapses more re-runs at the cost of a later update. The daily maximum of
+updates still holds (#90, #169).
+
+**Model per task.** Each task has its own provider and model in Coach → Settings → Tasks
+(the defaults did not change). A smaller model (Sonnet 5.5, Haiku 5.5) for a light task
+such as the check-in reaction or the insight is cheaper; the report shows the cost per task.
+A cache never crosses models, so tasks on another model do not share the prefix.
+
+**Per provider.**
+
+| Provider | What VibeSynergy controls |
+|---|---|
+| anthropic | explicit breakpoints, the 5-minute or 1-hour TTL, keep warm |
+| openai | automatic prefix caching; a stable prefix and `prompt_cache_key` ("vibesynergy-coach") so the calls land on the same cache; no keep warm (the provider sets the lifetime) |
+| xai | automatic prefix caching; a stable prefix and the `x-grok-conv-id` header with the same key; no keep warm |
+| local | the server's own prefix or KV cache; with "Cache hints for the local server" on, `cache_prompt: true` (llama.cpp) and `keep_alive: "60m"` (Ollama); off by default because a server may refuse unknown fields |
+
+OpenAI-format usage reports `prompt_tokens_details.cached_tokens`; the runner books those as
+cache reads, so the hit rate shows for those providers too as far as they report it.
+
+**Report.** Coach → Settings → Cache and cost, and `vibesynergy_model_runs` with
+`model_id="ai_coach"` (default the last 30 days): per task and provider the runs, input,
+cache write and read tokens, cost and hit rate (the share of the prompt read from the
+cache), the keep-warm calls with their cost and estimated saving, and the prefix rebuilds.
+
 ## Costs
 
 What a run costs depends on how many tools the coach calls and how long it thinks. A
-morning or evening run is roughly 10–20 turns: the cached prefix (tools + prompt, about
-20 000 tokens) is written once per run and read on every turn, each turn adds a few
+morning or evening run is roughly 10–20 turns: the cached prefix (tools, guide, stable
+context and prompt, about 20 000 tokens) is read on every turn and, with the 1-hour cache and
+keep warm (#260), written far less often than once per run, each turn adds a few
 thousand tokens of tool results and one to two thousand tokens of output. That comes to
 roughly $0.40–1.00 per daily run, a little more for the weekly review and $0.10–0.30 per
 insight: around $40–80 a month at two daily runs, a weekly review and one insight a day.

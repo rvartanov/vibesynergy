@@ -160,7 +160,10 @@ def test_a_schedule_saved_before_moves_the_morning_to_seven_once(rt):
 
 
 def test_the_daily_maximum_is_a_setting_with_its_cost(rt):
-    assert runner_settings.load(rt).advice == {"max_runs": triggers.DEFAULT_MAX_RUNS}
+    assert runner_settings.load(rt).advice == {
+        "max_runs": triggers.DEFAULT_MAX_RUNS,
+        "collapse_minutes": triggers.DEFAULT_COLLAPSE_MINUTES,
+    }
     runner_settings.save(rt, {"advice": {"max_runs": 6}})
     assert runner_settings.load(rt).advice["max_runs"] == 6
     for bad in ({"max_runs": -1}, {"max_runs": 25}, {"max_runs": True}, {"often": 2}, 3):

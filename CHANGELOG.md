@@ -113,6 +113,12 @@ The short "What changed" the portal shows after an update is in
   notice, undo and comments, and it does the least that works: adjust the coming days,
   rebuild the workouts with new values, or revise the season. Every signal and its
   thresholds come from the knowledge base (#259).
+- Your AI coach costs less to run. Every run starts with the same text about you and its tools,
+  kept ready for an hour, and kept warm in your active hours only when a next run is expected
+  and that is cheaper than writing it again. New data that comes in close together (sleep, HRV,
+  your check-in) gives one update after the last of it; you set how long it waits. Coach →
+  Settings shows per task the runs, the cost and how much came from the cache, and your AI app
+  reads the same report (#260).
 
 ## 0.1.0-beta.0.41 – 2-12-2026
 

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -35,6 +36,8 @@ from vibesynergy.query import (
 from vibesynergy.query import plan as plan_q
 
 log = logging.getLogger(__name__)
+# vibesynergy_model_runs(model_id=AI_COACH_RUNS): the AI coach's cost and cache report (#260).
+AI_COACH_RUNS = "ai_coach"
 
 
 def register(kit: ToolKit) -> None:
@@ -1339,7 +1342,22 @@ def register(kit: ToolKit) -> None:
         """Runs of one personal model in a period (default all), newest first.
 
         Each run includes the parameter diff stored against the run before it.
+        model_id "ai_coach": the AI coach's cost and cache report instead (default the
+        last 30 days): per task and provider the runs, input, cache write and read
+        tokens, cost and hit rate, the keep-warm calls with their cost against the cache
+        writes they saved, and when the shared cached prefix was written again and why.
         """
+        if model_id == AI_COACH_RUNS:
+            from vibesynergy.coach_runner import caching
+
+            span = window(period, start, end, "last_30d")
+            zone = settings.timezone
+            first = datetime.combine(span.start, time(0, 0), tzinfo=ZoneInfo(zone))
+            last = datetime.combine(span.end, time(0, 0), tzinfo=ZoneInfo(zone))
+            found = caching.report(
+                rt, first.astimezone(UTC), (last + timedelta(days=1)).astimezone(UTC)
+            )
+            return envelope({"model_id": model_id, **found}, span=span)
         span = window(period, start, end, "all")
         rows = model_run.list_runs(
             engine,

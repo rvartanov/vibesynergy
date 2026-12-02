@@ -311,7 +311,10 @@ def test_morning_run_tools_mail_and_audit(rt, mail):
     first = model.requests[0]
     assert first["model"] == "claude-opus-5-5"
     assert first["thinking"] == {"type": "adaptive"}
-    assert first["system"][-1]["cache_control"] == {"type": "ephemeral"}
+    # The shared prefix and the task's prompt on the 1-hour cache (no history yet), the
+    # moving conversation breakpoint on the 5-minute one (#260).
+    assert first["system"][1]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert first["system"][-1]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
     assert first["cache_control"] == {"type": "ephemeral"}
     names = [t["name"] for t in first["tools"]]
     assert names == sorted(names)
@@ -981,7 +984,11 @@ def test_openai_format_translates_both_ways() -> None:
         "name": "vibesynergy_week",
         "input": {},
     }
-    assert answer["usage"] == {"input_tokens": 10, "output_tokens": 5}
+    assert answer["usage"] == {
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cache_read_input_tokens": 0,
+    }
 
 
 def test_provider_and_model_per_task(rt, mail) -> None:
@@ -1415,11 +1422,12 @@ def test_a_write_without_safety_is_refused_and_the_model_repairs_it(rt, mail):
     harness = run_row(rt)["harness"]
     assert harness["stamp"] == stamp["stamp"] and harness["contract"] == []
     assert harness["rules"] == prompts.RULES_VERSION
+    # The stable blocks come from the cached prefix (#260), then the run's own.
     assert [b["name"] for b in harness["blocks"]][:4] == [
         "athlete",
         "communication_rule",
-        "safety",
         "coach_memory",
+        "safety",
     ]
     # The rules the model was given name the steps and the schema.
     system = model.requests[0]["system"][-1]["text"]

@@ -736,6 +736,21 @@ ITEMS: tuple[Item, ...] = (
         "Fixed moments in the plan builder are closed rows with a short summary; open one to "
         "change it.",
     ),
+    Item(
+        "260-caching",
+        "you",
+        "Your AI coach costs less: every run starts with the same text about you, kept "
+        "ready for an hour and kept warm only when that is cheaper. New data close together "
+        "gives one update. Coach → Settings shows the cost per task.",
+    ),
+    Item(
+        "260-caching-ai",
+        "ai",
+        "The coach runner shares one cached prompt prefix (tools, guide, stable athlete "
+        "context) across tasks with a 1-hour TTL and keep-warm when cheaper; per-run "
+        "context comes after it. vibesynergy_model_runs with model_id ai_coach returns "
+        "the cost and cache report per task.",
+    ),
 )
 
 VERSION = RELEASES[0].version

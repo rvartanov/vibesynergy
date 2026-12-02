@@ -501,6 +501,13 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule and model, a
   monthly cost cap with warnings.
+- **Cache and cost** (Coach → Settings, #260): every AI coach run starts with the same text
+  about you and the tools, kept ready for an hour (or five minutes; automatic by default,
+  from how close your runs follow each other) and kept warm in your active hours only when a
+  next run is expected and that costs less than writing it again (Anthropic). OpenAI, xAI
+  and a local server cache the same stable start on their own. A report per task shows the
+  runs, input, cache written and read, the cost, the share from the cache and what keeping
+  it warm cost and saved; AI apps read it with `vibesynergy_model_runs` (`ai_coach`).
 - **Contact window** (Coach → Settings, default 07:00–23:00): when any AI coach may reach
   you. Outside it your AI coach still makes its advice and you see it in the portal, but
   its notice, push and mail wait until the window opens (for a day's advice only the
@@ -512,8 +519,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Continuous advice**: your AI coach gives the day's advice at 07:00 (time in Coach →
   Settings) and makes a new version when new data comes in: sleep or HRV, your check-in, a
   note, pain or an injury (at once), a workout, a plan change for today or tomorrow, or your
-  reply. It waits a few minutes so several syncs give one update, up to a daily maximum you
-  set, with its cost shown; at the maximum the fixed rules give the advice. The evening
+  reply. It waits until the data has been quiet for a few minutes (you set how long), so
+  several syncs give one update, up to a daily maximum you set, with its cost shown; at the maximum the fixed rules give the advice. The evening
   review's advice is for tomorrow. There is one current advice per day: the start page says
   when it was written and why, the Coach page lists the earlier versions, and a push or mail
   comes only for a new day's advice or a real change (#147).
