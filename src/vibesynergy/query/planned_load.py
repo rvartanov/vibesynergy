@@ -53,6 +53,8 @@ def step_load(step: dict[str, Any], fam: str, inputs: own_load.Inputs) -> float:
         intensity, model = _mid(target) / 100, "power"
     elif kind == "pct_lthr":
         intensity, model = _mid(target) / 100, "hr"
+    elif kind == "pct_pace":
+        intensity, model = _mid(target) / 100, "pace"
     elif kind == "hr_zone":
         intensity, model = _zones(HR_ZONE_LTHR, target), "hr"
     elif kind == "pace_zone":

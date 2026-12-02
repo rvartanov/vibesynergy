@@ -157,11 +157,13 @@ def register(kit: ToolKit) -> None:
         strength: bool | None = None,
         hours_min: float | None = None,
         hours_max: float | None = None,
-        rhythm: Literal["3:1", "2:1"] | None = None,
+        rhythm: Literal["3:1", "2:1", "none", "block"] | None = None,
         taper_weeks: int | None = None,
         tests: bool | None = None,
         doubles: bool | None = None,
         recent: bool | None = None,
+        method: str | None = None,
+        sport_methods: dict[str, str] | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
         approval_id: str | None = None,
@@ -186,7 +188,12 @@ def register(kit: ToolKit) -> None:
         doubles, recent ("Bouw verder op je recente training", on by default: the build
         starts from the hours he trained the last weeks, his rhythm and phase, a recent A
         race, open injuries, form and recent tests, by the season method's [recent]; off:
-        from the settings alone). Only what you pass changes. These are the
+        from the settings alone), method (a training method from the knowledge base: the id
+        of an article method-<id>, topic plan-methods; vibesynergy_kb_search with that topic
+        lists them; only a complete one that fits the sport drives the season, otherwise the
+        preview names what is missing; rhythm "none" or "block" only where the method has it)
+        and sport_methods ({"run"|"ride"|"swim": method id}: which method fills that sport's
+        sessions). Only what you pass changes. These are the
         athlete's choices: change them only when he asks. With requested_by_athlete and
         request_ref (his words, or comment:<id> of his comment on a revision) the athlete's
         own agent and the primary AI coach change it at once: the season plan is rebuilt
@@ -210,6 +217,8 @@ def register(kit: ToolKit) -> None:
                 "hours_min": hours_min,
                 "hours_max": hours_max,
                 "rhythm": rhythm,
+                "method": method,
+                "sport_methods": sport_methods,
                 "taper_weeks": taper_weeks,
                 "tests": tests,
                 "doubles": doubles,

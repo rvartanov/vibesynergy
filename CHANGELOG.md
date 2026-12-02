@@ -65,6 +65,18 @@ The short "What changed" the portal shows after an update is in
   your training method allows; your rhythm and phase go on where they are, and a recent race,
   an open injury, a recent test and missed weeks count. The preview shows the starting point
   before you carry it out (#251).
+- The plan builder now offers more training methods, each from the knowledge base: Friel,
+  polarised, pyramidal, 80/20, the Norwegian method, MAF (low heart rate), block and reverse
+  periodisation, Daniels, Lydiard, Pfitzinger, Hansons, Coggan for cycling and CSS for
+  swimming. Only the methods that fit your sport and distance are offered, and the one you
+  choose now really shapes your season: its phases, rhythm, taper, hard days, weekly pattern,
+  workouts and tests. Cycling and swimming can be the plan's own sport. Choosing a method
+  fills in its defaults and greys out what does not fit, with the reason; the preview warns
+  when a choice goes against the method (#253).
+- Each method has a card in the plan builder: how VibeSynergy applies it, its goal, pros and
+  cons, who it suits and its sources. Your choice is open; open the others to compare. The
+  builder's other choices (rhythm, taper, doubles, tests, strength, mobility, core) have a
+  one-line explanation too (#252).
 
 ## 0.1.0-beta.0.41 – 2-12-2026
 

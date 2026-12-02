@@ -69,6 +69,8 @@ def _label(step: dict[str, Any], fam: str | None) -> str:
         return f"{rng}%"
     if kind == "pct_lthr":
         return f"{rng}% LTHR"
+    if kind == "pct_pace":
+        return f"{rng}% Pace"
     return ""
 
 

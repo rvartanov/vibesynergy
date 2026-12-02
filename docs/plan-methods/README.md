@@ -1,0 +1,291 @@
+# KB shape of a training method (#252, #253, #254)
+
+One reader (`plan_methods`) for every method article. Keys are English, athlete
+text is Dutch (with `en` where the existing workout method also has it).
+
+## Where it lives
+
+- One KB article per method: slug `method-<id>` (for example `method-polarised`), topic
+  `plan-methods`. Body = the Dutch description for the builder card (#252), then **one**
+  fenced `toml` block (same convention as `season-method` and `workout-method`; the same
+  `_BLOCK` regex and `tomllib` parse can be reused).
+- The general `season-method` article stays: `[stability]`, `[events.*]` and the fallback
+  `[races.*]`, `[builder]` and `[pattern]`. A method article **overrides** `[races.*]`,
+  `[builder]`-values and `[pattern]` for the season it drives. Order of precedence:
+  athlete's builder choice > method article > `season-method` > nothing (no code values; #155).
+- Shared new workout templates go into the `workout-method` article (see
+  `workout-method-additions.md`); a method's own templates (ids prefixed with the method id,
+  for example `maf_run`) live in its own article under `[templates.<id>]` with exactly the
+  existing template shape plus `structure` (below). The workout library looks up a template
+  id in `workout-method` first, then in the method articles.
+- A method whose block misses a **required** table (marked R below) is not offered; the
+  builder names what is missing (#253).
+
+## Season method vs sport method (#254)
+
+- `kind = ["season"]`: sets the backbone of the season when it belongs to the **A race**:
+  phases, rhythm, taper/recovery per A/B/C, the main intensity distribution, hard days and
+  the weekly pattern **in roles** (`easy`, `long`, `key1`, ...).
+- `kind = ["sport"]`: for one sport sets the zones, the tests and which template fills each
+  role (`[roles.<sport>]`), per phase.
+- `kind = ["season", "sport"]`: both (Friel, polarised, 80/20, ...).
+- A season method names its default sport methods in `sport_methods`; the athlete can
+  change them per sport. `"self"` = the method's own `[roles]`.
+- A sport method used under another season method: the season method's phases map to the
+  sport method's phases through each phase's `maps_to` (always one of the standard phases
+  `base`, `build`, `peak`, `recovery`, `taper`, `race`), so a role lookup always works.
+
+## Tables
+
+```toml
+# R = required for the method to be offered.
+
+[method]                                   # R
+id = "polarised"                           # = slug without "method-"
+name = { nl = "Gepolariseerd (Seiler)", en = "Polarised (Seiler)" }
+kind = ["season", "sport"]                 # season, sport or both
+sports = ["run", "triathlon", "ride", "swim"]   # builder sports it may be offered for
+distances = { run = ["5k", "10k", "half", "marathon", "ultra", "custom"], triathlon = ["olympic"] }
+level = ["intermediate", "advanced"]       # beginner, intermediate, advanced
+hours = [5, 20]                            # weekly hours it suits (builder warns outside)
+evidence = "B"                             # A-D, as kb_article.evidence_grade
+sport_methods = { run = "self", ride = "self", swim = "css" }   # season methods only
+interpretation = ["..."]                   # keys whose value is VS's reading, not the source
+
+[season]                                   # R for kind season
+# Phases in order. weeks = [min, max]. share: part of the weeks that are left after the
+# phases with a fixed length (peak, taper, race); shares of the flexible phases add up to 1.
+# maps_to: the standard phase that templates' `phases` and other readers understand.
+phases = [
+  { id = "base",  maps_to = "base",  weeks = [6, 16], share = 0.6 },
+  { id = "build", maps_to = "build", weeks = [4, 12], share = 0.4 },
+  { id = "peak",  maps_to = "peak",  weeks = [1, 2],  fixed = 2 },
+  { id = "taper", maps_to = "taper", weeks = [1, 3] },     # length = taper_weeks
+  { id = "race",  maps_to = "race",  weeks = [1, 1],  fixed = 1 },
+]
+min_weeks = 8                              # below this the builder warns (too short)
+
+[season.rhythm]                            # R for kind season
+options = ["3:1", "2:1"]                   # only these are offered
+default = "3:1"
+recovery_share = 0.65                      # recovery week as share of the last load week
+recovery_in = ["base", "build"]            # phase ids with recovery weeks
+
+[races.A]                                  # overrides season-method's [races.A]
+taper_weeks = { min = 1, max = 3, default = 2 }
+taper_shares = [0.7, 0.5]                  # per taper week, share of the max hours
+race_share = 0.4
+recovery_weeks = 1
+[races.B]
+taper_weeks = 1
+week_hours_share = 0.8
+easy_days_before = 2
+easy_days_after = 1
+[races.C]
+taper_weeks = 0
+week_hours_share = 1.0
+easy_days_before = 1
+easy_days_after = 0
+
+[intensity]                                # R for kind season
+model = "3zone"                            # 3zone: z1 < LT1/VT1, z2 between, z3 > LT2/VT2
+count = "time"                             # time or sessions
+# per phase id: the target split; tolerance = how far the week may be off before the
+# builder or the daily advice says so.
+base  = { z1 = 0.80, z2 = 0.15, z3 = 0.05 }
+build = { z1 = 0.80, z2 = 0.05, z3 = 0.15 }
+tolerance = 0.05
+
+[hard_days]                                # R for kind season
+per_week = { base = 1, build = 2, peak = 2, recovery = 0, taper = 1, race = 0 }
+min_gap_h = 48
+across_sports = true                       # a hard run and a hard ride count together (#254)
+strength_counts = false                    # heavy strength on a hard day does not add a day
+race_counts = true                         # a B/C race or test is a hard day
+
+[zones.run]                                # R for kind sport, per sport it fits
+basis = ["hr", "pace"]                     # hr, pace, power, rpe, lactate (first = primary)
+model = "friel_lthr"                       # id of a zone model (see list below)
+threshold = "lthr"                         # threshold it needs: lthr, ftp, css, vdot, maf_hr, ...
+
+[tests.run]                                # optional; per sport
+template = "run_test"
+every_weeks = [4, 6]                       # [min, max]
+when = "recovery"                          # recovery (end of a recovery week), phase_start, fixed
+
+[roles.run]                                # R for kind sport: role -> template, all phases
+easy = "run_easy"
+long = "run_long"
+key1 = "run_intervals"
+[roles.run.base]                           # per phase id: overrides for that phase
+key1 = "run_strides"
+
+[pattern.run]                              # R for kind season: per sport, per phase id or kind
+# rows: [weekday, role-or-template, share] or an inline table for extra fields:
+# { day = 1, role = "key1", share = 0.3, slot = "am" }  (slot: am/pm for doubles)
+# weekday 0 = Monday; share = part of that sport's hours; no share = template's own length.
+base = [[1, "key1"], [2, "easy", 0.3], [6, "long", 0.45]]
+
+[addons.strength]                          # one table per add-on, see list below
+mode = "recommends"                        # includes, recommends, allows, excludes
+reason = { nl = "..." }                    # required for excludes; shown greyed out
+phases = { base = ["strength_mt_a", "strength_mt_b"], build = ["strength_ms"], peak = ["strength_sm"] }
+per_week = { base = 2, build = 1, peak = 1 }
+days = [0, 3]
+stop_days_before_A = 10
+
+[needs]                                    # what the method needs
+gear = { required = ["hr_strap"], optional = ["power_meter"] }
+thresholds = { required = ["lthr"], optional = ["ftp", "css"] }
+data = []                                  # e.g. ["race_result"] for VDOT
+
+[defaults]                                 # filled into the builder when the method is chosen
+rhythm = "3:1"
+taper_weeks = 2
+doubles = false
+strength = true
+tests = true
+mobility = false
+core = false
+
+[adjust]                                   # daily advice and AI coach (keep / ease / skip)
+# when: a signal id the daily advice already knows; act: what happens to each load class.
+# kb: the KB rule that already says this, so the coach can cite it.
+rules = [
+  { when = "readiness_low", hard = "ease", moderate = "keep", easy = "keep", kb = ["TID-4", "HRV-2"] },
+  { when = "sleep_short",   hard = "ease", moderate = "keep", easy = "keep", kb = ["SLEEP-2"] },
+  { when = "pain",          hard = "skip", moderate = "skip", easy = "ease", kb = [] },
+]
+missed_key = "drop"                        # drop, move (to the next free easy day), or replace
+ease_to = "easier"                         # use the template's `easier`
+
+[templates.maf_run]                        # optional: the method's own templates
+structure = "one_step"                     # see structures below
+# ... exactly the workout-method template shape (name, purpose, cue, phases, load,
+# easier, params, kb_rules, steps)
+
+[variants.long_course]                     # optional: overrides for some sports/distances
+applies = { triathlon = ["middle", "full"] }
+# any table above can be repeated here (pattern, intensity, races, ...) and wins
+```
+
+## Roles, pattern keys and per-model keys
+
+- **Standard roles** (every season pattern uses only these, so any sport method fits under
+  any season method): `easy`, `long`, `recovery`, `steady` (moderate aerobic: Lydiard steady,
+  Pfitzinger MLR, Swim Smooth steady), `key1`, `key2`, `key3` (quality sessions in order of
+  importance), `brick`. Tests are not a role: `[tests.<sport>]` places them.
+- **Role lookup** for a pattern row, in order: the season method's `[roles.<sport>.<phase>]`
+  (a season method may force a role per phase, e.g. block's HIT week), the sport method's
+  `[roles.<sport>.<phase>]`, its `[roles.<sport>]`, then fallback `key3 → key2 → key1 →
+  easy`, `steady → easy`, `recovery → easy`, `long → easy`. A string that is no role but a
+  template id is used as is (backward compatible with today's `[pattern]`).
+- **Pattern keys** (`[pattern.<sport>]`): a phase id from `season.phases`, a standard week
+  kind (`recovery`, `taper`, `race`), or a cycle week kind (`season.phases[].cycle`, e.g.
+  `hit_week`, `load`). Lookup order as today: kind for recovery/taper/race, cycle week kind,
+  then phase id. Extra key `drop_order` (roles left out first when the hours are too few,
+  after strength and tests, as `_sessions` does now).
+- **Intensity keys per model**: `3zone` → `z1`, `z2`, `z3`; `8020_7zone` → `low`,
+  `moderate_high`, `avoid`, `allow`; `coggan_ftp` → `L1_L2`, `L3_SS`, `L4_plus`;
+  `maf_cap` → `below_cap`; `daniels_vdot` → `E`, `M`, `T`, `I`, `R` plus `caps`, `cap_km`;
+  `race_pace` → `easy`, `mp`, `faster`; `css` → `easy`, `steady`, `css`.
+  `count` = `time`, `sessions` or `volume` (distance).
+- **Optional extra keys** used by some methods (a reader may ignore what it does not know,
+  but should list it in the lint): `season.extend` (MAF: lengthen base while the test
+  improves), `season.hours_curve` (reverse: rising), `season.week_kinds` (block),
+  `season.shorten_order` (Lydiard), `season.max_weeks`, `season.skip_phase1_if_trained`,
+  phase `priority`/`level`/`cycle`, `zones.*.bounds`/`levels`/`offsets`/`paces`/
+  `targets`/`fallback`/`hr_max_pct`/`formula`/`cadence`, `tests.*.needs`/`phases`/
+  `expect`/`counts_as_race`, `adjust.drop_first`, `adjust.substitute_run`,
+  `adjust.test_regressed`, `adjust.hit_week_abort`, `adjust.missed_week`,
+  `adjust.conditions`, `adjust.anaerobic_max_weeks`, `adjust.new_threshold_check`,
+  `addons.*.applies` (builder sports it applies to), `addons.*.min_gap_h`.
+
+## Value lists the reader must know
+
+- **Add-ons** (`[addons.<id>]`): `strength`, `core`, `mobility`, `tests`, `doubles`,
+  `bricks`, `strides`, `hills`, `lactate_testing`, `low_hr_cap`, `race_pace_blocks`,
+  `open_water`. The builder shows `includes` as part of the method (not switchable),
+  `recommends` as on by default, `allows` as off by default, `excludes` greyed out with
+  `reason`. The #245 preview warns when the athlete turns on an excluded add-on or off an
+  included one.
+- **Modes**: `includes`, `recommends`, `allows`, `excludes`.
+- **Zone models** (`zones.<sport>.model`): `friel_lthr` (7 HR zones on LTHR),
+  `coggan_ftp` (7 power levels on FTP), `css` (swim pace around CSS), `seiler_3zone`
+  (3 zones on LT1/LT2), `8020_7zone` (1, 2, X, 3, Y, 4, 5 on threshold), `daniels_vdot`
+  (E, M, T, I, R paces from VDOT), `maf_cap` (one HR ceiling: 180 formula),
+  `lactate` (mmol/L targets), `race_pace` (paces relative to race-pace predictions), `rpe`.
+- **Thresholds** (`needs.thresholds`): `lthr`, `ftp`, `css`, `threshold_pace`, `vdot`,
+  `maf_hr`, `lt1`, `hr_max`. Existing in VS: lthr, ftp, css (vibesynergy_thresholds).
+  New: `vdot` (from a race result or the race predictions), `maf_hr` (180 formula,
+  confirmed by the athlete), `lt1`.
+- **Gear** (`needs.gear`): `hr_strap`, `power_meter`, `lactate_meter`, `pool`, `track`,
+  `hills`, `smart_trainer`.
+- **Structures** (`templates.*.structure`; maps to the code's step builders):
+  existing: `one_step` (_one_step), `long` (_run_long), `intervals` (_run_intervals:
+  warm-up, repeat work/recovery, cool-down, bounds as params), `endurance`
+  (_ride_endurance: warm-up, work, cool-down), `brick_ride` (_ride_brick), `force`
+  (_ride_force), `test` (_test), `ftp_test` (_ride_ftp_test), `swim_sets`
+  (_swim_endurance), `swim_technique`, `css_test`, `strength`, `mobility`.
+  New (small): `strides` (easy work, then `reps` x short fast + walk/jog rest),
+  `two_part` (warm-up, block A, block B, cool-down: for a long run with a race-pace finish).
+- **New step targets** (besides `ftp_pct`, `lthr_pct`, `hr_zone`, `pace_zone`):
+  `pace_pct` (% of threshold pace; intervals.icu "% Pace"), `css_offset` (s/100 m vs CSS,
+  rendered as pace or pace zone), `race_pace` (`["5k"]`, `["marathon"]`, with
+  `offset_s_km`; from VS's race predictions, rendered as `pace_pct`), `daniels_pace`
+  (`["T"]`; from VDOT, rendered as `pace_pct`), `hr_cap` (`"maf"`: a ceiling, rendered as an
+  HR range up to the cap), `lactate` (`[low, high]` mmol/L: a cue plus a fallback target
+  in `fallback`), `rpe` (`[low, high]`: cue only). All stay relative (ICU-6).
+- **Signals** (`adjust.rules.when`): `readiness_low`, `hrv_low`, `sleep_short`, `pain`,
+  `illness`, `soreness_high`, `hr_drift_high`, `test_regressed`, `lactate_high`,
+  `cumulative_fatigue` (the athlete reports heavy legs without a red signal).
+- **Actions**: `keep`, `ease` (the `easier` template, or shorter), `skip`, `move`.
+
+## What the code reads, per part of the chain (#253)
+
+| Part | Reads |
+|---|---|
+| Builder (offer, defaults, greyed out) | `method`, `addons`, `needs`, `defaults`, `season.rhythm.options`, `races.A.taper_weeks` |
+| Season engine | `season`, `races`, `pattern`, `hard_days`, `variants`; per sport the sport method's `roles` |
+| Workout library | `roles`, `templates`, `zones` (target kinds) |
+| Tests | `tests` |
+| Daily advice, AI coach, replan prompt | `adjust`, `intensity`, `hard_days`, `method.name` + the article's text |
+| Explanation card (#252) | the article text above the block, plus `addons` (what it includes) |
+
+## What the code reads now (#253)
+
+This folder holds the seed texts: one file per knowledge-base article (`method-<id>.md`,
+`plan-builder-help.md`) and the shared templates to add to the `workout-method` article
+(`workout-method-additions.md`). They are not loaded by the code: the articles live in the
+knowledge base and change there (a grounded change the athlete approves). The tests load
+these files into a fresh knowledge base. Reader: `src/vibesynergy/query/plan_methods.py`.
+
+Next to the shape above:
+
+- A template in a method article that names no sport in its id (`daniels_t`) says
+  `sport = "run"`. Templates of the knowledge base need `structure`, `name`, `cue`, `load`,
+  `params` and `steps`; there is no seed for them.
+- `[tests.<sport>]` has `day` (weekday, 0 = Monday) and `when`: `recovery` (every recovery
+  week), `after_recovery` (the same), `phase_end` (the last load week of a phase) or `fixed`
+  (a load week once every `every_weeks[0]` weeks, on a day without a session of that sport).
+- `[addons.bricks]` has `day` and `phases` (standard phases); the brick fills the `brick` role.
+- `[addons.strength]`: `phases` (phase id or standard phase → templates), `per_week`, `days`.
+- `[zones.<sport>]`: `targets` and `fallback` map a method's word (`T`, `marathon`, `maf`) to a
+  relative target (`{ lthr_pct = [95, 100] }`, `{ pace_pct = [..] }`, `{ hr_zone = [1, 2] }`);
+  a step with `daniels_pace`, `race_pace` or `hr_cap` and no target of its own gets it.
+- Step fields in a method's own words (shown as a cue, never an absolute value): `rpe`,
+  `lactate`, `hr_cap` (with `cap_width`), `css_offset`, `race_pace` (with `offset_s_km` or
+  `slower_pct`), `daniels_pace`. `pace_pct` is a target: % of threshold pace (intervals.icu
+  "% Pace"); on a Garmin watch a pace range from the threshold pace. Swims keep no pace
+  target (#244).
+- `season.phases[].cycle` with the rhythm `block`; `season.week_kinds.<kind>`:
+  `hard_sessions` (hard days that week), `hours_share` and `kind = "recovery"`.
+- `hard_days.per_week` is enforced: a hard session on a day beyond the limit, or closer than
+  `min_gap_h` to a kept one, becomes its `easier` template (or goes). Tests, strength (unless
+  `strength_counts`), mobility, core and fixed moments do not count.
+- Read but not yet acted on (the method is still offered): `season.extend`,
+  `season.shorten_order`, `season.skip_phase1_if_trained`, `season.hours_curve` (the hours
+  rise anyway), phase `weeks` bounds, `intensity` (shown on the week and given to the AI
+  coach, not checked against the sessions), `needs`, pattern `slot` (am/pm),
+  `addons.*.stop_days_before_A`, the `[adjust]` keys beyond `rules`, `missed_key` and
+  `ease_to`.

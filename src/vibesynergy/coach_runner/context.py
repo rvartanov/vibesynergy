@@ -817,6 +817,9 @@ def _revision(rt, day, cache):
         "from_day": prepared.get("from_day"),
         "horizon_through": prepared.get("horizon_end"),
     }
+    if prepared.get("method"):
+        # The training method the plan follows (#253): its adjust rules, split and hard days.
+        out["method"] = prepared["method"]
     builder = prepared.get("builder") or {}
     if builder.get("error"):
         out["builder_error"] = builder["error"]

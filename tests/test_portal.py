@@ -1027,7 +1027,7 @@ def test_plan_builder_route_returns_defaults_and_keeps_choices(portal) -> None:
     data = client.get("/api/plan/builder").json()["data"]
     assert data["chosen"] == []
     assert data["settings"]["rhythm"] == "3:1" and data["settings"]["taper_weeks"] == 2
-    assert set(data["choices"]["sports"]) == {"run", "triathlon"}
+    assert set(data["choices"]["sports"]) == {"run", "triathlon", "ride", "swim"}
     change = {"plan_builder": {"sport": "run", "distance": "half", "type": "trail"}}
     assert client.post("/api/prefs", json={"changes": change}, headers=write).status_code == 200
     data = client.get("/api/plan/builder").json()["data"]

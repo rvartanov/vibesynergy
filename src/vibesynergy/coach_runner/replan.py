@@ -647,9 +647,20 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
     if out["revision"] is None:
         out["revision"] = _adopted(rt, payload)
     out["requests"] = [str(r) for r in payload.get("requests") or []][:5]
+    out["method"] = _method(rt)
     comments = plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR)
     out["comments"] = [int(c["id"]) for c in comments]
     return out
+
+
+def _method(rt) -> dict[str, Any] | None:
+    """The training method the plan follows, for the run's context (#253): its name, its
+    adjust rules, intensity split and hard days. None without a KB definition."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_methods
+
+    stored = prefs.load(rt.settings.data_dir).get("plan_builder") or {}
+    return plan_methods.context(rt.engine, stored)
 
 
 def _adopted(rt, payload: dict[str, Any]) -> int | None:
@@ -712,6 +723,13 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "De planbouwer leest deze aanleiding niet; er is nog geen herziening. Is er iets "
             "nodig, dan maakt je eerste vibesynergy_revision_tune een nieuwe herziening met "
             "deze aanleiding."
+        )
+    method = prepared.get("method")
+    if method:
+        lines.append(
+            f"Het plan volgt de methode {method['name']} (artikel {method['article']}; blok "
+            "revision, onderdeel method): houd bij het afstemmen haar intensiteitsverdeling, "
+            "harde dagen en aanpasregels aan."
         )
     if prepared.get("comments"):
         lines.append(

@@ -481,8 +481,29 @@ def _capture(
     mark = _sleep_mark(rt, day)
     if mark:
         inputs["sleep_check"] = mark
+    # The training method's way of adjusting a day (#253): only when the KB defines it, so
+    # the inputs stay as they were without one.
+    method = _method_context(rt)
+    if method:
+        inputs["method"] = method
     inputs["safety"] = safety(inputs)
     return {"input_version": evidence.digest(_semantic(inputs)), "inputs": inputs}
+
+
+def _method_context(rt) -> dict | None:
+    """The chosen training method's adjust rules, intensity split and hard days
+    (``plan_methods.context``), or None."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_methods
+
+    data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
+    if data_dir is None:
+        return None
+    try:
+        chosen = prefs.load(data_dir).get("plan_builder") or {}
+        return plan_methods.context(rt.engine, chosen)
+    except Exception:  # the advice never fails on the method
+        return None
 
 
 def _sleep_mark(rt, day: date) -> dict | None:

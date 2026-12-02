@@ -53,10 +53,11 @@ def test_validate_takes_every_sport_distance_and_type() -> None:
     "bad",
     [
         [],
-        {"sport": "swim"},
+        {"sport": "skate"},
         {"sport": "run", "distance": "olympic"},
         {"sport": "triathlon", "type": "trail"},
-        {"method": "block"},
+        {"method": "Block Periodisation!"},
+        {"sport_methods": {"run": "x y"}},
         {"hours_max": 60},
         {"rhythm": "4:1"},
         {"taper_weeks": 0},

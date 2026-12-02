@@ -1158,7 +1158,8 @@ plan (#245): a dry run of the same engine the change then runs; nothing is writt
   (added, moved, changed, removed), `weeks` (per week phase, kind and hours before and after,
   with the session lists for the first weeks), `races` (per race the weeks around it before
   and after: taper and recovery), `warnings` (`large_beyond_horizon`, `setting` with its
-  text, `kb_rule_missing`, `mobility`, `core`), `horizon_end`, `settings` (as stored now).
+  text, `kb_rule_missing`, `mobility`, `core`, `method`: the training method is not
+  complete, or a choice goes against it), `horizon_end`, `settings` (as stored now).
 
 #### `vibesynergy_plan_settings_set` *(scope `plan.write`)*
 Change the plan builder settings (#245): `rest_days`, `fixed`, `mobility` (`on`,
@@ -1166,8 +1167,11 @@ Change the plan builder settings (#245): `rest_days`, `fixed`, `mobility` (`on`,
 stability, #250: the same keys, `placement` `after_easy`, `rest_day` or `with_strength`; a
 fixed core or pilates moment, and when the method's `[core] strength_counts` says so a
 strength session, counts as one of the week's core sessions), `strength`,
-`hours_min`, `hours_max`, `rhythm`, `taper_weeks`, `tests`, `doubles`. Only what you pass
-changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
+`hours_min`, `hours_max`, `rhythm` (`3:1`, `2:1`, and `none` or `block` where the method has
+them), `taper_weeks`, `tests`, `doubles`, `method` (#253: the id of a KB article
+`method-<id>`, topic `plan-methods`; a method that is not complete or does not fit the sport
+is named in the preview's warnings) and `sport_methods` (`{"run"|"ride"|"swim": id}`: the
+method that fills that sport's sessions). Only what you pass changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
 name, minutes, time, load, frequency, start, counts_toward_hours, in_race_week}`: `kind` one
 of `run`, `trail_run`, `coaching` (giving a training), `ride`, `mountain_bike`,
 `virtual_ride`, `swim`, `open_water`, `strength`, `pilates`, `core`, `yoga`, `group_class`,

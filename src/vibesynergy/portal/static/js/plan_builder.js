@@ -1,6 +1,10 @@
 // Planning & progress → Build a plan: what a new plan is built for and how. The goal
-// is one of your races or a new one; the sport is running or triathlon, every distance or a
-// custom one, and its type. Filled in from the current plan. "Build on your recent training"
+// is one of your races or a new one; the sport is running, triathlon, cycling or swimming,
+// every distance or a custom one, and its type. The training methods come from the knowledge
+// base (#253): only those that fit the sport and distance are offered, each with a card that
+// says how VibeSynergy applies it (#252); choosing one fills in its defaults, and an option it
+// excludes is greyed out with the reason. The builder's choices have a one-line explanation
+// from the knowledge base too. Filled in from the current plan. "Build on your recent training"
 // (#251, on by default) starts the plan from where you are instead of from zero. Mobility (#126) and core &
 // stability (#250) are choices next to strength: on or off, how often, how long and when;
 // what you leave as it is follows your training method. Fixed moments (#249) are every kind of session that is
@@ -16,7 +20,19 @@ import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, preview
 const LABELS = {
   run: N("Running"),
   triathlon: N("Triathlon"),
+  ride: N("Cycling"),
+  swim: N("Swimming"),
+  time_trial: N("Time trial"),
+  road_race: N("Road race"),
+  gran_fondo: N("Gran fondo"),
+  "750m": "750 m",
+  "1500m": "1500 m",
+  "3800m": "3800 m",
   "5k": "5 km",
+  gravel: N("Gravel"),
+  mtb: N("Mountain bike"),
+  open_water: N("Open water"),
+  pool: N("Pool"),
   "10k": "10 km",
   half: N("Half marathon"),
   marathon: N("Marathon"),
@@ -36,6 +52,8 @@ const LABELS = {
   pyramidal: N("Pyramidal"),
   "3:1": N("3 load weeks, 1 recovery week"),
   "2:1": N("2 load weeks, 1 recovery week"),
+  none: N("No fixed rhythm (the method decides)"),
+  block: N("Blocks (one hard week, then lighter weeks)"),
 };
 const label = (key) => t(LABELS[key] || key);
 const DAYS = [N("Monday"), N("Tuesday"), N("Wednesday"), N("Thursday"), N("Friday"), N("Saturday"), N("Sunday")];
@@ -125,15 +143,18 @@ function lightHtml(key, s, c) {
   const text = LIGHT[key];
   const defaults = c[key]?.defaults || null;
   const m = s[key] || {};
-  const on = Boolean(m.on);
+  const addon = addonOf(s, c, key);
+  const excluded = addon?.mode === "excludes";
+  const on = Boolean(m.on) && !excluded;
   const value = (name) => m[name] ?? defaults?.[name] ?? "";
   const off = on ? "" : " disabled";
   const places = (c[key]?.placements || Object.keys(text.placements)).map((p) => `<label class="check"><input type="radio" name="${key}_placement" value="${esc(p)}"${p === value("placement") ? " checked" : ""}${off}> <span>${esc(t(text.placements[p]?.[0] || p))}<br><span class="sub">${esc(t(text.placements[p]?.[1] || ""))}</span></span></label>`).join("");
   return `<h2>${esc(t(text.title))}</h2>
     <p class="sub">${esc(t(text.intro))}</p>
     ${defaults ? "" : `<p class="sub">${esc(t(text.missing))}</p>`}
+    ${helpLine(c, key, `help-${key}`)}
     <div class="settings-grid">
-      <label class="check"><input type="checkbox" name="${key}_on"${on ? " checked" : ""}> <span>${esc(t(text.toggle))}</span></label>
+      <label class="check${excluded ? " is-disabled" : ""}"><input type="checkbox" name="${key}_on"${on ? " checked" : ""}${excluded ? " disabled" : ""}> <span>${esc(t(text.toggle))}${excluded ? `<br><span class="sub">${esc(t("Does not fit {method}: {reason}", { method: methodName(c, s.method), reason: addon.reason || "" }))}</span>` : addon?.mode === "includes" ? `<br><span class="sub">${esc(t("Part of the method"))}</span>` : ""}</span></label>
       <label>${esc(t("Sessions per week"))} <input class="btn" type="number" min="1" max="7" step="1" name="${key}_per_week" value="${esc(value("per_week"))}"${off}></label>
       <label>${esc(t("Minutes per session"))} <input class="btn" type="number" min="5" max="90" step="5" name="${key}_minutes" value="${esc(value("minutes"))}"${off}></label>
     </div>
@@ -154,9 +175,115 @@ function collectLight(key, form, before, defaults) {
   return out;
 }
 
+// Training methods (#252, #253) -----------------------------------------------------------
+const MODES = { includes: N("Part of the method"), recommends: N("Recommended"), allows: N("Possible"), excludes: N("Does not fit") };
+const ADDONS = {
+  strength: N("Strength training"), core: N("Core & stability"), mobility: N("Mobility"), tests: N("Tests"),
+  doubles: N("Two sessions on one day"), bricks: N("Bricks"), strides: N("Strides"), hills: N("Hills"),
+  lactate_testing: N("Lactate measuring"), low_hr_cap: N("Heart-rate ceiling"), race_pace_blocks: N("Race-pace blocks"), open_water: N("Open water"),
+};
+const methodInfo = (c, id) => c.method_info?.[id] || { id, name: label(id) };
+const methodName = (c, id) => methodInfo(c, id).name || label(id);
+
+function fits(info, sport, distance) {
+  if (!(info.sports || []).includes(sport)) return false;
+  const allowed = (info.distances || {})[sport];
+  return !allowed || allowed.includes(distance);
+}
+
+// The methods on offer for this sport and distance, plus the chosen one.
+function offeredMethods(s, c) {
+  const all = Object.values(c.method_info || {});
+  const ids = all.length
+    ? all.filter((m) => m.season && !(m.missing || []).length && fits(m, s.sport, s.distance)).map((m) => m.id)
+    : [...(c.methods || [])];
+  if (s.method && !ids.includes(s.method)) ids.push(s.method);
+  return ids;
+}
+
+// What the chosen method says about an option: includes, recommends, allows or excludes.
+function addonOf(s, c, key) {
+  return methodInfo(c, s.method).addons?.[key] || null;
+}
+
+function cardSectionHtml(section) {
+  const items = (section.items || []).map((x) => `<li>${esc(x)}</li>`).join("");
+  return `<h3>${esc(section.title)}</h3>${section.text ? `<p>${esc(section.text)}</p>` : ""}${items ? `<ul>${items}</ul>` : ""}`;
+}
+
+function methodCardHtml(id, s, c) {
+  const info = methodInfo(c, id);
+  const chosen = id === s.method;
+  const body = info.card_complete && (info.card || []).length
+    ? info.card.map(cardSectionHtml).join("")
+    : `<p class="sub">${esc(t("The description of this method is missing in the knowledge base."))}</p>`;
+  const modes = c.help?.modes || {};
+  const addons = Object.entries(info.addons || {}).map(([key, a]) => `<li><b>${esc(t(ADDONS[key] || key))}</b>: ${esc(t(MODES[a.mode] || a.mode))}${a.reason ? ` · <span class="sub">${esc(a.reason)}</span>` : modes[a.mode] ? ` · <span class="sub">${esc(modes[a.mode])}</span>` : ""}</li>`).join("");
+  const missing = (info.missing || []).length && !info.builtin
+    ? `<p class="sub">${esc(t("Not complete in the knowledge base: {list}", { list: info.missing.slice(0, 6).join(", ") }))}</p>` : "";
+  const link = info.builtin ? "" : `<p><a href="#/coach/knowledge/${encodeURIComponent(info.slug || `method-${id}`)}">${esc(t("Read the whole method"))}</a></p>`;
+  return `<details class="collapsible method-card" data-method-card="${esc(id)}"${chosen ? " open" : ""}>
+    <summary>${esc(info.name || label(id))}${chosen ? ` <span class="sub">· ${esc(t("your choice"))}</span>` : ""}</summary>
+    ${body}${addons ? `<h3>${esc(t("What it includes"))}</h3><ul>${addons}</ul>` : ""}${missing}${link}</details>`;
+}
+
+function methodsHtml(s, c) {
+  const ids = offeredMethods(s, c);
+  const not = (c.unavailable || []).filter((m) => !ids.includes(m.id) && fits(m, s.sport, s.distance));
+  const notLine = not.length
+    ? `<p class="sub" data-methods-missing>${esc(t("Not available yet, because the knowledge base misses part of it: {list}.", { list: not.map((m) => m.name).join(", ") }))}</p>` : "";
+  return `<section class="method-cards" aria-labelledby="builder-methods-title">
+    <h2 id="builder-methods-title">${esc(t("Training methods"))}</h2>
+    <p class="sub">${esc(t("What each method does in your plan. Your choice is open; open the others to compare."))}</p>
+    ${ids.map((id) => methodCardHtml(id, s, c)).join("")}${notLine}</section>`;
+}
+
+// One line from the knowledge base under a choice (#252); nothing without the article.
+function helpLine(c, key, id) {
+  const text = c.help?.options?.[key];
+  return text ? `<p class="sub field-help" id="${esc(id)}">${esc(text)}</p>` : "";
+}
+
+function described(c, key, id) {
+  return c.help?.options?.[key] ? ` aria-describedby="${esc(id)}"` : "";
+}
+
+// A switch for an add-on: greyed out with the reason when the method excludes it, with
+// "part of the method" when it includes it, and its explanation from the KB.
+function addonCheck(s, c, key, name, text) {
+  const addon = addonOf(s, c, key);
+  const excluded = addon?.mode === "excludes";
+  const note = excluded
+    ? t("Does not fit {method}: {reason}", { method: methodName(c, s.method), reason: addon.reason || "" })
+    : addon?.mode === "includes" ? t("Part of the method") : "";
+  const help = c.help?.options?.[key] || "";
+  const sub = [note, help].filter(Boolean).map((x) => `<br><span class="sub">${esc(x)}</span>`).join("");
+  return `<label class="check${excluded ? " is-disabled" : ""}"><input type="checkbox" name="${name}"${s[name] && !excluded ? " checked" : ""}${excluded ? " disabled" : ""}> <span>${esc(text)}${sub}</span></label>`;
+}
+
+// Choosing a method fills in its defaults (#253).
+function withMethodDefaults(settings, c) {
+  const info = methodInfo(c, settings.method);
+  const d = info.defaults || {};
+  const out = { ...settings };
+  if (info.rhythms?.length) out.rhythm = info.rhythms.includes(d.rhythm) ? d.rhythm : info.rhythms[0];
+  if (Number.isFinite(Number(d.taper_weeks))) out.taper_weeks = Number(d.taper_weeks);
+  for (const key of ["doubles", "strength", "tests"]) if (typeof d[key] === "boolean") out[key] = d[key];
+  for (const key of ["mobility", "core"]) if (typeof d[key] === "boolean") out[key] = { ...(out[key] || {}), on: d[key] };
+  for (const key of ["doubles", "strength", "tests"]) if (info.addons?.[key]?.mode === "excludes") out[key] = false;
+  for (const key of ["mobility", "core"]) if (info.addons?.[key]?.mode === "excludes") out[key] = { ...(out[key] || {}), on: false };
+  return out;
+}
+
 function options(values, current) {
   return values.map((v) => `<option value="${esc(v)}"${String(v) === String(current) ? " selected" : ""}>${esc(label(v))}</option>`).join("");
 }
+
+function methodOptions(s, c) {
+  return offeredMethods(s, c).map((id) => `<option value="${esc(id)}"${id === s.method ? " selected" : ""}>${esc(methodName(c, id))}</option>`).join("");
+}
+
+const rhythmKey = (r) => ({ "3:1": "rhythm_3_1", "2:1": "rhythm_2_1", none: "rhythm_none", block: "rhythm_block" })[r] || "rhythm_3_1";
 
 function formHtml(data) {
   const s = data.settings;
@@ -166,10 +293,14 @@ function formHtml(data) {
   const races = data.races.map((r) => `<option value="${esc(r.id)}"${r.id === goalValue ? " selected" : ""}>${esc(`${r.title} · ${r.date}${r.priority ? ` (${r.priority})` : ""}`)}</option>`).join("");
   const isNew = goalValue === "new";
   const custom = s.custom || {};
+  const info = methodInfo(c, s.method);
+  const rhythms = info.rhythms?.length ? info.rhythms : c.rhythms;
+  const taper = info.taper_weeks || {};
+  const ownKm = { run: "run_km", ride: "bike_km", swim: "swim_km" };
   const customFields = s.distance === "custom"
     ? (s.sport === "triathlon"
       ? [["swim_km", t("Swim (km)")], ["bike_km", t("Bike (km)")], ["run_km", t("Run (km)")]]
-      : [["run_km", t("Distance (km)")]])
+      : [[ownKm[s.sport] || "run_km", t("Distance (km)")]])
         .map(([k, l]) => `<label>${esc(l)} <input class="btn" type="number" min="0.1" step="0.1" name="${k}" value="${esc(custom[k] ?? "")}"></label>`).join("")
     : "";
   return `<form class="card settings-section" data-builder novalidate>
@@ -189,16 +320,17 @@ function formHtml(data) {
     </div>
     <h2>${esc(t("How"))}</h2>
     <div class="settings-grid">
-      <label>${esc(t("Method"))} <select class="btn" name="method">${options(c.methods, s.method)}</select></label>
+      <label>${esc(t("Method"))} <select class="btn" name="method">${methodOptions(s, c)}</select></label>
       <label>${esc(t("Hours per week, at least"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_min" value="${esc(s.hours_min)}"></label>
       <label>${esc(t("Hours per week, at most"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_max" value="${esc(s.hours_max)}"></label>
-      <label>${esc(t("Rhythm"))} <select class="btn" name="rhythm">${options(c.rhythms, s.rhythm)}</select></label>
-      <label>${esc(t("Taper (weeks)"))} <input class="btn" type="number" min="1" max="4" step="1" name="taper_weeks" value="${esc(s.taper_weeks)}"></label>
-      <label class="check"><input type="checkbox" name="doubles"${s.doubles ? " checked" : ""}> <span>${esc(t("Two sessions on one day are fine"))}</span></label>
-      <label class="check"><input type="checkbox" name="strength"${s.strength ? " checked" : ""}> <span>${esc(t("Strength training"))}</span></label>
-      <label class="check"><input type="checkbox" name="tests"${s.tests ? " checked" : ""}> <span>${esc(t("Test weeks (FTP, CSS, run test)"))}</span></label>
+      <div><label>${esc(t("Rhythm"))} <select class="btn" name="rhythm"${described(c, rhythmKey(s.rhythm), "help-rhythm")}>${options(rhythms, s.rhythm)}</select></label>${helpLine(c, rhythmKey(s.rhythm), "help-rhythm")}</div>
+      <div><label>${esc(t("Taper (weeks)"))} <input class="btn" type="number" min="${taper.min ?? 1}" max="${taper.max ?? 4}" step="1" name="taper_weeks" value="${esc(s.taper_weeks)}"${described(c, "taper_weeks", "help-taper")}></label>${helpLine(c, "taper_weeks", "help-taper")}</div>
+      ${addonCheck(s, c, "doubles", "doubles", t("Two sessions on one day are fine"))}
+      ${addonCheck(s, c, "strength", "strength", t("Strength training"))}
+      ${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}
       <label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>
     </div>
+    ${methodsHtml(s, c)}
     ${lightHtml("mobility", s, c)}
     ${lightHtml("core", s, c)}
     ${whenHtml(s, c)}
@@ -233,9 +365,9 @@ function collect(form, sports, current) {
     hours_max: Number(f("hours_max").value),
     rhythm: f("rhythm").value,
     taper_weeks: Number(f("taper_weeks").value),
-    doubles: f("doubles").checked,
-    strength: f("strength").checked,
-    tests: f("tests").checked,
+    doubles: f("doubles").checked && !f("doubles").disabled,
+    strength: f("strength").checked && !f("strength").disabled,
+    tests: f("tests").checked && !f("tests").disabled,
     recent: f("recent").checked,
     mobility: collectLight("mobility", form, current?.settings?.mobility || {}, current?.choices?.mobility?.defaults),
     core: collectLight("core", form, current?.settings?.core || {}, current?.choices?.core?.defaults),
@@ -313,7 +445,10 @@ export async function mountBuilder(host, stale) {
       const moment = row ? settings.fixed[Number(row.dataset.fixed)] : null;
       const kindChanged = Boolean(moment && name === "fixed_kind" && before?.kind !== moment.kind);
       if (kindChanged) Object.assign(moment, kindDefaults(moment.kind, shown.choices));
+      // A new method brings its defaults and its own options (#253).
+      if (name === "method" && settings.method !== shown.settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
       const redraw = settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new)
+        || settings.method !== shown.settings.method || settings.rhythm !== shown.settings.rhythm
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
         || settings.core.on !== Boolean(shown.settings.core?.on)
         || kindChanged || Boolean(moment && name === "fixed_frequency" && (before?.frequency === "biweekly") !== (moment.frequency === "biweekly"));

@@ -659,6 +659,27 @@ ITEMS: tuple[Item, ...] = (
         "names the missing rule and builds from the settings alone. vibesynergy_plan_preview "
         "returns start_point.",
     ),
+    Item(
+        "253-methods",
+        "you",
+        "The plan builder offers more training methods, only those that fit your sport and "
+        "distance, and the one you choose now shapes your whole season. Cycling and swimming "
+        "can be the plan's own sport.",
+    ),
+    Item(
+        "252-method-cards",
+        "you",
+        "Each training method has a card in the plan builder: how it works in your plan, its "
+        "goal, pros, cons and who it suits. The other choices have a short explanation too.",
+    ),
+    Item(
+        "253-methods-ai",
+        "ai",
+        "Training methods live in the KB as method-<id> articles (topic plan-methods) and drive "
+        "the season, workouts and tests. vibesynergy_plan_settings_set takes method and "
+        "sport_methods; the replan run's revision block has the method's adjust rules, the "
+        "daily advice inputs too.",
+    ),
 )
 
 VERSION = RELEASES[0].version
