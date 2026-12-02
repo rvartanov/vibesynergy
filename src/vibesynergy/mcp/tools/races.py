@@ -110,9 +110,9 @@ def register(kit: ToolKit) -> None:
         """What a change of the plan builder settings or of races and events would do to the
         season plan, before anyone makes it: a dry run of the same engine that the change
         then runs (nothing is written). settings: the builder settings to change, e.g.
-        {"rest_days": [0, 4], "mobility": {"on": true, "per_week": 3}} (keys as in
-        vibesynergy_plan_settings_set; a key given replaces the stored one). races: edits
-        such as {"action": "add", "values": {"kind": "race", "name", "date", "sport",
+        {"rest_days": [0, 4], "mobility": {"on": true, "per_week": 3}, "core": {"on": true}}
+        (keys as in vibesynergy_plan_settings_set; a key given replaces the stored one).
+        races: edits such as {"action": "add", "values": {"kind": "race", "name", "date", "sport",
         "priority", "distance_km"}}, {"action": "change", "race_id", "values": {...}} or
         {"action": "delete", "race_id"}. Returns per week phase, kind and hours before and
         after, the sessions added, moved, changed or taken out (listed for the first
@@ -151,6 +151,7 @@ def register(kit: ToolKit) -> None:
         rest_days: list[int] | None = None,
         fixed: list[dict[str, Any]] | None = None,
         mobility: dict[str, Any] | None = None,
+        core: dict[str, Any] | None = None,
         strength: bool | None = None,
         hours_min: float | None = None,
         hours_max: float | None = None,
@@ -172,9 +173,12 @@ def register(kit: ToolKit) -> None:
         group_class, mobility, walk, hike or workout; what you leave out gets the kind's
         default; an optional moment is not planned and keeps its day light; a sport moment
         replaces that day's easy session of its sport, a class replaces nothing, and the
-        workout method's [fixed_kinds] says which kinds count as mobility or strength),
-        mobility ({"on", "per_week" 1-7, "minutes" 5-90, "placement"
-        after_easy|rest_day|before_run}; what you leave out keeps its value), strength
+        workout method's [fixed_kinds] says which kinds count as mobility, core or
+        strength), mobility ({"on", "per_week" 1-7, "minutes" 5-90, "placement"
+        after_easy|rest_day|before_run}; what you leave out keeps its value), core (core and
+        stability, the same shape with "placement" after_easy|rest_day|with_strength; a
+        fixed core or pilates moment, and when the method says so a strength session, counts
+        as one of the week's core sessions), strength
         (on/off), hours_min and hours_max (hours per week), rhythm, taper_weeks (1-4), tests,
         doubles. Only what you pass changes. These are the
         athlete's choices: change them only when he asks. With requested_by_athlete and
@@ -206,9 +210,10 @@ def register(kit: ToolKit) -> None:
             }.items()
             if v is not None
         }
-        if mobility is not None:
-            stored = plan_builder.chosen_settings(rt.settings.data_dir).get("mobility") or {}
-            given["mobility"] = {**stored, **mobility}
+        for key, value in (("mobility", mobility), ("core", core)):
+            if value is not None:
+                stored = plan_builder.chosen_settings(rt.settings.data_dir).get(key) or {}
+                given[key] = {**stored, **value}
         if not given:
             raise ToolError("give at least one setting to change")
         try:

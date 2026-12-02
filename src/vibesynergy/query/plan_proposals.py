@@ -157,7 +157,7 @@ RACE_TOOLS: dict[str, tuple[str, str | None]] = {
 }
 
 
-# The plan builder settings (#245): rest days, fixed moments, mobility, strength, hours.
+# The plan builder settings (#245): rest days, fixed moments, mobility, core, strength, hours.
 SETTINGS_TOOL = "vibesynergy_plan_settings_set"
 
 

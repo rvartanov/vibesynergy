@@ -53,7 +53,7 @@ const SPORT_ALIASES = {
   bike: ["bike", "ride", "cycling", "virtualride", "virtualcycling", "indoorcycling", "roadbiking", "roadcycling",
     "mountainbiking", "mountainbikeride", "gravelride", "gravelcycling", "ebikeride", "ebikemountainbikeride"],
   run: ["run", "running", "trailrun", "trailrunning", "virtualrun", "treadmillrunning", "indoorrunning", "trackrunning"],
-  strength: ["strength", "strengthtraining", "weighttraining", "crossfit"],
+  strength: ["strength", "strengthtraining", "weighttraining", "crossfit", "core"],
   mobility: ["mobility", "pilates", "yoga", "stretching", "flexibility", "breathwork"],
   brick: ["brick", "multisport", "triathlon", "duathlon", "transition"],
   walk: ["walk", "walking", "hike", "hiking"],

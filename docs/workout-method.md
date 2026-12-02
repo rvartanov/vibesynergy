@@ -52,6 +52,18 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   (`after_easy`: na een rustige training; `rest_day`: op een rustdag; `before_run`: vóór
   een loop) en `rotation`: per sport van het plan (`run`, `triathlon`) de sjablonen die de
   weken om de beurt krijgen.
+- Core en stabiliteit (`core_*`, #250): dezelfde vorm als mobiliteit: `name`, `purpose`,
+  `cue`, `phases`, `load` (`easy` of `moderate`: core is lichte tot gemiddelde belasting),
+  `params = { minutes = … }`, `round_minutes` en `exercises`. `code` is een Garmin-oefening
+  (onder meer `PLANK`, `CORE`, `HIP_STABILITY`, `HIP_RAISE`, `HYPEREXTENSION`) of `timed`
+  voor een stap zonder Garmin-oefening. Op Garmin is het een krachtworkout die zonder
+  lap-pauze van oefening naar oefening gaat.
+- `[core]`: de standaard van de planbouwer als de atleet core en stabiliteit aanzet en zelf
+  niets kiest: `per_week`, `minutes`, `placement` (`after_easy`: na een rustige training;
+  `rest_day`: op een rustdag; `with_strength`: op een dag met krachttraining, erachteraan),
+  `rotation` (per sport van het plan de `core_*`-sjablonen om de beurt) en `strength_counts`
+  (`true`: elke krachttraining van de week telt als één coresessie, omdat er al core-oefeningen
+  in zitten; `false`: ze tellen niet mee).
 - `[garmin_swim]` (#244): hoe de intensiteit van een zwemstap op een Garmin-horloge staat,
   als Garmins zwemintensiteit (`recovery`, `very_easy`, `easy`, `moderate`, `hard`,
   `very_hard`, `all_out`, `fast`, `ascend`, `descend`). `words`: per woord waarmee de cue
@@ -61,17 +73,18 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   snelheid.
 - `[fixed_kinds]` (#249): als welke categorie een soort vast moment uit de planbouwer telt.
   `mobility`: die week één mobiliteitssessie minder; `strength`: het vaste moment neemt de
-  plaats in van de krachttraining van die dag; `core`: core en stabiliteit (voor een latere
-  keuze core in de planbouwer; nu verandert het nog niets). Soorten: `pilates`, `yoga`,
+  plaats in van de krachttraining van die dag; `core`: die week één coresessie minder (#250),
+  en op die dag komt geen coresessie. Soorten: `pilates`, `yoga`,
   `core`, `mobility`, `strength`, `group_class`, `workout`. Een soort die hier niet staat,
   telt als niets: het vaste moment komt erbij en de rest van de week blijft.
 - `[fixed_templates]` (#249, optioneel): per sport (`run`, `ride`, `swim`) en belasting
   (`easy`, `moderate`, `hard`) het sjabloon waaruit een vast sportmoment wordt opgebouwd,
   met de minuten van het moment als het sjabloon die kent. Zonder sjabloon is een vast
   sportmoment één open stap op tijd, met zijn naam en belasting.
-- Mobiliteit en de tabellen voor vaste momenten komen **alleen** uit dit artikel, nooit uit
-  de meegeleverde basiswaarden: zonder de mobiliteitstabellen maakt de planbouwer geen
-  mobiliteitssessies en noemt hij de ontbrekende regel.
+- Mobiliteit, core en stabiliteit en de tabellen voor vaste momenten komen **alleen** uit dit
+  artikel, nooit uit de meegeleverde basiswaarden: zonder de mobiliteitstabellen maakt de
+  planbouwer geen mobiliteitssessies, zonder `[core]` en de `core_*`-sjablonen geen
+  coresessies, en hij noemt de ontbrekende regel.
 
 ```toml
 [run_recovery]
@@ -475,5 +488,80 @@ exercises = [
   { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "45s", side = "both", label = "Kuit tegen de muur" },
   { code = "WARM_UP/STRETCH_CHILDS_POSE", sets = "sets", time = "60s", label = "Kindhouding: adem naar je onderrug" },
   { code = "WARM_UP/STRETCH_LYING_SPINAL_TWIST", sets = "sets", time = "45s", side = "both", label = "Liggende draai: schouders op de mat" },
+]
+
+[core]
+per_week = 2
+minutes = 20
+placement = "after_easy"
+strength_counts = false
+rotation = { run = ["core_runner", "core_hip_stability", "core_anti_rotation"], triathlon = ["core_runner", "core_swimmer", "core_hip_stability", "core_anti_rotation"] }
+
+[core_anti_rotation]
+name = { nl = "Core anti-rotatie {minutes}'", en = "Core anti-rotation {minutes}'" }
+purpose = { nl = "Een romp die niet meedraait: stabiel bekken en rechte lijn bij elke pas en slag.", en = "A trunk that does not twist along: a steady pelvis and a straight line with every stride and stroke." }
+cue = { nl = "Op een matje, met een band. Rustig en gecontroleerd; adem door, onderrug neutraal. Stop een oefening als je de houding verliest.", en = "On a mat, with a band. Slow and controlled; keep breathing, lower back neutral. Stop an exercise when you lose the position." }
+phases = ["base", "build", "peak", "recovery", "taper"]
+load = "moderate"
+params = { minutes = 20 }
+round_minutes = 10
+exercises = [
+  { code = "PLANK/PLANK", sets = "sets", time = "30s", rest_s = 15, label = "Plank op de onderarmen: lijn van hoofd tot hielen, buik en billen aan" },
+  { code = "PLANK/SIDE_PLANK", sets = "sets", time = "25s", side = "both", rest_s = 15, label = "Zijplank: heup hoog, schouder boven de elleboog" },
+  { code = "timed", sets = "sets", time = "30s", side = "both", rest_s = 15, label = "Pallof-hold met band: armen gestrekt voor de borst, laat de band je niet draaien" },
+  { code = "HIP_STABILITY/DEAD_BUG", sets = "sets", reps = 10, rest_s = 15, label = "Dead bug: onderrug blijft op de mat, arm en been langzaam uitstrekken" },
+  { code = "HYPEREXTENSION/BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH", sets = "sets", reps = 8, side = "both", rest_s = 15, label = "Bird dog: tegenovergestelde arm en been lang, bekken stil" },
+  { code = "PLANK/STRAIGHT_ARM_PLANK_WITH_SHOULDER_TOUCH", sets = "sets", reps = 10, rest_s = 15, label = "Hoge plank met schoudertik: voeten breed, heupen draaien niet mee" },
+]
+
+[core_hip_stability]
+name = { nl = "Heupstabiliteit {minutes}'", en = "Hip stability {minutes}'" }
+purpose = { nl = "Sterke bilspieren en een stabiele heup, zodat de knie recht blijft bij de landing.", en = "Strong glutes and a stable hip, so the knee stays in line on landing." }
+cue = { nl = "Op een matje, met een miniband. Langzaam, voel de zijkant van je bil werken; nooit pijn.", en = "On a mat, with a mini band. Slowly, feel the side of your glute work; never pain." }
+phases = ["base", "build", "peak", "recovery", "taper"]
+load = "easy"
+params = { minutes = 20 }
+round_minutes = 10
+exercises = [
+  { code = "HIP_RAISE/HIP_RAISE", sets = "sets", reps = 12, rest_s = 15, label = "Heupbrug: knieën heupbreed, druk door de hielen, bekken recht" },
+  { code = "HIP_RAISE/SINGLE_LEG_HIP_RAISE", sets = "sets", reps = 8, side = "both", rest_s = 15, label = "Heupbrug op een been: bekken zakt niet weg" },
+  { code = "BANDED_EXERCISES/CLAM_SHELLS", sets = "sets", reps = 15, side = "both", rest_s = 15, label = "Clamshell met miniband: voeten tegen elkaar, bekken rolt niet terug" },
+  { code = "HIP_STABILITY/SIDE_LYING_LEG_RAISE", sets = "sets", reps = 12, side = "both", rest_s = 15, label = "Been heffen in zijlig: tenen naar voren, been iets achter de romp" },
+  { code = "BANDED_EXERCISES/LATERAL_BAND_WALKS", sets = "sets", reps = 12, rest_s = 15, label = "Zijwaarts stappen met miniband: licht door de knieën, knieën naar buiten" },
+  { code = "timed", sets = "sets", time = "30s", side = "both", rest_s = 15, label = "Op één been staan: knie licht gebogen, bekken recht; lukt het, doe dan je ogen dicht" },
+]
+
+[core_runner]
+name = { nl = "Core-ronde voor lopers {minutes}'", en = "Runner's core round {minutes}'" }
+purpose = { nl = "Romp, heupen en kuiten die een rechte, ontspannen looppas dragen, ook als je moe wordt.", en = "Trunk, hips and calves that carry a straight, relaxed stride, also when you tire." }
+cue = { nl = "Op een matje. Gecontroleerd en met goede houding; adem door. Stop een oefening als je de houding verliest.", en = "On a mat. Controlled and with good posture; keep breathing. Stop an exercise when you lose the position." }
+phases = ["base", "build", "peak", "recovery", "taper"]
+load = "moderate"
+params = { minutes = 20 }
+round_minutes = 10
+exercises = [
+  { code = "PLANK/PLANK", sets = "sets", time = "30s", rest_s = 15, label = "Plank op de onderarmen: lijn van hoofd tot hielen" },
+  { code = "PLANK/SIDE_PLANK", sets = "sets", time = "25s", side = "both", rest_s = 15, label = "Zijplank: heup hoog, lijf in één lijn" },
+  { code = "HIP_STABILITY/DEAD_BUG", sets = "sets", reps = 10, rest_s = 15, label = "Dead bug: onderrug blijft op de mat" },
+  { code = "HIP_RAISE/MARCHING_HIP_RAISE", sets = "sets", reps = 10, rest_s = 15, label = "Heupbrug met marcheren: bekken blijft hoog en recht terwijl je de knieën om de beurt optilt" },
+  { code = "HYPEREXTENSION/BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH", sets = "sets", reps = 8, side = "both", rest_s = 15, label = "Bird dog: tegenovergestelde arm en been lang, bekken stil" },
+  { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", sets = "sets", reps = 12, side = "both", rest_s = 15, label = "Kuitheffing op één been: rustig omhoog, langzaam zakken" },
+]
+
+[core_swimmer]
+name = { nl = "Core-ronde voor zwemmers {minutes}'", en = "Swimmer's core round {minutes}'" }
+purpose = { nl = "Een vaste romp en stabiele schouderbladen voor een hoge ligging en een lange slag.", en = "A firm trunk and stable shoulder blades for a high body position and a long stroke." }
+cue = { nl = "Op een matje. Gecontroleerd, schouders laag en weg van de oren; adem door.", en = "On a mat. Controlled, shoulders low and away from the ears; keep breathing." }
+phases = ["base", "build", "peak", "recovery", "taper"]
+load = "moderate"
+params = { minutes = 20 }
+round_minutes = 10
+exercises = [
+  { code = "PLANK/PLANK", sets = "sets", time = "30s", rest_s = 15, label = "Plank op de onderarmen: duw de vloer weg, schouderbladen breed" },
+  { code = "CRUNCH/HOLLOW_ROCK", sets = "sets", reps = 10, rest_s = 15, label = "Hollow rock: onderrug op de mat, armen lang naast de oren, klein wiegen" },
+  { code = "CRUNCH/FLUTTER_KICKS", sets = "sets", time = "30s", rest_s = 15, label = "Fladderen op de rug: onderrug op de mat, kleine beenslag vanuit de heup" },
+  { code = "HYPEREXTENSION/SUPERMAN_FROM_FLOOR", sets = "sets", reps = 10, rest_s = 15, label = "Superman: armen en benen een paar centimeter op, kijk naar de mat" },
+  { code = "SHOULDER_STABILITY/FLOOR_Y_RAISE", sets = "sets", reps = 10, rest_s = 15, label = "Y-raise op de buik: duimen omhoog, schouderbladen naar achteren en omlaag" },
+  { code = "PLANK/SIDE_PLANK", sets = "sets", time = "25s", side = "both", rest_s = 15, label = "Zijplank: heup hoog, bovenste arm lang naar het plafond" },
 ]
 ```

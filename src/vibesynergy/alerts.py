@@ -502,6 +502,12 @@ MOBILITY_PLACEMENTS = {
     "rest_day": "on a rest day",
     "before_run": "before a run",
 }
+# Where a core and stability session goes (#250), as the notice says it.
+CORE_PLACEMENTS = {
+    "after_easy": "after an easy session",
+    "rest_day": "on a rest day",
+    "with_strength": "after a strength session",
+}
 
 
 def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
@@ -529,6 +535,16 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
                 n=flag.get("per_week"),
                 minutes=flag.get("minutes"),
                 placement=tr(MOBILITY_PLACEMENTS.get(flag.get("placement"), "")),
+            )
+            continue
+        if flag.get("kind") == "core":
+            # Core values from the method, named so they can be changed (#250).
+            text += " " + tr(
+                "Core and stability: {n} a week, {minutes} minutes, {placement}. You can "
+                "change this in the plan builder.",
+                n=flag.get("per_week"),
+                minutes=flag.get("minutes"),
+                placement=tr(CORE_PLACEMENTS.get(flag.get("placement"), "")),
             )
             continue
         if flag.get("kind") != "setting":

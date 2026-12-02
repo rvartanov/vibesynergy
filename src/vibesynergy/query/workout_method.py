@@ -58,10 +58,16 @@ LOADS = ("easy", "moderate", "hard")
 # never come from the seed, so an install whose article predates them makes no mobility
 # session and the builder names the missing rule (``kb_rule_missing``) instead.
 KB_ONLY_PREFIX = "mobility"
+# Core and stability (#250) is the same: its templates (``core_*``) and the ``[core]`` table
+# come from the article only.
+KB_ONLY_PREFIXES = (KB_ONLY_PREFIX, "core")
 MOBILITY = "mobility"  # the [mobility] table: not a template
+CORE = "core"  # the [core] table: not a template
 # Where a mobility session goes in the week (the builder's setting, #126).
 MOBILITY_PLACEMENTS = ("after_easy", "rest_day", "before_run")
-# What a mobility template must have to be built (no seed value fills one in).
+# Where a core session goes in the week (the builder's setting, #250).
+CORE_PLACEMENTS = ("after_easy", "rest_day", "with_strength")
+# What a mobility or core template must have to be built (no seed value fills one in).
 MOBILITY_REQUIRED = ("name", "cue", "load", "params", "round_minutes", "exercises")
 
 
@@ -87,8 +93,8 @@ GARMIN_SWIM_INTENSITIES = (
 
 # Fixed moments in the plan builder (#249). ``[fixed_kinds]``: which category a kind of fixed
 # moment counts as (``mobility``: one fewer mobility session that week; ``strength``: it takes
-# the place of that day's strength session; ``core``: core and stability, kept for a later
-# core option). ``[fixed_templates]``: per sport (run, ride, swim) and load (easy, moderate,
+# the place of that day's strength session; ``core``: one fewer core and stability session,
+# #250). ``[fixed_templates]``: per sport (run, ride, swim) and load (easy, moderate,
 # hard) the template a fixed sport moment is built from. Both come from the article only:
 # without ``[fixed_kinds]`` no moment lowers or replaces anything of another kind; without a
 # template a sport moment is an open timed workout with its name and load.
@@ -97,13 +103,13 @@ FIXED_TEMPLATES = "fixed_templates"
 FIXED_CATEGORIES = ("mobility", "core", "strength")
 FIXED_TEMPLATE_SPORTS = ("run", "ride", "swim")
 # Tables that are not templates.
-SETTING_TABLES = (MOBILITY, GARMIN_SWIM, FIXED_KINDS, FIXED_TEMPLATES)
+SETTING_TABLES = (MOBILITY, CORE, GARMIN_SWIM, FIXED_KINDS, FIXED_TEMPLATES)
 
 
 def kb_only(table: str) -> bool:
     """A table that comes from the article only, never from the seed (mobility, #126; the
-    Garmin swim intensities, #244; the fixed moments, #249)."""
-    return table in SETTING_TABLES or table.startswith(KB_ONLY_PREFIX + "_")
+    Garmin swim intensities, #244; the fixed moments, #249; core and stability, #250)."""
+    return table in SETTING_TABLES or any(table.startswith(p + "_") for p in KB_ONLY_PREFIXES)
 
 
 # --- the form of the block ------------------------------------------------------------------
@@ -195,6 +201,15 @@ MOBILITY_FIELDS = {
     "minutes": _count(5, 90),
     "placement": lambda v: v in MOBILITY_PLACEMENTS,
     "rotation": _rotation,
+}
+# The [core] table (#250): the same, plus whether a strength session's own core work counts
+# as one of the week's core sessions.
+CORE_FIELDS = {
+    "per_week": _count(1, 7),
+    "minutes": _count(5, 90),
+    "placement": lambda v: v in CORE_PLACEMENTS,
+    "rotation": _rotation,
+    "strength_counts": lambda v: isinstance(v, bool),
 }
 
 
@@ -352,8 +367,9 @@ def _merge_steps(
 def _kb_only_template(
     tid: str, mine: Any, problems: list[str], missing: list[str]
 ) -> dict[str, Any] | None:
-    """A mobility template from the article alone (#126): its values in the right form, or
-    None when it is not there or lacks a value it needs. No seed value fills one in."""
+    """A mobility (#126) or core (#250) template from the article alone: its values in the
+    right form, or None when it is not there or lacks a value it needs. No seed value fills
+    one in."""
     if not isinstance(mine, dict):
         if mine is not None:
             problems.append(f"{tid} is not a table")
@@ -389,32 +405,38 @@ def _kb_only_template(
     return out
 
 
-def _mobility_settings(
-    mine: Any, templates: dict[str, Any], problems: list[str], missing: list[str]
+def _light_settings(
+    table: str,
+    fields: dict[str, Any],
+    mine: Any,
+    templates: dict[str, Any],
+    problems: list[str],
+    missing: list[str],
 ) -> dict[str, Any] | None:
-    """The [mobility] table from the article alone (#126), or None when it is not complete."""
+    """The [mobility] (#126) or [core] (#250) table from the article alone, or None when it
+    is not complete."""
     if not isinstance(mine, dict):
         if mine is not None:
-            problems.append(f"{MOBILITY} is not a table")
-        missing.append(MOBILITY)
+            problems.append(f"{table} is not a table")
+        missing.append(table)
         return None
     out: dict[str, Any] = {}
     for key, value in mine.items():
-        check = MOBILITY_FIELDS.get(key)
+        check = fields.get(key)
         if check is None:
-            problems.append(f"{MOBILITY}.{key} is not a mobility value")
+            problems.append(f"{table}.{key} is not a {table} value")
         elif check(value):
             out[key] = value
         else:
-            problems.append(f"{MOBILITY}.{key} has the wrong form")
-    lacking = [key for key in MOBILITY_FIELDS if key not in out]
+            problems.append(f"{table}.{key} has the wrong form")
+    lacking = [key for key in fields if key not in out]
     if lacking:
-        missing += [f"{MOBILITY}.{key}" for key in lacking]
+        missing += [f"{table}.{key}" for key in lacking]
         return None
     for sport, ids in out["rotation"].items():
-        unknown = [tid for tid in ids if tid not in templates]
+        unknown = [tid for tid in ids if tid not in templates or not tid.startswith(table + "_")]
         if unknown:
-            missing += [f"{MOBILITY}.rotation.{sport}: {tid}" for tid in unknown]
+            missing += [f"{table}.rotation.{sport}: {tid}" for tid in unknown]
     return out
 
 
@@ -503,10 +525,11 @@ def merge_all(
             if found is not None:
                 templates[tid] = found
     settings: dict[str, dict[str, Any]] = {}
-    if MOBILITY in seed:
-        found = _mobility_settings(data.get(MOBILITY), templates, problems, missing)
-        if found is not None:
-            settings[MOBILITY] = found
+    for table, fields in ((MOBILITY, MOBILITY_FIELDS), (CORE, CORE_FIELDS)):
+        if table in seed:
+            found = _light_settings(table, fields, data.get(table), templates, problems, missing)
+            if found is not None:
+                settings[table] = found
     if GARMIN_SWIM in seed:
         found = _garmin_swim_settings(data.get(GARMIN_SWIM), problems, missing)
         if found is not None:
@@ -664,6 +687,7 @@ def explain(engine: Engine | None, template_id: str | None = None) -> dict[str, 
         "problems": method.problems,
         "missing": method.missing,
         "mobility": method.settings.get(MOBILITY),
+        "core": method.settings.get(CORE),
         "garmin_swim": method.settings.get(GARMIN_SWIM),
         "fixed_kinds": method.settings.get(FIXED_KINDS),
         "fixed_templates": method.settings.get(FIXED_TEMPLATES),

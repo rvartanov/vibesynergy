@@ -280,7 +280,8 @@ def flags(
     - ``no_clear_cause``: no race or event, injury, disruption, settings change or build.
     - ``setting``: a chosen builder setting that did not fit, with what was done instead.
     - ``mobility``: mobility values (#126) the athlete did not choose, from the workout
-      method, named so they can be changed; ``kb_rule_missing``: a KB rule that is missing.
+      method, named so they can be changed; ``core`` the same for core and stability (#250);
+      ``kb_rule_missing``: a KB rule that is missing.
     """
     out: list[dict[str, Any]] = []
     beyond = _beyond(changes, horizon_end)
@@ -479,8 +480,9 @@ def _entry_text(reason: str, found: list[dict[str, Any]]) -> str:
             lines.append(str(flag["text"]))  # a rule of another method (mobility, #126)
         elif flag["kind"] == "kb_rule_missing" and flag.get("rule"):
             lines.append(f"Regel ontbreekt in de seizoensmethode: {flag['rule']}.")
-        elif flag["kind"] == "mobility" and flag.get("text"):
-            # The mobility values from the method, so the athlete can change them (#126).
+        elif flag["kind"] in ("mobility", "core") and flag.get("text"):
+            # The mobility or core values from the method, so the athlete can change them
+            # (#126, #250).
             lines.append(str(flag["text"]))
     return "\n".join(lines)[:REASON_LIMIT]
 

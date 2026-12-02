@@ -45,7 +45,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES or REPLAN_RULES change. A
 # test pins the text to this number, so the rules cannot change without a new version (#88).
-RULES_VERSION = 16
+RULES_VERSION = 17
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -188,9 +188,9 @@ RUNNER_RULES = """\
   VibeSynergy voert het dan zelf uit. Schrijf het daarna niet opnieuw; noem het voorstel in
   je rapport.
 - Vraagt {name} je om een instelling van de planbouwer (rustdagen, vaste momenten, uren,
-  kracht, mobiliteit aan of uit, hoe vaak, hoe lang, wanneer) of een wedstrijd of evenement
-  te wijzigen, dan voer je dat meteen uit, zonder approval_id: vibesynergy_plan_settings_set,
-  vibesynergy_race_add, _update, _delete, vibesynergy_event_add of
+  kracht, mobiliteit, core en stabiliteit aan of uit, hoe vaak, hoe lang, wanneer) of een
+  wedstrijd of evenement te wijzigen, dan voer je dat meteen uit, zonder approval_id:
+  vibesynergy_plan_settings_set, vibesynergy_race_add, _update, _delete, vibesynergy_event_add of
   vibesynergy_race_set_priority met requested_by_athlete=true en request_ref (zijn woorden,
   of "comment:<id>" van zijn commentaar). VibeSynergy bouwt het seizoen dan meteen opnieuw
   op vanaf de eerste week die verandert, met een melding die zijn verzoek citeert; geen
@@ -219,6 +219,9 @@ RUNNER_RULES = """\
 - Een mobiliteitssessie (sport Yoga, sjablonen mobility_* uit vibesynergy_workout_library)
   is lichte belasting. Voeg haar toe, verplaats haar of sla haar over zoals elke sessie,
   maar zet haar nooit op een zware dag en nooit in plaats van een andere training.
+- Een sessie core en stabiliteit (sport WeightTraining, slot core, sjablonen core_* uit
+  vibesynergy_workout_library) is lichte tot gemiddelde belasting, met dezelfde regels als
+  mobiliteit: nooit op een zware dag en nooit in plaats van een andere training.
 - Elke sessie die je schrijft of wijzigt is compleet op zichzelf: elke drill en elke stap
   staat er met naam en cue in, zodat {name} alles op het horloge heeft. Verwijs nooit naar
   een andere sessie voor de inhoud ("zelfde drills als vorige week", "zoals dinsdag",
@@ -264,7 +267,7 @@ MCP_RULES = """\
     altijd een voorstel dat {name} goedkeurt. Een write buiten je rol wordt geweigerd, met
     de reden.
 - Als eigen agent of primaire AI-coach voer je een wijziging van een instelling van de
-  planbouwer (rustdagen, vaste momenten, uren, kracht, mobiliteit), een wedstrijd of een
+  planbouwer (rustdagen, vaste momenten, uren, kracht, mobiliteit, core), een wedstrijd of een
   evenement waar {name} zelf om vraagt meteen uit: vibesynergy_plan_settings_set,
   vibesynergy_race_add, _update, _delete, vibesynergy_event_add of
   vibesynergy_race_set_priority met requested_by_athlete=true en request_ref (zijn woorden,
@@ -289,6 +292,9 @@ MCP_RULES = """\
 - Een mobiliteitssessie (sport Yoga, sjablonen mobility_* uit vibesynergy_workout_library)
   is lichte belasting. Voeg haar toe, verplaats haar of sla haar over zoals elke sessie,
   maar zet haar nooit op een zware dag en nooit in plaats van een andere training.
+- Een sessie core en stabiliteit (sport WeightTraining, slot core, sjablonen core_* uit
+  vibesynergy_workout_library) is lichte tot gemiddelde belasting, met dezelfde regels als
+  mobiliteit: nooit op een zware dag en nooit in plaats van een andere training.
 - Elke sessie die je schrijft of wijzigt is compleet op zichzelf: elke drill en elke stap
   staat er met naam en cue in, zodat {name} alles op het horloge heeft. Verwijs nooit naar
   een andere sessie voor de inhoud ("zelfde drills als vorige week", "zoals dinsdag",
@@ -342,9 +348,9 @@ REPLAN_RULES = """\
    deze run geweigerd.
 3. Nooit: een dag op of voor vandaag, een week die voorbij is, een afspraak met {name} of een
    sessie die {name} zelf aanpaste (revision.kept), en op eigen initiatief de instellingen van
-   de planbouwer (ook kracht en mobiliteit). Een coachingwaarde (afbouw, herstel, uren,
-   patroon, intensiteit, mobiliteit) komt uit de kennisbank; staat hij er niet, verzin hem
-   dan niet. Mobiliteit is lichte belasting: nooit op een zware dag.
+   de planbouwer (ook kracht, mobiliteit en core). Een coachingwaarde (afbouw, herstel, uren,
+   patroon, intensiteit, mobiliteit, core) komt uit de kennisbank; staat hij er niet, verzin
+   hem dan niet. Mobiliteit en core zijn lichte belasting: nooit op een zware dag.
 4. Elke sessie die je schrijft is compleet op zichzelf: elke stap staat er met naam en cue in.
    Verwijs nooit naar een andere sessie voor de inhoud. Materiaal staat in één regel bovenaan
    ("Materiaal: pullbuoy").

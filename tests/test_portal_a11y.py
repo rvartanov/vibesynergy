@@ -1783,3 +1783,101 @@ def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
         findings.append({"where": "builder mobility 390", "axe": violations})
     context.close()
     _clean(findings)
+
+
+def test_plan_builder_core_keyboard(portal, browser, axe) -> None:
+    """Core and stability in the plan builder (#250) by keyboard only, like mobility: the
+    switch keeps the focus and enables its fields, a placement is chosen with the arrow keys,
+    each choice says what it means, and axe stays clean at desktop and phone width."""
+    findings: list[dict] = []
+    context = _context(browser, axe, "nl", "light", 1280, 900)
+    page = context.new_page()
+    _open(page, portal.base, "#/dashboard")
+    _set_language(page, "nl")
+    page.evaluate(
+        """async () => {
+          await fetch('/api/prefs', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-VibeSynergy': 'portal'},
+            body: JSON.stringify({changes: {plan_builder: {
+              goal: {new: {name: 'Synthetic 10K', date: '2027-05-02', priority: 'A'}}}}}),
+          });
+        }"""
+    )
+    _open(page, portal.base, "#/planning/builder")
+    switch = page.locator('[name="core_on"]')
+    try:
+        switch.wait_for(timeout=8000)
+    except Exception as exc:
+        findings.append({"where": "builder core", "error": str(exc)})
+        context.close()
+        _clean(findings)
+        return
+    if not page.locator('[name="core_per_week"]').is_disabled():
+        findings.append({"where": "builder core", "fields": "enabled while off"})
+    for text in ("Na een krachttraining", "Op een dag met krachttraining, er direct achteraan."):
+        if not page.get_by_text(text).count():
+            findings.append({"where": "builder core", "missing": text})
+    if not tab_until(page, "() => document.activeElement?.name === 'core_on'", steps=120):
+        findings.append({"where": "builder core", "missing": "switch not reached by Tab"})
+    else:
+        page.keyboard.press("Space")
+        try:
+            page.wait_for_function(
+                "() => !document.querySelector('[name=core_per_week]').disabled"
+                " && document.activeElement?.name === 'core_on'",
+                timeout=8000,
+            )
+        except Exception:
+            findings.append(
+                {
+                    "where": "builder core",
+                    "focus": "lost after switching on",
+                    "status": page.locator("[data-builder-status]").inner_text(),
+                    "active": page.evaluate("() => document.activeElement?.name || ''"),
+                }
+            )
+        if not tab_until(page, "() => document.activeElement?.name === 'core_placement'", steps=10):
+            findings.append({"where": "builder core", "missing": "placement not reached"})
+        else:
+            page.keyboard.press("ArrowDown")
+            page.keyboard.press("ArrowDown")
+            # Save shows the preview first (#245); Doorvoeren carries it out.
+            if not tab_until(
+                page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=60
+            ):
+                findings.append({"where": "builder core", "missing": "Save not reached"})
+            page.keyboard.press("Enter")
+            try:
+                page.wait_for_function(
+                    "() => document.activeElement?.id === 'plan-preview-title'", timeout=15000
+                )
+            except Exception:
+                findings.append({"where": "builder core", "missing": "preview dialog focus"})
+            page.keyboard.press("Tab")
+            page.keyboard.press("Enter")
+            stored: dict = {}
+            for _ in range(40):
+                stored = page.evaluate(
+                    """async () => {
+                      const r = await fetch('/api/plan/builder',
+                        {headers: {'X-VibeSynergy': 'portal'}});
+                      return (await r.json()).data.settings.core || {};
+                    }"""
+                )
+                if stored.get("on") and stored.get("placement") == "with_strength":
+                    break
+                page.wait_for_timeout(200)
+            else:
+                findings.append({"where": "builder core saved", "stored": stored})
+    violations = run_axe(page)
+    if violations:
+        findings.append({"where": "builder core on", "axe": violations})
+    page.set_viewport_size({"width": 390, "height": 844})
+    if page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth + 1"):
+        findings.append({"where": "builder core 390", "scroll": "sideways"})
+    violations = run_axe(page)
+    if violations:
+        findings.append({"where": "builder core 390", "axe": violations})
+    context.close()
+    _clean(findings)

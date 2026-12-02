@@ -227,7 +227,10 @@ def register(kit: ToolKit) -> None:
         (AA, MT-A, MT-B, MS, SM as a [garmin] block without weights: add weight= per
         exercise from the athlete's history), relative targets only (% FTP, % LTHR, zones),
         and mobility (mobility_hips, _ankle, _thoracic, _general; type Yoga, a [garmin]
-        block on Garmin's mobility type, load easy) when the workout method has them.
+        block on Garmin's mobility type, load easy) and core and stability (core_anti_rotation,
+        _hip_stability, _runner, _swimmer; type WeightTraining, a [garmin] block starting
+        "sport core" on Garmin's strength type, load easy or moderate) when the workout
+        method has them.
         Without template_id: the catalogue (id, sport, purpose, phases, load
         easy/moderate/hard, params with defaults, the easier alternative). With template_id
         (and params to change the defaults): the workout's name, intervals.icu type and

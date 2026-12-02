@@ -364,3 +364,27 @@ def plan_mobility(
             "The workout method has no [mobility] rules yet: the builder makes no mobility "
             "sessions until the knowledge base has them."
         )
+
+
+@plan_app.command("core")
+def plan_core(
+    state: Annotated[str, typer.Argument(help="on or off")],
+    config: ConfigOpt = None,
+) -> None:
+    """Core and stability on or off in the plan builder's settings (#250), keeping every
+    other choice. Values not chosen in the builder follow the workout method's [core]
+    defaults, and each revision names them. The plan changes at the next revision."""
+    from vibesynergy.query import plan_builder, workout_method
+
+    if state not in ("on", "off"):
+        raise typer.BadParameter("on or off")
+    rt = _runtime(config)
+    stored = plan_builder.switch_core(rt.settings.data_dir, state == "on")
+    defaults = plan_builder.core_defaults(workout_method.load(rt.engine))
+    used = {k: stored.get(k, (defaults or {}).get(k)) for k in plan_builder.CORE_KEYS}
+    console.print(f"Core and stability {state}: {used}")
+    if stored.get("on") and defaults is None:
+        console.print(
+            "The workout method has no [core] rules yet: the builder makes no core sessions "
+            "until the knowledge base has them."
+        )

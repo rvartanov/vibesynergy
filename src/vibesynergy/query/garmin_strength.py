@@ -18,7 +18,8 @@ A mobility session (#126) starts with ``sport mobility``: Garmin's own mobility 
 with the same exercise lines (Garmin's stretches are in its ``WARM_UP`` category) and
 ``timed`` lines for a step Garmin has no exercise for (``timed sets=2 time=60s side=both
 "Foamroller kuiten"``: a timed step with the text). It flows from step to step, without the
-lap-button pause between stations a strength workout has.
+lap-button pause between stations a strength workout has. A core and stability session
+(#250) starts with ``sport core``: Garmin's strength type with the same flowing steps.
 The block ends at the first blank line. Key=value keeps the lines clear of intervals.icu's
 own step syntax (``- 10m``, ``4x``), so its parser leaves them as text.
 
@@ -77,7 +78,10 @@ CLASSES = {
 STRENGTH_SPORT = {"sportTypeId": 5, "sportTypeKey": "strength_training"}
 # Garmin's workout sport types a block can choose with a ``sport`` line (#126).
 MOBILITY = "mobility"
-SPORTS = {MOBILITY: (11, "mobility")}
+# Core and stability (#250): Garmin's strength type, but flowing like mobility (no lap-button
+# pause between stations) and with ``timed`` lines for what Garmin has no exercise for.
+CORE = "core"
+SPORTS = {MOBILITY: (11, "mobility"), CORE: (5, "strength_training")}
 TIMED = "timed"  # a timed step with its text, for what Garmin has no exercise for
 _NO_TARGET = {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target"}
 _TIME = {"conditionTypeId": 2, "conditionTypeKey": "time"}
@@ -249,7 +253,8 @@ def parse_block(description: str | None) -> Block | None:
             _known(options, set(), line)
             if index or label.lower() not in SPORTS:
                 raise BlockError(
-                    f"{line!r}: 'sport {MOBILITY}' is the block's first line, or not there."
+                    f"{line!r}: 'sport {MOBILITY}' or 'sport {CORE}' is the block's first "
+                    "line, or not there."
                 )
             sport = label.lower()
             continue
@@ -455,8 +460,8 @@ def build_workout(name: str, description: str | None, block: Block) -> dict[str,
     rest_before = 0
     for index, step in enumerate(block.steps):
         if block.sport in SPORTS and step.kind in ("exercise", TIMED):
-            # Mobility flows from one stretch to the next on the floor: no lap-button pause
-            # between stations; each step's own rest, if the method gives one.
+            # Mobility and core flow from one exercise to the next on the floor: no
+            # lap-button pause between stations; each step's own rest, if the method gives one.
             steps.extend(_exercise_steps(step))
         elif step.kind == "exercise":
             # Time to walk to the next station and set up: Garmin's own "Herstel" step that
@@ -618,7 +623,9 @@ def desired(
             continue
         if block is None:
             continue
-        name = marked((row.name or "").strip() or "Kracht", mark, block.sport)
+        # The mark of Garmin's own type: a core session (#250) is a strength workout there.
+        kind = SPORTS[block.sport][1] if block.sport in SPORTS else block.sport
+        name = marked((row.name or "").strip() or "Kracht", mark, kind)
         out[str(row.id)] = {
             "session_id": str(row.id),
             "date": row.date,

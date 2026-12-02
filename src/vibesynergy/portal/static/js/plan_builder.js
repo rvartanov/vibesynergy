@@ -1,8 +1,8 @@
 // Planning & progress → Build a plan: what a new plan is built for and how. The goal
 // is one of your races or a new one; the sport is running or triathlon, every distance or a
-// custom one, and its type. Filled in from the current plan. Mobility (#126) is a choice
-// next to strength: on or off, how often, how long and when; what you leave as it is
-// follows your training method. Fixed moments (#249) are every kind of session that is
+// custom one, and its type. Filled in from the current plan. Mobility (#126) and core &
+// stability (#250) are choices next to strength: on or off, how often, how long and when;
+// what you leave as it is follows your training method. Fixed moments (#249) are every kind of session that is
 // always in your week, with load, time of day and how often.
 // Your edits stay on the page until you choose Save (#245): then a preview shows what they
 // would change in your season plan, and you carry them out, keep them as a draft or cancel
@@ -93,41 +93,62 @@ function whenHtml(s, c) {
     ${(s.fixed || []).length < max ? `<button class="btn" type="button" data-fixed-add>${esc(t("Add a fixed moment"))}</button>` : ""}`;
 }
 
-// Mobility (#126): where the sessions go, each choice with what it means.
-const PLACEMENTS = {
-  after_easy: [N("After an easy session"), N("On a day with an easy session, straight after it, while you are warm.")],
-  rest_day: [N("On a rest day"), N("On a day without training: a short, calm session that keeps you moving.")],
-  before_run: [N("Before a run"), N("On a day with a run that is not hard, before it, to loosen hips and ankles.")],
+// Mobility (#126) and core & stability (#250): where the sessions go, each choice with what
+// it means; the rest of each section is the same.
+const LIGHT = {
+  mobility: {
+    title: N("Mobility"),
+    intro: N("Short sessions for hips, ankles, back and shoulders. They count as light training: never on a hard day and never in place of another session."),
+    missing: N("Your training method has no mobility sessions yet. Until your AI coach adds them, the plan has none."),
+    toggle: N("Mobility sessions"),
+    placements: {
+      after_easy: [N("After an easy session"), N("On a day with an easy session, straight after it, while you are warm.")],
+      rest_day: [N("On a rest day"), N("On a day without training: a short, calm session that keeps you moving.")],
+      before_run: [N("Before a run"), N("On a day with a run that is not hard, before it, to loosen hips and ankles.")],
+    },
+  },
+  core: {
+    title: N("Core & stability"),
+    intro: N("Sessions for a stable trunk and hips: planks, anti-rotation and hip work on a mat. They count as light to moderate training: never on a hard day and never in place of another session."),
+    missing: N("Your training method has no core and stability sessions yet. Until your AI coach adds them, the plan has none."),
+    toggle: N("Core and stability sessions"),
+    placements: {
+      after_easy: [N("After an easy session"), N("On a day with an easy session, straight after it, while you are warm.")],
+      rest_day: [N("On a rest day"), N("On a day without training: a short session on the mat.")],
+      with_strength: [N("After a strength session"), N("On a day with strength training, straight after it.")],
+    },
+  },
 };
 
-function mobilityHtml(s, c) {
-  const defaults = c.mobility?.defaults || null;
-  const m = s.mobility || {};
+function lightHtml(key, s, c) {
+  const text = LIGHT[key];
+  const defaults = c[key]?.defaults || null;
+  const m = s[key] || {};
   const on = Boolean(m.on);
-  const value = (key) => m[key] ?? defaults?.[key] ?? "";
+  const value = (name) => m[name] ?? defaults?.[name] ?? "";
   const off = on ? "" : " disabled";
-  const places = (c.mobility?.placements || Object.keys(PLACEMENTS)).map((p) => `<label class="check"><input type="radio" name="mobility_placement" value="${esc(p)}"${p === value("placement") ? " checked" : ""}${off}> <span>${esc(t(PLACEMENTS[p]?.[0] || p))}<br><span class="sub">${esc(t(PLACEMENTS[p]?.[1] || ""))}</span></span></label>`).join("");
-  return `<h2>${esc(t("Mobility"))}</h2>
-    <p class="sub">${esc(t("Short sessions for hips, ankles, back and shoulders. They count as light training: never on a hard day and never in place of another session."))}</p>
-    ${defaults ? "" : `<p class="sub">${esc(t("Your training method has no mobility sessions yet. Until your AI coach adds them, the plan has none."))}</p>`}
+  const places = (c[key]?.placements || Object.keys(text.placements)).map((p) => `<label class="check"><input type="radio" name="${key}_placement" value="${esc(p)}"${p === value("placement") ? " checked" : ""}${off}> <span>${esc(t(text.placements[p]?.[0] || p))}<br><span class="sub">${esc(t(text.placements[p]?.[1] || ""))}</span></span></label>`).join("");
+  return `<h2>${esc(t(text.title))}</h2>
+    <p class="sub">${esc(t(text.intro))}</p>
+    ${defaults ? "" : `<p class="sub">${esc(t(text.missing))}</p>`}
     <div class="settings-grid">
-      <label class="check"><input type="checkbox" name="mobility_on"${on ? " checked" : ""}> <span>${esc(t("Mobility sessions"))}</span></label>
-      <label>${esc(t("Sessions per week"))} <input class="btn" type="number" min="1" max="7" step="1" name="mobility_per_week" value="${esc(value("per_week"))}"${off}></label>
-      <label>${esc(t("Minutes per session"))} <input class="btn" type="number" min="5" max="90" step="5" name="mobility_minutes" value="${esc(value("minutes"))}"${off}></label>
+      <label class="check"><input type="checkbox" name="${key}_on"${on ? " checked" : ""}> <span>${esc(t(text.toggle))}</span></label>
+      <label>${esc(t("Sessions per week"))} <input class="btn" type="number" min="1" max="7" step="1" name="${key}_per_week" value="${esc(value("per_week"))}"${off}></label>
+      <label>${esc(t("Minutes per session"))} <input class="btn" type="number" min="5" max="90" step="5" name="${key}_minutes" value="${esc(value("minutes"))}"${off}></label>
     </div>
     <fieldset class="settings-field"><legend>${esc(t("When"))}</legend>${places}</fieldset>`;
 }
 
-// The mobility setting: on or off, plus each value you set yourself; a value left at the
-// method's default is not stored, so it keeps following the method.
-function collectMobility(form, before, defaults) {
-  const out = { on: form.elements.mobility_on.checked };
-  for (const key of ["per_week", "minutes"]) {
-    const raw = form.elements[`mobility_${key}`].value;
+// The setting: on or off, plus each value you set yourself; a value left at the method's
+// default is not stored, so it keeps following the method.
+function collectLight(key, form, before, defaults) {
+  const out = { on: form.elements[`${key}_on`].checked };
+  for (const name of ["per_week", "minutes"]) {
+    const raw = form.elements[`${key}_${name}`].value;
     const n = Math.round(Number(raw));
-    if (raw !== "" && Number.isFinite(n) && (key in before || n !== defaults?.[key])) out[key] = n;
+    if (raw !== "" && Number.isFinite(n) && (name in before || n !== defaults?.[name])) out[name] = n;
   }
-  const place = form.querySelector('[name="mobility_placement"]:checked')?.value;
+  const place = form.querySelector(`[name="${key}_placement"]:checked`)?.value;
   if (place && ("placement" in before || place !== defaults?.placement)) out.placement = place;
   return out;
 }
@@ -176,7 +197,8 @@ function formHtml(data) {
       <label class="check"><input type="checkbox" name="strength"${s.strength ? " checked" : ""}> <span>${esc(t("Strength training"))}</span></label>
       <label class="check"><input type="checkbox" name="tests"${s.tests ? " checked" : ""}> <span>${esc(t("Test weeks (FTP, CSS, run test)"))}</span></label>
     </div>
-    ${mobilityHtml(s, c)}
+    ${lightHtml("mobility", s, c)}
+    ${lightHtml("core", s, c)}
     ${whenHtml(s, c)}
     <p class="actions"><button class="btn primary" type="button" data-builder-save>${esc(t("Save…"))}</button>
       <span class="sub">${esc(t("You first see what it changes in your plan."))}</span></p>
@@ -212,7 +234,8 @@ function collect(form, sports, current) {
     doubles: f("doubles").checked,
     strength: f("strength").checked,
     tests: f("tests").checked,
-    mobility: collectMobility(form, current?.settings?.mobility || {}, current?.choices?.mobility?.defaults),
+    mobility: collectLight("mobility", form, current?.settings?.mobility || {}, current?.choices?.mobility?.defaults),
+    core: collectLight("core", form, current?.settings?.core || {}, current?.choices?.core?.defaults),
   };
   out.rest_days = [...form.querySelectorAll('[name="rest_day"]:checked')].map((box) => Number(box.value));
   out.fixed = [...form.querySelectorAll("[data-fixed]")].map((row) => {
@@ -287,6 +310,7 @@ export async function mountBuilder(host, stale) {
       if (kindChanged) Object.assign(moment, kindDefaults(moment.kind, shown.choices));
       const redraw = settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new)
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
+        || settings.core.on !== Boolean(shown.settings.core?.on)
         || kindChanged || Boolean(moment && name === "fixed_frequency" && (before?.frequency === "biweekly") !== (moment.frequency === "biweekly"));
       if (redraw) {
         draw({ ...shown, settings });

@@ -319,7 +319,9 @@ def register(kit: ToolKit) -> None:
         OpenWaterSwim, WeightTraining, Workout, Walk, Hike, Yoga, Rowing, NordicSki or Other;
         running, cycling, strength, mobility and the like are stored as that type, anything
         else is refused. A mobility session (Yoga, template mobility_*) is light load: add,
-        move or skip it like any session, never on a hard day. The session reaches
+        move or skip it like any session, never on a hard day; a core and stability session
+        (WeightTraining, slot core, template core_*) is light to moderate load with the same
+        rules. The session reaches
         Garmin from the plan itself, also when intervals.icu refuses its copy."""
         from vibesynergy.query import workout_library, workout_method, workout_rerender
 
@@ -336,6 +338,8 @@ def register(kit: ToolKit) -> None:
             name = name.strip() or built["name"]
             sport = sport or built["type"]
             template = workout_rerender.stamp(built, method, "nl")
+            if built["sport"] == "core" and not slot and not session_id:
+                slot = "core"  # a new core session is its own family in plan vs done (#250)
         elif not description.strip():
             raise ToolError("description (intervals.icu text) or template_id is required")
         if not name.strip():
