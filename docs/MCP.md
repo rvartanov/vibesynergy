@@ -1159,7 +1159,12 @@ plan (#245): a dry run of the same engine the change then runs; nothing is writt
   with the session lists for the first weeks), `races` (per race the weeks around it before
   and after: taper and recovery), `warnings` (`large_beyond_horizon`, `setting` with its
   text, `kb_rule_missing`, `mobility`, `core`, `method`: the training method is not
-  complete, or a choice goes against it), `horizon_end`, `settings` (as stored now).
+  complete, or a choice goes against it; `block`: a race block that does not fit, with its
+  `choices` (`finish`, `C`, `hours` with the hours, `accept`), #254), `blocks` (#254: per B or
+  C race in another sport its race block: from which week, sessions before and while
+  sharpening, the long session, taper weeks, hours it borrows, whether it fits, `text`),
+  `new_sports` (sports a block adds that the athlete has not answered for: the suggested
+  sport method and the ones on offer), `horizon_end`, `settings` (as stored now).
 
 #### `vibesynergy_plan_settings_set` *(scope `plan.write`)*
 Change the plan builder settings (#245): `rest_days`, `fixed`, `mobility` (`on`,
@@ -1170,8 +1175,11 @@ strength session, counts as one of the week's core sessions), `strength`,
 `hours_min`, `hours_max`, `rhythm` (`3:1`, `2:1`, and `none` or `block` where the method has
 them), `taper_weeks`, `tests`, `doubles`, `method` (#253: the id of a KB article
 `method-<id>`, topic `plan-methods`; a method that is not complete or does not fit the sport
-is named in the preview's warnings) and `sport_methods` (`{"run"|"ride"|"swim": id}`: the
-method that fills that sport's sessions). Only what you pass changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
+is named in the preview's warnings), `sport_methods` (`{"run"|"ride"|"swim": id}`: the
+method that fills that sport's sessions), `block_sports` (#254, `{"run"|"ride"|"swim":
+bool}`: whether a B or C race in that sport gets a race block when the season's sport is
+another; default yes) and `race_blocks` (`{race_id: "finish"|"accept"}`: the athlete's choice
+when a race block does not fit). Only what you pass changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
 name, minutes, time, load, frequency, start, counts_toward_hours, in_race_week}`: `kind` one
 of `run`, `trail_run`, `coaching` (giving a training), `ride`, `mountain_bike`,
 `virtual_ride`, `swim`, `open_water`, `strength`, `pilates`, `core`, `yoga`, `group_class`,

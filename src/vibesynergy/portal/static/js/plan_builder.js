@@ -12,10 +12,14 @@
 // Your edits stay on the page until you choose Save (#245): then a preview shows what they
 // would change in your season plan, and you carry them out, keep them as a draft or cancel
 // (plan_preview.js). Open drafts of these settings are listed above the form.
+// Mixed-sport seasons (#254): every race in the season is listed with its priority (or the
+// one VS proposes); a B or C race in another sport than the goal's gets a race block, and per
+// such sport you choose whether to train it and with which sport method. One Save covers the
+// settings and the race priorities together.
 import { get } from "./api.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, t } from "./i18n.js";
-import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText } from "./plan_preview.js";
+import { bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText } from "./plan_preview.js";
 
 const LABELS = {
   run: N("Running"),
@@ -285,6 +289,64 @@ function methodOptions(s, c) {
 
 const rhythmKey = (r) => ({ "3:1": "rhythm_3_1", "2:1": "rhythm_2_1", none: "rhythm_none", block: "rhythm_block" })[r] || "rhythm_3_1";
 
+// The races in the season (#254) ---------------------------------------------------------
+const RACE_SPORTS = { run: N("Running"), trail: N("Trail"), ride: N("Cycling"), swim: N("Swimming"), triathlon: N("Triathlon"), duathlon: N("Duathlon"), other: N("Other") };
+const SPORT_WORDS = { run: N("sport.running"), ride: N("sport.cycling"), swim: N("sport.swimming") };
+
+function seasonRacesHtml(data) {
+  const goal = data.settings?.goal?.race;
+  const rows = (data.season_races || []).map((x, i) => {
+    const r = { ...x, goal: x.id === goal };
+    const sport = r.sport ? t(RACE_SPORTS[r.sport] || r.sport) : "–";
+    const km = r.distance_km ? ` · ${r.distance_km} km` : "";
+    const value = r.goal ? "A" : r.picked ?? (r.priority || (x.goal ? "" : r.proposed) || "");
+    const id = `season-race-${i}`;
+    const proposed = !r.priority && r.proposed && !r.goal && !x.goal ? `<span class="sub" id="${id}-note">${esc(t("proposed by VibeSynergy"))}</span>` : "";
+    const choice = r.goal
+      ? `<span>${esc(t("A (your goal)"))}</span>`
+      : `<label><span class="visually-hidden">${esc(t("Priority of {name}", { name: r.title }))}</span><select class="btn" name="season_race" data-race="${esc(r.id)}"${proposed ? ` aria-describedby="${id}-note"` : ""}>
+          <option value=""${value === "" ? " selected" : ""}>${esc(t("No priority"))}</option>
+          ${["A", "B", "C"].map((p) => `<option${p === value ? " selected" : ""}>${p}</option>`).join("")}</select></label> ${proposed}`;
+    return `<tr><th scope="row">${esc(r.title)}<div class="sub">${esc(shortDate(r.date))} · ${esc(sport)}${esc(km)}</div></th>
+      <td>${choice}</td><td>${r.block ? esc(t("own block")) : "–"}</td></tr>`;
+  }).join("");
+  if (!rows) return "";
+  return `<h2 id="builder-season-races">${esc(t("Races in your season"))}</h2>
+    <p class="sub">${esc(t("Your goal race sets the season. Mark the others B or C; VibeSynergy proposes a priority for races without one. A B or C race in another sport gets its own block of that sport."))}</p>
+    <div class="table-wrap"><table class="builder-season-races" aria-labelledby="builder-season-races">
+      <thead><tr><th scope="col">${esc(t("Race"))}</th><th scope="col">${esc(t("Priority"))}</th><th scope="col">${esc(t("Block"))}</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>`;
+}
+
+function blockSportsHtml(s, c) {
+  return (c.block_sports || []).map((b) => {
+    const word = t(SPORT_WORDS[b.sport] || b.sport);
+    const chosen = (s.sport_methods || {})[b.sport] || b.chosen || b.suggested;
+    const methods = (b.methods || []).map((m) => `<option value="${esc(m.id)}"${m.id === chosen ? " selected" : ""}>${esc(m.name)}</option>`).join("");
+    const on = (s.block_sports || {})[b.sport] !== false && b.on !== false;
+    return `<fieldset class="settings-field" data-block-sport="${esc(b.sport)}"><legend>${esc(t("Train {sport} for your other races", { sport: word }))}</legend>
+      <p class="sub">${esc(t("For: {races}.", { races: (b.races || []).join(", ") }))}</p>
+      <label class="check"><input type="checkbox" name="block_on_${esc(b.sport)}"${on ? " checked" : ""}> <span>${esc(t("Add {sport} blocks to the plan", { sport: word }))}<br><span class="sub">${esc(t("Off: only the race itself, with easy days around it."))}</span></span></label>
+      ${methods ? `<label>${esc(t("Method for {sport}", { sport: word }))} <select class="btn" name="block_method_${esc(b.sport)}">${methods}</select></label>` : `<p class="sub">${esc(t("No sport method for {sport} in the knowledge base yet: the blocks use the season method's own sessions.", { sport: word }))}</p>`}
+    </fieldset>`;
+  }).join("");
+}
+
+// The race priorities you changed (or accepted from the proposal) as race edits.
+function raceEdits(form, data) {
+  const out = [];
+  const stored = new Map((data.season_races || []).map((r) => [r.id, r]));
+  // The goal race is the A race of the season.
+  const goal = stored.get(form.elements.goal?.value);
+  if (goal && goal.priority !== "A") out.push({ subject: "race", action: "change", id: goal.id, values: { priority: "A" } });
+  for (const select of form.querySelectorAll('[name="season_race"]')) {
+    const race = stored.get(select.dataset.race);
+    if (!race || (race.priority || "") === select.value) continue;
+    out.push({ subject: "race", action: "change", id: race.id, values: { priority: select.value } });
+  }
+  return out;
+}
+
 function formHtml(data) {
   const s = data.settings;
   const c = data.choices;
@@ -311,6 +373,8 @@ function formHtml(data) {
         <label>${esc(t("Date"))} <input class="btn" type="date" name="new_date" value="${esc(s.goal.new.date || "")}"></label>
         <label>${esc(t("Priority"))} <select class="btn" name="new_priority">${c.priorities.map((p) => `<option${p === s.goal.new.priority ? " selected" : ""}>${p}</option>`).join("")}</select></label>` : ""}
     </div>
+    ${seasonRacesHtml(data)}
+    ${blockSportsHtml(s, c)}
     <h2>${esc(t("Sport"))}</h2>
     <div class="settings-grid">
       <label>${esc(t("Sport"))} <select class="btn" name="sport">${options(Object.keys(c.sports), s.sport)}</select></label>
@@ -389,6 +453,18 @@ function collect(form, sports, current) {
     if (moment.frequency === "biweekly") moment.start = field("fixed_start")?.value || "";
     return moment;
   });
+  // Race blocks (#254): per sport whether to train it, and its sport method.
+  const blockSports = current?.choices?.block_sports || [];
+  if (blockSports.length) {
+    out.block_sports = { ...(current?.settings?.block_sports || {}) };
+    const methods = { ...(current?.settings?.sport_methods || {}) };
+    for (const b of blockSports) {
+      out.block_sports[b.sport] = Boolean(f(`block_on_${b.sport}`)?.checked);
+      const method = f(`block_method_${b.sport}`)?.value;
+      if (method) methods[b.sport] = method;
+    }
+    if (Object.keys(methods).length) out.sport_methods = methods;
+  }
   const custom = {};
   for (const key of ["swim_km", "bike_km", "run_km"]) if (f(key)?.value) custom[key] = Number(f(key).value);
   if (Object.keys(custom).length) out.custom = custom;
@@ -412,8 +488,11 @@ function draftHtml(d) {
       <p class="sub">${esc(split)}</p><ul class="plain">${sessions}</ul></details></li>`;
   }).join("");
   const start = startPointText(d.start_point);
+  const blocks = (d.blocks || []).length
+    ? `<h3>${esc(t("Race blocks in another sport"))}</h3><ul class="plain" data-draft-blocks>${d.blocks.map((b) => `<li>${esc(blockText(b))}</li>`).join("")}</ul>`
+    : "";
   return `<p>${esc(t("{n} weeks from {start} to the race on {race}.", { n: d.weeks.length, start: shortDate(d.start), race: shortDate(d.race_date) }))}</p>
-    ${start ? `<p class="sub" data-draft-start>${esc(t("Starting point"))}: ${esc(start)}</p>` : ""}<ul class="plain">${rows}</ul>`;
+    ${start ? `<p class="sub" data-draft-start>${esc(t("Starting point"))}: ${esc(start)}</p>` : ""}${blocks}<ul class="plain">${rows}</ul>`;
 }
 
 function draftsCardHtml(drafts) {
@@ -447,13 +526,15 @@ export async function mountBuilder(host, stale) {
       if (kindChanged) Object.assign(moment, kindDefaults(moment.kind, shown.choices));
       // A new method brings its defaults and its own options (#253).
       if (name === "method" && settings.method !== shown.settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
-      const redraw = settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new)
+      const redraw = settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new)
         || settings.method !== shown.settings.method || settings.rhythm !== shown.settings.rhythm
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
         || settings.core.on !== Boolean(shown.settings.core?.on)
         || kindChanged || Boolean(moment && name === "fixed_frequency" && (before?.frequency === "biweekly") !== (moment.frequency === "biweekly"));
       if (redraw) {
-        draw({ ...shown, settings });
+        // Keep the race priorities picked so far (#254).
+        const picks = Object.fromEntries([...form.querySelectorAll('[name="season_race"]')].map((x) => [x.dataset.race, x.value]));
+        draw({ ...shown, settings, season_races: (shown.season_races || []).map((r) => (r.id in picks ? { ...r, picked: picks[r.id] } : r)) });
         // Keep the place you were: the redrawn form has the same field (WCAG 2.4.3).
         if (name) (row ? host.querySelector(`[data-fixed="${row.dataset.fixed}"] [name="${name}"]`) : host.querySelector(`[name="${name}"]`))?.focus();
       } else current = { ...shown, settings };
@@ -504,7 +585,8 @@ export async function mountBuilder(host, stale) {
       }
       say(t("Working out what it changes…"));
       try {
-        const result = await previewChange({ edits: [{ subject: "settings", settings }], opener: saveButton, draftId: editing });
+        const edits = [{ subject: "settings", settings }, ...raceEdits(form, current)];
+        const result = await previewChange({ edits, opener: saveButton, draftId: editing });
         if (stale() || !host.isConnected) return;
         if (result.action === "cancel") {
           say(t("Not saved yet. Choose Save to see what it changes in your plan."));
