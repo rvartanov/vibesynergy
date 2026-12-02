@@ -23,6 +23,10 @@ The tables it reads (see the PR of #229 phase 2 for the proposed text):
   The kind ``unavailable`` means just that, so it needs no rule.
 - ``[builder]`` and ``[pattern]``: the plan builder's shares and weekly pattern (#155). The
   builder still has these in code (``plan_builder``); a value here wins over it.
+- ``[recent]``: building on the recent training (#251, ``recent_start``): ``lookback_weeks``,
+  ``max_ramp``, ``missed_share``, ``missed_in_average``, ``missed_is_recovery``,
+  ``injury_max_ramp``, ``hold_below_form_pct`` and ``test_fresh_weeks``. Without every one of
+  them the build names the missing rule and starts from the settings alone.
 """
 
 from __future__ import annotations

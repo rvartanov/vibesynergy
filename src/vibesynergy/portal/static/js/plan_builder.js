@@ -1,6 +1,7 @@
 // Planning & progress → Build a plan: what a new plan is built for and how. The goal
 // is one of your races or a new one; the sport is running or triathlon, every distance or a
-// custom one, and its type. Filled in from the current plan. Mobility (#126) and core &
+// custom one, and its type. Filled in from the current plan. "Build on your recent training"
+// (#251, on by default) starts the plan from where you are instead of from zero. Mobility (#126) and core &
 // stability (#250) are choices next to strength: on or off, how often, how long and when;
 // what you leave as it is follows your training method. Fixed moments (#249) are every kind of session that is
 // always in your week, with load, time of day and how often.
@@ -10,7 +11,7 @@
 import { get } from "./api.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, t } from "./i18n.js";
-import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange } from "./plan_preview.js";
+import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText } from "./plan_preview.js";
 
 const LABELS = {
   run: N("Running"),
@@ -196,6 +197,7 @@ function formHtml(data) {
       <label class="check"><input type="checkbox" name="doubles"${s.doubles ? " checked" : ""}> <span>${esc(t("Two sessions on one day are fine"))}</span></label>
       <label class="check"><input type="checkbox" name="strength"${s.strength ? " checked" : ""}> <span>${esc(t("Strength training"))}</span></label>
       <label class="check"><input type="checkbox" name="tests"${s.tests ? " checked" : ""}> <span>${esc(t("Test weeks (FTP, CSS, run test)"))}</span></label>
+      <label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>
     </div>
     ${lightHtml("mobility", s, c)}
     ${lightHtml("core", s, c)}
@@ -234,6 +236,7 @@ function collect(form, sports, current) {
     doubles: f("doubles").checked,
     strength: f("strength").checked,
     tests: f("tests").checked,
+    recent: f("recent").checked,
     mobility: collectLight("mobility", form, current?.settings?.mobility || {}, current?.choices?.mobility?.defaults),
     core: collectLight("core", form, current?.settings?.core || {}, current?.choices?.core?.defaults),
   };
@@ -276,7 +279,9 @@ function draftHtml(d) {
     return `<li><details class="collapsible"><summary><b>${esc(shortDate(w.start))}</b> · ${esc(t(PHASES[w.phase] || w.phase))}, ${esc(t(KINDS[w.kind] || w.kind))} · ${esc(hoursMinutes(total * 60))}${now}</summary>
       <p class="sub">${esc(split)}</p><ul class="plain">${sessions}</ul></details></li>`;
   }).join("");
-  return `<p>${esc(t("{n} weeks from {start} to the race on {race}.", { n: d.weeks.length, start: shortDate(d.start), race: shortDate(d.race_date) }))}</p><ul class="plain">${rows}</ul>`;
+  const start = startPointText(d.start_point);
+  return `<p>${esc(t("{n} weeks from {start} to the race on {race}.", { n: d.weeks.length, start: shortDate(d.start), race: shortDate(d.race_date) }))}</p>
+    ${start ? `<p class="sub" data-draft-start>${esc(t("Starting point"))}: ${esc(start)}</p>` : ""}<ul class="plain">${rows}</ul>`;
 }
 
 function draftsCardHtml(drafts) {

@@ -118,7 +118,9 @@ def register(kit: ToolKit) -> None:
         after, the sessions added, moved, changed or taken out (listed for the first
         weeks), the taper and recovery around each race before and after, the warnings (a
         large change beyond the horizon, a chosen setting that no longer fits and what is
-        used instead, a missing KB rule), the first week that changes, and the builder
+        used instead, a missing KB rule), the first week that changes, the starting point
+        (start_point: recent weekly hours per sport, the first week and its hours, the next
+        recovery week, or why the build starts from the settings alone) and the builder
         settings as stored now. The AI coach fine-tunes a carried-out change afterwards."""
         from mcp.server.mcpserver.exceptions import ToolError
 
@@ -159,6 +161,7 @@ def register(kit: ToolKit) -> None:
         taper_weeks: int | None = None,
         tests: bool | None = None,
         doubles: bool | None = None,
+        recent: bool | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
         approval_id: str | None = None,
@@ -180,7 +183,10 @@ def register(kit: ToolKit) -> None:
         fixed core or pilates moment, and when the method says so a strength session, counts
         as one of the week's core sessions), strength
         (on/off), hours_min and hours_max (hours per week), rhythm, taper_weeks (1-4), tests,
-        doubles. Only what you pass changes. These are the
+        doubles, recent ("Bouw verder op je recente training", on by default: the build
+        starts from the hours he trained the last weeks, his rhythm and phase, a recent A
+        race, open injuries, form and recent tests, by the season method's [recent]; off:
+        from the settings alone). Only what you pass changes. These are the
         athlete's choices: change them only when he asks. With requested_by_athlete and
         request_ref (his words, or comment:<id> of his comment on a revision) the athlete's
         own agent and the primary AI coach change it at once: the season plan is rebuilt
@@ -207,6 +213,7 @@ def register(kit: ToolKit) -> None:
                 "taper_weeks": taper_weeks,
                 "tests": tests,
                 "doubles": doubles,
+                "recent": recent,
             }.items()
             if v is not None
         }

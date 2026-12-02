@@ -642,6 +642,23 @@ ITEMS: tuple[Item, ...] = (
         "vibesynergy_plan_settings_set takes core like mobility; content and defaults come "
         "only from the workout-method article.",
     ),
+    Item(
+        "251-recent",
+        "you",
+        "A new or revised plan now builds on your recent training instead of starting from "
+        "zero: it starts from the hours you trained the last weeks and goes on with your "
+        "rhythm and phase. The preview shows where it starts. Turn it off in the plan "
+        "builder to start from your settings alone.",
+    ),
+    Item(
+        "251-recent-ai",
+        "ai",
+        "vibesynergy_plan_settings_set takes recent (on by default): the build starts from "
+        "the athlete's recent weekly hours, rhythm, phase, a recent A race, open injuries, "
+        "form and recent tests, by the season method's [recent]; without that table it "
+        "names the missing rule and builds from the settings alone. vibesynergy_plan_preview "
+        "returns start_point.",
+    ),
 )
 
 VERSION = RELEASES[0].version
