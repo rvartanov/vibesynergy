@@ -1185,7 +1185,7 @@ of `run`, `trail_run`, `coaching` (giving a training), `ride`, `mountain_bike`,
 `virtual_ride`, `swim`, `open_water`, `strength`, `pilates`, `core`, `yoga`, `group_class`,
 `mobility`, `walk`, `hike`, `workout`; `time` `morning`, `afternoon` or `evening`; `load`
 `easy`, `moderate` or `hard`; `frequency` `weekly`, `biweekly` (with `start`, a date) or
-`optional` (not planned; the day stays light). Left out: the kind's default. A row from
+`optional` (not planned and holds nothing; when it happens, the AI coach adjusts that week, #275). Left out: the kind's default. A row from
 before #249 (`{day, sport, name, minutes}`) is read in the new shape. A plan tool: the athlete's own agent writes at once, and so does the primary AI
 coach with `requested_by_athlete=true` and `request_ref` (his words, or `comment:<id>`);
 otherwise it is a proposal. A written change rebuilds the season from the first affected

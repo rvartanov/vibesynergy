@@ -22,6 +22,10 @@ needs a hook (the portal, the MCP, an approved proposal, an import).
   which triggers exist, their thresholds and their action (tune, rerender, replan) come
   only from the KB. A trigger without its rule stays off and is named (``triggers_off``,
   audit ``replan.triggers_off``).
+- ``moment`` (#275): an optional fixed moment ("soms") happens after all. The builder never
+  plans it and holds nothing for it; when the athlete adopts its RunSynergy group training,
+  the portal adds that day here (``queue_moment``) and queues the run at once, action
+  ``tune``: the AI coach adjusts that one week (hard-day spacing by the method).
 
 ``check`` runs on every scheduler tick, next to the advice triggers (``schedule.due_runs``).
 The first check stores the fingerprint and reports nothing. A change is logged, kept in the
@@ -79,7 +83,7 @@ PENDING = "replan.pending"  # a change the task will follow
 QUEUED = "replan.queued"  # the task was queued
 TASK = "replan"
 TRIGGER = "replan"
-KINDS = ("races", "settings", "injury", "missed_week", "comments", "triggers")
+KINDS = ("races", "settings", "injury", "missed_week", "comments", "triggers", "moment")
 OFF = "replan.triggers_off"  # the KB triggers that are off changed (named, #259)
 # The race fields a revision depends on (#229); notes, links and the like are not.
 RACE_FIELDS = ("date", "end_date", "priority", "distance_m", "sport", "kind")
@@ -506,6 +510,34 @@ def queue_now(
     return {"queued": bool(job_id), "job_id": job_id}
 
 
+def queue_moment(rt, *, day: date, name: str, now: datetime | None = None) -> dict[str, Any]:
+    """An optional fixed moment happens after all (#275): the athlete adopted its group
+    training on ``day``. The change ``moment`` (the day with the session's name) joins the
+    pending changes and the run is queued at once (``queue_now``); the AI coach tunes that
+    one week. With the task off it is only logged, like every change."""
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    now = now or utc_now()
+    # One text per moment, "day name": the pending lists are merged and sorted (``_merge``).
+    found = {"moment": {"happened": [f"{day.isoformat()} {name}".strip()]}}
+    if not enabled(rt):
+        _audit(rt, now, ACTION, {"changes": found, "kinds": ["moment"]})
+        return {"queued": False, "why": "off"}
+    store = runner_settings.store(rt)
+    doc = dict(store.get(STATE_DOC) or {})
+    waiting = dict(doc.get("pending") or {})
+    doc["pending"] = {
+        **waiting,
+        "changes": _merge(waiting.get("changes") or {}, found),
+        "first": waiting.get("first") or now.isoformat(),
+        "last": now.isoformat(),
+    }
+    doc["last"] = {"at": now.isoformat(), "changes": found}
+    store.set(STATE_DOC, doc)
+    _audit(rt, now, PENDING, {"changes": found, "kinds": ["moment"]})
+    return queue_now(rt, now=now)
+
+
 def queued(rt, item: dict[str, Any], job_id: int, now: datetime | None = None) -> None:
     """Write down that a replan was queued (audit)."""
     _audit(
@@ -631,6 +663,20 @@ def cause_of(
                 "text": replan_triggers.text(tr, item),
             }
         )
+    for said in (found.get("moment") or {}).get("happened") or []:
+        day, _, name = str(said).partition(" ")
+        items.append(
+            {
+                "kind": "moment",
+                "date": day,
+                "action": "tune",
+                "text": tr(
+                    "Optional moment happens: {name}, {date}",
+                    name=name,
+                    date=format_user_date(date.fromisoformat(day)),
+                ),
+            }
+        )
     if found.get("comments"):
         items.append(
             {
@@ -639,7 +685,7 @@ def cause_of(
                 "text": tr("Your comment on a plan revision"),
             }
         )
-    order = ("race", "event", "injury", "settings", "disruption", "trigger", "comment")
+    order = ("race", "event", "injury", "settings", "disruption", "trigger", "moment", "comment")
     kinds = [k for k in order if any(i["kind"] == k for i in items)]
     text = "; ".join(i["text"] for i in items) or tr("Plan inputs changed")
     return {
@@ -923,6 +969,15 @@ def start_lines(prepared: dict[str, Any]) -> str:
             f"Signaal {item.get('trigger')} (regel [triggers] in {item.get('source')}, actie "
             f"{item.get('action')}): {item['text']}. Gegevens: "
             f"{json.dumps(item.get('data') or {}, ensure_ascii=False, default=str)[:400]}."
+        )
+    for item in prepared["cause"].get("items") or []:
+        if item.get("kind") != "moment":
+            continue
+        lines.append(
+            f"Een optioneel vast moment gaat toch door ({item['text']}): de planbouwer plant "
+            "het nooit en houdt er niets voor vrij. Actie tune, alleen voor de week van "
+            f"{item['date']}: controleer de spreiding van de harde dagen volgens de methode en "
+            "verplaats of verlicht zo nodig een sessie in die week. Andere weken blijven staan."
         )
     rerender = prepared.get("rerender") or {}
     if rerender:

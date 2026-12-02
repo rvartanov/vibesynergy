@@ -29,6 +29,11 @@ lets him adopt it, after which the normal plan delivery puts it on the watch.
   whether that moment has passed (``past``) and which other sessions the plan already has
   that day (``same_day``), so he can decide. It shows on Today, under Waiting for you, on
   Planning, as a notice (``alerts``) and in the MCP plan view.
+* **Not in the plan (#275):** an optional fixed moment ("soms") is never planned, so on its
+  day there is no "Training geven" session. A RunSynergy group training he coaches on a day
+  without one is proposed as a session to add (``adds``, its id ``ADD`` plus the training's
+  id). Adopting it adds the session; the portal then queues the AI coach's replan for that
+  one week (``replan.queue_moment``), which rechecks the hard-day spacing by the method.
 """
 
 from __future__ import annotations
@@ -46,6 +51,10 @@ from vibesynergy.store.schema import plan_session, planned_item
 SOURCE = "runsynergy"
 COACH_ROLES = {"coach", "assistent", "assistent-coach", "assistant"}
 REASON = "Groepstraining uit RunSynergy overgenomen"
+# A proposal for a group training without its session in the plan (#275): this plus the
+# training's RunSynergy id stands for the session that adopting it adds.
+ADD = "add:"
+ADD_SLOT = "coaching"
 FREE = {"type": "none"}
 # Only when RunSynergy gives no part at all: the step still needs a length.
 DEFAULT_WARMUP_MIN = 15
@@ -500,41 +509,70 @@ def proposals(
         by_day.setdefault(item["date"], []).append(item)
     planned = _planned(engine, start, end)
     out: dict[str, dict[str, Any]] = {}
+    coached_days = set()
     for session in (s for s in planned if _coached(s)):
+        coached_days.add(session["date"])
         training = _pick(session["name"] or "", by_day.get(session["date"], []))
         if training is None:
             continue
-        extra = training["extra"]
-        built, how = build(extra)
-        steps = workout_model.parse_intervals(built).steps
         current = _current_text(session)
-        if extra.get("cancelled"):
-            state = "cancelled"
-        elif _norm(current) == _norm(built):
-            state = "adopted"
-        else:
-            state = "proposed"
-        out[session["id"]] = {
-            "session_id": session["id"],
-            "date": session["date"].isoformat(),
-            "state": state,
-            "club": extra.get("club"),
-            "title": extra.get("titel") or training.get("title"),
-            "start": extra.get("start"),
-            "url": extra.get("url"),
-            "core_read": how,
-            "workout": built,
-            "steps": steps,
-            "current": current,
-            "minutes": round(workout_model.total_seconds(steps) / 60),
-            "past": is_past(session["date"], extra.get("start"), now),
-            "same_day": [
-                {"session_id": other["id"], "name": other["name"], "sport": other["sport"]}
-                for other in planned
-                if other["date"] == session["date"] and other["id"] != session["id"]
-            ],
-        }
+        out[session["id"]] = _proposal(training, session["id"], current, planned, now)
+    from vibesynergy.query import plan_model
+
+    if plan_model.current_plan_id(engine) is None:
+        return out  # no plan to add a session to
+    for day, items in by_day.items():
+        if day in coached_days:
+            continue
+        # Not in the plan (an optional moment, #275): adopting it adds the session.
+        for training in items:
+            if training["extra"].get("cancelled"):
+                continue
+            ident = f"{ADD}{training['source_id']}"
+            out[ident] = {**_proposal(training, ident, "", planned, now), "adds": True}
     return out
+
+
+def _proposal(
+    training: dict[str, Any],
+    ident: str,
+    current: str,
+    planned: list[dict[str, Any]],
+    now: datetime | None,
+) -> dict[str, Any]:
+    """One proposal: the training, the workout built from it and its state against the
+    session's workout (``current``; empty for a session still to add)."""
+    extra = training["extra"]
+    built, how = build(extra)
+    steps = workout_model.parse_intervals(built).steps
+    if extra.get("cancelled"):
+        state = "cancelled"
+    elif current and _norm(current) == _norm(built):
+        state = "adopted"
+    else:
+        state = "proposed"
+    day = training["date"]
+    return {
+        "session_id": ident,
+        "date": day.isoformat(),
+        "state": state,
+        "adds": False,
+        "club": extra.get("club"),
+        "title": extra.get("titel") or training.get("title"),
+        "start": extra.get("start"),
+        "url": extra.get("url"),
+        "core_read": how,
+        "workout": built,
+        "steps": steps,
+        "current": current,
+        "minutes": round(workout_model.total_seconds(steps) / 60),
+        "past": is_past(day, extra.get("start"), now),
+        "same_day": [
+            {"session_id": other["id"], "name": other["name"], "sport": other["sport"]}
+            for other in planned
+            if other["date"] == day and other["id"] != ident
+        ],
+    }
 
 
 def waiting(engine: Engine, today: date, now: datetime | None = None) -> list[dict[str, Any]]:
@@ -555,10 +593,53 @@ def proposal_for(engine: Engine, session_id: str, around: date) -> dict[str, Any
     return found.get(session_id)
 
 
-def adopt(engine: Engine, session_id: str, *, author: str = "athlete") -> dict[str, Any]:
-    """Write the RunSynergy workout into the session (a new plan version)."""
+def _add(engine: Engine, ident: str, *, author: str) -> dict[str, Any]:
+    """Adopt a group training that has no session in the plan (#275): add it as a
+    "Training geven" session on its day. ``adds`` and ``date`` tell the caller to let the AI
+    coach adjust that week."""
     from vibesynergy.query import plan_model
 
+    source_id = ident[len(ADD) :]
+    with engine.connect() as conn:
+        row = (
+            conn.execute(
+                select(planned_item.c.date).where(
+                    planned_item.c.source == SOURCE, planned_item.c.source_id == source_id
+                )
+            )
+            .mappings()
+            .first()
+        )
+    if row is None:
+        raise ValueError("unknown RunSynergy group training")
+    proposal = proposals(engine, row["date"], row["date"]).get(ident)
+    if proposal is None:
+        raise ValueError("no RunSynergy group training to add on this day")
+    if proposal["state"] == "cancelled":
+        raise ValueError("RunSynergy cancelled this group training")
+    label = proposal["club"] or proposal["title"] or ""
+    name = " ".join(f"Training geven {label} {proposal['minutes']}'".split())
+    out = plan_model.set_session(
+        engine,
+        session_id=None,
+        day=row["date"],
+        name=name,
+        sport="Run",
+        description=proposal["workout"],
+        reason=REASON,
+        author=author,
+        slot=ADD_SLOT,
+    )
+    return {**out, "state": "adopted", "adds": True, "date": row["date"].isoformat(), "name": name}
+
+
+def adopt(engine: Engine, session_id: str, *, author: str = "athlete") -> dict[str, Any]:
+    """Write the RunSynergy workout into the session (a new plan version); for a training
+    without its session in the plan (``ADD``), add the session (#275)."""
+    from vibesynergy.query import plan_model
+
+    if session_id.startswith(ADD):
+        return _add(engine, session_id, author=author)
     with engine.connect() as conn:
         session = (
             conn.execute(select(plan_session).where(plan_session.c.id == session_id))
@@ -585,4 +666,4 @@ def adopt(engine: Engine, session_id: str, *, author: str = "athlete") -> dict[s
         plan_id=session["plan_id"],
         slot=session["slot"],
     )
-    return {**out, "state": "adopted"}
+    return {**out, "state": "adopted", "adds": False}

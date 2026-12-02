@@ -3,7 +3,8 @@
 // blow the whistle). Nothing changes until "Adopt" is chosen; then
 // the plan's normal delivery puts it on the watch. The same proposal shows under Waiting
 // for you and on Planning, always with its day, a mark when that has passed and the plan's
-// other sessions that day (#113).
+// other sessions that day (#113). A group training on a day without that session (an
+// optional fixed moment, #275) is offered to add.
 import { post } from "./api.js";
 import { esc, shortDay } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -54,8 +55,13 @@ export function groupTrainingHtml(p) {
   const read = p.core_read === "fallback"
     ? `<p class="sub">${esc(t("The core could not be read as steps; it is one timed block with the schedule's text."))}</p>`
     : "";
+  // A group training without its session in the plan (an optional moment, #275): adopting
+  // adds it, and the AI coach adjusts that week.
+  const what = p.adds
+    ? t("A group training that is not in your plan (an optional moment): {minutes} min, with every block on time and no target. Adopt it and it is added; the AI coach then adjusts that week.", { minutes: p.minutes })
+    : t("A workout from the group schedule for your Training geven session: {minutes} min, with every block on time and no target, so you can blow the whistle.", { minutes: p.minutes });
   return `<div class="notice" data-group-training="${esc(p.session_id)}">${head}
-    <p>${esc(t("A workout from the group schedule for your Training geven session: {minutes} min, with every block on time and no target, so you can blow the whistle.", { minutes: p.minutes }))}</p>
+    <p>${esc(what)}</p>
     ${read}
     <details><summary>${esc(t("Show the workout"))}</summary>${stepsHtml(p.steps)}</details>
     <p><button class="btn primary" type="button" data-adopt-group="${esc(p.session_id)}">${esc(t("Adopt"))}</button></p>

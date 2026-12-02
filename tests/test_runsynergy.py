@@ -404,7 +404,7 @@ def test_a_coached_session_gets_the_proposal_and_adopting_writes_it(runtime) -> 
     proposal = found[session_id]
     assert proposal["state"] == "proposed" and proposal["minutes"] == 90
     out = group_training.adopt(runtime.engine, session_id)
-    assert out["state"] == "adopted"
+    assert out["state"] == "adopted" and out["adds"] is False  # no week to adjust (#275)
     with runtime.engine.connect() as conn:
         row = (
             conn.execute(select(plan_session).where(plan_session.c.id == session_id))
@@ -452,6 +452,113 @@ def test_two_clubs_on_one_day_match_by_name(runtime) -> None:
     )
     found = group_training.proposals(runtime.engine, date(2026, 11, 16), date(2026, 11, 22))
     assert found[session_id]["club"] == "Loopgroep Dorp"
+
+
+def _plan_with_hard_tuesday(runtime) -> str:
+    """A plan without a "Training geven" session on Tuesday (the optional moment is never
+    planned, #275), with a hard run on that day."""
+    plan_model.create_plan(
+        runtime.engine,
+        name="Tri 27",
+        start=date(2026, 11, 2),
+        end=date(2027, 7, 3),
+        reason="r",
+        author="athlete",
+    )
+    out = plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=date(2026, 11, 17),
+        name="Intervallen 60'",
+        sport="Run",
+        description="Intervallen\n\nMain set\n- 15m Z1 HR\n- 30m Z4 HR\n- 15m Z1 HR",
+        reason="r",
+        author="athlete",
+        slot="morning",
+    )
+    return out["session_id"]
+
+
+def test_a_group_training_not_in_the_plan_is_offered_to_add(runtime) -> None:
+    """#275: an optional moment is never planned, so its group training has no session.
+    It is proposed as one to add; adopting adds it next to the day's key session, which
+    stays as it is (the AI coach adjusts the week)."""
+    key = _plan_with_hard_tuesday(runtime)
+    _put(runtime, _calendar(_event("u@x", "20261117T190000", TUESDAY)))
+    span = (date(2026, 11, 16), date(2026, 11, 22))
+    found = group_training.proposals(runtime.engine, *span)
+    [(ident, proposal)] = found.items()
+    assert ident.startswith(group_training.ADD) and proposal["adds"] is True
+    assert proposal["state"] == "proposed" and proposal["date"] == "2026-11-17"
+    assert [s["session_id"] for s in proposal["same_day"]] == [key]
+    assert [p["session_id"] for p in group_training.waiting(runtime.engine, span[0])] == [ident]
+    out = group_training.adopt(runtime.engine, ident)
+    assert out["adds"] is True and out["date"] == "2026-11-17"
+    assert out["name"] == "Training geven Loopgroep Stad 90'"
+    with runtime.engine.connect() as conn:
+        rows = {
+            r.id: r.name
+            for r in conn.execute(
+                select(plan_session.c.id, plan_session.c.name).where(
+                    plan_session.c.date == date(2026, 11, 17)
+                )
+            )
+        }
+    assert rows[key] == "Intervallen 60'" and rows[out["session_id"]] == out["name"]
+    # Now the plan has its session: the proposal is that session's, adopted.
+    again = group_training.proposals(runtime.engine, *span)
+    assert list(again) == [out["session_id"]]
+    assert again[out["session_id"]]["state"] == "adopted"
+
+
+def test_a_group_training_on_an_empty_day_can_be_added(runtime) -> None:
+    _plan_with_hard_tuesday(runtime)
+    thursday = TUESDAY | {"datum": "2026-11-19"}
+    _put(runtime, _calendar(_event("t@x", "20261119T190000", thursday)))
+    [ident] = group_training.proposals(runtime.engine, date(2026, 11, 16), date(2026, 11, 22))
+    out = group_training.adopt(runtime.engine, ident)
+    assert out["adds"] is True and out["date"] == "2026-11-19"
+
+
+def test_a_cancelled_training_not_in_the_plan_is_not_offered(runtime) -> None:
+    _plan_with_hard_tuesday(runtime)
+    _put(runtime, _calendar(_event("u@x", "20261117T190000", TUESDAY, status="CANCELLED")))
+    assert group_training.proposals(runtime.engine, date(2026, 11, 16), date(2026, 11, 22)) == {}
+
+
+def test_adopting_an_optional_group_training_queues_the_weeks_tune(env, monkeypatch) -> None:
+    """#275: the portal adds the session and asks the AI coach to adjust that week."""
+    from vibesynergy.coach_runner import replan
+
+    asked: list[dict] = []
+
+    def fake_queue(rt, *, day, name, now=None):
+        asked.append({"day": day, "name": name})
+        return {"queued": True, "job_id": 1}
+
+    monkeypatch.setattr(replan, "queue_moment", fake_queue)
+    settings = replace(load_settings(), server={"public_url": f"https://{TAILNET}"})
+    runtime = Runtime.open(settings)
+    runtime.migrate()
+    try:
+        client = TestClient(create_portal_app(runtime), base_url=f"https://{TAILNET}:8447")
+        saved = client.post("/api/sources/runsynergy/link", json={"url": LINK}, headers=WRITE)
+        assert saved.status_code == 200, saved.text
+        _plan_with_hard_tuesday(runtime)
+        _put(runtime, _calendar(_event("u@x", "20261117T190000", TUESDAY)))
+        listed = client.get("/api/plan/group-trainings?start=2026-11-16&end=2026-11-22")
+        [proposal] = listed.json()["data"]["proposals"]
+        assert proposal["adds"] is True
+        adopted = client.post(
+            "/api/plan/session/group-training",
+            json={"session_id": proposal["session_id"]},
+            headers=WRITE,
+        )
+        assert adopted.status_code == 200, adopted.text
+        assert adopted.json()["data"]["replan"] == {"queued": True, "job_id": 1}
+        assert asked == [{"day": date(2026, 11, 17), "name": "Training geven Loopgroep Stad 90'"}]
+    finally:
+        runtime.close()
 
 
 # -- the portal -----------------------------------------------------------------------------

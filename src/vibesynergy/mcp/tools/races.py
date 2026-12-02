@@ -185,7 +185,8 @@ def register(kit: ToolKit) -> None:
         (giving a training: the trainer workout, filled from RunSynergy when it has it), ride,
         mountain_bike, virtual_ride, swim, open_water, strength, pilates, core, yoga,
         group_class, mobility, walk, hike or workout; what you leave out gets the kind's
-        default; an optional moment is not planned and keeps its day light; a sport moment
+        default; an optional moment is not planned and holds nothing (when it happens, the
+        AI coach adjusts that week, #275); a sport moment
         replaces that day's easy session of its sport, a class replaces nothing, and the
         workout method's [fixed_kinds] says which kinds count as mobility, core or
         strength), mobility ({"on", "per_week" 1-7, "minutes" 5-90, "placement"

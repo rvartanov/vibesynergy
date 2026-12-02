@@ -457,3 +457,61 @@ def test_the_ai_coachs_revision_notice_waits_for_the_contact_window(rt, monkeypa
     found = alerts._plan_revisions(rt, since)
     assert any("Blessure begonnen" in a.text for a in found)
     assert all(a.dedupe == a.key for a in found)
+
+
+# --- an optional fixed moment that happens after all (#275) -----------------------------------
+
+
+def test_an_optional_moment_that_happens_queues_a_tune_for_that_week(rt) -> None:
+    """Adopting the group training of an optional moment (never planned) queues the replan
+    at once, cause ``moment`` with action tune: the builder does not rebuild, the AI coach
+    adjusts that one week and its revision names the moment."""
+    _season(rt)
+    today = _today(rt)
+    now = _now()
+    cfg = runner_settings.load(rt)
+    assert replan.due(rt, cfg, now) is None  # the first check stores the fingerprint
+    day = today + timedelta(days=3)
+    out = replan.queue_moment(rt, day=day, name="Training geven Run group 60'", now=now)
+    assert out["queued"] is True, out
+    pending = replan.state(rt)["pending"]
+    said = f"{day.isoformat()} Training geven Run group 60'"
+    assert pending["changes"] == {"moment": {"happened": [said]}} and pending["now"] is True
+    payload = {"changes": pending["changes"]}
+    prepared = replan.prepare(rt, {}, payload, today)
+    assert prepared["from_day"] is None and prepared["revision"] is None  # no rebuild
+    item = prepared["cause"]["items"][0]
+    assert (prepared["cause"]["kind"], item["action"], item["date"]) == (
+        "moment",
+        "tune",
+        day.isoformat(),
+    )
+    assert "Training geven Run group 60'" in item["text"]
+    assert not replan.nothing_to_do(prepared)
+    lines = replan.start_lines(prepared)
+    assert f"Actie tune, alleen voor de week van {day.isoformat()}" in lines
+    # The AI coach's change is one revision with the moment as its clear cause.
+    session = next(
+        s
+        for s in plan_model.view(rt.engine, day, day + timedelta(days=6))["sessions"]
+        if s.get("status") == "planned"
+    )
+    args = {
+        "reason": "Harde training verplaatst: groepstraining gaat door.",
+        "sessions": [{"session_id": session["session_id"], "remove": True}],
+    }
+    model = FakeModel(tool_use("vibesynergy_revision_tune", args), done())
+    result = runner.run(
+        rt, "replan", "replan-moment", today, trigger="replan", payload=payload, client=model
+    )
+    assert result.status == "done", result.error
+    newest = plan_revision.latest(rt.engine, 1)[0]
+    assert newest["cause"]["kind"] == "moment"
+    assert not any(f["kind"] == "no_clear_cause" for f in newest["flags"])
+
+
+def test_an_optional_moment_with_the_task_off_is_only_logged(runtime) -> None:
+    out = replan.queue_moment(runtime, day=date(2026, 12, 8), name="Training geven Run group")
+    assert out == {"queued": False, "why": "off"}
+    assert [d["kinds"] for d in _audit(runtime, replan.ACTION)] == [["moment"]]
+    assert "pending" not in replan.state(runtime)

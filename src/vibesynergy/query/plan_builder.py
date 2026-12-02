@@ -666,10 +666,12 @@ def _place(
     that day's strength session; nothing else is replaced. Another session of the moment's
     family that day stays with two sessions a day allowed (``doubles``: at the other time of
     day), else it must go to another day (#268). Strength moves off the day before, of and
-    after a hard moment; on the day of a hard or optional moment the other hard sessions must
-    go too; strength moves off an optional moment's day. What must go is marked
-    (``_displaced``) for ``_relocate``, which tries another day before the easier template.
-    An optional moment is not planned. Then sessions on a rest day move to the next free day."""
+    after a hard moment; on the day of a hard moment the other hard sessions must go too.
+    What must go is marked (``_displaced``) for ``_relocate``, which tries another day before
+    the easier template. An optional moment ("soms") is not planned and holds nothing (#275):
+    no light day, no relocated key session, no strength moved; when it does happen, the
+    athlete adopts it (``group_training``) or tells the AI coach, and the AI coach adjusts
+    that one week. Then sessions on a rest day move to the next free day."""
     rest = set(current.get("rest_days") or [])
     if doubles is None:
         doubles = bool(current.get("doubles", True))
@@ -685,16 +687,13 @@ def _place(
         "light": set(),
     }
     light: set[str] = set()
-    # Weekdays strength moves off: around a hard moment, and the day of an optional one.
+    # Weekdays strength moves off: around a hard moment.
     away: set[int] = set()
     for moment in fixed_moments(current):
-        if not _active(moment, start, kind):
+        # An optional moment holds nothing (#275): the week is planned as if it weren't there.
+        if moment["frequency"] == "optional" or not _active(moment, start, kind):
             continue
         day = (start + timedelta(days=moment["day"])).isoformat()
-        if moment["frequency"] == "optional":
-            light.add(day)
-            away.add(moment["day"])
-            continue
         spec = FIXED_KINDS[moment["kind"]]
         family = spec.get("family")
         category = categories.get(moment["kind"])
@@ -767,7 +766,7 @@ def _place(
 
 def _strength_away(start: date, out: list[dict[str, Any]], blocked: set[int], rest: set[int]):
     """Strength sessions move off the ``blocked`` weekdays (the day before, of and after a
-    hard fixed moment; the day of an optional one) to the nearest day that is none of those,
+    hard fixed moment) to the nearest day that is none of those,
     not a rest day and has no strength yet."""
     for s in out:
         if s.get("fixed") or s["sport"] != "strength":
