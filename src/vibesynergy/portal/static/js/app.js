@@ -1,8 +1,10 @@
 // Portal shell: hash routes (#/dashboard, #/dashboard/2026-09-25, …), theme switch, footer.
 import { get, invalidateMeta, meta, prefs as loadAllPrefs, setMetaMaxAge } from "./api.js";
-import { calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
+import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
+import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { bindBugReport } from "./bugreport.js";
-import { ago, esc } from "./format.js";
+import { ago, esc, timeOfDay } from "./format.js";
+import { mountPageRefresh } from "./page_refresh.js";
 import { versionLinkHtml } from "./about_version.js";
 import { hideNews, showNews } from "./release_news.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
@@ -80,10 +82,15 @@ let renderId = 0;
 
 // A page module that can't be imported usually means a deploy replaced the files of this
 // open tab: reload once to get the new version. Not twice within a minute, so a real outage
-// shows its error instead of looping.
+// shows its error instead of looping. Never while a form in the page has unsaved input
+// (#266): then the "New version available" notice shows and the page stays as it is.
 function reloadAfterDeploy(error) {
   const text = String(error?.message || error);
   if (!/import|module script|dynamically imported/i.test(text)) return false;
+  if (holdsInput(view)) {
+    showVersionNotice();
+    return true;
+  }
   try {
     const last = Number(sessionStorage.getItem("vibesynergy-module-reload") || 0);
     if (Date.now() - last < 60_000) return false;
@@ -97,24 +104,28 @@ function reloadAfterDeploy(error) {
 
 // Check the current deployment without replacing an open form or moving keyboard focus.
 const loadedBuild = document.documentElement.dataset.buildId;
+function showVersionNotice() {
+  if (document.querySelector(".version-notice")) return;
+  const notice = document.createElement("div");
+  notice.className = "notice version-notice";
+  notice.setAttribute("role", "status");
+  notice.setAttribute("aria-live", "polite");
+  const message = document.createElement("span");
+  message.textContent = t("New version available");
+  const reload = document.createElement("button");
+  reload.type = "button";
+  reload.className = "btn primary";
+  reload.textContent = t("Reload");
+  reload.addEventListener("click", () => window.location.reload());
+  notice.append(message, reload);
+  header.after(notice);
+}
 async function checkVersion() {
   if (!loadedBuild || document.hidden || document.querySelector(".version-notice")) return;
   try {
     const response = await fetch("version", { cache: "no-store" });
     if (!response.ok || (await response.json()).build_id === loadedBuild) return;
-    const notice = document.createElement("div");
-    notice.className = "notice version-notice";
-    notice.setAttribute("role", "status");
-    notice.setAttribute("aria-live", "polite");
-    const message = document.createElement("span");
-    message.textContent = t("New version available");
-    const reload = document.createElement("button");
-    reload.type = "button";
-    reload.className = "btn primary";
-    reload.textContent = t("Reload");
-    reload.addEventListener("click", () => window.location.reload());
-    notice.append(message, reload);
-    header.after(notice);
+    showVersionNotice();
   } catch {
     // An offline browser can keep using the open page and check again later.
   }
@@ -302,6 +313,8 @@ async function render() {
     if (CHART_PAGES.has(name)) chartsLoaded = true;
     const m = await meta();
     noteServerClock(m);
+    // The page is drawn anew: no form in it has input yet (#266).
+    markClean();
     // A newer navigation started while this one was loading: drop this one.
     if (name === "settings" && args[0] === "sources") {
       await page.render(view, { args: ["data", "sources"], query, meta: m, stale: () => id !== renderId });
@@ -327,7 +340,10 @@ async function render() {
     }
   }
   if (id !== renderId) return;
-  if (rendered) renderedAt = Date.now();
+  if (rendered) {
+    renderedAt = Date.now();
+    pageRefresh.stamp(timeOfDay(new Date(renderedAt).toISOString(), serverZone));
+  }
   if (!again) document.getElementById("route-status").textContent = view.querySelector("h1")?.textContent || document.title;
   // After a release: "What changed in version …" once, above the first page (#140).
   if (rendered && !newsAsked && !sharedPages) {
@@ -504,12 +520,15 @@ async function footer() {
 applyTheme(storedTheme());
 applyPalette(storedPalette());
 window.addEventListener("vibesynergy-theme", render);
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+// The system switching to dark is not your doing: a page with unsaved input keeps it (#266).
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+  if (!holdsInput(view)) render();
+});
+watchEdits(view);
 
 // Pages that show data reload by themselves while open (Settings → System; default
-// every 5 minutes), unless the page is hidden or you are typing in it. Pages with forms
-// never do.
-const RELOADS = new Set(["dashboard", "activities", "activity", "planning", "sleep", "body", "metrics", "data", "history"]);
+// every 5 minutes), unless the page is hidden, you are typing in it or a form in it has
+// unsaved input (#266). Pages with forms never do (refresh_policy.js).
 const REFRESH_POLL_MS = 15_000;
 let refreshMin = 5;
 let renderedAt = Date.now();
@@ -550,14 +569,20 @@ async function refreshPage() {
     renderedAt,
     refreshMin,
     hidden: document.hidden,
-    pageAllowed: RELOADS.has(autoRefreshPage()),
+    pageAllowed: autoRefreshAllowed(autoRefreshPage(), route().args),
     dayChanged: changedDay,
+    dirty: holdsInput(view),
     pollMs: REFRESH_POLL_MS,
   })) return;
   const active = document.activeElement;
   if (active && active !== document.body && view.contains(active) && active.matches("input, textarea, select")) return;
   if (header.classList.contains("menu-open") || nav.querySelector("button[aria-expanded=true]")) return;
   if (changedDay) invalidateMeta();
+  await redraw();
+}
+
+// Draw the open page again in place, where you were scrolled.
+async function redraw() {
   const y = window.scrollY;
   refreshing = true;
   try {
@@ -567,6 +592,16 @@ async function refreshPage() {
     refreshing = false;
   }
 }
+
+// Refresh by hand, on every page (#266): "Updated 14:05 · Refresh" under the header.
+const pageRefresh = mountPageRefresh(header, {
+  refresh: async () => {
+    if (refreshing) return;
+    invalidateMeta();
+    await redraw();
+  },
+  dirty: () => holdsInput(view),
+});
 setInterval(refreshPage, REFRESH_POLL_MS);
 // Timers are suspended on mobile/background tabs. Catch up as soon as the user returns.
 document.addEventListener("visibilitychange", refreshPage);
@@ -664,6 +699,7 @@ loadPrefs().then(async (prefs) => {
   if (!storedPalette() && prefs.palette) persistPalette(prefs.palette);
   await setLanguage(chosen);
   labelHeader();
+  pageRefresh.relabel();
   drawNav(nav);
   render();
   checkVersion();
@@ -677,6 +713,7 @@ window.addEventListener("vibesynergy-language", async (event) => {
     notice.querySelector("button").textContent = t("Reload");
   }
   labelHeader();
+  pageRefresh.relabel();
   drawNav(nav);
   render();
 });

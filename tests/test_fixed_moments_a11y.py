@@ -1,7 +1,9 @@
 """Fixed moments in the plan builder (#249), by keyboard only: every kind is added and
 chosen with the keyboard, its defaults follow the kind, every other week asks for its start
-date, and a moment is removed again; Save opens the preview, which lists the moment. Axe
-clean with moments in the form and in the preview, at desktop and phone width. A throwaway
+date, and a moment is removed again; Save opens the preview, which lists the moment. The
+moments are an accordion: each is one closed row with a summary ("Do · avond — Training
+geven 60' · ..."), a new one opens with focus in its first field, and only one is open at a
+time. Axe clean with moments in the form and in the preview, at desktop and phone width. A throwaway
 portal with synthetic data."""
 
 import json
@@ -80,10 +82,32 @@ def test_every_kind_by_keyboard(runtime):
             )
             page.keyboard.press("Enter")
             _choose(page, kind)
+        # The accordion: the new moment is the open one; the first is a closed summary row.
         first, second = page.locator("[data-fixed]").all()
+        assert page.locator("details[data-fixed][open]").count() == 1
+        assert second.evaluate("d => d.open") and not first.evaluate("d => d.open")
+        summary = first.locator("[data-fixed-summary]")
+        assert summary.inner_text().startswith("Di · avond — "), summary.inner_text()
+        assert "elke week" in summary.inner_text()
+        # Open the first by keyboard: the second closes.
+        first.locator("summary").focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function(
+            "() => document.querySelector(\"[data-fixed='0']\").open"
+            " && !document.querySelector(\"[data-fixed='1']\").open"
+        )
         first.locator("[name=fixed_day]").focus()
         page.keyboard.press("ArrowDown")
         page.keyboard.press("ArrowDown")  # Tuesday → Thursday
+        page.wait_for_function(
+            "() => document.querySelector(\"[data-fixed='0'] [data-fixed-summary]\")"
+            ".textContent.startsWith('Do ')"
+        )
+        assert page.locator("details[data-fixed][open]").count() == 1
+        second.locator("summary").focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("() => document.querySelector(\"[data-fixed='1']\").open")
+        assert not first.evaluate("d => d.open")
         second.locator("[name=fixed_frequency]").focus()
         page.keyboard.press("ArrowDown")  # every week → every other week
         page.wait_for_function(
@@ -93,6 +117,7 @@ def test_every_kind_by_keyboard(runtime):
         start.wait_for()
         start.focus()
         page.keyboard.type("16112026")
+        assert "om de week" in page.locator("[data-fixed='1'] [data-fixed-summary]").inner_text()
         for width in (1280, 390):
             page.set_viewport_size({"width": width, "height": 900})
             violations = run_axe(page)

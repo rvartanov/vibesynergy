@@ -719,6 +719,23 @@ ITEMS: tuple[Item, ...] = (
         "or replan) and its data. Triggers without a KB rule stay off (audit "
         "replan.triggers_off).",
     ),
+    Item(
+        "266-unsaved-forms",
+        "you",
+        "The page no longer refreshes while you fill something in. After a reload the plan "
+        "builder and the race form offer your unsaved changes back.",
+    ),
+    Item(
+        "266-refresh-button",
+        "you",
+        "Every page shows when it was updated, with a Refresh button right under the header.",
+    ),
+    Item(
+        "266-fixed-accordion",
+        "you",
+        "Fixed moments in the plan builder are closed rows with a short summary; open one to "
+        "change it.",
+    ),
 )
 
 VERSION = RELEASES[0].version
