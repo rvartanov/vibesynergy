@@ -163,11 +163,20 @@ def register(kit: ToolKit) -> None:
         approval_id: str | None = None,
     ) -> dict[str, Any]:
         """Change the plan builder settings the season plan is built with: rest_days
-        (weekdays 0 = Monday to 6), fixed moments ([{"day", "sport" run|ride|swim|strength,
-        "name", "minutes"}], the whole list), mobility ({"on", "per_week" 1-7, "minutes"
-        5-90, "placement" after_easy|rest_day|before_run}; what you leave out keeps its
-        value), strength (on/off), hours_min and hours_max (hours per week), rhythm,
-        taper_weeks (1-4), tests, doubles. Only what you pass changes. These are the
+        (weekdays 0 = Monday to 6), fixed moments (the whole list, at most 10: [{"day" 0-6,
+        "kind", "name", "minutes" 10-300, "time" morning|afternoon|evening, "load"
+        easy|moderate|hard, "frequency" weekly|biweekly|optional, "start" yyyy-mm-dd (for
+        biweekly), "counts_toward_hours", "in_race_week"}]; kind is run, trail_run, coaching
+        (giving a training: the trainer workout, filled from RunSynergy when it has it), ride,
+        mountain_bike, virtual_ride, swim, open_water, strength, pilates, core, yoga,
+        group_class, mobility, walk, hike or workout; what you leave out gets the kind's
+        default; an optional moment is not planned and keeps its day light; a sport moment
+        replaces that day's easy session of its sport, a class replaces nothing, and the
+        workout method's [fixed_kinds] says which kinds count as mobility or strength),
+        mobility ({"on", "per_week" 1-7, "minutes" 5-90, "placement"
+        after_easy|rest_day|before_run}; what you leave out keeps its value), strength
+        (on/off), hours_min and hours_max (hours per week), rhythm, taper_weeks (1-4), tests,
+        doubles. Only what you pass changes. These are the
         athlete's choices: change them only when he asks. With requested_by_athlete and
         request_ref (his words, or comment:<id> of his comment on a revision) the athlete's
         own agent and the primary AI coach change it at once: the season plan is rebuilt

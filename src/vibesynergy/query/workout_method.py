@@ -85,10 +85,25 @@ GARMIN_SWIM_INTENSITIES = (
 )
 
 
+# Fixed moments in the plan builder (#249). ``[fixed_kinds]``: which category a kind of fixed
+# moment counts as (``mobility``: one fewer mobility session that week; ``strength``: it takes
+# the place of that day's strength session; ``core``: core and stability, kept for a later
+# core option). ``[fixed_templates]``: per sport (run, ride, swim) and load (easy, moderate,
+# hard) the template a fixed sport moment is built from. Both come from the article only:
+# without ``[fixed_kinds]`` no moment lowers or replaces anything of another kind; without a
+# template a sport moment is an open timed workout with its name and load.
+FIXED_KINDS = "fixed_kinds"
+FIXED_TEMPLATES = "fixed_templates"
+FIXED_CATEGORIES = ("mobility", "core", "strength")
+FIXED_TEMPLATE_SPORTS = ("run", "ride", "swim")
+# Tables that are not templates.
+SETTING_TABLES = (MOBILITY, GARMIN_SWIM, FIXED_KINDS, FIXED_TEMPLATES)
+
+
 def kb_only(table: str) -> bool:
     """A table that comes from the article only, never from the seed (mobility, #126; the
-    Garmin swim intensities, #244)."""
-    return table in (MOBILITY, GARMIN_SWIM) or table.startswith(KB_ONLY_PREFIX + "_")
+    Garmin swim intensities, #244; the fixed moments, #249)."""
+    return table in SETTING_TABLES or table.startswith(KB_ONLY_PREFIX + "_")
 
 
 # --- the form of the block ------------------------------------------------------------------
@@ -428,6 +443,44 @@ def _garmin_swim_settings(
     return out
 
 
+def _fixed_kinds_settings(mine: Any, problems: list[str], missing: list[str]) -> dict | None:
+    """The [fixed_kinds] table from the article alone (#249): kind -> category."""
+    if not isinstance(mine, dict):
+        if mine is not None:
+            problems.append(f"{FIXED_KINDS} is not a table")
+        missing.append(FIXED_KINDS)
+        return None
+    out: dict[str, str] = {}
+    for key, value in mine.items():
+        if value in FIXED_CATEGORIES:
+            out[key] = value
+        else:
+            problems.append(f"{FIXED_KINDS}.{key} has the wrong form")
+    return out or None
+
+
+def _fixed_templates_settings(
+    mine: Any, templates: dict[str, Any], problems: list[str]
+) -> dict | None:
+    """The [fixed_templates] table from the article alone (#249): sport -> load -> template."""
+    if mine is None:
+        return None
+    if not isinstance(mine, dict):
+        problems.append(f"{FIXED_TEMPLATES} is not a table")
+        return None
+    out: dict[str, dict[str, str]] = {}
+    for sport, loads in mine.items():
+        if sport not in FIXED_TEMPLATE_SPORTS or not isinstance(loads, dict):
+            problems.append(f"{FIXED_TEMPLATES}.{sport} has the wrong form")
+            continue
+        for load, tid in loads.items():
+            if load not in LOADS or tid not in templates or not str(tid).startswith(sport):
+                problems.append(f"{FIXED_TEMPLATES}.{sport}.{load} has the wrong form")
+                continue
+            out.setdefault(sport, {})[load] = tid
+    return out or None
+
+
 def merge_all(
     data: dict[str, Any] | None, seed: dict[str, Any]
 ) -> tuple[dict, dict, list[str], list[str], dict[str, dict[str, Any]]]:
@@ -438,10 +491,14 @@ def merge_all(
         {k: v for k, v in data.items() if not kb_only(k)},
         {k: v for k, v in seed.items() if not kb_only(k)},
     )
-    problems += [f"{tid} is not a template" for tid in data if kb_only(tid) and tid not in seed]
+    problems += [
+        f"{tid} is not a template"
+        for tid in data
+        if kb_only(tid) and tid not in seed and tid not in SETTING_TABLES
+    ]
     missing: list[str] = []
     for tid in seed:
-        if kb_only(tid) and tid not in (MOBILITY, GARMIN_SWIM):
+        if kb_only(tid) and tid not in SETTING_TABLES:
             found = _kb_only_template(tid, data.get(tid), problems, missing)
             if found is not None:
                 templates[tid] = found
@@ -454,6 +511,13 @@ def merge_all(
         found = _garmin_swim_settings(data.get(GARMIN_SWIM), problems, missing)
         if found is not None:
             settings[GARMIN_SWIM] = found
+    if FIXED_KINDS in seed:
+        found = _fixed_kinds_settings(data.get(FIXED_KINDS), problems, missing)
+        if found is not None:
+            settings[FIXED_KINDS] = found
+    found = _fixed_templates_settings(data.get(FIXED_TEMPLATES), templates, problems)
+    if found is not None:
+        settings[FIXED_TEMPLATES] = found
     return templates, fallbacks, problems, missing, settings
 
 
@@ -575,7 +639,7 @@ def lint_body(body_md: str | None) -> list[str]:
     out += [problem.split(" ", 1)[0] for problem in method.problems]
     # Mobility (#126) and the Garmin swim intensities (#244) are optional: an article without
     # them is fine, one with part of them is not.
-    absent = {MOBILITY, GARMIN_SWIM, *(t for t in _seed_tables() if kb_only(t))}
+    absent = {*SETTING_TABLES, *(t for t in _seed_tables() if kb_only(t))}
     out += [name.split(":", 1)[0] for name in method.missing if name not in absent]
     return list(dict.fromkeys(out))
 
@@ -601,6 +665,8 @@ def explain(engine: Engine | None, template_id: str | None = None) -> dict[str, 
         "missing": method.missing,
         "mobility": method.settings.get(MOBILITY),
         "garmin_swim": method.settings.get(GARMIN_SWIM),
+        "fixed_kinds": method.settings.get(FIXED_KINDS),
+        "fixed_templates": method.settings.get(FIXED_TEMPLATES),
         "templates": {
             tid: {"values": method.values(tid), "from_seed": method.fallback.get(tid, [])}
             for tid in ids

@@ -40,6 +40,20 @@ The short "What changed" the portal shows after an update is in
   or cancel. Drafts are listed on the season view, the plan builder and the races card. A
   change you ask your AI coach for is carried out at once, with a notice that quotes your
   request (#245).
+- Fixed moments in the plan builder now offer every sport and kind the plan knows, grouped:
+  running (road, trail, giving a training), cycling (road, mountain bike, indoor), swimming
+  (pool, open water), strength and classes (strength, pilates, core and stability, yoga, a
+  group class, mobility) and other (walking, hiking, another workout). Each moment has its
+  time of day, load (easy, moderate, hard), how often (every week, every other week from a
+  date, or sometimes), whether it counts toward the week's hours and whether it stays in
+  race week. A moment only replaces a session of the same kind that day: a group run takes
+  an easy run's place, a class comes on top of strength. Yoga and mobility moments stand for
+  a mobility session; pilates is core and stability and does not. Strength moves away from
+  the days around a hard moment, and a "sometimes" moment is not planned but keeps its day
+  light. Every moment comes with a complete workout: giving a training as a trainer workout
+  (filled from RunSynergy when the group training is there), a class as one open step on
+  your watch as its own Garmin type (pilates, yoga, mobility, strength or cardio). The
+  preview shows what they change, and your AI coach can set them too (#249).
 
 ## 0.1.0-beta.0.41 – 2-12-2026
 
