@@ -366,8 +366,11 @@ Details: [SOURCES.md](SOURCES.md).
   count as mobility (one mobility session fewer that week), strength (it takes the day's
   strength session's place) or core and stability (one core session fewer that week, #250)
   comes from the workout method (`[fixed_kinds]`); anything else comes on top. Strength moves off the day before, of and
-  after a hard moment; a "sometimes" moment is not planned but keeps its day light (no hard
-  session). Every moment is a complete workout: giving a training is a trainer workout
+  after a hard moment. A "sometimes" moment is not planned and holds nothing (#275): the
+  week is planned as if it weren't there. When it happens after all, you adopt its group
+  training from RunSynergy (offered to add, since it is not in the plan) or tell the AI
+  coach, and the AI coach adjusts that one week (replan with action tune: the hard-day
+  spacing by the method). Every moment is a complete workout: giving a training is a trainer workout
   (filled from RunSynergy's group training when there is one, #235), a class one open step
   until you stop it, delivered as its Garmin type (pilates, yoga, mobility, strength,
   cardio), a sport moment the method's template at its load (`[fixed_templates]`) or one

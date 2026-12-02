@@ -127,7 +127,7 @@ function fixedHtml(m, i, open) {
       ${biweekly ? `<label>${esc(t("Every other week from"))} <input class="btn" type="date" name="fixed_start" required value="${esc(m.start || "")}"></label>` : ""}
       <label class="check"><input type="checkbox" name="fixed_counts"${m.counts_toward_hours ? " checked" : ""}> <span>${esc(t("Counts toward the week's hours"))}</span></label>
       <label class="check"><input type="checkbox" name="fixed_race_week"${m.in_race_week ? " checked" : ""}> <span>${esc(t("Also in race week"))}</span></label>
-      <p class="sub" id="${id}-often">${esc(t("Sometimes: not planned, but that day stays light so you can join."))}</p>
+      <p class="sub" id="${id}-often">${esc(t("Sometimes: not planned. If you do it, the AI coach adjusts that week."))}</p>
       <button class="btn" type="button" data-fixed-remove="${i}">${esc(t("Remove"))}</button>
     </fieldset></details>`;
 }

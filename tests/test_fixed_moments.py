@@ -281,7 +281,10 @@ def test_every_other_week_appears_in_alternate_weeks(runtime) -> None:
     assert has[:5] == [False, True, False, True, False]
 
 
-def test_an_optional_moment_is_not_planned_and_its_day_stays_light(runtime) -> None:
+def test_an_optional_moment_holds_nothing(runtime) -> None:
+    """#275: an optional ("soms") Tuesday moment is not planned and holds nothing: the
+    Tuesday key stays where it is, nothing is eased or relocated, strength stays put. The
+    week is the same as without the moment."""
     _settings(runtime, [])
     plain = _weeks(runtime)
     hard_tuesdays = [
@@ -293,7 +296,11 @@ def test_an_optional_moment_is_not_planned_and_its_day_stays_light(runtime) -> N
     weeks = _weeks(runtime)
     assert not any(s.get("fixed") for w in weeks for s in w["sessions"])
     for i in hard_tuesdays:
-        assert not [s for s in _on(weeks[i], 1) if s.get("load") == "hard"]
+        assert [s for s in _on(weeks[i], 1) if s.get("load") == "hard"]
+    for before, after in zip(plain, weeks, strict=True):
+        assert before["sessions"] == after["sessions"]
+    flat = [s for w in weeks for s in w["sessions"]]
+    assert not any(s.get("eased_for") or s.get("moved_for_fixed") or s.get("was") for s in flat)
 
 
 def test_race_week_only_when_chosen(runtime) -> None:
@@ -456,13 +463,24 @@ def test_the_builder_lists_the_kinds_and_their_defaults(runtime) -> None:
     assert info["settings"]["fixed"][0]["kind"] == "run"
 
 
-def test_strength_moves_off_an_optional_moments_day(runtime) -> None:
+def test_strength_stays_on_an_optional_moments_day(runtime) -> None:
+    """#275: an optional moment no longer moves strength off its day."""
     _settings(runtime, [])
     plain = _weeks(runtime)[0]
-    maybe = {"day": 0, "kind": "run", "name": "Stand-in", "minutes": 60, "frequency": "optional"}
+    strength_day = next(
+        date.fromisoformat(s["date"]).weekday()
+        for s in plain["sessions"]
+        if s["sport"] == "strength"
+    )
+    maybe = {
+        "day": strength_day,
+        "kind": "run",
+        "name": "Stand-in",
+        "minutes": 60,
+        "frequency": "optional",
+    }
     _settings(runtime, [maybe])
     week = _weeks(runtime)[0]
-    assert not [s for s in _on(week, 0) if s["sport"] == "strength"]
-    strength = [s for s in week["sessions"] if s["sport"] == "strength"]
-    assert len(strength) == sum(s["sport"] == "strength" for s in plain["sessions"])
-    assert any(s.get("moved_for_fixed") for s in strength)
+    assert [s for s in _on(week, strength_day) if s["sport"] == "strength"]
+    assert not any(s.get("moved_for_fixed") for s in week["sessions"])
+    assert week["sessions"] == plain["sessions"]

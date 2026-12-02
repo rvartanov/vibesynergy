@@ -3,6 +3,7 @@ registers these modules in sequence, so routes match exactly as before."""
 
 from __future__ import annotations
 
+import logging
 from datetime import date, timedelta
 from typing import Any
 
@@ -31,6 +32,8 @@ from vibesynergy.query import (
     workouts,
 )
 from vibesynergy.query import series as qs
+
+log = logging.getLogger(__name__)
 
 
 def register(kit: PortalKit) -> None:
@@ -117,12 +120,23 @@ def register(kit: PortalKit) -> None:
 
     @router.post("/plan/session/group-training")
     def plan_session_group_training(request: PlanSessionChange) -> dict[str, Any]:
-        """Adopt the RunSynergy workout for a "Training geven" session."""
+        """Adopt the RunSynergy workout for a "Training geven" session. A group training
+        not in the plan (an optional fixed moment, #275) is added, and the AI coach's replan
+        is queued for that week (``tune``)."""
+        from vibesynergy.coach_runner import replan
         from vibesynergy.query import group_training, plan_model
 
         _own_plan_leads()
         out = group_training.adopt(engine, request.session_id, author="portal")
         plan_model.mirror_soon(rt.jobs)
+        if out.get("adds"):
+            try:
+                out["replan"] = replan.queue_moment(
+                    rt, day=_date(out["date"]), name=str(out.get("name") or "")
+                )
+            except Exception:  # the adoption itself stands
+                log.exception("queueing the week's replan after adopting failed")
+                out["replan"] = {"queued": False, "why": "error"}
         return envelope(out)
 
     @router.get("/activity-weather")

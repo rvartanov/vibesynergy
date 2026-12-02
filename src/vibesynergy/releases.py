@@ -771,6 +771,19 @@ ITEMS: tuple[Item, ...] = (
         "relocated, incomplete and limits name the rest. vibesynergy_plan_settings_set takes "
         "strength_place and mobility/core days and combined placements.",
     ),
+    Item(
+        "275-optional-moment",
+        "you",
+        "A fixed moment you only do sometimes no longer changes your plan. Do you do it after "
+        "all, adopt its group training or tell the AI coach: the AI coach adjusts that week.",
+    ),
+    Item(
+        "275-optional-moment-ai",
+        "ai",
+        "A fixed moment with frequency optional holds nothing in the season engine. Adopting "
+        "its RunSynergy group training adds the session and queues the replan at once with "
+        "cause moment (action tune) for that week only.",
+    ),
 )
 
 VERSION = RELEASES[0].version
