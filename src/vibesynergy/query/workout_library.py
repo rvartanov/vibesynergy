@@ -200,6 +200,93 @@ def _core(v: Values, **params: Any) -> list[str]:
     return [garmin_strength.sport_line(garmin_strength.CORE), *_strength(v, sets=rounds)]
 
 
+def _s_one_step(v: Values, minutes: float, **_: Any) -> Steps:
+    return _one_step(v, minutes)
+
+
+def _s_long(v: Values, minutes: float, **_: Any) -> Steps:
+    return _run_long(v, minutes)
+
+
+def _s_intervals(
+    v: Values,
+    reps: int,
+    work_min: float,
+    rest_min: float | None = None,
+    low: float | None = None,
+    high: float | None = None,
+    **_: Any,
+) -> Steps:
+    """Warm-up, ``reps`` x (work, recovery), cool-down (#253). The recovery's length comes
+    from ``rest_min`` or the method; the work's bounds from ``low``/``high`` when given."""
+    bounds = (low, high) if low is not None and high is not None else None
+    rest = v.step("recovery", minutes=rest_min) if rest_min else v.step("recovery")
+    steps = [v.step("work", minutes=work_min, bounds=bounds), rest]
+    out = [v.step("warmup")] if v.entry("warmup") else []
+    out.append(_repeat(reps, steps))
+    if v.entry("cooldown"):
+        out.append(v.step("cooldown"))
+    return out
+
+
+def _s_endurance(v: Values, minutes: float, **_: Any) -> Steps:
+    return _ride_endurance(v, minutes)
+
+
+def _s_test(v: Values, minutes: float | None = None, **_: Any) -> Steps:
+    work = v.step("work", minutes=minutes) if minutes else v.step("work")
+    return [v.step("warmup"), work, v.step("cooldown")]
+
+
+def _s_swim_sets(v: Values, reps: int, metres: int, **_: Any) -> Steps:
+    return _swim_endurance(v, reps, metres)
+
+
+def _s_strides(v: Values, minutes: float, reps: int, **_: Any) -> Steps:
+    """An easy run, then ``reps`` short strides with a jog or walk between (#253)."""
+    block = reps * (v.minutes("stride") + v.minutes("stride_rest"))
+    return [
+        v.step("work", minutes=max(minutes - block, v.floor("work"))),
+        _repeat(reps, [v.step("stride", "work"), v.step("stride_rest", "recovery")]),
+    ]
+
+
+def _s_two_part(v: Values, minutes: float, block_minutes: float, **_: Any) -> Steps:
+    """Warm-up, an easy part, then a block (race pace) to the end (#253)."""
+    warm = v.minutes("warmup") if v.entry("warmup") else 0
+    out = [v.step("warmup")] if warm else []
+    first = max(minutes - warm - block_minutes, 0)
+    if first:
+        out.append(v.step("part_a", "work", minutes=first))
+    out.append(v.step("part_b", "work", minutes=block_minutes))
+    return out
+
+
+# The step builder per ``structure`` of a template from the knowledge base (#253).
+STRUCTURES: dict[str, Callable[..., Steps]] = {
+    "one_step": _s_one_step,
+    "long": _s_long,
+    "intervals": _s_intervals,
+    "endurance": _s_endurance,
+    "test": _s_test,
+    "swim_sets": _s_swim_sets,
+    "strides": _s_strides,
+    "two_part": _s_two_part,
+}
+
+
+def template(template_id: str, method: Method | None = None) -> Template | None:
+    """A template of the library, or one the knowledge base defines with its structure."""
+    found = BY_ID.get(template_id)
+    if found is not None:
+        return found
+    values = _method(method).values(template_id)
+    build = STRUCTURES.get(values.get("structure") or "")
+    if build is None or values.get("sport") not in ("run", "ride", "swim"):
+        return None
+    return Template(template_id, values["sport"], build)
+
+
 TEMPLATES: tuple[Template, ...] = (
     Template("run_recovery", "run", _one_step),
     Template("run_easy", "run", _one_step),
@@ -266,10 +353,15 @@ def catalogue(lang: str = "nl", method: Method | None = None) -> list[dict[str, 
     method), and which version of the method that is."""
     method = _method(method)
     out = []
-    for t in TEMPLATES:
+    extra = [
+        found
+        for tid in method.templates
+        if tid not in BY_ID and (found := template(tid, method)) is not None
+    ]
+    for t in (*TEMPLATES, *extra):
         if not method.has(t.id):
             continue  # a mobility or core template the KB does not have yet (#126, #250)
-        v = Values(t.id, method.values(t.id))
+        v = Values(t.id, method.values(t.id), lang)
         params = dict(v.get("params") or {})
         out.append(
             {
@@ -292,18 +384,18 @@ def render(
 ) -> dict[str, Any]:
     """One workout from a template and the method: name, intervals.icu text, planned
     seconds and the ``method`` stamp (article, version, values taken from the seed)."""
-    template = BY_ID.get(template_id)
-    if template is None:
-        raise ValueError(f"unknown template {template_id!r}; see the catalogue")
     if lang not in ("nl", "en"):
         raise ValueError("lang is nl or en")
     method = _method(method)
-    if not method.has(template.id):
+    found = template(template_id, method)
+    if found is None:
+        raise ValueError(f"unknown template {template_id!r}; see the catalogue")
+    if not method.has(found.id):
         raise ValueError(
             f"{template_id} is not in the workout method yet: add [{template_id}] to the "
             f"knowledge-base article {workout_method.SLUG}"
         )
-    v = Values(template.id, method.values(template.id))
+    v = Values(found.id, method.values(found.id), lang)
     known = dict(v.get("params") or {})
     unknown = set(params) - set(known)
     if unknown:
@@ -315,23 +407,23 @@ def render(
         if isinstance(value, float) and value.is_integer():
             values[key] = int(value)  # 75.0 over MCP is 75: "Duurrit Z2 75'"
     base = {
-        "template": template.id,
-        "sport": template.sport,
+        "template": found.id,
+        "sport": found.sport,
         "name": _name(v, lang, values),
-        "type": _ICU_TYPE[template.sport],
+        "type": _ICU_TYPE[found.sport],
         "load": v.get("load"),
         "easier": v.get("easier") or None,
         "params": values,
-        "method": method.stamp(template.id),
+        "method": method.stamp(found.id),
     }
-    if template.garmin is not None:
-        lines = template.garmin(v, **values)
+    if found.garmin is not None:
+        lines = found.garmin(v, **values)
         # The gear the exercises name (a mat, a band, a foam roller), as the notes' first
         # line (#112).
         intro = gear_line.add(
             v.text("cue", lang),
             [{"cue": line} for line in [v.text("cue", lang), *lines]],
-            template.sport,
+            found.sport,
             lang,
         )
         text = "\n\n".join(
@@ -346,17 +438,17 @@ def render(
             "text": text,
             "seconds": int(timedelta(minutes=values["minutes"]).total_seconds()),
         }
-        if template.sport == "strength":
+        if found.sport == "strength":
             out["note"] = "No weights: add weight= per exercise from the athlete's history."
         return out
-    steps = template.build(v, **values)
+    steps = found.build(v, **values)
     intro = v.text("cue", lang)
-    if template.id == "swim_technique":  # the week's drill focus explained
+    if found.id == "swim_technique":  # the week's drill focus explained
         from vibesynergy.query import swim_drills
 
         intro = swim_drills.intro(swim_drills.focus_for_week(int(values["week"])), lang)
     # The gear its steps name, as the first line of its notes (#112).
-    intro = gear_line.add(intro, steps, template.sport, lang)
+    intro = gear_line.add(intro, steps, found.sport, lang)
     workout = Workout(steps=steps, intro=intro)
     return {
         **base,

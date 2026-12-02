@@ -41,14 +41,34 @@ LINT_CHECK = "workout_value"
 _BLOCK = re.compile(r"^```toml[ \t]*\n(.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
 _LEADING_COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.DOTALL)
 
-TARGETS = ("ftp_pct", "lthr_pct", "hr_zone", "pace_zone")
-# The workout model's name of each target (workout_model: pct_ftp, pct_lthr, hr_zone, pace_zone).
+TARGETS = ("ftp_pct", "lthr_pct", "hr_zone", "pace_zone", "pace_pct")
+# The workout model's name of each target (workout_model: pct_ftp, pct_lthr, hr_zone, pace_zone,
+# pct_pace: % of threshold pace, #253).
 MODEL_TARGET = {
     "ftp_pct": "pct_ftp",
     "lthr_pct": "pct_lthr",
     "hr_zone": "hr_zone",
     "pace_zone": "pace_zone",
+    "pace_pct": "pct_pace",
 }
+# Targets a training method names in its own words (#253). They stay relative (ICU-6): the
+# step shows them as a cue (``RPE 8-9``, ``T-tempo``, ``CSS +6 s/100 m``) and renders the
+# relative target the step also names (a zone or a percentage), or, for a method template,
+# the one its ``[zones.<sport>]`` gives for that name (``plan_methods``). A swim never gets a
+# pace target in m/s (#244). The step fields are in STEP_FIELDS; ``annotation`` words them.
+# Structures a template from the knowledge base can have (``structure``, #253): the step
+# builders of the workout library. A template with a structure needs no code of its own.
+STRUCTURES = (
+    "one_step",
+    "long",
+    "intervals",
+    "endurance",
+    "test",
+    "swim_sets",
+    "strides",
+    "two_part",
+)
+SPORTS = ("run", "ride", "swim")
 LANGS = ("nl", "en")
 LOADS = ("easy", "moderate", "hard")
 
@@ -142,6 +162,10 @@ def _count_or(param: str):
     return check
 
 
+def _labels(value: Any) -> bool:
+    return isinstance(value, list) and len(value) == 1 and isinstance(value[0], str)
+
+
 STEP_FIELDS = {
     "minutes": _number,
     "seconds": _number,
@@ -152,6 +176,18 @@ STEP_FIELDS = {
     "cadence": _cadence,
     "cue": lambda v: isinstance(v, str),
     "cue_repeat": lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 1,
+    # A method's own words for the intensity (#253): shown as a cue (``annotation``).
+    "rpe": _bounds,
+    "lactate": _bounds,
+    "hr_cap": lambda v: isinstance(v, str) and bool(v.strip()),
+    "css_offset": lambda v: isinstance(v, list) and len(v) == 1 and isinstance(v[0], (int, float)),
+    "race_pace": _labels,
+    "daniels_pace": _labels,
+    # With race_pace: seconds per km faster (negative) or slower, or a % slower band.
+    "offset_s_km": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "slower_pct": _bounds,
+    # With hr_cap: how far under the cap the step may go, in beats.
+    "cap_width": _number,
 }
 EXERCISE_FIELDS = {
     "code": lambda v: isinstance(v, str) and bool(v.strip()),
@@ -177,8 +213,13 @@ TEMPLATE_FIELDS = {
     # Mobility (#126): the minutes of one round through the exercises; a longer session
     # does each exercise more sets.
     "round_minutes": lambda v: _number(v) and v > 0,
+    # A template from the knowledge base only (#253): the step builder it uses and its sport.
+    "structure": lambda v: v in STRUCTURES,
+    "sport": lambda v: v in SPORTS,
     # steps and exercises are checked per item
 }
+# What a template from the knowledge base must have (#253).
+STRUCTURED_REQUIRED = ("structure", "name", "cue", "load", "params", "steps")
 
 
 def _count(low: int, high: int):
@@ -405,6 +446,55 @@ def _kb_only_template(
     return out
 
 
+def template_sport(tid: str, values: dict[str, Any]) -> str | None:
+    """The sport of a template from the knowledge base (#253): its ``sport``, else the sport
+    its id names (``run_tempo``, ``maf_test_ride``)."""
+    if values.get("sport") in SPORTS:
+        return values["sport"]
+    return next((part for part in tid.split("_") if part in SPORTS), None)
+
+
+def structured_template(
+    tid: str, mine: Any, problems: list[str], missing: list[str]
+) -> dict[str, Any] | None:
+    """A template that exists in the knowledge base only and names its ``structure`` (#253):
+    its values in the right form, or None when it lacks one it needs. No seed fills it in."""
+    if not isinstance(mine, dict):
+        problems.append(f"{tid} is not a table")
+        return None
+    out: dict[str, Any] = {}
+    for key, value in mine.items():
+        if key == "steps":
+            steps = {}
+            for name, step in (value or {}).items() if isinstance(value, dict) else ():
+                bad = [
+                    k
+                    for k, v in (step.items() if isinstance(step, dict) else ())
+                    if k not in STEP_FIELDS or not STEP_FIELDS[k](v)
+                ]
+                if isinstance(step, dict) and not bad:
+                    steps[name] = step
+                else:
+                    problems.append(f"{tid}.steps.{name} has the wrong form")
+            out["steps"] = steps
+            continue
+        check = TEMPLATE_FIELDS.get(key)
+        if check is None:
+            problems.append(f"{tid}.{key} is not a template value")
+        elif check(value):
+            out[key] = value
+        else:
+            problems.append(f"{tid}.{key} has the wrong form")
+    lacking = [key for key in STRUCTURED_REQUIRED if key not in out]
+    if template_sport(tid, out) is None:
+        lacking.append("sport")
+    if lacking:
+        missing += [f"{tid}.{key}" for key in lacking]
+        return None
+    out["sport"] = template_sport(tid, out)
+    return out
+
+
 def _light_settings(
     table: str,
     fields: dict[str, Any],
@@ -518,12 +608,23 @@ def merge_all(
         for tid in data
         if kb_only(tid) and tid not in seed and tid not in SETTING_TABLES
     ]
+    # Templates from the knowledge base only, with their structure (#253).
+    structured = {
+        tid: v
+        for tid, v in data.items()
+        if tid not in seed and isinstance(v, dict) and "structure" in v
+    }
+    problems[:] = [p for p in problems if p.split(" ", 1)[0] not in structured]
     missing: list[str] = []
     for tid in seed:
         if kb_only(tid) and tid not in SETTING_TABLES:
             found = _kb_only_template(tid, data.get(tid), problems, missing)
             if found is not None:
                 templates[tid] = found
+    for tid, mine in structured.items():
+        found = structured_template(tid, mine, problems, missing)
+        if found is not None:
+            templates[tid] = found
     settings: dict[str, dict[str, Any]] = {}
     for table, fields in ((MOBILITY, MOBILITY_FIELDS), (CORE, CORE_FIELDS)):
         if table in seed:
@@ -619,11 +720,26 @@ def article(engine: Engine | None) -> dict[str, Any] | None:
 
 
 def load(engine: Engine | None) -> Method:
-    """The method in use now: the active article over the seed, else the seed."""
+    """The method in use now: the active article over the seed, else the seed; plus the
+    templates of the training methods in the knowledge base (``plan_methods``, #253)."""
     found = article(engine)
     if found is None:
-        return seed_method()
-    return from_body(found["body_md"], version=found["version"])
+        method = seed_method()
+    else:
+        method = from_body(found["body_md"], version=found["version"])
+    return with_plan_methods(engine, method)
+
+
+def with_plan_methods(engine: Engine | None, method: Method) -> Method:
+    """The method with the templates the training-method articles define (``[templates.*]``
+    of ``method-<id>``, #253). A template id the workout method has wins."""
+    if engine is None:
+        return method
+    from vibesynergy.query import plan_methods
+
+    for tid, values in plan_methods.templates(engine).items():
+        method.templates.setdefault(tid, values)
+    return method
 
 
 def versions(engine: Engine | None) -> list[Method]:
@@ -701,12 +817,78 @@ def explain(engine: Engine | None, template_id: str | None = None) -> dict[str, 
 # --- the step a template asks for ------------------------------------------------------------
 
 
+_RACE_NAMES = {
+    "nl": {"5k": "5 km", "10k": "10 km", "half": "halve marathon", "marathon": "marathon"},
+    "en": {"5k": "5k", "10k": "10k", "half": "half marathon", "marathon": "marathon"},
+}
+_WORDS = {
+    "nl": {
+        "pace": "{name}-tempo",
+        "race": "racetempo {name}",
+        "offset": "{offset:+g} s/km",
+        "slower": "{range} % trager dan {said}",
+        "cap": "onder je {name}-hartslag",
+        "width": "tot {width:g} slagen eronder",
+        "css": "CSS-tempo",
+        "css_off": "CSS {offset:+g} s/100 m",
+        "lactate": "lactaat {range} mmol/L",
+    },
+    "en": {
+        "pace": "{name} pace",
+        "race": "{name} race pace",
+        "offset": "{offset:+g} s/km",
+        "slower": "{range} % slower than {said}",
+        "cap": "under your {name} heart rate",
+        "width": "up to {width:g} beats below",
+        "css": "CSS pace",
+        "css_off": "CSS {offset:+g} s/100 m",
+        "lactate": "lactate {range} mmol/L",
+    },
+}
+
+
+def _range(value: list[float]) -> str:
+    low, high = value[0], value[-1]
+    return f"{low:g}" if low == high else f"{low:g}-{high:g}"
+
+
+def annotation(entry: dict[str, Any], lang: str = "nl") -> str:
+    """A method's own words for a step's intensity (#253), as cue text: ``T-tempo``,
+    ``racetempo marathon``, ``RPE 8-9``, ``lactaat 2-3 mmol/L``, ``CSS +6 s/100 m``."""
+    words = _WORDS.get(lang, _WORDS["nl"])
+    out: list[str] = []
+    if entry.get("daniels_pace"):
+        out.append(words["pace"].format(name=entry["daniels_pace"][0]))
+    if entry.get("race_pace"):
+        name = entry["race_pace"][0]
+        said = words["race"].format(name=_RACE_NAMES.get(lang, {}).get(name, name))
+        if entry.get("offset_s_km"):
+            said += " " + words["offset"].format(offset=entry["offset_s_km"])
+        if entry.get("slower_pct"):
+            said = words["slower"].format(range=_range(entry["slower_pct"]), said=said)
+        out.append(said)
+    if entry.get("hr_cap"):
+        said = words["cap"].format(name=str(entry["hr_cap"]).upper())
+        if entry.get("cap_width"):
+            said += " (" + words["width"].format(width=entry["cap_width"]) + ")"
+        out.append(said)
+    if entry.get("css_offset"):
+        offset = entry["css_offset"][0]
+        out.append(words["css"] if not offset else words["css_off"].format(offset=offset))
+    if entry.get("lactate"):
+        out.append(words["lactate"].format(range=_range(entry["lactate"])))
+    if entry.get("rpe"):
+        out.append(f"RPE {_range(entry['rpe'])}")
+    return ", ".join(out)
+
+
 class Values:
     """One template's values, as the library's structure code reads them."""
 
-    def __init__(self, template_id: str, values: dict[str, Any]) -> None:
+    def __init__(self, template_id: str, values: dict[str, Any], lang: str = "nl") -> None:
         self.id = template_id
         self.data = values
+        self.lang = lang
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.data.get(key, default)
@@ -780,6 +962,9 @@ class Values:
         if entry.get("cadence"):
             step["cadence"] = list(entry["cadence"])
         text = cue if cue is not None else entry.get("cue")
+        said = annotation(entry, self.lang)
+        if said:
+            text = f"{text} ({said})" if text else said
         if text:
             step["cue"] = text
         return step

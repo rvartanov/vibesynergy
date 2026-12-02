@@ -1,7 +1,8 @@
 """One workout model for the plan and Garmin delivery.
 
 A workout is a list of steps as data, always with relative targets (ICU-6): % of FTP,
-% of LTHR, a heart-rate or pace zone, or none. ``parse_intervals`` reads the intervals.icu
+% of LTHR, % of threshold pace (``pct_pace``, intervals.icu "% Pace", #253), a heart-rate or
+pace zone, or none. ``parse_intervals`` reads the intervals.icu
 step syntax that the plan uses today; ``to_intervals`` writes it back. Text outside the
 steps (the cue for the athlete) and a ``[garmin]`` strength block stay as they are and are
 returned separately.
@@ -117,6 +118,8 @@ def parse_step(line: str, section: str | None) -> dict[str, Any] | None:
             high = int(m.group(2) or m.group(1))
             if nxt.upper() == "LTHR":
                 target, j = {"type": "pct_lthr", "low": low, "high": high}, j + 1
+            elif nxt == "Pace":
+                target, j = {"type": "pct_pace", "low": low, "high": high}, j + 1
             else:
                 target = {"type": "pct_ftp", "low": low, "high": high}
         elif (m := _ZONE.match(token)) is not None and nxt in ("HR", "Pace"):
@@ -218,6 +221,8 @@ def _step_text(step: dict[str, Any]) -> str:
         parts.append(f"{rng}%")
     elif kind == "pct_lthr":
         parts.append(f"{rng}% LTHR")
+    elif kind == "pct_pace":
+        parts.append(f"{rng}% Pace")
     elif kind in ("hr_zone", "pace_zone"):
         zone = (
             f"Z{target['low']}"

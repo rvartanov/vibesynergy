@@ -389,6 +389,22 @@ Details: [SOURCES.md](SOURCES.md).
   core, pilates or strength activity counts as done for a planned core session. The AI coach
   sets it with `vibesynergy_plan_settings_set` and sees it in the preview (harness rules
   v17). `vibesynergy plan core on|off` switches it.
+- **Training methods from the knowledge base** (#253, #252): every method is one article
+  `method-<id>` (topic `plan-methods`): the card text and one TOML definition, read by one
+  reader (`plan_methods`). The builder offers the methods that fit the sport and distance
+  (running, triathlon, cycling and swimming) and names the ones the knowledge base misses
+  part of; choosing one fills in its defaults; an add-on it excludes is greyed out with the
+  reason, one it includes says so. The season engine reads the method's phases (with their
+  shares, fixed peak and cycles such as block periodisation's HIT weeks), rhythm, taper and
+  recovery per A/B/C race, hard days (a hard session beyond the limit or too close to
+  another becomes its easier template), the weekly pattern in roles that each sport's method
+  fills with its templates, its tests, bricks and strength phases, and puts the intensity
+  split on each week. Its own templates (with targets in its own words: VDOT paces, race
+  pace, a MAF ceiling, lactate, RPE, CSS offsets, all relative) render for intervals.icu and
+  Garmin; % of threshold pace is a new target. The daily advice inputs and the replan run get
+  the method's adjust rules. Friel without its article builds as before. A card per method
+  (how VibeSynergy applies it, goal, pros, cons, for whom, sources) and a one-line help per
+  builder choice from `plan-builder-help`; seeds in `docs/plan-methods`.
 - **Build on your recent training** (#251): a checkbox in the plan builder, "Bouw verder op je
   recente training", on by default and stored with the builder settings (`recent`). On, a
   build or revision starts from where the athlete is: the first new week from his average

@@ -773,3 +773,11 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 .gear-map-list { list-style: none; padding: 0; margin: var(--space-2) 0; display: grid; gap: var(--space-3); }
 .gear-map-list label { display: block; font-weight: 600; overflow-wrap: break-word; }
 .gear-map-list select { max-width: 100%; }
+/* Training methods in the plan builder (#252, #253): a card per method, an option the
+   method excludes greyed out with its reason, and the one-line help under a choice. */
+.method-cards { margin-top: var(--space-4); }
+.method-card { border-top: 1px solid var(--line); padding: var(--space-2) 0; }
+.method-card h3 { font-size: 1rem; margin: var(--space-3) 0 var(--space-1); }
+.method-card ul { margin: 0 0 var(--space-2); padding-left: var(--space-5); }
+.check.is-disabled { color: var(--muted); }
+.field-help { margin: var(--space-1) 0 0; }

@@ -127,6 +127,14 @@ def _target(step: dict[str, Any], sport: str, values: dict[str, float]) -> dict[
     if sport == "ride" and kind == "hr_zone":
         bpm = run_bpm(values, target["low"], target["high"], sport="bike")
         return {"targetType": dict(_HR), "range": bpm} if bpm else {}
+    if sport == "run" and kind == "pct_pace" and values.get("threshold_pace"):
+        # % of threshold pace (#253): a higher percentage is faster, as on intervals.icu.
+        speed = 1000 / values["threshold_pace"]
+        low, high = sorted((target["low"], target["high"]))
+        return {
+            "targetType": dict(_PACE),
+            "range": (round(speed * low / 100, 4), round(speed * high / 100, 4)),
+        }
     if sport == "run" and kind == "pace_zone":
         speeds = run_speeds(values, target["low"], target["high"])
         return {"targetType": dict(_PACE), "range": speeds} if speeds else {}
