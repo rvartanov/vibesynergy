@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.42 – 3-12-2026
+
 - The plan builder has day and time preferences: swim days (also the days the pool is
   open), run and ride days, the day of your long run, long ride, brick, key sessions per
   sport, test and open-water swim, your preferred hard days and the days that stay easy, at
