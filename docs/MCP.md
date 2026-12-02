@@ -1179,7 +1179,15 @@ is named in the preview's warnings), `sport_methods` (`{"run"|"ride"|"swim": id}
 method that fills that sport's sessions), `block_sports` (#254, `{"run"|"ride"|"swim":
 bool}`: whether a B or C race in that sport gets a race block when the season's sport is
 another; default yes) and `race_blocks` (`{race_id: "finish"|"accept"}`: the athlete's choice
-when a race block does not fit). Only what you pass changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
+when a race block does not fit) and `preferences` (#270: the athlete's day and time
+preferences, soft; day keys `swim_days`, `run_days`, `ride_days`, `long_run_days`,
+`long_ride_days`, `brick_days`, `key_run_days`, `key_ride_days`, `key_swim_days`,
+`test_days`, `open_water_days`, `hard_days`, `easy_days`, each a list of weekdays 0-6 with
+`[]` for no preference; time keys `key_time`, `long_time`, `easy_time`, `swim_time`,
+`run_time`, `ride_time`, `strength_time`, each a list of `morning`, `afternoon`, `evening`;
+`max_per_day` 1-4; `longest` `weekend` or `weekday`; the keys you pass replace those keys,
+the others stay; a preference not met is a `preference` flag with its text, and
+`preferences` says where they landed). Only what you pass changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
 name, minutes, time, load, frequency, start, counts_toward_hours, in_race_week}`: `kind` one
 of `run`, `trail_run`, `coaching` (giving a training), `ride`, `mountain_bike`,
 `virtual_ride`, `swim`, `open_water`, `strength`, `pilates`, `core`, `yoga`, `group_class`,

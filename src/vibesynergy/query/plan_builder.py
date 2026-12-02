@@ -261,6 +261,11 @@ def validate(value: Any) -> dict[str, Any]:
             out[key] = sorted(set(item))
         elif key == "fixed":
             out[key] = _fixed(item)
+        elif key == "preferences":
+            # Day and time preferences (#270): the athlete's own, soft.
+            from vibesynergy.query import plan_preferences
+
+            out[key] = plan_preferences.validate(item)
         elif key == "mobility":
             out[key] = _mobility_setting(item)
         elif key == "core":
@@ -888,7 +893,7 @@ def method_choices(engine: Any, current: dict[str, Any], workout: Any) -> dict[s
 
 def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     """The defaults from the current plan with what the athlete chose on top."""
-    from vibesynergy.query import training_plan, workout_method
+    from vibesynergy.query import plan_preferences, training_plan, workout_method
 
     chosen = chosen_settings(data_dir)
     method = workout_method.load(engine)
@@ -945,6 +950,14 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             },
             # Strength days (#268): fixed weekdays and/or placements combined.
             "strength_place": {"placements": list(STRENGTH_PLACEMENTS)},
+            # Day and time preferences (#270): every day one is several weekdays or none.
+            "preferences": {
+                "days": list(plan_preferences.DAY_KEYS),
+                "times": list(plan_preferences.TIME_KEYS),
+                "time_values": list(plan_preferences.TIMES),
+                "longest": list(plan_preferences.LONGEST),
+                "max_per_day": list(plan_preferences.MAX_PER_DAY),
+            },
         },
     }
 
@@ -2117,11 +2130,14 @@ def _relocate(
             options.append((d, bool(same)))
         if options:
             alts = plan.alternatives(was["sport"], was.get("role")) if plan is not None else []
+            # The athlete's preferred days for it (#270), set by ``plan_preferences.arrange``.
+            liked = (was.get("pref") or {}).get("days") or []
             # A day without another session of its sport first; a double only when needed.
             best, _ = min(
                 options,
                 key=lambda o: (
                     o[1],
+                    bool(liked) and o[0] not in liked,
                     alts.index(o[0]) if o[0] in alts else len(alts),
                     abs(o[0] - home),
                     -o[0],
@@ -2870,10 +2886,12 @@ def _build_week(
     race_day: dict[str, int],
     doubles: bool,
     counted: dict[str, float] | None = None,
+    arrange: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """One week's sessions from its specs, with the race block, the strength days the
-    athlete chose (#268) and the fixed moments; the fixed moments' effect with what
-    ``_sessions`` found (``info``: specs, minutes below the hours, missing limits)."""
+    """One week's sessions from its specs, with the race block, the athlete's day
+    preferences (``arrange``, #270), the strength days he chose (#268) and the fixed
+    moments; the fixed moments' effect with what ``_sessions`` found (``info``: specs,
+    minutes below the hours, missing limits)."""
     info: dict[str, Any] = {}
     found = _sessions(
         monday,
@@ -2894,6 +2912,8 @@ def _build_week(
             found + _block_days(monday, block, found, current, gap, race_day, method),
             key=lambda s: (s["date"], s["sport"]),
         )
+    if arrange is not None:
+        found = arrange(found)
     found = _strength_place(monday, found, current)
     placed, effect = _place(monday, w["kind"], found, current, method, doubles)
     return placed, {**effect, "info": info}
@@ -2904,6 +2924,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     pattern trains. Nothing is written."""
     from vibesynergy.query import (
         plan_methods,
+        plan_preferences,
         race_blocks,
         recent_start,
         season_method,
@@ -3022,6 +3043,19 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     relocated = 0
     below: dict[str, list[tuple[str, float]]] = {}
     limits_missing: set[str] = set()
+    # The athlete's day and time preferences (#270): soft, named when not met.
+    prefs = plan_preferences.stored(current)
+    tally = plan_preferences.Tally()
+    months = (
+        (kb.get("open_water") or {}).get("months")
+        if isinstance(kb.get("open_water"), dict)
+        else None
+    )
+    if not (isinstance(months, list) and all(isinstance(m, int) for m in months)):
+        months = None
+        if prefs.get("open_water_days"):
+            tally.kb_missing.add("open_water.months")
+    across, strength_counts = _hard_rule(plan)
     weeks = []
     for w in frame:
         monday = w["monday"]
@@ -3085,9 +3119,44 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             if limit_rules is not None
             else None
         )
+        # What could not stay on its day goes to the best other free day (#268); the
+        # preferences (#270) keep off these days too.
+        blocked = off | race_days
+        blocked |= {
+            d for d in (monday + timedelta(days=i) for i in range(7)) if _near_race(d, side, kb)
+        }
+        arrange = None
+        if prefs:
+            per_week = (
+                plan.per_week(w["method_phase"], w["phase"], w["kind"], w.get("week_kind"))
+                if plan is not None
+                else None
+            )
+            arrange = partial(
+                plan_preferences.arrange,
+                plan_preferences.Week(
+                    monday,
+                    prefs,
+                    rest=set(current.get("rest_days") or []),
+                    blocked=set(blocked),
+                    moments=[
+                        (m["day"], FIXED_KINDS[m["kind"]].get("family"), m["load"])
+                        for m in fixed_moments(current)
+                        if m["frequency"] != "optional" and _active(m, monday, w["kind"])
+                    ],
+                    doubles=doubles,
+                    limit=per_week,
+                    gap=0
+                    if plan is None or (w.get("week_kind") and (per_week or 0) > 2)
+                    else plan.min_gap_days,
+                    across=across,
+                    strength_counts=strength_counts,
+                    months=months,
+                ),
+            )
         args = (monday, w, minutes, current, method, values["pattern"], fresh, specs, limit)
         lay = (block, gap, race_day, doubles)
-        sessions, effect = _build_week(*args, *lay)
+        sessions, effect = _build_week(*args, *lay, None, arrange)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).
         counted = {
@@ -3096,7 +3165,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             if sport in minutes and extra > 0
         }
         if counted:
-            sessions, effect = _build_week(*args, *lay, counted)
+            sessions, effect = _build_week(*args, *lay, counted, arrange)
         info = effect["info"]
         week_specs = info.get("specs") or []
         tests = {spec[2] for spec in week_specs if spec[4] == "test"}
@@ -3112,11 +3181,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 # The method's hard days leave no room for the block's specific session.
                 by_key[s["block"]]["eased_specific"] += 1
 
-        # What could not stay on its day goes to the best other free day (#268).
-        blocked = off | race_days | effect["light"]
-        blocked |= {
-            d for d in (monday + timedelta(days=i) for i in range(7)) if _near_race(d, side, kb)
-        }
+        blocked |= effect["light"]
         sessions, problems = _relocate(
             monday, sessions, w, plan, current, blocked, doubles, tests | TEST_TEMPLATES
         )
@@ -3136,6 +3201,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                     continue
                 s = {**eased, "eased_for": "race"} if eased is not s else s
             kept.append(s)
+        if prefs:
+            # Two sessions on a day: the preferred time of day for each (#270).
+            plan_preferences.assign_times(kept, prefs)
         if mobility:
             # Each fixed moment the method counts as mobility stands for one session (#249).
             wanted = max(mobility["per_week"] - effect["mobility"], 0)
@@ -3199,6 +3267,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 built["week_kind"] = w["week_kind"]
             built["intensity"] = plan.intensity(w["method_phase"], w["phase"], w["kind"])
         weeks.append(built)
+        if prefs:
+            tally.week(monday.isoformat(), kept, prefs)
     if mobility and short:
         # The chosen frequency did not fit every week: the closest fit, named (#229).
         notes.append(
@@ -3232,6 +3302,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             }
         )
     notes += completeness_notes(weeks, relocated, below)
+    if prefs:
+        notes += tally.notes(prefs)
     limit_notes: list[dict[str, Any]] = []
     if limit_rules is None:
         limit_notes.append(

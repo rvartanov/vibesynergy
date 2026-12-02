@@ -8,7 +8,14 @@ import json
 from datetime import timedelta
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    open_section,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from test_plan_methods import _method_kb, _workout_kb
 from test_race_blocks import _ride_season
 from tests_helpers import add_race
@@ -57,6 +64,8 @@ def test_race_blocks_by_keyboard(runtime):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
+        # The builder's sections are closed rows (#270): Wedstrijden opens by keyboard.
+        open_section(page, "races")
 
         table = page.locator(".builder-season-races").inner_text()
         assert "Canal Half" in table and "Park 10K" in table

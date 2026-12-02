@@ -418,8 +418,11 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "incomplete",
             "limits",
             "relocated",
+            "preferences",
+            "preference",
         ) and flag.get("text"):
-            # Complete weeks (#268): what moved, what could not be placed, the limits.
+            # Complete weeks (#268): what moved, what could not be placed, the limits; the
+            # day and time preferences (#270): where they landed and what was not met.
             out.append({"kind": kind, "text": flag["text"]})
         elif kind == "block" and flag.get("text"):
             # A race block that does not fit, with the athlete's choices (#254).

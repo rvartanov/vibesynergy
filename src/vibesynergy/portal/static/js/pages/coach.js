@@ -409,7 +409,7 @@ function revisionLine(plan) {
     if (REVISION_FLAGS[flag.kind]) bits.push(t(REVISION_FLAGS[flag.kind]));
     if (flag.kind === "setting" && flag.setting === "taper_weeks") {
       bits.push(t("Your chosen taper of {chosen} weeks did not fit before {race}: {used} weeks instead.", { chosen: flag.chosen, race: flag.race || "", used: flag.used }));
-    } else if (flag.text && ["setting", "mobility", "core", "recent", "kb_rule_missing"].includes(flag.kind)) {
+    } else if (flag.text && ["setting", "mobility", "core", "recent", "kb_rule_missing", "preferences", "preference"].includes(flag.kind)) {
       bits.push(flag.text);  // in the plan's language, like the entry (#126)
     }
   }

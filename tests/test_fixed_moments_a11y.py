@@ -9,7 +9,14 @@ portal with synthetic data."""
 import json
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    open_section,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from test_replan_task import _season
 
 from vibesynergy.portal import prefs
@@ -51,6 +58,8 @@ def test_every_kind_by_keyboard(runtime):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
+        # The builder's sections are closed rows (#270): Vaste momenten opens by keyboard.
+        open_section(page, "fixed")
 
         for kind in defaults:
             assert tab_until(

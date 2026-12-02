@@ -9,7 +9,14 @@ portal with synthetic data."""
 import json
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    open_section,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from test_plan_methods import _help_kb, _method_kb, _workout_kb
 from test_replan_task import _season
 
@@ -37,6 +44,9 @@ def test_method_cards_by_keyboard(runtime):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
+        # The builder's sections are closed rows (#270): Methode and Uren en ritme by keyboard.
+        open_section(page, "method")
+        open_section(page, "hours")
 
         options = page.locator("[name=method] option")
         ids = [options.nth(i).get_attribute("value") for i in range(options.count())]
