@@ -50,6 +50,23 @@ class Release:
 # Newest first. Written by `vibesynergy update`, not by hand.
 RELEASES: tuple[Release, ...] = (
     # The next release goes below this line.
+    Release(
+        "0.1.0-beta.0.41",
+        date(2026, 12, 2),
+        (
+            "229-taper-from-plan",
+            "229-ai-foundations",
+            "235-group-trainer",
+            "229-season-revisions",
+            "229-ai-season-layer",
+            "229-replan-task",
+            "229-ai-replan-task",
+            "236-kb-grounded",
+            "236-ai-kb-grounded",
+            "229-season-view",
+            "229-ai-season-chain",
+        ),
+    ),
     Release("0.1.0-beta.0.40", date(2026, 12, 1), ("232-garmin-direct", "232-ai-sport")),
     Release("0.1.0-beta.0.39", date(2026, 11, 28), ("205-daily-release",)),
     Release("0.1.0-beta.0.38", date(2026, 11, 28), ("help-offline",)),

@@ -13,6 +13,17 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- You can subscribe to your plan in any calendar app: Settings → Publishing and sync has a
+  calendar link with every session of your season and its workout, your races and events
+  and the week notes. Make a new link when the old one got out; the old one stops at once
+  (#132, #229).
+- Copying to your own calendar (iCloud and the like) now copies your VibeSynergy plan for the
+  whole season (sessions, races and events) instead of the Garmin schedule. The first run
+  replaces the Garmin copies from today on with your plan's own; past days and copies you
+  edited stay as they are. The preview shows it before you turn copying on (#229).
+
+## 0.1.0-beta.0.41 – 2-12-2026
+
 - A group training adopted from RunSynergy is now a trainer workout: warm-up and cool-down
   until you press lap, the core in time steps, one per block of the group schedule, and no
   heart-rate target anywhere. Each step says what the runners do, and the session's name
@@ -67,15 +78,6 @@ The short "What changed" the portal shows after an update is in
   times, as it does for sessions (#229).
 - When a plan revision changes today or tomorrow, your daily advice is made again, within
   its daily limit and once the revision is finished (#229).
-- You can subscribe to your plan in any calendar app: Settings → Publishing and sync has a
-  calendar link with every session of your season and its workout, your races and events
-  and the week notes. Make a new link when the old one got out; the old one stops at once
-  (#132, #229).
-- Copying to your own calendar (iCloud and the like) now copies your VibeSynergy plan for the
-  whole season (sessions, races and events) instead of the Garmin schedule. The first run
-  replaces the Garmin copies from today on with your plan's own; past days and copies you
-  edited stay as they are. The preview shows it before you turn copying on (#229).
-
 ## 0.1.0-beta.0.40 – 1-12-2026
 
 - Your planned workouts reach your Garmin straight from your plan, also when intervals.icu does
