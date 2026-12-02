@@ -1,11 +1,15 @@
 // Planning & progress → Build a plan: what a new plan is built for and how. The goal
 // is one of your races or a new one; the sport is running or triathlon, every distance or a
-// custom one, and its type. Filled in from the current plan; every change saves at once.
-// Mobility (#126) is a choice next to strength: on or off, how often, how long and when;
-// what you leave as it is follows your training method.
-import { get, post } from "./api.js";
+// custom one, and its type. Filled in from the current plan. Mobility (#126) is a choice
+// next to strength: on or off, how often, how long and when; what you leave as it is
+// follows your training method.
+// Your edits stay on the page until you choose Save (#245): then a preview shows what they
+// would change in your season plan, and you carry them out, keep them as a draft or cancel
+// (plan_preview.js). Open drafts of these settings are listed above the form.
+import { get } from "./api.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, t } from "./i18n.js";
+import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange } from "./plan_preview.js";
 
 const LABELS = {
   run: N("Running"),
@@ -138,7 +142,9 @@ function formHtml(data) {
     </div>
     ${mobilityHtml(s, c)}
     ${whenHtml(s)}
-    <p class="sub" role="status" data-builder-status></p>
+    <p class="actions"><button class="btn primary" type="button" data-builder-save>${esc(t("Save…"))}</button>
+      <span class="sub">${esc(t("You first see what it changes in your plan."))}</span></p>
+    <p class="sub" role="status" aria-live="polite" data-builder-status></p>
   </form>
   <section class="card" aria-labelledby="builder-draft-title">
     <h2 id="builder-draft-title">${esc(t("Draft plan"))}</h2>
@@ -203,59 +209,95 @@ function draftHtml(d) {
   return `<p>${esc(t("{n} weeks from {start} to the race on {race}.", { n: d.weeks.length, start: shortDate(d.start), race: shortDate(d.race_date) }))}</p><ul class="plain">${rows}</ul>`;
 }
 
+function draftsCardHtml(drafts) {
+  const mine = drafts.filter((d) => d.kind === "settings");
+  if (!mine.length) return "";
+  return `<section class="card" aria-labelledby="builder-drafts-title" data-builder-drafts>
+    <h2 id="builder-drafts-title" tabindex="-1">${esc(t("Drafts"))}</h2>${draftsHtml(mine, { heading: false })}</section>`;
+}
+
 export async function mountBuilder(host, stale) {
-  let { data } = await get("plan/builder");
+  let [{ data }, drafts] = await Promise.all([get("plan/builder"), loadDrafts()]);
   if (stale() || !host.isConnected) return;
-  const draw = (current) => {
-    host.innerHTML = formHtml(current);
+  let editing = null; // the draft whose settings are in the form (Bewerken)
+  let current = data;
+  const say = (text) => {
+    const line = host.querySelector("[data-builder-status]");
+    if (line) line.textContent = text;
+  };
+  const draw = (shown) => {
+    current = shown;
+    host.innerHTML = draftsCardHtml(drafts) + formHtml(shown);
     const form = host.querySelector("[data-builder]");
-    form.addEventListener("change", async (event) => {
-      const status = form.querySelector("[data-builder-status]");
-      const settings = collect(form, current.choices.sports, current);
-      const refocus = () => {
+    form.addEventListener("change", (event) => {
+      const settings = collect(form, shown.choices.sports, shown);
+      const name = event.target?.name;
+      const redraw = settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new)
+        || settings.mobility.on !== Boolean(shown.settings.mobility?.on);
+      if (redraw) {
+        draw({ ...shown, settings });
         // Keep the place you were: the redrawn form has the same field (WCAG 2.4.3).
-        const name = event.target?.name;
         if (name) host.querySelector(`[name="${name}"]`)?.focus();
-      };
-      if (settings.goal.new && (!settings.goal.new.name || !settings.goal.new.date)) {
-        draw({ ...current, settings });  // show the name and date fields first
-        refocus();
-        return;
-      }
-      try {
-        await post("prefs", { changes: { plan_builder: settings } });
-        const redraw = settings.sport !== current.settings.sport || settings.distance !== current.settings.distance || Boolean(settings.goal.new) !== Boolean(current.settings.goal?.new)
-          || settings.mobility.on !== Boolean(current.settings.mobility?.on);
-        current = { ...current, settings };
-        if (redraw) {
-          draw(current);
-          refocus();
-          host.querySelector("[data-builder-status]").textContent = t("Saved.");
-        } else status.textContent = t("Saved.");
-      } catch (error) {
-        status.textContent = t("Not saved: {error}", { error: error.message });
-      }
+      } else current = { ...shown, settings };
+      say(t("Not saved yet. Choose Save to see what it changes in your plan."));
     });
   };
-  const save = async (current, settings) => {
-    await post("prefs", { changes: { plan_builder: settings } });
-    return { ...current, settings };
+  const reload = async () => {
+    [{ data }, drafts] = await Promise.all([get("plan/builder"), loadDrafts()]);
+    editing = null;
   };
   draw(data);
+  bindDrafts(host, {
+    drafts: () => drafts.filter((d) => d.kind === "settings"),
+    onEdit: (draft) => {
+      editing = draft.id;
+      draw({ ...data, settings: { ...data.settings, ...draft.edit.settings } });
+      say(t("The draft is in the form. Choose Save to see what it changes."));
+      host.querySelector("[data-builder] select, [data-builder] input")?.focus();
+    },
+    after: async (text, focusOn) => {
+      await reload();
+      if (stale() || !host.isConnected) return;
+      draw(data);
+      say(text);
+      (focusOn?.isConnected ? focusOn : host.querySelector("[data-builder-save]"))?.focus();
+    },
+  });
   host.addEventListener("click", async (event) => {
     const add = event.target.closest("[data-fixed-add]");
     const remove = event.target.closest("[data-fixed-remove]");
     if (add || remove) {
       const form = host.querySelector("[data-builder]");
-      const settings = collect(form, data.choices.sports, data);
+      const settings = collect(form, current.choices.sports, current);
       if (add) settings.fixed.push({ day: 1, sport: "run", name: t("Group training"), minutes: 90 });
       else settings.fixed.splice(Number(remove.dataset.fixedRemove), 1);
+      draw({ ...current, settings });
+      host.querySelector(add ? "[data-fixed]:last-of-type [name=fixed_name]" : "[data-fixed-add]")?.focus();
+      say(t("Not saved yet. Choose Save to see what it changes in your plan."));
+      return;
+    }
+    const saveButton = event.target.closest("[data-builder-save]");
+    if (saveButton) {
+      const form = host.querySelector("[data-builder]");
+      const settings = collect(form, current.choices.sports, current);
+      if (settings.goal.new && (!settings.goal.new.name || !settings.goal.new.date)) {
+        say(t("Give the new race a name and a date first."));
+        return;
+      }
+      say(t("Working out what it changes…"));
       try {
-        data = await save(data, settings);
+        const result = await previewChange({ edits: [{ subject: "settings", settings }], opener: saveButton, draftId: editing });
+        if (stale() || !host.isConnected) return;
+        if (result.action === "cancel") {
+          say(t("Not saved yet. Choose Save to see what it changes in your plan."));
+          return;
+        }
+        await reload();
         draw(data);
-        host.querySelector(add ? "[data-fixed]:last-of-type [name=fixed_name]" : "[data-fixed-add]")?.focus();
+        say(outcomeText(result));
+        host.querySelector("[data-builder-save]")?.focus();
       } catch (error) {
-        host.querySelector("[data-builder-status]").textContent = t("Not saved: {error}", { error: error.message });
+        say(t("Not saved: {error}", { error: changeProblem(error) }));
       }
       return;
     }

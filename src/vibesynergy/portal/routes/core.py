@@ -32,6 +32,8 @@ from vibesynergy.portal.api import (
     GearOwnRequest,
     GearServiceAdd,
     GearServiceDone,
+    PlanChangeRequest,
+    PlanDraftRequest,
     PlanRevisionComment,
     PortalKit,
     WorkoutGearRequest,
@@ -387,6 +389,96 @@ def register(kit: PortalKit) -> None:
                 data_dir=rt.settings.data_dir,
             )
         )
+
+    # The athlete's own changes to the builder settings and races (#245): a preview first,
+    # then Doorvoeren (carried out at once, the replan queued without the quiet wait) or a
+    # draft that changes nothing.
+
+    def _change_error(exc: Exception) -> JSONResponse:
+        from vibesynergy.query import plan_changes
+
+        if isinstance(exc, LookupError):
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+        if isinstance(exc, plan_changes.ChangeError) and exc.code:
+            return JSONResponse(
+                status_code=400,
+                content={"error": str(exc), "code": exc.code, "values": exc.values},
+            )
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    def _edits(request: PlanChangeRequest) -> list[dict[str, Any]]:
+        from vibesynergy.query import plan_changes
+
+        return [*plan_changes.edits_of(engine, request.drafts), *request.edits]
+
+    @router.post("/plan/preview")
+    def plan_preview_route(request: PlanChangeRequest):
+        """What the edits (and drafts) would change in the season plan: a dry run of the
+        season engine, nothing written. Also says whether the edit reshapes the plan at all
+        (``reshapes``: a name or note change saves without a preview)."""
+        from vibesynergy.query import plan_changes
+
+        try:
+            edits = _edits(request)
+            checked = plan_changes.check_all(engine, edits)
+            if not any(plan_changes.reshapes(engine, e) for e in checked):
+                return envelope({"reshapes": False})
+            found = plan_changes.preview(engine, rt.settings.data_dir, today(), edits)
+        except (LookupError, ValueError) as exc:
+            return _change_error(exc)
+        return envelope({"reshapes": True, **found})
+
+    @router.post("/plan/changes")
+    def plan_changes_route(request: PlanChangeRequest):
+        """Doorvoeren: save the edits (and drafts, which are then gone), rebuild the season
+        from the first affected week at once (one revision with its notice) and queue the
+        AI coach's fine-tuning without the quiet wait."""
+        from vibesynergy.query import plan_changes
+
+        try:
+            edits = _edits(request)
+            done = plan_changes.commit(
+                rt,
+                edits,
+                author="portal",
+                builder_author="athlete",
+                today=today(),
+                reason="changed in the portal",
+            )
+        except (LookupError, ValueError) as exc:
+            return _change_error(exc)
+        plan_changes.discard(engine, request.drafts)
+        return envelope({**done, "drafts": plan_changes.drafts(engine)})
+
+    @router.get("/plan/drafts")
+    def plan_drafts_route():
+        """The open drafts: builder settings and race or event edits that change nothing
+        until they are carried out."""
+        from vibesynergy.query import plan_changes
+
+        return envelope({"drafts": plan_changes.drafts(engine)})
+
+    @router.post("/plan/drafts")
+    def plan_draft_save(request: PlanDraftRequest):
+        """Opslaan als concept: one per subject (a new one replaces it)."""
+        from vibesynergy.query import plan_changes
+
+        try:
+            found = plan_changes.save_draft(
+                engine, request.edit, author="portal", draft_id=request.id
+            )
+        except (LookupError, ValueError) as exc:
+            return _change_error(exc)
+        return envelope({"draft": found, "drafts": plan_changes.drafts(engine)})
+
+    @router.post("/plan/drafts/{draft_id}/delete")
+    def plan_draft_delete(draft_id: int):
+        """Weggooien: the draft is gone; nothing else changes."""
+        from vibesynergy.query import plan_changes
+
+        if not plan_changes.discard(engine, [draft_id]):
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+        return envelope({"drafts": plan_changes.drafts(engine)})
 
     @router.get("/plan/revisions/{revision_id}")
     def plan_revision_route(revision_id: int):

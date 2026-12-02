@@ -1,10 +1,16 @@
-"""MCP tools: races and events (#91).
+"""MCP tools: races and events (#91), and the plan builder settings (#245).
 
 VibeSynergy's own races and the other events that matter to the plan. Every write needs a
 reason, goes through one validation and dedupe (``query.race_events``) and the plan gate
-(``query.plan_proposals``): the athlete's own agent writes at once, an AI coach's own race
-change becomes a proposal unless it carries the athlete's approval_id. intervals.icu gets a
-copy within minutes; Garmin is never written.
+(``query.plan_proposals``): the athlete's own agent writes at once, and so does the primary
+AI coach when the athlete asked for the change (``requested_by_athlete`` with
+``request_ref``, #245); an AI coach's own race change becomes a proposal unless it carries
+the athlete's approval_id. A change that is written reshapes the season plan at once, with a
+notice that quotes the athlete's request (``plan_changes.follow``); no preview, no draft.
+intervals.icu gets a copy within minutes; Garmin is never written.
+
+``vibesynergy_plan_preview`` shows what a change of the builder settings or races would do
+to the season plan, without writing anything (the portal's preview, for AI apps).
 """
 
 from __future__ import annotations
@@ -27,16 +33,33 @@ def register(kit: ToolKit) -> None:
     today = kit.today
     envelope = kit.envelope
 
+    def _request(requested_by_athlete: bool, request_ref: str | None) -> str | None:
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        from vibesynergy.query import plan_changes
+
+        try:
+            return plan_changes.request_text(engine, requested_by_athlete, request_ref)
+        except plan_changes.ChangeError as exc:
+            raise ToolError(str(exc)) from exc
+
     def _write(
-        name: str, arguments: dict[str, Any], reason: str, approval_id: str | None
+        name: str,
+        arguments: dict[str, Any],
+        reason: str,
+        approval_id: str | None,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
     ) -> dict[str, Any]:
         """Through the plan gate, as the plan tools: written when approved for this
-        connection's role, else stored as a proposal the athlete approves."""
+        connection's role (or asked for by the athlete), else stored as a proposal the
+        athlete approves. Written, the season plan follows at once (#245)."""
         from mcp.server.mcpserver.exceptions import ToolError
 
         from vibesynergy.mcp.scopes import scope_denied
-        from vibesynergy.query import horizon, plan_model, plan_proposals
+        from vibesynergy.query import horizon, plan_changes, plan_model, plan_proposals
 
+        request = _request(requested_by_athlete, request_ref)
         author = current_author() or "mcp"
         held = plan_proposals.gate(
             engine,
@@ -47,14 +70,174 @@ def register(kit: ToolKit) -> None:
             author=author,
             author_name=current_label(),
             horizon=horizon.window(rt.settings.data_dir, today()),
+            requested=request is not None,
         )
         if held is not None:
             return envelope(held)
         if "plan.write" not in current_scopes():
             raise ToolError(scope_denied("plan.write"))
+        ident = str(arguments.get("race_id") or "")
+        before = plan_changes.race_state(engine, ident) if ident else None
         out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason)
         plan_model.mirror_soon(rt.jobs)
-        return envelope({**out, "written": True})
+        ident = ident or str((out.get("race") or {}).get("id") or "")
+        followed = (
+            plan_changes.follow(
+                rt, races=[(ident, before)], author=author, today=today(), request=request
+            )
+            if ident
+            else {}
+        )
+        return envelope({**out, **_followed(followed), "written": True})
+
+    def _followed(found: dict[str, Any]) -> dict[str, Any]:
+        """What the season plan did after the change: the revision and the queued replan."""
+        if not found:
+            return {}
+        return {
+            "revision": found.get("revision"),
+            "revision_counts": found.get("counts"),
+            "flags": found.get("flags"),
+            "queued": found.get("queued"),
+            "plan_note": found.get("error"),
+        }
+
+    @tool(READ, "read")
+    def vibesynergy_plan_preview(
+        settings: dict[str, Any] | None = None,
+        races: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """What a change of the plan builder settings or of races and events would do to the
+        season plan, before anyone makes it: a dry run of the same engine that the change
+        then runs (nothing is written). settings: the builder settings to change, e.g.
+        {"rest_days": [0, 4], "mobility": {"on": true, "per_week": 3}} (keys as in
+        vibesynergy_plan_settings_set; a key given replaces the stored one). races: edits
+        such as {"action": "add", "values": {"kind": "race", "name", "date", "sport",
+        "priority", "distance_km"}}, {"action": "change", "race_id", "values": {...}} or
+        {"action": "delete", "race_id"}. Returns per week phase, kind and hours before and
+        after, the sessions added, moved, changed or taken out (listed for the first
+        weeks), the taper and recovery around each race before and after, the warnings (a
+        large change beyond the horizon, a chosen setting that no longer fits and what is
+        used instead, a missing KB rule), the first week that changes, and the builder
+        settings as stored now. The AI coach fine-tunes a carried-out change afterwards."""
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        from vibesynergy.query import plan_builder, plan_changes
+
+        edits: list[dict[str, Any]] = []
+        if settings:
+            edits.append({"subject": "settings", "settings": settings})
+        for item in races or []:
+            if not isinstance(item, dict):
+                raise ToolError("each race edit is an object with its action")
+            edits.append(
+                {
+                    "subject": "race",
+                    "action": item.get("action"),
+                    "id": item.get("race_id") or item.get("id"),
+                    "values": item.get("values") or {},
+                }
+            )
+        try:
+            found = plan_changes.preview(engine, rt.settings.data_dir, today(), edits)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        found["settings"] = plan_builder.chosen_settings(rt.settings.data_dir)
+        return envelope(found)
+
+    @tool(WRITE, "plan.write")
+    def vibesynergy_plan_settings_set(
+        reason: str,
+        rest_days: list[int] | None = None,
+        fixed: list[dict[str, Any]] | None = None,
+        mobility: dict[str, Any] | None = None,
+        strength: bool | None = None,
+        hours_min: float | None = None,
+        hours_max: float | None = None,
+        rhythm: Literal["3:1", "2:1"] | None = None,
+        taper_weeks: int | None = None,
+        tests: bool | None = None,
+        doubles: bool | None = None,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
+        approval_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Change the plan builder settings the season plan is built with: rest_days
+        (weekdays 0 = Monday to 6), fixed moments ([{"day", "sport" run|ride|swim|strength,
+        "name", "minutes"}], the whole list), mobility ({"on", "per_week" 1-7, "minutes"
+        5-90, "placement" after_easy|rest_day|before_run}; what you leave out keeps its
+        value), strength (on/off), hours_min and hours_max (hours per week), rhythm,
+        taper_weeks (1-4), tests, doubles. Only what you pass changes. These are the
+        athlete's choices: change them only when he asks. With requested_by_athlete and
+        request_ref (his words, or comment:<id> of his comment on a revision) the athlete's
+        own agent and the primary AI coach change it at once: the season plan is rebuilt
+        from the first affected week as one revision, with a notice that quotes his
+        request, and the replan task fine-tunes it. An advisory AI coach's change, or one
+        without the athlete's request or approval_id, is stored as a proposal (written:
+        false). vibesynergy_plan_preview shows the effect first. A reason is required."""
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        from vibesynergy.mcp.scopes import scope_denied
+        from vibesynergy.query import horizon, plan_builder, plan_changes, plan_proposals
+
+        if not (reason or "").strip():
+            raise ToolError("a reason is required")
+        given: dict[str, Any] = {
+            k: v
+            for k, v in {
+                "rest_days": rest_days,
+                "fixed": fixed,
+                "strength": strength,
+                "hours_min": hours_min,
+                "hours_max": hours_max,
+                "rhythm": rhythm,
+                "taper_weeks": taper_weeks,
+                "tests": tests,
+                "doubles": doubles,
+            }.items()
+            if v is not None
+        }
+        if mobility is not None:
+            stored = plan_builder.chosen_settings(rt.settings.data_dir).get("mobility") or {}
+            given["mobility"] = {**stored, **mobility}
+        if not given:
+            raise ToolError("give at least one setting to change")
+        try:
+            checked = plan_builder.validate(given)
+        except (TypeError, ValueError) as exc:
+            raise ToolError(str(exc)) from exc
+        stored = plan_builder.chosen_settings(rt.settings.data_dir)
+        lo = checked.get("hours_min", stored.get("hours_min"))
+        hi = checked.get("hours_max", stored.get("hours_max"))
+        if lo is not None and hi is not None and float(lo) > float(hi):
+            raise ToolError("hours_min is more than hours_max")
+        request = _request(requested_by_athlete, request_ref)
+        author = current_author() or "mcp"
+        arguments = {"settings": checked}
+        held = plan_proposals.gate(
+            engine,
+            plan_proposals.SETTINGS_TOOL,
+            arguments,
+            reason=reason,
+            approval_id=approval_id,
+            author=author,
+            author_name=current_label(),
+            horizon=horizon.window(rt.settings.data_dir, today()),
+            requested=request is not None,
+        )
+        if held is not None:
+            return envelope(held)
+        if "plan.write" not in current_scopes():
+            raise ToolError(scope_denied("plan.write"))
+        saved = plan_changes.save_settings(rt.settings.data_dir, checked)
+        followed = plan_changes.follow(
+            rt,
+            settings=saved["changed"],
+            author=author,
+            today=today(),
+            request=request,
+        )
+        return envelope({**saved, **_followed(followed)})
 
     @tool(READ, "read")
     def vibesynergy_races(
@@ -94,6 +277,8 @@ def register(kit: ToolKit) -> None:
         notes: str | None = None,
         end_date: str | None = None,
         approval_id: str | None = None,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
     ) -> dict[str, Any]:
         """Add a race to VibeSynergy, the only source of races. date as 2027-04-11, distance
         in metres, start_time 09:30, goal_time 3:30:00 (H:MM:SS), url https://...; end_date
@@ -103,7 +288,11 @@ def register(kit: ToolKit) -> None:
         primary race. intervals.icu gets a copy within minutes (RACE_A/B/C, NOTE without a
         priority); Garmin is never written. A reason is required. approval_id: the athlete's
         approval (vibesynergy_coach_handbook, connection); without it an AI coach's own race
-        change is stored as a proposal (written: false)."""
+        change is stored as a proposal (written: false). requested_by_athlete with
+        request_ref (the athlete's words, or comment:<id>): he asked for it, so the primary
+        AI coach writes it at once. A written change rebuilds the season plan from the first
+        affected week at once (revision, notice quoting his request; the replan task
+        fine-tunes it)."""
         return _write(
             "vibesynergy_race_add",
             {
@@ -121,6 +310,8 @@ def register(kit: ToolKit) -> None:
             },
             reason,
             approval_id,
+            requested_by_athlete,
+            request_ref,
         )
 
     @tool(WRITE, "plan.write")
@@ -136,6 +327,8 @@ def register(kit: ToolKit) -> None:
         url: str | None = None,
         notes: str | None = None,
         approval_id: str | None = None,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
     ) -> dict[str, Any]:
         """Add an event that matters to the plan but is no race: kind group_training, camp,
         holiday, unavailable (a time you cannot train) or other. date and end_date (its last
@@ -157,6 +350,8 @@ def register(kit: ToolKit) -> None:
             },
             reason,
             approval_id,
+            requested_by_athlete,
+            request_ref,
         )
 
     @tool(WRITE, "plan.write")
@@ -177,6 +372,8 @@ def register(kit: ToolKit) -> None:
         kind: Literal["race", "group_training", "camp", "holiday", "unavailable", "other"]
         | None = None,
         approval_id: str | None = None,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
     ) -> dict[str, Any]:
         """Change one race or event by its id (vibesynergy_races, vibesynergy_coach_state).
         Only what you pass changes; an empty string clears a text field or the priority.
@@ -202,17 +399,30 @@ def register(kit: ToolKit) -> None:
             },
             reason,
             approval_id,
+            requested_by_athlete,
+            request_ref,
         )
 
     @tool(WRITE, "plan.write")
     def vibesynergy_race_delete(
-        reason: str, race_id: str, approval_id: str | None = None
+        reason: str,
+        race_id: str,
+        approval_id: str | None = None,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
     ) -> dict[str, Any]:
         """Delete one race or event by its id. A reason is required. It stays in the history:
         vibesynergy_race_revert with the audit_id brings it back. Its intervals.icu copy is
         removed within minutes; Garmin is never touched. approval_id as for
-        vibesynergy_race_add."""
-        return _write("vibesynergy_race_delete", {"race_id": race_id}, reason, approval_id)
+        vibesynergy_race_add, and so are requested_by_athlete and request_ref."""
+        return _write(
+            "vibesynergy_race_delete",
+            {"race_id": race_id},
+            reason,
+            approval_id,
+            requested_by_athlete,
+            request_ref,
+        )
 
     @tool(WRITE, "plan.write")
     def vibesynergy_race_revert(

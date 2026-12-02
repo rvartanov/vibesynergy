@@ -381,7 +381,9 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
         return None
     quiet = now - datetime.fromisoformat(pending["last"]) >= DEBOUNCE
     waited = now - datetime.fromisoformat(pending["first"]) >= MAX_WAIT
-    if not (quiet or waited):
+    # A change carried out on purpose (the athlete's Doorvoeren, or a change he asked the
+    # AI coach for, #245) skips the quiet wait: the plan follows it at once.
+    if not (quiet or waited or pending.get("now")):
         return None
     if busy(rt) or runs_today(rt, now) >= per_day(rt):
         return None  # waits for the running replan, or for tomorrow
@@ -396,8 +398,61 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
         "payload": {
             "changes": pending["changes"],
             "race_before": pending.get("race_before") or {},
+            # The revision the change already made at once (#245): the AI coach tunes it.
+            "revisions": pending.get("revisions") or [],
+            "requests": pending.get("requests") or [],
         },
     }
+
+
+def queue_now(
+    rt,
+    *,
+    revision: int | None = None,
+    request: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Queue the replan for a change carried out on purpose, without the quiet wait (#245):
+    the athlete's Doorvoeren in the portal, or a change he asked the AI coach for. The
+    change itself is already saved and the builder's revision (``revision``) applied; the
+    replan lets the AI coach fine-tune that same revision. ``request``: the athlete's words,
+    for the run. Returns ``{"queued", "job_id"?, "why"?}``; ``why`` says why nothing was
+    queued (the task is off, nothing changed, a replan is busy or the day's limit is hit:
+    then it follows by the usual rules)."""
+    from vibesynergy.coach_runner import runner, schedule
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    now = now or utc_now()
+    try:
+        check(rt, now)
+    except Exception:  # never fails the change itself
+        log.exception("checking the replan fingerprint failed")
+        return {"queued": False, "why": "error"}
+    if not enabled(rt):
+        return {"queued": False, "why": "off"}
+    store = runner_settings.store(rt)
+    doc = dict(store.get(STATE_DOC) or {})
+    pending = doc.get("pending")
+    if not isinstance(pending, dict) or not pending.get("changes"):
+        return {"queued": False, "why": "no_change"}
+    pending = dict(pending)
+    pending["now"] = True
+    if revision:
+        pending["revisions"] = sorted({*(pending.get("revisions") or []), int(revision)})
+    if request:
+        pending["requests"] = [*(pending.get("requests") or []), request[:1000]][-5:]
+    doc["pending"] = pending
+    store.set(STATE_DOC, doc)
+    cfg = schedule._active(rt)  # pyright: ignore[reportPrivateUsage]
+    if cfg is None or runner.over_budget(rt, cfg, now):
+        return {"queued": False, "why": "runner_off"}
+    item = due(rt, cfg, now)
+    if item is None:
+        return {"queued": False, "why": "waits"}
+    job_id = schedule.enqueue_item(rt, item)
+    if job_id:
+        queued(rt, item, job_id, now)
+    return {"queued": bool(job_id), "job_id": job_id}
 
 
 def queued(rt, item: dict[str, Any], job_id: int, now: datetime | None = None) -> None:
@@ -503,44 +558,29 @@ def first_affected(rt, found: dict[str, Any], before: dict[str, Any], today: dat
       depends on it.
     - A B or C race, or an event: from the Monday of the week of its earliest date (old or
       new), minus the easy days before it that the KB season method gives that priority.
-    """
-    from vibesynergy.query import season_method
+
+    The rule itself is ``plan_changes.first_day``, shared with the preview (#245)."""
+    from vibesynergy.query import plan_changes
 
     if not BUILDER_KINDS & set(found):
         return None
-    start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)  # next Monday
-    if found.get("settings"):
-        return start
-    kb = season_method.load(rt.engine)
     current = _race_info(_race_rows(rt, today))
     live = [
         date.fromisoformat(i["date"])
         for i in current.values()
         if i["kind"] == "race" and not i["deleted"]
     ]
-    last = max(live, default=None)
-    days: list[date] = []
+    states: list[dict[str, Any]] = []
     races = found.get("races") or {}
     for ident in [*(races.get("added") or []), *(races.get("changed") or [])]:
-        states = [s for s in (before.get(ident), current.get(ident)) if s]
-        if not states:
-            continue
-        for info in states:
-            day = date.fromisoformat(info["date"])
-            anchor = info["kind"] == "race" and (
-                info.get("priority") == "A" or last is None or day >= last
-            )
-            if anchor:
-                return start
-            reach = 0
-            if info["kind"] == "race" and info.get("priority") in ("B", "C"):
-                found_days = season_method.number(kb, "races", info["priority"], "easy_days_before")
-                reach = int(found_days or 0)
-            first = day - timedelta(days=reach)
-            days.append(first - timedelta(days=first.weekday()))
-    if not days:
-        return start
-    return max(min(days), today + timedelta(days=1))
+        states += [s for s in (before.get(ident), current.get(ident)) if s]
+    return plan_changes.first_day(
+        rt.engine,
+        today,
+        settings=bool(found.get("settings")),
+        states=states,
+        last=max(live, default=None),
+    )
 
 
 # --- the run ---------------------------------------------------------------------------------
@@ -595,7 +635,7 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
         except ValueError as exc:  # no race chosen, nothing to build: the AI coach still runs
             out["builder"] = {"error": str(exc)}
         else:
-            out["revision"] = done["revision"]
+            out["revision"] = done["revision"] or _adopted(rt, payload)
             out["builder"] = {
                 "counts": done["counts"],
                 "kept": done["kept"][:40],
@@ -604,9 +644,27 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
             }
     elif first is not None:
         out["builder"] = {"error": "there is no plan yet"}
+    if out["revision"] is None:
+        out["revision"] = _adopted(rt, payload)
+    out["requests"] = [str(r) for r in payload.get("requests") or []][:5]
     comments = plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR)
     out["comments"] = [int(c["id"]) for c in comments]
     return out
+
+
+def _adopted(rt, payload: dict[str, Any]) -> int | None:
+    """The revision a change carried out on purpose already applied (#245), when it still
+    stands: the run tunes that one instead of making a second."""
+    from vibesynergy.query import plan_revision
+
+    for ident in sorted((r for r in payload.get("revisions") or [] if r), reverse=True):
+        try:
+            found = plan_revision.get(rt.engine, int(ident), full=False)
+        except (LookupError, ValueError):
+            continue
+        if found.get("status") == plan_revision.APPLIED:
+            return int(ident)
+    return None
 
 
 def after_run(rt) -> None:
@@ -633,6 +691,8 @@ def finish(rt, run_id: int, prepared: dict[str, Any]) -> None:
 def start_lines(prepared: dict[str, Any]) -> str:
     """What the replan run is about, for its first message (Dutch, like the prompts)."""
     lines = [f"Aanleiding: {prepared['cause']['text']}."]
+    for said in prepared.get("requests") or []:
+        lines.append(f"De atleet vroeg erom: «{said}». Voer dat niet opnieuw uit; het staat al.")
     if prepared.get("revision"):
         lines.append(
             f"De planbouwer heeft het seizoen vanaf {prepared['from_day']} opnieuw opgebouwd: "

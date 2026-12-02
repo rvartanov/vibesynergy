@@ -10,6 +10,7 @@ import { dayMonth, esc, hoursMinutes, isNum, longDate, userDate, userDateTime } 
 import { N, t } from "./i18n.js";
 import { sportLabel } from "./symbols.js";
 import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
+import { bindDrafts, draftsHtml, loadDrafts } from "./plan_preview.js";
 
 const KINDS = {
   load: N("Load week"),
@@ -170,15 +171,52 @@ function revisionsHtml(data, { canAct, focus }) {
   </section>`;
 }
 
+// Your open drafts (#245): changes of the builder settings or a race or event that change
+// nothing until you carry them out; edited on their own page.
+function draftsSectionHtml(drafts) {
+  if (!drafts.length) return "";
+  const editHref = (d) => (d.kind === "settings" ? "#/planning/builder" : "#/planning");
+  return `<section class="card" aria-labelledby="season-drafts-title" data-season-drafts>
+    <h2 id="season-drafts-title" tabindex="-1">${esc(t("Drafts"))}</h2>
+    ${draftsHtml(drafts, { heading: false, editHref, all: true })}
+    <p class="sub" role="status" aria-live="polite" data-drafts-status></p>
+  </section>`;
+}
+
 /** Draw the season view into ``root``; ``focus`` is a revision id from the address. */
 export async function mountSeason(root, { stale, readOnly = false, focus = "" } = {}) {
+  let drafts = [];
   const draw = async () => {
-    const reply = await get("plan/season", focus ? { revision: focus } : {});
+    const [reply, found] = await Promise.all([
+      get("plan/season", focus ? { revision: focus } : {}),
+      readOnly ? [] : loadDrafts(),
+    ]);
     if (stale()) return;
     const data = reply.data;
-    root.innerHTML = `${weeksHtml(data)}${revisionsHtml(data, { canAct: !readOnly, focus })}`;
+    drafts = found;
+    root.innerHTML = `${weeksHtml(data)}${draftsSectionHtml(drafts)}${revisionsHtml(data, { canAct: !readOnly, focus })}`;
     bindChangeEntries(root, draw);
   };
+  if (!readOnly) {
+    bindDrafts(root, {
+      drafts: () => drafts,
+      after: async (text, focusOn) => {
+        await draw();
+        if (stale()) return;
+        const line = root.querySelector("[data-drafts-status]");
+        if (line) {
+          line.textContent = text;
+          (focusOn?.isConnected ? focusOn : root.querySelector("#season-drafts-title"))?.focus();
+        } else {
+          // No draft left: the status goes with the newest revision, which now has the focus.
+          const status = document.querySelector("#route-status");
+          if (status) status.textContent = text;
+          root.querySelector("#season-revisions-title")?.setAttribute("tabindex", "-1");
+          root.querySelector("#season-revisions-title")?.focus();
+        }
+      },
+    });
+  }
   await draw();
   if (stale() || !focus) return;
   const target = root.querySelector(`#season-revision-${CSS.escape(focus)}`);

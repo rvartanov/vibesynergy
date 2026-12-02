@@ -157,6 +157,10 @@ RACE_TOOLS: dict[str, tuple[str, str | None]] = {
 }
 
 
+# The plan builder settings (#245): rest days, fixed moments, mobility, strength, hours.
+SETTINGS_TOOL = "vibesynergy_plan_settings_set"
+
+
 def _race_values(arguments: dict[str, Any]) -> dict[str, Any]:
     from vibesynergy.query import race_events
 
@@ -211,14 +215,27 @@ def _execute_race(
 
 
 def execute(
-    engine: Engine, tool: str, arguments: dict[str, Any], *, author: str, reason: str
+    engine: Engine,
+    tool: str,
+    arguments: dict[str, Any],
+    *,
+    author: str,
+    reason: str,
+    data_dir: Any = None,
 ) -> dict[str, Any]:
     """Carry out one plan tool call in VibeSynergy's plan. Raises ``ValueError`` with a
-    message for whoever asked."""
+    message for whoever asked. ``data_dir``: where the builder settings live (for
+    ``vibesynergy_plan_settings_set``)."""
     from vibesynergy.query import plan_model
 
     if tool in RACE_TOOLS:
         return _execute_race(engine, tool, arguments, author=author, reason=reason)
+    if tool == SETTINGS_TOOL:
+        from vibesynergy.query import plan_changes
+
+        if data_dir is None:
+            raise ValueError("the builder settings are not reachable here")
+        return plan_changes.save_settings(data_dir, arguments.get("settings") or {})
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     a = arguments
@@ -319,6 +336,13 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
         workout_model,
     )
 
+    if tool == SETTINGS_TOOL:
+        from vibesynergy.query import plan_builder
+
+        return {
+            "action": "settings",
+            "settings": plan_builder.validate(arguments.get("settings") or {}),
+        }
     if tool in RACE_TOOLS:
         action, expect = RACE_TOOLS[tool]
         if action == "priority":
@@ -529,13 +553,19 @@ def gate(
     author: str,
     author_name: str | None = None,
     horizon: tuple[date, date] | None = None,
+    requested: bool = False,
 ) -> dict[str, Any] | None:
     """Before a plan tool writes: ``None`` when the write is approved and goes ahead, else
     the stored proposal (nothing changed in the plan). A reference that does not hold is
     refused (``ApprovalError``), never silently turned into a proposal. ``horizon`` is the
-    plan horizon's first and last day (``horizon.window``), for the standing approval."""
+    plan horizon's first and last day (``horizon.window``), for the standing approval.
+    ``requested``: the athlete asked for this change himself (a builder setting, race or
+    event, #245; the request is checked by the tool): the primary AI coach carries it out
+    at once, his request being his yes. An advisory AI coach still proposes."""
     role = roles.current(engine)
     if role == roles.OWN:
+        return None
+    if role == roles.PRIMARY and requested and (tool in RACE_TOOLS or tool == SETTINGS_TOOL):
         return None
     if role == roles.PRIMARY and (approval_id or "").strip():
         check_approval(engine, approval_id or "")
@@ -616,7 +646,15 @@ def approve(rt: Any, proposal_id: int) -> dict[str, Any]:
     if found["status"] != OPEN:
         raise ValueError("This proposal is already handled.")
     reason = f"{found['reason']} (approved by the athlete, proposal {proposal_id})"
-    out = execute(engine, found["tool"], found["arguments"], author=found["author"], reason=reason)
+    data_dir = getattr(getattr(rt, "settings", None), "data_dir", None)
+    out = execute(
+        engine,
+        found["tool"],
+        found["arguments"],
+        author=found["author"],
+        reason=reason,
+        data_dir=data_dir,
+    )
     with engine.begin() as conn:
         _decide(conn, proposal_id, APPROVED, {"version": out.get("version")})
     jobs = getattr(rt, "jobs", None)

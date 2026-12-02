@@ -1,0 +1,808 @@
+"""The athlete's own plan changes: preview, carry out or keep as a draft (#245).
+
+A change to the plan builder settings, or to a race or event, reshapes the season plan. In
+the portal the athlete first sees what it would change, then chooses:
+
+- **Doorvoeren** (``commit``): the change is saved and the season engine runs at once from
+  the first affected week (``plan_builder.apply``): one plan revision with its notice,
+  undo and comments, as every revision. The replan task is queued straight away, without
+  the quiet wait, so the AI coach fine-tunes that same revision (``replan.queue_now``).
+- **Opslaan als concept** (``save_draft``): the change is stored in ``plan_draft`` and
+  changes nothing. The replan fingerprint, the plan, the mirrors, Garmin and the calendar
+  feeds never read drafts. One draft per subject (the builder settings, or one race or
+  event); several drafts can be carried out together.
+- **Annuleren**: nothing happens.
+
+The **preview** (``preview``) is a dry run of the same engine: the pending edit is applied
+in memory only (``plan_builder.pending``, ``races.pending``) and ``plan_builder.apply``
+runs with ``dry_run``, so nothing is written anywhere. It shows per week phase, kind and
+hours before and after, the sessions added, moved, changed or taken out, the taper and
+recovery around the races, and the flags as warnings.
+
+A change the athlete asks the AI coach for (MCP, a comment on a revision, later the chat)
+skips the preview: it goes through ``follow``, the same path as Doorvoeren, with his words
+quoted in the reason. Automatic triggers (an injury, a missed week, a comment) stay with
+the replan task as before.
+
+An edit is one of:
+
+- ``{"subject": "settings", "settings": {...}}``: builder settings, merged over the stored
+  ones (top-level keys; checked by ``plan_builder.validate``);
+- ``{"subject": "race", "action": "add", "values": {...}}``;
+- ``{"subject": "race", "action": "change", "id": "...", "values": {...}}``;
+- ``{"subject": "race", "action": "delete", "id": "..."}``.
+
+``values`` are the race form's fields (``race_events.validate``).
+"""
+
+from __future__ import annotations
+
+import secrets
+from datetime import date, timedelta
+from typing import Any
+
+from sqlalchemy import Engine, delete, insert, select, update
+
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.store.schema import plan_draft
+
+SETTINGS = "settings"
+RACE = "race"
+ACTIONS = ("add", "change", "delete")
+# The race fields the season engine reads; a change to another field (the name, a note,
+# the start time) does not reshape the plan, so it needs no preview (#245).
+PLAN_FIELDS = ("date", "end_date", "priority", "distance_m", "distance_km", "sport", "kind")
+# How many weeks with session changes list them one by one in the preview (presentation).
+LIST_WEEKS = 4
+# The weeks shown around a race for its taper and recovery: before the race week and after.
+RACE_WEEKS_BEFORE, RACE_WEEKS_AFTER = 4, 1
+MAX_DRAFTS = 50
+MAX_EDITS = 20
+REQUEST_LIMIT = 1000
+
+
+class ChangeError(ValueError):
+    """An edit that cannot be previewed or carried out, with a message that says why.
+    ``code`` and ``values`` carry a race error's details for the page."""
+
+    def __init__(
+        self, message: str, code: str | None = None, values: dict[str, Any] | None = None
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.values = values or {}
+
+
+# --- edits -------------------------------------------------------------------------------------
+
+
+def _race_error(exc: Exception) -> ChangeError:
+    return ChangeError(str(exc), getattr(exc, "code", None), getattr(exc, "values", None))
+
+
+def subject_of(edit: dict[str, Any]) -> str:
+    """The draft subject of an edit: one draft per subject."""
+    if edit["subject"] == SETTINGS:
+        return SETTINGS
+    if edit["action"] == "add":
+        return f"race:new:{edit['key']}"
+    return f"race:{edit['id']}"
+
+
+def check(engine: Engine, edit: Any) -> dict[str, Any]:
+    """One edit, checked as the save would check it; raises ``ChangeError``."""
+    from vibesynergy.query import plan_builder, race_events
+
+    if not isinstance(edit, dict):
+        raise ChangeError("an edit is an object with its subject")
+    subject = edit.get("subject")
+    if subject == SETTINGS:
+        try:
+            settings = plan_builder.validate(edit.get("settings") or {})
+        except (TypeError, ValueError) as exc:
+            raise ChangeError(str(exc)) from exc
+        if not settings:
+            raise ChangeError("settings: give at least one setting")
+        return {"subject": SETTINGS, "settings": settings}
+    if subject != RACE:
+        raise ChangeError("subject must be settings or race")
+    action = edit.get("action")
+    if action not in ACTIONS:
+        raise ChangeError(f"action must be one of {', '.join(ACTIONS)}")
+    values = edit.get("values") or {}
+    if not isinstance(values, dict):
+        raise ChangeError("values is an object with the race fields")
+    values = {k: v for k, v in values.items() if k in race_events.FIELDS or k == "distance_km"}
+    if action == "add":
+        try:
+            race_events.validate(values)
+        except race_events.RaceError as exc:
+            raise _race_error(exc) from exc
+        key = str(edit.get("key") or secrets.token_hex(4))[:40]
+        return {"subject": RACE, "action": "add", "values": values, "key": key}
+    ident = str(edit.get("id") or "")
+    current = race_events.get(engine, ident) if ident else None
+    if current is None or current.get("deleted_at") is not None:
+        raise ChangeError(f"there is no race or event {ident!r}")
+    if action == "delete":
+        return {"subject": RACE, "action": "delete", "id": ident}
+    try:
+        race_events.validate(values, current)
+    except race_events.RaceError as exc:
+        raise _race_error(exc) from exc
+    return {"subject": RACE, "action": "change", "id": ident, "values": values}
+
+
+def check_all(engine: Engine, edits: Any) -> list[dict[str, Any]]:
+    """Several edits, one per subject, settings first."""
+    if not isinstance(edits, list) or not edits:
+        raise ChangeError("give at least one edit")
+    if len(edits) > MAX_EDITS:
+        raise ChangeError(f"at most {MAX_EDITS} edits at once")
+    out = [check(engine, e) for e in edits]
+    subjects = [subject_of(e) for e in out]
+    if len(set(subjects)) != len(subjects):
+        raise ChangeError("one edit per setting group, race or event")
+    return sorted(out, key=lambda e: e["subject"] != SETTINGS)
+
+
+def reshapes(engine: Engine, edit: dict[str, Any]) -> bool:
+    """Whether an edit can change the season plan (else it saves without a preview)."""
+    from vibesynergy.query import race_events
+
+    if edit["subject"] == SETTINGS or edit["action"] in ("add", "delete"):
+        return True
+    current = race_events.get(engine, edit["id"]) or {}
+    row = race_events.validate(edit["values"], current)
+    return any(row.get(k) != current.get(k) for k in PLAN_FIELDS if k in row)
+
+
+def title_of(engine: Engine, edit: dict[str, Any]) -> str:
+    """What the edit is about, for a list: the race or event's name, or "" for settings."""
+    from vibesynergy.query import race_events
+
+    if edit["subject"] == SETTINGS:
+        return ""
+    if edit["action"] == "add":
+        return str(edit["values"].get("name") or "")[:200]
+    found = race_events.get(engine, edit["id"]) or {}
+    name = edit.get("values", {}).get("name") or found.get("name") or edit["id"]
+    return str(name)[:200]
+
+
+# --- the dry run ---------------------------------------------------------------------------------
+
+
+def _pending(engine: Engine, data_dir: Any, edits: list[dict[str, Any]]):
+    """The builder settings and race rows as they would be after ``edits`` (in memory)."""
+    from vibesynergy.query import plan_builder, race_events
+
+    chosen: dict[str, Any] | None = None
+    rows: list[dict[str, Any]] = []
+    for i, edit in enumerate(edits):
+        if edit["subject"] == SETTINGS:
+            chosen = {**(chosen or plan_builder.chosen_settings(data_dir)), **edit["settings"]}
+            continue
+        if edit["action"] == "delete":
+            rows.append({"id": edit["id"], "row": None})
+            continue
+        current = race_events.get(engine, edit["id"]) if edit["action"] == "change" else None
+        row = race_events.validate(edit["values"], current)
+        ident = edit["id"] if current else f"~pending-{i}-{edit['key']}"
+        base = current or {"links": {}, "origin": "vibesynergy", "deleted_at": None}
+        rows.append({"id": ident, "row": {**base, **row, "deleted_at": None}})
+    return chosen, rows
+
+
+def _info(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not row:
+        return None
+    day = row["date"]
+    return {
+        "date": day.isoformat() if isinstance(day, date) else str(day),
+        "priority": row.get("priority"),
+        "kind": row.get("kind") or RACE,
+    }
+
+
+def race_state(engine: Engine, ident: str) -> dict[str, Any] | None:
+    """A race or event as the first affected week reads it (``{"date", "priority",
+    "kind"}``), or None when there is none."""
+    from vibesynergy.query import race_events
+
+    return _info(race_events.get(engine, ident))
+
+
+def next_monday(today: date) -> date:
+    return today + timedelta(days=(7 - today.weekday()) % 7 or 7)
+
+
+def first_day(
+    engine: Engine,
+    today: date,
+    *,
+    settings: bool,
+    states: list[dict[str, Any]],
+    last: date | None,
+) -> date:
+    """The first day the builder rebuilds from (the replan's rule, #229 phase 3).
+
+    - A settings change, or a race that anchors the season (an A race, or the last race,
+      before or after the change): from next Monday.
+    - A B or C race, or an event: from the Monday of the week of its earliest date (old or
+      new), minus the easy days before it that the KB season method gives that priority.
+
+    ``states``: each changed race or event before and after (``{"date", "priority",
+    "kind"}``); ``last``: the last race's date as it is now."""
+    from vibesynergy.query import season_method
+
+    start = next_monday(today)
+    if settings:
+        return start
+    kb = season_method.load(engine)
+    days: list[date] = []
+    for info in states:
+        day = date.fromisoformat(info["date"])
+        anchor = info["kind"] == RACE and (
+            info.get("priority") == "A" or last is None or day >= last
+        )
+        if anchor:
+            return start
+        reach = 0
+        if info["kind"] == RACE and info.get("priority") in ("B", "C"):
+            found = season_method.number(kb, "races", info["priority"], "easy_days_before")
+            reach = int(found or 0)
+        first = day - timedelta(days=reach)
+        days.append(first - timedelta(days=first.weekday()))
+    if not days:
+        return start
+    return max(min(days), today + timedelta(days=1))
+
+
+def _last_race(engine: Engine, today: date) -> date | None:
+    from vibesynergy.query import races
+
+    found = [r["date"] for r in races.rows(engine, today)]
+    return max(found, default=None)
+
+
+def _states(engine: Engine, edits: list[dict[str, Any]], rows: list[dict[str, Any]]):
+    """Each changed race or event before (stored) and after (pending)."""
+    from vibesynergy.query import race_events
+
+    out = []
+    for edit in edits:
+        if edit["subject"] != RACE:
+            continue
+        if edit["action"] != "add":
+            found = _info(race_events.get(engine, edit["id"]))
+            if found:
+                out.append(found)
+    for item in rows:
+        found = _info(item["row"])
+        if found:
+            out.append(found)
+    return out
+
+
+def _week_hours(state: dict[str, Any] | None) -> float | None:
+    hours = (state or {}).get("hours")
+    if not isinstance(hours, dict) or not hours:
+        return None
+    return round(sum(float(v or 0) for v in hours.values()), 2)
+
+
+def _pair_moves(item: dict[str, Any]) -> dict[str, Any]:
+    """A session taken out and the same session added on another day of that week is a
+    move to the athlete (a session's id carries its day, so the revision has both)."""
+    added = list(item["added"])
+    removed = []
+    moved = list(item["moved"])
+    for gone in item["removed"]:
+        twin = next((a for a in added if a.get("name") == gone.get("name")), None)
+        if twin is None:
+            removed.append(gone)
+            continue
+        added.remove(twin)
+        moved.append({**twin, "from": gone["date"]})
+    return {**item, "added": added, "removed": removed, "moved": moved}
+
+
+def _week_line(item: dict[str, Any], *, sessions: bool) -> dict[str, Any]:
+    def side(state: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not state:
+            return None
+        return {"phase": state.get("phase"), "kind": state.get("kind"), "hours": _week_hours(state)}
+
+    counts = {k: len(item[k]) for k in ("added", "moved", "changed", "removed")}
+    out = {
+        "monday": item["monday"],
+        "week": item["week"],
+        "before": side(item["before"]),
+        "after": side(item["after"]),
+        "sessions": counts,
+    }
+    if sessions:
+        out["list"] = {k: item[k] for k in ("added", "moved", "changed", "removed")}
+    return out
+
+
+def _race_windows(
+    engine: Engine,
+    changes: dict[str, list[dict[str, Any]]],
+    before_races: list[dict[str, Any]],
+    after_races: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Per race (before or after the edit): the weeks around it, phase and kind before and
+    after, so the taper and recovery difference shows."""
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_week
+
+    plan_id = plan_model.current_plan_id(engine)
+    with engine.connect() as conn:
+        stored = {
+            r["monday"].isoformat(): {"phase": r["phase"], "kind": r["kind"]}
+            for r in conn.execute(
+                select(plan_week.c.monday, plan_week.c.phase, plan_week.c.kind).where(
+                    plan_week.c.plan_id == plan_id
+                )
+            ).mappings()
+        }
+    after: dict[str, dict[str, Any] | None] = dict(stored)
+    for item in changes["weeks"]:
+        state = item["after"]
+        after[item["monday"]] = (
+            {"phase": state.get("phase"), "kind": state.get("kind")} if state else None
+        )
+    by_id: dict[str, dict[str, Any]] = {}
+    for when, found in (("before", before_races), ("after", after_races)):
+        for r in found:
+            entry = by_id.setdefault(
+                str(r.get("race_id") or r["source_id"]),
+                {"title": r["title"], "priority": None, "date": None, "date_before": None},
+            )
+            if when == "before":
+                entry["date_before"] = r["date"].isoformat()
+                entry["priority_before"] = r.get("priority")
+            else:
+                entry["date"] = r["date"].isoformat()
+                entry["priority"] = r.get("priority")
+                entry["title"] = r["title"]
+    out = []
+    for entry in by_id.values():
+        days = [date.fromisoformat(d) for d in (entry["date_before"], entry["date"]) if d]
+        first = min(days) - timedelta(days=min(days).weekday() + 7 * RACE_WEEKS_BEFORE)
+        last = max(days) - timedelta(days=max(days).weekday() - 7 * RACE_WEEKS_AFTER)
+        weeks = []
+        monday = first
+        while monday <= last:
+            key = monday.isoformat()
+            was, now = stored.get(key), after.get(key)
+            if was or now:
+                weeks.append({"monday": key, "before": was, "after": now})
+            monday += timedelta(days=7)
+        entry["weeks"] = weeks
+        entry["changed"] = any(w["before"] != w["after"] for w in weeks) or (
+            entry["date"] != entry["date_before"]
+            or entry.get("priority") != entry.get("priority_before")
+        )
+        out.append(entry)
+    return sorted(out, key=lambda e: e["date"] or e["date_before"] or "")
+
+
+def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The revision's flags as warnings for the preview (the same words as its entry)."""
+    from vibesynergy.query import plan_revision
+
+    out = []
+    for flag in flags:
+        kind = flag.get("kind")
+        if kind == "large_beyond_horizon":
+            out.append({"kind": kind, "weeks": flag.get("weeks"), "sessions": flag.get("sessions")})
+        elif kind == "setting":
+            out.append(
+                {
+                    "kind": kind,
+                    "setting": flag.get("setting"),
+                    "chosen": flag.get("chosen"),
+                    "used": flag.get("used"),
+                    "text": flag.get("text") or plan_revision.setting_text(flag),
+                }
+            )
+        elif kind == "kb_rule_missing":
+            out.append({"kind": kind, "rule": flag.get("rule"), "text": flag.get("text")})
+        elif kind == "mobility" and flag.get("text"):
+            out.append({"kind": kind, "text": flag["text"]})
+    return out
+
+
+def preview(
+    engine: Engine,
+    data_dir: Any,
+    today: date,
+    edits: list[dict[str, Any]],
+    *,
+    horizon_end: date | None = None,
+) -> dict[str, Any]:
+    """What ``edits`` would change in the season plan, by a dry run of the one engine with
+    the edits applied in memory. Nothing is written."""
+    from vibesynergy.query import horizon, plan_builder, plan_model, plan_revision, races
+
+    checked = check_all(engine, edits)
+    chosen, rows = _pending(engine, data_dir, checked)
+    states = _states(engine, checked, rows)
+    horizon_end = horizon_end or horizon.window(data_dir, today)[1]
+    out: dict[str, Any] = {
+        "edits": [
+            {"subject": subject_of(e), "action": e.get("action"), "title": title_of(engine, e)}
+            for e in checked
+        ],
+        "plan": plan_model.current_plan_id(engine) is not None,
+        "error": None,
+        "from_day": None,
+        "counts": {"weeks": 0, "targets": 0, "sessions": 0},
+        "sessions": {"added": 0, "moved": 0, "changed": 0, "removed": 0},
+        "weeks": [],
+        "races": [],
+        "warnings": [],
+        "horizon_end": horizon_end.isoformat(),
+    }
+    before_races = races.rows(engine, today, since=today)
+    with plan_builder.pending(chosen), races.pending(rows):
+        after_races = races.rows(engine, today, since=today)
+        first = first_day(
+            engine,
+            today,
+            settings=chosen is not None,
+            states=states,
+            last=_last_race(engine, today),
+        )
+        out["from_day"] = first.isoformat()
+        if not out["plan"]:
+            return out
+        try:
+            done = plan_builder.apply(
+                engine,
+                data_dir,
+                today,
+                reason="preview",
+                author="preview",
+                cause={"kind": SETTINGS if chosen is not None else RACE},
+                from_day=first,
+                horizon_end=horizon_end,
+                dry_run=True,
+            )
+        except ValueError as exc:
+            out["error"] = str(exc)
+            return out
+    changes = done["changes"]
+    out["counts"] = done["counts"]
+    summary = plan_revision.week_summary(changes)
+    listed = 0
+    for item in map(_pair_moves, summary):
+        has = any(item[k] for k in ("added", "moved", "changed", "removed"))
+        out["weeks"].append(_week_line(item, sessions=has and listed < LIST_WEEKS))
+        listed += 1 if has else 0
+        for k in out["sessions"]:
+            out["sessions"][k] += len(item[k])
+    out["races"] = _race_windows(engine, changes, before_races, after_races)
+    out["warnings"] = _warnings(done["flags"])
+    return out
+
+
+# --- saving and carrying out --------------------------------------------------------------------
+
+
+def save_settings(data_dir: Any, settings: dict[str, Any]) -> dict[str, Any]:
+    """Merge checked builder settings over the stored ones; returns the keys that changed
+    value (an AI coach's change, or an approved proposal)."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_builder
+
+    checked = plan_builder.validate(settings)
+    stored = plan_builder.chosen_settings(data_dir)
+    changed = sorted(k for k, v in checked.items() if stored.get(k) != v)
+    prefs.save(data_dir, {"plan_builder": {**stored, **checked}})
+    return {"settings": checked, "changed": changed, "written": True}
+
+
+def _save(
+    engine: Engine, data_dir: Any, edits: list[dict[str, Any]], *, author: str, reason: str
+) -> list[dict[str, Any]]:
+    """Save the edits (builder settings in the prefs, races through ``race_events``)."""
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan_builder, race_events
+
+    out = []
+    for edit in edits:
+        if edit["subject"] == SETTINGS:
+            merged = {**plan_builder.chosen_settings(data_dir), **edit["settings"]}
+            prefs.save(data_dir, {"plan_builder": merged})
+            out.append({"subject": SETTINGS, "keys": sorted(edit["settings"])})
+            continue
+        try:
+            if edit["action"] == "add":
+                done = race_events.add(engine, edit["values"], reason=reason, author=author)
+            elif edit["action"] == "change":
+                done = race_events.change(
+                    engine, edit["id"], edit["values"], reason=reason, author=author
+                )
+            else:
+                done = race_events.delete(engine, edit["id"], reason=reason, author=author)
+        except race_events.RaceError as exc:
+            raise _race_error(exc) from exc
+        out.append(
+            {
+                "subject": RACE,
+                "action": edit["action"],
+                "race": done["race"],
+                "audit_id": done.get("audit_id"),
+            }
+        )
+    return out
+
+
+def request_text(engine: Engine, requested_by_athlete: bool, request_ref: str | None) -> str | None:
+    """The athlete's request behind an AI coach's change (#245), checked for shape: his
+    words, or ``comment:<id>`` of a comment that exists (its text is quoted). None when the
+    change was not asked for."""
+    from vibesynergy.store.schema import change_comment
+
+    ref = " ".join(str(request_ref or "").split())
+    if not requested_by_athlete:
+        if ref:
+            raise ChangeError("request_ref goes with requested_by_athlete=true")
+        return None
+    if not ref:
+        raise ChangeError(
+            "requested_by_athlete needs request_ref: the athlete's words, or comment:<id>"
+        )
+    if ref.startswith("comment:"):
+        number = ref.removeprefix("comment:").strip()
+        with engine.connect() as conn:
+            found = (
+                conn.execute(
+                    select(change_comment.c.text).where(change_comment.c.id == int(number))
+                )
+                .scalars()
+                .first()
+                if number.isdigit()
+                else None
+            )
+        if not found:
+            raise ChangeError(f"request_ref {ref}: there is no such comment")
+        ref = " ".join(str(found).split())
+    return ref[:REQUEST_LIMIT]
+
+
+def follow(
+    rt: Any,
+    *,
+    races: list[tuple[str, dict[str, Any] | None]] | None = None,
+    settings: list[str] | None = None,
+    author: str,
+    today: date,
+    request: str | None = None,
+) -> dict[str, Any]:
+    """After a change was saved on purpose: the season engine runs at once from the first
+    affected week (one revision with its notice), then the replan is queued without the
+    quiet wait so the AI coach fine-tunes that revision. ``races``: each changed race or
+    event's id with its state before (``{"date", "priority", "kind"}``, None for a new
+    one); ``settings``: the builder setting keys that changed; ``request``: the athlete's
+    words when he asked the AI coach for it (quoted in the reason).
+
+    Inside the AI coach's replan run the change goes into that run's revision instead, and
+    nothing is queued (that run is the replan)."""
+    from vibesynergy import i18n
+    from vibesynergy.coach_runner import contract as harness_contract
+    from vibesynergy.coach_runner import replan
+    from vibesynergy.query import horizon, plan_builder, plan_model, race_events
+
+    engine, data_dir = rt.engine, rt.settings.data_dir
+    found: dict[str, Any] = {}
+    states: list[dict[str, Any]] = []
+    added, changed = [], []
+    for ident, before in races or []:
+        (changed if before else added).append(ident)
+        if before:
+            states.append(before)
+        now_info = _info(race_events.get(engine, ident))
+        if now_info:
+            states.append(now_info)
+    if added or changed:
+        found["races"] = {k: v for k, v in (("added", added), ("changed", changed)) if v}
+    if settings:
+        found["settings"] = {"changed": sorted(settings)}
+    out: dict[str, Any] = {"revision": None, "queued": None, "error": None}
+    if not found:
+        return out
+    cause = replan.cause_of(rt, found)
+    tr = i18n.for_settings(rt.settings)
+    reason = cause["text"]
+    if request:
+        reason = f"{reason}. " + tr('On your request: "{words}"', words=request)
+    cause = {k: cause[k] for k in ("kind", "kinds", "text", "items")}
+    if request:
+        cause["request"] = request
+    first = first_day(
+        engine, today, settings=bool(settings), states=states, last=_last_race(engine, today)
+    )
+    run = harness_contract.current_run() or {}
+    in_replan = run.get("task") == replan.TASK
+    horizon_end = horizon.window(data_dir, today)[1]
+    if plan_model.current_plan_id(engine):
+        try:
+            done = plan_builder.apply(
+                engine,
+                data_dir,
+                today,
+                reason=reason,
+                author=author,
+                cause=cause,
+                from_day=first,
+                horizon_end=horizon_end,
+                into_revision=int(run["revision"]) if in_replan and run.get("revision") else None,
+            )
+        except ValueError as exc:  # no race chosen yet: the change is saved all the same
+            out["error"] = str(exc)
+        else:
+            out["revision"] = done.get("revision")
+            out["counts"] = done.get("counts")
+            out["flags"] = done.get("flags")
+            if in_replan and out["revision"] and not run.get("revision"):
+                run["revision"] = out["revision"]
+    if in_replan:
+        return out
+    out["queued"] = replan.queue_now(rt, revision=out["revision"], request=request)
+    return out
+
+
+def commit(
+    rt: Any,
+    edits: list[dict[str, Any]],
+    *,
+    author: str,
+    builder_author: str,
+    today: date,
+    reason: str,
+) -> dict[str, Any]:
+    """Doorvoeren: save the edits, then ``follow`` (the engine at once, the replan queued
+    without the quiet wait). ``author`` writes the races (``portal``); ``builder_author``
+    the revision (``athlete``: never an agreement the next revision must keep)."""
+    from vibesynergy.query import plan_model, race_events
+
+    engine = rt.engine
+    checked = check_all(engine, edits)
+    before = {
+        e["id"]: _info(race_events.get(engine, e["id"]))
+        for e in checked
+        if e["subject"] == RACE and e["action"] != "add"
+    }
+    saved = _save(engine, rt.settings.data_dir, checked, author=author, reason=reason)
+    races: list[tuple[str, dict[str, Any] | None]] = []
+    keys: list[str] = []
+    for item in saved:
+        if item["subject"] == SETTINGS:
+            keys += item["keys"]
+        else:
+            ident = item["race"]["id"]
+            races.append((ident, before.get(ident)))
+    followed = follow(rt, races=races, settings=keys, author=builder_author, today=today)
+    jobs = getattr(rt, "jobs", None)
+    if jobs is not None and races:
+        plan_model.mirror_soon(jobs)  # the races' own copies in intervals.icu
+    return {"saved": saved, **followed}
+
+
+# --- drafts --------------------------------------------------------------------------------------
+
+
+def _draft_row(engine: Engine, row: Any) -> dict[str, Any]:
+    from vibesynergy.query import race_events
+
+    data = dict(row)
+    edit = data["edit"]
+    stale = None
+    if edit.get("subject") == RACE and edit.get("action") != "add":
+        found = race_events.get(engine, edit.get("id") or "")
+        if found is None or found.get("deleted_at") is not None:
+            stale = "gone"
+    return {
+        "id": data["id"],
+        "subject": data["subject"],
+        "kind": edit.get("subject"),
+        "action": edit.get("action"),
+        "race_id": edit.get("id"),
+        "title": data["title"],
+        "edit": edit,
+        "author": data["author"],
+        "created_at": data["created_at"].isoformat(),
+        "updated_at": data["updated_at"].isoformat(),
+        "stale": stale,
+    }
+
+
+def drafts(engine: Engine) -> list[dict[str, Any]]:
+    """Every open draft, the builder settings first, then by when it was saved."""
+    with engine.connect() as conn:
+        rows = conn.execute(select(plan_draft).order_by(plan_draft.c.updated_at)).mappings().all()
+    out = [_draft_row(engine, r) for r in rows]
+    return sorted(out, key=lambda d: d["kind"] != SETTINGS)
+
+
+def get_draft(engine: Engine, draft_id: int) -> dict[str, Any]:
+    with engine.connect() as conn:
+        row = conn.execute(select(plan_draft).where(plan_draft.c.id == draft_id)).mappings().first()
+    if row is None:
+        raise LookupError(f"no draft {draft_id}")
+    return _draft_row(engine, row)
+
+
+def save_draft(
+    engine: Engine, edit: Any, *, author: str, draft_id: int | None = None
+) -> dict[str, Any]:
+    """Store an edit as a draft (Opslaan als concept): it changes nothing. One per
+    subject: a new draft for a subject replaces the one there; ``draft_id`` updates that
+    draft (Bewerken)."""
+    checked = check(engine, edit)
+    if draft_id is not None and checked["subject"] == RACE and checked["action"] == "add":
+        # Editing a draft of a new race keeps its key, so it stays the same draft.
+        old = get_draft(engine, draft_id)
+        if old["subject"].startswith("race:new:"):
+            checked["key"] = old["subject"].removeprefix("race:new:")
+    subject = subject_of(checked)
+    title = title_of(engine, checked)
+    now = utc_now()
+    with engine.begin() as conn:
+        if draft_id is not None:
+            conn.execute(
+                delete(plan_draft).where(
+                    plan_draft.c.id == draft_id, plan_draft.c.subject != subject
+                )
+            )
+        same = conn.execute(select(plan_draft.c.id).where(plan_draft.c.subject == subject)).first()
+        if same is not None:
+            conn.execute(
+                update(plan_draft)
+                .where(plan_draft.c.id == same[0])
+                .values(edit=checked, title=title, author=author, updated_at=now)
+            )
+            ident = int(same[0])
+        else:
+            count = len(conn.execute(select(plan_draft.c.id)).all())
+            if count >= MAX_DRAFTS:
+                raise ChangeError(f"at most {MAX_DRAFTS} drafts: carry out or discard one first")
+            ident = int(
+                conn.execute(
+                    insert(plan_draft)
+                    .values(
+                        subject=subject,
+                        edit=checked,
+                        title=title,
+                        author=author,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                    .returning(plan_draft.c.id)
+                ).scalar_one()
+            )
+    return get_draft(engine, ident)
+
+
+def discard(engine: Engine, draft_ids: list[int]) -> int:
+    """Weggooien: the drafts are gone; nothing else changes."""
+    if not draft_ids:
+        return 0
+    with engine.begin() as conn:
+        return conn.execute(delete(plan_draft).where(plan_draft.c.id.in_(draft_ids))).rowcount
+
+
+def edits_of(engine: Engine, draft_ids: list[int]) -> list[dict[str, Any]]:
+    """The edits of these drafts, to preview or carry out together."""
+    out = []
+    for ident in draft_ids:
+        found = get_draft(engine, int(ident))
+        if found["stale"]:
+            raise ChangeError(f"draft {ident}: its race or event is gone; discard it")
+        out.append(found["edit"])
+    return out

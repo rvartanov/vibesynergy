@@ -130,27 +130,47 @@ export async function mountCalendar(view, { query, meta, stale }, { hashBase = "
     onChange: (value) => navigate(heatValue, value, { storeAgenda: true }),
   });
 
+  // A race's priority reshapes the season plan: choosing one shows a Save button, and Save
+  // first shows the preview (#245): carry it out, keep it as a draft or cancel.
   const raceCard = view.querySelector("[data-races]");
-  raceCard?.addEventListener("focusin", (event) => {
-    if (event.target.name === "race_priority") event.target.dataset.previous = event.target.value;
-  });
-  raceCard?.addEventListener("change", async (event) => {
+  raceCard?.addEventListener("change", (event) => {
     const select = event.target;
     if (select.name !== "race_priority") return;
     const row = select.closest("[data-source]");
+    const button = row.querySelector("[data-race-priority-save]");
+    button.hidden = select.value === (select.dataset.current || "");
     const status = view.querySelector("[data-race-status]");
-    if (status) status.textContent = "";
+    if (status) status.textContent = button.hidden ? "" : t("Not saved yet. Choose Save to see what it changes in your plan.");
+  });
+  raceCard?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-race-priority-save]");
+    if (!button) return;
+    const row = button.closest("[data-source]");
+    const select = row.querySelector("[name=race_priority]");
+    const status = view.querySelector("[data-race-status]");
+    const say = (text) => { if (status) status.textContent = text; };
+    const settle = (value) => {
+      select.value = value;
+      select.dataset.current = value;
+      button.hidden = true;
+      select.focus();
+    };
     try {
-      const saved = await post("race-priority", {
-        source: row.dataset.source,
-        source_id: row.dataset.sourceId,
-        priority: select.value || null,
-      });
-      select.value = saved.data.priority || "";
-      if (status) status.textContent = t("Saved.");
+      if (row.dataset.source !== "vibesynergy") {
+        const saved = await post("race-priority", { source: row.dataset.source, source_id: row.dataset.sourceId, priority: select.value || null });
+        settle(saved.data.priority || "");
+        say(t("Saved."));
+        return;
+      }
+      say(t("Working out what it changes…"));
+      const { previewChange, outcomeText } = await import("../plan_preview.js");
+      const edit = { subject: "race", action: "change", id: row.dataset.sourceId, values: { priority: select.value } };
+      const result = await previewChange({ edits: [edit], opener: button });
+      settle(result.action === "applied" ? select.value : select.dataset.current || "");
+      say(outcomeText(result));
     } catch {
-      if (select.dataset.previous !== undefined) select.value = select.dataset.previous;
-      if (status) status.textContent = t("Could not save the priority.");
+      settle(select.dataset.current || "");
+      say(t("Could not save the priority."));
     }
   });
 
@@ -228,7 +248,8 @@ function raceRow(race) {
   const current = race.priority || "";
   const options = [["", t("Not set")], ["A", "A"], ["B", "B"], ["C", "C"]];
   const choices = options.map(([value, label]) => `<option value="${esc(value)}"${value === current ? " selected" : ""}>${esc(label)}</option>`).join("");
-  const priority = `<label>${esc(t("Priority for {name}", { name }))} <select class="btn" name="race_priority">${choices}</select></label>`;
+  const priority = `<label>${esc(t("Priority for {name}", { name }))} <select class="btn" name="race_priority" data-current="${esc(current)}">${choices}</select></label>
+    <button class="btn small" type="button" data-race-priority-save hidden aria-label="${esc(t("Save the priority of {name}", { name }))}">${esc(t("Save…"))}</button>`;
   return `<li class="ds-icon-item ds-icon-item--race" data-source="${esc(race.source)}" data-source-id="${esc(race.source_id)}">${messageIcon("race")}<span><a href="#/dashboard/${esc(race.date)}">${esc(shortDate(race.date))}</a> ${esc(name)} ${priority}</span></li>`;
 }
 

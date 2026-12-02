@@ -136,6 +136,8 @@ def register(kit: ToolKit) -> None:
         priority: Literal["A", "B", "C"] | None = None,
         reason: str | None = None,
         approval_id: str | None = None,
+        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
     ) -> dict[str, Any]:
         """Set one race to A, B or C (null: unset). Races are VibeSynergy's own (#111):
         source vibesynergy and source_id the race id, as vibesynergy_coach_state and
@@ -146,28 +148,51 @@ def register(kit: ToolKit) -> None:
         vibesynergy_race_revert undoes, and goes through the same approval as
         vibesynergy_race_update: the athlete's own agent writes at once, an AI coach's own
         change is stored as a proposal (written: false) unless approval_id carries the
-        athlete's approval. Add, change or delete races with vibesynergy_race_add, _update
-        and _delete."""
-        from vibesynergy.query import race_events, race_priority
+        athlete's approval, or requested_by_athlete with request_ref (his words, or
+        comment:<id>) when he asked for it. A written change rebuilds the season plan from
+        the first affected week at once (revision and notice quoting his request; the
+        replan task fine-tunes it). Add, change or delete races with vibesynergy_race_add,
+        _update and _delete."""
+        from vibesynergy.query import plan_changes, race_events, race_priority
 
         try:
-            race_priority.race_id(engine, source, source_id)
+            ident = race_priority.race_id(engine, source, source_id)
         except LookupError as exc:
             raise ToolError(str(exc)) from exc
+        try:
+            request = plan_changes.request_text(engine, requested_by_athlete, request_ref)
+        except plan_changes.ChangeError as exc:
+            raise ToolError(str(exc)) from exc
         why = (reason or "").strip() or race_priority.default_reason(priority)
+        before = plan_changes.race_state(engine, ident)
         try:
             out = _plan_write(
                 "vibesynergy_race_set_priority",
                 {"source": source, "source_id": source_id, "priority": priority},
                 why,
                 approval_id,
+                requested=request is not None,
             )
         except race_events.RaceError as exc:
             raise ToolError(str(exc)) from exc
         data = out.get("data") or {}
         if "proposal" in data:
             return out
-        return envelope({**data, "written": True})
+        followed = plan_changes.follow(
+            rt,
+            races=[(ident, before)],
+            author=current_author() or "mcp",
+            today=today(),
+            request=request,
+        )
+        return envelope(
+            {
+                **data,
+                "written": True,
+                "revision": followed.get("revision"),
+                "queued": followed.get("queued"),
+            }
+        )
 
     @tool(READ, "read")
     def vibesynergy_icu_events(
@@ -225,7 +250,12 @@ def register(kit: ToolKit) -> None:
         return envelope(plan_model.view(engine, first, last), span=Window(first, last))
 
     def _plan_write(
-        name: str, arguments: dict[str, Any], reason: str, approval_id: str | None
+        name: str,
+        arguments: dict[str, Any],
+        reason: str,
+        approval_id: str | None,
+        *,
+        requested: bool = False,
     ) -> dict[str, Any]:
         """One plan tool call: written when it is approved for this connection's role,
         else stored as a proposal (query.plan_proposals, #118)."""
@@ -242,6 +272,7 @@ def register(kit: ToolKit) -> None:
             author=author,
             author_name=current_label(),
             horizon=horizon.window(rt.settings.data_dir, today()),
+            requested=requested,
         )
         if held is not None:
             return envelope(held)

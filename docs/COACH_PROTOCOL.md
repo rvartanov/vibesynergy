@@ -101,6 +101,21 @@ days, agreements or hand edits, and answers each open comment. `vibesynergy_revi
 works only in that run; an AI coach over MCP uses the plan tools and their approval as above.
 It is off until the install switches it on (`[coach_runner] replan`).
 
+**Changes the athlete asks for apply at once (the athlete, 02-12-2026, #245).** When the
+athlete asks you to change a plan builder setting (rest days, fixed moments, hours, strength,
+mobility on or off, how often, how long, when) or a race or event, carry it out at once:
+`vibesynergy_plan_settings_set`, `vibesynergy_race_add`, `_update`, `_delete`,
+`vibesynergy_event_add` or `vibesynergy_race_set_priority` with `requested_by_athlete=true`
+and `request_ref` (his words, or `comment:<id>` of his comment on a revision). The athlete's
+own agent and the primary AI coach write it without `approval_id`; the season is rebuilt
+from the first affected week at once, as one revision with a notice that quotes his request,
+and the replan task fine-tunes it. No preview and no draft: those are for his own edits in
+the portal. Never change his settings, races or events on your own initiative: without his
+request it stays a proposal, and an advisory AI coach always proposes. Inside the replan run
+only a request from a comment is carried out, into that run's revision.
+`vibesynergy_plan_preview` shows what a change would do first, without writing anything.
+Automatic triggers (an injury, a missed week, a comment) stay with the replan task.
+
 **Conflicting advice.** Where an advisory AI coach differs from the primary on the safety
 level or a session decision, the athlete sees both, flagged, and the primary AI coach gets
 the second opinion in its next run (context block `coach_team`). The primary has the last

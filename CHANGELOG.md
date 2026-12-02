@@ -27,6 +27,13 @@ The short "What changed" the portal shows after an update is in
   round) come complete with their exercises and the gear you need, reach your watch as a
   Garmin mobility workout and never land on a hard day. A mobility, yoga or pilates activity
   counts as done for one (#126, #229).
+- Before your own change of the plan builder settings, a race or an event reshapes your
+  season plan, you now see what it would change: per week the phase, kind and hours before
+  and after, the sessions that move, come or go, the taper and recovery around your races,
+  and warnings. Then you carry it out at once, keep it as a draft that changes nothing yet,
+  or cancel. Drafts are listed on the season view, the plan builder and the races card. A
+  change you ask your AI coach for is carried out at once, with a notice that quotes your
+  request (#245).
 
 ## 0.1.0-beta.0.41 – 2-12-2026
 

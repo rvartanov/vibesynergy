@@ -145,14 +145,37 @@ def kb_guard() -> Guard:
 # The replan task (#229 phase 3) may write only these: the tuning of its revision, and a KB
 # rule that is missing, as a proposal the athlete approves.
 REPLAN_WRITES = frozenset({"vibesynergy_revision_tune", "vibesynergy_kb_propose_change"})
+# A builder setting, race or event the athlete asked for in a comment on a revision (#245):
+# carried out at once, into this run's revision, with comment:<id> as the request.
+REPLAN_ON_REQUEST = frozenset(
+    {
+        "vibesynergy_plan_settings_set",
+        "vibesynergy_race_add",
+        "vibesynergy_event_add",
+        "vibesynergy_race_update",
+        "vibesynergy_race_delete",
+        "vibesynergy_race_set_priority",
+    }
+)
 
 
 def replan_guard() -> Guard:
     """Schema herzien: the plan changes only through the run's revision (one entry, one
-    notice, one undo); every other write tool is refused with what to use instead."""
+    notice, one undo); every other write tool is refused with what to use instead. A
+    setting, race or event the athlete asked for in a comment goes into that same revision
+    (#245)."""
     from vibesynergy.mcp.roles import WRITE_POLICY
 
     def check(name: str, arguments: dict[str, Any]) -> str | None:
+        if name in REPLAN_ON_REQUEST:
+            ref = str(arguments.get("request_ref") or "")
+            if arguments.get("requested_by_athlete") and ref.startswith("comment:"):
+                return None
+            return (
+                f"In this run {name} is used only for what the athlete asked in a comment: "
+                "pass requested_by_athlete=true and request_ref comment:<id>. Never change his "
+                "settings, races or events on your own."
+            )
         if name in WRITE_POLICY and name not in REPLAN_WRITES:
             return (
                 f"In this run {name} is not used. Change the plan with "

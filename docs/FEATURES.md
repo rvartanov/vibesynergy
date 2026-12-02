@@ -269,6 +269,26 @@ Details: [SOURCES.md](SOURCES.md).
   counted like a session (#110), so a put-back loop stops. A revision that touches today or
   tomorrow (a session, or the phase, hours or targets of their week) is a change for the
   daily advice (`revision`), which waits while a replan is queued or running.
+- **Preview before your own plan change** (#245): saving a change of the plan builder
+  settings, or adding, changing (date, priority, distance, sport, kind) or deleting a race or
+  event, first shows what it would do to the season plan: a dry run of the same engine with
+  the change in memory only (nothing is written), per week phase, kind and hours before and
+  after, the sessions added, moved, changed or taken out (listed for the first weeks), the
+  taper and recovery around each race, and the flags as warnings, with "De AI-coach kan dit
+  daarna nog verfijnen." **Doorvoeren** saves it and rebuilds the season from the first
+  affected week at once (one revision with its notice, undo and comments) and queues the
+  replan task without its quiet wait, so the AI coach fine-tunes that same revision.
+  **Opslaan als concept** keeps a draft (one per subject: the builder settings, or one race
+  or event) that changes nothing: not the replan fingerprint, the plan, the mirrors, Garmin
+  or the calendar feeds. Drafts are listed on the season view, the plan builder and the races
+  card, with Doorvoeren (preview again, then carry out; several together on the season
+  view), Bewerken and Weggooien. A change of a race's name, place, link or notes saves at
+  once. A builder setting, race or event the athlete asks the AI coach to change (MCP, a
+  comment on a revision) is carried out at once with a notice quoting his request
+  (`requested_by_athlete` with `request_ref`); `vibesynergy_plan_settings_set` writes the
+  builder settings, `vibesynergy_plan_preview` shows the same before and after to AI apps.
+  Portal API: `POST /api/plan/preview`, `POST /api/plan/changes`, `GET`/`POST
+  /api/plan/drafts`, `POST /api/plan/drafts/{id}/delete`.
 - **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
   settings, a new injury or a missed week change, or you comment on a revision, your AI coach
   revises the season a few minutes after the last change (one at a time, at most

@@ -1369,6 +1369,22 @@ change_comment = Table(
     Index("ix_change_comment_subject", "subject", "subject_id"),
 )
 
+# Drafts of the athlete's own plan changes (#245, "Opslaan als concept"): a builder-settings
+# or race/event edit that changes nothing until it is carried out. One per ``subject``
+# (``settings``, ``race:<id>``, ``race:new:<token>``); ``edit`` is the edit as the preview
+# takes it. Nothing else reads it (not the replan fingerprint, the plan or the mirrors).
+plan_draft = Table(
+    "plan_draft",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("subject", String, nullable=False, unique=True),
+    Column("edit", JSON, nullable=False),
+    Column("title", String, nullable=False),
+    Column("author", String, nullable=False),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+)
+
 # Where a session lives outside VibeSynergy (intervals.icu event, Garmin workout) and its sync
 # state: the idempotency record for the mirror and Garmin delivery.
 plan_link = Table(

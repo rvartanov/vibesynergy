@@ -610,6 +610,17 @@ a.foot-link { display: inline-flex; align-items: center; }
 .quick-dialog::backdrop { background: rgb(0 0 0 / 40%); }
 .quick-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
 .quick-head h2 { margin: 0; }
+/* The preview before your own plan change (#245): what changes, then Carry out, Save as draft
+   or Cancel. The same dialog frame as Quick add, wider for the week table. */
+.plan-preview-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); padding: var(--space-3); }
+.plan-preview-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+.plan-preview-dialog h3 { margin: var(--space-3) 0 var(--space-1); }
+.plan-preview-dialog h2:focus { outline: 2px solid var(--action); outline-offset: 2px; }
+.plan-preview-warnings ul { margin: 0; padding-left: var(--space-3); }
+.plan-preview-lists ul, .plan-preview-races ul { margin: var(--space-1) 0 0; }
+/* Open drafts (#245): one row each, its actions beside it (below it on a phone). */
+.plan-drafts li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; border-top: 1px solid var(--line); }
+.plan-drafts .actions { margin: 0; }
 /* On a phone Quick add stays in the header, next to Search, Waiting for you and Settings: it
    used to float over the page as a round button and covered values in the last column of a
    table. Nothing floats over the content now. The header is one row. The name stays next
