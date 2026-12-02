@@ -25,10 +25,12 @@ differs is a change. Comparing values, not ``updated_at``, means a sync that rew
 same night or a rebuild of the activity table starts nothing. The data can come from any
 path (a sync, the portal, the MCP, an import): no write path needs a hook.
 
-Wait: a change waits until nothing has changed for ``DEBOUNCE`` (so three syncs in a row
-give one run), at most ``MAX_WAIT`` after the first change. A note or an injury does not
-wait. Before the day's fixed advice run, changes for today wait for it (it reads them),
-except a note or an injury.
+Wait: a change waits until nothing has changed for the collapse window (Coach → Settings,
+``advice.collapse_minutes``, default ``DEFAULT_COLLAPSE_MINUTES``; #260), so sleep, HRV and
+three syncs in a row give one run after the last data, at most ``max_wait`` (three windows,
+never less than ``MAX_WAIT``) after the first change. A note or an injury does not wait.
+Before the day's fixed advice run, changes for today wait for it (it reads them), except a
+note or an injury.
 
 Limit: at most ``max_runs`` automatic runs per local day (Coach → Settings, default
 ``DEFAULT_MAX_RUNS``; 0 switches the updates off). Scheduled runs and "Update advice" do
@@ -75,7 +77,8 @@ PLAN_KINDS = frozenset({"plan", "revision"})
 # Revisions created this long before the target day are not read (they are long applied).
 REVISION_DAYS = 120
 IMMEDIATE = frozenset({"note", "injury"})
-DEBOUNCE = timedelta(minutes=5)
+DEFAULT_COLLAPSE_MINUTES = 5
+COLLAPSE_MIN, COLLAPSE_MAX = 1, 60
 MAX_WAIT = timedelta(minutes=30)
 DEFAULT_MAX_RUNS = 4
 MAX_RUNS_LIMIT = 24
@@ -351,6 +354,22 @@ def max_runs(cfg) -> int:
     return int((getattr(cfg, "advice", None) or {}).get("max_runs", DEFAULT_MAX_RUNS))
 
 
+def collapse_window(cfg) -> timedelta:
+    """How long the data must be quiet before a new version is made (#260): new data in
+    that window joins the same run instead of starting its own."""
+    found = (getattr(cfg, "advice", None) or {}).get("collapse_minutes", DEFAULT_COLLAPSE_MINUTES)
+    try:
+        minutes = min(COLLAPSE_MAX, max(COLLAPSE_MIN, int(found)))
+    except (TypeError, ValueError):
+        minutes = DEFAULT_COLLAPSE_MINUTES
+    return timedelta(minutes=minutes)
+
+
+def max_wait(cfg) -> timedelta:
+    """The longest a change waits for quiet data: three windows, at least ``MAX_WAIT``."""
+    return max(MAX_WAIT, 3 * collapse_window(cfg))
+
+
 def limit_reached(rt, cfg, now: datetime | None = None) -> bool:
     return runs_today(rt, now) >= max_runs(cfg)
 
@@ -464,8 +483,8 @@ def check(rt, cfg, now: datetime | None = None, *, remember: bool = False) -> di
     )
     if out["held"] or out["off"] or out["limit"] or out["busy"]:
         return out
-    quiet = now - datetime.fromisoformat(mine["last"]) >= DEBOUNCE
-    waited = now - datetime.fromisoformat(mine["first"]) >= MAX_WAIT
+    quiet = now - datetime.fromisoformat(mine["last"]) >= collapse_window(cfg)
+    waited = now - datetime.fromisoformat(mine["first"]) >= max_wait(cfg)
     if not (urgent or quiet or waited):
         return out
     job = job_for(cfg, target, today, changes)

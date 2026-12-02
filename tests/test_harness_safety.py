@@ -306,7 +306,7 @@ def test_an_mcp_coach_gets_the_runners_rules_context_and_contract(rt, today):
     assert data["contract"]["safety_required"] is True
     assert data["contract"]["target_day"] == "today" and data["contract"]["max_words"] == 70
     assert data["harness"]["stamp"] == prompts.harness_stamp(rt.settings, "morning", rt.engine)
-    assert data["harness"]["chain"][:4] == list(registry.BASE_CONTEXT)
+    assert data["harness"]["chain"][: len(registry.BASE_CONTEXT)] == list(registry.BASE_CONTEXT)
     # The same preloaded chain as the runner's start message.
     assert data["context"]["text"] == context.preload(rt, "morning", DAY)["text"]
     assert '<context name="safety" v="4">' in data["context"]["text"]
@@ -487,7 +487,9 @@ def test_every_task_starts_with_the_safety_outcome(rt, monkeypatch, task_id):
         context.BLOCKS, "weather", context.Block("weather", "Weer", 100, lambda *a: {"days": []})
     )
     found = context.preload(rt, task_id, DAY)
-    assert [b["name"] for b in found["blocks"]][:4] == list(registry.BASE_CONTEXT)
+    assert [b["name"] for b in found["blocks"]][: len(registry.BASE_CONTEXT)] == list(
+        registry.BASE_CONTEXT
+    )
     safety = _block_data(found, "safety")
     if task_id == "insight":
         # The insight writes a public line (INS-2): the injury log, no health numbers.

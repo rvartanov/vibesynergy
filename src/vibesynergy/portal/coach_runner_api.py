@@ -26,8 +26,10 @@ class RunnerChange(BaseModel):
     models: dict[str, str] | None = None
     tasks: dict[str, dict[str, str | bool]] | None = None  # bool: an event task's "on"
     local_url: str | None = None
-    advice: dict[str, int] | None = None  # {"max_runs": automatic updates per day}
+    # {"max_runs": automatic updates per day, "collapse_minutes": the quiet wait, #260}
+    advice: dict[str, int] | None = None
     contact: dict[str, Any] | None = None  # the contact window: {"on", "start", "end"}
+    caching: dict[str, bool | str] | None = None  # {"keep_warm", "ttl", "local_hints"}, #260
 
 
 class TestRun(BaseModel):

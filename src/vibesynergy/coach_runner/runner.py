@@ -28,6 +28,7 @@ from vibesynergy import alerts, i18n
 from vibesynergy.coach_runner import (
     MODEL,
     REPORT_JOBS,
+    caching,
     contact,
     context,
     contract,
@@ -309,19 +310,20 @@ def _audit(rt, run: dict[str, Any], result: RunResult) -> None:
 # --- prompt and context ----------------------------------------------------------------------
 
 
-def system_blocks(rt, job: str) -> list[dict[str, Any]]:
-    """The stable part: the MCP guide and the job prompt, cached with the tool definitions
-    (tools render first, so the breakpoint at the end of the system covers both)."""
-    from vibesynergy.mcp.server import GUIDE
-
-    return [
-        {"type": "text", "text": GUIDE},
-        {
-            "type": "text",
-            "text": prompts.job_prompt(rt.settings, job, rt.engine),
-            "cache_control": {"type": "ephemeral"},
-        },
-    ]
+def system_blocks(
+    rt, job: str, prefix: caching.Prefix, ttl: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
+    """The stable part (#260): the family's shared prefix (the MCP guide and the athlete's
+    stable context, after the tool definitions; one breakpoint at its end), then the task's
+    prompt with its harness rules (a second breakpoint). ``ttl`` None: no cache markers
+    (a provider without explicit prompt caching)."""
+    job_block: dict[str, Any] = {
+        "type": "text",
+        "text": prompts.job_prompt(rt.settings, job, rt.engine),
+    }
+    if ttl:
+        job_block["cache_control"] = caching.control(ttl["job"])
+    return [*prefix.system(ttl["prefix"] if ttl else None), job_block]
 
 
 def _reply_lines(replies: list[dict[str, Any]], name: str = prompts.DEFAULT_NAME) -> str:
@@ -507,7 +509,7 @@ def _preloaded(
 ) -> str:
     """The task's context chain, loaded before the first turn so the model starts
     with what it always needs. Tools stay available for anything beyond it."""
-    found = context.preload(rt, job, for_date, **extra)
+    found = context.preload(rt, job, for_date, skip=context.PREFIX_BLOCKS, **extra)
     if harness is not None:
         harness.update(context=found["version"], blocks=found["blocks"])
     return "\n\nVooraf geladen context (stand van nu; haal meer op met de tools):\n" + found["text"]
@@ -616,7 +618,7 @@ def find_entry(
 
 
 def _client(rt, client: ModelClient | None, provider: str = "anthropic") -> ModelClient:
-    """The model client for the task's provider."""
+    """The model client for the task's provider, with its prompt-cache fields (#260)."""
     if client is not None:
         return client
     key = runner_settings.api_key(rt, provider)
@@ -625,13 +627,20 @@ def _client(rt, client: ModelClient | None, provider: str = "anthropic") -> Mode
             raise RunnerError(f"no {provider} API key", retry=False)
         return AnthropicClient(key)
     if provider == "local":
-        url = runner_settings.load(rt).local_url
-        if not url:
+        cfg = runner_settings.load(rt)
+        if not cfg.local_url:
             raise RunnerError("no address for the local server", retry=False)
-        return OpenAICompatClient(url, key)
+        return OpenAICompatClient(
+            cfg.local_url,
+            key,
+            provider="local",
+            local_hints=bool((cfg.caching or {}).get("local_hints")),
+        )
     if not key:
         raise RunnerError(f"no {provider} API key", retry=False)
-    return OpenAICompatClient(runner_settings.PROVIDER_URLS[provider], key)
+    return OpenAICompatClient(
+        runner_settings.PROVIDER_URLS[provider], key, provider=provider, cache_key=caching.CACHE_KEY
+    )
 
 
 def run(
@@ -828,6 +837,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             rt,
             INSIGHT_SCOPES,
             only=INSIGHT_TOOLS,
+            offer=caching.offer_scopes("insight"),
             # A redo (#158) writes with its own key: the run's key would otherwise
             # return the earlier insight unchanged.
             guard=insight_guard(
@@ -851,7 +861,11 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             run_id=row["id"],
         )
         box = ToolBox(
-            rt, COACH_SCOPES | set(registry.BY_ID[job].scopes), guard=replan_guard(), run=under
+            rt,
+            COACH_SCOPES | set(registry.BY_ID[job].scopes),
+            guard=replan_guard(),
+            run=under,
+            offer=caching.offer_scopes("coach"),
         )
         replies = []
     else:
@@ -860,6 +874,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             COACH_SCOPES | set(registry.BY_ID[job].scopes),
             guard=kb_guard() if job == "kb" else None,
             run=under,
+            offer=caching.offer_scopes("coach"),
         )
         replies = coach_replies.unread(rt.engine)
     # The comments on KB changes the run is shown (#236): read once the run went well.
@@ -873,16 +888,32 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
                 rt.engine, subject=change_entry.KB_CHANGE, exclude_author=RUNNER_AUTHOR
             )
         ]
+    tools = box.definitions()
+    # The shared cached prefix (#260): tools, guide and stable context, byte-identical
+    # across the family's tasks and runs; the TTLs from the settings or the measured spacing.
+    fam = caching.family(job)
+    prefix = caching.build_prefix(rt, fam, tools, utc_now().astimezone(zone(rt)).date())
+    cached = "prompt_cache" in model_capabilities(provider, model_name)
+    ttl = caching.choose_ttl(rt, cfg, job, model_name) if cached else None
     try:
-        system = system_blocks(rt, job)
+        system = system_blocks(rt, job, prefix, ttl)
     except prompts.PromptError as exc:
         raise RunnerError(str(exc), retry=False) from exc
-    tools = box.definitions()
     harness: dict[str, Any] = {
         "version": contract.HARNESS_VERSION,
         "stamp": stamp,
         "rules": prompts.RULES_VERSION,
         "prompt": prompts.prompt_version(rt.settings, job, rt.engine),
+        "cache": {
+            "family": fam,
+            "provider": provider,
+            "model": model_name,
+            "fingerprint": prefix.fingerprint,
+            "parts": prefix.parts,
+            "job_block": caching.digest(system[-1]["text"]),
+            "ttl": ttl,
+            "prefix_tokens": prefix.tokens_estimate,
+        },
     }
     if prepared is not None:
         harness["replan"] = prepared
@@ -912,8 +943,10 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             ),
         }
     ]
+    # The stable blocks are in the prefix now; a block that failed there is reported too.
+    harness["blocks"] = prefix.context_blocks + list(harness.get("blocks") or [])
     _save(rt, row["id"], harness=harness)
-    totals = {k: row[f"{k}_tokens"] for k in ("input", "output", "cache_write", "cache_read")}
+    totals = {k: row[f"{k}_tokens"] for k in pricing.COUNTERS}
     cost = float(row["cost_usd"])
     turns = int(row["turns"])
     month_before = usage(rt)["cost_usd"] - cost  # other runs this month
@@ -935,13 +968,21 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             # Thinking, effort and prompt caching where the provider has them (#96).
             **request_options(provider, model_name, cfg.effort),
         }
+        # When the prefix was last used: its cache lifetime runs from here (keep warm).
+        harness["cache"]["last_call"] = utc_now().isoformat()
         try:
             response = model.create(request)
         except ModelError as exc:
             raise RunnerError(str(exc), retry=exc.retry) from exc
         counts = pricing.tokens(response.get("usage"))
-        for key, value in counts.items():
-            totals[key] += value
+        if "first_turn" not in harness["cache"]:
+            # Read and written on the first turn: a read here is a warm prefix.
+            harness["cache"]["first_turn"] = {
+                "read": counts["cache_read"],
+                "write": counts["cache_write"],
+            }
+        for key in pricing.COUNTERS:
+            totals[key] += counts[key]
         cost += 0.0 if provider == "local" else pricing.cost_usd(counts, model_name)
         turns += 1
         stop = response.get("stop_reason")
@@ -955,6 +996,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             cache_read_tokens=totals["cache_read"],
             cost_usd=round(cost, 6),
             stop_reason=stop,
+            harness=harness,
         )
         content = response.get("content") or []
         messages.append({"role": "assistant", "content": content})

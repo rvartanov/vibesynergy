@@ -31,6 +31,10 @@ VibeSynergy's own texts start it too (#114, phase 4, ``insight_rewrite``): the P
 queues the first insight, and a text changed after the insight (or the athlete's correction)
 queues a rewrite of that one insight from ``due_runs``. An activity with an insight run
 already queued or running gets no second one (``insight_busy``).
+
+Keep warm (#260): on the same tick ``caching.due`` queues a ``keep_warm`` call when the shared
+cached prefix is about to expire, a next call is expected within the hour and a cache read
+is cheaper than writing the prefix again.
 """
 
 from __future__ import annotations
@@ -41,7 +45,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from vibesynergy.coach_runner import insight_rewrite, runner, triggers
+from vibesynergy.coach_runner import caching, insight_rewrite, runner, triggers
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import multisport
@@ -107,6 +111,9 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
     # The insight follows VibeSynergy's texts (#114): a text changed after it, or the
     # athlete's correction, rewrites that one insight.
     out.extend(insight_rewrite.due(rt, cfg, now))
+    # Keep the shared cached prefix warm when a next call is expected and that is cheaper
+    # than writing it again (#260, Anthropic only).
+    out.extend(caching.due(rt, cfg, now))
     for session_id, ids in tests_done(rt, cfg, day):
         out.append(
             {
@@ -381,6 +388,14 @@ def handle(rt, job, *, client=None) -> runner.RunResult:
             from vibesynergy.sync.worker import JobError
 
             raise JobError("waiting for the sync", retry_at=utc_now() + SYNC_POLL)
+    if p["job"] == caching.KEEP_WARM_JOB:
+        return caching.keep_warm(
+            rt,
+            p["run_key"],
+            date.fromisoformat(p["for_date"]),
+            p.get("payload") or {},
+            client=client,
+        )
     return runner.run(
         rt,
         p["job"],

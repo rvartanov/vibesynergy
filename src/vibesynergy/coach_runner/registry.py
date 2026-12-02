@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # The fixed base every task gets before its own chain (decision 9-11).
-BASE_CONTEXT = ("athlete", "communication_rule", "safety", "coach_memory")
+BASE_CONTEXT = ("athlete", "communication_rule", "safety", "coach_memory", "race_calendar")
 
 
 @dataclass(frozen=True)

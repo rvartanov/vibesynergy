@@ -113,6 +113,8 @@ class RunnerSettings:
     advice: dict[str, Any] = field(default_factory=dict)
     # When an AI coach may reach the athlete (#119): {"on", "start", "end"}, local time.
     contact: dict[str, Any] = field(default_factory=dict)
+    # Prompt caching (#260): {"keep_warm", "ttl", "local_hints"}.
+    caching: dict[str, Any] = field(default_factory=dict)
 
     def usable(self, provider: str) -> bool:
         if provider == "local":
@@ -152,7 +154,29 @@ def load(rt) -> RunnerSettings:
         local_url=saved.get("local_url") or None,
         advice=_advice(saved.get("advice")),
         contact=_contact(saved.get("contact")),
+        caching=_caching(saved.get("caching")),
     )
+
+
+# Prompt caching (#260, ``coach_runner.caching``). ``keep_warm``: refresh the shared cached
+# prefix before it expires when a next call is expected and that is cheaper than writing it
+# again (Anthropic only). ``ttl``: the cache lifetime of the prefix, "auto" (from the measured
+# spacing of the runs), "5m" or "1h". ``local_hints``: send a local server its own cache
+# fields (llama.cpp ``cache_prompt``, Ollama ``keep_alive``); off because a server that does
+# not know them may refuse the request.
+DEFAULT_CACHING: dict[str, Any] = {"keep_warm": True, "ttl": "auto", "local_hints": False}
+CACHE_TTLS = ("auto", "5m", "1h")
+
+
+def _caching(saved: Any) -> dict[str, Any]:
+    saved = saved if isinstance(saved, dict) else {}
+    out = dict(DEFAULT_CACHING)
+    for key in ("keep_warm", "local_hints"):
+        if isinstance(saved.get(key), bool):
+            out[key] = saved[key]
+    if saved.get("ttl") in CACHE_TTLS:
+        out["ttl"] = saved["ttl"]
+    return out
 
 
 def _contact(saved: Any) -> dict[str, Any]:
@@ -167,7 +191,17 @@ def _advice(saved: Any) -> dict[str, Any]:
     saved = saved if isinstance(saved, dict) else {}
     found = saved.get("max_runs")
     ok = isinstance(found, int) and not isinstance(found, bool)
-    return {"max_runs": found if ok else triggers.DEFAULT_MAX_RUNS}
+    window = saved.get("collapse_minutes")
+    fits = (
+        isinstance(window, int)
+        and not isinstance(window, bool)
+        and triggers.COLLAPSE_MIN <= window <= triggers.COLLAPSE_MAX
+    )
+    return {
+        "max_runs": found if ok else triggers.DEFAULT_MAX_RUNS,
+        # New data within this many quiet minutes makes one new version (#260).
+        "collapse_minutes": window if fits else triggers.DEFAULT_COLLAPSE_MINUTES,
+    }
 
 
 def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, str]]:
@@ -284,6 +318,7 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
         "local_url",
         "advice",
         "contact",
+        "caching",
     }
     if unknown:
         raise RunnerSettingsError("Unknown setting.")
@@ -347,9 +382,10 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
         from vibesynergy.coach_runner import triggers
 
         value = changes["advice"]
-        if not isinstance(value, dict) or set(value) - {"max_runs"}:
+        if not isinstance(value, dict) or set(value) - {"max_runs", "collapse_minutes"}:
             raise RunnerSettingsError("Unknown setting.")
-        runs = value.get("max_runs", _advice(doc.get("advice"))["max_runs"])
+        current_advice = _advice(doc.get("advice"))
+        runs = value.get("max_runs", current_advice["max_runs"])
         if isinstance(runs, float) and runs.is_integer():
             runs = int(runs)
         if (
@@ -358,7 +394,16 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
             or not 0 <= runs <= triggers.MAX_RUNS_LIMIT
         ):
             raise RunnerSettingsError("Choose from 0 to 24 updates a day (0 switches them off).")
-        doc["advice"] = {"max_runs": runs}
+        window = value.get("collapse_minutes", current_advice["collapse_minutes"])
+        if isinstance(window, float) and window.is_integer():
+            window = int(window)
+        if (
+            isinstance(window, bool)
+            or not isinstance(window, int)
+            or not triggers.COLLAPSE_MIN <= window <= triggers.COLLAPSE_MAX
+        ):
+            raise RunnerSettingsError("Choose a wait from 1 to 60 minutes.")
+        doc["advice"] = {"max_runs": runs, "collapse_minutes": window}
     if "contact" in changes:
         from vibesynergy.coach_runner import contact
 
@@ -366,6 +411,16 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
             doc["contact"] = contact.check(changes["contact"], _contact(doc.get("contact")))
         except ValueError as exc:
             raise RunnerSettingsError(str(exc)) from exc
+    if "caching" in changes:
+        value = changes["caching"]
+        if not isinstance(value, dict) or set(value) - set(DEFAULT_CACHING):
+            raise RunnerSettingsError("Unknown setting.")
+        merged = {**_caching(doc.get("caching")), **value}
+        if not isinstance(merged["keep_warm"], bool) or not isinstance(merged["local_hints"], bool):
+            raise RunnerSettingsError("Choose on or off.")
+        if merged["ttl"] not in CACHE_TTLS:
+            raise RunnerSettingsError("Choose automatic, 5 minutes or 1 hour.")
+        doc["caching"] = merged
     current_schedule = _schedule(doc.get("schedule"), doc.get("schedule_version"))
     if "schedule" in changes:
         doc["schedule"] = _check_schedule(changes["schedule"], current_schedule)

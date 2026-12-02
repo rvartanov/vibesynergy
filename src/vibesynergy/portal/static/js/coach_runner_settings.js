@@ -55,7 +55,7 @@ const CODE_TASK_TEXT = {
 };
 // What a task reads before it starts. The base (athlete, communication rule,
 // injuries, coach memory) goes with every task and is said once above the cards.
-const BASE_CONTEXT = ["athlete", "communication_rule", "safety", "coach_memory"];
+const BASE_CONTEXT = ["athlete", "communication_rule", "safety", "coach_memory", "race_calendar"];
 const CONTEXT_NAMES = {
   today: N("today"),
   recovery: N("recovery"),
@@ -78,7 +78,19 @@ const CONTEXT_NAMES = {
   revision_comments: N("your comments on plan revisions"),
   kb_comments: N("your comments on knowledge-base changes"),
 };
-const MODEL_HINTS = ["claude-opus-5-5", "claude-sonnet-5", "claude-haiku-4-5-20251001", "gpt-5", "gpt-5-mini", "grok-4", "llama3.1", "qwen2.5"];
+const MODEL_HINTS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-haiku-4-5-20251001", "gpt-5", "gpt-5-mini", "grok-4", "llama3.1", "qwen2.5"];
+// What VibeSynergy can steer of each provider's prompt cache (#260).
+const CACHE_CONTROL_TEXT = {
+  anthropic: N("Caches the same start of every request for up to an hour, and keeps it warm when that is cheaper."),
+  openai: N("Caches the same start of a request on its own; VibeSynergy keeps that start the same and sends a cache key. The provider sets how long it lasts."),
+  xai: N("Caches the same start of a request on its own; VibeSynergy keeps that start the same and sends a conversation id. The provider sets how long it lasts."),
+  local: N("Your server's own cache. Switch on the cache hints if your server knows them."),
+};
+const TTL_CHOICES = [
+  ["auto", N("Automatic, from how close your runs follow each other")],
+  ["1h", N("1 hour")],
+  ["5m", N("5 minutes")],
+];
 
 function providerHtml(p, data) {
   const set = (data.keys || {})[p];
@@ -233,6 +245,9 @@ function adviceUpdatesHtml(data) {
     <label for="coach-runner-advice-max">${esc(t("Updates of the advice per day, at most"))}</label>
     <input class="btn" id="coach-runner-advice-max" name="advice_max_runs" type="number" min="0" max="${esc(String(advice.max_runs_limit ?? 24))}" step="1" inputmode="numeric" aria-describedby="coach-runner-advice-hint" value="${esc(String(advice.max_runs ?? 4))}">
     <p class="sub" id="coach-runner-advice-hint">${esc(t("New sleep or HRV, your check-in, a workout, a plan change or your reply make a new version of the advice a few minutes later; a note or pain at once. 0 switches this off. At the maximum the fixed rules give the advice."))} ${esc(cost)} ${esc(t("Today: {n}.", { n: number(advice.runs_today ?? 0) }))}</p>
+    <label for="coach-runner-advice-wait">${esc(t("Wait for more new data, in minutes"))}</label>
+    <input class="btn" id="coach-runner-advice-wait" name="advice_collapse_minutes" type="number" min="1" max="60" step="1" inputmode="numeric" aria-describedby="coach-runner-advice-wait-hint" value="${esc(String(advice.collapse_minutes ?? 5))}">
+    <p class="sub" id="coach-runner-advice-wait-hint">${esc(t("New data within this many quiet minutes makes one update, after the last of it."))}</p>
   </div>`;
 }
 
@@ -253,6 +268,55 @@ function contactHtml(data) {
     </div>
     <p class="sub" id="coach-contact-hint">${esc(t("For every AI coach, in {zone}. Outside these times your AI coach still makes its advice and you see it here, but notices, pushes and mails wait until the window opens. Only today's advice to rest because you reported illness or serious pain comes at once.", { zone: c.timezone || data.timezone }))}${c.waiting ? ` ${esc(t("Waiting now: {n}.", { n: number(c.waiting) }))}` : ""}</p>
   </fieldset>`;
+}
+
+function percent(value) {
+  return value == null ? "–" : `${number(value * 100, 0)}%`;
+}
+
+// The cost and cache report of the last days (#260), per task and provider.
+function cacheReportHtml(data) {
+  const report = data.cache_report || {};
+  const rows = report.jobs || [];
+  const head = [N("Task"), N("Provider"), N("Runs"), N("Input"), N("Cache written"), N("Cache read"), N("Cost"), N("From the cache")];
+  const table = rows.length
+    ? `<div class="table-wrap"><table>
+      <caption class="visually-hidden">${esc(t("Cost and cache per task"))}</caption>
+      <thead><tr>${head.map((h) => `<th scope="col">${esc(t(h))}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(t(TASK_NAMES[r.job] || (r.job === "keep_warm" ? N("Keep warm") : r.job)))}</th><td>${esc(t(PROVIDER_NAMES[r.provider] || r.provider))}</td><td>${esc(number(r.runs))}</td><td>${esc(number(r.input_tokens))}</td><td>${esc(number(r.cache_write_tokens))}</td><td>${esc(number(r.cache_read_tokens))}</td><td>${esc(dollars(r.cost_usd))}</td><td>${esc(percent(r.hit_rate))}</td></tr>`).join("")}</tbody>
+    </table></div>`
+    : `<p class="sub">${esc(t("No runs yet in this period."))}</p>`;
+  const total = report.total || {};
+  const warm = report.keep_warm || {};
+  const decision = warm.last_decision;
+  const lines = [];
+  if (total.runs) lines.push(t("All tasks: {cost}, {share} of the prompt read from the cache.", { cost: dollars(total.cost_usd), share: percent(total.hit_rate) }));
+  if (warm.calls) lines.push(t("Kept warm {n} times for {cost}; {used} were followed by a run, about {saved} saved.", { n: number(warm.calls), cost: dollars(warm.cost_usd), used: number(warm.followed_by_a_run), saved: dollars(warm.saved_usd) }));
+  if (decision && decision.cost_usd != null) lines.push(t("Last keep-warm: {cost} against {write} to write the cache again.", { cost: `$${number(decision.cost_usd, 4)}`, write: `$${number(decision.write_cost_usd, 4)}` }));
+  const rebuilds = (report.prefix_rebuilds || []).slice(-3).map((r) => t("Written again {when}: {what} changed.", { when: userDateTime(r.at), what: (r.changed || []).join(", ") }));
+  const more = rebuilds.length
+    ? `<details class="settings-more"><summary>${esc(t("When the shared start was written again"))}</summary><ul>${rebuilds.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details>`
+    : "";
+  return `${table}${lines.map((line) => `<p class="sub">${esc(line)}</p>`).join("")}${more}`;
+}
+
+function cachingHtml(data) {
+  const c = data.caching || {};
+  return `<div class="settings-grid">
+      <div class="settings-field">
+        <label class="check"><input type="checkbox" role="switch" name="caching_keep_warm" aria-describedby="coach-runner-warm-hint"${c.keep_warm !== false ? " checked" : ""}> ${esc(t("Keep the cache warm"))}</label>
+        <p class="sub" id="coach-runner-warm-hint">${esc(t("Only where the provider allows it (see below), only in the hours of your contact window, only when a next run is expected within the hour and keeping it costs less than writing it again."))}</p>
+      </div>
+      <div class="settings-field">
+        <label for="coach-runner-ttl">${esc(t("How long the cache lasts"))}</label>
+        <select class="btn" id="coach-runner-ttl" name="caching_ttl">${TTL_CHOICES.map(([value, label]) => `<option value="${value}"${(c.ttl || "auto") === value ? " selected" : ""}>${esc(t(label))}</option>`).join("")}</select>
+      </div>
+      <div class="settings-field">
+        <label class="check"><input type="checkbox" role="switch" name="caching_local_hints" aria-describedby="coach-runner-local-hint"${c.local_hints ? " checked" : ""}> ${esc(t("Cache hints for the local server"))}</label>
+        <p class="sub" id="coach-runner-local-hint">${esc(t("Asks the server to keep the model and the start of the request in memory. Leave this off if your server refuses fields it does not know."))}</p>
+      </div>
+    </div>
+    <ul class="sub">${(data.providers || []).map((p) => `<li><strong>${esc(t(PROVIDER_NAMES[p] || p))}</strong>: ${esc(t(CACHE_CONTROL_TEXT[p] || ""))}</li>`).join("")}</ul>`;
 }
 
 function scheduleFrom(el) {
@@ -318,6 +382,11 @@ function cardHtml(data) {
     <h3 class="settings-subhead">${esc(t("This month"))}</h3>
     <p>${esc(usageLine(data))}</p>
     <progress max="1" value="${esc(String(share))}" aria-label="${esc(t("Share of the monthly limit used"))}"></progress>
+    <h3 class="settings-subhead">${esc(t("Cache and cost"))}</h3>
+    <p class="sub">${esc(t("Every run starts with the same text about you and the tools. Read from the cache it costs a fraction; written again it costs more than once. A smaller model for a light task makes it cheaper."))}</p>
+    ${cachingHtml(data)}
+    <h4>${esc(t("Last {days} days", { days: number((data.cache_report || {}).days ?? 30) }))}</h4>
+    ${cacheReportHtml(data)}
     <p class="sub" role="status" aria-live="polite" data-runner-status></p>`;
 }
 
@@ -357,7 +426,15 @@ function draw(el, stale, data) {
           .filter((box) => !el.querySelector(`[name="task-provider-${box.name.slice("task-on-".length)}"]`))
           .map((box) => [box.name.slice("task-on-".length), { on: box.checked }]))),
         local_url: el.querySelector('[name="local_url"]')?.value.trim() ?? "",
-        advice: { max_runs: Number(el.querySelector('[name="advice_max_runs"]').value) },
+        advice: {
+          max_runs: Number(el.querySelector('[name="advice_max_runs"]').value),
+          collapse_minutes: Number(el.querySelector('[name="advice_collapse_minutes"]').value),
+        },
+        caching: {
+          keep_warm: el.querySelector('[name="caching_keep_warm"]').checked,
+          ttl: el.querySelector('[name="caching_ttl"]').value,
+          local_hints: el.querySelector('[name="caching_local_hints"]').checked,
+        },
         contact: {
           on: el.querySelector('[name="contact_on"]').checked,
           start: el.querySelector('[name="contact_start"]').value,

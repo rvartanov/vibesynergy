@@ -1362,6 +1362,12 @@ Store one personal-model fit.
 - Params: `model_id`, `period` (default `all`), or `start`/`end`.
 - Returns runs whose start falls on a local date in the period, newest first, each
   with the diff stored at write time.
+- `model_id="ai_coach"` (#260): the AI coach runner's cost and cache report instead
+  (default `last_30d`): `jobs` per task and provider (runs, input, output, cache write and
+  read tokens, cost, `hit_rate`), `total`, `keep_warm` (calls, cost, how many were followed
+  by a run, `saved_usd`, the last decision with its cost against a new cache write) and
+  `prefix_rebuilds` (when the shared cached prefix was written again and which parts
+  changed). See [COACH_RUNNER.md](COACH_RUNNER.md#prompt-caching-260).
 
 #### `vibesynergy_fitness`
 Fitness markers over time.
