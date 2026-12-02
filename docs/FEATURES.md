@@ -389,6 +389,23 @@ Details: [SOURCES.md](SOURCES.md).
   core, pilates or strength activity counts as done for a planned core session. The AI coach
   sets it with `vibesynergy_plan_settings_set` and sees it in the preview (harness rules
   v17). `vibesynergy plan core on|off` switches it.
+- **Build on your recent training** (#251): a checkbox in the plan builder, "Bouw verder op je
+  recente training", on by default and stored with the builder settings (`recent`). On, a
+  build or revision starts from where the athlete is: the first new week from his average
+  weekly hours done (per sport, over the last weeks) within his hours range, each next load
+  week no more than the ramp above the one before; the rhythm goes on (after a recovery week
+  load week 1, in load week 2 of a 3:1 load week 3); the base and build weeks already done
+  count, so a revision does not restart base; after a recent A race its recovery weeks come
+  first; an open injury holds the first block, low form holds the first week, a sport tested
+  recently gets no new test yet, and a missed week (too little of its planned hours) counts
+  as the method says. Agreements and hand edits stay protected. Every value (weeks to look
+  back, ramp, what a missed week is and how it counts, the injury ramp, the form limit, how
+  long a test stays fresh) comes from `[recent]` in the KB season method; without it the
+  build names the missing rule and starts from the settings alone, as with the checkbox off.
+  The preview, the draft and the revision's entry show the starting point ("Laatste 4 weken
+  gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
+  herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
+  and reads it as `start_point` in `vibesynergy_plan_preview`.
 - **Gear**: shoes, bikes and the rest with distance against lifetime, last use, your own
   status, limits and service reminders; default gear per sport. Gear of your own (#114):
   swim gear such as a pull buoy, paddles or fins, a wetsuit or a trainer, added on the Gear

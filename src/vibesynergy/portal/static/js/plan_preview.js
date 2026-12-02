@@ -1,9 +1,9 @@
 // A preview before your own change of the plan builder settings or a race or event
 // reshapes the season plan (#245). The server runs the same engine as a dry run with your
 // change applied in memory (query/plan_changes.py, nothing is written) and this dialog shows
-// what would change: per week the phase, kind and hours before and after, the sessions
-// added, moved, changed or taken out (listed for the first weeks), the taper and recovery
-// around the races, and the warnings. Then you choose:
+// what would change: where the build starts from (#251), per week the phase, kind and hours
+// before and after, the sessions added, moved, changed or taken out (listed for the first
+// weeks), the taper and recovery around the races, and the warnings. Then you choose:
 // - Doorvoeren: carried out at once (one plan revision, with undo and comments), and your AI
 //   coach fine-tunes it right after;
 // - Opslaan als concept: kept as a draft that changes nothing until you carry it out;
@@ -11,7 +11,7 @@
 // The dialog is modal (a native <dialog>): focus goes to its heading, Escape cancels, and
 // focus returns to the button that opened it.
 import { get, post } from "./api.js";
-import { dayMonth, esc, hoursMinutes, isNum, longDate, userDateTime } from "./format.js";
+import { dayMonth, esc, hoursMinutes, isNum, longDate, number, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
@@ -104,6 +104,53 @@ function warningsHtml(data) {
   return `<div class="notice warning plan-preview-warnings"><h3>${esc(t("Note"))}</h3><ul>${lines.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
 }
 
+// Build on your recent training (#251): where the new season starts from, as one line.
+const START_SPORTS = { run: N("run {hours}"), ride: N("bike {hours}"), swim: N("swim {hours}"), strength: N("strength {hours}") };
+
+function hoursText(h) {
+  const cents = Math.round(h * 100);
+  return number(h, cents % 100 === 0 ? 0 : cents % 10 === 0 ? 1 : 2);
+}
+
+function weekRef(item) {
+  return item.week ? t("week {n}", { n: item.week }) : t("the week of {date}", { date: dayMonth(item.monday) });
+}
+
+/** The starting point of a build (``start_point``) in words, or "" when there is none. */
+export function startPointText(sp) {
+  if (!sp) return "";
+  if (!sp.used) {
+    if (sp.reason === "no_history") return t("No recent training found to build on: the plan starts at your chosen hours.");
+    return t("The plan starts from your settings alone: the season method has no rule yet for building on recent training.");
+  }
+  const split = Object.entries(sp.sports || {}).filter(([, h]) => h > 0)
+    .map(([sport, h]) => t(START_SPORTS[sport] || "{hours}", { hours: hoursText(h) })).join(" · ");
+  let out = split
+    ? t("Last {n} weeks on average {hours} h ({split})", { n: sp.weeks, hours: hoursText(sp.average), split })
+    : t("Last {n} weeks on average {hours} h", { n: sp.weeks, hours: hoursText(sp.average) });
+  const first = sp.first;
+  if (first) {
+    out += t("; start {week} at {hours} h", { week: weekRef(first), hours: hoursText(first.hours) });
+    const rec = sp.next_recovery;
+    if (rec && rec.monday === first.monday) out += t(" (a recovery week)");
+    else if (rec?.week) out += t(", recovery week {n} follows your rhythm", { n: rec.week });
+    else if (rec) out += t(", the recovery week of {date} follows your rhythm", { date: dayMonth(rec.monday) });
+  }
+  const extra = [];
+  if (sp.race_recovery_weeks) extra.push(t("first {n} recovery week(s) after your race", { n: sp.race_recovery_weeks }));
+  if (sp.injuries) extra.push(t("with an open injury the first weeks do not build up faster"));
+  if (sp.held) extra.push(t("you are tired, so the first week does not build up"));
+  if (sp.missed) extra.push(sp.missed_counted ? t("{n} missed week(s) count in the average", { n: sp.missed }) : t("{n} missed week(s) do not count in the average", { n: sp.missed }));
+  if (sp.tests_later?.length) extra.push(t("no new test yet where you tested recently"));
+  return `${out}${extra.length ? `; ${extra.join("; ")}` : ""}.`;
+}
+
+function startPointHtml(data) {
+  const text = startPointText(data.start_point);
+  if (!text) return "";
+  return `<h3>${esc(t("Starting point"))}</h3><p class="plan-preview-start">${esc(text)}</p>`;
+}
+
 function summaryText(data) {
   if (!data.plan) return t("You have no season plan yet, so this changes nothing in your plan now.");
   if (data.error) return t("The plan builder cannot build a season with this: {error}", { error: t(data.error) });
@@ -119,6 +166,7 @@ function summaryText(data) {
 
 function bodyHtml(data) {
   return `<p>${esc(summaryText(data))}</p>
+    ${startPointHtml(data)}
     ${warningsHtml(data)}
     ${weeksHtml(data)}
     ${listsHtml(data)}

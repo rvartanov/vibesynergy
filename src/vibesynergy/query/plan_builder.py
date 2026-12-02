@@ -132,6 +132,8 @@ def defaults(engine: Any, today: date) -> dict[str, Any]:
         # Core and stability (#250): the same, from the workout method's [core] defaults.
         "core": {"on": False},
         "taper_weeks": 2,
+        # Build on your recent training (#251): on until the athlete turns it off.
+        "recent": True,
         # When you train: part of building a plan, editable while it runs.
         "rest_days": [],
         "fixed": [],
@@ -195,7 +197,7 @@ def validate(value: Any) -> dict[str, Any]:
             if item not in RHYTHMS:
                 raise ValueError("plan_builder.rhythm: 3:1 or 2:1")
             out[key] = item
-        elif key in ("doubles", "strength", "tests"):
+        elif key in ("doubles", "strength", "tests", "recent"):
             out[key] = bool(item)
         elif key == "rest_days":
             if not isinstance(item, list) or any(
@@ -750,18 +752,38 @@ def _race_date(current: dict[str, Any], races: list[dict[str, Any]]) -> date | N
     return date.fromisoformat(found["date"][:10]) if found else None
 
 
-def _phases(n: int, taper: int, rhythm: str, peak_weeks: int = PEAK_WEEKS) -> list[tuple[str, str]]:
-    """(phase, kind) per week: kind is load, recovery, taper or race."""
+def _phases(
+    n: int,
+    taper: int,
+    rhythm: str,
+    peak_weeks: int = PEAK_WEEKS,
+    begin: dict[str, Any] | None = None,
+) -> list[tuple[str, str]]:
+    """(phase, kind) per week: kind is load, recovery, taper or race. ``begin`` (#251): where
+    the athlete is: the base and build weeks already done count toward the base's length,
+    and the rhythm of the phase he is in goes on from ``position`` (load weeks since his
+    last recovery week)."""
     out: list[tuple[str, str]] = []
     taper = min(taper, max(n - 1, 0))
     peak = min(peak_weeks, max(n - 1 - taper, 0))
     rest = max(n - 1 - taper - peak, 0)
     base = round(rest * 0.6)
+    offset, going = 0, None
+    if begin is not None:
+        base_done, build_done = begin["base_done"], begin["build_done"]
+        if build_done or begin.get("phase") == "build":
+            base = 0
+        else:
+            base = min(max(round((rest + base_done) * 0.6) - base_done, 0), rest)
+        offset, going = begin["position"], begin.get("phase")
     cycle = 4 if rhythm == "3:1" else 3
+    position = 0
     for i in range(rest):
         phase = "base" if i < base else "build"
-        position = i if phase == "base" else i - base
-        kind = "recovery" if position % cycle == cycle - 1 else "load"
+        if i == 0 or i == base:
+            position = offset if phase == going else 0
+        kind = "recovery" if position >= cycle - 1 else "load"
+        position = 0 if kind == "recovery" else position + 1
         out.append((phase, kind))
     out += [("peak", "load")] * peak + [("taper", "taper")] * taper
     if n:
@@ -778,9 +800,12 @@ def _hours(
     low: float,
     high: float,
     values: dict[str, Any] | None = None,
+    begin: dict[str, Any] | None = None,
 ) -> list[float]:
     """Hours per week: rising from ``low`` to ``high`` over the load weeks, then the shares
-    of recovery, peak, taper and race week (``_kb_values``; the code's own without one)."""
+    of recovery, peak, taper and race week (``_kb_values``; the code's own without one).
+    ``begin`` (#251): the load weeks rise from its ``first_hours`` instead, each at most
+    ``ramp`` above the load week before (``block_ramp`` until the first recovery week)."""
     values = values or {
         "recovery_share": RECOVERY_SHARE,
         "taper_shares": TAPER_SHARES,
@@ -792,13 +817,23 @@ def _hours(
     seen, last = 0, low
     taper_i = 0
     shares = values["taper_shares"]
+    ramp = None
+    if begin is not None:
+        low = last = begin["first_hours"]
+        ramp = begin["block_ramp"] if begin.get("block_ramp") is not None else begin["ramp"]
+    previous: float | None = None
     for phase, kind in weeks:
         if phase in ("base", "build") and kind == "load":
             last = low + (high - low) * (seen / max(loading - 1, 1))
+            if previous is not None and ramp is not None:
+                last = min(last, previous * (1 + ramp))
+            previous = last
             seen += 1
             out.append(_round_quarter(last))
         elif kind == "recovery":
             out.append(_round_quarter(last * values["recovery_share"]))
+            if begin is not None:
+                ramp = begin["ramp"]
         elif phase == "peak":
             out.append(_round_quarter(high * values["peak_share"]))
         elif kind == "taper":
@@ -850,13 +885,15 @@ def _sessions(
     method: Any = None,
     pattern: dict[str, Any] | None = None,
     counted: dict[str, float] | None = None,
+    no_tests: set[str] | frozenset[str] = frozenset(),
 ) -> list[dict[str, Any]]:
     """The week's sessions. Sessions of a fixed length (intervals, tests, strength, swims,
     the brick) count against the week's hours; the endurance sessions share what is left,
     so the week stays within its hours (#34). When even that does not fit, strength and then
     test sessions are left out. ``method``: the workout method the templates read (#142).
     ``counted``: per sport the minutes of fixed moments that count toward the week's hours
-    (#249); the endurance sessions of that sport share what is left after them."""
+    (#249); the endurance sessions of that sport share what is left after them.
+    ``no_tests``: sports with a recent test, so no test this week (#251)."""
     counted = counted or {}
     from vibesynergy.query import workout_library
 
@@ -865,7 +902,7 @@ def _sessions(
     specs: list[tuple[int, str, str, float | None]] = []
     for sport, total in minutes.items():
         rows = list((pattern or PATTERN)[sport][key])
-        if current.get("tests") and kind == "recovery" and sport in TESTS:
+        if current.get("tests") and kind == "recovery" and sport in TESTS and sport not in no_tests:
             rows.append(TESTS[sport] + (None,))
         for day, template, share in rows:
             wanted = total * share if share is not None else None
@@ -1061,14 +1098,21 @@ def _race_days(found: list[dict[str, Any]]) -> set[date]:
 
 
 def _segments(
-    goal: date, goal_name: str, upcoming: list[dict[str, Any]], start: date, current: dict, kb
+    goal: date,
+    goal_name: str,
+    upcoming: list[dict[str, Any]],
+    start: date,
+    current: dict,
+    kb,
+    begin: dict[str, Any] | None = None,
 ):
     """The season's weeks as (monday, phase, kind, hours) plus what the entry must name.
 
     A segment ends at an anchor: the goal race, each later A race and the last race. An A
     race's taper is the chosen ``taper_weeks``; a later B or C race that ends the season
     takes ``taper_weeks`` of its priority from the KB, and the weeks after an A race start
-    with the KB's ``recovery_weeks``. A missing KB value is named, never filled in."""
+    with the KB's ``recovery_weeks``. A missing KB value is named, never filled in.
+    ``begin`` (#251): where the athlete is, for the first segment (``recent_start``)."""
     from vibesynergy.query import season_method
 
     values = _kb_values(kb)
@@ -1091,6 +1135,9 @@ def _segments(
         if n <= 0:
             continue
         recovery = 0
+        first = begin if seg_start == start else None
+        if first is not None:
+            recovery = min(int(first["recovery_weeks"]), max(n - 1, 0))
         if previous == "A":
             found = season_method.number(kb, "races", "A", "recovery_weeks")
             if found is None:
@@ -1117,10 +1164,10 @@ def _segments(
                 }
             )
         phases = [("recovery", "recovery")] * recovery + _phases(
-            n - recovery, taper, rhythm, values["peak_weeks"]
+            n - recovery, taper, rhythm, values["peak_weeks"], first
         )
         hours = [_round_quarter(low * values["recovery_share"])] * recovery + _hours(
-            phases[recovery:], low, high, values
+            phases[recovery:], low, high, values, first
         )
         for i, ((phase, kind), total) in enumerate(zip(phases, hours, strict=True)):
             weeks.append(
@@ -1470,7 +1517,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written."""
     from vibesynergy.query import races as own_races
-    from vibesynergy.query import season_method, workout_method
+    from vibesynergy.query import recent_start, season_method, workout_method
 
     info = settings(engine, data_dir, today)
     current = info["settings"]
@@ -1484,12 +1531,19 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     start = today + timedelta(days=(7 - today.weekday()) % 7 or 7)
     upcoming = [r for r in own_races.rows(engine, today, since=start) if r["date"] >= start]
     kb = season_method.load(engine)
-    frame, notes, values = _segments(race, goal_name, upcoming, start, current, kb)
-    frame = frame[:104]  # two years at most
     if current.get("sport") == "triathlon":
         split = SPLITS["long" if current.get("distance") in ("middle", "full") else "short"]
     else:
         split = SPLITS["run"]
+    # Build on the recent training (#251): where the athlete is, or None to build from the
+    # settings alone (the setting off, a KB rule missing, or nothing done to build on).
+    begin, start_point, recent_notes = recent_start.start_point(
+        engine, current, kb, today, start, list(split)
+    )
+    frame, notes, values = _segments(race, goal_name, upcoming, start, current, kb, begin)
+    notes = recent_notes + notes
+    frame = frame[:104]  # two years at most
+    no_tests = (begin or {}).get("no_tests") or {}
     method = workout_method.load(engine)
     end = frame[-1]["monday"] + timedelta(days=6) if frame else start
     events = own_races.event_rows(engine, start, end)
@@ -1529,8 +1583,17 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             if share is not None:
                 total = _round_quarter(total * share)
         minutes = {sport: total * 60 * share for sport, share in split.items()}
+        # A sport tested recently gets no new test yet (#251).
+        fresh = {sport for sport, until in no_tests.items() if monday < until}
         found = _sessions(
-            monday, w["phase"], w["kind"], minutes, current, method, values["pattern"]
+            monday,
+            w["phase"],
+            w["kind"],
+            minutes,
+            current,
+            method,
+            values["pattern"],
+            no_tests=fresh,
         )
         sessions, effect = _place(monday, w["kind"], found, current, method)
         # A fixed moment that counts toward the week's hours: the other sessions of its
@@ -1550,6 +1613,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 method,
                 values["pattern"],
                 counted,
+                fresh,
             )
             sessions, effect = _place(monday, w["kind"], found, current, method)
         kept = []
@@ -1651,10 +1715,15 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 ),
             }
         )
+    if start_point is not None:
+        start_point = recent_start.finish(start_point, weeks)
+        if start_point.get("used"):
+            notes.insert(0, {"kind": "recent", "text": f"Startpunt: {start_point['text']}"})
     return {
         "race_date": race.isoformat(),
         "end_date": (frame_end(frame) or race).isoformat(),
         "start": start.isoformat(),
+        "start_point": start_point,
         "weeks": weeks,
         "notes": notes,
         "method": {"season_method": kb.get("_version"), "workout_method": method.version},
@@ -1896,7 +1965,9 @@ def apply(
             notes=season["notes"],
         )
         out["kept"] = found["kept"]
-        out["season"] = {k: season[k] for k in ("start", "race_date", "end_date", "method")}
+        out["season"] = {
+            k: season[k] for k in ("start", "race_date", "end_date", "method", "start_point")
+        }
         return out
     out = plan_revision.apply(
         engine,
@@ -1913,5 +1984,7 @@ def apply(
         dry_run=dry_run,
     )
     out["kept"] = found["kept"]
-    out["season"] = {k: season[k] for k in ("start", "race_date", "end_date", "method")}
+    out["season"] = {
+        k: season[k] for k in ("start", "race_date", "end_date", "method", "start_point")
+    }
     return out

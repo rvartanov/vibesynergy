@@ -59,6 +59,12 @@ The short "What changed" the portal shows after an update is in
   session). The sessions (anti-rotation, hip stability, a runner's and a swimmer's core
   round) come with their exercises to your watch, never on a hard day, and a pilates or core
   class among your fixed moments counts as one. Your AI coach can switch it for you (#250).
+- The plan builder has a new checkbox, **Bouw verder op je recente training** (on by default):
+  a new or revised plan starts from where you are instead of from zero. Your first new week
+  starts from the hours you actually trained the last weeks and builds up no faster than
+  your training method allows; your rhythm and phase go on where they are, and a recent race,
+  an open injury, a recent test and missed weeks count. The preview shows the starting point
+  before you carry it out (#251).
 
 ## 0.1.0-beta.0.41 – 2-12-2026
 

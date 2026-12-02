@@ -445,6 +445,8 @@ def preview(
         "weeks": [],
         "races": [],
         "warnings": [],
+        # Where the build starts from (#251): None with "build on recent training" off.
+        "start_point": None,
         "horizon_end": horizon_end.isoformat(),
     }
     before_races = races.rows(engine, today, since=today)
@@ -477,6 +479,7 @@ def preview(
             return out
     changes = done["changes"]
     out["counts"] = done["counts"]
+    out["start_point"] = (done.get("season") or {}).get("start_point")
     summary = plan_revision.week_summary(changes)
     listed = 0
     for item in map(_pair_moves, summary):
