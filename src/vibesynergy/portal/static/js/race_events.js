@@ -2,12 +2,16 @@
 // projected race-day form, the other events that matter to the plan (group training, camp,
 // holiday, not available), and one form to add, change or delete either. The server checks
 // it with the same function as the MCP (query/race_events.py), refuses a second copy of
-// one that is already there, and copies it to intervals.icu. Saves at once; a delete can
-// be undone from the status line.
+// one that is already there, and copies it to intervals.icu. A change that reshapes the
+// season plan (a new race or event, a delete, another date, priority, distance, sport or
+// kind) first shows a preview (#245, plan_preview.js): carry it out, keep it as a draft or
+// cancel. A change of the name, place, link, notes or times saves at once. Open drafts of
+// races and events are listed in the card.
 import { get, post } from "./api.js";
 import { esc, isNum, longDate, number } from "./format.js";
 import { N, t } from "./i18n.js";
 import { zoneText } from "./form_block.js";
+import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange } from "./plan_preview.js";
 
 const KIND_LABELS = {
   race: N("Race"),
@@ -70,7 +74,7 @@ function options(pairs, current) {
   return pairs.map(([value, label]) => `<option value="${esc(value)}"${value === (current ?? "") ? " selected" : ""}>${esc(label)}</option>`).join("");
 }
 
-function formHtml(item, kinds, sports) {
+function formHtml(item, kinds, sports, draftId = null) {
   const v = item || { kind: "race" };
   const km = isNum(v.distance_m) ? String(Math.round(v.distance_m / 10) / 100) : "";
   const field = (name, label, input, { race = false, hint = "" } = {}) => `<div class="field"${race ? " data-race-only" : ""}>
@@ -78,8 +82,9 @@ function formHtml(item, kinds, sports) {
   const kindOptions = options(kinds.map((k) => [k, t(KIND_LABELS[k] || k)]), v.kind);
   const sportOptions = options([["", t("No sport")], ...sports.map((s) => [s, t(SPORT_LABELS[s] || s)])], v.sport || "");
   const priorityOptions = options([["", t("Not set")], ["A", "A"], ["B", "B"], ["C", "C"]], v.priority || "");
-  return `<form class="race-form" data-race-form="${esc(v.id || "")}" novalidate aria-labelledby="race-form-title">
-    <h3 id="race-form-title">${esc(item ? t("Edit {name}", { name: item.name }) : t("Add a race or event"))}</h3>
+  const heading = draftId ? t("Edit draft: {name}", { name: v.name || "" }) : item?.id ? t("Edit {name}", { name: item.name }) : t("Add a race or event");
+  return `<form class="race-form" data-race-form="${esc(v.id || "")}"${draftId ? ` data-draft-id="${esc(String(draftId))}"` : ""} novalidate aria-labelledby="race-form-title">
+    <h3 id="race-form-title">${esc(heading)}</h3>
     <div class="race-form-grid">
       ${field("kind", t("What"), `<select id="race-kind" name="kind">${kindOptions}</select>`)}
       ${field("name", t("Name"), `<input id="race-name" name="name" required maxlength="200" autocomplete="off" value="${esc(v.name || "")}">`)}
@@ -98,12 +103,12 @@ function formHtml(item, kinds, sports) {
     <p class="actions">
       <button class="btn primary" type="submit">${esc(t("Save"))}</button>
       <button class="btn" type="button" data-race-cancel>${esc(t("Cancel"))}</button>
-      ${item ? `<button class="btn" type="button" data-race-delete="${esc(item.id)}">${esc(t("Delete"))}</button>` : ""}
+      ${item?.id ? `<button class="btn" type="button" data-race-delete="${esc(item.id)}">${esc(t("Delete"))}</button>` : ""}
     </p>
   </form>`;
 }
 
-function cardHtml(data, projected, readOnly) {
+function cardHtml(data, projected, readOnly, drafts = []) {
   const today = data.today;
   const races = data.items.filter((i) => i.kind === "race");
   const events = data.items.filter((i) => i.kind !== "race");
@@ -118,6 +123,7 @@ function cardHtml(data, projected, readOnly) {
     : "";
   return `<h2 id="plan-races-title">${esc(t("Races and events"))}</h2>
     ${raceList}${note}${eventList}
+    ${readOnly ? "" : draftsHtml(drafts.filter((d) => d.kind === "race"))}
     ${readOnly ? "" : `<p class="actions"><button class="btn" type="button" data-race-add aria-expanded="false">${esc(t("Add race or event"))}</button></p>`}
     <div data-race-form-slot></div>
     <p class="sub" data-race-status role="status" aria-live="polite"></p>`;
@@ -159,6 +165,18 @@ function serverProblem(error) {
   return t(error.message || "Could not save.");
 }
 
+// A draft's values in the shape the form shows (a race's own fields, distance in metres).
+function draftItem(draft, items) {
+  const edit = draft.edit || {};
+  const base = edit.id ? items.find((i) => i.id === edit.id) || { id: edit.id } : {};
+  const values = { ...(edit.values || {}) };
+  if (values.distance_km !== undefined) {
+    values.distance_m = values.distance_km === "" ? null : Number(String(values.distance_km).replace(",", ".")) * 1000;
+    delete values.distance_km;
+  }
+  return { ...base, ...values };
+}
+
 async function send(path, body) {
   try {
     return { ok: true, reply: await post(path, body) };
@@ -172,13 +190,15 @@ async function send(path, body) {
 export async function mountRaceEvents(el, { projection = null, stale = () => false, readOnly = false } = {}) {
   const projected = Object.fromEntries((projection?.races || []).map((r) => [`${r.date}|${r.title}`, r]));
   let data;
+  let drafts = [];
   let lastFocus = null;
 
   async function load() {
-    const reply = await get("races");
+    const [reply, found] = await Promise.all([get("races"), readOnly ? [] : loadDrafts()]);
     if (stale()) return false;
     data = reply.data;
-    el.innerHTML = cardHtml(data, projected, readOnly);
+    drafts = found;
+    el.innerHTML = cardHtml(data, projected, readOnly, drafts);
     return true;
   }
 
@@ -187,9 +207,9 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     if (line) line.innerHTML = html;
   }
 
-  function openForm(item) {
+  function openForm(item, draftId = null) {
     const slot = el.querySelector("[data-race-form-slot]");
-    slot.innerHTML = formHtml(item, data.kinds, data.sports);
+    slot.innerHTML = formHtml(item, data.kinds, data.sports, draftId);
     const form = slot.querySelector("form");
     el.querySelector("[data-race-add]")?.setAttribute("aria-expanded", item ? "false" : "true");
     showRaceFields(form);
@@ -221,16 +241,10 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     } else if (target.matches("[data-race-cancel]")) {
       closeForm();
     } else if (target.dataset.raceDelete) {
-      const item = data.items.find((i) => i.id === target.dataset.raceDelete);
-      const done = await send(`races/${encodeURIComponent(target.dataset.raceDelete)}/delete`);
-      if (stale()) return;
-      if (!done.ok) {
-        const box = el.querySelector("[data-race-error]");
-        box.textContent = serverProblem(done.error);
-        box.hidden = false;
-        return;
-      }
-      await reloadAndSay(`${esc(t("Deleted: {name}.", { name: item?.name || "" }))} <button class="btn small" type="button" data-race-undo="${esc(String(done.reply.data.audit_id))}">${esc(t("Undo"))}</button>`);
+      // A delete reshapes the plan: the preview first (#245).
+      const form = target.closest("form[data-race-form]");
+      const edit = { subject: "race", action: "delete", id: target.dataset.raceDelete };
+      await previewAndChoose(form, edit, target);
     } else if (target.dataset.raceUndo) {
       const done = await send("races/revert", { audit_id: Number(target.dataset.raceUndo) });
       if (stale()) return;
@@ -248,6 +262,61 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     if (form && event.target.name === "kind") showRaceFields(form);
   });
 
+  // The preview of a change that reshapes the plan, then your choice (#245). A change that
+  // does not (a name, a note) saves at once as before.
+  async function previewAndChoose(form, edit, opener) {
+    const box = form?.querySelector("[data-race-error]");
+    const fail = (text) => {
+      if (box) {
+        box.textContent = text;
+        box.hidden = false;
+      } else status(esc(text));
+    };
+    status(esc(t("Working out what it changes…")));
+    let result;
+    try {
+      result = await previewChange({ edits: [edit], opener, draftId: form?.dataset.draftId ? Number(form.dataset.draftId) : null });
+    } catch (error) {
+      if (stale()) return;
+      status("");
+      fail(changeProblem(error));
+      return;
+    }
+    if (stale()) return;
+    if (result.action === "direct") {
+      const id = edit.id;
+      const done = await send(id ? `races/${encodeURIComponent(id)}` : "races", edit.values);
+      if (stale()) return;
+      if (!done.ok) {
+        status("");
+        fail(serverProblem(done.error));
+        return;
+      }
+      const saved = done.reply.data.race;
+      await reloadAndSay(esc(t("Saved: {name}.", { name: saved?.name || "" })), saved?.id);
+      return;
+    }
+    if (result.action === "cancel") {
+      status(esc(t("Nothing changed.")));
+      return;
+    }
+    const saved = (result.reply?.saved || [])[0];
+    let line = esc(outcomeText(result));
+    if (saved?.action === "delete" && saved.audit_id) {
+      line = `${esc(t("Deleted: {name}.", { name: saved.race?.name || "" }))} ${line} <button class="btn small" type="button" data-race-undo="${esc(String(saved.audit_id))}">${esc(t("Undo"))}</button>`;
+    }
+    await reloadAndSay(line, saved?.action === "delete" ? null : saved?.race?.id || edit.id);
+  }
+
+  bindDrafts(el, {
+    drafts: () => drafts.filter((d) => d.kind === "race"),
+    onEdit: (draft, button) => {
+      lastFocus = button;
+      openForm(draftItem(draft, data.items), draft.id);
+    },
+    after: async (text) => reloadAndSay(esc(text)),
+  });
+
   el.addEventListener("submit", async (event) => {
     const form = event.target.closest("form[data-race-form]");
     if (!form) return;
@@ -260,16 +329,10 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       box.hidden = false;
       return;
     }
+    box.hidden = true;
     const id = form.dataset.raceForm;
-    const done = await send(id ? `races/${encodeURIComponent(id)}` : "races", values);
-    if (stale()) return;
-    if (!done.ok) {
-      box.textContent = serverProblem(done.error);
-      box.hidden = false;
-      return;
-    }
-    const saved = done.reply.data.race;
-    await reloadAndSay(esc(t("Saved: {name}.", { name: saved?.name || "" })), saved?.id);
+    const edit = id ? { subject: "race", action: "change", id, values } : { subject: "race", action: "add", values };
+    await previewAndChoose(form, edit, form.querySelector('button[type="submit"]'));
   });
 
   await load();

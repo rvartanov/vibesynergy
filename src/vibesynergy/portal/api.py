@@ -128,6 +128,23 @@ class PlanSessionChange(BaseModel):
     date: str | None = Field(default=None, max_length=10)  # move: the new day
 
 
+class PlanChangeRequest(BaseModel):
+    """The athlete's own plan change (#245): edits of the builder settings or races and
+    events (``plan_changes``), and/or drafts by id, to preview or carry out together."""
+
+    model_config = ConfigDict(extra="forbid")
+    edits: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
+    drafts: list[int] = Field(default_factory=list, max_length=50)
+
+
+class PlanDraftRequest(BaseModel):
+    """Opslaan als concept (#245): one edit kept as a draft; ``id`` updates that draft."""
+
+    model_config = ConfigDict(extra="forbid")
+    edit: dict[str, Any]
+    id: int | None = None
+
+
 class PlanRevisionComment(BaseModel):
     """The athlete's comment on a plan revision or any applied change ("Commentaar geven",
     #229, #236)."""

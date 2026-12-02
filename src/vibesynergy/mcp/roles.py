@@ -132,6 +132,9 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_race_revert": PLAN,
     # A race's priority is a race change too (#229): audited, and a proposal unless approved.
     "vibesynergy_race_set_priority": PLAN,
+    # The plan builder settings (#245): the athlete's own agent, or the primary AI coach on
+    # his request (requested_by_athlete), writes at once; anything else is a proposal.
+    "vibesynergy_plan_settings_set": PLAN,
     # Writes outside VibeSynergy's plan: intervals.icu itself.
     "vibesynergy_icu_create_event": APPROVAL,
     "vibesynergy_icu_update_event": APPROVAL,

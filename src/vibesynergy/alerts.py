@@ -509,6 +509,12 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
     and what it must say about itself."""
     reason = _headline(str(revision.get("reason") or "").split("\n")[0], 160)
     text = tr("Plan revised: {reason}", reason=reason)
+    asked = " ".join(str((revision.get("cause") or {}).get("request") or "").split())
+    if asked:
+        # A change the athlete asked the AI coach for (#245): his words, quoted.
+        if len(asked) > 160:
+            asked = asked[:159].rsplit(" ", 1)[0] + "…"
+        text += " " + tr('You asked: "{words}".', words=asked)
     kinds = {f.get("kind") for f in revision.get("flags") or []}
     if "large_beyond_horizon" in kinds:
         text += " " + tr("Large change beyond the horizon.")

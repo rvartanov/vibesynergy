@@ -1146,6 +1146,38 @@ Change one week in one plan version: its note (intent and structure) and its sea
   target), `approval_id`.
 - Returns: `week`, `version`, the fields that were set and `targets`.
 
+#### `vibesynergy_plan_preview`
+What a change of the plan builder settings or of races and events would do to the season
+plan (#245): a dry run of the same engine the change then runs; nothing is written.
+- Params: `settings` (builder settings to change, keys as in
+  `vibesynergy_plan_settings_set`), `races` (edits: `{"action": "add", "values": {...}}`,
+  `{"action": "change", "race_id", "values": {...}}`, `{"action": "delete", "race_id"}`;
+  `values` are the race fields: `kind`, `name`, `date`, `end_date`, `sport`, `distance_km`,
+  `priority`, …).
+- Returns: `plan`, `error`, `from_day` (the first affected week), `counts`, `sessions`
+  (added, moved, changed, removed), `weeks` (per week phase, kind and hours before and after,
+  with the session lists for the first weeks), `races` (per race the weeks around it before
+  and after: taper and recovery), `warnings` (`large_beyond_horizon`, `setting` with its
+  text, `kb_rule_missing`, `mobility`), `horizon_end`, `settings` (as stored now).
+
+#### `vibesynergy_plan_settings_set` *(scope `plan.write`)*
+Change the plan builder settings (#245): `rest_days`, `fixed`, `mobility` (`on`,
+`per_week`, `minutes`, `placement`; what you leave out keeps its value), `strength`,
+`hours_min`, `hours_max`, `rhythm`, `taper_weeks`, `tests`, `doubles`. Only what you pass
+changes. A plan tool: the athlete's own agent writes at once, and so does the primary AI
+coach with `requested_by_athlete=true` and `request_ref` (his words, or `comment:<id>`);
+otherwise it is a proposal. A written change rebuilds the season from the first affected
+week at once (a revision whose reason and notice quote the request) and queues the replan.
+- Params: `reason`, the settings above, `requested_by_athlete`, `request_ref`,
+  `approval_id`.
+- Returns: `settings`, `changed`, `written`, `revision`, `revision_counts`, `flags`,
+  `queued`, `plan_note` (why the builder could not run, if so).
+
+The race and event writes (`vibesynergy_race_add`, `vibesynergy_event_add`,
+`vibesynergy_race_update`, `vibesynergy_race_delete`, `vibesynergy_race_set_priority`) take
+the same `requested_by_athlete` and `request_ref`, and a written change rebuilds the season
+the same way (#245).
+
 #### `vibesynergy_plan_revisions`
 The plan's revisions (#229), newest first: `id`, `cause`, `reason`, `status` (`applied` or
 `reverted`), `version`, `flags` (`large_beyond_horizon`, `no_clear_cause`, `setting` with

@@ -17,6 +17,9 @@ The rows have the shape of a ``planned_item`` event (``source`` ``vibesynergy``,
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, timedelta
 from typing import Any
 
@@ -31,6 +34,36 @@ RACE = "race"  # ``race.kind`` of a race; the other kinds are events (``race_eve
 PRIORITIES = frozenset({"A", "B", "C"})
 SPORTS = ("run", "ride", "swim", "triathlon", "duathlon", "trail", "other")
 ICU_PRIORITY = {"RACE_A": "A", "RACE_B": "B", "RACE_C": "C"}
+
+# A pending race or event edit seen in memory only (#245): the preview runs the season
+# engine as if the edit were saved, and nothing is written. Each item is ``{"id", "row"}``
+# with ``row`` the race row as it would be stored, or None for a delete.
+_PENDING: ContextVar[tuple[dict[str, Any], ...]] = ContextVar("race_pending", default=())
+
+
+@contextmanager
+def pending(edits: list[dict[str, Any]]) -> Iterator[None]:
+    """Read the races and events as if ``edits`` were saved (in this context only)."""
+    token = _PENDING.set(tuple(edits))
+    try:
+        yield
+    finally:
+        _PENDING.reset(token)
+
+
+def _with_pending(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The stored rows with the pending edits on top, in the same order (date, id)."""
+    edits = _PENDING.get()
+    if not edits:
+        return found
+    by_id = {r["id"]: r for r in found}
+    for edit in edits:
+        if edit.get("row") is None:
+            by_id.pop(edit["id"], None)
+        else:
+            by_id[edit["id"]] = {**by_id.get(edit["id"], {}), **edit["row"], "id": edit["id"]}
+    return sorted(by_id.values(), key=lambda r: (r["date"], r["id"]))
+
 
 _SPORT_WORDS = (
     ("triathlon", re.compile(r"triat|ironman", re.IGNORECASE)),
@@ -133,11 +166,10 @@ def rows(
         found = [
             dict(r)
             for r in conn.execute(
-                select(race)
-                .where(race.c.deleted_at.is_(None), race.c.kind == RACE)
-                .order_by(race.c.date, race.c.id)
+                select(race).where(race.c.deleted_at.is_(None)).order_by(race.c.date, race.c.id)
             ).mappings()
         ]
+    found = [r for r in _with_pending(found) if (r.get("kind") or RACE) == RACE]
     lead = primary_id(found, today)
     return [
         _row(r, lead)
@@ -156,11 +188,10 @@ def event_rows(
         found = [
             dict(r)
             for r in conn.execute(
-                select(race)
-                .where(race.c.deleted_at.is_(None), race.c.kind != RACE)
-                .order_by(race.c.date, race.c.id)
+                select(race).where(race.c.deleted_at.is_(None)).order_by(race.c.date, race.c.id)
             ).mappings()
         ]
+    found = [r for r in _with_pending(found) if (r.get("kind") or RACE) != RACE]
     out = []
     for r in found:
         last = r.get("end_date") or r["date"]

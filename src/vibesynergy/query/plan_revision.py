@@ -818,6 +818,7 @@ def applied_since(engine: Engine, since: Any) -> list[dict[str, Any]]:
                 plan_revision.c.flags,
                 plan_revision.c.created_at,
                 plan_revision.c.author,
+                plan_revision.c.cause,
             )
             .where(plan_revision.c.created_at > since)
             .order_by(plan_revision.c.id)
@@ -878,6 +879,10 @@ def _update_feed(conn: Any, revision: dict[str, Any], text: str, change: dict[st
         )
 
 
+def _note_key(flag: dict[str, Any]) -> tuple[Any, ...]:
+    return (flag.get("kind"), flag.get("setting"), flag.get("rule"), flag.get("text"))
+
+
 def amend(
     engine: Engine,
     revision_id: int,
@@ -889,8 +894,11 @@ def amend(
     weeks: list[dict[str, Any]] | None = None,
     targets: list[dict[str, Any]] | None = None,
     sessions: list[dict[str, Any]] | None = None,
+    notes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The AI coach's fine-tuning of an applied revision (the replan task, #229 phase 3).
+    ``notes``: what the builder must name when it rebuilt part of the season inside the run
+    (a setting that did not fit, a missing rule; #245), added to the revision's flags.
 
     The changes go in one new plan version and become part of the revision itself: its items
     take their new state after (the state before stays), its flags are worked out again,
@@ -929,6 +937,11 @@ def amend(
         for f in revision["flags"] or []
         if f.get("kind") not in ("large_beyond_horizon", "no_clear_cause")
     ]
+    seen = {_note_key(f) for f in kept_flags}
+    for note in notes or []:
+        if _note_key({"kind": "setting", **note}) not in seen:
+            kept_flags.append(note)
+            seen.add(_note_key({"kind": "setting", **note}))
     found = flags(
         engine, merged, cause=revision["cause"], horizon_end=horizon_end, notes=kept_flags
     )

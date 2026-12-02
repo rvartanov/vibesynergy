@@ -106,7 +106,7 @@ async function renderBuilder(view, ctx) {
   document.title = `${t("Build a plan")} · ${t("Planning & progress")} · VibeSynergy`;
   view.innerHTML = `<div class="page-head"><h1>${t("Planning & progress")}</h1></div>
     ${tabsHtml("builder")}
-    <p class="sub">${esc(t("The plan builder uses these settings. They start from your current plan; every change saves at once."))}</p>
+    <p class="sub">${esc(t("The plan builder uses these settings. They start from your current plan; when you save, you first see what a change does to your season plan."))}</p>
     <div data-plan-builder><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
   const { mountBuilder } = await import("../plan_builder.js");
   if (ctx.stale()) return;

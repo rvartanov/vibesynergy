@@ -1744,6 +1744,20 @@ def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
             findings.append({"where": "builder mobility", "missing": "placement not reached"})
         else:
             page.keyboard.press("ArrowDown")
+            # Save shows the preview first (#245); Doorvoeren carries it out.
+            if not tab_until(
+                page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=60
+            ):
+                findings.append({"where": "builder mobility", "missing": "Save not reached"})
+            page.keyboard.press("Enter")
+            try:
+                page.wait_for_function(
+                    "() => document.activeElement?.id === 'plan-preview-title'", timeout=15000
+                )
+            except Exception:
+                findings.append({"where": "builder mobility", "missing": "preview dialog focus"})
+            page.keyboard.press("Tab")
+            page.keyboard.press("Enter")
             stored: dict = {}
             for _ in range(40):
                 stored = page.evaluate(

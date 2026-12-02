@@ -9,6 +9,9 @@ nothing is built or written to the plan here.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, timedelta
 from typing import Any
 
@@ -33,6 +36,30 @@ MOBILITY_KEYS = ("per_week", "minutes", "placement")
 _FULL = re.compile(r"ironman|full|hele afstand|226|140\.6", re.IGNORECASE)
 _MIDDLE = re.compile(r"70\.3|half|middle|halve|xxl", re.IGNORECASE)
 _HOURS = re.compile(r"~(\d+(?:[.,]\d+)?)u")
+# Builder settings seen in memory only (#245): the preview runs the season engine with the
+# pending settings as if they were stored; nothing is written. None: the stored ones.
+_PENDING: ContextVar[dict[str, Any] | None] = ContextVar("builder_pending", default=None)
+
+
+@contextmanager
+def pending(chosen: dict[str, Any] | None) -> Iterator[None]:
+    """Read the builder settings as ``chosen`` (in this context only; None: as stored)."""
+    token = _PENDING.set(chosen)
+    try:
+        yield
+    finally:
+        _PENDING.reset(token)
+
+
+def chosen_settings(data_dir: Any) -> dict[str, Any]:
+    """The settings the athlete chose (``prefs.plan_builder``), or the pending ones while a
+    preview runs."""
+    from vibesynergy.portal import prefs
+
+    found = _PENDING.get()
+    if found is not None:
+        return dict(found)
+    return dict(prefs.load(data_dir).get("plan_builder") or {})
 
 
 def _km(target: Any) -> float | None:
@@ -295,10 +322,9 @@ def _when(start: date, kind: str, sessions: list[dict[str, Any]], current: dict[
 
 def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     """The defaults from the current plan with what the athlete chose on top."""
-    from vibesynergy.portal import prefs
     from vibesynergy.query import training_plan, workout_method
 
-    chosen = prefs.load(data_dir).get("plan_builder") or {}
+    chosen = chosen_settings(data_dir)
     current = {**defaults(engine, today), **chosen}
     races = [
         {
@@ -1210,12 +1236,18 @@ def apply(
     from_day: date | None = None,
     horizon_end: date | None = None,
     dry_run: bool = False,
+    into_revision: int | None = None,
 ) -> dict[str, Any]:
     """Store the season as the season layer, as one plan revision (``plan_revision``):
     week phase, kind, hours per sport, time targets and a session for every training day,
     from ``from_day`` (the first affected day; default the whole season from next Monday).
     It is the builder run again, merged with what must stay (``merge``). A chosen setting
-    that did not fit and a KB rule that is missing are named in the revision."""
+    that did not fit and a KB rule that is missing are named in the revision.
+
+    ``dry_run``: compute the same revision and write nothing (the preview, #245).
+    ``into_revision``: add the changes to that applied revision instead of a new one (a
+    settings or race change the athlete asked for inside a replan run: one entry, one
+    undo)."""
     from vibesynergy.query import horizon, plan_model, plan_revision
 
     plan_id = plan_model.current_plan_id(engine)
@@ -1226,6 +1258,22 @@ def apply(
     found = merge(engine, plan_id, season, first=first, today=today)
     if horizon_end is None:
         horizon_end = horizon.window(data_dir, today)[1]
+    if into_revision is not None and not dry_run:
+        out = plan_revision.amend(
+            engine,
+            into_revision,
+            reason=reason,
+            author=author,
+            today=today,
+            horizon_end=horizon_end,
+            weeks=found["weeks"],
+            targets=found["targets"],
+            sessions=found["sessions"],
+            notes=season["notes"],
+        )
+        out["kept"] = found["kept"]
+        out["season"] = {k: season[k] for k in ("start", "race_date", "end_date", "method")}
+        return out
     out = plan_revision.apply(
         engine,
         reason=reason,

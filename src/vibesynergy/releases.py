@@ -591,6 +591,22 @@ ITEMS: tuple[Item, ...] = (
         "made in Garmin Connect, instead of a speed in km/h; rests count down at the wall and "
         "distances are in metres.",
     ),
+    Item(
+        "245-plan-preview",
+        "you",
+        "Before your own change of the plan builder, a race or an event reshapes your "
+        "season, you see what it changes per week. Then carry it out, keep it as a draft "
+        "or cancel. A change you ask your AI coach for is carried out at once, with a notice.",
+    ),
+    Item(
+        "245-ai-plan-requests",
+        "ai",
+        "When the athlete asks you to change a plan builder setting "
+        "(vibesynergy_plan_settings_set), a race or an event, carry it out at once with "
+        "requested_by_athlete and request_ref: "
+        "the season is rebuilt with a notice quoting him. vibesynergy_plan_preview shows the "
+        "effect first, without writing.",
+    ),
 )
 
 VERSION = RELEASES[0].version

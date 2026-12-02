@@ -77,6 +77,11 @@ OWNER_ONLY = {
     ("POST", "/plan/session/move"),  # changing the plan is the owner's
     ("POST", "/plan/session/skip"),
     ("POST", "/plan/session/group-training"),
+    # The preview, carrying out and drafts of the owner's own plan changes (#245).
+    ("POST", "/plan/preview"),
+    ("POST", "/plan/changes"),
+    ("GET", "/plan/drafts"),
+    ("POST", "/plan/drafts"),
     ("GET", "/push"),  # push notifications are the owner's device
     ("POST", "/push/subscribe"),
     ("POST", "/push/unsubscribe"),
