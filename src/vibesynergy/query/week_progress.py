@@ -24,7 +24,7 @@ from vibesynergy.query import plan as plan_q
 from vibesynergy.store.schema import activity_unified
 
 # Triathlon order first, then the rest.
-SPORT_ORDER = ("swim", "ride", "run", "strength", "walk", None)
+SPORT_ORDER = ("swim", "ride", "run", "strength", "mobility", "walk", None)
 
 
 def compliance_of(planned_s, actual_s) -> tuple[float | None, str | None]:

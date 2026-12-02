@@ -62,7 +62,9 @@ def _z2_band(body: str, band: str, cue: str) -> str:
 
 def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
     seed = workout_method._seed_tables()
-    assert set(seed) == set(workout_library.BY_ID)
+    # Every template, and the [mobility] table of the builder's defaults (#126).
+    assert set(seed) == set(workout_library.BY_ID) | {workout_method.MOBILITY}
+    assert workout_method.seed_method().missing == []
     assert workout_method.lint_body(workout_method.seed_body()) == []
     for template in workout_library.TEMPLATES:
         params = set(seed[template.id]["params"])

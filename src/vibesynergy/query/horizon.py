@@ -196,10 +196,10 @@ def cause_text(tr: Any, cause: str | None) -> str:
 
 
 def _vibesynergy_delivers(item: dict[str, Any], sports: tuple[str, ...]) -> bool:
-    """VibeSynergy itself puts this session on Garmin: strength and pilates always, endurance
-    sports when switched on (indoor rides stay with intervals.icu for Zwift)."""
+    """VibeSynergy itself puts this session on Garmin: strength, pilates and mobility always,
+    endurance sports when switched on (indoor rides stay with intervals.icu for Zwift)."""
     family = plan_q.family(item.get("sport"))
-    if family == "strength":
+    if family in ("strength", "mobility"):
         return True
     # The calendar row's sport is the family ("cycling"); the plan's own type says "virtual".
     icu_type = (item.get("extra") or {}).get("icu_type") or ""

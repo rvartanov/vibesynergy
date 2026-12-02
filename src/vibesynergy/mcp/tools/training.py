@@ -225,7 +225,9 @@ def register(kit: ToolKit) -> None:
     ) -> dict[str, Any]:
         """The workout library: ready workouts for run, ride, swim and strength
         (AA, MT-A, MT-B, MS, SM as a [garmin] block without weights: add weight= per
-        exercise from the athlete's history), relative targets only (% FTP, % LTHR, zones).
+        exercise from the athlete's history), relative targets only (% FTP, % LTHR, zones),
+        and mobility (mobility_hips, _ankle, _thoracic, _general; type Yoga, a [garmin]
+        block on Garmin's mobility type, load easy) when the workout method has them.
         Without template_id: the catalogue (id, sport, purpose, phases, load
         easy/moderate/hard, params with defaults, the easier alternative). With template_id
         (and params to change the defaults): the workout's name, intervals.icu type and

@@ -1,6 +1,8 @@
 // Planning & progress → Build a plan: what a new plan is built for and how. The goal
 // is one of your races or a new one; the sport is running or triathlon, every distance or a
 // custom one, and its type. Filled in from the current plan; every change saves at once.
+// Mobility (#126) is a choice next to strength: on or off, how often, how long and when;
+// what you leave as it is follows your training method.
 import { get, post } from "./api.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -51,6 +53,45 @@ function whenHtml(s) {
     ${(s.fixed || []).length < 10 ? `<button class="btn" type="button" data-fixed-add>${esc(t("Add a fixed moment"))}</button>` : ""}`;
 }
 
+// Mobility (#126): where the sessions go, each choice with what it means.
+const PLACEMENTS = {
+  after_easy: [N("After an easy session"), N("On a day with an easy session, straight after it, while you are warm.")],
+  rest_day: [N("On a rest day"), N("On a day without training: a short, calm session that keeps you moving.")],
+  before_run: [N("Before a run"), N("On a day with a run that is not hard, before it, to loosen hips and ankles.")],
+};
+
+function mobilityHtml(s, c) {
+  const defaults = c.mobility?.defaults || null;
+  const m = s.mobility || {};
+  const on = Boolean(m.on);
+  const value = (key) => m[key] ?? defaults?.[key] ?? "";
+  const off = on ? "" : " disabled";
+  const places = (c.mobility?.placements || Object.keys(PLACEMENTS)).map((p) => `<label class="check"><input type="radio" name="mobility_placement" value="${esc(p)}"${p === value("placement") ? " checked" : ""}${off}> <span>${esc(t(PLACEMENTS[p]?.[0] || p))}<br><span class="sub">${esc(t(PLACEMENTS[p]?.[1] || ""))}</span></span></label>`).join("");
+  return `<h2>${esc(t("Mobility"))}</h2>
+    <p class="sub">${esc(t("Short sessions for hips, ankles, back and shoulders. They count as light training: never on a hard day and never in place of another session."))}</p>
+    ${defaults ? "" : `<p class="sub">${esc(t("Your training method has no mobility sessions yet. Until your AI coach adds them, the plan has none."))}</p>`}
+    <div class="settings-grid">
+      <label class="check"><input type="checkbox" name="mobility_on"${on ? " checked" : ""}> <span>${esc(t("Mobility sessions"))}</span></label>
+      <label>${esc(t("Sessions per week"))} <input class="btn" type="number" min="1" max="7" step="1" name="mobility_per_week" value="${esc(value("per_week"))}"${off}></label>
+      <label>${esc(t("Minutes per session"))} <input class="btn" type="number" min="5" max="90" step="5" name="mobility_minutes" value="${esc(value("minutes"))}"${off}></label>
+    </div>
+    <fieldset class="settings-field"><legend>${esc(t("When"))}</legend>${places}</fieldset>`;
+}
+
+// The mobility setting: on or off, plus each value you set yourself; a value left at the
+// method's default is not stored, so it keeps following the method.
+function collectMobility(form, before, defaults) {
+  const out = { on: form.elements.mobility_on.checked };
+  for (const key of ["per_week", "minutes"]) {
+    const raw = form.elements[`mobility_${key}`].value;
+    const n = Math.round(Number(raw));
+    if (raw !== "" && Number.isFinite(n) && (key in before || n !== defaults?.[key])) out[key] = n;
+  }
+  const place = form.querySelector('[name="mobility_placement"]:checked')?.value;
+  if (place && ("placement" in before || place !== defaults?.placement)) out.placement = place;
+  return out;
+}
+
 function options(values, current) {
   return values.map((v) => `<option value="${esc(v)}"${String(v) === String(current) ? " selected" : ""}>${esc(label(v))}</option>`).join("");
 }
@@ -95,6 +136,7 @@ function formHtml(data) {
       <label class="check"><input type="checkbox" name="strength"${s.strength ? " checked" : ""}> <span>${esc(t("Strength training"))}</span></label>
       <label class="check"><input type="checkbox" name="tests"${s.tests ? " checked" : ""}> <span>${esc(t("Test weeks (FTP, CSS, run test)"))}</span></label>
     </div>
+    ${mobilityHtml(s, c)}
     ${whenHtml(s)}
     <p class="sub" role="status" data-builder-status></p>
   </form>
@@ -107,7 +149,7 @@ function formHtml(data) {
   </section>`;
 }
 
-function collect(form, sports) {
+function collect(form, sports, current) {
   const f = (name) => form.elements[name];
   const goal = f("goal").value === "new"
     ? { new: { name: f("new_name")?.value || "", date: f("new_date")?.value || "", priority: f("new_priority")?.value || "A" } }
@@ -128,6 +170,7 @@ function collect(form, sports) {
     doubles: f("doubles").checked,
     strength: f("strength").checked,
     tests: f("tests").checked,
+    mobility: collectMobility(form, current?.settings?.mobility || {}, current?.choices?.mobility?.defaults),
   };
   out.rest_days = [...form.querySelectorAll('[name="rest_day"]:checked')].map((box) => Number(box.value));
   out.fixed = [...form.querySelectorAll("[data-fixed]")].map((row) => ({
@@ -166,19 +209,29 @@ export async function mountBuilder(host, stale) {
   const draw = (current) => {
     host.innerHTML = formHtml(current);
     const form = host.querySelector("[data-builder]");
-    form.addEventListener("change", async () => {
+    form.addEventListener("change", async (event) => {
       const status = form.querySelector("[data-builder-status]");
-      const settings = collect(form, current.choices.sports);
+      const settings = collect(form, current.choices.sports, current);
+      const refocus = () => {
+        // Keep the place you were: the redrawn form has the same field (WCAG 2.4.3).
+        const name = event.target?.name;
+        if (name) host.querySelector(`[name="${name}"]`)?.focus();
+      };
       if (settings.goal.new && (!settings.goal.new.name || !settings.goal.new.date)) {
         draw({ ...current, settings });  // show the name and date fields first
+        refocus();
         return;
       }
       try {
         await post("prefs", { changes: { plan_builder: settings } });
-        const redraw = settings.sport !== current.settings.sport || settings.distance !== current.settings.distance || Boolean(settings.goal.new) !== Boolean(current.settings.goal?.new);
+        const redraw = settings.sport !== current.settings.sport || settings.distance !== current.settings.distance || Boolean(settings.goal.new) !== Boolean(current.settings.goal?.new)
+          || settings.mobility.on !== Boolean(current.settings.mobility?.on);
         current = { ...current, settings };
-        if (redraw) draw(current);
-        else status.textContent = t("Saved.");
+        if (redraw) {
+          draw(current);
+          refocus();
+          host.querySelector("[data-builder-status]").textContent = t("Saved.");
+        } else status.textContent = t("Saved.");
       } catch (error) {
         status.textContent = t("Not saved: {error}", { error: error.message });
       }
@@ -194,7 +247,7 @@ export async function mountBuilder(host, stale) {
     const remove = event.target.closest("[data-fixed-remove]");
     if (add || remove) {
       const form = host.querySelector("[data-builder]");
-      const settings = collect(form, data.choices.sports);
+      const settings = collect(form, data.choices.sports, data);
       if (add) settings.fixed.push({ day: 1, sport: "run", name: t("Group training"), minutes: 90 });
       else settings.fixed.splice(Number(remove.dataset.fixedRemove), 1);
       try {

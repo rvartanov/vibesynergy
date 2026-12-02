@@ -27,6 +27,9 @@ SPORTS = {
 }
 RHYTHMS = ("3:1", "2:1")
 PRIORITIES = ("A", "B", "C")
+# Where a mobility session goes (#126); the default comes from the workout method in the KB.
+PLACEMENTS = ("after_easy", "rest_day", "before_run")
+MOBILITY_KEYS = ("per_week", "minutes", "placement")
 _FULL = re.compile(r"ironman|full|hele afstand|226|140\.6", re.IGNORECASE)
 _MIDDLE = re.compile(r"70\.3|half|middle|halve|xxl", re.IGNORECASE)
 _HOURS = re.compile(r"~(\d+(?:[.,]\d+)?)u")
@@ -93,6 +96,9 @@ def defaults(engine: Any, today: date) -> dict[str, Any]:
         "doubles": True,
         "strength": True,
         "tests": True,
+        # Mobility (#126): off until chosen; frequency, length and placement then come from
+        # the workout method's [mobility] defaults unless the athlete chose them.
+        "mobility": {"on": False},
         "taper_weeks": 2,
         # When you train: part of building a plan, editable while it runs.
         "rest_days": [],
@@ -169,6 +175,8 @@ def validate(value: Any) -> dict[str, Any]:
             out[key] = sorted(set(item))
         elif key == "fixed":
             out[key] = _fixed(item)
+        elif key == "mobility":
+            out[key] = _mobility_setting(item)
         elif key == "taper_weeks":
             weeks = int(item)
             if not 1 <= weeks <= 4:
@@ -186,6 +194,51 @@ def validate(value: Any) -> dict[str, Any]:
 
 FIXED_SPORTS = ("run", "ride", "swim", "strength")
 MAX_FIXED = 10
+
+
+def _mobility_setting(item: Any) -> dict[str, Any]:
+    """Mobility (#126): on or off, and when chosen the sessions per week, the minutes per
+    session and the placement. What is not chosen comes from the workout method."""
+    if not isinstance(item, dict):
+        raise ValueError("plan_builder.mobility: an object")
+    out: dict[str, Any] = {}
+    for key, value in item.items():
+        if key == "on":
+            out[key] = bool(value)
+        elif key in ("per_week", "minutes"):
+            low, high = (1, 7) if key == "per_week" else (5, 90)
+            if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+                raise ValueError(f"plan_builder.mobility.{key}: {low} to {high}")
+            out[key] = value
+        elif key == "placement":
+            if value not in PLACEMENTS:
+                raise ValueError(f"plan_builder.mobility.placement: one of {', '.join(PLACEMENTS)}")
+            out[key] = value
+        else:
+            raise ValueError(f"plan_builder.mobility: unknown setting {key!r}")
+    return out
+
+
+def mobility_defaults(method: Any) -> dict[str, Any] | None:
+    """The workout method's mobility defaults (per_week, minutes, placement), or None when
+    the knowledge base does not have them yet (#126)."""
+    from vibesynergy.query import workout_method
+
+    found = method.settings.get(workout_method.MOBILITY)
+    return {k: found[k] for k in MOBILITY_KEYS} if found else None
+
+
+def switch_mobility(data_dir: Any, on: bool) -> dict[str, Any]:
+    """Mobility on or off in the stored builder settings (#126), keeping every other choice
+    and any mobility values the athlete chose. Values not chosen follow the workout method,
+    and every revision names them so the athlete can change them. Returns the stored
+    mobility setting. Nothing is built here: the next revision applies it."""
+    from vibesynergy.portal import prefs
+
+    chosen = dict(prefs.load(data_dir).get("plan_builder") or {})
+    chosen["mobility"] = {**(chosen.get("mobility") or {}), "on": bool(on)}
+    prefs.save(data_dir, {"plan_builder": chosen})
+    return chosen["mobility"]
 
 
 def _fixed(item: Any) -> list[dict[str, Any]]:
@@ -243,7 +296,7 @@ def _when(start: date, kind: str, sessions: list[dict[str, Any]], current: dict[
 def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     """The defaults from the current plan with what the athlete chose on top."""
     from vibesynergy.portal import prefs
-    from vibesynergy.query import training_plan
+    from vibesynergy.query import training_plan, workout_method
 
     chosen = prefs.load(data_dir).get("plan_builder") or {}
     current = {**defaults(engine, today), **chosen}
@@ -268,6 +321,11 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             },
             "rhythms": list(RHYTHMS),
             "priorities": list(PRIORITIES),
+            # Mobility's placements, and the method's defaults (None: not in the KB yet).
+            "mobility": {
+                "placements": list(PLACEMENTS),
+                "defaults": mobility_defaults(workout_method.load(engine)),
+            },
         },
     }
 
@@ -564,7 +622,13 @@ def _pattern_rows(rows: Any) -> list[tuple[int, str, float | None]] | None:
     return out
 
 
-_SPORT_TYPE = {"run": "Run", "ride": "Ride", "swim": "Swim", "strength": "WeightTraining"}
+_SPORT_TYPE = {
+    "run": "Run",
+    "ride": "Ride",
+    "swim": "Swim",
+    "strength": "WeightTraining",
+    "mobility": "Yoga",  # intervals.icu has no mobility type (#126)
+}
 
 
 def _fixed_text(session: dict[str, Any]) -> str:
@@ -687,6 +751,148 @@ def _ease(session: dict[str, Any], method: Any) -> dict[str, Any] | None:
     }
 
 
+# Mobility (#126) ------------------------------------------------------------------------------
+# A setting like strength: on or off, sessions per week, minutes and placement. What the
+# athlete did not choose comes from the workout method's [mobility] table, and so do the
+# sessions (``mobility_*``). Mobility is light load: it is placed after the week's other
+# sessions, never takes their place, never lands on a hard day (a session of load hard, or
+# one of unknown load such as a fixed moment), a race day or a day off, and does not count
+# against the week's hours.
+
+PLACEMENT_TEXT = {
+    "after_easy": "na een rustige training",
+    "rest_day": "op een rustdag",
+    "before_run": "vóór een loop",
+}
+
+
+KEY_TEXT = {"per_week": "aantal per week", "minutes": "lengte", "placement": "moment"}
+
+
+def mobility_text(used: dict[str, Any], defaulted: list[str] | tuple[str, ...]) -> str:
+    """What the revision entry says about the mobility values from the method (#126), so
+    the athlete sees them and can change them."""
+    placement = PLACEMENT_TEXT.get(used["placement"], used["placement"])
+    which = (
+        "Dit is de standaard van de trainingsmethode"
+        if len(defaulted) == len(MOBILITY_KEYS)
+        else "Uit de trainingsmethode: " + ", ".join(KEY_TEXT[k] for k in defaulted)
+    )
+    return (
+        f"Mobiliteit: {used['per_week']} keer per week, {used['minutes']} minuten, {placement}. "
+        f"{which}; je kunt het aanpassen in de planbouwer."
+    )
+
+
+def _mobility_plan(current: dict[str, Any], method: Any) -> tuple[dict | None, list[dict]]:
+    """The mobility to place (values and templates in turn), and what the entry must say."""
+    from vibesynergy.query import workout_method
+
+    choice = current.get("mobility") or {}
+    if not choice.get("on"):
+        return None, []
+    found = method.settings.get(workout_method.MOBILITY)
+    sport = current.get("sport") or "run"
+    missing = {"kind": "kb_rule_missing", "article": workout_method.SLUG}
+    if not found:
+        rule = "mobility"
+        return None, [{**missing, "rule": rule, "text": _missing_text(rule)}]
+    templates = [t for t in (found["rotation"].get(sport) or []) if method.has(t)]
+    if not templates:
+        rule = f"mobility.rotation.{sport}"
+        return None, [{**missing, "rule": rule, "text": _missing_text(rule)}]
+    used = {key: choice.get(key, found[key]) for key in MOBILITY_KEYS}
+    notes = []
+    defaulted = [key for key in MOBILITY_KEYS if key not in choice]
+    if defaulted:
+        notes.append(
+            {
+                "kind": "mobility",
+                **used,
+                "from_method": defaulted,
+                "text": mobility_text(used, defaulted),
+            }
+        )
+    return {**used, "templates": templates}, notes
+
+
+def _missing_text(rule: str) -> str:
+    return (
+        f"Mobiliteit staat aan, maar de trainingsmethode heeft de regel {rule} nog niet: "
+        "geen mobiliteitssessies."
+    )
+
+
+def _mobility_days(
+    monday: date, sessions: list[dict[str, Any]], current: dict[str, Any], mob: dict, blocked
+) -> list[date]:
+    """The days of the week the placement allows, spread over the week, at most
+    ``per_week``. Never a hard day, a race day or a day off."""
+    from vibesynergy.query.plan import family
+
+    rest = set(current.get("rest_days") or [])
+    preferred: list[date] = []
+    others: list[date] = []
+    for i in range(7):
+        day = monday + timedelta(days=i)
+        if day in blocked:
+            continue
+        todays = [s for s in sessions if s["date"] == day.isoformat()]
+        loads = {s.get("load") for s in todays}
+        if "hard" in loads or (todays and None in loads):
+            continue  # a hard day, or one whose load is unknown (a fixed moment)
+        placement = mob["placement"]
+        runs = any((family(s["sport"]) or s["sport"]) == "run" for s in todays)
+        fits = {"after_easy": "easy" in loads, "before_run": runs}
+        if fits.get(placement):
+            preferred.append(day)
+        elif placement == "rest_day" and not todays:
+            (preferred if not rest or i in rest else others).append(day)
+    n = min(mob["per_week"], len(preferred) + len(others))
+    if len(preferred) >= n:
+        return sorted(_spread(preferred, n))
+    return sorted(preferred + _spread(others, n - len(preferred)))
+
+
+def _spread(days: list[date], n: int) -> list[date]:
+    """``n`` of the days, spread evenly over them."""
+    return [days[round(k * len(days) / n)] for k in range(n)] if n else []
+
+
+def _mobility_week(
+    monday: date,
+    sessions: list[dict[str, Any]],
+    current: dict[str, Any],
+    mob: dict[str, Any],
+    blocked: set[date],
+    method: Any,
+    turn: int,
+) -> tuple[list[dict[str, Any]], int]:
+    """The week's mobility sessions from the method's templates in turn, and the next turn."""
+    from vibesynergy.query import workout_library
+
+    out = []
+    for day in _mobility_days(monday, sessions, current, mob, blocked):
+        template = mob["templates"][turn % len(mob["templates"])]
+        turn += 1
+        done = workout_library.render(template, "nl", method, minutes=mob["minutes"])
+        out.append(
+            {
+                "date": day.isoformat(),
+                "sport": "mobility",
+                "template": template,
+                "name": done["name"],
+                "minutes": round(done["seconds"] / 60),
+                "description": done["text"],
+                "params": done["params"],
+                "load": done["load"],
+                "easier": done["easier"],
+                "placement": mob["placement"],
+            }
+        )
+    return out, turn
+
+
 def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written."""
@@ -722,6 +928,10 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         last = date.fromisoformat(event["extra"]["end"]) - timedelta(days=1)
         off |= {first + timedelta(days=i) for i in range((last - first).days + 1)}
     race_days = _race_days(upcoming) | {race}
+    mobility, mobility_notes = _mobility_plan(current, method)
+    notes += mobility_notes
+    turn = 0
+    short: list[int] = []  # mobility sessions that fitted, in weeks where fewer did
     side = [
         r for r in upcoming if r.get("priority") in ("B", "C") and r["date"] != frame_end(frame)
     ]
@@ -767,6 +977,13 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             if s.get("fixed"):
                 s = {**s, "description": _fixed_text(s)}
             kept.append(s)
+        if mobility:
+            added, turn = _mobility_week(
+                monday, kept, current, mobility, off | race_days, method, turn
+            )
+            if len(added) < mobility["per_week"]:
+                short.append(len(added))
+            kept = sorted(kept + added, key=lambda s: (s["date"], s["sport"]))
         weeks.append(
             {
                 "start": monday.isoformat(),
@@ -780,6 +997,22 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                     for r in upcoming
                     if monday <= r["date"] <= sunday
                 ],
+            }
+        )
+    if mobility and short:
+        # The chosen frequency did not fit every week: the closest fit, named (#229).
+        notes.append(
+            {
+                "kind": "setting",
+                "setting": "mobility.per_week",
+                "chosen": mobility["per_week"],
+                "used": min(short),
+                "weeks": len(short),
+                "text": (
+                    f"Mobiliteit {mobility['per_week']} keer per week "
+                    f"({PLACEMENT_TEXT.get(mobility['placement'], mobility['placement'])}) "
+                    f"paste in {len(short)} weken niet: daar minder, minstens {min(short)} keer."
+                ),
             }
         )
     return {

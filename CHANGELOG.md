@@ -21,6 +21,12 @@ The short "What changed" the portal shows after an update is in
   whole season (sessions, races and events) instead of the Garmin schedule. The first run
   replaces the Garmin copies from today on with your plan's own; past days and copies you
   edited stay as they are. The preview shows it before you turn copying on (#229).
+- Mobility is now a choice in the plan builder, next to strength: how many sessions a week,
+  how long, and when (after an easy session, on a rest day or before a run). The sessions
+  (hips and hamstrings, ankle and calf, upper back and shoulders for swimming, a general
+  round) come complete with their exercises and the gear you need, reach your watch as a
+  Garmin mobility workout and never land on a hard day. A mobility, yoga or pilates activity
+  counts as done for one (#126, #229).
 
 ## 0.1.0-beta.0.41 – 2-12-2026
 

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from vibesynergy.query import gear_line, workout_method
+from vibesynergy.query import garmin_strength, gear_line, workout_method
 from vibesynergy.query.workout_method import Method, Values
 from vibesynergy.query.workout_model import (
     SWIM_S_PER_M,
@@ -42,9 +42,9 @@ def _repeat(times: int, steps: Steps) -> dict:
 @dataclass(frozen=True)
 class Template:
     id: str
-    sport: str  # run, ride, swim, strength
+    sport: str  # run, ride, swim, strength, mobility
     build: Callable[..., Steps]  # (values, **params) -> steps
-    # Strength: the [garmin] exercise lines instead of steps (garmin_strength syntax).
+    # Strength and mobility: the [garmin] exercise lines instead of steps (garmin_strength).
     garmin: Callable[..., list[str]] | None = None
 
 
@@ -167,7 +167,9 @@ def _swim_css_test(v: Values) -> Steps:
 def _strength(v: Values, **params: Any) -> list[str]:
     """The [garmin] lines: the warm-up, then each exercise of the method in order."""
     warmup = v.entry("warmup")
-    lines = [f'warmup time={warmup.get("minutes", 0):g}m "{warmup.get("cue", "")}"']
+    lines = []
+    if warmup:
+        lines.append(f'warmup time={warmup.get("minutes", 0):g}m "{warmup.get("cue", "")}"')
     for ex in v.get("exercises") or []:
         sets = params[ex["sets"]] if isinstance(ex["sets"], str) else ex["sets"]
         if "reps" in ex:
@@ -178,11 +180,17 @@ def _strength(v: Values, **params: Any) -> list[str]:
         else:
             amount = f"time={ex['time']}"
         side = f" side={ex['side']}" if ex.get("side") else ""
-        lines.append(
-            f"{ex['code']} sets={sets} {amount}{side} rest={ex.get('rest_s', 0):g}s "
-            f'"{ex.get("label", "")}"'
-        )
+        rest = f" rest={ex['rest_s']:g}s" if ex.get("rest_s") else ""
+        lines.append(f'{ex["code"]} sets={sets} {amount}{side}{rest} "{ex.get("label", "")}"')
     return lines
+
+
+def _mobility(v: Values, **params: Any) -> list[str]:
+    """A mobility session (#126) on Garmin's mobility sport: the warm-up when the method has
+    one, then each exercise of the method. The session's length sets the rounds: one round
+    per ``round_minutes``, each exercise its ``"sets"`` that many times."""
+    rounds = max(1, round(params["minutes"] / v.get("round_minutes")))
+    return [garmin_strength.sport_line(garmin_strength.MOBILITY), *_strength(v, sets=rounds)]
 
 
 TEMPLATES: tuple[Template, ...] = (
@@ -205,9 +213,22 @@ TEMPLATES: tuple[Template, ...] = (
         Template(f"strength_{name}", "strength", lambda v, **_: [], garmin=_strength)
         for name in ("aa", "mt_a", "mt_b", "ms", "sm")
     ),
+    # Mobility (#126): only when the workout method in the knowledge base has them.
+    *(
+        Template(f"mobility_{name}", "mobility", lambda v, **_: [], garmin=_mobility)
+        for name in ("hips", "ankle", "thoracic", "general")
+    ),
 )
 BY_ID = {template.id: template for template in TEMPLATES}
-_ICU_TYPE = {"run": "Run", "ride": "Ride", "swim": "Swim", "strength": "WeightTraining"}
+# intervals.icu's type per sport. Mobility is Yoga there: intervals.icu has no mobility type,
+# and Yoga is the one it matches a stretching or mobility activity with (#126).
+_ICU_TYPE = {
+    "run": "Run",
+    "ride": "Ride",
+    "swim": "Swim",
+    "strength": "WeightTraining",
+    "mobility": "Yoga",
+}
 
 
 def _method(method: Method | None) -> Method:
@@ -233,6 +254,8 @@ def catalogue(lang: str = "nl", method: Method | None = None) -> list[dict[str, 
     method = _method(method)
     out = []
     for t in TEMPLATES:
+        if not method.has(t.id):
+            continue  # a mobility template the knowledge base does not have yet (#126)
         v = Values(t.id, method.values(t.id))
         params = dict(v.get("params") or {})
         out.append(
@@ -262,6 +285,11 @@ def render(
     if lang not in ("nl", "en"):
         raise ValueError("lang is nl or en")
     method = _method(method)
+    if not method.has(template.id):
+        raise ValueError(
+            f"{template_id} is not in the workout method yet: add [{template_id}] to the "
+            f"knowledge-base article {workout_method.SLUG}"
+        )
     v = Values(template.id, method.values(template.id))
     known = dict(v.get("params") or {})
     unknown = set(params) - set(known)
@@ -285,19 +313,29 @@ def render(
     }
     if template.garmin is not None:
         lines = template.garmin(v, **values)
+        # The gear the exercises name (a mat, a band, a foam roller), as the notes' first
+        # line (#112).
+        intro = gear_line.add(
+            v.text("cue", lang),
+            [{"cue": line} for line in [v.text("cue", lang), *lines]],
+            template.sport,
+            lang,
+        )
         text = "\n\n".join(
             [
-                v.text("cue", lang),
+                intro,
                 "[garmin]\n" + "\n".join(lines),
                 f"- {values['minutes']}m free",
             ]
         )
-        return {
+        out = {
             **base,
             "text": text,
             "seconds": int(timedelta(minutes=values["minutes"]).total_seconds()),
-            "note": "No weights: add weight= per exercise from the athlete's history.",
         }
+        if template.sport == "strength":
+            out["note"] = "No weights: add weight= per exercise from the athlete's history."
+        return out
     steps = template.build(v, **values)
     intro = v.text("cue", lang)
     if template.id == "swim_technique":  # the week's drill focus explained

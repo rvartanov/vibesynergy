@@ -569,6 +569,21 @@ ITEMS: tuple[Item, ...] = (
         "events. Copying to your own calendar now copies your plan instead of the Garmin "
         "schedule.",
     ),
+    Item(
+        "126-mobility",
+        "you",
+        "Mobility is a choice in the plan builder, next to strength: how often, how long "
+        "and when (after an easy session, on a rest day or before a run). The sessions come "
+        "with their exercises to your watch, never on a hard day.",
+    ),
+    Item(
+        "126-ai-mobility",
+        "ai",
+        "Mobility sessions (mobility_hips, _ankle, _thoracic, _general in "
+        "vibesynergy_workout_library; type Yoga, Garmin's mobility workout) are light load: "
+        "add, move or skip them like any session, never on a hard day. Their content and "
+        "the builder's defaults come only from the workout-method article.",
+    ),
 )
 
 VERSION = RELEASES[0].version

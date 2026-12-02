@@ -181,6 +181,7 @@ SPORTS = {
     "swim": "Swimming",
     "walk": "Walking",
     "strength": "Strength",
+    "mobility": "Mobility",
 }
 EVENT_KINDS = {
     "group_training": "Group training",

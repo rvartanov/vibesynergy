@@ -24,7 +24,7 @@ from vibesynergy import i18n
 # (English label, the words that name it, the sport families it counts in; None = any).
 # "pull" alone and "plank" are only gear in a swim: "pull" is also part of a stroke cue
 # elsewhere and "plank" is the strength exercise. "band" (ankle band) and "trainer"/"trail
-# shoes" are bound to their sport for the same reason.
+# shoes" are bound to their sport for the same reason; "mat" and "band" count in mobility.
 VOCABULARY: tuple[tuple[str, str, frozenset[str] | None], ...] = (
     ("pull buoy", r"pull[\s-]?buoy|pullbuoy|buoy|boei", None),
     ("pull buoy", r"pull", frozenset({"swim"})),
@@ -37,6 +37,10 @@ VOCABULARY: tuple[tuple[str, str, frozenset[str] | None], ...] = (
     ("wetsuit", r"wetsuit", None),
     ("indoor trainer", r"(?:indoor\s|fiets)?trainer", frozenset({"ride"})),
     ("trail shoes", r"trail[\s-]?shoes?|trailschoenen", frozenset({"run"})),
+    # Mobility (#126): a mat, a band and a foam roller.
+    ("mat", r"mat|matje|yoga[\s-]?mat", frozenset({"mobility"})),
+    ("band", r"band|weerstandsband|elastiek", frozenset({"mobility"})),
+    ("foam roller", r"foam[\s-]?roller|foamroller|schuimroller", None),
 )
 _WORDS = [
     (label, re.compile(rf"(?<![\w-])(?:{words})(?![\w-])", re.IGNORECASE), sports)
@@ -60,6 +64,8 @@ def _family(sport: str | None) -> str:
         return "ride"
     if "run" in s or "loop" in s:
         return "run"
+    if any(word in s for word in ("mobil", "yoga", "pilates", "stretch")):
+        return "mobility"
     return s
 
 

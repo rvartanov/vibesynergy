@@ -60,7 +60,12 @@ def test_every_template_that_uses_gear_has_the_line(template) -> None:
         for lang in ("nl", "en"):
             done = workout_library.render(template.id, lang, None, **params)
             parsed = workout_model.parse_intervals(done["text"])
-            gear = gear_line.found(parsed.steps, template.sport)
+            steps = parsed.steps
+            if template.garmin is not None:  # strength and mobility: the exercises' text
+                text = parsed.intro.splitlines()[1:] if gear_line.has_line(parsed.intro) else []
+                lines = [*text, *parsed.intro.splitlines()[:1], *parsed.garmin_block.splitlines()]
+                steps = [{"cue": line} for line in lines if not gear_line.has_line(line)]
+            gear = gear_line.found(steps, template.sport)
             if gear:
                 assert parsed.intro.splitlines()[0] == gear_line.line(gear, lang)
             else:
@@ -124,3 +129,14 @@ def test_a_hand_written_session_gets_the_line_once(runtime) -> None:
             row = conn.execute(select(plan_session).where(plan_session.c.id == ident)).one()
         assert row.description == "Materiaal: pullbuoy, plank\nRustig."
         assert plan_model.session_text(dict(row._mapping)).startswith("Materiaal: pullbuoy")
+
+
+def test_mobility_names_its_mat_band_and_foam_roller() -> None:
+    """#126: a mobility session's notes start with the gear its exercises need."""
+    done = workout_library.render("mobility_ankle", "nl", None)
+    assert done["text"].splitlines()[0] == "Materiaal: matje, band, foamroller"
+    done = workout_library.render("mobility_thoracic", "en", None)
+    assert done["text"].splitlines()[0] == "Gear: mat, band, foam roller"
+    # "band" and "mat" are gear in mobility only; a foam roller anywhere.
+    assert gear_line.found([{"cue": "met band"}], "Yoga") == ["band"]
+    assert gear_line.found([{"cue": "met band"}], "Run") == []

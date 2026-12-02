@@ -4,8 +4,9 @@ A plan session's ``sport`` is copied to intervals.icu as the event's type, and i
 refuses a type it does not know (``running``, ``ride``, ``strength``): the session then had
 no copy there and, while Garmin delivery hung on that copy, never reached the watch. Every
 write of a plan session therefore goes through ``normalise``: a known spelling becomes the
-type (``running`` → ``Run``, ``cycling`` → ``Ride``, ``strength`` → ``WeightTraining``), case
-and spaces, hyphens and underscores aside; anything else is refused with the allowed list.
+type (``running`` → ``Run``, ``cycling`` → ``Ride``, ``strength`` → ``WeightTraining``,
+``mobility`` → ``Yoga``), case and spaces, hyphens and underscores aside; anything else is
+refused with the allowed list.
 """
 
 from __future__ import annotations
@@ -76,6 +77,11 @@ ALIASES: dict[str, str] = {
     "row": "Rowing",
     "roeien": "Rowing",
     "crosscountryskiing": "NordicSki",
+    # Mobility (#126): intervals.icu has no mobility type; Yoga is the one that fits.
+    "mobility": "Yoga",
+    "mobiliteit": "Yoga",
+    "stretching": "Yoga",
+    "rekken": "Yoga",
 }
 
 
@@ -102,7 +108,7 @@ def normalise(value: str | None) -> str | None:
     if found is None:
         raise ValueError(
             f"unknown sport {value!r}: use one of {', '.join(TYPES)} "
-            "(running, cycling and strength are understood too)"
+            "(running, cycling, strength and mobility are understood too)"
         )
     return found
 

@@ -45,7 +45,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES or REPLAN_RULES change. A
 # test pins the text to this number, so the rules cannot change without a new version (#88).
-RULES_VERSION = 14
+RULES_VERSION = 15
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -202,9 +202,13 @@ RUNNER_RULES = """\
   weeknotitie en de weekdoelen van die week. Een bestaande sessie wijzigen, verplaatsen of
   overslaan, een weeknotitie en een weekdoel hebben altijd approval_id nodig.
 - Schrijf of wijzig je een sessie die materiaal nodig heeft (pullbuoy, paddles, vinnen,
-  snorkel, plank, band, wetsuit; fietstrainer, trailschoenen), zet dan bovenaan de
-  beschrijving één regel "Materiaal: pullbuoy, paddles" (in het Engels "Gear: pull buoy,
-  paddles"). Staat er al zo'n regel, pas hem dan aan in plaats van een tweede te schrijven.
+  snorkel, plank, band, wetsuit; fietstrainer, trailschoenen; matje, foamroller), zet dan
+  bovenaan de beschrijving één regel "Materiaal: pullbuoy, paddles" (in het Engels "Gear:
+  pull buoy, paddles"). Staat er al zo'n regel, pas hem dan aan in plaats van een tweede te
+  schrijven.
+- Een mobiliteitssessie (sport Yoga, sjablonen mobility_* uit vibesynergy_workout_library)
+  is lichte belasting. Voeg haar toe, verplaats haar of sla haar over zoals elke sessie,
+  maar zet haar nooit op een zware dag en nooit in plaats van een andere training.
 - Elke sessie die je schrijft of wijzigt is compleet op zichzelf: elke drill en elke stap
   staat er met naam en cue in, zodat {name} alles op het horloge heeft. Verwijs nooit naar
   een andere sessie voor de inhoud ("zelfde drills als vorige week", "zoals dinsdag",
@@ -259,9 +263,13 @@ MCP_RULES = """\
   vibesynergy_changes en antwoord met vibesynergy_change_comment (answer_to).
 - Gebruik een idempotency_key per auteur: <taak>-<datum>-<key_suffix>.
 - Schrijf of wijzig je een sessie die materiaal nodig heeft (pullbuoy, paddles, vinnen,
-  snorkel, plank, band, wetsuit; fietstrainer, trailschoenen), zet dan bovenaan de
-  beschrijving één regel "Materiaal: pullbuoy, paddles" (in het Engels "Gear: pull buoy,
-  paddles"). Staat er al zo'n regel, pas hem dan aan in plaats van een tweede te schrijven.
+  snorkel, plank, band, wetsuit; fietstrainer, trailschoenen; matje, foamroller), zet dan
+  bovenaan de beschrijving één regel "Materiaal: pullbuoy, paddles" (in het Engels "Gear:
+  pull buoy, paddles"). Staat er al zo'n regel, pas hem dan aan in plaats van een tweede te
+  schrijven.
+- Een mobiliteitssessie (sport Yoga, sjablonen mobility_* uit vibesynergy_workout_library)
+  is lichte belasting. Voeg haar toe, verplaats haar of sla haar over zoals elke sessie,
+  maar zet haar nooit op een zware dag en nooit in plaats van een andere training.
 - Elke sessie die je schrijft of wijzigt is compleet op zichzelf: elke drill en elke stap
   staat er met naam en cue in, zodat {name} alles op het horloge heeft. Verwijs nooit naar
   een andere sessie voor de inhoud ("zelfde drills als vorige week", "zoals dinsdag",
@@ -314,9 +322,10 @@ REPLAN_RULES = """\
    vibesynergy_plan_week_set, vibesynergy_plan_target_set en de andere schrijftools worden in
    deze run geweigerd.
 3. Nooit: een dag op of voor vandaag, een week die voorbij is, een afspraak met {name} of een
-   sessie die {name} zelf aanpaste (revision.kept), en de instellingen van de planbouwer. Een
-   coachingwaarde (afbouw, herstel, uren, patroon, intensiteit) komt uit de kennisbank; staat
-   hij er niet, verzin hem dan niet.
+   sessie die {name} zelf aanpaste (revision.kept), en de instellingen van de planbouwer (ook
+   kracht en mobiliteit). Een coachingwaarde (afbouw, herstel, uren, patroon, intensiteit,
+   mobiliteit) komt uit de kennisbank; staat hij er niet, verzin hem dan niet. Mobiliteit is
+   lichte belasting: nooit op een zware dag.
 4. Elke sessie die je schrijft is compleet op zichzelf: elke stap staat er met naam en cue in.
    Verwijs nooit naar een andere sessie voor de inhoud. Materiaal staat in één regel bovenaan
    ("Materiaal: pullbuoy").

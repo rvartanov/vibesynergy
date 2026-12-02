@@ -12,6 +12,11 @@ own exercise keys::
 
 or, for a group class without exercises, ``pilates "Pilatesles"`` (also ``yoga``): one open
 step that ends when the athlete stops it, so no 60-minute countdown runs during the class.
+A mobility session (#126) starts with ``sport mobility``: Garmin's own mobility workout type,
+with the same exercise lines (Garmin's stretches are in its ``WARM_UP`` category) and
+``timed`` lines for a step Garmin has no exercise for (``timed sets=2 time=60s side=both
+"Foamroller kuiten"``: a timed step with the text). It flows from step to step, without the
+lap-button pause between stations a strength workout has.
 The block ends at the first blank line. Key=value keeps the lines clear of intervals.icu's
 own step syntax (``- 10m``, ``4x``), so its parser leaves them as text.
 
@@ -61,6 +66,10 @@ SEEN_AFTER = timedelta(minutes=10)
 DESCRIPTION_MAX = 1000
 CLASSES = {"pilates": (8, "pilates"), "yoga": (7, "yoga")}
 STRENGTH_SPORT = {"sportTypeId": 5, "sportTypeKey": "strength_training"}
+# Garmin's workout sport types a block can choose with a ``sport`` line (#126).
+MOBILITY = "mobility"
+SPORTS = {MOBILITY: (11, "mobility")}
+TIMED = "timed"  # a timed step with its text, for what Garmin has no exercise for
 _NO_TARGET = {"workoutTargetTypeId": 1, "workoutTargetTypeKey": "no.target"}
 _TIME = {"conditionTypeId": 2, "conditionTypeKey": "time"}
 _REPS = {"conditionTypeId": 10, "conditionTypeKey": "reps"}
@@ -80,9 +89,14 @@ class BlockError(ValueError):
     """A ``[garmin]`` block that cannot become a Garmin workout."""
 
 
+def sport_line(sport: str) -> str:
+    """The block's first line that makes it a workout of another Garmin sport (mobility)."""
+    return f"sport {sport}"
+
+
 @dataclass
 class Step:
-    kind: str  # warmup, cooldown, exercise, class
+    kind: str  # warmup, cooldown, exercise, timed, class
     label: str = ""
     category: str | None = None
     name: str | None = None
@@ -97,7 +111,7 @@ class Step:
 @dataclass
 class Block:
     steps: list[Step]
-    sport: str = "strength_training"  # or a class sport: pilates, yoga
+    sport: str = "strength_training"  # or a class sport (pilates, yoga), or mobility
 
 
 # Parsing ------------------------------------------------------------------------------------
@@ -219,9 +233,37 @@ def parse_block(description: str | None) -> Block | None:
         raise BlockError("The [garmin] block is empty; put one step per line under it.")
     steps: list[Step] = []
     sport = "strength_training"
-    for line in lines:
+    for index, line in enumerate(lines):
         head, options, label = _split(line)
         word = head.lower()
+        if word == "sport":
+            _known(options, set(), line)
+            if index or label.lower() not in SPORTS:
+                raise BlockError(
+                    f"{line!r}: 'sport {MOBILITY}' is the block's first line, or not there."
+                )
+            sport = label.lower()
+            continue
+        if word == TIMED:
+            _known(options, {"sets", "time", "rest", "side"}, line)
+            if "time" not in options or not label:
+                raise BlockError(
+                    f"{line!r}: a timed step has a time, such as time=60s, and a text."
+                )
+            side = options.get("side", "none").lower()
+            if side not in _SIDES:
+                raise BlockError(f"{line!r}: side is both or none.")
+            steps.append(
+                Step(
+                    TIMED,
+                    label,
+                    sets=_count(options.get("sets", "1"), "sets", line),
+                    seconds=_seconds(options["time"], line),
+                    rest=_seconds(options["rest"], line) if "rest" in options else 0,
+                    sides=_SIDES[side],
+                )
+            )
+            continue
         if word in CLASSES:
             _known(options, {"time"}, line)
             if len(lines) != 1:
@@ -262,6 +304,8 @@ def parse_block(description: str | None) -> Block | None:
         )
     if sport == "strength_training" and not any(step.kind == "exercise" for step in steps):
         raise BlockError("The [garmin] block has no exercise; add at least one.")
+    if sport in SPORTS and not any(step.kind in ("exercise", TIMED) for step in steps):
+        raise BlockError("The [garmin] block has no exercise or timed step; add at least one.")
     return Block(steps, sport)
 
 
@@ -338,8 +382,9 @@ def _exercise_steps(step: Step, *, last_rest: bool = True) -> list[dict]:
     for side in sides:
         text = f"{step.label}, {side}" if side and step.label else step.label or side
         entry = _step("interval", text, seconds=step.seconds, reps=step.reps)
-        entry["category"] = step.category
-        entry["exerciseName"] = step.name
+        if step.category:  # a timed step (mobility) has no Garmin exercise
+            entry["category"] = step.category
+            entry["exerciseName"] = step.name
         if step.weight:
             entry["weightValue"] = step.weight[0]
             entry["weightUnit"] = dict(_WEIGHT_UNITS[step.weight[1]])
@@ -388,8 +433,8 @@ def _lap_recovery(rest: int = 0) -> dict:
 
 def build_workout(name: str, description: str | None, block: Block) -> dict[str, Any]:
     """Garmin Connect workout JSON for one session."""
-    if block.sport in CLASSES:
-        type_id, type_key = CLASSES[block.sport]
+    if block.sport in CLASSES or block.sport in SPORTS:
+        type_id, type_key = {**CLASSES, **SPORTS}[block.sport]
         sport = {"sportTypeId": type_id, "sportTypeKey": type_key}
     else:
         sport = dict(STRENGTH_SPORT)
@@ -398,7 +443,11 @@ def build_workout(name: str, description: str | None, block: Block) -> dict[str,
     station: tuple | None = None
     rest_before = 0
     for index, step in enumerate(block.steps):
-        if step.kind == "exercise":
+        if block.sport in SPORTS and step.kind in ("exercise", TIMED):
+            # Mobility flows from one stretch to the next on the floor: no lap-button pause
+            # between stations; each step's own rest, if the method gives one.
+            steps.extend(_exercise_steps(step))
+        elif step.kind == "exercise":
             # Time to walk to the next station and set up: Garmin's own "Herstel" step that
             # waits for the lap button, after the warm-up and between exercises. A
             # warm-up set and a work set of the same exercise are one station: no pause.
@@ -484,6 +533,7 @@ TYPE_MARKS = {
     "strength_training": "\U0001f3cb\ufe0f",
     "pilates": "\U0001f938",
     "yoga": "\U0001f9d8",
+    "mobility": "\U0001f9d8",
     "run": "\U0001f3c3",
     "ride": "\U0001f6b4",
     "swim": "\U0001f3ca",

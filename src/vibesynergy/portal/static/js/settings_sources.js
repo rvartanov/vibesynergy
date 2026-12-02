@@ -96,7 +96,7 @@ export function garminDeliveryHtml(src) {
 
 // The mark in front of VibeSynergy's workouts on Garmin: one for all, one per workout type, or
 // none. A combined workout (multisport) joins its sports' marks unless it has its own.
-export const MARK_TYPES = [["strength_training", N("Strength")], ["pilates", N("Pilates")], ["yoga", N("Yoga")], ["run", N("Running")], ["ride", N("Cycling")], ["swim", N("Swimming")]];
+export const MARK_TYPES = [["strength_training", N("Strength")], ["pilates", N("Pilates")], ["yoga", N("Yoga")], ["mobility", N("Mobility")], ["run", N("Running")], ["ride", N("Cycling")], ["swim", N("Swimming")]];
 
 function garminMarksHtml(src) {
   const mode = src.garmin_mark_mode || "one";

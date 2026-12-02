@@ -67,6 +67,7 @@ MARK_TYPES = (
     "strength_training",
     "pilates",
     "yoga",
+    "mobility",
     "run",
     "ride",
     "swim",
