@@ -270,8 +270,12 @@ def register(kit: PortalKit) -> None:
     @router.get("/schedule")
     def schedule_page(start: str, end: str) -> dict[str, Any]:
         """Training → Calendar: per day planned and done, per week against targets."""
-        from vibesynergy.query import schedule
+        from vibesynergy.query import horizon, schedule
 
+        day = today()
+        end_day = horizon.window(rt.settings.data_dir, day)[1]
         return envelope(
-            schedule.calendar(engine, date.fromisoformat(start), date.fromisoformat(end), today())
+            schedule.calendar(
+                engine, date.fromisoformat(start), date.fromisoformat(end), day, end_day
+            )
         )

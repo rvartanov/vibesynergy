@@ -533,6 +533,7 @@ day is done and no new version is on its way, or "done" while a session is still
 | `injury` | open injuries, and pain logged for the target day or the day before | no |
 | `activity` | workouts of the target day and the day before (sport, duration, distance, purpose, load) | yes |
 | `plan` | planned sessions on the target day and the day after | yes |
+| `revision` | plan revisions (#229) that touch the target day or the day after (a session on them, or the phase, hours or targets of their week): applied, tuned or undone | yes, and while a replan is queued or running |
 | `reply` | the newest reply to a report | yes |
 
 Values, not `updated_at`, are compared: a sync that rewrites the same night or a rebuild of

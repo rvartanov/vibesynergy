@@ -1,0 +1,189 @@
+// Planning & progress → Season (#229 phase 4): every week of your season plan up to your
+// A race (or the last race when that is later): the phase, the kind of week, the hours per
+// sport, the races and events on it, this week marked, and the weeks beyond the plan
+// horizon marked "planned, can still change". Below: the latest plan revisions, each with
+// its cause, what it says (a large change beyond the horizon, a setting that did not fit),
+// the per-week before and after, and the shared actions of change_entry.js: undo the whole
+// revision ("Herstellen") or comment on it ("Commentaar geven"), with your AI coach's answers.
+import { get } from "./api.js";
+import { dayMonth, esc, hoursMinutes, isNum, longDate, userDate, userDateTime } from "./format.js";
+import { N, t } from "./i18n.js";
+import { sportLabel } from "./symbols.js";
+import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
+
+const KINDS = {
+  load: N("Load week"),
+  recovery: N("Recovery week"),
+  race: N("Race week"),
+  taper: N("Taper week"),
+};
+const PRIORITY = { A: N("A race"), B: N("B race"), C: N("C race") };
+const EVENT_KINDS = {
+  group_training: N("Group training"),
+  camp: N("Training camp"),
+  holiday: N("Holiday"),
+  unavailable: N("Not available"),
+  other: N("Other event"),
+};
+const TENTATIVE = N("planned, can still change");
+const FLAGS = {
+  large_beyond_horizon: N("Large change beyond the horizon."),
+  no_clear_cause: N("No clear cause."),
+};
+
+function hoursText(hours) {
+  const parts = Object.entries(hours || {})
+    .filter(([, h]) => isNum(h) && h > 0)
+    .map(([sport, h]) => `${sportLabel(sport)} ${hoursMinutes(h * 3600)}`);
+  return parts.join(" · ");
+}
+
+function plannedText(planned) {
+  const parts = Object.entries(planned || {})
+    .filter(([, p]) => p.seconds > 0)
+    .map(([sport, p]) => `${sportLabel(sport)} ${hoursMinutes(p.seconds)}`);
+  return parts.join(" · ");
+}
+
+function raceText(race) {
+  const what = race.priority ? `${t(PRIORITY[race.priority])}: ` : "";
+  return `${what}${race.name} (${dayMonth(race.date)})`;
+}
+
+function eventText(event) {
+  const kind = EVENT_KINDS[event.kind] ? `${t(EVENT_KINDS[event.kind])}: ` : "";
+  const when = event.end_date && event.end_date !== event.date ? `${dayMonth(event.date)} – ${dayMonth(event.end_date)}` : dayMonth(event.date);
+  return `${kind}${event.name} (${when})`;
+}
+
+// The first week beyond the horizon carries the mark; the weeks after it say it to a screen
+// reader only, so the table does not repeat it on every row.
+function weekRowHtml(week, index, weeks) {
+  const name = week.n != null ? t("Week {n}", { n: week.n }) : t("Week of {date}", { date: dayMonth(week.monday) });
+  const firstBeyond = week.horizon === "beyond" && weeks[index - 1]?.horizon !== "beyond";
+  let tentative = "";
+  if (firstBeyond) tentative = `<span class="chip">${esc(t(TENTATIVE))}</span>`;
+  else if (week.horizon === "beyond") tentative = `<span class="visually-hidden">${esc(t(TENTATIVE))}</span>`;
+  const marks = [week.current ? `<span class="chip planned">${esc(t("this week"))}</span>` : "", tentative].join(" ").trim();
+  const hours = hoursText(week.hours) || plannedText(week.planned);
+  const happenings = [
+    ...week.races.map((r) => `<li><span class="chip race">${esc(raceText(r))}</span></li>`),
+    ...week.events.map((e) => `<li>${esc(eventText(e))}</li>`),
+  ].join("");
+  return `<tr${week.current ? ' aria-current="true" class="season-now"' : ""}${week.horizon === "beyond" ? ' data-tentative' : ""}>
+    <th scope="row">${esc(name)}<div class="sub">${esc(dayMonth(week.monday))}</div>${marks ? `<div>${marks}</div>` : ""}</th>
+    <td>${esc(week.phase || "–")}</td>
+    <td>${esc(week.kind ? t(KINDS[week.kind] || week.kind) : "–")}</td>
+    <td>${esc(hours || "–")}</td>
+    <td>${happenings ? `<ul class="plain">${happenings}</ul>` : ""}</td>
+  </tr>`;
+}
+
+function weeksHtml(data) {
+  if (!data.weeks.length) {
+    return `<section class="card"><h2>${esc(t("Weeks"))}</h2><p class="sub">${esc(t("Your season plan has no weeks ahead yet. Your AI coach builds them with the plan builder."))}</p></section>`;
+  }
+  const until = data.goal || data.last_race;
+  const intro = until
+    ? t("Up to {race} on {date}.", { race: until.name, date: longDate(until.date) })
+    : "";
+  return `<section class="card" aria-labelledby="season-weeks-title">
+    <h2 id="season-weeks-title">${esc(t("Weeks"))}</h2>
+    <p class="sub">${esc(intro)} ${esc(t("Up to {date} your AI coach adapts the sessions day by day; after that they are planned, but can still change.", { date: userDate(data.horizon_end) }))}</p>
+    <div class="table-wrap"><table class="season-weeks">
+      <caption class="visually-hidden">${esc(t("Your season, week by week"))}</caption>
+      <thead><tr><th scope="col">${esc(t("Week"))}</th><th scope="col">${esc(t("Phase"))}</th><th scope="col">${esc(t("Kind"))}</th><th scope="col">${esc(t("Hours per sport"))}</th><th scope="col">${esc(t("Races and events"))}</th></tr></thead>
+      <tbody>${data.weeks.map((week, i, all) => weekRowHtml(week, i, all)).join("")}</tbody>
+    </table></div>
+  </section>`;
+}
+
+function stateText(state) {
+  if (!state) return t("none");
+  const bits = [state.phase, state.kind ? t(KINDS[state.kind] || state.kind) : "", hoursText(state.hours) || state.hours_label].filter(Boolean);
+  return bits.join(" · ") || t("none");
+}
+
+function targetText(target) {
+  const value = target.after?.time_s ?? null;
+  const before = target.before?.time_s ?? null;
+  const fmt = (s) => (isNum(s) ? hoursMinutes(s) : t("none"));
+  return t("{sport} target: {before} → {after}", { sport: sportLabel(target.sport), before: fmt(before), after: fmt(value) });
+}
+
+function sessionLines(week) {
+  const lines = [];
+  for (const s of week.added) lines.push(t("Added: {name}, {date}", { name: s.name || "", date: dayMonth(s.date) }));
+  for (const s of week.changed) lines.push(t("Changed: {name}, {date}", { name: s.name || "", date: dayMonth(s.date) }));
+  for (const s of week.moved) lines.push(t("Moved: {name}, {from} to {date}", { name: s.name || "", from: dayMonth(s.from), date: dayMonth(s.date) }));
+  for (const s of week.removed) lines.push(t("Taken out: {name}, {date}", { name: s.name || "", date: dayMonth(s.date) }));
+  return lines;
+}
+
+function diffHtml(weeks) {
+  if (!weeks?.length) return `<p class="sub">${esc(t("No week changed."))}</p>`;
+  const rows = weeks.map((w) => {
+    const name = w.week != null ? t("Week {n}", { n: w.week }) : t("Week of {date}", { date: dayMonth(w.monday) });
+    const week = w.before || w.after
+      ? `<p>${esc(t("Before"))}: ${esc(stateText(w.before))}<br>${esc(t("After"))}: ${esc(stateText(w.after))}</p>`
+      : "";
+    const more = [...(w.targets || []).map(targetText), ...sessionLines(w)];
+    return `<li><b>${esc(name)}</b> <span class="sub">${esc(dayMonth(w.monday))}</span>${week}${more.length ? `<ul>${more.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</li>`;
+  }).join("");
+  return `<ul class="plain season-diff">${rows}</ul>`;
+}
+
+function flagLines(cause) {
+  const out = [];
+  for (const flag of cause?.flags || []) {
+    if (FLAGS[flag.kind]) out.push(t(FLAGS[flag.kind]));
+    else if (flag.kind === "setting" && flag.text) out.push(flag.text);
+  }
+  return out;
+}
+
+function revisionHtml(change, { canAct, focus, open }) {
+  const author = change.author === "portal" || change.author === "athlete" ? t("You") : t("AI coach");
+  const flags = flagLines(change.cause);
+  const status = change.status === "reverted" ? ` <span class="chip">${esc(t("Undone"))}</span>` : "";
+  return `<article class="card season-revision" id="season-revision-${esc(String(change.id))}"${focus ? ' tabindex="-1"' : ""} aria-labelledby="season-revision-title-${esc(String(change.id))}">
+    <h3 id="season-revision-title-${esc(String(change.id))}">${esc(t("Plan revision {n}", { n: change.id }))}${status}</h3>
+    <p class="sub">${esc(userDateTime(change.at))} · ${esc(author)}</p>
+    <p>${esc(change.title)}</p>
+    ${flags.length ? `<ul class="season-flags">${flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
+    <details class="collapsible"${open ? " open" : ""}><summary>${esc(t("What changed, per week"))}</summary>${diffHtml(change.diff?.weeks)}</details>
+    ${changeEntryHtml(change, { canAct, body: false, link: false })}
+  </article>`;
+}
+
+function revisionsHtml(data, { canAct, focus }) {
+  const list = data.revisions || [];
+  return `<section aria-labelledby="season-revisions-title">
+    <h2 id="season-revisions-title">${esc(t("Latest plan revisions"))}</h2>
+    ${list.length
+      ? list.map((change, i) => {
+        const mine = String(change.id) === focus;
+        // The revision a link names, or else the newest, opens with its weeks.
+        return revisionHtml(change, { canAct, focus: mine, open: mine || (!focus && i === 0) });
+      }).join("")
+      : `<p class="sub">${esc(t("No plan revision yet."))}</p>`}
+  </section>`;
+}
+
+/** Draw the season view into ``root``; ``focus`` is a revision id from the address. */
+export async function mountSeason(root, { stale, readOnly = false, focus = "" } = {}) {
+  const draw = async () => {
+    const reply = await get("plan/season", focus ? { revision: focus } : {});
+    if (stale()) return;
+    const data = reply.data;
+    root.innerHTML = `${weeksHtml(data)}${revisionsHtml(data, { canAct: !readOnly, focus })}`;
+    bindChangeEntries(root, draw);
+  };
+  await draw();
+  if (stale() || !focus) return;
+  const target = root.querySelector(`#season-revision-${CSS.escape(focus)}`);
+  if (target) {
+    target.scrollIntoView({ block: "start" });
+    target.focus();
+  }
+}

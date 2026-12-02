@@ -55,13 +55,15 @@ function bars(day, races) {
   for (const p of day.planned) {
     const state = p.status === "done" || p.status === "changed" ? "done" : p.status === "missed" ? "missed" : "planned";
     const did = (p.done || [])[0];
-    out.push({ state, sport: sportKey(p.sport), title: p.title || did?.name || sportLabel(p.sport), seconds: did?.moving_s ?? p.planned_s, distance: did?.distance_m ?? p.distance_m });
+    out.push({ state, tentative: Boolean(p.tentative), sport: sportKey(p.sport), title: p.title || did?.name || sportLabel(p.sport), seconds: did?.moving_s ?? p.planned_s, distance: did?.distance_m ?? p.distance_m });
   }
   for (const d of day.done) out.push({ state: "done", sport: sportKey(d.sport), title: d.name || sportLabel(d.sport), seconds: d.moving_s, distance: d.distance_m });
   return out;
 }
 
 const STATE_WORD = { done: N("done"), planned: N("planned"), missed: N("missed"), race: N("race") };
+// Beyond the plan horizon a session is planned, but your AI coach can still change it (#229).
+const TENTATIVE = N("planned, can still change");
 
 // A session in a cell: its bar and, where the view has room (the week, and the month on a
 // wide screen; see .sched-item in design.css), its title, time and distance. The full
@@ -69,8 +71,9 @@ const STATE_WORD = { done: N("done"), planned: N("planned"), missed: N("missed")
 function itemHtml(b) {
   const time = isNum(b.seconds) && b.seconds > 0 ? hoursMinutes(b.seconds) : "";
   const dist = km(b.distance);
-  const tip = [b.title, time, dist, t(STATE_WORD[b.state])].filter(Boolean).join(" · ");
-  return `<span class="sched-item" data-sport="${esc(b.sport)}" data-state="${b.state}" title="${esc(tip)}"><span class="sched-bar" data-sport="${esc(b.sport)}" data-state="${b.state}"></span><span class="sched-title">${esc(b.title)}</span>${time || dist ? `<span class="sched-meta">${esc(time)}${time && dist ? `<span class="sched-dist"> · ${esc(dist)}</span>` : esc(dist)}</span>` : ""}</span>`;
+  const tip = [b.title, time, dist, t(b.tentative ? TENTATIVE : STATE_WORD[b.state])].filter(Boolean).join(" · ");
+  const mark = b.tentative ? " data-tentative" : "";
+  return `<span class="sched-item" data-sport="${esc(b.sport)}" data-state="${b.state}" title="${esc(tip)}"><span class="sched-bar" data-sport="${esc(b.sport)}" data-state="${b.state}"${mark}></span><span class="sched-title">${esc(b.title)}</span>${time || dist ? `<span class="sched-meta">${esc(time)}${time && dist ? `<span class="sched-dist"> · ${esc(dist)}</span>` : esc(dist)}</span>` : ""}</span>`;
 }
 
 function cellHtml(day, { today, month, selected, races }) {
@@ -84,6 +87,7 @@ function cellHtml(day, { today, month, selected, races }) {
     longDate(day.date),
     done ? t("{n} done", { n: done }) : "",
     planned ? t("{n} planned", { n: planned }) : "",
+    items.some((b) => b.tentative) ? t(TENTATIVE) : "",
     items.some((b) => b.state === "race") ? t("race") : "",
     ...items.map((b) => b.title),
   ].filter(Boolean).join(", ");
@@ -176,7 +180,7 @@ function editHtml(p, day, today) {
 }
 
 function plannedCard(p, edit = null) {
-  const [tone, label] = STATUS[p.status] || ["", ""];
+  const [tone, label] = p.tentative ? ["planned", TENTATIVE] : STATUS[p.status] || ["", ""];
   const facts = [isNum(p.planned_s) ? hoursMinutes(p.planned_s) : "", km(p.distance_m)].filter(Boolean).join(" · ");
   const details = p.description ? `<details class="collapsible sched-details"><summary>${esc(t("Workout details"))}</summary>${workoutHtml(p.description)}</details>` : "";
   return `<li class="sched-entry is-planned" data-sport="${esc(sportKey(p.sport))}"><span class="sport-icon">${sportIcon(sportKey(p.sport))}</span>
@@ -265,7 +269,7 @@ export async function render(view, { query, meta, stale }) {
     <div class="sched-grid-wrap">
       <div class="sched-grid sched-head${mode === "week" ? " is-week" : ""}" aria-hidden="true">${data.days.slice(0, 7).map((d) => `<span>${esc(weekday(d.date))}</span>`).join("")}</div>
       <div class="sched-grid${mode === "week" ? " is-week" : ""}" role="group" aria-label="${esc(title)}">${cells}</div>
-      <p class="sub sched-legend"><span class="sched-bar" data-state="done" data-sport="run"></span> ${esc(t("done"))} <span class="sched-bar" data-state="planned" data-sport="run"></span> ${esc(t("planned"))} <span class="sched-bar" data-state="missed" data-sport="run"></span> ${esc(t("missed"))}</p>
+      <p class="sub sched-legend"><span class="sched-bar" data-state="done" data-sport="run"></span> ${esc(t("done"))} <span class="sched-bar" data-state="planned" data-sport="run"></span> ${esc(t("planned"))} <span class="sched-bar" data-state="missed" data-sport="run"></span> ${esc(t("missed"))}${data.days.some((d) => d.planned.some((p) => p.tentative)) ? ` <span class="sched-bar" data-state="planned" data-sport="run" data-tentative></span> ${esc(t(TENTATIVE))}` : ""}</p>
     </div>
     <div data-sched-week></div>
     <div data-sched-day></div>`;
