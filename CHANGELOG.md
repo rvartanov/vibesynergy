@@ -13,6 +13,18 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The plan builder has day and time preferences: swim days (also the days the pool is
+  open), run and ride days, the day of your long run, long ride, brick, key sessions per
+  sport, test and open-water swim, your preferred hard days and the days that stay easy, at
+  most so many sessions a day, the longest session in the weekend or on a weekday, and a
+  time of day per sport or kind of session for days with two sessions. Every choice is
+  several days or "Geen voorkeur". The plan follows them where your method's spacing and
+  hard-day rules allow, otherwise the nearest day that fits; a fixed moment goes first. The
+  preview and the revision say where they landed and what could not be met (#270).
+- The plan builder is easier to scan: seven closed sections (Doel en sport, Methode, Uren en
+  ritme, Kracht mobiliteit en core, Vaste momenten, Voorkeuren, Wedstrijden), each with a
+  one-line summary; weekdays are tap chips; options show only when they apply; Save stays at
+  the bottom of the screen (#270).
 - A fixed moment you only do sometimes no longer holds anything: the plan is made as if it
   weren't there, so no key session moves away and no strength or hard session is changed
   for it. Do you do it after all, adopt its group training from RunSynergy (it is offered to

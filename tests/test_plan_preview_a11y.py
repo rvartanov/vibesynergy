@@ -8,7 +8,14 @@ import json
 from datetime import timedelta
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    open_section,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from sqlalchemy import select
 from test_replan_task import _next_monday, _season, _today
 from tests_helpers import add_race
@@ -52,13 +59,15 @@ def test_the_preview_by_keyboard(runtime):
         # The builder: Wednesday as a rest day, then Save → preview → Opslaan als concept.
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
+        open_section(page, "hours")  # Uren en ritme: the rest days are chips (#270)
         assert tab_until(
             page,
-            "() => document.activeElement?.name === 'rest_day'"
-            " && document.activeElement.value === '2'",
+            "() => document.activeElement?.dataset?.chipValue === '2'"
+            " && document.activeElement.closest('[data-chips=\"rest_days\"]') !== null",
             steps=120,
         ), "the Wednesday rest day is not reached by Tab"
         page.keyboard.press("Space")
+        assert page.evaluate("document.activeElement.getAttribute('aria-pressed')") == "true"
         assert tab_until(
             page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=60
         ), "Save is not reached by Tab"

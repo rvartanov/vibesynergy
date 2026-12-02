@@ -8,7 +8,14 @@ import json
 from datetime import timedelta
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    open_section,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from test_recent_start import RECENT, _activity, _kb
 from test_replan_task import _next_monday, _today
 
@@ -91,6 +98,7 @@ def test_the_recent_checkbox_and_the_starting_point_by_keyboard(runtime):
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
             page.goto(f"{base}/#/planning/builder")
             page.locator("[data-builder]").wait_for()
+            open_section(page, "method")  # the builder's sections are closed rows (#270)
             assert tab_until(page, "() => document.activeElement?.name === 'recent'", steps=80), (
                 "the recent checkbox is not reached by Tab"
             )

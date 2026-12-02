@@ -784,6 +784,30 @@ ITEMS: tuple[Item, ...] = (
         "its RunSynergy group training adds the session and queues the replan at once with "
         "cause moment (action tune) for that week only.",
     ),
+    Item(
+        "270-preferences",
+        "you",
+        "The plan builder has day and time preferences: swim days, your long run on Saturday, "
+        "key sessions in the morning, days that stay easy and more. Every choice is several "
+        "days or none; the plan follows them where your method allows and says so when it "
+        "can't.",
+    ),
+    Item(
+        "270-builder-sections",
+        "you",
+        "The plan builder is easier to scan: closed sections with a one-line summary, weekdays "
+        "as tap chips, options only when they apply and Save always in reach.",
+    ),
+    Item(
+        "270-preferences-ai",
+        "ai",
+        "vibesynergy_plan_settings_set takes preferences (#270): day keys (swim_days, "
+        "run_days, ride_days, long_run_days, long_ride_days, brick_days, key_<sport>_days, "
+        "test_days, open_water_days, hard_days, easy_days; lists of weekdays), time keys "
+        "(key_time, long_time, easy_time, <sport>_time, strength_time), max_per_day and "
+        "longest. Soft: the season engine follows them where spacing and hard-day rules allow; "
+        "the preferences and preference flags name where they landed and what was not met.",
+    ),
 )
 
 VERSION = RELEASES[0].version

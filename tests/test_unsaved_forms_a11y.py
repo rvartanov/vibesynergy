@@ -9,7 +9,14 @@ import json
 import re
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    open_section,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from test_replan_task import _season
 
 from vibesynergy.portal import prefs
@@ -141,6 +148,8 @@ def test_unsaved_input_survives_refresh_and_reload(runtime):
 
         # The plan builder: hours changed, focus on Save, the clock past the interval.
         page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-builder]").wait_for()
+        open_section(page, "hours")  # the builder's sections are closed rows (#270)
         hours = page.locator("[name=hours_max]")
         hours.wait_for()
         assert hours.input_value() != "17"

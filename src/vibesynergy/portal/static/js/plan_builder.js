@@ -18,6 +18,11 @@
 // one VS proposes); a B or C race in another sport than the goal's gets a race block, and per
 // such sport you choose whether to train it and with which sport method. One Save covers the
 // settings and the race priorities together.
+// The form is seven sections (#270), each a closed row with a one-line summary and the first
+// open: Doel en sport, Methode, Uren en ritme, Kracht mobiliteit en core, Vaste momenten,
+// Voorkeuren, Wedstrijden. Weekday choices are toggle chips (aria-pressed) with "Geen
+// voorkeur"; options show only when they apply; Save stays at the bottom of the screen.
+// Voorkeuren holds the day and time preferences: soft, named in the preview when not met.
 // What you fill in is also kept in this tab (#266, dirty_forms.js): after a reload the
 // builder offers it back, until you carry it out or save it as a draft. While the form has
 // unsaved input the page never refreshes by itself.
@@ -132,19 +137,33 @@ function fixedHtml(m, i, open) {
     </fieldset></details>`;
 }
 
-// When you train (rest days and fixed moments such as a group training.
-function whenHtml(s, c, open = null) {
-  const rest = new Set(s.rest_days || []);
-  const days = DAYS.map((d, i) => `<label class="check"><input type="checkbox" name="rest_day" value="${i}"${rest.has(i) ? " checked" : ""}> <span>${esc(t(d))}</span></label>`).join("");
+// Fixed moments (#249): sessions that are always in your week, such as a group training.
+function fixedSectionHtml(s, c, open = null) {
   const rows = (s.fixed || []).map((m, i) => fixedHtml(m, i, open)).join("");
   const max = c.fixed?.max || 10;
-  return `<h2>${esc(t("When you train"))}</h2>
-    <p class="sub">${esc(t("Days you never train and sessions that are always there, like a group training. You can change this at any time, also while the plan runs."))}</p>
-    <p class="sub">${esc(t("A fixed moment takes the place of a session of the same kind that day; a class comes on top. Every moment gets a complete workout."))}</p>
-    <fieldset class="day-picks"><legend>${esc(t("Rest days"))}</legend>${days}</fieldset>
+  return `<p class="sub">${esc(t("Sessions that are always there, like a group training. A fixed moment takes the place of a session of the same kind that day; a class comes on top. Every moment gets a complete workout."))}</p>
     <div class="fixed-moments" data-fixed-list>${rows}</div>
     ${(s.fixed || []).length < max ? `<button class="btn" type="button" data-fixed-add>${esc(t("Add a fixed moment"))}</button>` : ""}`;
 }
+
+// Weekday choices as compact toggle chips (#270): Ma … Zo and "No preference" (the default,
+// pressed while no day is). Every chip is a button with aria-pressed; the group is a fieldset
+// with its legend. `values` gives other choices than weekdays ([value, short, full]).
+function chipsHtml(key, chosen, { legend, none = N("No preference"), hint = "", values = null, hideLegend = false, max = 0 } = {}) {
+  const picked = new Set((chosen || []).map(String));
+  const items = values || DAYS.map((d, i) => [String(i), shortWeekday(i), t(d)]);
+  const hintId = hint ? `chips-${key}-hint` : "";
+  const chips = items.map(([v, short, full]) => `<button type="button" class="day-chip" data-chip-value="${esc(v)}" aria-pressed="${picked.has(v)}">${short === full ? esc(short) : `<span aria-hidden="true">${esc(short)}</span><span class="visually-hidden">${esc(full)}</span>`}</button>`).join("");
+  return `<fieldset class="day-chips" data-chips="${esc(key)}"${max ? ` data-chips-max="${max}"` : ""}${hintId ? ` aria-describedby="${hintId}"` : ""}><legend${hideLegend ? ' class="visually-hidden"' : ""}>${esc(legend)}</legend>${hint ? `<p class="sub field-help" id="${hintId}">${esc(hint)}</p>` : ""}
+    <div class="chip-row">${chips}<button type="button" class="day-chip day-chip-none" data-chip-none aria-pressed="${!picked.size}">${esc(t(none))}</button></div></fieldset>`;
+}
+
+function chipValues(form, key) {
+  return [...form.querySelectorAll(`[data-chips="${key}"] [data-chip-value][aria-pressed="true"]`)].map((b) => b.dataset.chipValue);
+}
+
+const hasChips = (form, key) => Boolean(form.querySelector(`[data-chips="${key}"]`));
+const chipDays = (form, key) => chipValues(form, key).map(Number);
 
 // Mobility (#126) and core & stability (#250): where the sessions go, each choice with what
 // it means; the rest of each section is the same.
@@ -181,42 +200,37 @@ function lightHtml(key, s, c) {
   const excluded = addon?.mode === "excludes";
   const on = Boolean(m.on) && !excluded;
   const value = (name) => m[name] ?? defaults?.[name] ?? "";
-  const off = on ? "" : " disabled";
-  const places = placeChecks(`${key}_placement`, c[key]?.placements || Object.keys(text.placements), text.placements, value("placement"), off);
-  return `<h2>${esc(t(text.title))}</h2>
+  const places = placeChecks(`${key}_placement`, c[key]?.placements || Object.keys(text.placements), text.placements, value("placement"));
+  // Its options only while it is on (#270: show options only when they apply).
+  const options = on
+    ? `<div class="settings-grid">
+      <label>${esc(t("Sessions per week"))} <input class="btn" type="number" min="1" max="7" step="1" name="${key}_per_week" value="${esc(value("per_week"))}"></label>
+      <label>${esc(t("Minutes per session"))} <input class="btn" type="number" min="5" max="90" step="5" name="${key}_minutes" value="${esc(value("minutes"))}"></label>
+    </div>
+    <fieldset class="settings-field"><legend>${esc(t("When"))}</legend>
+      <p class="sub">${esc(t("Tick one or more: each week the plan picks the best day from what you allow."))}</p>${places}</fieldset>
+    ${chipsHtml(`${key}_days`, m.days, { legend: t("On fixed days"), none: N("No fixed day") })}`
+    : "";
+  return `<h3>${esc(t(text.title))}</h3>
     <p class="sub">${esc(t(text.intro))}</p>
     ${defaults ? "" : `<p class="sub">${esc(t(text.missing))}</p>`}
     ${helpLine(c, key, `help-${key}`)}
     <div class="settings-grid">
       <label class="check${excluded ? " is-disabled" : ""}"><input type="checkbox" name="${key}_on"${on ? " checked" : ""}${excluded ? " disabled" : ""}> <span>${esc(t(text.toggle))}${excluded ? `<br><span class="sub">${esc(t("Does not fit {method}: {reason}", { method: methodName(c, s.method), reason: addon.reason || "" }))}</span>` : addon?.mode === "includes" ? `<br><span class="sub">${esc(t("Part of the method"))}</span>` : ""}</span></label>
-      <label>${esc(t("Sessions per week"))} <input class="btn" type="number" min="1" max="7" step="1" name="${key}_per_week" value="${esc(value("per_week"))}"${off}></label>
-      <label>${esc(t("Minutes per session"))} <input class="btn" type="number" min="5" max="90" step="5" name="${key}_minutes" value="${esc(value("minutes"))}"${off}></label>
     </div>
-    <fieldset class="settings-field"><legend>${esc(t("When"))}</legend>
-      <p class="sub">${esc(t("Tick one or more: each week the plan picks the best day from what you allow."))}</p>${places}</fieldset>
-    ${dayPicks(`${key}_day`, m.days, t("On fixed days"), off)}`;
+    ${options}`;
 }
 
-// Placement (#268): one or more placements combined, and fixed weekdays. Shared by mobility,
-// core and strength; each list keeps the order of the choices.
-function placeChecks(name, keys, texts, chosen, off = "") {
+// Placement (#268): one or more placements combined. Shared by mobility, core and strength;
+// each list keeps the order of the choices.
+function placeChecks(name, keys, texts, chosen) {
   const picked = new Set(Array.isArray(chosen) ? chosen : chosen ? [chosen] : []);
-  return keys.map((p) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(p)}"${picked.has(p) ? " checked" : ""}${off}> <span>${esc(t(texts[p]?.[0] || p))}<br><span class="sub">${esc(t(texts[p]?.[1] || ""))}</span></span></label>`).join("");
-}
-
-function dayPicks(name, chosen, legend, off = "") {
-  const picked = new Set(chosen || []);
-  const days = DAYS.map((d, i) => `<label class="check"><input type="checkbox" name="${name}" value="${i}"${picked.has(i) ? " checked" : ""}${off}> <span>${esc(t(d))}</span></label>`).join("");
-  return `<fieldset class="day-picks"><legend>${esc(legend)}</legend>${days}</fieldset>`;
+  return keys.map((p) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(p)}"${picked.has(p) ? " checked" : ""}> <span>${esc(t(texts[p]?.[0] || p))}<br><span class="sub">${esc(t(texts[p]?.[1] || ""))}</span></span></label>`).join("");
 }
 
 function checkedPlaces(form, name) {
   const found = [...form.querySelectorAll(`[name="${name}"]:checked`)].map((box) => box.value);
   return found.length > 1 ? found : found[0];
-}
-
-function checkedDays(form, name) {
-  return [...form.querySelectorAll(`[name="${name}"]:checked`)].map((box) => Number(box.value));
 }
 
 // Strength days (#268): fixed weekdays and/or placements combined; nothing ticked follows the
@@ -228,20 +242,22 @@ const STRENGTH_PLACES = {
 };
 
 function strengthPlaceHtml(s, c) {
+  if (!s.strength) return "";  // only while strength is on (#270)
   const place = s.strength_place || {};
-  const off = s.strength ? "" : " disabled";
   const keys = c.strength_place?.placements || Object.keys(STRENGTH_PLACES);
   return `<fieldset class="settings-field" data-strength-place><legend>${esc(t("Strength days"))}</legend>
       <p class="sub">${esc(t("Nothing ticked: the days of your training method."))}</p>
-      ${placeChecks("strength_placement", keys, STRENGTH_PLACES, place.placement, off)}
-      ${dayPicks("strength_day", place.days, t("On fixed days"), off)}
+      ${placeChecks("strength_placement", keys, STRENGTH_PLACES, place.placement)}
+      ${chipsHtml("strength_days", place.days, { legend: t("On fixed days"), none: N("No fixed day") })}
     </fieldset>`;
 }
 
+// While strength is off its days are not shown: what you chose stays as it was.
 function collectStrengthPlace(form, before) {
+  if (!form.querySelector("[data-strength-place]")) return before;
   const out = {};
   const placement = checkedPlaces(form, "strength_placement");
-  const days = checkedDays(form, "strength_day");
+  const days = chipDays(form, "strength_days");
   if (placement) out.placement = placement;
   if (days.length) out.days = days;
   return Object.keys(out).length || before ? out : undefined;
@@ -251,6 +267,8 @@ function collectStrengthPlace(form, before) {
 // default is not stored, so it keeps following the method.
 function collectLight(key, form, before, defaults) {
   const out = { on: form.elements[`${key}_on`].checked };
+  // Off: its options are not shown, and what you chose stays as it was.
+  if (!form.elements[`${key}_per_week`]) return { ...before, ...out };
   for (const name of ["per_week", "minutes"]) {
     const raw = form.elements[`${key}_${name}`].value;
     const n = Math.round(Number(raw));
@@ -258,7 +276,7 @@ function collectLight(key, form, before, defaults) {
   }
   const place = checkedPlaces(form, `${key}_placement`);
   if (place && ("placement" in before || JSON.stringify(place) !== JSON.stringify(defaults?.placement))) out.placement = place;
-  const days = checkedDays(form, `${key}_day`);
+  const days = chipDays(form, `${key}_days`);
   if (days.length || "days" in before) out.days = days;
   return out;
 }
@@ -395,7 +413,7 @@ function seasonRacesHtml(data) {
       <td>${choice}</td><td>${r.block ? esc(t("own block")) : "–"}</td></tr>`;
   }).join("");
   if (!rows) return "";
-  return `<h2 id="builder-season-races">${esc(t("Races in your season"))}</h2>
+  return `<h3 id="builder-season-races">${esc(t("Races in your season"))}</h3>
     <p class="sub">${esc(t("Your goal race sets the season. Mark the others B or C; VibeSynergy proposes a priority for races without one. A B or C race in another sport gets its own block of that sport."))}</p>
     <div class="table-wrap"><table class="builder-season-races" aria-labelledby="builder-season-races">
       <thead><tr><th scope="col">${esc(t("Race"))}</th><th scope="col">${esc(t("Priority"))}</th><th scope="col">${esc(t("Block"))}</th></tr></thead>
@@ -431,9 +449,165 @@ function raceEdits(form, data) {
   return out;
 }
 
+// Day and time preferences (#270) -----------------------------------------------------------
+// All optional and soft: the plan follows them when the method's spacing and hard-day rules
+// allow, otherwise the nearest day that fits, named in the preview. A fixed moment wins.
+// Every day preference is several weekdays or none; each is a closed row with its choice
+// ("Long run: Sat or Sun"), opened to change it.
+const PREF_DAYS = {
+  swim_days: [N("Swim days"), N("Also the days the pool is open.")],
+  run_days: [N("Run days"), ""],
+  ride_days: [N("Ride days"), N("Indoors and outdoors.")],
+  long_run_days: [N("Long run"), ""],
+  long_ride_days: [N("Long ride"), ""],
+  brick_days: [N("Brick"), N("The long ride with the run straight after it.")],
+  key_run_days: [N("Key sessions running"), N("For example intervals on Tuesday or Thursday.")],
+  key_ride_days: [N("Key sessions cycling"), ""],
+  key_swim_days: [N("Key sessions swimming"), ""],
+  test_days: [N("Test day"), N("When a test week comes.")],
+  open_water_days: [N("Open water"), N("In the open-water season.")],
+  hard_days: [N("Hard days"), N("The days you prefer for hard sessions.")],
+  easy_days: [N("Days that stay easy"), N("For example the day before a busy work day.")],
+};
+const PREF_TIMES = {
+  key_time: N("Key sessions"), long_time: N("Long sessions"), easy_time: N("Easy sessions"),
+  swim_time: N("Swimming"), run_time: N("Running"), ride_time: N("Cycling"), strength_time: N("Strength"),
+};
+const TIME_CHOICES = ["morning", "afternoon", "evening"];
+const LONGEST = { weekend: N("In the weekend"), weekday: N("On a weekday") };
+
+// The plan's own sports: a triathlon has all three.
+const planSports = (s) => (s.sport === "triathlon" ? ["swim", "ride", "run"] : [s.sport].filter((x) => ["swim", "ride", "run"].includes(x)));
+
+// The preferences that apply to these settings (#270: show options only when they apply).
+function prefGroups(s) {
+  const sports = planSports(s);
+  const days = [
+    [N("Per sport"), sports.map((x) => `${x}_days`)],
+    [N("Per session"), [
+      sports.includes("run") && "long_run_days", sports.includes("ride") && "long_ride_days",
+      s.sport === "triathlon" && "brick_days", ...sports.map((x) => `key_${x}_days`),
+      s.tests && "test_days", sports.includes("swim") && "open_water_days",
+    ].filter(Boolean)],
+    [N("Week shape"), ["hard_days", "easy_days"]],
+  ];
+  const times = s.doubles || sports.length > 1 || s.strength
+    ? ["key_time", "long_time", "easy_time", ...sports.map((x) => `${x}_time`), ...(s.strength ? ["strength_time"] : [])]
+    : [];
+  return { days, times };
+}
+
+const lower = (x) => String(x).toLocaleLowerCase(locale());
+const orList = (items) => items.join(` ${t("or")} `);
+
+function prefChoice(key, value) {
+  if (!value?.length) return t("no preference");
+  if (key.endsWith("_time")) return orList(value.map((v) => lower(t(FIXED_TIMES[v] || v))));
+  return orList(value.map((d) => lower(shortWeekday(Number(d)))));
+}
+
+function prefRowHtml(key, value, open) {
+  const days = key.endsWith("_days");
+  const [title, hint] = days ? PREF_DAYS[key] : [PREF_TIMES[key], ""];
+  const values = days ? null : TIME_CHOICES.map((v) => [v, t(FIXED_TIMES[v]), t(FIXED_TIMES[v])]);
+  return `<details class="collapsible pref-row" data-pref-row="${key}" data-open-key="pref-${key}"${open.has(`pref-${key}`) ? " open" : ""}>
+    <summary>${esc(t(title))} <span class="sub" data-pref-summary="${key}">${esc(prefChoice(key, value))}</span></summary>
+    ${chipsHtml(`pref-${key}`, value, { legend: t(title), hint: hint ? t(hint) : "", values, hideLegend: true })}</details>`;
+}
+
+function prefsHtml(s, open) {
+  const p = s.preferences || {};
+  const { days, times } = prefGroups(s);
+  const groups = days.map(([title, keys]) => (keys.length
+    ? `<h3>${esc(t(title))}</h3><div class="pref-rows">${keys.map((k) => prefRowHtml(k, p[k], open)).join("")}</div>`
+    : "")).join("");
+  const most = [1, 2, 3, 4].map((n) => `<option value="${n}"${Number(p.max_per_day) === n ? " selected" : ""}>${n}</option>`).join("");
+  const longest = Object.entries(LONGEST).map(([v, l]) => `<option value="${v}"${p.longest === v ? " selected" : ""}>${esc(t(l))}</option>`).join("");
+  const shape = `<div class="settings-grid">
+      <div><label>${esc(t("At most sessions a day"))} <select class="btn" name="pref_max_per_day" aria-describedby="pref-most-hint"><option value="">${esc(t("No preference"))}</option>${most}</select></label>
+        <p class="sub field-help" id="pref-most-hint">${esc(t("Fixed moments count too."))}</p></div>
+      <div><label>${esc(t("Longest session"))} <select class="btn" name="pref_longest" aria-describedby="pref-longest-hint"><option value="">${esc(t("No preference"))}</option>${longest}</select></label>
+        <p class="sub field-help" id="pref-longest-hint">${esc(t("Where the long sessions go."))}</p></div>
+    </div>`;
+  const timeRows = times.length
+    ? `<h3>${esc(t("Time of day"))}</h3><p class="sub">${esc(t("On a day with two sessions."))}</p><div class="pref-rows">${times.map((k) => prefRowHtml(k, p[k], open)).join("")}</div>`
+    : "";
+  return `<p class="sub">${esc(t("All optional. The plan follows them where your method's rules allow; otherwise the nearest day that fits, and the preview says so. A fixed moment goes first."))}</p>
+    ${groups}${shape}${timeRows}`;
+}
+
+function collectPreferences(form, before) {
+  const out = { ...(before || {}) };
+  for (const group of form.querySelectorAll('[data-chips^="pref-"]')) {
+    const key = group.dataset.chips.slice(5);
+    const values = chipValues(form, group.dataset.chips);
+    if (values.length) out[key] = key.endsWith("_days") ? values.map(Number) : values;
+    else delete out[key];
+  }
+  const most = form.elements.pref_max_per_day;
+  if (most) {
+    if (most.value) out.max_per_day = Number(most.value);
+    else delete out.max_per_day;
+  }
+  const longest = form.elements.pref_longest;
+  if (longest) {
+    if (longest.value) out.longest = longest.value;
+    else delete out.longest;
+  }
+  return Object.keys(out).length || before ? out : undefined;
+}
+
+// The builder in sections (#270): each a closed row with a one-line summary, the first open.
+const SECTIONS = [
+  ["goal", N("Goal and sport")], ["method", N("Method")], ["hours", N("Hours and rhythm")],
+  ["extras", N("Strength, mobility and core")], ["fixed", N("Fixed moments")],
+  ["prefs", N("Preferences")], ["races", N("Races")],
+];
+const FIRST_OPEN = new Set(["section-goal"]);
+
+const numberText = (x) => (Number.isFinite(Number(x)) ? Number(x).toLocaleString(locale()) : "–");
+
+function prefsSummary(s) {
+  const p = s.preferences || {};
+  const keys = [...Object.keys(PREF_DAYS), ...Object.keys(PREF_TIMES)].filter((k) => p[k]?.length);
+  const parts = keys.map((k) => `${t(PREF_DAYS[k]?.[0] || PREF_TIMES[k])}: ${prefChoice(k, p[k])}`);
+  if (p.max_per_day) parts.push(t("at most {n} a day", { n: p.max_per_day }));
+  if (p.longest) parts.push(`${t("Longest session")}: ${lower(t(LONGEST[p.longest]))}`);
+  if (!parts.length) return t("No preferences");
+  return parts.length > 3 ? `${parts.slice(0, 3).join(" · ")} ${t("+{n} more", { n: parts.length - 3 })}` : parts.join(" · ");
+}
+
+// The one-line summaries of the closed sections.
+function sectionSummaries(s, data) {
+  const c = data.choices;
+  const goal = s.goal?.new ? s.goal.new.name || t("A new race…") : data.races.find((r) => r.id === s.goal?.race)?.title || "–";
+  const rest = s.rest_days || [];
+  const rhythm = { none: t("no fixed rhythm"), block: t("blocks") }[s.rhythm] || s.rhythm;
+  const extras = [s.strength && t("Strength training"), s.mobility?.on && t("Mobility"), s.core?.on && t("Core & stability")].filter(Boolean);
+  const fixed = (s.fixed || []).length;
+  const races = (data.season_races || []).length;
+  return {
+    goal: `${goal} · ${label(s.sport)}, ${lower(label(s.distance))}`,
+    method: [methodName(c, s.method), s.tests ? lower(t("Test weeks")) : ""].filter(Boolean).join(" · "),
+    hours: [t("{min}–{max} h a week", { min: numberText(s.hours_min), max: numberText(s.hours_max) }), rhythm,
+      rest.length ? t("rest days: {days}", { days: rest.map((d) => lower(shortWeekday(d))).join(", ") }) : t("no rest days")].join(" · "),
+    extras: extras.length ? extras.join(" · ") : t("None"),
+    fixed: fixed ? t("{n} fixed moments", { n: fixed }) : t("None"),
+    prefs: prefsSummary(s),
+    races: races ? t("{n} races", { n: races }) : t("No other races"),
+  };
+}
+
+function sectionHtml(key, title, summary, body, open) {
+  return `<details class="collapsible builder-section" data-section="${key}" data-open-key="section-${key}"${open.has(`section-${key}`) ? " open" : ""}>
+    <summary><span class="builder-section-title">${esc(t(title))}</span> <span class="sub" data-section-summary="${key}">${esc(summary)}</span></summary>
+    <div class="builder-section-body">${body}</div></details>`;
+}
+
 function formHtml(data) {
   const s = data.settings;
   const c = data.choices;
+  const open = data.open || FIRST_OPEN;
   const sport = c.sports[s.sport] || c.sports.triathlon;
   const goalValue = s.goal?.new ? "new" : s.goal?.race || "";
   const races = data.races.map((r) => `<option value="${esc(r.id)}"${r.id === goalValue ? " selected" : ""}>${esc(`${r.title} · ${r.date}${r.priority ? ` (${r.priority})` : ""}`)}</option>`).join("");
@@ -449,42 +623,47 @@ function formHtml(data) {
       : [[ownKm[s.sport] || "run_km", t("Distance (km)")]])
         .map(([k, l]) => `<label>${esc(l)} <input class="btn" type="number" min="0.1" step="0.1" name="${k}" value="${esc(custom[k] ?? "")}"></label>`).join("")
     : "";
-  return `<form class="card settings-section" data-builder data-dirty-key="plan-builder" novalidate>
-    <h2>${esc(t("Goal"))}</h2>
-    <div class="settings-grid">
+  const body = {
+    goal: `<div class="settings-grid">
       <label>${esc(t("Race"))} <select class="btn" name="goal">${races}<option value="new"${isNew ? " selected" : ""}>${esc(t("A new race…"))}</option></select></label>
       ${isNew ? `<label>${esc(t("Name"))} <input class="btn" name="new_name" value="${esc(s.goal.new.name || "")}"></label>
         <label>${esc(t("Date"))} <input class="btn" type="date" name="new_date" value="${esc(s.goal.new.date || "")}"></label>
         <label>${esc(t("Priority"))} <select class="btn" name="new_priority">${c.priorities.map((p) => `<option${p === s.goal.new.priority ? " selected" : ""}>${p}</option>`).join("")}</select></label>` : ""}
-    </div>
-    ${seasonRacesHtml(data)}
-    ${blockSportsHtml(s, c)}
-    <h2>${esc(t("Sport"))}</h2>
-    <div class="settings-grid">
       <label>${esc(t("Sport"))} <select class="btn" name="sport">${options(Object.keys(c.sports), s.sport)}</select></label>
       <label>${esc(t("Distance"))} <select class="btn" name="distance">${options(sport.distances, s.distance)}</select></label>
       <label>${esc(t("Type"))} <select class="btn" name="type">${options(sport.types, s.type)}</select></label>
       ${customFields}
-    </div>
-    <h2>${esc(t("How"))}</h2>
-    <div class="settings-grid">
+    </div>`,
+    method: `<div class="settings-grid">
       <div class="method-field"><label>${esc(t("Method"))} <select class="btn" name="method">${methodOptions(s, c)}</select></label>${methodCardHtml(s, c)}${missingMethodsHtml(s, c)}</div>
+      ${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}
+      <label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>
+    </div>`,
+    hours: `<div class="settings-grid">
       <label>${esc(t("Hours per week, at least"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_min" value="${esc(s.hours_min)}"></label>
       <label>${esc(t("Hours per week, at most"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_max" value="${esc(s.hours_max)}"></label>
       <div><label>${esc(t("Rhythm"))} <select class="btn" name="rhythm"${described(c, rhythmKey(s.rhythm), "help-rhythm")}>${options(rhythms, s.rhythm)}</select></label>${helpLine(c, rhythmKey(s.rhythm), "help-rhythm")}</div>
       <div><label>${esc(t("Taper (weeks)"))} <input class="btn" type="number" min="${taper.min ?? 1}" max="${taper.max ?? 4}" step="1" name="taper_weeks" value="${esc(s.taper_weeks)}"${described(c, "taper_weeks", "help-taper")}></label>${helpLine(c, "taper_weeks", "help-taper")}</div>
       ${addonCheck(s, c, "doubles", "doubles", t("Two sessions on one day are fine"))}
-      ${addonCheck(s, c, "strength", "strength", t("Strength training"))}
-      ${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}
-      <label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>
     </div>
+    ${chipsHtml("rest_days", s.rest_days, { legend: t("Rest days"), none: N("No rest day"), hint: t("Days you never train. You can change this at any time, also while the plan runs."), max: 5 })}`,
+    extras: `<div class="settings-grid">${addonCheck(s, c, "strength", "strength", t("Strength training"))}</div>
     ${strengthPlaceHtml(s, c)}
     ${lightHtml("mobility", s, c)}
-    ${lightHtml("core", s, c)}
-    ${whenHtml(s, c, data.openFixed ?? null)}
-    <p class="actions"><button class="btn primary" type="button" data-builder-save>${esc(t("Save…"))}</button>
-      <span class="sub">${esc(t("You first see what it changes in your plan."))}</span></p>
-    <p class="sub" role="status" aria-live="polite" data-builder-status></p>
+    ${lightHtml("core", s, c)}`,
+    fixed: fixedSectionHtml(s, c, data.openFixed ?? null),
+    prefs: prefsHtml(s, open),
+    races: `${seasonRacesHtml(data) || `<p class="sub">${esc(t("No other races in your season."))}</p>`}${blockSportsHtml(s, c)}`,
+  };
+  const summary = sectionSummaries(s, data);
+  return `<form class="card settings-section builder-form" data-builder data-dirty-key="plan-builder" novalidate>
+    <h2 class="visually-hidden">${esc(t("Plan builder settings"))}</h2>
+    ${SECTIONS.map(([key, title]) => sectionHtml(key, title, summary[key], body[key], open)).join("")}
+    <div class="builder-actions">
+      <p class="actions"><button class="btn primary" type="button" data-builder-save>${esc(t("Save…"))}</button>
+        <span class="sub">${esc(t("You first see what it changes in your plan."))}</span></p>
+      <p class="sub" role="status" aria-live="polite" data-builder-status></p>
+    </div>
   </form>
   <section class="card" aria-labelledby="builder-draft-title">
     <h2 id="builder-draft-title">${esc(t("Draft plan"))}</h2>
@@ -522,7 +701,9 @@ function collect(form, sports, current) {
   };
   const strengthPlace = collectStrengthPlace(form, current?.settings?.strength_place);
   if (strengthPlace) out.strength_place = strengthPlace;
-  out.rest_days = [...form.querySelectorAll('[name="rest_day"]:checked')].map((box) => Number(box.value));
+  out.rest_days = chipDays(form, "rest_days");
+  const preferences = collectPreferences(form, current?.settings?.preferences);
+  if (preferences) out.preferences = preferences;
   out.fixed = [...form.querySelectorAll("[data-fixed]")].map((row) => {
     const field = (name) => row.querySelector(`[name="${name}"]`);
     const moment = {
@@ -568,11 +749,15 @@ const PLACE_NOTE = {
   after_easy: N("after an easy session"), rest_day: N("on a rest day"), before_run: N("before a run"),
   with_strength: N("after a strength session"), hard_day: N("on a hard day"),
 };
+// Monday 0 … Sunday 6, as the preferences store them.
+const dayIndex = (iso) => (new Date(`${iso}T12:00:00Z`).getUTCDay() + 6) % 7;
+
 function placeNote(x) {
   const out = [];
   if (x.time && !x.fixed) out.push(t(FIXED_TIMES[x.time] || x.time).toLowerCase());
   if (x.moved_from) out.push(t("moved from {day}", { day: weekday(x.moved_from) }));
   if (x.eased_for && x.eased_for !== "race") out.push(t("lighter version"));
+  if (x.pref) out.push((x.pref.days || []).includes(dayIndex(x.date)) ? t("your day") : t("not on your day"));
   if (x.fixed_day) out.push(t("fixed day"));
   else if (x.placement && ["mobility", "core", "strength"].includes(x.sport)) {
     const all = Array.isArray(x.placement) ? x.placement : [x.placement];
@@ -630,11 +815,15 @@ export async function mountBuilder(host, stale) {
     if (line) line.textContent = text;
   };
   // `openFixed` on `shown` picks the fixed moment shown open; else the one open now stays open.
+  // The sections and preference rows open now stay open when the form is drawn again.
   const draw = ({ openFixed, ...shown }) => {
     const was = host.querySelector("details[data-fixed][open]")?.dataset.fixed;
     const open = openFixed !== undefined ? openFixed : was === undefined ? null : Number(was);
+    const sections = host.querySelector("[data-builder]")
+      ? new Set([...host.querySelectorAll("details[data-open-key][open]")].map((d) => d.dataset.openKey))
+      : FIRST_OPEN;
     current = shown;
-    host.innerHTML = draftsCardHtml(drafts) + formHtml({ ...shown, openFixed: open });
+    host.innerHTML = draftsCardHtml(drafts) + formHtml({ ...shown, openFixed: open, open: sections });
     const form = host.querySelector("[data-builder]");
     form.addEventListener("change", (event) => {
       const settings = collect(form, shown.choices.sports, shown);
@@ -652,6 +841,7 @@ export async function mountBuilder(host, stale) {
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
         || settings.core.on !== Boolean(shown.settings.core?.on)
         || settings.strength !== Boolean(shown.settings.strength)
+        || settings.tests !== Boolean(shown.settings.tests) || settings.doubles !== Boolean(shown.settings.doubles)
         || kindChanged || Boolean(moment && name === "fixed_frequency" && (before?.frequency === "biweekly") !== (moment.frequency === "biweekly"));
       if (redraw) {
         // Keep the race priorities picked so far (#254).
@@ -677,14 +867,23 @@ export async function mountBuilder(host, stale) {
     }
     host.querySelector(`[data-unsaved-restore="${UNSAVED}"]`)?.remove(); // you started anew
   };
-  // A closed moment's summary follows what you change in it.
+  // A closed moment's, preference's and section's summary follows what you change.
   const summarise = (target) => {
-    const row = target?.closest?.("[data-fixed]");
     const form = host.querySelector("[data-builder]");
-    if (!row || !form) return;
-    const moment = collect(form, current.choices.sports, current).fixed[Number(row.dataset.fixed)];
-    const line = row.querySelector("[data-fixed-summary]");
+    if (!form) return;
+    let settings;
+    try {
+      settings = collect(form, current.choices.sports, current);
+    } catch {
+      return; // a form between two draws
+    }
+    const row = target?.closest?.("[data-fixed]");
+    const moment = row ? settings.fixed[Number(row.dataset.fixed)] : null;
+    const line = row?.querySelector("[data-fixed-summary]");
     if (moment && line) line.textContent = fixedSummary(moment);
+    const lines = sectionSummaries(settings, current);
+    for (const el of form.querySelectorAll("[data-section-summary]")) el.textContent = lines[el.dataset.sectionSummary] ?? "";
+    for (const el of form.querySelectorAll("[data-pref-summary]")) el.textContent = prefChoice(el.dataset.prefSummary, settings.preferences?.[el.dataset.prefSummary]);
   };
   // One moment open at a time, also where <details name> is not supported.
   host.addEventListener("toggle", (event) => {
@@ -738,6 +937,26 @@ export async function mountBuilder(host, stale) {
     },
   });
   host.addEventListener("click", async (event) => {
+    // A weekday chip (#270): on or off; "No preference" clears the others.
+    const chip = event.target.closest("[data-chips] button");
+    if (chip) {
+      const group = chip.closest("[data-chips]");
+      const pressed = chip.getAttribute("aria-pressed") === "true";
+      const max = Number(group.dataset.chipsMax || 0);
+      if (chip.hasAttribute("data-chip-none")) {
+        for (const other of group.querySelectorAll("[data-chip-value]")) other.setAttribute("aria-pressed", "false");
+      } else if (!pressed && max && group.querySelectorAll('[data-chip-value][aria-pressed="true"]').length >= max) {
+        say(t("At most {n} days.", { n: max }));
+        return;
+      } else {
+        chip.setAttribute("aria-pressed", String(!pressed));
+      }
+      const any = group.querySelector('[data-chip-value][aria-pressed="true"]');
+      group.querySelector("[data-chip-none]")?.setAttribute("aria-pressed", String(!any));
+      // The same path as any other field: unsaved input, summaries, kept for a reload.
+      chip.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
     const add = event.target.closest("[data-fixed-add]");
     const remove = event.target.closest("[data-fixed-remove]");
     if (add || remove) {

@@ -150,6 +150,19 @@ def tab_until(page, expression: str, arg=None, steps: int = 60) -> bool:
     return False
 
 
+def open_section(page, key: str) -> None:
+    """Open a plan builder section (#270) the keyboard way: its summary row, then Enter.
+    The sections are closed rows (the first open), so a field in one is reached this way."""
+    section = page.locator(f"[data-section='{key}']")
+    if section.evaluate("d => d.open"):
+        return
+    section.locator(":scope > summary").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_function(
+        "key => document.querySelector(`[data-section='${key}']`).open", arg=key, timeout=5000
+    )
+
+
 def wait_for_portal(base: str, *, alive=None, log=None, seconds: float = 30) -> None:
     """Wait until ``base`` answers as a VibeSynergy portal (``/version`` has a build id)."""
     _wait_json(f"{base}/version", lambda body: "build_id" in body, alive, log, seconds)

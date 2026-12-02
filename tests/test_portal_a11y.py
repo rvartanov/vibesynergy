@@ -22,7 +22,14 @@ from datetime import time as clock
 from zoneinfo import ZoneInfo
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+from browser_helpers import (
+    axe_script,
+    open_section,
+    portal_server,
+    require_browser,
+    run_axe,
+    tab_until,
+)
 from sqlalchemy import update
 from tests_helpers import isolate, midday_timezone
 
@@ -1708,24 +1715,25 @@ def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
     _open(page, portal.base, "#/planning/builder")
     switch = page.locator('[name="mobility_on"]')
     try:
+        page.locator("[data-builder]").wait_for(timeout=8000)
+        # The builder's sections are closed rows (#270): this one opens by keyboard.
+        open_section(page, "extras")
         switch.wait_for(timeout=8000)
     except Exception as exc:
         findings.append({"where": "builder mobility", "error": str(exc)})
         context.close()
         _clean(findings)
         return
-    if not page.locator('[name="mobility_per_week"]').is_disabled():
-        findings.append({"where": "builder mobility", "fields": "enabled while off"})
-    for text in ("Na een rustige training", "Op een rustdag", "Vóór een loop"):
-        if not page.get_by_text(text).count():
-            findings.append({"where": "builder mobility", "missing": text})
+    # Its options only while it is on (#270).
+    if page.locator('[name="mobility_per_week"]').count():
+        findings.append({"where": "builder mobility", "fields": "shown while off"})
     if not tab_until(page, "() => document.activeElement?.name === 'mobility_on'", steps=80):
         findings.append({"where": "builder mobility", "missing": "switch not reached by Tab"})
     else:
         page.keyboard.press("Space")
         try:
             page.wait_for_function(
-                "() => !document.querySelector('[name=mobility_per_week]').disabled"
+                "() => document.querySelector('[name=mobility_per_week]')"
                 " && document.activeElement?.name === 'mobility_on'",
                 timeout=8000,
             )
@@ -1738,6 +1746,9 @@ def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
                     "active": page.evaluate("() => document.activeElement?.name || ''"),
                 }
             )
+        for text in ("Na een rustige training", "Op een rustdag", "Vóór een loop"):
+            if not page.get_by_text(text).count():
+                findings.append({"where": "builder mobility", "missing": text})
         if not tab_until(
             page, "() => document.activeElement?.name === 'mobility_placement'", steps=10
         ):
@@ -1810,24 +1821,25 @@ def test_plan_builder_core_keyboard(portal, browser, axe) -> None:
     _open(page, portal.base, "#/planning/builder")
     switch = page.locator('[name="core_on"]')
     try:
+        page.locator("[data-builder]").wait_for(timeout=8000)
+        # The builder's sections are closed rows (#270): this one opens by keyboard.
+        open_section(page, "extras")
         switch.wait_for(timeout=8000)
     except Exception as exc:
         findings.append({"where": "builder core", "error": str(exc)})
         context.close()
         _clean(findings)
         return
-    if not page.locator('[name="core_per_week"]').is_disabled():
-        findings.append({"where": "builder core", "fields": "enabled while off"})
-    for text in ("Na een krachttraining", "Op een dag met krachttraining, er direct achteraan."):
-        if not page.get_by_text(text).count():
-            findings.append({"where": "builder core", "missing": text})
+    # Its options only while it is on (#270).
+    if page.locator('[name="core_per_week"]').count():
+        findings.append({"where": "builder core", "fields": "shown while off"})
     if not tab_until(page, "() => document.activeElement?.name === 'core_on'", steps=120):
         findings.append({"where": "builder core", "missing": "switch not reached by Tab"})
     else:
         page.keyboard.press("Space")
         try:
             page.wait_for_function(
-                "() => !document.querySelector('[name=core_per_week]').disabled"
+                "() => document.querySelector('[name=core_per_week]')"
                 " && document.activeElement?.name === 'core_on'",
                 timeout=8000,
             )
@@ -1840,6 +1852,12 @@ def test_plan_builder_core_keyboard(portal, browser, axe) -> None:
                     "active": page.evaluate("() => document.activeElement?.name || ''"),
                 }
             )
+        for text in (
+            "Na een krachttraining",
+            "Op een dag met krachttraining, er direct achteraan.",
+        ):
+            if not page.get_by_text(text).count():
+                findings.append({"where": "builder core", "missing": text})
         if not tab_until(page, "() => document.activeElement?.name === 'core_placement'", steps=10):
             findings.append({"where": "builder core", "missing": "placement not reached"})
         else:

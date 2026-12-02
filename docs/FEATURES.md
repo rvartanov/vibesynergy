@@ -395,6 +395,32 @@ Details: [SOURCES.md](SOURCES.md).
   day): each week the builder picks the best day from what you allow. Strength had no choice
   of days before; now it has (`strength_place`). The preview shows where each one lands, the
   time of day next to a fixed moment, the day a session moved from and a lighter version.
+- **Day and time preferences** (#270): a "Voorkeuren" section in the plan builder and
+  `preferences` in `vibesynergy_plan_settings_set`, all optional: swim days (also the days
+  the pool is open), run days and ride days; the day of the long run, the long ride, the
+  brick (with its ride), the key sessions per sport, the test (in a test week) and the
+  open-water swim (the technique swim of its open-water week, in the season of
+  `[open_water] months` of the season method; without that rule all year, named); preferred
+  hard days, days that stay easy, at most so many sessions a day (fixed moments count) and
+  the longest session in the weekend or on a weekday; and a time of day (morning,
+  afternoon, evening) for key, long and easy sessions or per sport, used on a day with two
+  sessions. Every day preference is several weekdays or "Geen voorkeur" (the default). A
+  preference is soft: a session goes to its preferred day nearest to it when the rest days,
+  races, fixed moments, one session of a sport a day (without doubles; an easy session of
+  that sport swaps days when that is all that is in the way) and the method's hard days and
+  spacing allow; otherwise to the day nearest a preferred day that fits. A fixed moment
+  wins. Relocated sessions (#268) prefer their preferred days too. The preview and the
+  revision entry list where the preferences landed ("lange duurloop op za: 16 van 18
+  weken") and each one not met, with why, the day it went to and the weeks; the draft marks
+  "jouw dag" or "niet op jouw dag" per session.
+- **The plan builder in sections** (#270): seven closed rows with a one-line summary, the
+  first open: Doel en sport, Methode, Uren en ritme, Kracht mobiliteit en core, Vaste
+  momenten, Voorkeuren, Wedstrijden. Weekday choices (rest days, strength, mobility and core
+  days, every day preference) are toggle chips (Ma … Zo and "Geen voorkeur") with
+  `aria-pressed`; each preference is a closed row with its choice ("Lange duurloop: za of
+  zo"). Options show only when they apply (an add-on's options while it is on, the test day
+  with test weeks on, the brick for a triathlon, the time of day with two sessions possible).
+  Open sections stay open while you work, and Save stays at the bottom of the screen.
 - **Mobility** (#126): a choice in the plan builder next to strength: on or off, sessions per
   week, minutes per session and when (after an easy session, on a rest day, or before a run
   that is not hard; each explained on the page). What you leave alone follows the workout

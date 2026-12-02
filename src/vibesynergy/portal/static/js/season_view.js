@@ -138,7 +138,7 @@ function flagLines(cause) {
   const out = [];
   for (const flag of cause?.flags || []) {
     if (FLAGS[flag.kind]) out.push(t(FLAGS[flag.kind]));
-    else if (["setting", "mobility", "core", "recent", "kb_rule_missing"].includes(flag.kind) && flag.text) out.push(flag.text);
+    else if (["setting", "mobility", "core", "recent", "kb_rule_missing", "preferences", "preference"].includes(flag.kind) && flag.text) out.push(flag.text);
   }
   return out;
 }
