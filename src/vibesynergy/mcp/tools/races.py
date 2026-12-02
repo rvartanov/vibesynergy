@@ -161,6 +161,7 @@ def register(kit: ToolKit) -> None:
         mobility: dict[str, Any] | None = None,
         core: dict[str, Any] | None = None,
         strength: bool | None = None,
+        strength_place: dict[str, Any] | None = None,
         hours_min: float | None = None,
         hours_max: float | None = None,
         rhythm: Literal["3:1", "2:1", "none", "block"] | None = None,
@@ -188,11 +189,16 @@ def register(kit: ToolKit) -> None:
         replaces that day's easy session of its sport, a class replaces nothing, and the
         workout method's [fixed_kinds] says which kinds count as mobility, core or
         strength), mobility ({"on", "per_week" 1-7, "minutes" 5-90, "placement"
-        after_easy|rest_day|before_run}; what you leave out keeps its value), core (core and
-        stability, the same shape with "placement" after_easy|rest_day|with_strength; a
-        fixed core or pilates moment, and when the method says so a strength session, counts
-        as one of the week's core sessions), strength
-        (on/off), hours_min and hours_max (hours per week), rhythm, taper_weeks (1-4), tests,
+        after_easy|rest_day|before_run or a list of them combined (in order of preference:
+        each week the builder picks the best day from the allowed set), "days" fixed weekdays
+        0-6 (placed first; without per_week that many a week)}; what you leave out keeps its
+        value), core (core and stability, the same shape with "placement"
+        after_easy|rest_day|with_strength; a fixed core or pilates moment, and when the
+        method says so a strength session, counts as one of the week's core sessions),
+        strength (on/off), strength_place (where the strength sessions go: {"days" fixed
+        weekdays 0-6, "placement" after_easy|rest_day|hard_day or a list of them combined};
+        {} follows the method's strength days), hours_min and hours_max (hours per week),
+        rhythm, taper_weeks (1-4), tests,
         doubles, recent ("Bouw verder op je recente training", on by default: the build
         starts from the hours he trained the last weeks, his rhythm and phase, a recent A
         race, open injuries, form and recent tests, by the season method's [recent]; off:
@@ -228,6 +234,7 @@ def register(kit: ToolKit) -> None:
                 "rest_days": rest_days,
                 "fixed": fixed,
                 "strength": strength,
+                "strength_place": strength_place,
                 "hours_min": hours_min,
                 "hours_max": hours_max,
                 "rhythm": rhythm,

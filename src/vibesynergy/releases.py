@@ -751,6 +751,26 @@ ITEMS: tuple[Item, ...] = (
         "context comes after it. vibesynergy_model_runs with model_id ai_coach returns "
         "the cost and cache report per task.",
     ),
+    Item(
+        "268-complete-plan",
+        "you",
+        "Your season plan is complete at once: key sessions that a fixed moment or rest day "
+        "blocks move to another free day, and no ride or run is longer than the knowledge "
+        "base allows.",
+    ),
+    Item(
+        "268-placement",
+        "you",
+        "Strength, mobility and core can go on fixed days or several placements at once.",
+    ),
+    Item(
+        "268-complete-plan-ai",
+        "ai",
+        "The season engine fills every week at once: blocked key sessions are relocated, "
+        "sessions stay within [limits] of season-method or the method, and the revision flags "
+        "relocated, incomplete and limits name the rest. vibesynergy_plan_settings_set takes "
+        "strength_place and mobility/core days and combined placements.",
+    ),
 )
 
 VERSION = RELEASES[0].version

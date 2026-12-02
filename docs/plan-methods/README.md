@@ -1,4 +1,4 @@
-# KB shape of a training method (#252, #253, #254)
+# KB shape of a training method (#252, #253, #254, #268)
 
 One reader (`plan_methods`) for every method article. Keys are English, athlete
 text is Dutch (with `en` where the existing workout method also has it).
@@ -74,6 +74,44 @@ long_to_minutes = 105
 specific_per_week = 1
 finish = { specific_per_week = 0, long_to_minutes = 90, min_sharpen_weeks = 2 }
 propose = "B"              # the priority VS proposes for such a race without one
+```
+
+## Complete weeks: limits and alternative days (#268)
+
+Every week of the season gets the roles of its pattern at once; nothing is left for the AI
+coach to fill in later. Two optional parts of a method (and of `season-method`) steer it:
+
+- `[pattern.<sport>.alternatives]`: per role the weekdays to try, in order, when the pattern
+  day is not free (a fixed moment of the same sport without doubles, a light day of an
+  optional or hard fixed moment, a rest day, or the hard-day spacing). Without it the builder
+  takes the nearest free day (the later one on a tie). A day without another session of the
+  sport goes first; with doubles allowed (`doubles` setting and the method's
+  `[addons.doubles]` not `excludes`) a day with only an easy session of that sport is next,
+  at the other time of day than a fixed moment there. A hard session only lands where the
+  method's hard days and their spacing still hold. Only when no day fits does it become its
+  easier template (or go), named in the revision (flags `incomplete`, `relocated`).
+- `[limits.<sport>.<role>]`: `min` and `max` minutes of one session, a number or per week key
+  (cycle week kind, `recovery`/`taper`/`race`, phase id, standard phase, `default`), and
+  `by_distance.<distance>` on top. Read from `season-method` with the method's own
+  `[limits]` over it (variants included). Minutes a session has above its maximum go to the
+  sport's other shared sessions below theirs; what none can take leaves the week below its
+  hours (flag `limits`). A role without a rule is named (`kb_rule_missing`,
+  `limits.<sport>.<role>`); without `[limits]` at all there is no limit (rule `limits`).
+
+A test never shares its day with another session of its sport (it moves to the nearest
+day without one). The builder checks every week after the build (`_check_week`): a role of
+the week's pattern that is not there as itself, a session outside the limits, a test day
+with another session of its sport; what is left is named in the revision.
+
+```toml
+[pattern.run.alternatives]
+key1 = [3, 2, 4]            # Thursday, then Wednesday, then Friday
+long = [5]
+
+[limits.ride.long]          # usually in season-method
+min = 60
+max = { base = 180, build = 210, peak = 240, recovery = 120, taper = 150, race = 60 }
+by_distance.full = { max = { base = 240, build = 300, peak = 330, recovery = 150 } }
 ```
 
 ## Tables

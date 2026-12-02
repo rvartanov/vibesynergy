@@ -182,7 +182,7 @@ function lightHtml(key, s, c) {
   const on = Boolean(m.on) && !excluded;
   const value = (name) => m[name] ?? defaults?.[name] ?? "";
   const off = on ? "" : " disabled";
-  const places = (c[key]?.placements || Object.keys(text.placements)).map((p) => `<label class="check"><input type="radio" name="${key}_placement" value="${esc(p)}"${p === value("placement") ? " checked" : ""}${off}> <span>${esc(t(text.placements[p]?.[0] || p))}<br><span class="sub">${esc(t(text.placements[p]?.[1] || ""))}</span></span></label>`).join("");
+  const places = placeChecks(`${key}_placement`, c[key]?.placements || Object.keys(text.placements), text.placements, value("placement"), off);
   return `<h2>${esc(t(text.title))}</h2>
     <p class="sub">${esc(t(text.intro))}</p>
     ${defaults ? "" : `<p class="sub">${esc(t(text.missing))}</p>`}
@@ -192,7 +192,59 @@ function lightHtml(key, s, c) {
       <label>${esc(t("Sessions per week"))} <input class="btn" type="number" min="1" max="7" step="1" name="${key}_per_week" value="${esc(value("per_week"))}"${off}></label>
       <label>${esc(t("Minutes per session"))} <input class="btn" type="number" min="5" max="90" step="5" name="${key}_minutes" value="${esc(value("minutes"))}"${off}></label>
     </div>
-    <fieldset class="settings-field"><legend>${esc(t("When"))}</legend>${places}</fieldset>`;
+    <fieldset class="settings-field"><legend>${esc(t("When"))}</legend>
+      <p class="sub">${esc(t("Tick one or more: each week the plan picks the best day from what you allow."))}</p>${places}</fieldset>
+    ${dayPicks(`${key}_day`, m.days, t("On fixed days"), off)}`;
+}
+
+// Placement (#268): one or more placements combined, and fixed weekdays. Shared by mobility,
+// core and strength; each list keeps the order of the choices.
+function placeChecks(name, keys, texts, chosen, off = "") {
+  const picked = new Set(Array.isArray(chosen) ? chosen : chosen ? [chosen] : []);
+  return keys.map((p) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(p)}"${picked.has(p) ? " checked" : ""}${off}> <span>${esc(t(texts[p]?.[0] || p))}<br><span class="sub">${esc(t(texts[p]?.[1] || ""))}</span></span></label>`).join("");
+}
+
+function dayPicks(name, chosen, legend, off = "") {
+  const picked = new Set(chosen || []);
+  const days = DAYS.map((d, i) => `<label class="check"><input type="checkbox" name="${name}" value="${i}"${picked.has(i) ? " checked" : ""}${off}> <span>${esc(t(d))}</span></label>`).join("");
+  return `<fieldset class="day-picks"><legend>${esc(legend)}</legend>${days}</fieldset>`;
+}
+
+function checkedPlaces(form, name) {
+  const found = [...form.querySelectorAll(`[name="${name}"]:checked`)].map((box) => box.value);
+  return found.length > 1 ? found : found[0];
+}
+
+function checkedDays(form, name) {
+  return [...form.querySelectorAll(`[name="${name}"]:checked`)].map((box) => Number(box.value));
+}
+
+// Strength days (#268): fixed weekdays and/or placements combined; nothing ticked follows the
+// method's strength days.
+const STRENGTH_PLACES = {
+  after_easy: [N("After an easy session"), N("On a day with an easy session, straight after it.")],
+  rest_day: [N("On a day without other training"), N("A day of its own, so the strength session gets your full attention.")],
+  hard_day: [N("On a hard day"), N("On the day of a key session, so your easy days stay easy.")],
+};
+
+function strengthPlaceHtml(s, c) {
+  const place = s.strength_place || {};
+  const off = s.strength ? "" : " disabled";
+  const keys = c.strength_place?.placements || Object.keys(STRENGTH_PLACES);
+  return `<fieldset class="settings-field" data-strength-place><legend>${esc(t("Strength days"))}</legend>
+      <p class="sub">${esc(t("Nothing ticked: the days of your training method."))}</p>
+      ${placeChecks("strength_placement", keys, STRENGTH_PLACES, place.placement, off)}
+      ${dayPicks("strength_day", place.days, t("On fixed days"), off)}
+    </fieldset>`;
+}
+
+function collectStrengthPlace(form, before) {
+  const out = {};
+  const placement = checkedPlaces(form, "strength_placement");
+  const days = checkedDays(form, "strength_day");
+  if (placement) out.placement = placement;
+  if (days.length) out.days = days;
+  return Object.keys(out).length || before ? out : undefined;
 }
 
 // The setting: on or off, plus each value you set yourself; a value left at the method's
@@ -204,8 +256,10 @@ function collectLight(key, form, before, defaults) {
     const n = Math.round(Number(raw));
     if (raw !== "" && Number.isFinite(n) && (name in before || n !== defaults?.[name])) out[name] = n;
   }
-  const place = form.querySelector(`[name="${key}_placement"]:checked`)?.value;
-  if (place && ("placement" in before || place !== defaults?.placement)) out.placement = place;
+  const place = checkedPlaces(form, `${key}_placement`);
+  if (place && ("placement" in before || JSON.stringify(place) !== JSON.stringify(defaults?.placement))) out.placement = place;
+  const days = checkedDays(form, `${key}_day`);
+  if (days.length || "days" in before) out.days = days;
   return out;
 }
 
@@ -424,6 +478,7 @@ function formHtml(data) {
       ${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}
       <label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>
     </div>
+    ${strengthPlaceHtml(s, c)}
     ${lightHtml("mobility", s, c)}
     ${lightHtml("core", s, c)}
     ${whenHtml(s, c, data.openFixed ?? null)}
@@ -465,6 +520,8 @@ function collect(form, sports, current) {
     mobility: collectLight("mobility", form, current?.settings?.mobility || {}, current?.choices?.mobility?.defaults),
     core: collectLight("core", form, current?.settings?.core || {}, current?.choices?.core?.defaults),
   };
+  const strengthPlace = collectStrengthPlace(form, current?.settings?.strength_place);
+  if (strengthPlace) out.strength_place = strengthPlace;
   out.rest_days = [...form.querySelectorAll('[name="rest_day"]:checked')].map((box) => Number(box.value));
   out.fixed = [...form.querySelectorAll("[data-fixed]")].map((row) => {
     const field = (name) => row.querySelector(`[name="${name}"]`);
@@ -505,16 +562,37 @@ const KINDS = { load: N("load week"), recovery: N("recovery week"), taper: N("ta
 const SPORT_NAMES = { swim: N("Swim"), ride: N("Bike"), run: N("Run"), strength: N("Strength") };
 const FIXED_NOTE = { easy: N("fixed, easy"), moderate: N("fixed, moderate"), hard: N("fixed, hard") };
 
+// Where a session landed and why (#268): its time of day next to a fixed moment, the day it
+// moved from, a lighter version, a fixed day or the placement of mobility, core or strength.
+const PLACE_NOTE = {
+  after_easy: N("after an easy session"), rest_day: N("on a rest day"), before_run: N("before a run"),
+  with_strength: N("after a strength session"), hard_day: N("on a hard day"),
+};
+function placeNote(x) {
+  const out = [];
+  if (x.time && !x.fixed) out.push(t(FIXED_TIMES[x.time] || x.time).toLowerCase());
+  if (x.moved_from) out.push(t("moved from {day}", { day: weekday(x.moved_from) }));
+  if (x.eased_for && x.eased_for !== "race") out.push(t("lighter version"));
+  if (x.fixed_day) out.push(t("fixed day"));
+  else if (x.placement && ["mobility", "core", "strength"].includes(x.sport)) {
+    const all = Array.isArray(x.placement) ? x.placement : [x.placement];
+    const here = all.length === 1 ? all[0] : null;
+    if (here) out.push(t(PLACE_NOTE[here] || here));
+  }
+  return out.map((n) => ` · ${n}`).join("");
+}
+
 function draftHtml(d) {
   const rows = d.weeks.map((w) => {
     const total = w.sessions.reduce((sum, x) => sum + x.minutes, 0);
     const split = Object.entries(w.sports).map(([sport, h]) => `${t(SPORT_NAMES[sport] || sport)} ${hoursMinutes(h * 3600)}`).join(" · ");
-    const sessions = w.sessions.map((x) => `<li><span class="sub">${esc(weekday(x.date))}</span> ${esc(x.name)} <span class="sub">${esc(hoursMinutes(x.minutes * 60))}${x.fixed ? ` · ${esc(t(FIXED_NOTE[x.load] || "fixed"))}` : x.moved_for_fixed ? ` · ${esc(t("moved for a fixed moment"))}` : x.moved ? ` · ${esc(t("moved from a rest day"))}` : ""}</span></li>`).join("");
+    const sessions = w.sessions.map((x) => `<li><span class="sub">${esc(weekday(x.date))}</span> ${esc(x.name)} <span class="sub">${esc(hoursMinutes(x.minutes * 60))}${x.fixed ? ` · ${esc(t(FIXED_NOTE[x.load] || "fixed"))}` : x.moved_for_fixed ? ` · ${esc(t("moved for a fixed moment"))}` : x.moved ? ` · ${esc(t("moved from a rest day"))}` : ""}${esc(placeNote(x))}</span></li>`).join("");
+    const checks = (w.checks || []).length ? `<p class="sub" data-draft-checks>${esc(t("Not complete: {n} points, named in the notes.", { n: w.checks.length }))}</p>` : "";
     const now = w.current
       ? ` <span class="sub">· ${esc(t("now: {phase}, {hours}", { phase: w.current.phase || "–", hours: w.current.hours ? hoursMinutes(w.current.hours * 3600) : "–" }))}</span>`
       : "";
     return `<li><details class="collapsible"><summary><b>${esc(shortDate(w.start))}</b> · ${esc(t(PHASES[w.phase] || w.phase))}, ${esc(t(KINDS[w.kind] || w.kind))} · ${esc(hoursMinutes(total * 60))}${now}</summary>
-      <p class="sub">${esc(split)}</p><ul class="plain">${sessions}</ul></details></li>`;
+      <p class="sub">${esc(split)}</p>${checks}<ul class="plain">${sessions}</ul></details></li>`;
   }).join("");
   const start = startPointText(d.start_point);
   const blocks = (d.blocks || []).length
@@ -573,6 +651,7 @@ export async function mountBuilder(host, stale) {
         || settings.method !== shown.settings.method || settings.rhythm !== shown.settings.rhythm
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
         || settings.core.on !== Boolean(shown.settings.core?.on)
+        || settings.strength !== Boolean(shown.settings.strength)
         || kindChanged || Boolean(moment && name === "fixed_frequency" && (before?.frequency === "biweekly") !== (moment.frequency === "biweekly"));
       if (redraw) {
         // Keep the race priorities picked so far (#254).
