@@ -1684,3 +1684,88 @@ def test_change_entry_keyboard(portal, browser, axe) -> None:
         findings.append({"where": "coach feed change entry", "axe": violations})
     context.close()
     _clean(findings)
+
+
+def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
+    """Mobility in the plan builder (#126) by keyboard only: switching it on keeps the focus
+    on the switch and enables its fields, a placement is chosen with the arrow keys, each
+    choice says what it means, and axe stays clean at desktop and phone width."""
+    findings: list[dict] = []
+    context = _context(browser, axe, "nl", "light", 1280, 900)
+    page = context.new_page()
+    _open(page, portal.base, "#/dashboard")
+    _set_language(page, "nl")
+    page.evaluate(
+        """async () => {
+          await fetch('/api/prefs', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-VibeSynergy': 'portal'},
+            body: JSON.stringify({changes: {plan_builder: {
+              goal: {new: {name: 'Synthetic 10K', date: '2027-05-02', priority: 'A'}}}}}),
+          });
+        }"""
+    )
+    _open(page, portal.base, "#/planning/builder")
+    switch = page.locator('[name="mobility_on"]')
+    try:
+        switch.wait_for(timeout=8000)
+    except Exception as exc:
+        findings.append({"where": "builder mobility", "error": str(exc)})
+        context.close()
+        _clean(findings)
+        return
+    if not page.locator('[name="mobility_per_week"]').is_disabled():
+        findings.append({"where": "builder mobility", "fields": "enabled while off"})
+    for text in ("Na een rustige training", "Op een rustdag", "Vóór een loop"):
+        if not page.get_by_text(text).count():
+            findings.append({"where": "builder mobility", "missing": text})
+    if not tab_until(page, "() => document.activeElement?.name === 'mobility_on'", steps=80):
+        findings.append({"where": "builder mobility", "missing": "switch not reached by Tab"})
+    else:
+        page.keyboard.press("Space")
+        try:
+            page.wait_for_function(
+                "() => !document.querySelector('[name=mobility_per_week]').disabled"
+                " && document.activeElement?.name === 'mobility_on'",
+                timeout=8000,
+            )
+        except Exception:
+            findings.append(
+                {
+                    "where": "builder mobility",
+                    "focus": "lost after switching on",
+                    "status": page.locator("[data-builder-status]").inner_text(),
+                    "active": page.evaluate("() => document.activeElement?.name || ''"),
+                }
+            )
+        if not tab_until(
+            page, "() => document.activeElement?.name === 'mobility_placement'", steps=10
+        ):
+            findings.append({"where": "builder mobility", "missing": "placement not reached"})
+        else:
+            page.keyboard.press("ArrowDown")
+            stored: dict = {}
+            for _ in range(40):
+                stored = page.evaluate(
+                    """async () => {
+                      const r = await fetch('/api/plan/builder',
+                        {headers: {'X-VibeSynergy': 'portal'}});
+                      return (await r.json()).data.settings.mobility || {};
+                    }"""
+                )
+                if stored.get("on") and stored.get("placement") == "rest_day":
+                    break
+                page.wait_for_timeout(200)
+            else:
+                findings.append({"where": "builder mobility saved", "stored": stored})
+    violations = run_axe(page)
+    if violations:
+        findings.append({"where": "builder mobility on", "axe": violations})
+    page.set_viewport_size({"width": 390, "height": 844})
+    if page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth + 1"):
+        findings.append({"where": "builder mobility 390", "scroll": "sideways"})
+    violations = run_axe(page)
+    if violations:
+        findings.append({"where": "builder mobility 390", "axe": violations})
+    context.close()
+    _clean(findings)

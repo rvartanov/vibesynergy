@@ -496,6 +496,14 @@ def _plan_conflicts(rt: Any) -> list[Alert]:
     ]
 
 
+# Where a mobility session goes (#126), as the notice says it.
+MOBILITY_PLACEMENTS = {
+    "after_easy": "after an easy session",
+    "rest_day": "on a rest day",
+    "before_run": "before a run",
+}
+
+
 def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
     """The notice for one applied plan revision (#229): "Schema herzien: …" with its reason,
     and what it must say about itself."""
@@ -507,6 +515,16 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
     if "no_clear_cause" in kinds:
         text += " " + tr("No clear cause.")
     for flag in revision.get("flags") or []:
+        if flag.get("kind") == "mobility":
+            # Mobility values from the method, named so they can be changed (#126).
+            text += " " + tr(
+                "Mobility: {n} a week, {minutes} minutes, {placement}. You can change this "
+                "in the plan builder.",
+                n=flag.get("per_week"),
+                minutes=flag.get("minutes"),
+                placement=tr(MOBILITY_PLACEMENTS.get(flag.get("placement"), "")),
+            )
+            continue
         if flag.get("kind") != "setting":
             continue
         if flag.get("setting") == "taper_weeks":

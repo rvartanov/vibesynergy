@@ -227,7 +227,7 @@ Details: [SOURCES.md](SOURCES.md).
   steps) and every page, the advice and the AI coach read it there and only there; started in
   VibeSynergy (`vibesynergy plan create`) or copied once from intervals.icu
   (`vibesynergy plan import`), a plan builder (goal race, sport and distance, method,
-  hours, rhythm, rest days, fixed sessions) whose season (up to the A race, and up to the last
+  hours, rhythm, strength, mobility, rest days, fixed sessions) whose season (up to the A race, and up to the last
   race when that is later, with the B and C races and the events in it) is stored as the
   plan's season layer: per week phase, kind, hours per sport and targets, and a complete
   session for every training day (#229); delivery of the plan's workouts to Garmin (per
@@ -305,8 +305,8 @@ Details: [SOURCES.md](SOURCES.md).
   it is on the start page, in This week, in the Garmin workout and in intervals.icu. The plan
   builder writes it when it generates a session; the AI coach adds it when it writes one
   (harness rules v10); and VibeSynergy adds it from the step text (pull buoy, paddles, fins,
-  snorkel, kickboard, band, wetsuit; trainer for a ride, trail shoes for a run) when it is
-  missing. Never twice.
+  snorkel, kickboard, band, wetsuit; trainer for a ride, trail shoes for a run; mat, band and
+  foam roller for mobility) when it is missing. Never twice.
 - **Every workout complete on its own** (#192): a planned session never refers to another
   for its content ("zelfde drills als vorige week", "zoals in week 4", "same as last week").
   The AI coach writes each drill and step by name with its cue (harness rules v11). Writing a
@@ -315,6 +315,20 @@ Details: [SOURCES.md](SOURCES.md).
   `checks` when the steps are written out; the start page lists it with the other plan
   checks. The plan builder writes every drill out, also in a recovery week.
 - **Strength and Pilates library** with Garmin exercise mapping.
+- **Mobility** (#126): a choice in the plan builder next to strength: on or off, sessions per
+  week, minutes per session and when (after an easy session, on a rest day, or before a run
+  that is not hard; each explained on the page). What you leave alone follows the workout
+  method's defaults, and every revision names them so you can change them. Mobility is light
+  load: it never lands on a hard day, a race day or a day off, never takes another session's
+  place and does not count against the week's hours. The sessions (hips and hamstrings, ankle
+  and calf, upper back and shoulders for swimming, a general round) come from the workout
+  method in the knowledge base only, each complete with its exercises, times or reps, cues
+  and a gear line (mat, band, foam roller); without them the builder makes none and says
+  which rule is missing. They reach Garmin as its mobility workout (stretches as exercise
+  steps, a timed step with the text where Garmin has no exercise), intervals.icu as Yoga, and
+  the calendar and iCal feed like every session. A mobility, yoga or pilates activity counts
+  as done for a planned mobility session. The AI coach adds, moves or skips mobility like any
+  session (harness rules v15). `vibesynergy plan mobility on|off` switches it.
 - **Gear**: shoes, bikes and the rest with distance against lifetime, last use, your own
   status, limits and service reminders; default gear per sport. Gear of your own (#114):
   swim gear such as a pull buoy, paddles or fins, a wetsuit or a trainer, added on the Gear

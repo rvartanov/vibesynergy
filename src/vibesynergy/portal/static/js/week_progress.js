@@ -10,7 +10,7 @@ import { sportIcon, sportKey } from "./symbols.js";
 import { workoutHtml } from "./workout_text.js";
 
 // Sport per family, so a row reads "Swimming", not "Lap swimming".
-const FAMILY_SPORT = { swim: "swimming", ride: "cycling", run: "running", strength: "strength_training", walk: "walking" };
+const FAMILY_SPORT = { swim: "swimming", ride: "cycling", run: "running", strength: "strength_training", mobility: "mobility", walk: "walking" };
 // Status: the chip's tone (colour and icon) and a word, never colour alone.
 const STATUS = {
   done: ["success", N("done")],

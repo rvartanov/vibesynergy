@@ -40,6 +40,20 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   hoe vaak een techniekcue achter elkaar komt.
 - `exercises` (kracht): per oefening `code` (Garmin), `sets` en `reps` (een getal, of
   `"sets"` / `"reps"` voor de parameter), `reps_max`, `time`, `side`, `rest_s` en `label`.
+- Mobiliteit (`mobility_*`, #126): `name`, `purpose`, `cue`, `phases`, `load`,
+  `params = { minutes = … }` (de standaardlengte), `round_minutes` (de minuten van één ronde
+  door de oefeningen) en `exercises`. Een langere sessie doet elke oefening met
+  `sets = "sets"` vaker: één keer per `round_minutes`. `code` is een Garmin-oefening (de
+  rekoefeningen staan onder `WARM_UP`) of `timed` voor een stap zonder Garmin-oefening (een
+  tijd en de tekst, zoals foamrollen). Materiaal (matje, band, foamroller) noem je in `cue`
+  of `label`; het komt als regel "Materiaal: …" bovenaan.
+- `[mobility]`: de standaard van de planbouwer als de atleet mobiliteit aanzet en zelf niets
+  kiest: `per_week` (sessies per week), `minutes` (lengte per sessie), `placement`
+  (`after_easy`: na een rustige training; `rest_day`: op een rustdag; `before_run`: vóór
+  een loop) en `rotation`: per sport van het plan (`run`, `triathlon`) de sjablonen die de
+  weken om de beurt krijgen.
+- Mobiliteit komt **alleen** uit dit artikel, nooit uit de meegeleverde basiswaarden: zonder
+  deze tabellen maakt de planbouwer geen mobiliteitssessies en noemt hij de ontbrekende regel.
 
 ```toml
 [run_recovery]
@@ -361,4 +375,76 @@ exercises = [
 
 [strength_sm.steps]
 warmup = { minutes = 5, cue = "5' rustig fietsen of roeien" }
+
+[mobility]
+per_week = 2
+minutes = 15
+placement = "after_easy"
+rotation = { run = ["mobility_hips", "mobility_ankle", "mobility_general"], triathlon = ["mobility_hips", "mobility_thoracic", "mobility_ankle", "mobility_general"] }
+
+[mobility_hips]
+name = { nl = "Mobiliteit heupen en hamstrings {minutes}'", en = "Mobility hips and hamstrings {minutes}'" }
+purpose = { nl = "Beweeglijkheid van heupen en hamstrings voor een vrije pas.", en = "Hip and hamstring mobility for a free stride." }
+cue = { nl = "Op een matje. Rustig tot lichte spanning, nooit pijn; adem door.", en = "On a mat. Easy to light tension, never pain; keep breathing." }
+phases = ["base", "build", "peak", "recovery", "taper", "race"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 8
+exercises = [
+  { code = "WARM_UP/FORWARD_AND_BACKWARD_LEG_SWINGS", sets = 1, reps = 10, side = "both", label = "Beenzwaai voor-achter, gecontroleerd" },
+  { code = "WARM_UP/STRETCH_90_90", sets = "sets", time = "45s", side = "both", label = "90/90-heup: borst hoog, draai rustig" },
+  { code = "WARM_UP/STRETCH_LUNGING_HIP_FLEXOR", sets = "sets", time = "45s", side = "both", label = "Heupbuiger in uitvalspas: bil aanspannen, bekken recht" },
+  { code = "WARM_UP/STRETCH_PIGEON_POSE", sets = "sets", time = "45s", side = "both", label = "Duif: heup recht naar de mat, rustig uitademen" },
+  { code = "WARM_UP/STRETCH_HAMSTRING", sets = "sets", time = "45s", side = "both", label = "Hamstring met band: knie licht gebogen, rug lang" },
+]
+
+[mobility_ankle]
+name = { nl = "Mobiliteit enkel en kuit {minutes}'", en = "Mobility ankle and calf {minutes}'" }
+purpose = { nl = "Beweeglijke enkels en soepele kuiten voor de afzet.", en = "Mobile ankles and supple calves for the push-off." }
+cue = { nl = "Op een matje. Rustig tot lichte spanning, nooit pijn; adem door.", en = "On a mat. Easy to light tension, never pain; keep breathing." }
+phases = ["base", "build", "peak", "recovery", "taper", "race"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 8
+exercises = [
+  { code = "timed", sets = "sets", time = "60s", side = "both", label = "Foamroller kuit: langzaam rollen, even stil op een gevoelige plek" },
+  { code = "WARM_UP/ANKLE_CIRCLES", sets = 1, reps = 10, side = "both", label = "Enkelcirkels, beide richtingen" },
+  { code = "WARM_UP/ANKLE_DORSIFLEXION_WITH_BAND", sets = "sets", reps = 12, side = "both", label = "Enkel met band: knie over de tenen naar voren, hiel blijft neer" },
+  { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "45s", side = "both", label = "Kuit tegen de muur, achterste knie gestrekt" },
+  { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "45s", side = "both", label = "Kuit tegen de muur, achterste knie gebogen" },
+]
+
+[mobility_thoracic]
+name = { nl = "Mobiliteit bovenrug en schouders {minutes}'", en = "Mobility upper back and shoulders {minutes}'" }
+purpose = { nl = "Draaien en reiken in bovenrug en schouders voor de zwemslag.", en = "Rotation and reach in the upper back and shoulders for the swim stroke." }
+cue = { nl = "Op een matje. Rustig tot lichte spanning, nooit pijn; adem door.", en = "On a mat. Easy to light tension, never pain; keep breathing." }
+phases = ["base", "build", "peak", "recovery", "taper", "race"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 8
+exercises = [
+  { code = "timed", sets = "sets", time = "60s", label = "Foamroller bovenrug: armen gekruist, rol van schouderbladen tot midden rug" },
+  { code = "WARM_UP/STRETCH_CAT_COW", sets = 1, reps = 10, label = "Kat-koe: wervel voor wervel" },
+  { code = "WARM_UP/THORACIC_ROTATION", sets = "sets", reps = 8, side = "both", label = "Open boek in zijlig: volg je hand met je ogen" },
+  { code = "WARM_UP/STRETCH_LAT", sets = "sets", time = "45s", side = "both", label = "Lat: heupen naar achteren, arm lang vooruit" },
+  { code = "BANDED_EXERCISES/PULL_APART", sets = "sets", reps = 15, label = "Band uit elkaar trekken: schouderbladen samen, schouders laag" },
+  { code = "WARM_UP/STRETCH_PECTORAL", sets = "sets", time = "45s", side = "both", label = "Borst in een deuropening, elleboog op schouderhoogte" },
+]
+
+[mobility_general]
+name = { nl = "Mobiliteit algemeen {minutes}'", en = "Mobility general {minutes}'" }
+purpose = { nl = "Een korte ronde langs heupen, rug, kuiten en schouders.", en = "A short round of hips, back, calves and shoulders." }
+cue = { nl = "Op een matje. Rustig tot lichte spanning, nooit pijn; adem door.", en = "On a mat. Easy to light tension, never pain; keep breathing." }
+phases = ["base", "build", "peak", "recovery", "taper", "race"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 8
+exercises = [
+  { code = "WARM_UP/STRETCH_CAT_COW", sets = 1, reps = 8, label = "Kat-koe: wervel voor wervel" },
+  { code = "WARM_UP/STRETCH_LUNGE_WITH_SPINAL_TWIST", sets = "sets", reps = 5, side = "both", label = "Uitvalspas met draai: elleboog naar de voet, dan open naar het plafond" },
+  { code = "WARM_UP/STRETCH_90_90", sets = "sets", time = "45s", side = "both", label = "90/90-heup: borst hoog" },
+  { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "45s", side = "both", label = "Kuit tegen de muur" },
+  { code = "WARM_UP/STRETCH_CHILDS_POSE", sets = "sets", time = "60s", label = "Kindhouding: adem naar je onderrug" },
+  { code = "WARM_UP/STRETCH_LYING_SPINAL_TWIST", sets = "sets", time = "45s", side = "both", label = "Liggende draai: schouders op de mat" },
+]
 ```

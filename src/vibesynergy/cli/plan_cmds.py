@@ -339,3 +339,28 @@ def kb_seed_prompts(
     ):
         version = f" v{row['version']}" if row["version"] else ""
         console.print(f"{row['job']}: {row['action']} ({row['slug']}{version})")
+
+
+@plan_app.command("mobility")
+def plan_mobility(
+    state: Annotated[str, typer.Argument(help="on or off")],
+    config: ConfigOpt = None,
+) -> None:
+    """Mobility on or off in the plan builder's settings (#126), keeping every other choice.
+    Values not chosen in the builder (sessions per week, minutes, placement) follow the
+    workout method in the knowledge base, and each revision names them. The plan changes
+    at the next revision, not here."""
+    from vibesynergy.query import plan_builder, workout_method
+
+    if state not in ("on", "off"):
+        raise typer.BadParameter("on or off")
+    rt = _runtime(config)
+    stored = plan_builder.switch_mobility(rt.settings.data_dir, state == "on")
+    defaults = plan_builder.mobility_defaults(workout_method.load(rt.engine))
+    used = {k: stored.get(k, (defaults or {}).get(k)) for k in plan_builder.MOBILITY_KEYS}
+    console.print(f"Mobility {state}: {used}")
+    if stored.get("on") and defaults is None:
+        console.print(
+            "The workout method has no [mobility] rules yet: the builder makes no mobility "
+            "sessions until the knowledge base has them."
+        )

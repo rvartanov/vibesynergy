@@ -52,6 +52,23 @@ MODEL_TARGET = {
 LANGS = ("nl", "en")
 LOADS = ("easy", "moderate", "hard")
 
+# Mobility (#126) comes from the knowledge base only. Its templates (``mobility_*``) and the
+# ``[mobility]`` table (the builder's default frequency, length, placement and the templates
+# per plan sport) are new coaching content: an article without them has no mobility. They
+# never come from the seed, so an install whose article predates them makes no mobility
+# session and the builder names the missing rule (``kb_rule_missing``) instead.
+KB_ONLY_PREFIX = "mobility"
+MOBILITY = "mobility"  # the [mobility] table: not a template
+# Where a mobility session goes in the week (the builder's setting, #126).
+MOBILITY_PLACEMENTS = ("after_easy", "rest_day", "before_run")
+# What a mobility template must have to be built (no seed value fills one in).
+MOBILITY_REQUIRED = ("name", "cue", "load", "params", "round_minutes", "exercises")
+
+
+def kb_only(table: str) -> bool:
+    """A table that comes from the article only, never from the seed (mobility, #126)."""
+    return table == MOBILITY or table.startswith(KB_ONLY_PREFIX + "_")
+
 
 # --- the form of the block ------------------------------------------------------------------
 
@@ -115,7 +132,33 @@ TEMPLATE_FIELDS = {
     "evaluation": lambda v: isinstance(v, dict) and all(_number(x) for x in v.values()),
     "easier": lambda v: isinstance(v, str),
     "kb_rules": _strings,
+    # Mobility (#126): the minutes of one round through the exercises; a longer session
+    # does each exercise more sets.
+    "round_minutes": lambda v: _number(v) and v > 0,
     # steps and exercises are checked per item
+}
+
+
+def _count(low: int, high: int):
+    def check(value: Any) -> bool:
+        return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+    return check
+
+
+def _rotation(value: Any) -> bool:
+    return isinstance(value, dict) and all(
+        isinstance(v, list) and v and all(isinstance(x, str) and kb_only(x) for x in v)
+        for v in value.values()
+    )
+
+
+# The [mobility] table: the builder's defaults and which templates a plan sport rotates.
+MOBILITY_FIELDS = {
+    "per_week": _count(1, 7),
+    "minutes": _count(5, 90),
+    "placement": lambda v: v in MOBILITY_PLACEMENTS,
+    "rotation": _rotation,
 }
 
 
@@ -184,9 +227,18 @@ class Method:
     version: int | None  # the article's version; None when the seed is used
     fallback: dict[str, list[str]] = field(default_factory=dict)  # template -> seed keys
     problems: list[str] = field(default_factory=list)  # what the article got wrong
+    # Tables that come from the article only (mobility, #126) and are not (fully) there:
+    # ``mobility_hips``, or ``mobility.per_week`` for one value.
+    missing: list[str] = field(default_factory=list)
+    # Tables that are not templates: ``mobility`` (the builder's mobility defaults).
+    settings: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def values(self, template_id: str) -> dict[str, Any]:
         return self.templates.get(template_id) or {}
+
+    def has(self, template_id: str) -> bool:
+        """Whether the method can build this template (a mobility one only from the article)."""
+        return template_id in self.templates
 
     def stamp(self, template_id: str) -> dict[str, Any]:
         """What a rendered workout records: which method version built it."""
@@ -241,6 +293,100 @@ def _merge_steps(
     return out
 
 
+def _kb_only_template(
+    tid: str, mine: Any, problems: list[str], missing: list[str]
+) -> dict[str, Any] | None:
+    """A mobility template from the article alone (#126): its values in the right form, or
+    None when it is not there or lacks a value it needs. No seed value fills one in."""
+    if not isinstance(mine, dict):
+        if mine is not None:
+            problems.append(f"{tid} is not a table")
+        missing.append(tid)
+        return None
+    out: dict[str, Any] = {}
+    for key, value in mine.items():
+        if key == "steps":
+            steps = {}
+            for name, step in (value or {}).items() if isinstance(value, dict) else ():
+                if isinstance(step, dict) and all(
+                    k in STEP_FIELDS and STEP_FIELDS[k](v) for k, v in step.items()
+                ):
+                    steps[name] = step
+                else:
+                    problems.append(f"{tid}.steps.{name} has the wrong form")
+            out["steps"] = steps
+            continue
+        check = _exercises_ok if key == "exercises" else TEMPLATE_FIELDS.get(key)
+        if check is None:
+            problems.append(f"{tid}.{key} is not a template value")
+        elif check(value):
+            out[key] = value
+        else:
+            problems.append(f"{tid}.{key} has the wrong form")
+    lacking = [key for key in MOBILITY_REQUIRED if key not in out]
+    if "params" in out and set(out["params"]) != {"minutes"}:
+        problems.append(f"{tid}.params must name minutes")
+        lacking.append("params")
+    if lacking:
+        missing += [f"{tid}.{key}" for key in dict.fromkeys(lacking)]
+        return None
+    return out
+
+
+def _mobility_settings(
+    mine: Any, templates: dict[str, Any], problems: list[str], missing: list[str]
+) -> dict[str, Any] | None:
+    """The [mobility] table from the article alone (#126), or None when it is not complete."""
+    if not isinstance(mine, dict):
+        if mine is not None:
+            problems.append(f"{MOBILITY} is not a table")
+        missing.append(MOBILITY)
+        return None
+    out: dict[str, Any] = {}
+    for key, value in mine.items():
+        check = MOBILITY_FIELDS.get(key)
+        if check is None:
+            problems.append(f"{MOBILITY}.{key} is not a mobility value")
+        elif check(value):
+            out[key] = value
+        else:
+            problems.append(f"{MOBILITY}.{key} has the wrong form")
+    lacking = [key for key in MOBILITY_FIELDS if key not in out]
+    if lacking:
+        missing += [f"{MOBILITY}.{key}" for key in lacking]
+        return None
+    for sport, ids in out["rotation"].items():
+        unknown = [tid for tid in ids if tid not in templates]
+        if unknown:
+            missing += [f"{MOBILITY}.rotation.{sport}: {tid}" for tid in unknown]
+    return out
+
+
+def merge_all(
+    data: dict[str, Any] | None, seed: dict[str, Any]
+) -> tuple[dict, dict, list[str], list[str], dict[str, dict[str, Any]]]:
+    """``merge`` plus the tables that come from the article only (mobility, #126):
+    (templates, fallback, problems, missing, settings)."""
+    data = data or {}
+    templates, fallbacks, problems = merge(
+        {k: v for k, v in data.items() if not kb_only(k)},
+        {k: v for k, v in seed.items() if not kb_only(k)},
+    )
+    problems += [f"{tid} is not a template" for tid in data if kb_only(tid) and tid not in seed]
+    missing: list[str] = []
+    for tid in seed:
+        if kb_only(tid) and tid != MOBILITY:
+            found = _kb_only_template(tid, data.get(tid), problems, missing)
+            if found is not None:
+                templates[tid] = found
+    settings: dict[str, dict[str, Any]] = {}
+    if MOBILITY in seed:
+        found = _mobility_settings(data.get(MOBILITY), templates, problems, missing)
+        if found is not None:
+            settings[MOBILITY] = found
+    return templates, fallbacks, problems, missing, settings
+
+
 def merge(data: dict[str, Any] | None, seed: dict[str, Any]) -> tuple[dict, dict, list[str]]:
     """The article's tables over the seed's: (templates, fallback per template, problems)."""
     data = data or {}
@@ -286,18 +432,20 @@ def merge(data: dict[str, Any] | None, seed: dict[str, Any]) -> tuple[dict, dict
 
 
 def from_body(body_md: str | None, *, version: int | None) -> Method:
-    """The method an article text gives, over the seed."""
+    """The method an article text gives, over the seed (mobility from the article only)."""
     seed = _seed_tables()
     data, problems = parse(body_md)
-    templates, fallbacks, more = merge(data, seed)
+    templates, fallbacks, more, missing, settings = merge_all(data, seed)
     if data is None:
-        fallbacks = {tid: ["*"] for tid in seed}
-    return Method(templates, "knowledge_base", version, fallbacks, problems + more)
+        fallbacks = {tid: ["*"] for tid in seed if not kb_only(tid)}
+    return Method(
+        templates, "knowledge_base", version, fallbacks, problems + more, missing, settings
+    )
 
 
 def seed_method() -> Method:
-    templates, _f, _p = merge(_seed_tables(), _seed_tables())
-    return Method(templates, "seed", None)
+    templates, _f, _p, missing, settings = merge_all(_seed_tables(), _seed_tables())
+    return Method(templates, "seed", None, missing=missing, settings=settings)
 
 
 def article(engine: Engine | None) -> dict[str, Any] | None:
@@ -355,6 +503,9 @@ def lint_body(body_md: str | None) -> list[str]:
     for tid, keys in method.fallback.items():
         out += [tid if key == "*" else f"{tid}.{key}" for key in keys]
     out += [problem.split(" ", 1)[0] for problem in method.problems]
+    # Mobility (#126) is optional: an article without it is fine, one with part of it is not.
+    absent = {MOBILITY, *(t for t in _seed_tables() if kb_only(t))}
+    out += [name.split(":", 1)[0] for name in method.missing if name not in absent]
     return list(dict.fromkeys(out))
 
 
@@ -376,6 +527,8 @@ def explain(engine: Engine | None, template_id: str | None = None) -> dict[str, 
             "planned ones change with vibesynergy_workout_rerender."
         ),
         "problems": method.problems,
+        "missing": method.missing,
+        "mobility": method.settings.get(MOBILITY),
         "templates": {
             tid: {"values": method.values(tid), "from_seed": method.fallback.get(tid, [])}
             for tid in ids

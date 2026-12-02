@@ -286,8 +286,9 @@ def register(kit: ToolKit) -> None:
         in a week that has its note, needs none. sport is intervals.icu's type: Run,
         TrailRun, VirtualRun, Ride, VirtualRide, MountainBikeRide, GravelRide, Swim,
         OpenWaterSwim, WeightTraining, Workout, Walk, Hike, Yoga, Rowing, NordicSki or Other;
-        running, cycling, strength and the like are stored as that type, anything else is
-        refused. The session reaches
+        running, cycling, strength, mobility and the like are stored as that type, anything
+        else is refused. A mobility session (Yoga, template mobility_*) is light load: add,
+        move or skip it like any session, never on a hard day. The session reaches
         Garmin from the plan itself, also when intervals.icu refuses its copy."""
         from vibesynergy.query import workout_library, workout_method, workout_rerender
 

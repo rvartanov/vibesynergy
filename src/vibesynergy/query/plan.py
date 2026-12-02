@@ -45,7 +45,10 @@ _FAMILIES = (
     ("run", ("run", "trail", "treadmill")),
     ("ride", ("cycl", "bik", "ride")),
     ("swim", ("swim",)),
-    ("strength", ("strength", "training", "fitness", "gym", "yoga", "pilates", "mobility")),
+    # Mobility (#126): a planned mobility session (intervals.icu type Yoga) is done by a
+    # mobility, yoga or pilates activity. Before strength: "training" is in more names.
+    ("mobility", ("mobility", "mobiliteit", "yoga", "pilates", "stretch")),
+    ("strength", ("strength", "training", "fitness", "gym")),
     ("walk", ("walk", "hik")),
 )
 TRAINING_KINDS = {"workout", "plan_workout"}
@@ -66,6 +69,7 @@ _SPORT = {
     "ride": "cycling",
     "swim": "swimming",
     "strength": "strength_training",
+    "mobility": "mobility",
     "walk": "walking",
 }
 _DATE_HEAD = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -409,6 +413,10 @@ def plan(
             continue
         sport_family = family(item["sport"])
         matches = by_day.get((day, sport_family), []) if sport_family else []
+        if not matches and sport_family == "strength" and not planned_counts[(day, "mobility")]:
+            # A strength session (a pilates or yoga class planned as strength) is done by a
+            # pilates or yoga activity, as before mobility had its own family (#126).
+            matches = by_day.get((day, "mobility"), [])
         if (
             not matches
             and sport_family

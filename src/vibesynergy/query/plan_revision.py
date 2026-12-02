@@ -279,6 +279,8 @@ def flags(
       (``season_method``). Without the rule, every change beyond the horizon is large.
     - ``no_clear_cause``: no race or event, injury, disruption, settings change or build.
     - ``setting``: a chosen builder setting that did not fit, with what was done instead.
+    - ``mobility``: mobility values (#126) the athlete did not choose, from the workout
+      method, named so they can be changed; ``kb_rule_missing``: a KB rule that is missing.
     """
     out: list[dict[str, Any]] = []
     beyond = _beyond(changes, horizon_end)
@@ -473,8 +475,13 @@ def _entry_text(reason: str, found: list[dict[str, Any]]) -> str:
             lines.append("Zonder duidelijke aanleiding.")
         elif flag["kind"] == "setting":
             lines.append(str(flag.get("text") or setting_text(flag)))
+        elif flag["kind"] == "kb_rule_missing" and flag.get("text"):
+            lines.append(str(flag["text"]))  # a rule of another method (mobility, #126)
         elif flag["kind"] == "kb_rule_missing" and flag.get("rule"):
             lines.append(f"Regel ontbreekt in de seizoensmethode: {flag['rule']}.")
+        elif flag["kind"] == "mobility" and flag.get("text"):
+            # The mobility values from the method, so the athlete can change them (#126).
+            lines.append(str(flag["text"]))
     return "\n".join(lines)[:REASON_LIMIT]
 
 

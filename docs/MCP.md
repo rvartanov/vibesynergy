@@ -1341,9 +1341,13 @@ description (syntax in `query/garmin_strength.py` and the KB article
 `intervals-icu-workout-authoring`). `vibesynergy_icu_create_event` and `vibesynergy_icu_update_event` refuse
 a block with an exercise outside Garmin's library or a malformed line, before anything
 reaches intervals.icu. VibeSynergy then delivers the session to Garmin itself (below).
+A mobility session (#126) starts its block with `sport mobility` (Garmin's mobility workout
+type); `timed sets=2 time=60s side=both "Foamroller kuit"` is a timed step with its text for
+what Garmin has no exercise for, and a mobility workout has no lap-button pause between
+stations.
 
 #### `vibesynergy_workout_library`
-`template_id` (omit for the catalogue), `lang` (`nl`/`en`), `params`. The workout library: run, ride, swim and strength templates (strength as a `[garmin]` block without weights; add `weight=` per exercise), relative targets only. The catalogue gives id,
+`template_id` (omit for the catalogue), `lang` (`nl`/`en`), `params`. The workout library: run, ride, swim and strength templates (strength as a `[garmin]` block without weights; add `weight=` per exercise), relative targets only, and mobility (`mobility_hips`, `mobility_ankle`, `mobility_thoracic`, `mobility_general`: type `Yoga`, a `[garmin]` block on Garmin's mobility type, load easy, `params` `minutes`) only when the knowledge-base article `workout-method` has them (#126; otherwise they are not in the catalogue and rendering one is refused). The catalogue gives id,
 sport, purpose, phases, load (easy/moderate/hard), params with defaults and the easier
 alternative; a template gives `name`, `type`, `text` (intervals.icu syntax), planned
 `seconds`, the `params` used and `method` (`slug`, `version`, `source`, `fallback`): the
