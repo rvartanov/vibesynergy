@@ -681,6 +681,13 @@ ITEMS: tuple[Item, ...] = (
         "daily advice inputs too.",
     ),
     Item(
+        "252-method-card-closed",
+        "you",
+        "The plan builder shows only the description of the training method you chose, "
+        "closed, right under the choice. Open it to read it; choosing another method shows "
+        "that one.",
+    ),
+    Item(
         "254-mixed",
         "you",
         "A B or C race in another sport than your goal race now gets its own block in your "
