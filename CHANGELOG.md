@@ -13,6 +13,18 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Your season plan is complete from the start: every build week has its key sessions. When a
+  fixed moment, a rest day or the hard-day rule blocks one on its day, it moves to the best
+  other free day of that week; with two sessions a day allowed it stays on the day of an
+  easy group run, in the morning. Only when nothing fits is it made lighter, and the
+  revision says so (#268).
+- No more endless single sessions: every ride and run stays within the minimum and maximum
+  from the knowledge base for its phase and distance. Extra hours go to the other sessions
+  of that sport, or the week stays below its hours and the revision says why. A test day has
+  no long session of the same sport (#268).
+- Strength, mobility and core can go on fixed days and/or several placements at once (for
+  example "after an easy session" or "on a rest day"); strength now has a choice of days too.
+  The draft plan shows where they land (#268).
 - The page no longer refreshes by itself while you are filling something in. The plan
   builder, the race and event form and Settings only refresh when you ask; any other page
   waits while a form on it has changes you did not save, also at midnight and after an

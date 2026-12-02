@@ -218,6 +218,11 @@ def _deep(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def deep_merge(base: dict[str, Any], over: dict[str, Any]) -> dict[str, Any]:
+    """``over`` on top of ``base``, table by table."""
+    return _deep(base, over)
+
+
 def _number(value: Any) -> TypeGuard[int | float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
 
@@ -718,6 +723,21 @@ class SeasonPlan:
                 if isinstance(rows, list):
                     return _rows_of(rows)
         return None
+
+    def alternatives(self, sport: str, role: str | None) -> list[int]:
+        """The weekdays the method names for a role when its pattern day is not free
+        (``[pattern.<sport>.alternatives]``, ``key1 = [3, 4]``; #268), in order of
+        preference: the season method's, else the sport method's. Empty: none named."""
+        for source in (self.data, self.sport_methods.get(sport, self.defn).data):
+            table = _dict(_dict(_dict(source.get("pattern")).get(sport)).get("alternatives"))
+            days = table.get(role or "")
+            if isinstance(days, list):
+                return [d for d in days if isinstance(d, int) and not isinstance(d, bool)]
+        return []
+
+    def doubles(self) -> bool:
+        """Whether the method allows two sessions on one day (``[addons.doubles]``)."""
+        return self.addon_mode("doubles") != "excludes"
 
     def tests(self, sport: str) -> dict[str, Any] | None:
         """The test of a sport (``[tests.<sport>]``): the sport method's, else the season

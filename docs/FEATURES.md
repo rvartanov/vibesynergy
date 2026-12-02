@@ -372,6 +372,26 @@ Details: [SOURCES.md](SOURCES.md).
   until you stop it, delivered as its Garmin type (pilates, yoga, mobility, strength,
   cardio), a sport moment the method's template at its load (`[fixed_templates]`) or one
   timed step with its name and load. Moments saved before #249 read in the new shape.
+- **Complete weeks at once** (#268): every week of the season gets its full set of sessions
+  from the first build, not later. A key session (or a long one, a brick or a test) that
+  cannot stay on its pattern day, because of a fixed moment, a day kept light, a rest day or
+  the method's hard-day spacing, goes to the best other free day of that week: the method's
+  alternative days first (`[pattern.<sport>.alternatives]`), else the nearest, a day without
+  another session of its sport before a double, and a hard session only where the hard days
+  and their spacing hold. With two sessions a day allowed, an easy fixed moment of the same
+  sport (a group run in the evening) leaves the key session on its day, in the morning. Only
+  when no day fits does it become its easier version, named in the revision. Each session
+  stays within the KB's minimum and maximum per sport, role, phase and distance
+  (`[limits]` in `season-method` or the method); minutes above a maximum go to the other
+  sessions of that sport, or the week stays below its hours and the revision says so. A test
+  never shares its day with another session of its sport. After the build every week is
+  checked (roles, limits, test days); what still is not there is a warning in the revision
+  and the preview, and the AI coach's fine-tuning fills it instead of deferring it.
+- **Placement of strength, mobility and core** (#268): fixed weekdays and/or several placements
+  combined (after an easy session, on a rest day, before a run, after strength, on a hard
+  day): each week the builder picks the best day from what you allow. Strength had no choice
+  of days before; now it has (`strength_place`). The preview shows where each one lands, the
+  time of day next to a fixed moment, the day a session moved from and a lighter version.
 - **Mobility** (#126): a choice in the plan builder next to strength: on or off, sessions per
   week, minutes per session and when (after an easy session, on a rest day, or before a run
   that is not hard; each explained on the page). What you leave alone follows the workout

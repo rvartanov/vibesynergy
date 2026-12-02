@@ -1688,7 +1688,7 @@ def test_change_entry_keyboard(portal, browser, axe) -> None:
 
 def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
     """Mobility in the plan builder (#126) by keyboard only: switching it on keeps the focus
-    on the switch and enables its fields, a placement is chosen with the arrow keys, each
+    on the switch and enables its fields, a placement is chosen with the space bar, each
     choice says what it means, and axe stays clean at desktop and phone width."""
     findings: list[dict] = []
     context = _context(browser, axe, "nl", "light", 1280, 900)
@@ -1743,7 +1743,10 @@ def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
         ):
             findings.append({"where": "builder mobility", "missing": "placement not reached"})
         else:
-            page.keyboard.press("ArrowDown")
+            # Placements are check boxes (#268): the method's one off, "on a rest day" on.
+            page.keyboard.press("Space")
+            page.keyboard.press("Tab")
+            page.keyboard.press("Space")
             # Save shows the preview first (#245); Doorvoeren carries it out.
             if not tab_until(
                 page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=60
@@ -1787,7 +1790,7 @@ def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
 
 def test_plan_builder_core_keyboard(portal, browser, axe) -> None:
     """Core and stability in the plan builder (#250) by keyboard only, like mobility: the
-    switch keeps the focus and enables its fields, a placement is chosen with the arrow keys,
+    switch keeps the focus and enables its fields, a placement is chosen with the space bar,
     each choice says what it means, and axe stays clean at desktop and phone width."""
     findings: list[dict] = []
     context = _context(browser, axe, "nl", "light", 1280, 900)
@@ -1840,8 +1843,11 @@ def test_plan_builder_core_keyboard(portal, browser, axe) -> None:
         if not tab_until(page, "() => document.activeElement?.name === 'core_placement'", steps=10):
             findings.append({"where": "builder core", "missing": "placement not reached"})
         else:
-            page.keyboard.press("ArrowDown")
-            page.keyboard.press("ArrowDown")
+            # Placements are check boxes (#268): the method's one off, "with strength" on.
+            page.keyboard.press("Space")
+            page.keyboard.press("Tab")
+            page.keyboard.press("Tab")
+            page.keyboard.press("Space")
             # Save shows the preview first (#245); Doorvoeren carries it out.
             if not tab_until(
                 page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=60

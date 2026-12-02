@@ -510,6 +510,17 @@ CORE_PLACEMENTS = {
 }
 
 
+def _placement_words(flag: dict[str, Any], table: dict[str, str], tr: Any) -> str:
+    """Where mobility or core goes, as the notice says it: fixed days and/or one or more
+    placements combined (#268)."""
+    value = flag.get("placement")
+    found = value if isinstance(value, list) else [value] if value else []
+    words = [tr(table[p]) for p in found if p in table]
+    if flag.get("days"):
+        words.insert(0, tr("on fixed days"))
+    return ", ".join(words)
+
+
 def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
     """The notice for one applied plan revision (#229): "Schema herzien: …" with its reason,
     and what it must say about itself."""
@@ -526,6 +537,11 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
         text += " " + tr("Large change beyond the horizon.")
     if "no_clear_cause" in kinds:
         text += " " + tr("No clear cause.")
+    if kinds & {"incomplete", "limits"}:
+        # A week the builder could not make complete (#268): named in the revision.
+        text += " " + tr(
+            "Not every week could be made complete; the revision names what is missing."
+        )
     for flag in revision.get("flags") or []:
         if flag.get("kind") == "mobility":
             # Mobility values from the method, named so they can be changed (#126).
@@ -534,7 +550,7 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
                 "in the plan builder.",
                 n=flag.get("per_week"),
                 minutes=flag.get("minutes"),
-                placement=tr(MOBILITY_PLACEMENTS.get(flag.get("placement"), "")),
+                placement=_placement_words(flag, MOBILITY_PLACEMENTS, tr),
             )
             continue
         if flag.get("kind") == "core":
@@ -544,7 +560,7 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
                 "change this in the plan builder.",
                 n=flag.get("per_week"),
                 minutes=flag.get("minutes"),
-                placement=tr(CORE_PLACEMENTS.get(flag.get("placement"), "")),
+                placement=_placement_words(flag, CORE_PLACEMENTS, tr),
             )
             continue
         if flag.get("kind") != "setting":

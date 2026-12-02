@@ -411,7 +411,15 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
             )
         elif kind == "kb_rule_missing":
             out.append({"kind": kind, "rule": flag.get("rule"), "text": flag.get("text")})
-        elif kind in ("mobility", "core", "method") and flag.get("text"):
+        elif kind in (
+            "mobility",
+            "core",
+            "method",
+            "incomplete",
+            "limits",
+            "relocated",
+        ) and flag.get("text"):
+            # Complete weeks (#268): what moved, what could not be placed, the limits.
             out.append({"kind": kind, "text": flag["text"]})
         elif kind == "block" and flag.get("text"):
             # A race block that does not fit, with the athlete's choices (#254).
