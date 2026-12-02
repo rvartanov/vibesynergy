@@ -257,6 +257,27 @@ params = { minutes = 20 }
 warmup = { minutes = 15, hr_zone = [1, 2] }
 work = { cue = "Racegevoel" }
 cooldown = { minutes = 10, hr_zone = [1] }
+
+# Signalen voor een herziening (#259). Lydiard: een fase eindigt als haar doel gehaald is.
+# De aerobe test gaat drie keer vooruit = klaar voor de volgende fase (herzien); geen
+# vooruitgang = de fase vasthouden (afstemmen binnen de horizon).
+[triggers.phase_ready]
+kind = "test_trend"
+action = "replan"
+tests = 3
+min_gain_pct = 2.0
+direction = "improving"
+measure = "speed"
+sports = ["run"]
+
+[triggers.phase_hold]
+kind = "test_trend"
+action = "tune"
+tests = 3
+min_gain_pct = 1.0
+direction = "stagnant"
+measure = "speed"
+sports = ["run"]
 ```
 
 ## Wat hier interpretatie is

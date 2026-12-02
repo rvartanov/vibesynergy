@@ -14,7 +14,14 @@ needs a hook (the portal, the MCP, an approved proposal, an import).
 - ``missed_week``: last week (Monday to Sunday) had planned sessions and no activity at
   all. A newly missed week is a change; the week rolling out of view is not;
 - ``comments``: the athlete's comments on a plan revision that no replan run has read yet
-  (phase 3): a new one is a change, so a comment gets a reaction.
+  (phase 3): a new one is a change, so a comment gets a reaction;
+- ``signals`` (#259): the KB triggers (``replan_triggers``): a partial week, a missed key
+  session, unplanned extra load, an injury cleared, low readiness for days, a new threshold,
+  fitness off the plan's curve, a B/C race result, the end of the season and the method's
+  own triggers. Each new occurrence (key) is a change, named ``triggers`` with its data;
+  which triggers exist, their thresholds and their action (tune, rerender, replan) come
+  only from the KB. A trigger without its rule stays off and is named (``triggers_off``,
+  audit ``replan.triggers_off``).
 
 ``check`` runs on every scheduler tick, next to the advice triggers (``schedule.due_runs``).
 The first check stores the fingerprint and reports nothing. A change is logged, kept in the
@@ -72,7 +79,8 @@ PENDING = "replan.pending"  # a change the task will follow
 QUEUED = "replan.queued"  # the task was queued
 TASK = "replan"
 TRIGGER = "replan"
-KINDS = ("races", "settings", "injury", "missed_week", "comments")
+KINDS = ("races", "settings", "injury", "missed_week", "comments", "triggers")
+OFF = "replan.triggers_off"  # the KB triggers that are off changed (named, #259)
 # The race fields a revision depends on (#229); notes, links and the like are not.
 RACE_FIELDS = ("date", "end_date", "priority", "distance_m", "sport", "kind")
 DEBOUNCE = timedelta(minutes=5)
@@ -203,7 +211,21 @@ def _comments(rt) -> list[int]:
     return sorted(int(c["id"]) for c in found)
 
 
-def fingerprint(rt, today: date) -> dict[str, Any]:
+def _signals(rt, today: date, previous: Any, now: datetime | None) -> dict[str, Any]:
+    """The KB triggers' keys (#259); a failure leaves the previous ones standing."""
+    from vibesynergy.coach_runner import replan_triggers
+
+    before = previous if isinstance(previous, dict) else None
+    try:
+        return replan_triggers.signals(rt, today, before, now)
+    except Exception:  # never stops the other inputs
+        log.exception("reading the replan triggers failed")
+        return before or {"on": {}, "off": []}
+
+
+def fingerprint(
+    rt, today: date, *, previous: dict[str, Any] | None = None, now: datetime | None = None
+) -> dict[str, Any]:
     rows = _race_rows(rt, today)
     return {
         "races": _races(rows),
@@ -212,6 +234,7 @@ def fingerprint(rt, today: date) -> dict[str, Any]:
         "injury": _injuries(rt),
         "missed_week": _missed_week(rt, today),
         "comments": _comments(rt),
+        "signals": _signals(rt, today, (previous or {}).get("signals"), now),
     }
 
 
@@ -245,7 +268,23 @@ def changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     new = sorted(set(after.get("comments") or []) - set(before.get("comments") or []))
     if new:
         out["comments"] = {"new": new}
+    fired = _fired(before, after)
+    if fired:
+        out["triggers"] = {"fired": sorted(fired)}
     return out
+
+
+def _fired(before: dict[str, Any], after: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The KB triggers that fired (#259): a new key of a trigger that was there before."""
+    from vibesynergy.coach_runner import replan_triggers
+
+    if "signals" not in before:
+        return {}  # the first check with the triggers: only the baseline
+    return replan_triggers.fired(before.get("signals"), after.get("signals") or {})
+
+
+def _off_ids(fp: dict[str, Any] | None) -> list[str]:
+    return [o["id"] for o in ((fp or {}).get("signals") or {}).get("off") or []]
 
 
 def _merge(pending: dict[str, Any], found: dict[str, Any]) -> dict[str, Any]:
@@ -270,15 +309,22 @@ def check(rt, now: datetime | None = None) -> dict[str, Any] | None:
 
     now = now or utc_now()
     today = now.astimezone(runner.zone(rt)).date()
-    current = fingerprint(rt, today)
     store = runner_settings.store(rt)
     doc = dict(store.get(STATE_DOC) or {})
     stored = doc.get("fingerprint")
-    found = changes(stored, current) if isinstance(stored, dict) else {}
+    known = stored if isinstance(stored, dict) else None
+    current = fingerprint(rt, today, previous=known, now=now)
+    found = changes(known, current) if known is not None else {}
     if stored == current:
         return None
+    if _off_ids(known) != _off_ids(current):
+        # A trigger without its KB rule stays off and is named (#259).
+        off = (current.get("signals") or {}).get("off") or []
+        doc["triggers_off"] = off
+        _audit(rt, now, OFF, {"off": off})
     doc["fingerprint"] = current
     doc["checked_at"] = now.isoformat()
+    info = _fired(known, current) if known is not None else {}
     if found:
         doc["last"] = {"at": now.isoformat(), "changes": found}
         on = enabled(rt)
@@ -292,13 +338,17 @@ def check(rt, now: datetime | None = None) -> dict[str, Any] | None:
             doc["pending"] = {
                 "changes": _merge(waiting.get("changes") or {}, found),
                 "race_before": before,
+                "trigger_info": {**(waiting.get("trigger_info") or {}), **info},
                 "first": waiting.get("first") or now.isoformat(),
                 "last": now.isoformat(),
             }
             log.info("replan pending: %s", found)
         else:
             log.info("replan would run (the replan task is off): %s", found)
-        _audit(rt, now, PENDING if on else ACTION, {"changes": found, "kinds": sorted(found)})
+        detail: dict[str, Any] = {"changes": found, "kinds": sorted(found)}
+        if info:
+            detail["triggers"] = info  # the trigger, its rule's article and its data
+        _audit(rt, now, PENDING if on else ACTION, detail)
     store.set(STATE_DOC, doc)
     return found or None
 
@@ -398,6 +448,7 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
         "payload": {
             "changes": pending["changes"],
             "race_before": pending.get("race_before") or {},
+            "trigger_info": pending.get("trigger_info") or {},
             # The revision the change already made at once (#245): the AI coach tunes it.
             "revisions": pending.get("revisions") or [],
             "requests": pending.get("requests") or [],
@@ -480,11 +531,39 @@ def _race_now(rt, ident: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
-def cause_of(rt, found: dict[str, Any]) -> dict[str, Any]:
+def _new_sport(rt, row: dict[str, Any]) -> str | None:
+    """The race's or event's sport when the plan does not train it yet (#259, #254)."""
+    from vibesynergy.coach_runner import replan_triggers
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import plan as plan_q
+    from vibesynergy.query import plan_model
+
+    family = plan_q.family(row.get("sport"))
+    if family not in replan_triggers.PLAN_SPORTS:
+        return None
+    plan_id = plan_model.leading_plan(rt.engine)
+    if plan_id is None:
+        return None
+    chosen = prefs.load(rt.settings.data_dir).get("plan_builder") or {}
+    sports = replan_triggers.plan_sports(rt.engine, plan_id, row["date"], chosen)
+    return family if sports and family not in sports else None
+
+
+def _trigger_actions(found: dict[str, Any], info: dict[str, Any]) -> list[str]:
+    """The actions of the fired KB triggers (#259)."""
+    names = (found.get("triggers") or {}).get("fired") or []
+    return [str((info.get(n) or {}).get("action") or "tune") for n in names]
+
+
+def cause_of(
+    rt, found: dict[str, Any], trigger_info: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The revision's cause from the changes: its kind (the first of race, event, injury,
-    settings, disruption, comment), a text per change in the athlete's language ("Race
-    added: Hometown 10K (B)") and the changes themselves."""
+    settings, disruption, trigger, comment), a text per change in the athlete's language
+    ("Race added: Hometown 10K (B)") and the changes themselves. ``trigger_info``: the
+    fired KB triggers' data (#259), by ``<id>:<key>``."""
     from vibesynergy import i18n
+    from vibesynergy.coach_runner import replan_triggers
     from vibesynergy.core.user_datetime import format_user_date
 
     tr = i18n.for_settings(rt.settings)
@@ -508,13 +587,19 @@ def cause_of(rt, found: dict[str, Any]) -> dict[str, Any]:
                 (False, "changed"): "Event changed: {name}",
                 (False, "removed"): "Event removed: {name}",
             }
+            line = tr(texts[(is_race, what)], name=name)
+            sport = _new_sport(rt, row) if what != "removed" else None
+            if sport:
+                # A sport the plan does not train yet (#254 builds its block; #259 triggers).
+                line = tr("{line} (a sport the plan does not train yet)", line=line)
             items.append(
                 {
                     "kind": "race" if is_race else "event",
                     "id": ident,
                     "what": what,
                     "priority": row.get("priority"),
-                    "text": tr(texts[(is_race, what)], name=name),
+                    "new_sport": sport,
+                    "text": line,
                 }
             )
     if found.get("injury"):
@@ -531,6 +616,21 @@ def cause_of(rt, found: dict[str, Any]) -> dict[str, Any]:
                 "text": tr("Missed week: the week of {date}", date=format_user_date(monday)),
             }
         )
+    info = trigger_info or {}
+    for name in (found.get("triggers") or {}).get("fired") or []:
+        item = info.get(name) or {"trigger": str(name).split(":", 1)[0]}
+        items.append(
+            {
+                "kind": "trigger",
+                "trigger": item.get("trigger"),
+                "family": item.get("family"),
+                "action": item.get("action"),
+                "source": item.get("source"),
+                "sports": item.get("sports"),
+                "data": item.get("data") or {},
+                "text": replan_triggers.text(tr, item),
+            }
+        )
     if found.get("comments"):
         items.append(
             {
@@ -539,7 +639,7 @@ def cause_of(rt, found: dict[str, Any]) -> dict[str, Any]:
                 "text": tr("Your comment on a plan revision"),
             }
         )
-    order = ("race", "event", "injury", "settings", "disruption", "comment")
+    order = ("race", "event", "injury", "settings", "disruption", "trigger", "comment")
     kinds = [k for k in order if any(i["kind"] == k for i in items)]
     text = "; ".join(i["text"] for i in items) or tr("Plan inputs changed")
     return {
@@ -550,7 +650,13 @@ def cause_of(rt, found: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def first_affected(rt, found: dict[str, Any], before: dict[str, Any], today: date) -> date | None:
+def first_affected(
+    rt,
+    found: dict[str, Any],
+    before: dict[str, Any],
+    today: date,
+    trigger_info: dict[str, Any] | None = None,
+) -> date | None:
     """The first day the builder rebuilds from; None when its inputs did not change.
 
     - A settings change, or a race that anchors the season (an A race, or the last race,
@@ -559,10 +665,14 @@ def first_affected(rt, found: dict[str, Any], before: dict[str, Any], today: dat
     - A B or C race, or an event: from the Monday of the week of its earliest date (old or
       new), minus the easy days before it that the KB season method gives that priority.
 
+    - A KB trigger whose action is ``replan`` (#259): from next Monday, like a settings
+      change (the builder starts from the recent training, #251).
+
     The rule itself is ``plan_changes.first_day``, shared with the preview (#245)."""
     from vibesynergy.query import plan_changes
 
-    if not BUILDER_KINDS & set(found):
+    rebuild = "replan" in _trigger_actions(found, trigger_info or {})
+    if not BUILDER_KINDS & set(found) and not rebuild:
         return None
     current = _race_info(_race_rows(rt, today))
     live = [
@@ -577,7 +687,7 @@ def first_affected(rt, found: dict[str, Any], before: dict[str, Any], today: dat
     return plan_changes.first_day(
         rt.engine,
         today,
-        settings=bool(found.get("settings")),
+        settings=bool(found.get("settings")) or rebuild,
         states=states,
         last=max(live, default=None),
     )
@@ -610,9 +720,11 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
         return earlier
     _clear_pending(rt, payload)
     found = payload.get("changes") or {}
-    cause = cause_of(rt, found)
+    info = payload.get("trigger_info") or {}
+    cause = cause_of(rt, found, info)
     horizon_end = horizon.window(rt.settings.data_dir, today)[1]
-    first = first_affected(rt, found, payload.get("race_before") or {}, today)
+    first = first_affected(rt, found, payload.get("race_before") or {}, today, info)
+    actions = _trigger_actions(found, info)
     out: dict[str, Any] = {
         "cause": {k: cause[k] for k in ("kind", "kinds", "text", "items")},
         "from_day": first.isoformat() if first else None,
@@ -646,10 +758,91 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
         out["builder"] = {"error": "there is no plan yet"}
     if out["revision"] is None:
         out["revision"] = _adopted(rt, payload)
+    if actions:
+        out["actions"] = sorted(set(actions))
+    if "rerender" in actions and first is None and plan_model.current_plan_id(rt.engine):
+        # New values, same structure (#259): the planned sessions built again from their
+        # templates; hand edits and agreements stay. The builder's replan would do it too.
+        out["rerender"] = _rerender(rt, today, cause, horizon_end, out["revision"])
+        out["revision"] = out["revision"] or out["rerender"].get("revision")
     out["requests"] = [str(r) for r in payload.get("requests") or []][:5]
     out["method"] = _method(rt)
     comments = plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR)
     out["comments"] = [int(c["id"]) for c in comments]
+    return out
+
+
+def _rerender(
+    rt, today: date, cause: dict[str, Any], horizon_end: date, revision: int | None
+) -> dict[str, Any]:
+    """Build the planned sessions after today again with the current values (#259,
+    ``workout_rerender``), as one plan revision with the trigger as its cause (or into the
+    run's revision). Sessions written or changed by hand, and agreements, stay."""
+    from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
+    from vibesynergy.query import plan_builder, plan_model, plan_revision, workout_rerender
+    from vibesynergy.store.schema import plan_session
+
+    plan_id = plan_model.current_plan_id(rt.engine)
+    try:
+        found = workout_rerender.changes(rt.engine, today + timedelta(days=1), today)
+    except ValueError as exc:
+        return {"error": str(exc)}
+    agreed = plan_builder.agreements(rt.engine, plan_id) if plan_id else set()
+    ids = [c["session_id"] for c in found["changes"]]
+    with rt.engine.connect() as conn:
+        versions = dict(
+            conn.execute(
+                select(plan_session.c.id, plan_session.c.version).where(plan_session.c.id.in_(ids))
+            ).all()
+        )
+    items = [
+        {
+            "id": c["session_id"],
+            "date": date.fromisoformat(c["date"]),
+            "name": c["name"],
+            "sport": c["sport"],
+            "description": c["description"],
+            "template": c["template"],
+            "layer": "season",
+        }
+        for c in found["changes"]
+        if versions.get(c["session_id"]) not in agreed
+    ]
+    out: dict[str, Any] = {
+        "changed": len(items),
+        "unchanged": found["unchanged"],
+        "not_from_a_template": found["not_from_a_template"],
+        "agreements": len(found["changes"]) - len(items),
+        "revision": None,
+    }
+    if not items:
+        return out
+    reason = cause["text"]
+    try:
+        if revision:
+            done = plan_revision.amend(
+                rt.engine,
+                int(revision),
+                reason=reason,
+                author=RUNNER_AUTHOR,
+                today=today,
+                horizon_end=horizon_end,
+                sessions=items,
+            )
+            out["revision"] = int(revision)
+        else:
+            done = plan_revision.apply(
+                rt.engine,
+                reason=reason,
+                author=RUNNER_AUTHOR,
+                cause={k: cause[k] for k in ("kind", "kinds", "text", "items")},
+                today=today,
+                horizon_end=horizon_end,
+                sessions=items,
+            )
+            out["revision"] = done.get("revision")
+    except (LookupError, ValueError) as exc:
+        out["error"] = str(exc)
     return out
 
 
@@ -724,6 +917,32 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "nodig, dan maakt je eerste vibesynergy_revision_tune een nieuwe herziening met "
             "deze aanleiding."
         )
+    triggers = [i for i in prepared["cause"].get("items") or [] if i.get("kind") == "trigger"]
+    for item in triggers:
+        lines.append(
+            f"Signaal {item.get('trigger')} (regel [triggers] in {item.get('source')}, actie "
+            f"{item.get('action')}): {item['text']}. Gegevens: "
+            f"{json.dumps(item.get('data') or {}, ensure_ascii=False, default=str)[:400]}."
+        )
+    rerender = prepared.get("rerender") or {}
+    if rerender:
+        lines.append(
+            f"De geplande sessies zijn opnieuw opgebouwd met de nieuwe waarden: "
+            f"{rerender.get('changed', 0)} veranderd, {rerender.get('unchanged', 0)} gelijk, "
+            f"{rerender.get('not_from_a_template', 0)} met de hand geschreven (blijven staan)."
+        )
+    if triggers and set(prepared.get("actions") or []) <= {"tune"}:
+        lines.append(
+            "De actie is tune: stem alleen binnen de horizon af (rust erbij na te veel, een "
+            "gemiste sleuteltraining verplaatsen of laten gaan, een stap terug bij lage "
+            "readiness), volgens de regels van de methode."
+        )
+    if any(i.get("family") == "season_end" for i in triggers):
+        lines.append(
+            "Het seizoen (of het blok tot deze A-race) is voorbij: houd de herstelweken van de "
+            "seizoensmethode aan en zet in de weeknotitie de vraag aan de atleet om zijn "
+            "volgende seizoen in de planbouwer te plannen."
+        )
     method = prepared.get("method")
     if method:
         lines.append(
@@ -744,10 +963,14 @@ def nothing_to_do(prepared: dict[str, Any]) -> bool:
     An injury or a missed week always goes to the AI coach (the builder does not read
     them)."""
     kinds = set(prepared["cause"].get("kinds") or [])
+    actions = set(prepared.get("actions") or [])
+    if "trigger" in kinds and (not actions or "tune" in actions):
+        return False  # a trigger whose action is tune is for the AI coach (#259)
+    rerendered = "rerender" in prepared and not (prepared["rerender"] or {}).get("error")
     return (
         not prepared.get("revision")
         and not prepared.get("comments")
         and not (prepared.get("builder") or {}).get("error")
-        and bool(prepared.get("from_day"))
-        and kinds <= {"race", "event", "settings"}
+        and (bool(prepared.get("from_day")) or rerendered)
+        and kinds <= {"race", "event", "settings", "trigger"}
     )

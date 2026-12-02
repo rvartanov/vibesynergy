@@ -297,6 +297,16 @@ params = { minutes = 20 }
 warmup = { minutes = 15, daniels_pace = ["E"] }
 work = { cue = "Voluit, gelijkmatig" }
 cooldown = { minutes = 10, daniels_pace = ["E"] }
+
+# Signalen voor een herziening (#259). Daniels: een nieuwe VDOT uit een race of test geeft
+# nieuwe tempo's. Een B- of C-race herziet daarom het seizoen; een nieuwe drempeltempo
+# bouwt de trainingen opnieuw op.
+[triggers.race_result]
+action = "replan"
+
+[triggers.new_threshold]
+action = "rerender"
+metrics = ["threshold_pace", "lthr"]
 ```
 
 ## Wat hier interpretatie is

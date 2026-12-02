@@ -696,6 +696,22 @@ ITEMS: tuple[Item, ...] = (
         "returns blocks, new_sports and block warnings with choices and their edits; "
         "vibesynergy_plan_settings_set takes block_sports and race_blocks.",
     ),
+    Item(
+        "259-triggers",
+        "you",
+        "Your plan is also revised when your training, body or season asks for it: a partial "
+        "week, a missed key session, extra load, an injury that is over, days of low readiness, "
+        "a new threshold, a race result or the end of your season. Each does the least that "
+        "works.",
+    ),
+    Item(
+        "259-triggers-ai",
+        "ai",
+        "Replan triggers come from [triggers] in the season-method KB article, overridable per "
+        "training method; the replan run's cause names each trigger, its action (tune, rerender "
+        "or replan) and its data. Triggers without a KB rule stay off (audit "
+        "replan.triggers_off).",
+    ),
 )
 
 VERSION = RELEASES[0].version

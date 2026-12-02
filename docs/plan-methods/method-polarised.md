@@ -215,6 +215,16 @@ peak = { z1 = 0.75, z2 = 0.15, z3 = 0.10 }   # TID-2: racetempo-blokken in de la
 [variants.long_course.addons.race_pace_blocks]
 mode = "includes"
 phases = ["peak"]
+
+# Signalen voor een herziening (#259). Gepolariseerd: te veel tijd in de grijze zone
+# (zone 3 van vijf) twee weken op rij = de verdeling herstellen binnen de horizon.
+[triggers.grey_zone]
+kind = "intensity_drift"
+action = "tune"
+zone_kind = "hr"
+zones = [3]
+max_share = 0.10
+weeks = 2
 ```
 
 ## Wat hier interpretatie is

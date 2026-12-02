@@ -176,6 +176,12 @@ rules = [
 ]
 missed_key = "move"
 ease_to = "easier"
+
+# Signalen voor een herziening (#259). Coggan: een nieuwe FTP geeft nieuwe vermogensdoelen
+# (zelfde opbouw). In een schema met meer sporten geldt dit alleen voor het fietsen.
+[triggers.new_threshold]
+action = "rerender"
+metrics = ["ftp"]
 ```
 
 ## Wat hier interpretatie is

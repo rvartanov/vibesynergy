@@ -205,6 +205,14 @@ structure = "one_step"                     # see structures below
 # ... exactly the workout-method template shape (name, purpose, cue, phases, load,
 # easier, params, kb_rules, steps)
 
+[triggers.grey_zone]                       # optional: replan triggers (#259), see below
+kind = "intensity_drift"
+action = "tune"
+zone_kind = "hr"
+zones = [3]
+max_share = 0.10
+weeks = 2
+
 [variants.long_course]                     # optional: overrides for some sports/distances
 applies = { triathlon = ["middle", "full"] }
 # any table above can be repeated here (pattern, intensity, races, ...) and wins
@@ -291,6 +299,7 @@ applies = { triathlon = ["middle", "full"] }
 | Workout library | `roles`, `templates`, `zones` (target kinds) |
 | Tests | `tests` |
 | Daily advice, AI coach, replan prompt | `adjust`, `intensity`, `hard_days`, `method.name` + the article's text |
+| Replan triggers (#259) | `triggers` (over the season method's `[triggers]`; a sport method's for its sport only), `roles` (which templates are key or long) |
 | Explanation card (#252) | the article text above the block, plus `addons` (what it includes) |
 
 ## What the code reads now (#253)
@@ -330,3 +339,39 @@ Next to the shape above:
   coach, not checked against the sessions), `needs`, pattern `slot` (am/pm),
   `addons.*.stop_days_before_A`, the `[adjust]` keys beyond `rules`, `missed_key` and
   `ease_to`.
+
+## Replan triggers (#259)
+
+Which signals start a plan revision, their thresholds and what each does live in the KB:
+the season method (`season-method`) has `[triggers.<id>]` per trigger, and a method article
+may override one (only the keys it gives), switch one off (`on = false`) or add its own. A
+trigger only a method has fires only for that method. In a plan with several sports, the
+triggers of a sport method (Coggan for the bike, CSS for the swim) act on that sport alone
+and take over the season's trigger of the same id for that sport. Reader:
+`src/vibesynergy/coach_runner/replan_triggers.py`.
+
+Every trigger has `action`: `tune` (the AI coach adjusts inside the horizon), `rerender` (the
+planned sessions built again from their templates with the new values; hand edits and
+agreements stay) or `replan` (the builder from next Monday). Optional `sports = [...]` limits
+it. `kind` names the detector (default: the trigger's id). A trigger with a key missing or
+not valid stays off and is named (audit `replan.triggers_off`); so is each of the nine core
+triggers the season method lacks.
+
+| Kind | Keys | Fires on |
+|---|---|---|
+| `partial_week` | (uses `[recent] missed_share`) | last week's done hours below that share of its planned hours (not zero: that is the missed week) |
+| `missed_key` | `roles`, `grace_days`, `lookback_days` | a planned session whose template fills one of `roles` in the method, still not done `grace_days` after its day |
+| `extra_load` | `lookback_days`; any of `min_load`, `min_hours`, `races` | an unplanned activity with at least that own load or those hours, or an unplanned race |
+| `injury_cleared` | `kinds`, `lookback_days` | an injury of those kinds resolved in the window |
+| `low_readiness` | `days`, `baseline_days`; any of `hrv_z_below`, `rhr_up_bpm`, `readiness_below` | each of the last `days` days past one of the lines (HRV z-score, resting HR above its mean, readiness score) |
+| `new_threshold` | `metrics`, `min_change_pct` | a confirmed threshold (`ftp`, `lthr`, `css`, `threshold_pace`, ...) moved at least that much from the value the plan last followed |
+| `fitness_drift` | `weeks`, `margin_pct` | CTL behind or ahead of the plan's curve (planned sessions' load from the real CTL) by that % for `weeks` weeks |
+| `race_result` | `priorities`, `lookback_days` | a race of those priorities with an activity of its sport that day |
+| `season_end` | `lookback_days` | an A race is over (the notice asks for the next season when no A race follows) |
+| `intensity_drift` | `zone_kind`, `zones`, `max_share`, `weeks` | more than that share of the zone time in `zones` for `weeks` weeks |
+| `test_trend` | `tests`, `min_gain_pct`, `direction` (`stagnant`, `improving`), `measure` (`speed`, `power`) | the last `tests` tests (purpose test) of a sport gained less than (stagnant) or at least (improving) that % |
+| `lactate` | `above_mmol` | off: VibeSynergy has no lactate readings yet (named) |
+
+Each occurrence has a key (a week, a session, a race, a threshold value, the start of a
+streak), so it gives at most one revision, through the replan's debounce and daily limit.
+

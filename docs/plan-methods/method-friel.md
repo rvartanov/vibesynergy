@@ -227,6 +227,11 @@ ease_to = "easier"
 applies = { triathlon = ["middle", "full"] }
 [variants.long_course.intensity]
 peak = { z1 = 0.75, z2 = 0.20, z3 = 0.05 }   # TID-2: racetempo (Z2–Z3) boven Z5-werk op de lange afstand
+
+# Signalen voor een herziening (#259). Friel koppelt de fasen aan de testen: een nieuwe
+# drempel herziet het seizoen, niet alleen de trainingen.
+[triggers.new_threshold]
+action = "replan"
 ```
 
 ## Wat hier interpretatie is

@@ -265,6 +265,18 @@ params = { minutes = 20 }
 warmup = { minutes = 15, cue = "Rustig opbouwen" }
 work = { hr_cap = "maf", cap_width = 2 }
 cooldown = { minutes = 10, hr_zone = [1] }
+
+# Signalen voor een herziening (#259). Maffetone: de basis loopt door tot de MAF-test
+# stilvalt; drie testen zonder vooruitgang = langer in de basis (een stap terug), en dat
+# herziet het seizoen.
+[triggers.maf_stagnation]
+kind = "test_trend"
+action = "replan"
+tests = 3
+min_gain_pct = 1.0
+direction = "stagnant"
+measure = "speed"
+sports = ["run"]
 ```
 
 ## Wat hier interpretatie is
