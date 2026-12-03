@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
 import pyarrow.compute as pc
@@ -28,6 +28,9 @@ from vibesynergy.query import series as qs
 from vibesynergy.query.plan import family as plan_family
 from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.schema import activity_unified, zone_set
+
+if TYPE_CHECKING:
+    from vibesynergy.query.fitness_model import Zones
 
 CURVE_DURATIONS = (5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600)
 FITNESS_METRICS = (
@@ -606,10 +609,23 @@ def training_load(
             else "CTL/ATL start at the beginning of the period; earlier history counts as zero."
         ),
     }
-    return _vibesynergy_shape(result) if load == "vibesynergy" else result
+    # The five form zones for every load, on the knowledge base's bounds (#247).
+    from vibesynergy.query import fitness_model
+
+    zones = fitness_model.zones(engine)
+    if load == "vibesynergy":
+        return _vibesynergy_shape(result, zones)
+    if result["current"]:
+        ctl, tsb = result["current"]["ctl"], result["current"]["tsb"]
+        result["current"] = {
+            **result["current"],
+            "form_pct": fitness_model.form_pct(ctl, tsb),
+            "form_zone": fitness_model.form_zone(ctl, tsb, zones),
+        }
+    return result
 
 
-def _vibesynergy_shape(result: dict[str, Any]) -> dict[str, Any]:
+def _vibesynergy_shape(result: dict[str, Any], found: Zones | None = None) -> dict[str, Any]:
     """VibeSynergy's own model in the same shape as intervals.icu's fitness, so the
     Form tab, the dashboard and the coach read it unchanged."""
     from vibesynergy.query import fitness_model
@@ -638,7 +654,7 @@ def _vibesynergy_shape(result: dict[str, Any]) -> dict[str, Any]:
             **current,
             "tsb": tsb,
             "form_pct": fitness_model.form_pct(ctl, tsb),
-            "form_zone": fitness_model.form_zone(ctl, tsb),
+            "form_zone": fitness_model.form_zone(ctl, tsb, found),
             "form": fitness_model.legacy_form(tsb),
             "source": "vibesynergy",
         }

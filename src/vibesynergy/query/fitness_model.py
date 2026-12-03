@@ -6,28 +6,78 @@
   42- and 7-day time constants: ``ctl += (load - ctl) * (1 - e^(-1/42))``.
 - Form (TSB) is the same day's fitness minus fatigue; the ramp rate is the change in fitness
   over 7 days.
-- Form zones are Joe Friel's, on form as a percentage of fitness: transition above +20 %,
-  fresh +5 to +20 %, grey zone -10 to +5 %, optimal -30 to -10 %, high risk below -30 %.
+- Form zones are Joe Friel's five, on form as a percentage of fitness: transition, fresh,
+  grey zone, optimal and high risk (#247). Their bounds are a coaching fact and live in the
+  knowledge base, never in code: the article ``form-zones`` holds one fenced ``toml`` block
+  with a ``[zones]`` table, each zone's lower bound in % of fitness (high risk has none:
+  everything below optimal). Migration 0077 adds the article once; from then on it changes
+  only through the knowledge base. Without it (or with a bound missing) no zone is named.
 """
 
 from __future__ import annotations
 
+import itertools
 import math
+import re
+import tomllib
 from datetime import date, timedelta
 from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.engine import Engine
 
 CTL_DAYS = 42
 ATL_DAYS = 7
 K_CTL = 1 - math.exp(-1 / CTL_DAYS)
 K_ATL = 1 - math.exp(-1 / ATL_DAYS)
-# Lower bound of each form zone in % of fitness, high to low (Friel).
-FORM_ZONES = (
-    (20.0, "transition"),
-    (5.0, "fresh"),
-    (-10.0, "grey"),
-    (-30.0, "optimal"),
-    (None, "high_risk"),
-)
+# The five form zones, high to low. Only their names live here; the bounds come from the
+# knowledge base (``zones``).
+ZONE_NAMES = ("transition", "fresh", "grey", "optimal", "high_risk")
+ZONES_SLUG = "form-zones"
+_BLOCK = re.compile(r"^```toml[ \t]*\n(.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
+
+# ((lower bound in % of fitness, zone), ...) high to low, the last one without a bound.
+Zones = tuple[tuple[float | None, str], ...]
+
+
+def parse_zones(body_md: str | None) -> Zones | None:
+    """The zones in an article's ``[zones]`` table, or None when one is missing or the
+    bounds do not go down from transition to optimal."""
+    found = _BLOCK.search(body_md or "")
+    if found is None:
+        return None
+    try:
+        table = tomllib.loads(found.group(1)).get("zones")
+    except tomllib.TOMLDecodeError:
+        return None
+    if not isinstance(table, dict):
+        return None
+    bounds: list[float] = []
+    for name in ZONE_NAMES[:-1]:
+        value = table.get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        bounds.append(float(value))
+    if any(low <= lower for low, lower in itertools.pairwise(bounds)):
+        return None
+    return (*zip(bounds, ZONE_NAMES[:-1], strict=True), (None, ZONE_NAMES[-1]))
+
+
+def zones(engine: Engine | None) -> Zones | None:
+    """The form zones from the active ``form-zones`` article, or None without one."""
+    if engine is None:
+        return None
+    from vibesynergy.store.schema import kb_article
+
+    with engine.connect() as conn:
+        row = (
+            conn.execute(select(kb_article).where(kb_article.c.slug == ZONES_SLUG))
+            .mappings()
+            .first()
+        )
+    if row is None or row["status"] != "active":
+        return None
+    return parse_zones(row["body_md"])
 
 
 def form_pct(ctl: float | None, tsb: float | None) -> float | None:
@@ -37,11 +87,12 @@ def form_pct(ctl: float | None, tsb: float | None) -> float | None:
     return round(tsb / ctl * 100, 1)
 
 
-def form_zone(ctl: float | None, tsb: float | None) -> str | None:
+def form_zone(ctl: float | None, tsb: float | None, found: Zones | None) -> str | None:
+    """The zone of this form, on the bounds ``found`` (``zones``); None without them."""
     pct = form_pct(ctl, tsb)
-    if pct is None:
+    if pct is None or not found:
         return None
-    for low, name in FORM_ZONES:
+    for low, name in found:
         if low is None or pct > low:
             return name
     return None  # pragma: no cover
@@ -66,7 +117,12 @@ def step(ctl: float, atl: float, load: float) -> tuple[float, float]:
 
 
 def project(
-    ctl: float, atl: float, start: date, loads: dict[date, float], end: date
+    ctl: float,
+    atl: float,
+    start: date,
+    loads: dict[date, float],
+    end: date,
+    found: Zones | None = None,
 ) -> list[dict[str, Any]]:
     """Fitness, fatigue and form from the day after ``start`` through ``end`` if the
     athlete does exactly ``loads`` (a planned load per day; days without one rest)."""
@@ -83,7 +139,7 @@ def project(
                 "atl": round(atl, 1),
                 "tsb": round(tsb, 1),
                 "form_pct": form_pct(ctl, tsb),
-                "form_zone": form_zone(ctl, tsb),
+                "form_zone": form_zone(ctl, tsb, found),
             }
         )
         day += timedelta(days=1)

@@ -133,11 +133,26 @@ Details: [SOURCES.md](SOURCES.md).
   RPE). The content counts, not only the size: the planned steps are compared with the laps,
   so other sets or intervals in place of a steady session make it "changed". Too few laps to
   judge: "done, not checked".
-- **Today** (`#/dashboard`): advice for today, the plan and what was done, check-in and
-  complaints, recovery and the week, what's coming up, key numbers, last night, body and
-  measurements, the timeline, best efforts and the diary. Blocks can be reordered and hidden.
-  A block or key number without data takes no space; one line at the bottom names what is
-  left out. A block you tick under "Arrange the start page" stays even while it is empty.
+- **Today** (`#/dashboard`, Vandaag; #247): eight tiles in the athlete's order: Advice and
+  plan, Check-in, Recovery, Form, This week, Coming up, The day in numbers and Complaints
+  (only with open complaints). A check-in filled in for today moves to the bottom. Most tiles
+  are folded to their key line and open with one tap (remembered per user): Recovery keeps
+  its summary and HRV, sleep and resting heart rate against your usual, and opens to last
+  night; Form keeps the zone, fitness and fatigue against a week ago, and opens to the last six
+  weeks with the projection to the races, the ramp rate and this week's load per sport (#230);
+  This week keeps one sentence and a bar per sport, and opens to the day strip, a new best of
+  the last 12 months and Plan → Week; Coming up keeps three days and opens to seven; The day
+  in numbers keeps one line (steps, stress, Body Battery, notes) and opens to the key numbers
+  with 14-day sparklines, the timeline, other measurements, what you noted and what was
+  measured today. A group training waiting for a decision is one line to Waiting for you.
+  Tiles can be reordered and hidden ("Arrange the start page", each with a one-line hint); a
+  tile without data takes no space and one line at the bottom names it. Body, best efforts,
+  the diary and the calendar have their own pages. Another day shows its plan and what was
+  done, its coaching and the same day tile with that night.
+- **Form zones** (#247): form is named by one of five zones everywhere (Overgang, Fris,
+  Grijze zone, Optimaal, Hoog risico), on form as a percentage of fitness. The bounds come
+  from the knowledge-base article `form-zones` (added once by migration 0077); without valid
+  bounds no zone is named.
   Every night gets an automatic sleep check (heart rate all night, the usual bedtime and
   wake time, plausible sleep stages, HRV over the night, a night updated later, the check-in
   against the measurement): a night that may be off, incomplete or badly recorded is shown

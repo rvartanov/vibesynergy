@@ -1,102 +1,12 @@
-// Start page blocks added with body and measurements (weight with its trend, body
-// composition, blood pressure), what is coming up (with the full calendar behind a
-// disclosure), the best running efforts over a period you choose, and the editor that orders
-// and hides the blocks. pages/dashboard.js places them; the numbers come from the portal API
-// (vibesynergy.query.start_page).
+// Start page pieces: what is coming up, the editor that orders and hides the tiles, and
+// folding a tile to its key line. pages/dashboard.js places them; the numbers come from the
+// portal API (vibesynergy.query.start_page).
 import { get, post } from "./api.js";
-import { sparkline } from "./charts.js";
-import { addDays, dayMonth, esc, isNum, metricLabel, number, shortDate, sportName, value, weekday } from "./format.js";
-import { N, t } from "./i18n.js";
+import { addDays, dayMonth, esc, number, sportName, weekday } from "./format.js";
+import { t } from "./i18n.js";
 import { withSportIcon } from "./symbols.js";
 import { workoutRefHtml } from "./workout_ref.js";
-import { measurementsHtml } from "./pages/day.js";
-import { DEFAULT_ORDER, moveVisible, orderChange, toggleHidden, togglePinned } from "./start_layout.js";
-
-// Body and measurements --------------------------------------------------------------------
-
-const TREND = {
-  down: N("{kg} kg lighter than a month ago."),
-  up: N("{kg} kg heavier than a month ago."),
-  stable: N("Stable over the last month."),
-};
-
-/** Whether the Body block has nothing to show: no weight, composition or blood pressure in
- * the summary and nothing measured on the day itself. */
-export function bodyEmpty(summary, measurements = []) {
-  if (!summary) return false; // not known: draw the block, it reports what went wrong
-  const bp = summary.blood_pressure;
-  return !measurements.length && !summary.weight && !summary.composition?.length && !(bp && (bp.systolic || bp.diastolic));
-}
-
-/** Fill the Body and measurements block for `date`; `measurements` are that day's readings.
- * `summary` is the body-summary reply's data when the page already has it. */
-export async function mountBody(host, { date, today, meta, stale, measurements = [], timezone, share, summary = null }) {
-  let data = summary;
-  try {
-    if (!data) data = (await get("body-summary", { date })).data;
-  } catch (error) {
-    if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
-    return;
-  }
-  if (stale() || !host.isConnected) return;
-  const catalogue = meta.data.metrics;
-  const parts = [weightHtml(data.weight, date), compositionHtml(data.composition, catalogue, date), pressureHtml(data.blood_pressure, date)].filter(Boolean);
-  const table = measurementsHtml(measurements, catalogue, timezone);
-  const day = table
-    ? `<details class="collapsible dash-body-day"><summary>${esc(date === today ? t("Measured today ({n})", { n: number(measurements.length) }) : t("Measured on this day ({n})", { n: number(measurements.length) }))}</summary>${table}</details>`
-    : "";
-  const link = !share || share.pages.includes("body") ? `<p class="sub"><a href="#/body">${t("Body")}</a></p>` : "";
-  host.innerHTML = parts.length || day
-    ? `${parts.join("")}${day}${link}`
-    : `<div class="empty">${t("No weight or other body measurements in the last 90 days.")}</div>${link}`;
-  const spark = host.querySelector("[data-weight-spark]");
-  if (spark && data.weight?.points?.length >= 2) {
-    sparkline(spark, data.weight.points, (v) => value(v, "kg"));
-  }
-}
-
-function measuredOn(day, date) {
-  return day === date ? "" : t("measured {date}", { date: shortDate(day) });
-}
-
-function weightHtml(weight, date) {
-  if (!weight) return "";
-  const kg = (x) => number(Math.abs(x), 1);
-  const trend = weight.trend ? t(TREND[weight.trend], { kg: kg(weight.change_30d) }) : "";
-  const when = measuredOn(weight.date, date);
-  const longer = isNum(weight.change_90d)
-    ? t("{sign}{kg} kg over 90 days", { sign: weight.change_90d > 0 ? "+" : weight.change_90d < 0 ? "−" : "", kg: kg(weight.change_90d) })
-    : "";
-  const label = t("Weight");
-  return `<div class="dash-body-weight dash-keep-line">
-      <div>
-        <div class="label">${esc(label)}</div>
-        <div class="value">${esc(number(weight.value, 1))}<span class="unit">kg</span></div>
-        ${trend ? `<p class="dash-body-trend">${esc(trend)}</p>` : ""}
-        ${[when, longer].filter(Boolean).length ? `<p class="sub">${esc([when, longer].filter(Boolean).join(" · "))}</p>` : ""}
-      </div>
-      <div class="spark" data-weight-spark role="img" aria-label="${esc(t("{name}, last 90 days", { name: label }))}"></div>
-    </div>`;
-}
-
-function compositionHtml(rows, catalogue, date) {
-  if (!rows?.length) return "";
-  const body = rows.map((row) => `<tr>
-      <th scope="row">${esc(metricLabel(row.metric, catalogue))}</th>
-      <td class="num">${esc(value(row.value, row.unit))}</td>
-      <td class="muted">${esc(row.date === date ? "" : shortDate(row.date))}</td>
-    </tr>`).join("");
-  return `<h3>${t("Body composition")}</h3><div class="table-wrap"><table aria-label="${esc(t("Body composition"))}"><tbody>${body}</tbody></table></div>`;
-}
-
-function pressureHtml(bp, date) {
-  if (!bp || (!bp.systolic && !bp.diastolic)) return "";
-  const reading = [bp.systolic, bp.diastolic].map((row) => (row ? number(row.value) : "–")).join("/");
-  const day = (bp.systolic || bp.diastolic).date;
-  const pulse = bp.pulse ? ` · ${t("pulse {n}", { n: number(bp.pulse.value) })}` : "";
-  const when = measuredOn(day, date);
-  return `<h3>${t("Blood pressure")}</h3><p><b>${esc(reading)}</b> mmHg${esc(pulse)}${when ? ` <span class="muted">· ${esc(when)}</span>` : ""}</p>`;
-}
+import { BLOCKS, DEFAULT_ORDER, isFolded, moveVisible, orderChange, toggleHidden, togglePinned } from "./start_layout.js";
 
 // Coming up ---------------------------------------------------------------------------------
 
@@ -105,6 +15,9 @@ function dayName(date, today) {
   if (date === addDays(today, 1)) return t("Tomorrow");
   return `${weekday(date)} ${dayMonth(date)}`;
 }
+
+// Folded, the tile keeps the next three days; open, the week.
+const FOLDED_DAYS = 3;
 
 /** The next seven days of planned workouts and races. */
 // `skipToday`: the advice block already lists today's plan (each value once).
@@ -122,8 +35,9 @@ export async function mountUpcoming(host, { today, stale, linkActivities = true,
     host.innerHTML = `<p class="sub">${t("Nothing planned for the coming week.")}</p>`;
     return;
   }
-  // Folded, the first coming day stays visible.
-  host.innerHTML = `<ul class="dash-upcoming">${days.map((day, i) => `<li${i === 0 ? ' class="dash-keep-line"' : ""}>
+  // Folded, the next three days stay visible: their date is within three days of today.
+  const near = addDays(today, FOLDED_DAYS);
+  host.innerHTML = `<ul class="dash-upcoming">${days.map((day) => `<li${day.date <= near ? ' class="dash-keep-line"' : ""}>
       <span class="dash-upcoming-day">${esc(dayName(day.date, today))}</span>
       <ul>${day.items.map((item) => `<li>${itemHtml(item, linkActivities)}</li>`).join("")}</ul>
     </li>`).join("")}</ul>`;
@@ -141,9 +55,6 @@ function itemHtml(item, linkActivities) {
     { note: chip, label: (html) => withSportIcon(item.sport, html), linkActivities },
   );
 }
-
-// Best efforts: the block lives in bests_block.js (also used by Fitness).
-export { mountBests } from "./bests_block.js";
 
 // Arranging the blocks ----------------------------------------------------------------------
 
@@ -166,7 +77,8 @@ export function mountArrange(host, { blocks, prefs, onChange }) {
       <h2 id="dash-arrange-title">${t("Arrange the start page")}</h2>
       <p class="sub">${t("Choose which blocks show and in what order. Saved at once, the same on every device.")}</p>
       <ol class="menu-editor dash-arrange-list">${list.map((block) => `<li><div class="menu-row">
-        <label class="check"><input type="checkbox" data-show="${esc(block.id)}"${block.hidden || block.noData ? "" : " checked"}> ${esc(t(block.label))}${block.noData && !block.hidden ? ` <span class="sub">(${esc(t("no data yet"))})</span>` : ""}</label>
+        <label class="check"><input type="checkbox" data-show="${esc(block.id)}"${block.hidden || block.noData ? "" : " checked"}${block.hint ? ` aria-describedby="arrange-hint-${esc(block.id)}"` : ""}> ${esc(t(block.label))}${block.noData && !block.hidden ? ` <span class="sub">(${esc(t("no data yet"))})</span>` : ""}</label>
+        ${block.hint ? `<span class="sub menu-hint" id="arrange-hint-${esc(block.id)}">${esc(t(block.hint))}</span>` : ""}
         <span class="menu-move">
           <button class="btn small" type="button" data-move="-1" data-id="${esc(block.id)}" aria-label="${esc(t("Move {name} up", { name: t(block.label) }))}"${edge(block.id, -1) ? " disabled" : ""}>↑</button>
           <button class="btn small" type="button" data-move="1" data-id="${esc(block.id)}" aria-label="${esc(t("Move {name} down", { name: t(block.label) }))}"${edge(block.id, 1) ? " disabled" : ""}>↓</button>
@@ -245,17 +157,19 @@ export function mountArrange(host, { blocks, prefs, onChange }) {
 // Folding a block ------------------------------------------------------------------
 
 /**
- * Every block on the start page folds to its heading: the heading becomes a disclosure
- * button. What you folded is remembered per user (prefs.dashboard_collapsed); a shared view
- * folds for the moment only. A line marked .dash-keep-line stays visible when folded.
+ * Every tile on the start page folds to its key line: the heading becomes a disclosure
+ * button. Most tiles start folded (start_layout.js `folded`); what you open or fold is
+ * remembered per user (prefs.dashboard_expanded / dashboard_collapsed); a shared view folds
+ * for the moment only. A line marked .dash-keep-line stays visible when folded. `onOpen(id)`
+ * runs when a tile opens (a chart that is only drawn when it can be seen).
  */
-export function bindCollapse(container, prefs, { canSave }) {
+export function bindCollapse(container, prefs, { canSave, onOpen = null }) {
   if (!container) return;
-  const collapsed = new Set(Array.isArray(prefs.dashboard_collapsed) ? prefs.dashboard_collapsed : []);
   for (const block of container.querySelectorAll(".dash-block[data-block]")) {
     const heading = block.querySelector("h2");
     if (!heading || heading.querySelector("[data-collapse]")) continue;
     const id = block.dataset.block;
+    const byDefault = Boolean(BLOCKS.find((item) => item.id === id)?.folded);
     const button = document.createElement("button");
     button.type = "button";
     button.className = "dash-collapse";
@@ -266,17 +180,22 @@ export function bindCollapse(container, prefs, { canSave }) {
       block.toggleAttribute("data-collapsed", folded);
       button.setAttribute("aria-expanded", String(!folded));
     };
-    show(collapsed.has(id));
+    show(isFolded(prefs, id));
+    if (!isFolded(prefs, id)) onOpen?.(id);
     button.addEventListener("click", async () => {
       const folded = !block.hasAttribute("data-collapsed");
       show(folded);
-      if (folded) collapsed.add(id);
-      else collapsed.delete(id);
+      if (!folded) onOpen?.(id);
+      // A tile folded by default remembers being opened; any other, being folded.
+      const key = byDefault ? "dashboard_expanded" : "dashboard_collapsed";
+      const set = new Set(Array.isArray(prefs[key]) ? prefs[key] : []);
+      if (folded !== byDefault) set.add(id);
+      else set.delete(id);
+      const list = DEFAULT_ORDER.filter((known) => set.has(known));
+      prefs[key] = list;
       if (!canSave) return;
-      const list = DEFAULT_ORDER.filter((known) => collapsed.has(known));
-      prefs.dashboard_collapsed = list;
       try {
-        await post("prefs", { changes: { dashboard_collapsed: list.length ? list : null } });
+        await post("prefs", { changes: { [key]: list.length ? list : null } });
       } catch {
         // folding still works on this page; it is just not remembered
       }

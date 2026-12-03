@@ -260,6 +260,8 @@ VALIDATORS = {
     "dashboard_hidden": lambda value: _ids(value, "dashboard_hidden"),
     # Blocks folded to their heading, remembered per user.
     "dashboard_collapsed": lambda value: _ids(value, "dashboard_collapsed"),
+    # Blocks folded by default (Form, The day in numbers) that the athlete opened (#247).
+    "dashboard_expanded": lambda value: _ids(value, "dashboard_expanded"),
     # Blocks kept on the start page even while they have no data (otherwise left out).
     "dashboard_pinned": lambda value: _ids(value, "dashboard_pinned"),
     # The "Get started" guide on the start page was put away.

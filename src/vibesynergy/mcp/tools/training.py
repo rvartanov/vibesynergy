@@ -79,7 +79,8 @@ def register(kit: ToolKit) -> None:
         for rides with power, pace against CSS for swims, else the heart-rate stream
         (TRIMP, an hour at LTHR is 100), with the thresholds valid that day; form =
         same-day CTL - ATL, form_zone on form % of fitness: transition, fresh, grey,
-        optimal, high_risk), trimp (Banister TRIMP from duration and average HR), tss
+        optimal, high_risk, with the bounds from the knowledge-base article form-zones;
+        form_zone is given for every load), trimp (Banister TRIMP from duration and average HR), tss
         (from power and FTP; only activities with power) or garmin (Garmin's per-activity
         load). Default last_90d."""
         span = window(period, start, end, "last_90d")

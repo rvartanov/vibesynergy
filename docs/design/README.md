@@ -147,7 +147,7 @@ as a side effect of a visual change. Moved pages redirect on load and keep their
 
 | Group | Route(s) | Template and primary contents |
 |---|---|---|
-| Day | `#/dashboard`, `#/dashboard/<date>` | The one start page: the day as `h1` with a day switcher; advice and the plan against what was done (Garmin workouts outside the intervals.icu plan labelled "not in your plan"); check-in, complaints and the day's notes; recovery and the week (targets per sport, a day strip); the day in numbers (tiles not shown elsewhere, last night, timeline); the calendar (races with priority, appointments, year grid); the diary history behind a disclosure. A past day shows that day's record without advice or entry forms |
+| Day | `#/dashboard`, `#/dashboard/<date>` | The one start page (#247): the day as `h1` with a day switcher and the next race; eight tiles in the athlete's order (Advice and plan, Check-in, Recovery, Form, This week, Coming up, The day in numbers, Complaints last; a filled-in check-in moves to the bottom), most folded to their key line (`.dash-keep-line`) with the heading as disclosure button, the opened state remembered. One home per fact: body, best efforts, the diary and the calendar have their own pages; a decision is one line to Waiting for you. No own refresh button: the header's "Updated · Refresh" serves every page. A past day shows its plan and what was done, its coaching and the day tile, without advice or entry forms |
 | Training | `#/activities` | Filterable list: date, sport, duration, distance, merged sources |
 | Training | `#/activity/<id>` | Summary, assessment, streams and map, laps, zones, source evidence in a disclosure |
 | Training | `#/training` | Period and sport controls, volume, fitness estimates, zones, best efforts |

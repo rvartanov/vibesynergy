@@ -139,3 +139,31 @@ function bestsTable(data, linkActivities) {
     <p class="sub">${esc(t("Based on {n} runs. Parts faster than running (bike, car) are left out.", { n: number(data.activities_with_distance) }))}</p>`;
 }
 
+
+// A new record this week, for the week tile on Today (#247) ---------------------------------
+
+/**
+ * The bests of the last 12 months (`data`, the /bests reply for all sports) that were set
+ * on or after `monday`: [{ label, value, ref }], the activity in `ref`. Empty when none.
+ */
+export function weekRecords(data, monday) {
+  const out = [];
+  const add = (label, value, ref) => {
+    if (ref?.date && ref.date >= monday && value) out.push({ label, value, ref });
+  };
+  const longest = (block, sport) => {
+    const name = sportName(sport);
+    add(t("Longest {sport} by time", { sport: name }), block?.longest_time ? clock(block.longest_time.seconds) : "", block?.longest_time);
+    add(t("Longest {sport} by distance", { sport: name }), block?.longest_distance ? `${number(block.longest_distance.metres / 1000, 1)} km` : "", block?.longest_distance);
+  };
+  for (const b of data?.run?.fastest || []) {
+    add(t("Fastest {distance}", { distance: BEST_NAMES[b.distance_m] ? t(BEST_NAMES[b.distance_m]) : `${number(b.distance_m)} m` }), clock(b.seconds), b);
+  }
+  longest(data?.run, "running");
+  for (const p of data?.bike?.power || []) add(t("Best power over {duration}", { duration: durationLabel(p.seconds) }), `${number(p.watts)} W`, p);
+  longest(data?.bike, "cycling");
+  const swim = data?.swim?.fastest_session;
+  add(t("Fastest swim session (from 1000 m)"), swim ? t("{pace} per 100 m", { pace: clock(swim.s_per_100m) }) : "", swim);
+  longest(data?.swim, "swimming");
+  return out;
+}

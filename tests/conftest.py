@@ -62,12 +62,15 @@ def _portal_login_off(request: pytest.FixtureRequest, monkeypatch: pytest.Monkey
 
 
 def drop_workout_method(rt) -> None:
-    """Remove the workout method that migration 0058 seeds into every new database (#142),
-    for a test that counts the knowledge-base articles it writes itself."""
+    """Remove the articles migrations seed into every new database: the workout method
+    (0058, #142) and the form zones (0077, #247), for a test that counts the knowledge-base
+    articles it writes itself."""
     from sqlalchemy import text
 
     with rt.engine.begin() as conn:
-        ids = conn.execute(text("SELECT id FROM kb_article WHERE slug = 'workout-method'"))
+        ids = conn.execute(
+            text("SELECT id FROM kb_article WHERE slug IN ('workout-method', 'form-zones')")
+        )
         for (article_id,) in ids.all():
             conn.execute(
                 text("DELETE FROM kb_article_revision WHERE article_id = :i"), {"i": article_id}

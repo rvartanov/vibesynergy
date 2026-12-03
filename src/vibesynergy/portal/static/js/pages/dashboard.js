@@ -1,6 +1,6 @@
-// The start page (#/dashboard, #/dashboard/<date>): advice and the plan for the day,
-// check-in and complaints, recovery and the week, what is coming up, the day in numbers,
-// body and measurements, best runs and the diary, as blocks you can reorder and hide.
+// The start page, Vandaag (#/dashboard, #/dashboard/<date>; #247 phase 2): tiles for the
+// advice and the plan, the check-in, recovery, form, the week, what is coming up, the day in
+// numbers and complaints, each folded to its key line, which you can reorder and hide.
 // #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Health → Diary).
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
@@ -10,15 +10,14 @@ import { adviceHtml, adviceLevel, bindAdviceRefresh, tomorrowAdviceHtml } from "
 import { addDays, esc, hoursMinutes, isNum, km, longDate, number, sourceName, sportName, weekday } from "../format.js";
 import { bindEffort, effortHtml } from "../effort.js";
 import { N, t } from "../i18n.js";
-import { bindGroupTrainings, groupTrainingsHtml } from "../group_training.js";
+import { weekRecords } from "../bests_block.js";
+import { formTileEmpty, formTileHtml, mountFormTileChart } from "../form_block.js";
 import { deviationText, planLinesHtml, statusWord } from "../plan_lines.js";
-import { mountQuickLog } from "../quicklog.js";
+import { checkinComplete, mountQuickLog } from "../quicklog.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
 import { weekProgressHtml } from "../week_progress.js";
-import { mountCalendar } from "./calendar.js";
-import { dayJournalHtml, emptyDayBlocks, mountDayDetails } from "./day.js";
-import { mountDiary } from "./diary.js";
-import { bindCollapse, bodyEmpty, mountArrange, mountBests, mountBody, mountUpcoming } from "../start_blocks.js";
+import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails } from "./day.js";
+import { bindCollapse, mountArrange, mountUpcoming } from "../start_blocks.js";
 import { arrangedBlocks } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
 import { weatherHtml } from "../weather_day.js";
@@ -79,18 +78,13 @@ export async function render(view, { args, query, meta, stale }) {
   const showBoard = isToday && can("dashboard");
   const showDay = can("today", "day");
   const showMeasured = showDay && !isFuture; // nothing measured yet on a coming day
-  const showDiary = can("diary");
-  const showCalendar = can("calendar");
   const timelinePromise = showMeasured ? get("day", { date }) : null; // slower: drawn when it arrives
   timelinePromise?.catch(() => {}); // reported where it is drawn
-  const [boardReply, dayReply, prefs, bodySummary, setup] = await Promise.all([
+  const [boardReply, dayReply, prefs, setup] = await Promise.all([
     showBoard ? get("dashboard") : null,
     showDay ? get("today", { date }) : null,
-    // Block order and hidden blocks; a shared view has no prefs and gets the defaults.
+    // Tile order, hidden and folded tiles; a shared view has no prefs and gets the defaults.
     share ? {} : loadAllPrefs().then((reply) => reply.data || {}, () => ({})),
-    // Known before the page is drawn, so an empty Body block never flashes by. When it
-    // fails the block is drawn and reports it.
-    showMeasured ? get("body-summary", { date }).then((reply) => reply.data, () => null) : null,
     // The "Get started" guide: only for the owner, on today's page.
     !share && isToday ? get("setup").then((reply) => reply.data, () => null) : null,
   ]);
@@ -120,12 +114,14 @@ export async function render(view, { args, query, meta, stale }) {
 
   const canDiary = isToday && (!share || (share.has("diary") && meta.data.share.can_write));
   const complaints = showBoard ? complaintsHtml(d.injuries) : "";
-  const journal = dayReply ? dayJournalHtml(dayReply.data.day.journal, { checkin: !isToday, injuries: !isToday, linkActivities: can("activities") }) : "";
-  const showUpcoming = showBoard;
-  // one start page: its blocks in the order you chose, hidden ones left out. Each
-  // piece of information has one place: recovery signs are not repeated as key numbers,
-  // activities sit in "Plan and done", weight in Body and measurements, the next race only
-  // in the header.
+  const day = dayReply?.data.day;
+  const journal = day ? dayJournalHtml(day.journal, { checkin: !isToday, injuries: !isToday, linkActivities: can("activities") }) : "";
+  const measured = showMeasured && day ? measurementsHtml(day.body_measurements || [], meta.data.metrics, dayReply.meta.timezone) : "";
+  // Filled in for today, the check-in moves to the bottom (02-12-2026).
+  const checkedIn = canDiary && checkinComplete(day?.journal?.checkin);
+  // The tiles (#247): each piece of information has one place. The next race is only in the
+  // header, today's plan only in the advice, sleep in Recovery, form in Form, weight and the
+  // body on Health, best efforts on Training (a new one shows in This week).
   const html = {};
   if (showBoard) {
     html.advice = `<section class="card dash-today verdict ${esc(adviceLevel(d.advice))}" aria-labelledby="dash-today-title">
@@ -137,7 +133,7 @@ export async function render(view, { args, query, meta, stale }) {
             ${planHtml(failed(d.plan) ? null : d.plan?.today, share)}
             ${completedHtml(d.completed?.activities, d.completed, share, { editable: true })}
           </div>
-          ${share || failed(d.group_trainings) ? "" : groupTrainingsHtml(d.group_trainings)}
+          ${share || failed(d.group_trainings) ? "" : groupWaitingHtml(d.group_trainings)}
           ${!can("coach") || d.advice?.mode === "rules" || d.advice?.mode === "off" ? "" : `<div class="dash-coach" data-dash-coaching><p class="sub" role="status">${esc(t("Loading…"))}</p></div>`}
         </section>`;
   } else if (dayReply) {
@@ -146,7 +142,7 @@ export async function render(view, { args, query, meta, stale }) {
           <h2 id="dash-plan-title">${isFuture ? t("Planned") : t("Plan and done")}</h2>
           <div class="dash-plan dash-plan-first">
             ${planHtml(dayReply.data.plan.filter((row) => TRAINING.has(row.kind)), share)}
-            ${isFuture ? "" : completedHtml(dayReply.data.day.activities, null, share)}
+            ${isFuture ? "" : completedHtml(day.activities, null, share)}
           </div>
           ${isFuture && !share ? `<div data-day-weather></div>` : ""}
         </section>
@@ -154,66 +150,39 @@ export async function render(view, { args, query, meta, stale }) {
       </div>`;
   }
   if (canDiary) html.checkin = `<section class="card dash-checkin" aria-labelledby="dash-checkin-title"><h2 id="dash-checkin-title">${t("Check-in")}</h2><div data-dash-checkin></div></section>`;
-  if (complaints) html.complaints = `<section class="card dash-complaints" aria-labelledby="dash-complaints-title">${complaints}</section>`;
-  if (journal || (!isToday && dayReply)) {
-    html.noted = `<section class="card day-diary" aria-labelledby="day-journal-title"><h2 id="day-journal-title">${isToday ? t("Noted today") : t("This day in your diary")}</h2>${journal || `<p class="sub">${t("Nothing noted for this day.")}</p>`}</section>`;
-  }
   if (showBoard) {
-    html.recovery = `<section class="card dash-recovery" aria-labelledby="dash-recovery-title">${recoveryHtml(d.recovery, d.load, d.advice)}</section>`;
+    const night = showMeasured && day?.sleep ? `<h3>${t("Last night")}</h3><div data-day-sleep></div>` : "";
+    html.recovery = `<section class="card dash-recovery" aria-labelledby="dash-recovery-title">${recoveryHtml(d.recovery, d.advice)}${night}
+      ${can("recovery") ? `<p class="sub"><a href="#/recovery">${t("Health → Recovery")}</a></p>` : ""}</section>`;
+    // Without any load yet the tile is left out and named in the "not shown" line.
+    html.form = failed(d.load) || formTileEmpty(d.load)
+      ? ""
+      : `<section class="card dash-form" aria-labelledby="dash-form-title"><h2 id="dash-form-title">${t("Form")}</h2>${formTileHtml(d.load, { linkForm: can("zones", "training") })}</section>`;
     html.week = `<section class="card dash-week" aria-labelledby="dash-week-title">${weekHtml(d.week, today, d.week_progress, share)}</section>`;
-  }
-  if (showUpcoming || showCalendar) {
-    // The calendar section used to fill a screen with races, an agenda of every planned item
-    // and a heatmap. What helps on the start page is what is coming: the next seven days of
-    // workouts and races. The full calendar (race priorities, any period, the heatmap) stays
-    // one click away.
-    html.upcoming = `<section class="card dash-upcoming-card" id="calendar" aria-labelledby="calendar-title">
-        <h2 id="calendar-title">${showUpcoming ? t("Coming up") : t("Calendar")}</h2>
-        ${showUpcoming ? `<div data-upcoming><p class="sub" role="status">${t("Loading…")}</p></div>` : ""}
-        ${showCalendar ? `<details class="collapsible start-diary" data-calendar-details${query?.get("section") === "calendar" || !showUpcoming ? " open" : ""}>
-          <summary>${t("Full calendar: races, agenda and heatmap")}</summary><div data-calendar></div>
-        </details>` : ""}
-        ${showUpcoming ? `<p class="sub"><a href="#/plan">${t("Training plan")}</a></p>` : ""}
+    // What is coming: the next three days, open for the week. The calendar is Plan → Calendar.
+    html.upcoming = `<section class="card dash-upcoming-card" aria-labelledby="calendar-title">
+        <h2 id="calendar-title">${t("Coming up")}</h2>
+        <div data-upcoming><p class="sub" role="status">${t("Loading…")}</p></div>
+        ${can("schedule") ? `<p class="sub"><a href="#/schedule">${t("Plan → Calendar")}</a></p>` : ""}
       </section>`;
   }
-  if (showMeasured) {
-    html.numbers = `<section class="dash-block-plain" aria-labelledby="day-details-title"><h2 id="day-details-title" class="dash-block-title">${t("Key numbers")}</h2><div data-day-numbers></div></section>`;
-    html.sleep = `<section class="card" aria-labelledby="day-sleep-title"><h2 id="day-sleep-title">${isToday ? t("Last night") : t("Sleep")}</h2><div data-day-sleep></div></section>`;
-    html.body = `<section class="card dash-body" aria-labelledby="day-body-title"><h2 id="day-body-title">${t("Body and measurements")}</h2><div data-day-body><p class="sub" role="status">${t("Loading…")}</p></div></section>`;
-    html.timeline = `<section class="card" aria-labelledby="day-timeline-title"><h2 id="day-timeline-title">${t("Timeline")}</h2><div data-timeline></div></section>`;
-    // Collapsed by default: the summary names what is inside once it has loaded.
-    html.other = `<section class="dash-block-plain" aria-labelledby="day-other-title"><h2 id="day-other-title" class="dash-block-title">${t("Other measurements")}</h2>
-      <details class="collapsible" data-other-details><summary data-other-summary>${t("Show the measurements")}</summary><div data-day-other></div></details></section>`;
-  }
-  if (showBoard) {
-    html.bests = `<section class="card dash-bests" aria-labelledby="dash-bests-title"><h2 id="dash-bests-title">${t("Best efforts")}</h2><div data-bests></div></section>`;
-  }
-  if (showDiary) {
-    html.diary = `<section class="card" id="diary" aria-labelledby="diary-title">
-      <h2 id="diary-title">${t("Diary")}</h2>
-      <details class="collapsible start-diary" data-diary${query?.get("section") === "diary" ? " open" : ""}>
-        <summary>${t("History, complaints and more ways to add")}</summary>
-        <p class="sub">${t("Your notes, how you feel, and what hurts, day by day. Add a note with dates and tags, or mark pain on the body map.")}</p>
-        <div data-diary-panel></div>
-      </details>
-    </section>`;
-  }
-  // Blocks with nothing to show are left out and named in one line below. What another
-  // shown block already has is not repeated as a key number, so that is settled first.
+  if (dayReply) html.day = dayTileHtml({ isToday, showMeasured, journal, measured, line: showMeasured ? dayLineText(dayReply, meta.data.metrics, day.journal?.notes?.length || 0) : "" });
+  if (complaints) html.complaints = `<section class="card dash-complaints" aria-labelledby="dash-complaints-title">${complaints}</section>`;
+  // Tiles with nothing to show are left out and named in one line below. What Recovery
+  // already shows is not repeated as a key number; weight lives on Health → Body.
   const hiddenIds = new Set(Array.isArray(prefs.dashboard_hidden) ? prefs.dashboard_hidden : []);
   const shownMetrics = [
     ...(html.recovery && !hiddenIds.has("recovery") ? RECOVERY_ROWS.map(([metric]) => metric) : []),
-    ...(html.body && !hiddenIds.has("body") ? ["body.weight"] : []),
+    "body.weight",
   ];
   const empty = [];
+  if (showBoard && (failed(d.load) || formTileEmpty(d.load))) empty.push("form");
   if (showMeasured && dayReply) {
-    empty.push(...emptyDayBlocks(dayReply, meta.data.metrics, shownMetrics));
-    if (bodyEmpty(bodySummary, dayReply.data.day.body_measurements || [])) empty.push("body");
-    // The timeline loads later. Without a night and without numbers there is rarely one:
-    // it then stays out of sight until it turns out to have something.
-    if (empty.includes("numbers") && empty.includes("sleep")) empty.push("timeline");
+    const gone = emptyDayBlocks(dayReply, meta.data.metrics, shownMetrics);
+    const noSleepHere = isToday || gone.includes("sleep");
+    if (gone.includes("numbers") && gone.includes("other") && noSleepHere && !journal && !measured) empty.push("day");
   }
-  const blocks = arrangedBlocks(prefs, Object.keys(html), empty);
+  const blocks = arrangedBlocks(prefs, Object.keys(html), empty, { checkedIn });
   const shownIds = new Set(blocks.filter((block) => !block.hidden && !block.noData).map((block) => block.id));
   const canArrange = !share;
   view.innerHTML = `
@@ -226,17 +195,19 @@ export async function render(view, { args, query, meta, stale }) {
       <section class="card dash-arrange" id="dash-arrange" aria-labelledby="dash-arrange-title"${arrangeOpen ? "" : " hidden"}></section>
     </div>` : ""}`;
 
-  bindRefresh(view, { args, query, meta, stale });
   bindAdviceRefresh(view, { stale, done: () => (stale() ? null : render(view, { args, query, meta, stale })) });
   bindSleepCheck(view, date, { args, query, meta, stale });
-  bindGroupTrainings(view);
   bindDayPicker(view, today);
   for (const button of view.querySelectorAll("[data-block-retry]")) {
     button.addEventListener("click", () => {
       if (!stale()) render(view, { args, query, meta, stale });
     });
   }
-  bindCollapse(view.querySelector("[data-dash-blocks]"), prefs, { canSave: canArrange });
+  // The form chart is drawn when its tile is open: it loads six weeks and needs its size.
+  const onOpen = (id) => {
+    if (id === "form") mountFormTileChart(view.querySelector("[data-form-chart-host]"), stale);
+  };
+  bindCollapse(view.querySelector("[data-dash-blocks]"), prefs, { canSave: canArrange, onOpen });
   const noData = { share, sourceConnected: setup ? setup.steps.source : true };
   paintNoData(view, blocks, noData);
   if (narrow && guide) {
@@ -246,7 +217,7 @@ export async function render(view, { args, query, meta, stale }) {
     else view.querySelector("[data-dash-blocks]")?.insertAdjacentHTML("beforebegin", guide);
   }
   bindSetupGuide(view);
-  const remountArrange = canArrange ? bindArrange(view, { blocks, prefs, empty, noData, ctx: { args, query, meta, stale } }) : null;
+  if (canArrange) bindArrange(view, { blocks, prefs, empty, checkedIn, noData, ctx: { args, query, meta, stale } });
   const checkin = view.querySelector("[data-dash-checkin]");
   if (checkin) mountQuickLog(checkin, meta, stale, { variant: "dashboard" });
   bindComplaints(view, { args, query, meta, stale });
@@ -277,9 +248,9 @@ export async function render(view, { args, query, meta, stale }) {
     work.push(
       get("weather").then((reply) => {
         if (stale() || !weatherHost.isConnected) return;
-        const day = (reply.data?.days || []).find((w) => w.date === date);
+        const forecast = (reply.data?.days || []).find((w) => w.date === date);
         setWeatherUnits(meta?.data?.weather_units);
-        weatherHost.innerHTML = weatherHtml(day, reply.data?.location);
+        weatherHost.innerHTML = weatherHtml(forecast, reply.data?.location);
       }, () => {}),
     );
   }
@@ -292,83 +263,79 @@ export async function render(view, { args, query, meta, stale }) {
   if (dayReply && Object.values(hosts).some(Boolean)) {
     work.push(
       mountDayDetails(hosts, { date, today, meta, stale, reply: dayReply, timelinePromise, shown: shownMetrics }).then((result) => {
-        const summary = view.querySelector("[data-other-summary]");
+        if (stale()) return;
         const names = [...view.querySelectorAll("[data-day-other] .domains > .card > h3")].map((h) => h.textContent.trim());
-        if (summary && names.length) summary.textContent = t("{n} groups: {names}", { n: names.length, names: names.join(", ") });
-        // The timeline is now known: show it when it has something, leave it out when not.
-        const timeline = blocks.find((block) => block.id === "timeline");
-        const el = view.querySelector('.dash-block[data-block="timeline"]');
-        if (!timeline || !el || stale() || result?.timelineEmpty == null) return;
-        const pinned = (prefs.dashboard_pinned || []).includes("timeline");
-        const was = Boolean(timeline.noData);
-        timeline.noData = result.timelineEmpty && !pinned;
-        el.hidden = timeline.noData;
-        result.draw?.();
-        paintNoData(view, blocks, noData);
-        // The arrange panel lists the block as it now is; left alone while you are in it.
-        if (was !== timeline.noData && !view.querySelector("#dash-arrange")?.contains(document.activeElement)) remountArrange?.();
+        const other = view.querySelector("[data-day-other-wrap]");
+        if (other) other.hidden = !names.length;
+        const summary = view.querySelector("[data-other-summary]");
+        if (summary && names.length) summary.textContent = t("Other measurements: {names}", { names: names.join(", ") });
+        // The timeline is known now: drawn when it has something, else left out of the tile.
+        const wrap = view.querySelector("[data-timeline-wrap]");
+        if (wrap && result?.timelineEmpty != null) {
+          wrap.hidden = result.timelineEmpty;
+          result.draw?.();
+        }
       }),
     );
   }
-  const body = view.querySelector("[data-day-body]");
-  if (body) {
-    work.push(mountBody(body, {
-      date,
-      today,
-      meta,
-      stale,
-      measurements: dayReply?.data.day.body_measurements || [],
-      timezone: dayReply?.meta.timezone,
-      share: meta.data.share,
-      summary: bodySummary,
-    }));
-  }
   const upcoming = view.querySelector("[data-upcoming]");
   if (upcoming) mountUpcoming(upcoming, { today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard });
-  const bests = view.querySelector("[data-bests]");
-  if (bests) mountBests(bests, { period: prefs.best_runs_period, sport: prefs.best_sport, canSave: !share, stale, linkActivities: can("activities") });
-  const calendarDetails = view.querySelector("[data-calendar-details]");
-  if (calendarDetails) {
-    const calendar = calendarDetails.querySelector("[data-calendar]");
-    const mount = () => {
-      if (calendarDetails.dataset.mounted) return null;
-      calendarDetails.dataset.mounted = "1";
-      return mountCalendar(calendar, { query: query || new URLSearchParams(), meta, stale }, { hashBase: dayHref(date, today) }).catch((error) => {
-        if (!stale()) calendar.innerHTML = `<div class="notice error" role="alert">${esc(t("Could not load this page: {error}", { error: error.message }))}</div>`;
-      });
-    };
-    if (calendarDetails.open) work.push(mount());
-    calendarDetails.addEventListener("toggle", () => calendarDetails.open && mount());
-  }
-  const diary = view.querySelector("[data-diary]");
-  if (diary) {
-    const mount = () => {
-      if (diary.dataset.mounted) return;
-      diary.dataset.mounted = "1";
-      const host = diary.querySelector("[data-diary-panel]");
-      mountDiary(host, { query: query || new URLSearchParams(), meta, stale }, {
-        embedded: true,
-        skipHeading: true,
-        hashBase: dayHref(date, today),
-        section: "diary",
-        entryForms: canDiary || (!share && isToday) ? { checkin: false } : false,
-      }).catch((error) => {
-        if (!stale()) host.innerHTML = `<div class="notice error" role="alert">${esc(t("Could not load the diary: {error}", { error: error.message }))}</div>`;
-      });
-    };
-    if (diary.open) mount();
-    diary.addEventListener("toggle", () => diary.open && mount());
-  }
+  const records = view.querySelector("[data-week-records]");
+  if (records) work.push(mountWeekRecords(records, { today, stale, linkActivities: can("activities") }));
   await Promise.all(work);
   if (stale()) return;
-  const section = query?.get("section");
   if (pendingFocus) {
     view.querySelector(pendingFocus)?.focus();
     pendingFocus = null;
-  } else if (section === "calendar" || section === "diary") {
-    view.querySelector(`#${section}`)?.scrollIntoView({ block: "start" });
   } else {
     restoreViewState(view, viewState);
+  }
+}
+
+// The day tile (#247): folded, one line (steps, stress, Body Battery, notes); open, the key
+// numbers with their last 14 days, the timeline, the other measurements, what you noted and
+// what was measured (weight, blood pressure). On another day it also holds that night.
+function dayTileHtml({ isToday, showMeasured, journal, measured, line }) {
+  const title = isToday ? t("The day in numbers") : t("This day in numbers");
+  const noted = journal || (!isToday ? `<p class="sub">${t("Nothing noted for this day.")}</p>` : "");
+  return `<section class="card dash-day" aria-labelledby="dash-day-title">
+    <h2 id="dash-day-title">${title}</h2>
+    ${showMeasured ? `<p class="dash-keep-line dash-day-line">${esc(line || t("Nothing recorded for this day yet."))}</p>` : ""}
+    ${showMeasured ? `<div data-day-numbers></div>` : ""}
+    ${showMeasured && !isToday ? `<h3>${t("Sleep")}</h3><div data-day-sleep></div>` : ""}
+    ${showMeasured ? `<div data-timeline-wrap><h3>${t("Timeline")}</h3><div data-timeline></div></div>` : ""}
+    ${showMeasured ? `<details class="collapsible" data-day-other-wrap><summary data-other-summary>${t("Other measurements")}</summary><div data-day-other></div></details>` : ""}
+    ${noted ? `<div class="day-diary"><h3>${isToday ? t("Noted today") : t("This day in your diary")}</h3>${noted}</div>` : ""}
+    ${measured ? `<h3>${isToday ? t("Measured today") : t("Measured on this day")}</h3>${measured}` : ""}
+  </section>`;
+}
+
+// A group training waiting for a decision: one line to Waiting for you, where you decide.
+function groupWaitingHtml(list) {
+  const n = Array.isArray(list) ? list.length : 0;
+  if (!n) return "";
+  const text = n === 1 ? t("Waiting for you: a group training from RunSynergy") : t("Waiting for you: {n} group trainings from RunSynergy", { n: number(n) });
+  return `<p class="sub dash-group-waiting"><a href="#/inbox">${esc(text)}</a></p>`;
+}
+
+// A new best of the last 12 months set this week, in the week tile (#247).
+async function mountWeekRecords(host, { today, stale, linkActivities }) {
+  const monday = addDays(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
+  try {
+    const { data } = await get("bests", { sport: "all", period: "last_365d" });
+    if (stale() || !host.isConnected) return;
+    const found = weekRecords(data, monday);
+    if (!found.length) return;
+    const item = ({ label, value, ref }) => {
+      const name = esc(ref.name || sportName(ref.sport));
+      const link = linkActivities && ref.activity ? `<a href="#/activity/${encodeURIComponent(ref.activity)}">${name}</a>` : name;
+      return `<li>${esc(label)}: <b>${esc(value)}</b> · ${link}</li>`;
+    };
+    host.innerHTML = `<h3>${esc(found.length === 1 ? t("New record this week") : t("New records this week"))}</h3>
+      <p class="sub">${esc(t("Your best of the last 12 months."))}</p><ul class="trends">${found.map(item).join("")}</ul>`;
+    host.hidden = false;
+  } catch {
+    // no record line; the week itself is shown
   }
 }
 
@@ -387,11 +354,9 @@ function layoutHtml(blocks, html) {
     flow = "";
   };
   for (const block of blocks) {
-    // Left out for lack of data: not drawn. The timeline is only known once it has loaded,
-    // so it is drawn out of sight and shown when it has something.
-    const waiting = block.noData && block.id === "timeline";
-    if (block.hidden || (block.noData && !waiting)) continue;
-    const piece = `<div class="dash-block" data-block="${esc(block.id)}"${waiting ? " hidden" : ""}>${html[block.id]}</div>`;
+    // Left out for lack of data: not drawn, named in the line below the tiles.
+    if (block.hidden || block.noData || !html[block.id]) continue;
+    const piece = `<div class="dash-block" data-block="${esc(block.id)}">${html[block.id]}</div>`;
     if (block.wide) {
       close();
       out += piece;
@@ -422,7 +387,7 @@ function relayout(container, blocks) {
   for (const block of blocks) {
     const el = byId[block.id];
     if (block.hidden || !el) continue;
-    el.hidden = Boolean(block.noData); // left out for lack of data (the timeline waits here)
+    el.hidden = Boolean(block.noData); // left out for lack of data
     if (block.wide) {
       flow = null;
       fragment.append(el);
@@ -439,29 +404,21 @@ function relayout(container, blocks) {
   if (!container.children.length) container.innerHTML = `<p class="empty">${t("Every block is hidden. Choose Arrange the start page to show them again.")}</p>`;
 }
 
-function bindArrange(view, { blocks, prefs, empty, noData, ctx }) {
+function bindArrange(view, { blocks, prefs, empty, checkedIn, noData, ctx }) {
   const panel = view.querySelector("#dash-arrange");
   const toggle = view.querySelector("[data-arrange-toggle]");
   const container = view.querySelector("[data-dash-blocks]");
-  if (!panel || !toggle) return null;
+  if (!panel || !toggle) return;
   const available = blocks.map((block) => block.id);
-  // The editor sits in a host of its own, so it can be set up again when the page learns
-  // more about a block (the timeline turns out to be empty, or not) after it was drawn.
-  const mount = () => {
-    const host = document.createElement("div");
-    panel.replaceChildren(host);
-    mountArrange(host, {
+  mountArrange(panel, {
     blocks,
     prefs,
     onChange: (next, change) => {
-      // The timeline's state is what the page found out after loading, not the first guess.
-      const known = blocks.find((block) => block.id === "timeline");
-      const emptyNow = [...empty.filter((id) => id !== "timeline"), ...(known?.noData ? ["timeline"] : [])];
-      const arranged = arrangedBlocks(next, available, emptyNow);
+      const arranged = arrangedBlocks(next, available, empty, { checkedIn });
       const missing = arranged.some((block) => !block.hidden && !block.noData && !container.querySelector(`[data-block="${block.id}"]`));
-      // Pinning or letting go of an empty block changes what is drawn: draw the page again.
+      // A tile shown again, or an empty one pinned, has to load: draw the page again, with
+      // focus back where it was.
       if (missing || "dashboard_pinned" in (change?.changes || {})) {
-        // A block shown again has to load: draw the page again, focus back where it was.
         const active = document.activeElement;
         pendingFocus = active?.dataset?.show ? `#dash-arrange input[data-show="${active.dataset.show}"]` : "#dash-arrange [data-arrange-reset]";
         if (!ctx.stale()) render(view, ctx);
@@ -470,9 +427,7 @@ function bindArrange(view, { blocks, prefs, empty, noData, ctx }) {
       relayout(container, arranged);
       paintNoData(view, arranged, noData);
     },
-    });
-  };
-  mount();
+  });
   toggle.addEventListener("click", () => {
     arrangeOpen = panel.hidden;
     panel.hidden = !arrangeOpen;
@@ -485,31 +440,6 @@ function bindArrange(view, { blocks, prefs, empty, noData, ctx }) {
     panel.hidden = true;
     toggle.setAttribute("aria-expanded", "false");
     toggle.focus();
-  });
-  return mount;
-}
-
-function bindRefresh(view, ctx) {
-  view.querySelector("[data-dashboard-refresh]")?.addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-    const beforeRefresh = captureViewState(view);
-    button.disabled = true;
-    try {
-      await render(view, ctx);
-      if (!ctx.stale()) restoreViewState(view, beforeRefresh);
-    } catch (error) {
-      if (!ctx.stale() && button.isConnected) {
-        button.disabled = false;
-        let failure = view.querySelector("[data-refresh-error]");
-        if (!failure) {
-          failure = document.createElement("p");
-          failure.dataset.refreshError = "";
-          failure.className = "notice error";
-          button.after(failure);
-        }
-        failure.textContent = t("Refresh failed: {error}. The previous result is still shown.", { error: error.message });
-      }
-    }
   });
 }
 
@@ -540,7 +470,6 @@ function headerHtml(d, zone, { date, today, showBoard }) {
         ${next}
         ${isToday ? "" : `<a class="btn" href="#/dashboard">${t("Today")}</a>`}
       </nav>
-      ${showBoard ? `<button class="btn" data-refresh-key="dashboard-refresh" data-dashboard-refresh>${t("Refresh")}</button>` : ""}
     </div>
     ${warning}
   </header>`;
@@ -816,14 +745,7 @@ function bindComplaints(view, ctx) {
   }
 }
 
-const FORM_MEANING = {
-  fresh: N("Training load: rested, ready for a hard session."),
-  neutral: N("Training load: in balance."),
-  "optimal training": N("Training load: building fitness; some tiredness is normal."),
-  "overreaching risk": N("Training load: very tired; plan rest soon."),
-};
-
-function recoveryHtml(recovery, load, verdict = null) {
+function recoveryHtml(recovery, verdict = null) {
   if (failed(recovery)) return `<h2 id="dash-recovery-title">${t("Recovery")}</h2>${errorHtml()}`;
   const rows = RECOVERY_ROWS.map(([metric, label]) => {
     const block = recovery?.[metric];
@@ -832,14 +754,11 @@ function recoveryHtml(recovery, load, verdict = null) {
     return `<tr><th scope="row"><a href="#/metrics?m=${encodeURIComponent(metric)}">${t(label)}</a></th>
       <td><span class="chip ${meaning.tone}">${esc(meaning.text)}</span></td></tr>`;
   }).join("");
-  // Training load as meaning, not a number: the figures are on Planning & progress, which
-  // the week card next to this one links to (one link in the top of the page, not two).
-  const formText = !failed(load) && isNum(load?.tsb) ? FORM_MEANING[load.form] : null;
-  const form = formText ? `<p class="sub">${esc(t(formText))}</p>` : "";
+  // Folded, the summary and the three signs stay; form has a tile of its own (#247).
   const body = rows
-    ? `<div class="table-wrap"><table aria-label="${esc(t("Recovery"))}"><tbody>${rows}</tbody></table></div>`
-    : `<div class="empty">${t("No recovery data today yet.")}</div>`;
-  return `<h2 id="dash-recovery-title">${t("Recovery")}</h2>${rows ? recoverySummary(recovery, verdict) : ""}${body}${form}`;
+    ? `<div class="table-wrap dash-keep-line"><table aria-label="${esc(t("Recovery"))}"><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty dash-keep-line">${t("No recovery data today yet.")}</div>`;
+  return `<h2 id="dash-recovery-title">${t("Recovery")}</h2>${rows ? recoverySummary(recovery, verdict) : ""}${body}`;
 }
 
 function recoverySummary(recovery, verdict) {
@@ -874,17 +793,20 @@ function recoveryMeaning(metric, block) {
   return { tone: "", text: t("normal") };
 }
 
+// This week (#247): folded, one sentence and a bar per sport; open, the day strip, the
+// sessions, a new record and the way to Plan → Week.
 function weekHtml(week, today, progress, shared) {
-  if (failed(week)) return `<h2 id="dash-week-title">${t("This week")}</h2>${errorHtml()}`;
+  const title = `<h2 id="dash-week-title">${t("This week")}</h2>`;
+  if (failed(week)) return `${title}${errorHtml()}`;
+  const records = `<div class="dash-week-records" data-week-records hidden></div>`;
+  const link = !shared || shared.has("planning") ? `<p class="sub"><a href="#/planning">${t("Plan → Week")}</a></p>` : "";
   // With a plan this week: per sport, goal against done and what is still planned.
   if (progress && !failed(progress) && progress.has_plan) {
-    return `<h2 id="dash-week-title">${t("This week against your plan")}</h2>
+    return `${title}
       ${weekProgressHtml(progress, { linkActivities: !shared || shared.has("activities") })}
       ${weekStripHtml(week, today)}
-      <p class="sub"><a href="#/planning">${t("Planning & progress")}</a></p>`;
+      ${records}${link}`;
   }
-  const plan = week?.compare === "plan";
-  const title = plan ? t("This week against your plan") : t("This week against your usual week");
   const actual = week?.actual || week?.this || {};
   const target = week?.target || week?.usual_week || {};
   // Without a target (a plan with no distance, a first week) there is nothing to fill:
@@ -911,12 +833,13 @@ function weekHtml(week, today, progress, shared) {
     : `${bar(t("Distance"), actual.distance_m || 0, target.distance_m || 0, (value) => km(value))}
       ${bar(t("Time"), actual.moving_s || 0, target.moving_s || 0, (value) => hoursMinutes(value))}
       ${bar(t("Climb"), actual.ascent_m || 0, target.ascent_m || 0, (value) => `${number(value)} m`)}`;
-  const note = week?.note?.title ? `<p class="sub">${esc(week.note.title)}</p>` : "";
-  return `<h2 id="dash-week-title">${esc(title)}</h2>
-    ${note}
-    <div class="zones">${rows}</div>
+  const against = week?.compare === "plan" ? t("Against your plan.") : t("Against your usual week.");
+  const note = week?.note?.title ? ` ${esc(week.note.title)}` : "";
+  return `${title}
+    <p class="sub dash-keep-line">${esc(against)}${note}</p>
+    <div class="zones dash-keep-line">${rows}</div>
     ${weekStripHtml(week, today)}
-    <p class="sub"><a href="#/planning">${t("Planning & progress")}</a></p>`;
+    ${records}${link}`;
 }
 
 // Monday to Sunday as links to each day, with what the plan says about it.

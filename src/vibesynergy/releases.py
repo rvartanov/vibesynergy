@@ -870,6 +870,26 @@ ITEMS: tuple[Item, ...] = (
         "Settings under More. Each home opens on the tab you were last on; old addresses "
         "keep working.",
     ),
+    Item(
+        "247-today",
+        "you",
+        "Today is eight tiles in your order, folded to what matters: advice, check-in, "
+        "recovery, form, this week, coming up, the day in numbers and complaints. Open one "
+        "with a tap; a filled-in check-in moves to the bottom.",
+    ),
+    Item(
+        "247-form",
+        "you",
+        "The new Form tile shows your form zone, fitness and fatigue against a week ago, and "
+        "the last six weeks. Form uses the same five zones everywhere, with bounds from the "
+        "knowledge base.",
+    ),
+    Item(
+        "247-form-zones",
+        "ai",
+        "Form zones (transition, fresh, grey, optimal, high_risk) take their bounds from the "
+        "knowledge-base article form-zones; change them there with vibesynergy_kb_propose_change.",
+    ),
 )
 
 VERSION = RELEASES[0].version

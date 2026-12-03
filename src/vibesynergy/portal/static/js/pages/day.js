@@ -105,6 +105,21 @@ export function emptyDayBlocks(reply, catalogue, shown = []) {
   ];
 }
 
+// The day tile's one line when folded (#247): steps, stress and Body Battery, and the notes.
+const DAY_LINE = [
+  ["daily.steps", N("Steps {value}")],
+  ["recovery.stress.avg", N("Stress {value}")],
+  ["recovery.body_battery.max", N("Body Battery {value}")],
+];
+
+/** "Steps 8,432 · Stress 31 · Body Battery 78 · 2 notes", or "" when there is nothing. */
+export function dayLineText(reply, catalogue, notes = 0) {
+  const { values } = dayParts(reply, catalogue, []);
+  const bits = DAY_LINE.filter(([metric]) => isNum(values[metric])).map(([metric, key]) => t(key, { value: value(values[metric], catalogue?.[metric]?.unit) }));
+  if (notes) bits.push(notes === 1 ? t("1 note") : t("{n} notes", { n: notes }));
+  return bits.join(" · ");
+}
+
 export async function mountDayDetails(hosts, { date, today, meta, stale, reply, timelinePromise, shown = [] }) {
   const { data } = reply;
   const tz = reply.meta.timezone;

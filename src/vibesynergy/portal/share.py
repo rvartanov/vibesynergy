@@ -24,7 +24,8 @@ from vibesynergy.store.schema import share_link
 
 # Portal page -> the API routes it reads, and the ones it writes (only with can_write).
 PAGES: dict[str, dict[str, tuple[str, ...]]] = {
-    "dashboard": {"read": ("/dashboard", "/upcoming", "/best-runs", "/bests")},
+    # The Form tile draws its six weeks from /form (#247).
+    "dashboard": {"read": ("/dashboard", "/upcoming", "/best-runs", "/bests", "/form")},
     "calendar": {"read": ("/calendar",)},
     # One page since Today and Day merged; older links name either.
     "today": {"read": ("/today", "/day", "/body-summary")},
@@ -59,6 +60,7 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/plan/booklet",
             "/plan/season",
             "/races",
+            "/form",
         )
     },
     "training": {"read": ("/planning", "/training", "/power_curve", "/pace_curve", "/races")},

@@ -69,14 +69,6 @@ export function groupTrainingHtml(p) {
   </div>`;
 }
 
-export function groupTrainingsHtml(list) {
-  if (!Array.isArray(list) || !list.length) return "";
-  return `<div class="dash-group-trainings" aria-labelledby="dash-group-title">
-    <h3 id="dash-group-title">${esc(t("Group training from RunSynergy"))}</h3>
-    ${list.map(groupTrainingHtml).join("")}
-  </div>`;
-}
-
 export function bindGroupTrainings(view) {
   view.querySelectorAll("[data-adopt-group]").forEach((button) => {
     button.addEventListener("click", async () => {

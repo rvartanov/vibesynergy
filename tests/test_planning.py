@@ -117,7 +117,7 @@ def test_projection_runs_the_planned_load_to_each_race(runtime) -> None:
     assert by_day["2026-11-04"]["ctl"] == round(ctl, 1)
     races = {r["title"]: r for r in out["races"]}
     assert set(races) == {"WINTER TRAIL", "Example triathlon 2027"}
-    assert races["WINTER TRAIL"]["form_zone"] in {name for _, name in fitness_model.FORM_ZONES}
+    assert races["WINTER TRAIL"]["form_zone"] in fitness_model.ZONE_NAMES
     assert races["WINTER TRAIL"]["ctl"] == by_day["2026-12-20"]["ctl"]
 
 

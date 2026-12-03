@@ -34,6 +34,24 @@ The short "What changed" the portal shows after an update is in
   at the bottom, and Zoeken, Inzicht and Instellingen are under Meer. Every home opens on the
   tab you were last on, the menu name is the page title, the AI coach's settings and tasks
   are under Instellingen → AI-coach, and old addresses and share links keep working (#247).
+- Vandaag is now eight tiles in your order: Advies en plan, Check-in, Herstel, Vorm, Deze
+  week, Komt eraan, De dag in cijfers and Klachten last. Most are folded to their key line
+  (Komt eraan shows three days, De dag in cijfers one line with steps, stress, Body Battery
+  and your notes) and open with one tap, which is remembered. Once your check-in is filled
+  in it moves to the bottom. A group training that waits for you is one line to Wacht op
+  jou (#247).
+- The new Vorm tile shows today's form with its zone, fitness and fatigue against a week
+  ago, and opened, the last six weeks with the line to your races, the ramp rate and this
+  week's load per sport (#230, #247).
+- Form has one set of words everywhere: Overgang, Fris, Grijze zone, Optimaal and Hoog
+  risico. Their bounds are in the knowledge base (article "form-zones"), so your AI coach
+  can change them without an update (#247).
+- Readiness is called "Paraatheid" everywhere in Dutch (#247).
+- A new best of the last 12 months shows in Deze week; the full lists stay under Training →
+  Prestaties. Body and measurements, the diary and the full calendar left Vandaag for their
+  own pages; a measurement of today is in De dag in cijfers (#247).
+- One "Bijgewerkt · Vernieuwen" under the header: Vandaag lost its own Verversen button and
+  the footer its second "last updated" line (#247).
 
 ## 0.1.0-beta.0.42 – 3-12-2026
 

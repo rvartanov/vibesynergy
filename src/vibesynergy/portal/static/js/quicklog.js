@@ -21,6 +21,11 @@ const DASHBOARD_QUESTIONS = [
   ["motivation", N("Motivation"), N("low"), N("high")],
 ];
 
+/** Whether today's check-in on the start page is filled in: every question answered. */
+export function checkinComplete(checkin) {
+  return Boolean(checkin) && DASHBOARD_QUESTIONS.every(([field]) => checkin[field] != null);
+}
+
 function qlScaleHtml(field, checkin, label, low, high) {
   const dot = (n) =>
     `<button type="button" class="ql-dot${checkin[field] === n ? " on" : ""}" data-field="${field}" data-value="${n}" aria-pressed="${checkin[field] === n}">${n}</button>`;
