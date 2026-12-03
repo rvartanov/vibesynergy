@@ -3,13 +3,14 @@ registers these modules in sequence, so routes match exactly as before."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from vibesynergy import dropfolder, history, imports, uploads
+from vibesynergy.core.timeutil import Window
 from vibesynergy.i18n import translator
 from vibesynergy.portal.api import (
     WRONG_ARCHIVE,
@@ -27,6 +28,21 @@ from vibesynergy.query import (
     views,
 )
 from vibesynergy.query import series as qs
+
+
+# How many days of pain log (and of training next to it) Health → Complaints shows.
+INJURY_DAYS = 120
+
+
+def injury_choices() -> dict[str, Any]:
+    """What the form that logs pain or adds a complaint offers."""
+    return {
+        "body_parts": journal.BODY_PARTS,
+        "sides": journal.SIDES,
+        "kinds": journal.KINDS,
+        "statuses": journal.STATUSES,
+        "timings": journal.TIMINGS,
+    }
 
 
 def register(kit: PortalKit) -> None:
@@ -81,14 +97,31 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/injuries")
     def injuries_page(lang: str = "en") -> dict[str, Any]:
-        """Health → Complaints & injuries: open ones first with their pain log and
-        warnings, then resolved ones; the same as vibesynergy_injuries."""
+        """Health → Complaints (#247): open ones first with their pain log and warnings,
+        then resolved ones (the same as vibesynergy_injuries), the daily training load and
+        time of the pain log's days for the pain chart, and the choices of the form that adds
+        a complaint."""
+        tdy = today()
+        items = journal.injuries(
+            engine, tdy, include_resolved=True, days=INJURY_DAYS, tr=translator(lang)
+        )
+        # The pain chart puts each day's pain next to the training of that day.
+        span = Window(tdy - timedelta(days=INJURY_DAYS - 1), tdy)
+        load = qs.series(
+            engine,
+            ["activity.load", "activity.duration"],
+            span,
+            granularity="day",
+            max_points=10_000,
+        )
         return envelope(
             {
-                "injuries": journal.injuries(
-                    engine, today(), include_resolved=True, days=120, tr=translator(lang)
-                )
-            }
+                "injuries": items,
+                "load": {"columns": load["columns"], "rows": load["rows"]},
+                "choices": injury_choices(),
+                "note": journal.NOT_A_DIAGNOSIS,
+            },
+            period={"start": str(span.start), "end": str(span.end)},
         )
 
     @router.get("/diary")
@@ -131,11 +164,7 @@ def register(kit: PortalKit) -> None:
                 "choices": {
                     "tags": journal.SUGGESTED_TAGS,
                     "checkin": journal.CHECKIN_FIELDS,
-                    "body_parts": journal.BODY_PARTS,
-                    "sides": journal.SIDES,
-                    "kinds": journal.KINDS,
-                    "statuses": journal.STATUSES,
-                    "timings": journal.TIMINGS,
+                    **injury_choices(),
                 },
                 "note": journal.NOT_A_DIAGNOSIS,
             },
