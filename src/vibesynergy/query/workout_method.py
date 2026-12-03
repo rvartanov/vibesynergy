@@ -166,6 +166,18 @@ def _labels(value: Any) -> bool:
     return isinstance(value, list) and len(value) == 1 and isinstance(value[0], str)
 
 
+def _scale(value: Any) -> bool:
+    """``{ param, min, max }``: a parameter and the whole numbers it may take."""
+    if not isinstance(value, dict) or set(value) != {"param", "min", "max"}:
+        return False
+    low, high = value["min"], value["max"]
+    return (
+        isinstance(value["param"], str)
+        and all(isinstance(x, int) and not isinstance(x, bool) for x in (low, high))
+        and 1 <= low <= high
+    )
+
+
 STEP_FIELDS = {
     "minutes": _number,
     "seconds": _number,
@@ -216,6 +228,9 @@ TEMPLATE_FIELDS = {
     # A template from the knowledge base only (#253): the step builder it uses and its sport.
     "structure": lambda v: v in STRUCTURES,
     "sport": lambda v: v in SPORTS,
+    # Which parameter sets the session's length when the plan asks for minutes (#285), for a
+    # template without ``minutes``: ``{ param = "reps", min = 2, max = 8 }``.
+    "scale": _scale,
     # steps and exercises are checked per item
 }
 # What a template from the knowledge base must have (#253).
@@ -492,6 +507,7 @@ def structured_template(
         missing += [f"{tid}.{key}" for key in lacking]
         return None
     out["sport"] = template_sport(tid, out)
+    _check_scale(tid, out, problems)
     return out
 
 
@@ -683,10 +699,20 @@ def merge(data: dict[str, Any] | None, seed: dict[str, Any]) -> tuple[dict, dict
             problems.append(f"{tid}.params must name {', '.join(base.get('params') or {})}")
             fallback.append("params")
             out["params"] = base.get("params") or {}
+        _check_scale(tid, out, problems)
         templates[tid] = out
         if fallback:
             fallbacks[tid] = fallback
     return templates, fallbacks, problems
+
+
+def _check_scale(tid: str, values: dict[str, Any], problems: list[str]) -> None:
+    """A ``scale`` must name one of the template's own parameters (#285); else it is left
+    out and named."""
+    scale = values.get("scale")
+    if scale is not None and scale["param"] not in (values.get("params") or {}):
+        problems.append(f"{tid}.scale names no parameter of the template")
+        del values["scale"]
 
 
 def from_body(body_md: str | None, *, version: int | None) -> Method:

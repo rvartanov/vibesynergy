@@ -128,6 +128,30 @@ def _shape(season: dict[str, Any]) -> list[Any]:
     ]
 
 
+def _friel_with_fixed_swims(rt) -> None:
+    """The Friel article with the swim pattern of before #285: every swim its template's own
+    length (no shares) and no long-course swim pattern, as the builder's own pattern has it."""
+    out: list[str] = []
+    table = ""
+    for line in (DOCS / "method-friel.md").read_text(encoding="utf-8").splitlines():
+        if line.startswith("["):
+            table = line.strip()
+        if table == "[variants.long_course.pattern.swim]":
+            continue
+        if table == "[pattern.swim]":
+            line = re.sub(r'(\[\d, "[a-z0-9]+"), [0-9.]+\]', r"\1]", line)
+        out.append(line)
+    knowledge.upsert_article(
+        rt.engine,
+        slug="method-friel",
+        title="Methode: Friel",
+        topic=plan_methods.TOPIC,
+        body_md="\n".join(out),
+        author="athlete",
+        status="active",
+    )
+
+
 @pytest.mark.parametrize(
     ("sport", "distance", "rhythm"),
     [("triathlon", "olympic", "3:1"), ("triathlon", "full", "2:1"), ("run", "marathon", "3:1")],
@@ -135,11 +159,13 @@ def _shape(season: dict[str, Any]) -> list[Any]:
 def test_friel_with_todays_values_builds_the_same_season_as_before(
     runtime, sport, distance, rhythm
 ) -> None:
+    """The engine reads the article as the builder's own pattern: with the swims of a set
+    length (the article sizes them from the swim hours since #285) the season is the same."""
     _workout_kb(runtime)
     _settings(runtime, sport=sport, distance=distance, rhythm=rhythm)
     before = _draft(runtime)
     assert before["method"]["plan_method"] is None  # the builder of before #253
-    _method_kb(runtime, "friel")
+    _friel_with_fixed_swims(runtime)
     after = _draft(runtime)
     assert after["method"]["plan_method"]["id"] == "friel"
     assert _shape(after) == _shape(before)

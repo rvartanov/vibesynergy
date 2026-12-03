@@ -149,6 +149,7 @@ key1 = "ride_force"
 [roles.swim]
 easy = "swim_technique"
 key1 = "swim_endurance"
+long = "swim_long"                      # #285: de lange zwemtraining van de lange afstand
 
 [pattern.run]
 base = [[1, "easy", 0.3], [2, "easy", 0.25], [6, "long", 0.45]]
@@ -164,12 +165,15 @@ peak = [[1, "key1"], [5, "long", 1.0]]
 recovery = [[5, "long", 1.0]]
 taper = [[1, "easy", 0.4], [5, "easy", 0.6]]
 race = [[1, "easy"]]
+# De zwemtrainingen delen de zwemuren van de week (het derde getal, #285), binnen
+# [limits.swim.*] van season-method; zonder getal houdt een training haar eigen lengte.
+# De verdeling is interpretatie van VS.
 [pattern.swim]
-base = [[0, "easy"], [2, "key1"]]
-build = [[0, "easy"], [2, "key1"]]
-peak = [[0, "easy"], [2, "key1"]]
+base = [[0, "easy", 0.45], [2, "key1", 0.55]]
+build = [[0, "easy", 0.45], [2, "key1", 0.55]]
+peak = [[0, "easy", 0.45], [2, "key1", 0.55]]
 recovery = [[0, "easy"]]
-taper = [[0, "easy"], [2, "key1"]]
+taper = [[0, "easy", 0.5], [2, "key1", 0.5]]
 race = [[0, "easy"]]
 
 [addons.strength]
@@ -224,7 +228,16 @@ missed_key = "move"                     # interpretatie: één dag schuiven als 
 ease_to = "easier"
 
 [variants.long_course]
-applies = { triathlon = ["middle", "full"] }
+applies = { triathlon = ["middle", "full"], swim = ["3800m", "5k"] }
+# Halve en hele afstand (#285): een lange zwemtraining op woensdag die opbouwt tot ongeveer
+# de wedstrijdafstand ([limits.swim.long] van season-method), en in opbouw en piek een derde
+# zwemtraining op vrijdag. Interpretatie van Friel's weekschema's voor de lange afstand
+# (drie keer zwemmen per week in de opbouw).
+[variants.long_course.pattern.swim]
+base = [[0, "easy", 0.4], [2, "long", 0.6]]
+build = [[0, "easy", 0.25], [2, "long", 0.45], [4, "key1", 0.3]]
+peak = [[0, "easy", 0.25], [2, "long", 0.45], [4, "key1", 0.3]]
+taper = [[0, "easy", 0.4], [2, "long", 0.6]]
 [variants.long_course.intensity]
 peak = { z1 = 0.75, z2 = 0.20, z3 = 0.05 }   # TID-2: racetempo (Z2–Z3) boven Z5-werk op de lange afstand
 

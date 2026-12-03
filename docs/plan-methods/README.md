@@ -114,6 +114,60 @@ max = { base = 180, build = 210, peak = 240, recovery = 120, taper = 150, race =
 by_distance.full = { max = { base = 240, build = 300, peak = 330, recovery = 150 } }
 ```
 
+## Long sessions and the split (#285)
+
+Sessions grow to the distance, and the hours per sport come from the knowledge base:
+
+- **`scale` in a workout template** (`workout-method`, or a method's own `[templates.*]`):
+  for a template without `minutes`, the parameter that sets its length when the plan asks
+  for minutes, with its smallest and largest value: `scale = { param = "reps", min = 3,
+  max = 12 }`. A pattern row with a share (`[2, "long", 0.45]`) on such a template is sized
+  from the sport's minutes of the week: the largest value whose session is not longer than
+  asked. So the swims follow the swim hours. A row without a share, or a template without
+  `minutes` or `scale`, keeps the template's own length.
+- **A swim `long` role**: `[roles.swim] long = "swim_long"` (long repeats to about the race
+  distance) with its own `[limits.swim.long]` per distance, and a pattern for the long
+  course with a third swim in build and peak (`[variants.long_course.pattern.swim]`). Swim
+  limits are minutes at the plan's pace for a planned swim (2:30 per 100 m).
+- **`grow` in `[limits.<sport>.<role>]`** (also inside `by_distance.<distance>`):
+  `grow = { weeks = 8, from = 0.8, to = 1.0 }`. In the last `weeks` load weeks before the
+  taper of the segment's race the session has at least `from` times that week's `max`,
+  rising evenly to `to` times in the last load week. `phases = ["build", "peak"]` counts
+  only the load weeks of those phases (standard phases or the method's own ids); one of
+  `weeks` and `phases` must be there. The session takes the minutes from the sport's other
+  shared sessions (never below their `min`) and from hours the week has left, never from
+  another sport, and never more than its sport has that week. A fixed moment that counts
+  toward the hours shortens those other sessions first. Recovery, taper and race weeks
+  follow their own `max`. Without `grow` a long session is its share of the sport's hours,
+  as before.
+- **`[split.<sport>]`**: the share of the week's hours per sport for a plan with several
+  sports (`[split.triathlon]` with `swim`, `ride` and `run`), `by_distance.<distance>` on
+  top. The training method's own `[split]` (its variants included) replaces the season
+  method's. A plan with one sport has all the hours. Without a rule that names exactly the
+  plan's sports the builder uses its own shares (as it does for `[builder]`).
+- A sport method under another season method (CSS for the swims of an 80/20 triathlon) is
+  read with its own variants for the plan's sport and distance, so its long-course pattern
+  applies there too.
+
+```toml
+[split.triathlon]           # season-method
+swim = 0.25
+ride = 0.4
+run = 0.35
+by_distance.full = { swim = 0.2, ride = 0.5, run = 0.3 }
+
+[limits.swim.long]          # season-method
+min = 40
+max = { default = 45, race = 30 }
+by_distance.full = { max = { default = 100, recovery = 60, taper = 60 }, grow = { weeks = 8, from = 0.8, to = 1.0 } }
+
+[swim_long]                 # workout-method
+structure = "swim_sets"
+params = { reps = 4, metres = 400 }
+scale = { param = "reps", min = 3, max = 12 }
+# name, purpose, cue, load, steps as any template
+```
+
 ## Tables
 
 ```toml

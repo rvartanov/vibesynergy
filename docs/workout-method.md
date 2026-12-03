@@ -32,6 +32,11 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
 - `phases`, `load` (easy, moderate, hard), `easier` (het lichtere sjabloon), `kb_rules`,
   `params` (de standaardwaarden; welke parameters er zijn, bepaalt de opbouw),
   `evaluation` (bij een test: hoe VibeSynergy hem uitrekent, bijv. `ftp_pct`, `lthr_last_minutes`).
+- `scale` (#285, optioneel): voor een sjabloon zonder `minutes` de parameter die de lengte
+  zet als het schema om minuten vraagt, met zijn kleinste en grootste waarde:
+  `scale = { param = "reps", min = 2, max = 8 }`. De planbouwer kiest de grootste waarde
+  waarmee de training niet langer wordt dan gevraagd. Zonder `scale` houdt het sjabloon
+  zijn eigen lengte.
 - `steps`: per stap `minutes`, `seconds` of `metres`; een doel als `ftp_pct`, `lthr_pct`,
   `hr_zone` of `pace_zone` (`[laag, hoog]` of `[waarde]`); `cadence` (`[laag, hoog]`,
   `[]` is geen cadans); `cue` (`""` is geen cue). Een stap zonder duur krijgt die van de
@@ -258,6 +263,7 @@ cue = { nl = "Licht = RPE 3-4, Middel = RPE 5-6.", en = "Easy = RPE 3-4, Moderat
 phases = ["base", "build", "peak", "recovery"]
 load = "easy"
 params = { drills = 8, sets = 5, week = 1 }
+scale = { param = "sets", min = 3, max = 12 }   # de 100's nemen de minuten van de training op (#285)
 
 [swim_technique.steps]
 warmup = { metres = 300, pace_zone = [1], cue = "Licht" }
@@ -274,6 +280,7 @@ cue = { nl = "Middel = RPE 5-6, gelijkmatig.", en = "Moderate = RPE 5-6, steady.
 phases = ["base", "build", "peak"]
 load = "moderate"
 params = { reps = 4, metres = 300 }
+scale = { param = "reps", min = 2, max = 8 }
 easier = "swim_technique"
 
 [swim_endurance.steps]

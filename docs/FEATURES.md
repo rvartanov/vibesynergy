@@ -465,6 +465,17 @@ Details: [SOURCES.md](SOURCES.md).
   never shares its day with another session of its sport. After the build every week is
   checked (roles, limits, test days); what still is not there is a warning in the revision
   and the preview, and the AI coach's fine-tuning fills it instead of deferring it.
+- **Long sessions grow to the distance** (#285): the swims are sized from the week's swim
+  hours instead of a set length (the workout method names the parameter that scales a
+  template, `scale`), with a long swim that builds to about the race distance on the long
+  course and a third swim there in build and peak (the method's pattern). The long run, long
+  ride and long swim grow toward their KB maximum in the last load weeks before the taper
+  (`grow` in `[limits]`), taking minutes from the easy sessions of their own sport; a fixed
+  moment that counts toward your hours (a group run you coach) shortens the easy sessions
+  first, not the long one. Recovery and taper weeks keep their own, lower maximum. The share
+  of the hours per sport comes from the knowledge base (`[split]` in `season-method`, or the
+  training method's own). Every workout stays complete on its own. A plan with one sport, and
+  a knowledge base without these values, builds as before.
 - **Placement of strength, mobility and core** (#268): fixed weekdays and/or several placements
   combined (after an easy session, on a rest day, before a run, after strength, on a hard
   day): each week the builder picks the best day from what you allow. Strength had no choice
