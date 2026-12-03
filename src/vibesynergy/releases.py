@@ -947,6 +947,13 @@ ITEMS: tuple[Item, ...] = (
         "Recovery shows each night's HRV in the colour of where it falls against your normal "
         "band, with a mark below it, and your recovery markers that were under Zones.",
     ),
+    Item(
+        "290-builder-faults",
+        "you",
+        "Long sessions start from the long session you do now and grow by small steps from "
+        "week to week, also from one phase to the next. Key sessions keep their own length, "
+        "and the plan revision says what did not fit.",
+    ),
 )
 
 VERSION = RELEASES[0].version

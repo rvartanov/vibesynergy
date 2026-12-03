@@ -227,7 +227,7 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("hansons", "week.complete", 4, "59dc45bf30", "F3 pattern sessions dropped"),
     Known("hansons", "week.hours", 15, "4b36fe465e", "F3 week hours off the target"),
-    Known("hansons", "workout.progression", 2, "effa54f1fb", "F13 no progression over the phase"),
+    Known("hansons", "workout.progression", 2, "49135fd288", "F13 no progression over the phase"),
     Known("hansons", "workout.variety", 1, "5286896471", "F13 identical key sessions"),
     # lydiard
     Known("lydiard", "hard.before_race", 18, "90d394a8e1", "F10 hard day before a test or race"),
@@ -412,7 +412,7 @@ KNOWN_FAILURES: list[Known] = [
         "F3 a session under its minimum at low hours (named)",
     ),
     Known("reverse", "week.complete", 4, "0e0683e085", "F3 pattern sessions dropped"),
-    Known("reverse", "week.hours", 19, "1f6497a74b", "F3 week hours off the target"),
+    Known("reverse", "week.hours", 17, "f1777cd6dd", "F3 week hours off the target"),
     Known("reverse", "workout.variety", 17, "589d3a8733", "F13 identical key sessions"),
 ]
 

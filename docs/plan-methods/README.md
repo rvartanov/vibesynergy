@@ -149,6 +149,28 @@ Sessions grow to the distance, and the hours per sport come from the knowledge b
   toward the hours shortens those other sessions first. Recovery, taper and race weeks
   follow their own `max`. Without `grow` a long session is its share of the sport's hours,
   as before.
+- **`step` in `grow`** (#290): `grow = { step = 15 }` on the role itself (a `grow` inside
+  `by_distance.<distance>` adds its own keys to it): the most minutes the session is
+  longer than the longest one before it in the season (so at most this step from one load
+  week to the next, also across a phase boundary; a week that was short for another reason
+  does not hold the next ones down). With a step the session
+  starts growing early enough to reach the `grow` targets in such steps. Without it the
+  step has no limit, and the entry names the missing rule
+  (`limits.<sport>.long.grow.step`).
+- **Where a long session starts** (#290): with "build on recent training" on, a long
+  session starts from the long session the athlete does now: per sport the middle value
+  of the longest session per week over `[recent] lookback_weeks`. It is not planned below
+  that in the first weeks; when the method's maximum or the hours do not allow it, the
+  entry says so (`long_start`). A long session under the `grow` targets (too few hours,
+  or the step) is named with its weeks (`grow`). Without a recent value the method's own
+  build-up sets the start.
+- **`limits_as` on a phase** (#290): `{ id = "volume", maps_to = "base", limits_as = "peak" }`.
+  The load weeks of that phase read the session limits of the named standard phase (after
+  the phase's own id). For a method whose last phase before the taper maps to the base
+  (reverse periodisation), so its long sessions reach the peak's limits there.
+- **A long session in recovery weeks only** (#290): when a phase's load weeks have no
+  `long` row for a sport, a `long` row in its recovery weeks is planned as an easy session
+  (a recovery week never has the phase's only long session).
 - **`[split.<sport>]`**: the share of the week's hours per sport for a plan with several
   sports (`[split.triathlon]` with `swim`, `ride` and `run`), `by_distance.<distance>` on
   top. The training method's own `[split]` (its variants included) replaces the season
@@ -167,6 +189,7 @@ by_distance.full = { swim = 0.2, ride = 0.5, run = 0.3 }
 
 [limits.swim.long]          # season-method
 min = 40
+grow = { step = 10 }        # at most 10 minutes longer per load week
 max = { default = 45, race = 30 }
 by_distance.full = { max = { default = 100, recovery = 60, taper = 60 }, grow = { weeks = 8, from = 0.8, to = 1.0 } }
 

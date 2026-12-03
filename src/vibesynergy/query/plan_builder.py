@@ -1390,7 +1390,9 @@ def _sessions(
     another session of its sport (#268). ``grow``: per sport and role the minutes a session
     has at least this week (the KB's ``grow`` of its limits, #285): it takes them from the
     sport's other shared sessions (not below their minimum) and from hours the week has
-    left, and a fixed moment that counts toward the hours shortens those others first."""
+    left, and a fixed moment that counts toward the hours shortens those others first. Its
+    ``most`` (``LongSessions``, #290 F20) is the most such a session may have this week:
+    one step more than in the load week before."""
     counted = counted or {}
     from vibesynergy.query import workout_library
 
@@ -1433,8 +1435,12 @@ def _sessions(
     caps = list(bounds)
     top = getattr(limit, "top", None)
     for i in held:
-        if top is not None and (bounds[i] is None or bounds[i][1] is None):
-            caps[i] = (bounds[i][0] if bounds[i] is not None else None, top(shared_specs[i][1]))
+        own = bounds[i]
+        if top is not None and (own is None or own[1] is None):
+            caps[i] = (own[0] if own is not None else None, top(shared_specs[i][1]))
+    # A growing session is at most one step longer than in the load week before (#290 F20).
+    most = getattr(grow, "most", None)
+    steps = [most(spec[1], spec[4]) if most is not None else None for spec in shared_specs]
     floors = [
         int(b[0]) if b is not None and b[0] is not None else 20 for b in bounds
     ]  # the shortest each endurance session can be, the KB's minimum when it has one
@@ -1460,6 +1466,12 @@ def _sessions(
     wanted = sum(spec[3] or 0 for spec in shared_specs)
     factor = min(1.0, left / wanted) if wanted else 1.0
     least = _grow_targets(shared_specs, floors, minutes, out, counted, grow)
+    if any(cap is not None for cap in steps):
+        asked = [(w or 0) * factor for *_, w, _ in shared_specs]
+        first, _ = _capped(
+            shared_specs, _grown(shared_specs, asked, least, floors, left - sum(asked)), caps, held
+        )
+        caps = _stepped(shared_specs, caps, steps, first, least, counted)
     shared_rows: list[dict[str, Any]] = []
     below: dict[str, float] = {}
     for _ in range(4):  # rendered lengths differ a little from the asked minutes
@@ -1487,6 +1499,35 @@ def _sessions(
                     info.setdefault("missing", set()).add(f"limits.{spec[1]}.{spec[4]}")
     out += _counted_out(shared_rows, counted, render, [t is not None for t in least])
     return sorted(out, key=lambda s: (s["date"], s["sport"]))
+
+
+def _stepped(
+    specs: list[Spec],
+    caps: list[Any],
+    steps: list[float | None],
+    target: list[float],
+    least: list[float | None],
+    counted: dict[str, float],
+) -> list[Any]:
+    """The caps with the step of the growing sessions (#290 F20): ``steps`` holds per
+    session the most minutes it may really get this week. A fixed moment that counts
+    (``_counted_out``) shortens a session after the caps, so its cap here is that much
+    higher: the step is counted in the minutes the session ends up with."""
+    out = list(caps)
+    for i, (spec, cap) in enumerate(zip(specs, steps, strict=True)):
+        if cap is None:
+            continue
+        extra = counted.get(spec[1], 0.0)
+        if extra and least[i] is None:
+            mine = [j for j, other in enumerate(specs) if other[1] == spec[1]]
+            free = sum(target[j] for j in mine if least[j] is None)
+            keep = max(free - extra, 0.0) / free if free else 0.0
+            if keep <= 0.05:
+                continue  # the moment takes the session's place
+            cap = cap / keep
+        low, high = out[i] or (None, None)
+        out[i] = (low, cap if high is None else min(high, cap))
+    return out
 
 
 def _grow_targets(
@@ -1655,6 +1696,26 @@ def _test_due(test: dict[str, Any], week: dict[str, Any], last: int | None, inde
     return last is None or index - last >= int(gap)
 
 
+def pattern_rows(
+    plan: Any, sport: str, week: dict[str, Any]
+) -> list[tuple[int, str, float | None]] | None:
+    """The method's rows of a week for a sport (its pattern for a race, taper or recovery
+    week, the cycle week kind, its own phase, the standard phase; first match). A recovery
+    week has no long session when the load weeks of its phase have none (#290: reverse
+    periodisation had its long ride only in the recovery weeks of the intensity block): that
+    row is an easy session of the same share."""
+    phase_id, std, kind = week["method_phase"], week["phase"], week["kind"]
+    week_kind = week.get("week_kind")
+    keys = [k for k in (kind if kind != "load" else None, week_kind, phase_id, std) if k]
+    rows = plan.pattern(sport, keys)
+    if rows is None or kind != "recovery" or phase_id == "recovery":
+        return rows
+    load = plan.pattern(sport, [k for k in (phase_id, std) if k])
+    if load is None or any(role == "long" for _, role, _ in load):
+        return rows
+    return [(day, "easy" if role == "long" else role, share) for day, role, share in rows]
+
+
 def _method_specs(
     week: dict[str, Any],
     minutes: dict[str, float],
@@ -1686,7 +1747,7 @@ def _method_specs(
         )
 
     for sport in minutes:
-        rows = plan.pattern(sport, keys)
+        rows = pattern_rows(plan, sport, week)
         if rows is None:
             missing.append(f"pattern.{sport}.{keys[0]}")
             continue
@@ -2221,8 +2282,34 @@ def _limit_node(
         return None
     extra = (node.get("by_distance") or {}).get(distance or "")
     if isinstance(extra, dict):
-        node = {**node, **extra}
+        merged = {**node, **extra}
+        # ``grow`` of the role and of the distance together: the step of the role holds
+        # for every distance (#290 F20).
+        if isinstance(node.get("grow"), dict) and isinstance(extra.get("grow"), dict):
+            merged["grow"] = {**node["grow"], **extra["grow"]}
+        node = merged
     return node
+
+
+def week_keys(week: dict[str, Any], plan: Any) -> list[str]:
+    """A week's keys for a KB value per week (the session limits, #268), first match wins:
+    the cycle week kind, recovery/taper/race, the method's own phase, the standard phase
+    whose limits that phase follows (``limits_as``, #290) and the standard phase."""
+    kind = week["kind"]
+    phase_id = week.get("method_phase")
+    follows = plan.limits_as(phase_id) if plan is not None and kind == "load" else None
+    found = (week.get("week_kind"), kind if kind != "load" else None, phase_id, follows)
+    return [k for k in (*found, week["phase"]) if k]
+
+
+def grow_step(node: dict[str, Any] | None) -> float | None:
+    """The most minutes a growing session gains from one load week to the next (``step`` of
+    ``grow`` in its limits, #290 F20), or None: the KB names none."""
+    rule = node.get("grow") if node else None
+    step = rule.get("step") if isinstance(rule, dict) else None
+    if isinstance(step, bool) or not isinstance(step, (int, float)) or step <= 0:
+        return None
+    return float(step)
 
 
 def _limit_value(value: Any, keys: list[str]) -> float | None:
@@ -2293,6 +2380,225 @@ def grow_target(
         return None
     done = mine.index(index) / (len(mine) - 1) if len(mine) > 1 else 1.0
     return top * (low + (high - low) * done)
+
+
+class LongSessions:
+    """The growing sessions of a season, week by week (#285, #290 F20 and F6).
+
+    A long session starts from what the athlete does now (``now``: per sport the minutes of
+    his recent long session, ``recent_start``) and is never planned below it in a load week
+    of the first segment. It is at most the KB's step (``grow.step`` of its limits) longer
+    than the longest one before it in the segment, also across a phase boundary, and it
+    starts growing early enough to reach the KB's ``grow`` targets in such steps. Recovery,
+    taper and race weeks follow their own limits. What does not fit (the hours, the step, a
+    maximum below what the athlete does now, a KB without a step) is named in the entry
+    (``notes``)."""
+
+    def __init__(
+        self,
+        table: dict[str, Any] | None,
+        distance: str | None,
+        frame: list[dict[str, Any]],
+        plan: Any,
+        now: dict[str, float] | None = None,
+    ) -> None:
+        self.table, self.distance, self.frame, self.plan = table, distance, frame, plan
+        self.now = {k: float(v) for k, v in (now or {}).items() if v}
+        self.prev: dict[tuple[str, str], float] = {}
+        self.segment: Any = None
+        self._targets: dict[tuple[str, str], list[float | None]] = {}
+        self._asked: dict[tuple[str, str], dict[str, Any]] = {}
+        self._started: set[str] = set()
+        self.no_step: set[str] = set()
+        self.start: dict[str, dict[str, Any]] = {}
+        self.short: dict[str, list[dict[str, Any]]] = {}
+
+    def targets(self, sport: str, role: str) -> list[float | None]:
+        """The KB's ``grow`` target of every week of the season (``grow_target``)."""
+        key = (sport, role)
+        if key not in self._targets:
+            self._targets[key] = [
+                grow_target(
+                    self.table, sport, role, week_keys(w, self.plan), self.distance, self.frame, i
+                )
+                for i, w in enumerate(self.frame)
+            ]
+        return self._targets[key]
+
+    def bounds(self, sport: str, role: str | None, index: int) -> tuple[float | None, float | None]:
+        """(least, most) minutes of a session of this sport and role in week ``index``."""
+        if not role:
+            return None, None
+        week = self.frame[index]
+        node = _limit_node(self.table, sport, role, self.distance)
+        base = self.targets(sport, role)[index] if node is not None else None
+        if week["kind"] != "load":
+            return base, None
+        step = grow_step(node)
+        first = week.get("segment") == self.frame[0].get("segment")
+        now = self.now.get(sport) if role == "long" and first else None
+        least = base
+        if step is not None:
+            # Early enough to reach what the weeks ahead ask in steps of at most ``step``.
+            ahead = 0
+            targets = self.targets(sport, role)
+            for j in range(index + 1, len(self.frame)):
+                later = self.frame[j]
+                if later.get("segment") != week.get("segment"):
+                    break
+                if later["kind"] != "load":
+                    continue
+                ahead += 1
+                wanted = targets[j]
+                if wanted is not None:
+                    least = max(least or 0.0, wanted - step * ahead)
+        if now is not None:
+            least = max(least or 0.0, now)
+        top = _limit_value(node.get("max"), week_keys(week, self.plan)) if node else None
+        if least is not None and top is not None:
+            least = min(least, top)
+        # The step counts from the longest one so far (or what the athlete does now): a
+        # week that was short for another reason does not hold the next ones down.
+        anchor = self.prev.get((sport, role), now)
+        most = anchor + step if step is not None and anchor is not None else None
+        low = _limit_value(node.get("min"), week_keys(week, self.plan)) if node else None
+        if most is not None and low is not None:
+            most = max(most, low)
+        if least is not None and most is not None:
+            least = min(least, most)
+        if least is not None and least <= 0:
+            least = None
+        self._asked[(sport, role)] = {
+            "base": base,
+            "most": most,
+            "now": now,
+            "top": top,
+            "step": step,
+            "rule": node is not None,
+        }
+        return least, most
+
+    def week(self, index: int) -> _WeekLong:
+        """The week's ``grow`` for ``_sessions``; a new segment starts from nothing."""
+        segment = self.frame[index].get("segment")
+        if segment != self.segment:
+            self.segment = segment
+            self.prev.clear()
+        self._asked = {}
+        return _WeekLong(self, index)
+
+    def done(self, index: int, sessions: list[dict[str, Any]]) -> None:
+        """Take in the week as it was built: where each growing session stands, and what
+        it lacks of the KB's target or of what the athlete does now."""
+        week = self.frame[index]
+        if week["kind"] != "load":
+            return
+        start = week["monday"].isoformat()
+        for (sport, role), asked in sorted(self._asked.items()):
+            mine = [
+                s["minutes"]
+                for s in sessions
+                if not s.get("fixed")
+                and not s.get("eased_for")
+                and s.get("role") == role
+                and _family(s) == sport
+            ]
+            if not mine:
+                continue
+            minutes = max(mine)
+            self.prev[(sport, role)] = max(float(minutes), self.prev.get((sport, role), 0.0))
+            if role == "long" and asked["rule"] and asked["step"] is None:
+                self.no_step.add(sport)
+            base, most, now, top = asked["base"], asked["most"], asked["now"], asked["top"]
+            if base is not None and minutes < base - 5:
+                why = "step" if most is not None and most < base - 5 else "hours"
+                self.short.setdefault(sport, []).append(
+                    {"week": start, "minutes": minutes, "target": base, "why": why}
+                )
+            if now is not None and sport not in self._started:
+                self._started.add(sport)
+                if minutes < now - 5:
+                    limited = top is not None and top < now - 5
+                    self.start[sport] = {
+                        "week": start,
+                        "minutes": minutes,
+                        "now": now,
+                        "limit": top if limited else None,
+                        "hours": minutes < (min(now, top) if top is not None else now) - 5,
+                    }
+
+    def notes(self) -> list[dict[str, Any]]:
+        """The entry's lines about the long sessions."""
+        notes: list[dict[str, Any]] = []
+        for sport in sorted(self.no_step):
+            rule = f"limits.{sport}.long.grow.step"
+            notes.append(
+                {
+                    "kind": "kb_rule_missing",
+                    "rule": rule,
+                    "text": f"De kennisbank noemt geen stap per week voor de lange sessie "
+                    f"{SPORT_TEXT.get(sport, sport)} ({rule}): ze volgt je uren en de opbouw "
+                    "van de laatste weken, zonder grens aan de stap van week tot week.",
+                }
+            )
+        for sport, found in sorted(self.start.items()):
+            name = SPORT_TEXT.get(sport, sport)
+            reasons = []
+            if found["limit"] is not None:
+                reasons.append(
+                    f"de methode houdt haar in deze fase op hoogstens {found['limit']:.0f} minuten"
+                )
+            if found["hours"]:
+                reasons.append(f"je uren voor {name} laten in die week niet meer toe")
+            why = " en ".join(reasons)
+            notes.append(
+                {
+                    "kind": "long_start",
+                    "sport": sport,
+                    "weeks": [found["week"]],
+                    "now": round(found["now"]),
+                    "planned": found["minutes"],
+                    "text": f"Je lange sessie {name} was de laatste weken ongeveer "
+                    f"{found['now']:.0f} minuten. Het schema begint op {found['minutes']} "
+                    f"minuten: {why}.",
+                }
+            )
+        for sport, rows in sorted(self.short.items()):
+            name = SPORT_TEXT.get(sport, sport)
+            worst = max(rows, key=lambda r: r["target"] - r["minutes"])
+            days = ", ".join(_week_text(r["week"]) for r in rows[:6])
+            days += " …" if len(rows) > 6 else ""
+            why = (
+                "ze groeit per week niet sneller dan de stap uit de kennisbank"
+                if all(r["why"] == "step" for r in rows)
+                else f"je uren voor {name} laten niet meer toe"
+            )
+            notes.append(
+                {
+                    "kind": "grow",
+                    "sport": sport,
+                    "weeks": [r["week"] for r in rows],
+                    "text": f"De lange sessie {name} blijft in {len(rows)} weken onder de "
+                    f"opbouw uit de kennisbank (bijvoorbeeld {worst['minutes']} waar "
+                    f"{worst['target']:.0f} minuten staat): {why}. Weken van {days}.",
+                }
+            )
+        return notes
+
+
+@dataclass(frozen=True)
+class _WeekLong:
+    """One week of ``LongSessions`` as ``_sessions`` reads it: called with a sport and a
+    role it gives the least minutes, ``most`` the most."""
+
+    owner: LongSessions
+    index: int
+
+    def __call__(self, sport: str, role: str | None) -> float | None:
+        return self.owner.bounds(sport, role, self.index)[0]
+
+    def most(self, sport: str, role: str | None) -> float | None:
+        return self.owner.bounds(sport, role, self.index)[1]
 
 
 def _hard_rule(plan: Any) -> tuple[bool, bool]:
@@ -2575,8 +2881,9 @@ def completeness_notes(
                 "sport": sport,
                 "weeks": [d for d, _ in rows],
                 "text": f"De sessies {SPORT_TEXT.get(sport, sport)} zitten aan hun maximum uit "
-                f"de kennisbank: die weken blijven tot {hours:.1f} uur onder hun doel "
-                f"({days}). Meer sessies van die sport vraagt een patroon met meer dagen.",
+                f"de kennisbank (per sessie, of de stap per week van de lange sessie): die "
+                f"weken blijven tot {hours:.1f} uur onder hun doel ({days}). Meer sessies van "
+                "die sport vraagt een patroon met meer dagen.",
             }
         )
     return notes
@@ -3309,6 +3616,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         if prefs.get("open_water_days"):
             tally.kb_missing.add("open_water.months")
     across, strength_counts = _hard_rule(plan)
+    # The long sessions start from what the athlete does now and grow in steps (#290 F20).
+    longs = LongSessions(limit_rules, distance, frame, plan, (begin or {}).get("longest"))
     weeks = []
     for w in frame:
         monday = w["monday"]
@@ -3356,31 +3665,11 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             )
             lacking.update(gone)
         # The KB's limits of one session this week (#268).
-        week_keys = [
-            k
-            for k in (
-                w.get("week_kind"),
-                w["kind"] if w["kind"] != "load" else None,
-                w.get("method_phase"),
-                w["phase"],
-            )
-            if k
-        ]
+        keys = week_keys(w, plan)
 
-        limit = WeekLimits(limit_rules, week_keys, distance) if limit_rules is not None else None
-        # The KB's least minutes of a growing session this week (#285).
-        grow = (
-            partial(
-                grow_target,
-                limit_rules,
-                keys=week_keys,
-                distance=distance,
-                frame=frame,
-                index=frame.index(w),
-            )
-            if limit_rules is not None
-            else None
-        )
+        limit = WeekLimits(limit_rules, keys, distance) if limit_rules is not None else None
+        # The least and the most minutes of a growing session this week (#285, #290 F20).
+        grow = longs.week(frame.index(w))
         # What could not stay on its day goes to the best other free day (#268); the
         # preferences (#270) keep off these days too.
         blocked = off | race_days
@@ -3500,6 +3789,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             if len(added) < wanted:
                 core_short.append(len(added))
             kept = sorted(kept + added, key=lambda s: (s["date"], s["sport"]))
+        longs.done(frame.index(w), kept)
         # Is the week complete (#268)? What relocation could not fix is named.
         checks = _check_week(kept, week_specs, limit)
         named = {(p["sport"], p.get("role")) for p in problems}
@@ -3564,6 +3854,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             }
         )
     notes += completeness_notes(weeks, relocated, below)
+    notes += longs.notes()
     if prefs:
         notes += tally.notes(prefs)
     limit_notes: list[dict[str, Any]] = []
