@@ -166,6 +166,18 @@ def _labels(value: Any) -> bool:
     return isinstance(value, list) and len(value) == 1 and isinstance(value[0], str)
 
 
+def _scale(value: Any) -> bool:
+    """``{ param, min, max }``: a parameter and the whole numbers it may take."""
+    if not isinstance(value, dict) or set(value) != {"param", "min", "max"}:
+        return False
+    low, high = value["min"], value["max"]
+    return (
+        isinstance(value["param"], str)
+        and all(isinstance(x, int) and not isinstance(x, bool) for x in (low, high))
+        and 1 <= low <= high
+    )
+
+
 STEP_FIELDS = {
     "minutes": _number,
     "seconds": _number,
@@ -216,6 +228,9 @@ TEMPLATE_FIELDS = {
     # A template from the knowledge base only (#253): the step builder it uses and its sport.
     "structure": lambda v: v in STRUCTURES,
     "sport": lambda v: v in SPORTS,
+    # Which parameter sets the session's length when the plan asks for minutes (#285), for a
+    # template without ``minutes``: ``{ param = "reps", min = 2, max = 8 }``.
+    "scale": _scale,
     # steps and exercises are checked per item
 }
 # What a template from the knowledge base must have (#253).

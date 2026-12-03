@@ -340,6 +340,50 @@ def defaults(template_id: str, method: Method | None = None) -> dict[str, Any]:
     return dict(_method(method).values(template_id).get("params") or {})
 
 
+def _scale(template_id: str, method: Method) -> tuple[str, int, int] | None:
+    """The parameter that sets a template's length and its range (``scale`` in the workout
+    method, #285), or None: the template has none, or it names no parameter of its own."""
+    values = method.values(template_id)
+    found = values.get("scale")
+    if not isinstance(found, dict) or found.get("param") not in (values.get("params") or {}):
+        return None
+    return found["param"], int(found["min"]), int(found["max"])
+
+
+def sizable(template_id: str, method: Method | None = None) -> bool:
+    """Whether the plan can ask this template for a length in minutes: it takes ``minutes``,
+    or the workout method names the parameter that scales it (#285)."""
+    method = _method(method)
+    return "minutes" in defaults(template_id, method) or _scale(template_id, method) is not None
+
+
+def sized(
+    template_id: str, minutes: float, method: Method | None = None, **params: Any
+) -> dict[str, Any]:
+    """The parameters that give a session of about ``minutes`` (#285): ``minutes`` itself
+    when the template takes it; else the largest value of its ``scale`` parameter whose
+    session is not longer, or the smallest one. A template that cannot be sized keeps its
+    own length."""
+    method = _method(method)
+    if "minutes" in defaults(template_id, method):
+        return {**params, "minutes": minutes}
+    found = template(template_id, method)
+    scale = _scale(template_id, method)
+    if found is None or scale is None:
+        return dict(params)
+    name, low, high = scale
+    v = Values(found.id, method.values(found.id), "nl")
+    known = {**(v.get("params") or {}), **params}
+    best = low
+    for n in range(low, high + 1):
+        steps = found.build(v, **{**known, name: n})
+        seconds = total_seconds(steps) + round(SWIM_S_PER_M * total_metres(steps))
+        if seconds > timedelta(minutes=minutes).total_seconds():
+            break
+        best = n
+    return {**params, name: best}
+
+
 def _name(v: Values, lang: str, values: dict[str, Any]) -> str:
     text = v.text("name", lang) or v.id
     try:

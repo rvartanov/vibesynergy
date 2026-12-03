@@ -962,11 +962,47 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     }
 
 
-def _split(current: dict[str, Any]) -> dict[str, float]:
-    """The season's own sports and their share of the hours."""
-    if current.get("sport") == "triathlon":
-        return SPLITS["long" if current.get("distance") in ("middle", "full") else "short"]
-    return SPLITS.get(current.get("sport") or "run", SPLITS["run"])
+def _kb_split(
+    current: dict[str, Any], kb: dict[str, Any] | None, plan: Any, sports: set[str]
+) -> dict[str, float] | None:
+    """The KB's shares of the hours per sport (#285): ``[split.<sport>]`` of the season
+    method with the training method's on top (its variants included), and
+    ``by_distance.<distance>`` on top of that. None: no rule that names exactly ``sports``."""
+    from vibesynergy.query import plan_methods
+
+    table: dict[str, Any] = {}
+    for source in (kb, plan.data if plan is not None else None):
+        found = source.get("split") if isinstance(source, dict) else None
+        if isinstance(found, dict):
+            table = plan_methods.deep_merge(table, found)
+    node = table.get(current.get("sport") or "")
+    if not isinstance(node, dict):
+        return None
+    by_distance = node.get("by_distance")
+    extra = (
+        by_distance.get(current.get("distance") or "") if isinstance(by_distance, dict) else None
+    )
+    shares = {k: v for k, v in node.items() if k != "by_distance"}
+    if isinstance(extra, dict):
+        shares.update(extra)
+    if set(shares) != sports or not all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in shares.values()
+    ):
+        return None
+    total = sum(shares.values())
+    return {name: float(share) / total for name, share in shares.items()}
+
+
+def _split(
+    current: dict[str, Any], kb: dict[str, Any] | None = None, plan: Any = None
+) -> dict[str, float]:
+    """The season's own sports and their share of the hours. One sport has them all; several
+    sports follow the KB's ``[split]`` (``_kb_split``), or the builder's own without one."""
+    sport = current.get("sport") or "run"
+    if sport != "triathlon":
+        return {sport if sport in ("run", "ride", "swim") else "run": 1.0}
+    own = SPLITS["long" if current.get("distance") in ("middle", "full") else "short"]
+    return _kb_split(current, kb, plan, set(own)) or own
 
 
 def season_races(engine: Any, current: dict[str, Any], today: date, workout: Any) -> dict[str, Any]:
@@ -1030,12 +1066,11 @@ def season_races(engine: Any, current: dict[str, Any], today: date, workout: Any
 # workout library on a fixed weekly pattern, then your rest days and fixed moments (``_when``).
 # The coach adjusts the draft.
 
+# The builder's own shares of the hours per sport, like its shares below: the season
+# method's ``[split.triathlon]`` (or the training method's) wins over them (#285).
 SPLITS = {
     "long": {"swim": 0.2, "ride": 0.5, "run": 0.3},  # middle and full distance
     "short": {"swim": 0.25, "ride": 0.4, "run": 0.35},  # super sprint to olympic
-    "run": {"run": 1.0},
-    "ride": {"ride": 1.0},  # cycling as the plan's sport (#253)
-    "swim": {"swim": 1.0},  # swimming as the plan's sport (#253)
 }
 RECOVERY_SHARE = 0.65
 TAPER_SHARES = (0.7, 0.5, 0.5, 0.5)
@@ -1309,7 +1344,7 @@ def _legacy_specs(
             roles.append("test")
         for (day, template, share), role in zip(rows, roles, strict=True):
             wanted = total * share if share is not None else None
-            if "minutes" not in workout_library.defaults(template, method):
+            if not workout_library.sizable(template, method):
                 wanted = None
             specs.append((day, sport, template, wanted, role))
     if current.get("sport") == "triathlon" and phase in ("build", "peak") and kind == "load":
@@ -1321,6 +1356,7 @@ def _legacy_specs(
 
 
 Limit = Callable[[str, str | None], tuple[float | None, float | None] | None]
+Grow = Callable[[str, str | None], float | None]
 
 
 def _sessions(
@@ -1336,11 +1372,13 @@ def _sessions(
     specs: list[Any] | None = None,
     limit: Limit | None = None,
     info: dict[str, Any] | None = None,
+    grow: Grow | None = None,
 ) -> list[dict[str, Any]]:
-    """The week's sessions. Sessions of a fixed length (intervals, tests, strength, swims,
-    the brick) count against the week's hours; the endurance sessions share what is left,
-    so the week stays within its hours (#34). When even that does not fit, strength and then
-    test sessions are left out. ``method``: the workout method the templates read (#142).
+    """The week's sessions. Sessions of a fixed length (intervals, tests, strength, the
+    brick, a swim without a share) count against the week's hours; the endurance sessions
+    share what is left, so the week stays within its hours (#34). When even that does not
+    fit, strength and then test sessions are left out. ``method``: the workout method the
+    templates read (#142).
     ``counted``: per sport the minutes of fixed moments that count toward the week's hours
     (#249); the endurance sessions of that sport share what is left after them.
     ``no_tests``: sports with a recent test, so no test this week (#251). ``specs``: the
@@ -1349,7 +1387,10 @@ def _sessions(
     a session above its maximum gives the rest to the sport's other shared sessions, and what
     none can take leaves the week below its hours (``info["below"]``, minutes per sport); a
     role without a rule is named in ``info["missing"]``. A test never shares its day with
-    another session of its sport (#268)."""
+    another session of its sport (#268). ``grow``: per sport and role the minutes a session
+    has at least this week (the KB's ``grow`` of its limits, #285): it takes them from the
+    sport's other shared sessions (not below their minimum) and from hours the week has
+    left, and a fixed moment that counts toward the hours shortens those others first."""
     counted = counted or {}
     from vibesynergy.query import workout_library
 
@@ -1363,7 +1404,7 @@ def _sessions(
                 sport.split(":")[0],
                 template,
                 minutes.get(sport.split(":")[0], 0) * share
-                if share is not None and "minutes" in workout_library.defaults(template, method)
+                if share is not None and workout_library.sizable(template, method)
                 else None,
                 "test" if sport.endswith(":test") else (rest[0] if rest else None),
             )
@@ -1409,11 +1450,13 @@ def _sessions(
     left = max(budget - sum(s["minutes"] for s in out), 0)
     wanted = sum(spec[3] or 0 for spec in shared_specs)
     factor = min(1.0, left / wanted) if wanted else 1.0
+    least = _grow_targets(shared_specs, floors, minutes, out, counted, grow)
     shared_rows: list[dict[str, Any]] = []
     below: dict[str, float] = {}
     for _ in range(4):  # rendered lengths differ a little from the asked minutes
+        asked = [(w or 0) * factor for *_, w, _ in shared_specs]
         target, below = _capped(
-            shared_specs, [(w or 0) * factor for *_, w, _ in shared_specs], bounds
+            shared_specs, _grown(shared_specs, asked, least, floors, left - sum(asked)), bounds
         )
         shared_rows = [
             rendered(spec, {"minutes": max(low, int(round(m / 5) * 5))})
@@ -1430,8 +1473,68 @@ def _sessions(
             for spec, bound in zip(shared_specs, bounds, strict=True):
                 if bound is None:
                     info.setdefault("missing", set()).add(f"limits.{spec[1]}.{spec[4]}")
-    out += _counted_out(shared_rows, counted, render)
+    out += _counted_out(shared_rows, counted, render, [t is not None for t in least])
     return sorted(out, key=lambda s: (s["date"], s["sport"]))
+
+
+def _grow_targets(
+    specs: list[Spec],
+    floors: list[int],
+    minutes: dict[str, float],
+    fixed: list[dict[str, Any]],
+    counted: dict[str, float],
+    grow: Grow | None,
+) -> list[float | None]:
+    """Per shared session the minutes it has at least this week (#285), or None: the KB's
+    ``grow`` target, within what its sport has this week after its sessions of a set length,
+    the fixed moments that count and the minimum of its other shared sessions."""
+    out: list[float | None] = []
+    for i, spec in enumerate(specs):
+        target = grow(spec[1], spec[4]) if grow is not None else None
+        if target is None:
+            out.append(None)
+            continue
+        sport = spec[1]
+        room = (
+            minutes.get(sport, 0)
+            - sum(r["minutes"] for r in fixed if r["sport"] == sport)
+            - counted.get(sport, 0)
+            - sum(floors[j] for j, other in enumerate(specs) if j != i and other[1] == sport)
+        )
+        out.append(max(min(target, room), 0.0))
+    return out
+
+
+def _grown(
+    specs: list[Spec],
+    asked: list[float],
+    least: list[float | None],
+    floors: list[int],
+    slack: float,
+) -> list[float]:
+    """The asked minutes with each growing session at its least (#285): what it lacks comes
+    from the sport's other shared sessions in proportion to what they have above their
+    minimum, then from the minutes the week has left (``slack``)."""
+    out = list(asked)
+    slack = max(slack, 0.0)
+    for i, low in enumerate(least):
+        if low is None or out[i] >= low:
+            continue
+        need = low - out[i]
+        donors = [
+            j
+            for j, spec in enumerate(specs)
+            if j != i and spec[1] == specs[i][1] and least[j] is None
+        ]
+        spare = {j: max(out[j] - floors[j], 0.0) for j in donors}
+        total = sum(spare.values())
+        give = min(need, total)
+        for j in donors:
+            out[j] -= give * spare[j] / total if total else 0.0
+        extra = min(need - give, slack)
+        slack -= extra
+        out[i] += give + extra
+    return out
 
 
 def _capped(
@@ -1490,8 +1593,12 @@ def _render(
     """One session of the week from a template."""
     from vibesynergy.query import workout_library
 
+    params = dict(params)
     if template == "swim_technique":  # the drill focus of that week (swim_drills)
         params["week"] = (start + timedelta(days=day)).isocalendar()[1]
+    if "minutes" in params:
+        # A template without minutes is sized by the parameter its method names (#285).
+        params = workout_library.sized(template, params.pop("minutes"), method, **params)
     done = workout_library.render(template, "nl", method, **params)
     return {
         "date": (start + timedelta(days=day)).isoformat(),
@@ -1663,21 +1770,34 @@ def _hard_days(
 
 
 def _counted_out(
-    rows: list[dict[str, Any]], counted: dict[str, float], render: Any
+    rows: list[dict[str, Any]],
+    counted: dict[str, float],
+    render: Any,
+    growing: list[bool] | None = None,
 ) -> list[dict[str, Any]]:
     """The endurance sessions of a sport made shorter by the minutes of the fixed moments
     that count toward its hours (#249); a session that no longer makes a whole workout is
-    left out (the moment takes its place)."""
+    left out (the moment takes its place). ``growing``: per row whether the KB lets it grow
+    this week (#285): the sport's other sessions give their minutes first."""
     from vibesynergy.query import workout_model
 
+    growing = growing or [False] * len(rows)
     out = [r for r in rows if r["sport"] not in counted]
     for sport, extra in counted.items():
-        mine = [r for r in rows if r["sport"] == sport]
-        total = sum(r["minutes"] for r in mine)
+        mine = [(r, g) for r, g in zip(rows, growing, strict=True) if r["sport"] == sport]
+        total = sum(r["minutes"] for r, _ in mine)
         if not mine or total <= 0:
             continue
-        keep = max(total - extra, 0) / total
-        for row in mine:
+        # Without a growing session every one gives its share; with one the others first.
+        free = sum(r["minutes"] for r, g in mine if not g)
+        held = total - free
+        from_free = min(extra, free) if held else extra
+        keep_by = {
+            False: max(free - from_free, 0) / free if free else 0.0,
+            True: max(held - (extra - from_free), 0) / held if held else 0.0,
+        }
+        for row, grows in mine:
+            keep = keep_by[grows]
             wanted = int(round(row["minutes"] * keep / 5) * 5)
             if wanted < 20:
                 continue
@@ -2021,6 +2141,16 @@ def session_limit(
     recovery/taper/race, method phase, standard phase, ``default``), and ``by_distance``
     per builder distance on top. A role without its own table follows the role fallback
     (``recovery`` and ``steady`` → ``easy``). None: no rule."""
+    node = _limit_node(table, sport, role, distance)
+    if node is None:
+        return None
+    return _limit_value(node.get("min"), keys), _limit_value(node.get("max"), keys)
+
+
+def _limit_node(
+    table: dict[str, Any] | None, sport: str, role: str | None, distance: str | None
+) -> dict[str, Any] | None:
+    """``[limits.<sport>.<role>]`` with the builder distance's values on top, or None."""
     if not table or not role:
         return None
     sport_table = table.get(sport)
@@ -2034,18 +2164,59 @@ def session_limit(
     extra = (node.get("by_distance") or {}).get(distance or "")
     if isinstance(extra, dict):
         node = {**node, **extra}
+    return node
 
-    def pick(value: Any) -> float | None:
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return float(value)
-        if isinstance(value, dict):
-            for key in [*keys, "default"]:
-                found = value.get(key)
-                if isinstance(found, (int, float)) and not isinstance(found, bool):
-                    return float(found)
+
+def _limit_value(value: Any, keys: list[str]) -> float | None:
+    """A limit that is a number, or a table per week key (the first of ``keys`` it has,
+    then ``default``)."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    if isinstance(value, dict):
+        for key in [*keys, "default"]:
+            found = value.get(key)
+            if isinstance(found, (int, float)) and not isinstance(found, bool):
+                return float(found)
+    return None
+
+
+def grow_target(
+    table: dict[str, Any] | None,
+    sport: str,
+    role: str | None,
+    keys: list[str],
+    distance: str | None,
+    frame: list[dict[str, Any]],
+    index: int,
+) -> float | None:
+    """The minutes a session of this sport and role has at least in week ``index`` (#285),
+    from ``grow`` in its limits: ``{ phases = ["build", "peak"], from = 0.8, to = 1.0 }``.
+    In the load weeks of those phases (standard or the method's own) the session grows from
+    ``from`` to ``to`` as a share of that week's ``max``, evenly over those weeks up to the
+    segment's race; recovery, taper and race weeks follow their own limits. None: no rule,
+    or not such a week."""
+    node = _limit_node(table, sport, role, distance)
+    rule = node.get("grow") if node else None
+    if node is None or not isinstance(rule, dict):
+        return None
+    phases, low, high = rule.get("phases"), rule.get("from"), rule.get("to")
+    if not isinstance(phases, list) or not all(
+        isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= 1 for x in (low, high)
+    ):
         return None
 
-    return pick(node.get("min")), pick(node.get("max"))
+    def grows(week: dict[str, Any]) -> bool:
+        return week["kind"] == "load" and (
+            week["phase"] in phases or week.get("method_phase") in phases
+        )
+
+    week = frame[index]
+    top = _limit_value(node.get("max"), keys)
+    if top is None or not grows(week):
+        return None
+    mine = [i for i, w in enumerate(frame) if w.get("segment") == week.get("segment") and grows(w)]
+    done = mine.index(index) / (len(mine) - 1) if len(mine) > 1 else 1.0
+    return top * (low + (high - low) * done)
 
 
 def _hard_rule(plan: Any) -> tuple[bool, bool]:
@@ -2887,6 +3058,7 @@ def _build_week(
     doubles: bool,
     counted: dict[str, float] | None = None,
     arrange: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] | None = None,
+    grow: Grow | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One week's sessions from its specs, with the race block, the athlete's day
     preferences (``arrange``, #270), the strength days he chose (#268) and the fixed
@@ -2906,6 +3078,7 @@ def _build_week(
         specs,
         limit,
         info,
+        grow,
     )
     if block:
         found = sorted(
@@ -2945,7 +3118,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     upcoming = [r for r in own_races.rows(engine, today, since=start) if r["date"] >= start]
     kb = season_method.load(engine)
     method = workout_method.load(engine)
-    split = _split(current)
+    split = _split(current)  # the season's sports; their shares once the method is known
     # A sport with a race block (#254) gets the sport method the athlete chose, the one the
     # main method names, or the KB's suggestion; the settings themselves stay as they are.
     with_blocks = dict(current)
@@ -2968,6 +3141,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     plan, method_notes = plan_methods.season_plan(engine, with_blocks, method)
     if plan is not None:
         kb = method_kb(kb, plan)
+    split = _split(current, kb, plan)
     # Build on the recent training (#251): where the athlete is, or None to build from the
     # settings alone (the setting off, a KB rule missing, or nothing done to build on).
     begin, start_point, recent_notes = recent_start.start_point(
@@ -2976,9 +3150,12 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     frame, notes, values = _segments(race, goal_name, upcoming, start, current, kb, begin, plan)
     notes = method_notes + recent_notes + notes
     frame = frame[:104]  # two years at most
+    segment = 0
     for i, w in enumerate(frame):
         after = frame[i + 1] if i + 1 < len(frame) else None
         w["phase_end"] = after is None or after.get("method_phase") != w.get("method_phase")
+        w["segment"] = segment  # the weeks up to one anchor race (#285: ``grow_target``)
+        segment += 1 if w.get("race") else 0
     if plan is not None:
         min_weeks = (plan.data.get("season") or {}).get("min_weeks")
         if isinstance(min_weeks, int) and len(frame) < min_weeks:
@@ -3119,6 +3296,19 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             if limit_rules is not None
             else None
         )
+        # The KB's least minutes of a growing session this week (#285).
+        grow = (
+            partial(
+                grow_target,
+                limit_rules,
+                keys=week_keys,
+                distance=distance,
+                frame=frame,
+                index=frame.index(w),
+            )
+            if limit_rules is not None
+            else None
+        )
         # What could not stay on its day goes to the best other free day (#268); the
         # preferences (#270) keep off these days too.
         blocked = off | race_days
@@ -3156,7 +3346,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             )
         args = (monday, w, minutes, current, method, values["pattern"], fresh, specs, limit)
         lay = (block, gap, race_day, doubles)
-        sessions, effect = _build_week(*args, *lay, None, arrange)
+        sessions, effect = _build_week(*args, *lay, None, arrange, grow)
         # A fixed moment that counts toward the week's hours: the other sessions of its
         # sport share what is left (#249).
         counted = {
@@ -3165,7 +3355,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             if sport in minutes and extra > 0
         }
         if counted:
-            sessions, effect = _build_week(*args, *lay, counted, arrange)
+            sessions, effect = _build_week(*args, *lay, counted, arrange, grow)
         info = effect["info"]
         week_specs = info.get("specs") or []
         tests = {spec[2] for spec in week_specs if spec[4] == "test"}

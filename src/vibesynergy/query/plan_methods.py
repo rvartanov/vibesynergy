@@ -617,10 +617,21 @@ class SeasonPlan:
     sport_methods: dict[str, Definition]  # per plan sport, the method that fills its roles
     workout: Any
     notes: list[dict[str, Any]] = field(default_factory=list)
+    # Per plan sport, the sport method's tables with its variants for this plan's sport and
+    # distance on top (#285); a sport that is not here reads the method's tables as they are.
+    sport_data: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def id(self) -> str:
         return self.defn.id
+
+    def _sport_tables(self, sport: str) -> dict[str, Any]:
+        """The tables of the method that fills a sport: the season method's own (resolved),
+        or the sport method's with its variants for this plan."""
+        sport_defn = self.sport_methods.get(sport, self.defn)
+        if sport_defn is self.defn:
+            return self.data
+        return self.sport_data.get(sport) or sport_defn.data
 
     def name(self) -> str:
         return self.defn.name()
@@ -703,7 +714,7 @@ class SeasonPlan:
             for key in keys:
                 if isinstance(_dict(own.get(key)).get(role), str):
                     return own[key][role]
-            theirs = _dict(_dict(sport_defn.data.get("roles")).get(sport))
+            theirs = _dict(_dict(self._sport_tables(sport).get("roles")).get(sport))
             mine = keys if sport_defn is self.defn else self._sport_phase(sport_defn, std)
             for key in [*mine, std]:
                 if isinstance(_dict(theirs.get(key)).get(role), str):
@@ -716,7 +727,7 @@ class SeasonPlan:
     def pattern(self, sport: str, keys: list[str]) -> list[tuple[int, str, float | None]] | None:
         """The rows of the week for a sport: the first of ``keys`` the pattern has. The
         season method's pattern, else the sport method's."""
-        for source in (self.data, self.sport_methods.get(sport, self.defn).data):
+        for source in (self.data, self._sport_tables(sport)):
             table = _dict(_dict(source.get("pattern")).get(sport))
             for key in keys:
                 rows = table.get(key)
@@ -728,7 +739,7 @@ class SeasonPlan:
         """The weekdays the method names for a role when its pattern day is not free
         (``[pattern.<sport>.alternatives]``, ``key1 = [3, 4]``; #268), in order of
         preference: the season method's, else the sport method's. Empty: none named."""
-        for source in (self.data, self.sport_methods.get(sport, self.defn).data):
+        for source in (self.data, self._sport_tables(sport)):
             table = _dict(_dict(_dict(source.get("pattern")).get(sport)).get("alternatives"))
             days = table.get(role or "")
             if isinstance(days, list):
@@ -742,7 +753,7 @@ class SeasonPlan:
     def tests(self, sport: str) -> dict[str, Any] | None:
         """The test of a sport (``[tests.<sport>]``): the sport method's, else the season
         method's."""
-        for source in (self.sport_methods.get(sport, self.defn).data, self.data):
+        for source in (self._sport_tables(sport), self.data):
             found = _dict(_dict(source.get("tests")).get(sport))
             if isinstance(found.get("template"), str):
                 return found
@@ -843,7 +854,12 @@ def season_plan(
             )
             continue
         sport_methods[plan_sport] = other
-    plan = SeasonPlan(defn, data, sport_methods, workout, notes)
+    sport_data = {
+        plan_sport: resolved(other, sport, distance)
+        for plan_sport, other in sport_methods.items()
+        if other is not defn
+    }
+    plan = SeasonPlan(defn, data, sport_methods, workout, notes, sport_data)
     notes += conflicts(defn, current)
     return plan, notes
 
