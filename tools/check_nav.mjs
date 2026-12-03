@@ -1,97 +1,116 @@
+// The menu (#247): five homes with their tabs, Insight under More, old addresses redirect.
 import assert from "node:assert/strict";
-import { PARENT, REDIRECTS, SECTIONS, layout, markCurrent } from "../src/vibesynergy/portal/static/js/nav.js";
 
-const today = SECTIONS.find((s) => s.id === "today");
-assert.ok(today, "today section");
-assert.equal(today.label, "Dashboard"); //
-// One start page since Diary and Calendar are sections of it.
-assert.deepEqual(
-  today.pages.map((p) => p[0]),
-  ["dashboard"],
-);
-assert.ok(!SECTIONS.some((s) => s.id === "data"));
-const training = SECTIONS.find((s) => s.id === "training");
-assert.ok(training && !training.pages.some((p) => p[0] === "calendar"));
-// Training and Training plan merged into Planning & progress; old routes redirect.
-assert.ok(training.pages.some((p) => p[0] === "planning"), "planning page");
-assert.ok(!training.pages.some((p) => p[0] === "plan" || p[0] === "training"), "old pages gone");
-assert.equal(REDIRECTS.plan("?week=2026-11-02"), "planning?week=2026-11-02", "plan redirect");
-assert.equal(REDIRECTS.training("?period=last_3m"), "planning/analysis?period=last_3m", "training redirect");
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (key) => (store.has(key) ? store.get(key) : null),
+  setItem: (key, value) => store.set(key, String(value)),
+};
 
+const { HOMES, INSIGHT, REDIRECTS, START_PAGES, layout, limitTo, locate, markCurrent, rememberTab, settingsRoute, titleFor } =
+  await import("../src/vibesynergy/portal/static/js/nav.js");
+
+// Five homes, in the approved order, at most five tabs each.
+assert.deepEqual(HOMES.map((h) => h.id), ["today", "plan", "training", "health", "coach"]);
+const tabs = (id) => HOMES.find((h) => h.id === id).tabs.map((x) => x.label);
+assert.deepEqual(tabs("today"), ["Today"]);
+assert.deepEqual(tabs("plan"), ["Week", "Calendar", "Season", "Build a plan"]);
+assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
+assert.deepEqual(tabs("health"), ["Recovery", "Sleep", "Body", "Complaints", "Diary"]);
+assert.deepEqual(tabs("coach"), ["Messages", "Memory", "Working method", "Log"]);
+for (const home of [...HOMES, INSIGHT]) assert.ok(home.tabs.length <= 5, home.id);
+assert.deepEqual(INSIGHT.tabs.map((x) => x.href), ["metrics", "correlations", "sql"]);
+// Every tab id is unique: a hidden-page preference names one.
+const ids = [...HOMES, INSIGHT].flatMap((h) => h.tabs.map((x) => x.id));
+assert.equal(new Set(ids).size, ids.length);
+
+// Where each route sits; the menu name is the page title.
+const spot = (name, args = []) => {
+  const found = locate(name, args);
+  return found && `${found.home}/${found.tab}${found.sub ? `/${found.sub}` : ""}`;
+};
+assert.equal(spot("dashboard"), "today/dashboard");
+assert.equal(spot("dashboard", ["2026-10-30"]), "today/dashboard");
+assert.equal(spot("planning"), "plan/planning");
+assert.equal(spot("schedule"), "plan/schedule");
+assert.equal(spot("planning", ["season"]), "plan/season");
+assert.equal(spot("planning", ["builder"]), "plan/builder");
+assert.equal(spot("planning", ["analysis"]), "training/form/planning/analysis");
+assert.equal(spot("activity", ["123"]), "training/activities");
+assert.equal(spot("zones"), "training/zones");
+assert.equal(spot("zones", ["form"]), "training/form/zones/form");
+assert.equal(spot("zones", ["bests"]), "training/bests");
+assert.equal(spot("gear"), "training/gear");
+assert.equal(spot("diary"), "health/diary");
+assert.equal(spot("injuries"), "health/injuries");
+assert.equal(spot("coach"), "coach/coach");
+assert.equal(spot("coach", ["report", "7"]), "coach/coach");
+assert.equal(spot("coach", ["knowledge", "x"]), "coach/methods/coach/knowledge");
+assert.equal(spot("coach", ["methods"]), "coach/methods/coach/methods");
+assert.equal(spot("coach", ["log"]), "coach/log");
+assert.equal(spot("coach", ["settings"]), null);
+assert.equal(spot("coach", ["tasks"]), null);
+assert.equal(spot("sql"), "insight/sql");
+assert.equal(spot("settings", ["system"]), null);
+assert.equal(spot("inbox"), null);
+assert.ok(settingsRoute("coach", ["tasks"]) && settingsRoute("settings") && !settingsRoute("coach"));
+assert.equal(titleFor("planning"), "Week");
+assert.equal(titleFor("zones", ["bests"]), "Performance");
+assert.equal(titleFor("planning", ["analysis"]), "Training analysis");
+assert.equal(titleFor("coach", ["knowledge"]), "Knowledge");
+assert.equal(titleFor("injuries"), "Complaints");
+
+// Old addresses keep working.
+assert.equal(REDIRECTS.plan("?week=2026-11-02"), "planning?week=2026-11-02");
+assert.equal(REDIRECTS.training("?period=last_3m"), "planning/analysis?period=last_3m");
 assert.equal(REDIRECTS.today(""), "dashboard");
 assert.equal(REDIRECTS.day("", ["2026-10-30"]), "dashboard/2026-10-30");
-assert.equal(REDIRECTS.diary("?period=last_90d"), "dashboard?period=last_90d&section=diary");
-assert.equal(REDIRECTS.calendar("?m=sleep.score"), "dashboard?m=sleep.score&section=calendar");
+assert.equal(REDIRECTS.calendar("?view=week"), "schedule?view=week");
+// A share link that only has the start page's calendar section keeps it.
+assert.equal(REDIRECTS.calendar("?m=sleep.score", [], new Set(["calendar"])), "dashboard?m=sleep.score&section=calendar");
+assert.equal(REDIRECTS.calendar("", [], new Set(["calendar", "schedule"])), "schedule");
+assert.equal(REDIRECTS.diary, undefined, "Health → Diary is a page of its own");
 assert.equal(REDIRECTS.data(""), "settings/data/sync");
 assert.equal(REDIRECTS.sources("?x=1"), "settings/data/sources?x=1");
 assert.equal(REDIRECTS.history(""), "settings/data/history");
-assert.equal(PARENT.diary, undefined);
+assert.equal(REDIRECTS.knowledge("", ["a"]), "coach/knowledge/a");
+assert.ok(START_PAGES.includes("diary") && START_PAGES.includes("calendar"));
 
-function mockNav() {
-  const pages = SECTIONS.flatMap((s) => s.pages.map((p) => ({ section: s.id, id: p[0] })));
-  const links = pages.map((p) => ({
-    dataset: { page: p.id },
-    attrs: {},
-    setAttribute(k, v) {
-      this.attrs[k] = v;
-    },
-    removeAttribute(k) {
-      delete this.attrs[k];
-    },
-    getAttribute(k) {
-      return this.attrs[k];
-    },
-  }));
-  const sections = SECTIONS.map((s) => ({
-    dataset: { section: s.id },
-    classList: { list: new Set(), toggle(c, on) { if (on) this.list.add(c); else this.list.delete(c); } },
-    querySelector(sel) {
-      const m = sel.match(/a\[data-page="([^"]+)"\]/);
-      return m && links.some((l) => l.dataset.page === m[1]) ? { dataset: { page: m[1] } } : null;
-    },
-  }));
+// Saved order: homes and tabs move, hidden tabs are flagged; the menu before #247 is ignored.
+const old = layout({ sections: ["insight", "health", "today"], pages: { health: ["sleep", "recovery"] }, hidden: ["sql"] });
+assert.deepEqual(old.map((g) => g.id), ["today", "plan", "training", "health", "coach", "insight"]);
+assert.ok(old.find((g) => g.id === "insight").tabs.find((x) => x.id === "sql").hidden);
+const moved = layout({ homes: ["coach", "today"], tabs: { health: ["diary", "unknown", "sleep"] } });
+assert.deepEqual(moved.map((g) => g.id), ["coach", "today", "plan", "training", "health", "insight"]);
+assert.deepEqual(moved.find((g) => g.id === "health").tabs.map((x) => x.id), ["diary", "sleep", "recovery", "body", "injuries"]);
+
+// The bar: the current home is marked, and each home opens on its last tab.
+function link(home) {
+  const attrs = { href: "" };
   return {
-    querySelectorAll(sel) {
-      if (sel === "a[data-page]") return links;
-      if (sel === "[data-section]") return sections;
-      return [];
-    },
-    current() {
-      return links.find((l) => l.attrs["aria-current"] === "page")?.dataset.page;
-    },
+    dataset: { home },
+    setAttribute(k, v) { attrs[k] = v; },
+    removeAttribute(k) { delete attrs[k]; },
+    getAttribute(k) { return attrs[k]; },
   };
 }
+const links = HOMES.map((h) => link(h.id));
+const nav = { querySelectorAll: () => links };
+const current = () => links.filter((l) => l.getAttribute("aria-current")).map((l) => `${l.dataset.home}:${l.getAttribute("aria-current")}`);
+markCurrent(nav, "dashboard");
+assert.deepEqual(current(), ["today:page"]);
+markCurrent(nav, "zones", ["form"]);
+assert.deepEqual(current(), ["training:true"]);
+rememberTab("plan", "season");
+markCurrent(nav, "coach", ["settings"]);
+assert.deepEqual(current(), []);
+assert.equal(links.find((l) => l.dataset.home === "plan").getAttribute("href"), "#/planning/season");
+assert.equal(links.find((l) => l.dataset.home === "health").getAttribute("href"), "#/recovery");
 
-for (const [route, expected] of [
-  ["dashboard", "dashboard"],
-  ["planning", "planning"],
-  ["activity", "activities"],
-]) {
-  const nav = mockNav();
-  markCurrent(nav, route);
-  assert.equal(nav.current(), expected, route);
-}
-
-const legacyNav = {
-  sections: ["data", "training", "today", "health"],
-  pages: {
-    data: ["sources", "data", "history"],
-    training: ["activities", "calendar"],
-    health: ["diary", "sleep"],
-    today: ["dashboard", "today"],
-  },
-  hidden: [],
-};
-const laidOut = layout(legacyNav);
-assert.ok(!laidOut.some((s) => s.id === "data"), "removed data section ignored");
-const daySection = laidOut.find((s) => s.id === "today");
-assert.ok(daySection, "today section");
-assert.deepEqual(
-  daySection.pages.map((p) => p.id),
-  ["dashboard"],
-  "saved prefs naming the old Day pages leave only the start page",
-);
-const training2 = laidOut.find((s) => s.id === "training");
-assert.ok(!training2.pages.some((p) => p.id === "calendar"), "old calendar entry is gone");
+// Behind a share link only its pages: Coach without Memory; Form opens Training analysis
+// when only the plan is shared.
+limitTo(["planning", "coach"]);
+markCurrent(nav, "planning", ["analysis"]);
+assert.equal(links.find((l) => l.dataset.home === "plan").getAttribute("href"), "#/planning/season");
 
 console.log("check_nav: ok");

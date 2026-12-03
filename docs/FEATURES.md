@@ -106,6 +106,22 @@ Details: [SOURCES.md](SOURCES.md).
 - **History**: per source an estimate and two ways to fill the past (API month by month, or
   the account export), resumable.
 
+## Finding your way
+
+- **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
+  Calendar, Season and Build a plan; Training has Activities, Form (with Training analysis),
+  Performance, Zones & thresholds and Gear; Health has Recovery, Sleep, Body, Complaints and
+  Diary; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
+  in the menu is the page's title.
+- **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
+  bell (Waiting for you) and **More** (Search, Insight: Metrics, Correlations and SQL, and
+  Settings). On a laptop the homes sit in the header, with search and the gear next to More.
+- **Tabs** are one row under the header (sideways scrolling on a phone), and each home opens
+  on the tab you were last on (on that device).
+- **Old addresses keep working**: `#/calendar` opens Plan → Calendar, `#/diary` Health →
+  Diary, and the older ones still redirect; share links open the same pages as before. The
+  order of the homes and tabs, and which tabs show, are set under Settings → System → Menu.
+
 ## The day and the start page
 
 - **Planned workouts open on the start page**: click one under Planned to fold open its
@@ -806,7 +822,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 
 ## Settings
 
-- **Sources**, **Sync**, **Alerts**, **Sharing**, **Account** and **System** (time zone, units,
+- **Sources**, **Sync**, **Alerts**, **Sharing**, **Account**, **AI coach** (its settings and
+  tasks) and **System** (time zone, units,
   daily advice (AI, rules only or off), temperature scale, wind unit, weather place, appearance and colour palette, language, the
   menu, schedules, best source per measurement, drop folder, about this version).
   Edits save directly; settings the service reads at start say so with a restart banner.

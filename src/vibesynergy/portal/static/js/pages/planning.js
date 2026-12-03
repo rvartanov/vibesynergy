@@ -1,9 +1,9 @@
-// Planning & progress: one page for the plan and how it goes. A week picker on top;
+// Plan → Week (#247), formerly Planning & progress: one page for the plan and how it goes. A week picker on top;
 // the chosen week against the plan per sport and per workout (the start page's week card,
 // query/week_progress.py); plan against done over the weeks and phases; where form stands,
 // with a link to Fitness → Form for the chart and the projection; the next nine
-// days, the remaining phases and the races with a countdown. The
-// "Training analysis" tab holds the former Training page (load model, volume, zones, power
+// days, the remaining phases and the races with a countdown. Training →
+// Form → "Training analysis" (#/planning/analysis) holds the former Training page (load model, volume, zones, power
 // curve). The plan changes through the coach; races and events are added, changed and
 // deleted here (race_events.js, #91).
 import { get, post, url } from "../api.js";
@@ -18,12 +18,6 @@ import { weekProgressHtml } from "../week_progress.js";
 import { mountRaceEvents } from "../race_events.js";
 import { bindGroupTrainings, groupTrainingHtml } from "../group_training.js";
 
-const TABS = [
-  ["", N("Plan and progress")],
-  ["analysis", N("Training analysis")],
-  ["season", N("Season")],
-  ["builder", N("Build a plan")],
-];
 const KINDS = {
   load: N("Load week"),
   recovery: N("Recovery week"),
@@ -54,10 +48,6 @@ async function mountRevisionSlot(view) {
   mountRevisionStatus(el);
 }
 
-function tabsHtml(current) {
-  return `<nav class="tabs settings-nav" aria-label="${esc(t("Planning & progress"))}">${TABS.map(([id, label]) => `<a class="btn" href="#/planning${id ? `/${id}` : ""}"${id === current ? ' aria-current="page"' : ""}>${esc(t(label))}</a>`).join("")}</nav>`;
-}
-
 export async function render(view, ctx) {
   const { args = [], query, stale } = ctx;
   if (args[0] === "analysis") return renderAnalysis(view, ctx);
@@ -66,16 +56,15 @@ export async function render(view, ctx) {
   const week = query.get("week") || "";
   const reply = await get("planning", week ? { week } : {});
   if (stale()) return;
-  document.title = `${t("Planning & progress")} · VibeSynergy`;
+  document.title = `${t("Week")} · ${t("Plan")} · VibeSynergy`;
   const d = reply.data;
   const plan = d.plan || {};
   const weeks = plan.weeks || [];
   const progress = d.week;
   view.innerHTML = `
-    <div class="page-head"><div><h1>${t("Planning & progress")}</h1>
+    <div class="page-head"><div><h1>${t("Week")}</h1>
       <p class="sub">${esc(d.plan_source === "vibesynergy" ? t("Your AI coach changes the plan; you can move or skip a session in the calendar.") : t("No plan yet. Your AI coach makes one with you."))} ${esc(t("Download the plan:"))} <a href="${esc(url(`plan/export.xlsx?lang=${language()}`))}" download>Excel</a> · <a href="${esc(url(`plan/export.pdf?lang=${language()}`))}" download>PDF</a> · <a href="${esc(url("plan/export.csv"))}" download>CSV</a> · <a href="${esc(url("plan/booklet"))}" target="_blank" rel="noopener">${esc(t("Coach booklet (print)"))}</a></p></div>
       ${pickerHtml(plan.phases || [], weeks, progress.start, d.today)}</div>
-    ${tabsHtml("")}
     ${revisionSlot(ctx)}
     ${weeks.length || plan.races?.length || progress.has_plan ? "" : noPlanHtml()}
     <div class="plan-layout">
@@ -117,9 +106,8 @@ function groupCardHtml(list) {
 
 // Build a plan: the settings a new plan is built from.
 async function renderBuilder(view, ctx) {
-  document.title = `${t("Build a plan")} · ${t("Planning & progress")} · VibeSynergy`;
-  view.innerHTML = `<div class="page-head"><h1>${t("Planning & progress")}</h1></div>
-    ${tabsHtml("builder")}
+  document.title = `${t("Build a plan")} · ${t("Plan")} · VibeSynergy`;
+  view.innerHTML = `<div class="page-head"><h1>${t("Build a plan")}</h1></div>
     ${revisionSlot(ctx)}
     <p class="sub">${esc(t("The plan builder uses these settings. They start from your current plan; when you save, you first see what a change does to your season plan."))}</p>
     <div data-plan-builder><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
@@ -131,9 +119,8 @@ async function renderBuilder(view, ctx) {
 
 // The season (#229): every week up to the A race, and the latest plan revisions.
 async function renderSeason(view, ctx) {
-  document.title = `${t("Season")} · ${t("Planning & progress")} · VibeSynergy`;
-  view.innerHTML = `<div class="page-head"><h1>${t("Planning & progress")}</h1></div>
-    ${tabsHtml("season")}
+  document.title = `${t("Season")} · ${t("Plan")} · VibeSynergy`;
+  view.innerHTML = `<div class="page-head"><h1>${t("Season")}</h1></div>
     ${revisionSlot(ctx)}
     <div data-season><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
   mountRevisionSlot(view);
@@ -146,11 +133,10 @@ async function renderSeason(view, ctx) {
   });
 }
 
-// The former Training page, below the same heading and tabs.
+// The former Training page: Training → Form → Training analysis (#247).
 async function renderAnalysis(view, ctx) {
-  document.title = `${t("Training analysis")} · ${t("Planning & progress")} · VibeSynergy`;
-  view.innerHTML = `<div class="page-head"><h1>${t("Planning & progress")}</h1></div>
-    ${tabsHtml("analysis")}
+  document.title = `${t("Training analysis")} · ${t("Training")} · VibeSynergy`;
+  view.innerHTML = `<div class="page-head"><h1>${t("Training analysis")}</h1></div>
     <div data-planning-analysis><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
   const { render: renderTraining } = await import("./training.js");
   if (ctx.stale()) return;

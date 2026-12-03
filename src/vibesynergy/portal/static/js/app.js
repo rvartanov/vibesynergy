@@ -9,7 +9,7 @@ import { mountRevisionStatus } from "./revision_status.js";
 import { versionLinkHtml } from "./about_version.js";
 import { hideNews, showNews } from "./release_news.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
-import { REDIRECTS, START_PAGES, bindNav, closeMenus, drawNav, limitTo, loadPrefs, markCurrent } from "./nav.js";
+import { REDIRECTS, START_PAGES, drawMore, drawNav, drawTabs, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
 import { applyPalette, applyTheme, persistPalette, storedPalette, storedTheme } from "./theme.js";
 const PAGE_LOADERS = {
   dashboard: () => import("./pages/dashboard.js"),
@@ -23,6 +23,7 @@ const PAGE_LOADERS = {
   search: () => import("./pages/search.js"),
   gear: () => import("./pages/gear.js"),
   coach: () => import("./pages/coach.js"),
+  diary: () => import("./pages/diary.js"),
   recovery: () => import("./pages/recovery.js"),
   injuries: () => import("./pages/injuries.js"),
   sleep: () => import("./pages/sleep.js"),
@@ -78,7 +79,11 @@ new MutationObserver(scheduleScrollableTables).observe(view, { childList: true, 
 new ResizeObserver(scheduleScrollableTables).observe(view);
 window.addEventListener("resize", scheduleScrollableTables);
 const header = document.querySelector("header.top");
-const nav = header.querySelector("nav");
+const nav = header.querySelector("nav.homes");
+const tabsNav = document.querySelector("nav.home-tabs");
+const more = header.querySelector(".more");
+const moreToggle = more.querySelector(".more-toggle");
+const moreMenu = more.querySelector(".more-menu");
 let renderId = 0;
 
 // A page module that can't be imported usually means a deploy replaced the files of this
@@ -157,9 +162,10 @@ function registerOffline(isShared) {
 function applyShare(link) {
   if (!link || sharedPages) return;
   sharedPages = new Set(link.pages);
-  const also = { today: "dashboard", day: "dashboard", diary: "dashboard", calendar: "dashboard", data: "history", history: "data", training: "planning", plan: "planning", knowledge: "coach" };
+  const also = { today: "dashboard", day: "dashboard", diary: "dashboard", calendar: "dashboard", data: "history", history: "data", training: "planning", plan: "planning" };
   limitTo([...link.pages, ...link.pages.map((p) => also[p]).filter(Boolean)]);
   drawNav(nav);
+  if (!drawMore(moreMenu)) more.remove(); // only Insight pages the link shares
   header.querySelectorAll(".gear, .inbox-link").forEach((el) => el.remove()); // settings, inbox
   document.querySelector(".foot-actions")?.remove(); // reporting a bug is the owner's
   document.querySelector(".brand").setAttribute("href", `#/${also[link.pages[0]] === "dashboard" ? "dashboard" : link.pages[0]}`);
@@ -172,9 +178,36 @@ function applyShare(link) {
 }
 
 // The menu's order changed in Settings: redraw it.
-window.addEventListener("vibesynergy-nav", () => {
+function drawMenus() {
+  const { name, args } = route();
   drawNav(nav);
-  markCurrent(nav, route().name);
+  if (more.isConnected) drawMore(moreMenu);
+  markCurrent(nav, name, args, moreMenu);
+  drawTabs(tabsNav, name, args);
+}
+window.addEventListener("vibesynergy-nav", drawMenus);
+
+// More (#247): Search, Insight and Settings in a small menu next to the header's buttons.
+// A disclosure with links: Escape or a click elsewhere closes it, and focus goes back.
+function closeMore({ focus = false } = {}) {
+  if (moreMenu.hidden) return;
+  moreMenu.hidden = true;
+  moreToggle.setAttribute("aria-expanded", "false");
+  if (focus) moreToggle.focus();
+}
+moreToggle.addEventListener("click", () => {
+  const open = moreMenu.hidden;
+  moreMenu.hidden = !open;
+  moreToggle.setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".more") || event.target.closest(".more-menu a")) closeMore();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !moreMenu.hidden) closeMore({ focus: more.contains(document.activeElement) });
+});
+more.addEventListener("focusout", (event) => {
+  if (event.relatedTarget && !more.contains(event.relatedTarget)) closeMore();
 });
 
 // Pages that count as another page for a share link.
@@ -214,6 +247,8 @@ function shareAllows(name, args = []) {
   if (page === "knowledge") return sharedPages.has("knowledge") || sharedPages.has("coach");
   if (page === "coach") return sharedPages.has("coach") && !["memory", "settings"].includes(args[0]);
   if (page === "planning") return PLANNING_SHARES.some((id) => sharedPages.has(id));
+  // Health → Diary (#247) was a section of the start page; a link that shares it opens both.
+  if (page === "diary") return sharedPages.has("diary");
   // The start page shows the sections a link allows (its old pages: day, diary, calendar).
   if (page === "dashboard") return START_PAGES.some((id) => sharedPages.has(id));
   return sharedPages.has(page);
@@ -238,7 +273,7 @@ function applyRedirects() {
   if (!parts.length || !Object.hasOwn(REDIRECTS, name)) return false;
   if (parts.length > 1 && name !== "day" && name !== "diary" && name !== "knowledge") return false;
   const query = search ? `?${search}` : "";
-  history.replaceState(null, "", `#/${REDIRECTS[name](query, parts.slice(1))}`);
+  history.replaceState(null, "", `#/${REDIRECTS[name](query, parts.slice(1), sharedPages)}`);
   return true;
 }
 
@@ -255,6 +290,14 @@ function autoRefreshPage() {
 }
 
 async function render() {
+  // Who is looking comes first: a share link changes where an old address leads.
+  if (!sharedPages) {
+    try {
+      applyShare((await meta()).data.share);
+    } catch {
+      // the page itself reports load errors
+    }
+  }
   if (applyRedirects()) return render();
   let { name, args, query } = route();
   const id = ++renderId;
@@ -272,15 +315,21 @@ async function render() {
   }
   if (sharedPages && !location.hash) {
     const first = [...sharedPages][0];
+    // A link whose first page moved (Knowledge, the old Training pages) opens where it is now.
+    if (["knowledge", "training", "plan"].includes(first)) {
+      history.replaceState(null, "", `#/${REDIRECTS[first]("", [], sharedPages)}`);
+      return render();
+    }
     name = START_PAGES.includes(first) ? "dashboard" : first; // no Today in this view
   }
+  closeMore();
+  markCurrent(nav, name, args, moreMenu);
+  drawTabs(tabsNav, name, args);
   if (!shareAllows(name, args)) {
     view.innerHTML = `<div class="card empty">${esc(t("This page isn't part of this shared view."))}</div>`;
     document.title = "VibeSynergy";
     return;
   }
-  closeMenus(nav);
-  markCurrent(nav, name);
   const searchLink = header.querySelector("a.search-link");
   if (searchLink && name === "search") searchLink.setAttribute("aria-current", "page");
   else if (searchLink) searchLink.removeAttribute("aria-current");
@@ -291,7 +340,7 @@ async function render() {
     refreshInboxCount();
   }
   const gear = header.querySelector("a.gear");
-  if (gear && (name === "settings" || name === "sources" || name === "data" || name === "history")) gear.setAttribute("aria-current", "page");
+  if (gear && settingsRoute(name, args)) gear.setAttribute("aria-current", "page");
   else if (gear) gear.removeAttribute("aria-current");
   const loader = PAGE_LOADERS[name];
   if (!loader) {
@@ -577,7 +626,7 @@ async function refreshPage() {
   })) return;
   const active = document.activeElement;
   if (active && active !== document.body && view.contains(active) && active.matches("input, textarea, select")) return;
-  if (header.classList.contains("menu-open") || nav.querySelector("button[aria-expanded=true]")) return;
+  if (!moreMenu.hidden) return;
   if (changedDay) invalidateMeta();
   await redraw();
 }
@@ -619,7 +668,6 @@ window.addEventListener("hashchange", render);
 bindBugReport(document.querySelector(".foot .bug-report"));
 window.vibesynergyStarted = true; // read by boot.js
 loadRefresh();
-bindNav(nav, header);
 // Header buttons' names, in the chosen language.
 // The number next to the bell: proposals that wait on you. Never blocks a page.
 async function refreshInboxCount() {
@@ -695,8 +743,8 @@ function labelHeader() {
   if (quickTitle) quickTitle.textContent = t("Quick add");
   const quickClose = document.querySelector("[data-quick-close]");
   if (quickClose) quickClose.textContent = t("Close");
-  label(".menu-toggle", t("Menu"));
-  nav.setAttribute("aria-label", t("Pages"));
+  moreToggle.querySelector(".more-label").textContent = t("More");
+  nav.setAttribute("aria-label", t("Main menu"));
 }
 
 loadPrefs().then(async (prefs) => {
@@ -707,6 +755,7 @@ loadPrefs().then(async (prefs) => {
   labelHeader();
   pageRefresh.relabel();
   drawNav(nav);
+  if (more.isConnected) drawMore(moreMenu);
   render();
   checkVersion();
 });
@@ -721,5 +770,6 @@ window.addEventListener("vibesynergy-language", async (event) => {
   labelHeader();
   pageRefresh.relabel();
   drawNav(nav);
+  if (more.isConnected) drawMore(moreMenu);
   render();
 });

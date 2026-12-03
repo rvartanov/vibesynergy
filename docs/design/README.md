@@ -63,10 +63,10 @@ Athlete-facing copy also follows the communication rule in `CONTRIBUTING.md`.
 |---|---|---|
 | Three-step reading | What happened, what it means, what to do next, in that order | NN/g: match the real world; aesthetic and minimalist design. Communication rule: advice first, short, plain language |
 | Separate evidence kinds | Measured value, source estimate, interpretation and proposal each have a text label | NN/g: match the real world. WCAG 1.3.1 info and relationships. A green surface never means medical clearance |
-| Four groups plus Settings | Day, Training, Health, Insight in the menu; Settings behind the gear; Data lives under Settings | NN/g: recognition rather than recall; consistency. Apple HIG: few persistent top-level destinations. Material: stable navigation destinations |
-| Visible labels | Group and page names stay visible. Narrow screens use one labelled menu | NN/g: recognition rather than recall. WCAG 1.1.1 non-text content and 2.4.6 headings and labels |
+| Five homes plus More | Today, Plan, Training, Health, Coach (#247); each home has at most five tabs. More holds Search, Insight and Settings; Settings is also the gear on a laptop; Data lives under Settings | NN/g: recognition rather than recall; consistency. Apple HIG: few persistent top-level destinations (a tab bar of up to five). Material: navigation bar with three to five destinations |
+| Visible labels | Home and tab names stay visible, on a phone too (icon plus name in the bottom bar). The menu name is the page's `h1` | NN/g: recognition rather than recall. WCAG 1.1.1 non-text content and 2.4.6 headings and labels | NN/g: recognition rather than recall. WCAG 1.1.1 non-text content and 2.4.6 headings and labels |
 | Stable addresses | Existing hashes keep working. Moved pages redirect with `replaceState`. Hiding a menu entry is not access control | NN/g: user control and freedom; consistency. WCAG 3.2.3 consistent navigation |
-| Page links, not a fake tab widget | Settings and Data sub-navigation are links with `aria-current="page"` | [WAI-ARIA `aria-current`](https://www.w3.org/TR/wai-aria-1.2/#aria-current). GOV.UK treats a change of page as navigation, not an in-page tab panel |
+| Page links, not a fake tab widget | Home tabs, Settings and Data sub-navigation are links in a labelled `nav` with `aria-current="page"` (the home in the bar `aria-current="true"`) | [WAI-ARIA `aria-current`](https://www.w3.org/TR/wai-aria-1.2/#aria-current). GOV.UK treats a change of page as navigation, not an in-page tab panel |
 | One column when narrow | Flexible columns via `minmax(min(..., 100%), 1fr)`. Patterns that cannot wrap stack at 600px. Wide tables scroll inside a labelled, focusable region | WCAG 1.4.10 reflow (320 CSS px). GOV.UK layout: content stays in the viewport |
 | Reading width | `--content: 1200px` for the header inset and notices. `main` is 1232px including 16px padding, so the inner column is 1200px. Prose stays within `--measure: 75ch` | GOV.UK layout and NN/g line length (about 65–75 characters) |
 | Type | System font. Production: body 16px/1.5, secondary 14px/1.5, headings 28/20/16px. Tabular numerals on measurements | Apple HIG typography: system font and a clear hierarchy. WCAG 1.4.4 resize text. The prototype's 32px title is specimen display type |
@@ -75,7 +75,7 @@ Athlete-facing copy also follows the communication rule in `CONTRIBUTING.md`.
 | Controls 44px | Default interactive height is `--control: 44px` | Apple HIG layout: 44×44 pt minimum. This is above WCAG 2.5.8's 24×24 CSS px minimum |
 | Dense targets 24px | Calendar year cells and equivalent inline marks use `--target-min: 24px` inside a labelled group, with text that carries the meaning | WCAG 2.5.8 target size minimum. Spacing in the grid supplies the required separation |
 | Focus and skip | 3px focus ring, skip link, one `h1`, landmarks, reduced motion | WCAG 2.4.1 bypass blocks, 2.4.7 focus visible, 2.3.3 animation from interactions (AAA; honoured here as the platform setting). Apple HIG and Material both respect reduced motion |
-| Sticky header | The header stays put, one row also on a phone: Quick add, Search, Waiting for you and Settings, each with an accessible name and a tooltip (theme and bug report live under Settings → System and in the footer). Nothing floats over the page: on a phone Quick add is in the header too, and the name gives way to the mark below 370px. Focused controls must not sit fully underneath it | WCAG 2.4.11. Scroll padding keeps a focused control clear of the header. A screen-reader pass is still open on |
+| Sticky header, bottom bar on a phone | The header stays put, one row also on a phone: Quick add, Waiting for you and More (laptop: also Search and the gear), each with an accessible name and a tooltip (theme and bug report live under Settings → System and in the footer). On a phone the five homes are a bar fixed at the bottom; the page, the footer and sticky actions (the plan builder's Save) end above it, and scroll padding keeps a focused control clear of both. The name gives way to the mark below 370px. Focused controls must not sit fully underneath the header or the bar | WCAG 2.4.11. Scroll padding keeps a focused control clear of the header. A screen-reader pass is still open on |
 | One main action | A card or form has at most one `.btn.primary` (filled, `--action` on `--on-action`): the action the card is for. Everything else is a plain `.btn` | NN/g: aesthetic and minimalist design; recognition rather than recall |
 | Nothing to show takes no space | A start-page block or key number without data is left out and named in one line ("Not shown, no data yet: …") with the next step; a block the athlete ticks in the arrange panel stays | NN/g: aesthetic and minimalist design; visibility of system status |
 | Errors | Keep the entered values. Move focus to a linked summary, and repeat the error on the field | GOV.UK error summary. WCAG 3.3.1 error identification. NN/g: help users recover from errors |
@@ -114,11 +114,35 @@ appears in several views; presentation style must not create a second assessment
 
 ## 3. Information architecture and full route map
 
-The menu has four groups. Settings stays on the gear. Saved order and visibility preferences
-still apply. The group label stays visible with the current page; choosing a group opens a
-short list of its pages. On a narrow screen that list is one labelled menu.
+The menu has five homes (#247): **Today · Plan · Training · Health · Coach**, defined once in
+`portal/static/js/nav.js` (`HOMES`). On a laptop they are links in the header; on a phone
+(600px and narrower) the same `nav` ("Main menu") is a bar at the bottom with an icon and the
+name, and the header keeps Quick add (+), the bell (Waiting for you) and **More**. More is a
+disclosure with links: Search, Insight (Metrics, Correlations, SQL) and Settings; Escape or a
+click elsewhere closes it and focus returns to the button. On a laptop the search icon and the
+gear stay in the header as well.
 
-Day opens on the dashboard. The diary is the daily record. Do not rename or remove a hash
+The open home's tabs are one row under the header (a `nav` named after the home), drawn by
+the shell, never by the page: at most five, one row that scrolls sideways on a phone with the
+open tab kept in view, `aria-current="page"` on the open tab. A tab that still spans two pages
+has a second, smaller row (Training → Form: Form · Training analysis; Coach → Working method:
+Working method · Knowledge) until a later step of #247 makes them one page. Each home opens
+on the tab you were last on, remembered on this device (`localStorage`, never needed for the
+page to work). The menu name is the page title: the tab's name is the `h1` and the first part
+of `document.title`. Saved order and visibility preferences (Settings → System → Menu) apply
+to the homes and their tabs; the menu before #247 saved `sections` and `pages`, which are
+ignored now.
+
+| Home | Tabs (routes) |
+|---|---|
+| Today | – (`#/dashboard`, `#/dashboard/<date>`) |
+| Plan | Week (`#/planning`) · Calendar (`#/schedule`) · Season (`#/planning/season`) · Build a plan (`#/planning/builder`) |
+| Training | Activities (`#/activities`, `#/activity/<id>`) · Form (`#/zones/form`, `#/planning/analysis`) · Performance (`#/zones/bests`) · Zones & thresholds (`#/zones`) · Gear (`#/gear`) |
+| Health | Recovery (`#/recovery`) · Sleep (`#/sleep`) · Body (`#/body`) · Complaints (`#/injuries`) · Diary (`#/diary`) |
+| Coach | Messages (`#/coach`, `#/coach/report/<id>`) · Memory (`#/coach/memory`) · Working method (`#/coach/methods`, `#/coach/knowledge`) · Log (`#/coach/log`) |
+| More | Search (`#/search`) · Insight: Metrics, Correlations, SQL · Settings (`#/settings/<theme>`; AI coach: `#/coach/settings`, `#/coach/tasks`) |
+
+Today opens on the dashboard. The diary is the daily record. Do not rename or remove a hash
 as a side effect of a visual change. Moved pages redirect on load and keep their query string.
 
 | Group | Route(s) | Template and primary contents |
@@ -148,11 +172,12 @@ as a side effect of a visual change. Moved pages redirect on load and keep their
 | Settings | `#/settings/data/history` | Import and backfill progress, pause and resume, completed and failed ranges |
 | Settings | `#/settings/system` | Maintenance, configuration and version. Diagnostic exports contain no health content |
 
-Legacy hashes redirect: `#/today` and `#/day/<date>` to `#/dashboard[/<date>]`, `#/diary` and
-`#/calendar` to the start page's diary and calendar sections (`?section=`), `#/data` to `#/settings/data/sync`,
+Legacy hashes redirect: `#/today` and `#/day/<date>` to `#/dashboard[/<date>]`, `#/calendar`
+to Plan → Calendar (`#/schedule`; behind a share link without the calendar page, to the start
+page's calendar section), `#/data` to `#/settings/data/sync`,
 `#/sources` to `#/settings/data/sources`, `#/history` to `#/settings/data/history`,
-`#/settings/coach` to `#/coach/settings`.
-`#/activity/<id>` keeps its parent page highlighted.
+`#/settings/coach` to `#/coach/memory`. `#/diary` is Health → Diary, a page of its own again.
+`#/activity/<id>` keeps Training → Activities highlighted.
 
 Shared views keep their own allow-list. A hidden menu entry is not that allow-list.
 Share links may still name `diary`, `data`, `history` or `sources`; the shell maps those
@@ -214,7 +239,8 @@ disclosures and unsaved values.
 | Status notice | Icon + text + action; success/warning/error/neutral are independent of zone colours |
 | Source card | Connection and dataset freshness independently; local failure does not mark every source offline |
 | Destructive/action review | Exact object, ownership, outcome, cancellation and read-back status |
-| Settings navigation | Page links with `aria-current="page"`, including Sources with its Connections, Status and History. Wraps on a narrow screen |
+| Home tabs | One row of page links under the header, `aria-current="page"`, scrolls sideways on a narrow screen with the open tab in view; an optional second row for a tab that spans two pages |
+| Settings navigation | Page links with `aria-current="page"`, including Sources with its Connections, Status and History, and AI coach (Settings, Tasks). Wraps on a narrow screen |
 | Coach conversation | Plain assessment first, evidence in a disclosure, chat log with a pending status, reading width `--measure` |
 | Route status | After navigation, announce the page title. Do not mark the whole main region as a live region |
 

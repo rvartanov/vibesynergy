@@ -1030,7 +1030,7 @@ def _attention(
                 "stop" if f["level"] == "stop" else "warn",
                 "injury",
                 f"{i['title']}: {f['message']}",
-                "#/dashboard?section=diary",
+                "#/injuries",
             )
     status = views.sync_status(engine)
     for p in status["problems"]:

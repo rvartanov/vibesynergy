@@ -68,7 +68,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
   const openForm = el.dataset.openForm || "";
   delete el.dataset.openForm;
   el.innerHTML = `
-    ${dashboard ? "" : `<div class="page-head"><h2>${t("Quick log")}</h2><a class="sub" href="#/dashboard?section=diary">${t("Diary")}</a></div>`}
+    ${dashboard ? "" : `<div class="page-head"><h2>${t("Quick log")}</h2><a class="sub" href="#/diary">${t("Diary")}</a></div>`}
     ${flash ? `<div class="sub ok-text">${esc(flash)}</div>` : ""}
     <div class="ql-questions">${questions.map(
       ([field, name, lowText, highText]) => {

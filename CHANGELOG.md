@@ -27,6 +27,13 @@ The short "What changed" the portal shows after an update is in
 - AI apps see the same progress in `vibesynergy_plan_revisions` (`progress`); while a
   revision runs, their direct plan changes and race or setting changes wait for it
   (`queued_behind_revision`) and are carried out when it ends (#267).
+- A new menu with five homes: Vandaag, Plan, Training, Gezondheid and Coach, each with its
+  own tabs (Plan: Week, Kalender, Seizoen, Plan bouwen; Training: Activiteiten, Vorm,
+  Prestaties, Zones & drempels, Materiaal; Gezondheid: Herstel, Slaap, Lichaam, Klachten,
+  Dagboek; Coach: Berichten, Geheugen, Werkwijze, Logboek). On your phone the five are a bar
+  at the bottom, and Zoeken, Inzicht and Instellingen are under Meer. Every home opens on the
+  tab you were last on, the menu name is the page title, the AI coach's settings and tasks
+  are under Instellingen → AI-coach, and old addresses and share links keep working (#247).
 
 ## 0.1.0-beta.0.42 – 3-12-2026
 

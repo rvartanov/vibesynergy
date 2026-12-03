@@ -9,6 +9,7 @@ import { persistPalette, persistTheme } from "../theme.js";
 import { caldavSettings } from "../calendar_settings.js";
 import { garminTargetSettings } from "../calendar_target.js";
 import { menuEditor } from "../nav.js";
+import { THEMES, settingsTabsHtml } from "../settings_tabs.js";
 import { bindAutosave, reportSaveError } from "../settings_autosave.js";
 import { field, saveRow, select } from "../settings_pieces.js";
 import { syncTabHtml } from "../settings_sync.js";
@@ -31,15 +32,6 @@ import * as historyPage from "./history.js";
 
 // Settings per theme (#/settings/<theme>). The athlete's own values (sex, heart rates,
 // thresholds) live on Training → Zones & thresholds; #/settings/you redirects there.
-const THEMES = [
-  ["sources", N("Sources")],
-  ["sync", N("Publishing and sync")],
-  ["alerts", N("Alerts")],
-  ["sharing", N("Sharing")],
-  ["account", N("Account")],
-  ["system", N("System")],
-];
-
 function resolveTheme(args, { legacySources, dataRoute, dataSub }) {
   if (legacySources || (dataRoute && dataSub === "sources")) {
     return { theme: "sources", dataSub: null, focus: null };
@@ -235,7 +227,7 @@ function draw(view, ctx, flash = "") {
       </section>
       ${configurationHtml(s)}`,
   };
-  const tabs = `<nav class="tabs settings-nav" aria-label="${esc(t("Settings"))}">${THEMES.map(([id, label]) => `<a class="btn" href="#/settings/${id}"${id === theme ? ' aria-current="page"' : ""}>${esc(t(label))}</a>`).join("")}</nav>`;
+  const tabs = settingsTabsHtml(theme);
   const tabLabel = t((THEMES.find(([id]) => id === theme) || THEMES[0])[1]);
   const dataTabs = theme === "sources"
     ? `<nav class="tabs settings-subnav" aria-label="${esc(t("Sources"))}">${[
