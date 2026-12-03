@@ -275,7 +275,7 @@ function notesHtml(notes) {
   return `<h2>${t("Diary")}</h2><ul class="activity-notes-list">${notes
     .map((n) => {
       const tags = n.tags.map((tag) => tagChip(tag, tagName(tag))).join(" ");
-      return `<li>${tags} ${esc(n.text)}<div class="sub">${esc(sourceName(n.source))} · <a href="#/dashboard?section=diary">${t("Diary")}</a></div></li>`;
+      return `<li>${tags} ${esc(n.text)}<div class="sub">${esc(sourceName(n.source))} · <a href="#/diary">${t("Diary")}</a></div></li>`;
     })
     .join("")}</ul>`;
 }

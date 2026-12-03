@@ -613,7 +613,7 @@
  "Fine-tune each kind. Portal is the banner at the top of every page. A complaint you logged yourself stays in the portal. Saved at once.": "Stel elke soort apart in. Portaal is de balk bovenaan elke pagina. Een klacht die je zelf noteerde blijft in het portaal. Meteen opgeslagen.",
  "Per night; open Metrics for their trends.": "Per nacht; open Meetwaarden voor hun trends.",
  "Period": "Periode",
- "Plan": "Schema",
+ "Plan": "Plan",
  "Portal": "Portaal",
  "Power": "Vermogen",
  "Power (TSS)": "Vermogen (TSS)",
@@ -2066,7 +2066,6 @@
  "Fitness and fatigue are 42- and 7-day weighted averages of the daily load; form is today's fitness minus today's fatigue; the form zone reads form as a share of fitness.": "Fitheid en vermoeidheid zijn gewogen gemiddelden van de dagbelasting over 42 en 7 dagen; vorm is de fitheid van vandaag min de vermoeidheid van vandaag; de vormzone kijkt naar vorm als deel van je fitheid.",
  "Estimated by VibeSynergy": "Geschat door VibeSynergy",
  "Planning & progress": "Planning & voortgang",
- "Plan and progress": "Plan en voortgang",
  "Training analysis": "Trainingsanalyse",
  "Nothing planned or done this week.": "Deze week niets gepland of gedaan.",
  "No plan in these weeks to compare with.": "In deze weken is er geen plan om mee te vergelijken.",
@@ -2218,8 +2217,6 @@
  "Open Memory": "Open Geheugen",
  "Earlier versions are in the change log": "Eerdere versies staan in het logboek",
  "Advice": "Advies",
- "Methods & rules": "Werkwijze & regels",
- "Change log": "Logboek",
  "Change this under Memory": "Aanpassen onder Geheugen",
  "What your AI coach keeps about you. It reads this before every piece of advice; only you can change it.": "Wat je AI-coach over je bewaart. Hij leest dit voor elk advies; alleen jij kunt het aanpassen.",
  "Back to the list": "Terug naar de lijst",
@@ -4013,5 +4010,9 @@
  "Saved. The running revision stops its fine-tuning; yours is carried out right after.": "Opgeslagen. De lopende herziening stopt met afstemmen; die van jou wordt meteen daarna uitgevoerd.",
  "Interrupted: a newer change went first, so your AI coach did not finish fine-tuning it.": "Onderbroken: een nieuwere wijziging ging voor, dus je AI-coach heeft deze herziening niet afgemaakt.",
  "While your plan is being revised you see where it is, next to Updated · Refresh and on the plan pages, until Plan revised with a link to the revision. Carry out again while one runs and you choose: wait, interrupt it, or keep a draft.": "Terwijl je schema wordt herzien zie je waar het is, naast Bijgewerkt · Vernieuwen en op de planpagina's, tot Schema herzien met een link naar de herziening. Voer je opnieuw iets door terwijl er een loopt, dan kies je: wachten, onderbreken of als concept bewaren.",
- "vibesynergy_plan_revisions has progress (#267): whether a revision is running (the builder, the AI coach's fine-tuning, the copy to intervals.icu and Garmin) and a summary. While one runs, your plan, race and setting changes answer queued_behind_revision and are carried out when it ends.": "vibesynergy_plan_revisions heeft progress (#267): of er een herziening loopt (de planbouwer, het afstemmen door de AI-coach, de kopie naar intervals.icu en Garmin) en een samenvatting. Terwijl er een loopt, antwoorden je schema-, wedstrijd- en instellingswijzigingen met queued_behind_revision en worden ze uitgevoerd zodra die klaar is."
+ "vibesynergy_plan_revisions has progress (#267): whether a revision is running (the builder, the AI coach's fine-tuning, the copy to intervals.icu and Garmin) and a summary. While one runs, your plan, race and setting changes answer queued_behind_revision and are carried out when it ends.": "vibesynergy_plan_revisions heeft progress (#267): of er een herziening loopt (de planbouwer, het afstemmen door de AI-coach, de kopie naar intervals.icu en Garmin) en een samenvatting. Terwijl er een loopt, antwoorden je schema-, wedstrijd- en instellingswijzigingen met queued_behind_revision en worden ze uitgevoerd zodra die klaar is.",
+ "Main menu": "Hoofdmenu",
+ "Messages": "Berichten",
+ "Performance": "Prestaties",
+ "A new menu with five homes: Today, Plan, Training, Health and Coach, each with its tabs. On your phone they are a bar at the bottom, with Search, Insight and Settings under More. Each home opens on the tab you were last on; old addresses keep working.": "Een nieuw menu met vijf onderdelen: Vandaag, Plan, Training, Gezondheid en Coach, elk met eigen tabs. Op je telefoon staan ze in een balk onderaan, met Zoeken, Inzicht en Instellingen onder Meer. Elk onderdeel opent op de tab waar je het laatst was; oude adressen blijven werken."
 }

@@ -112,25 +112,27 @@ def test_pages_and_modules_are_served(portal) -> None:
     assert 'startsWith("daily:")' in app_js and "daily_coach" in app_js
 
 
-def test_portal_menu_day_group_and_data_redirects(portal) -> None:
+def test_portal_menu_homes_and_redirects(portal) -> None:
+    """Five homes with their tabs (#247); old addresses redirect (tools/check_nav.mjs
+    checks the routes themselves)."""
     from vibesynergy.portal.app import STATIC
 
     nav = (STATIC / "js/nav.js").read_text()
-    assert 'label: N("Dashboard")' in nav  # the start page's section
-    # One start page: Diary and Calendar are sections of it, old routes redirect.
-    assert '[["dashboard", N("Today")]]' in nav
-    assert '["calendar", N("Calendar")]' not in nav
-    for old in ("today:", "day:", "diary:", "calendar:"):
-        assert old in nav.split("REDIRECTS")[1]
-    # Training and Training plan merged into Planning & progress; old routes redirect.
-    assert '["planning", N("Planning & progress")]' in nav
-    assert '["plan", N("Training plan")]' not in nav and '["training", N("Training")]' not in nav
+    homes = nav.split("export const HOMES")[1].split("export const INSIGHT")[0]
+    for home in ('"today"', '"plan"', '"training"', '"health"', '"coach"'):
+        assert f"id: {home}" in homes
+    assert '"data"' not in homes  # Data lives under Settings
     redirects = nav.split("REDIRECTS")[1]
+    for old in ("today:", "day:", "calendar:", "training:", "plan:", "knowledge:"):
+        assert old in redirects
     assert "training: (query) => `planning/analysis${query}`" in redirects
     assert "plan: (query) => `planning${query}`" in redirects
-    assert '"data"' not in nav.split("SECTIONS")[1].split("];")[0]
     assert "settings/data/sync" in nav
     assert "settings/data/sources" in nav
+    index = (STATIC / "index.html").read_text()
+    assert '<nav class="homes" aria-label="Main menu">' in index
+    assert 'class="more-toggle"' in index and 'class="home-tabs"' in index
+    assert "menu-toggle" not in index
 
 
 def test_source_title_and_ui_login_hint(portal) -> None:
@@ -709,7 +711,7 @@ def test_menu_order_is_kept_on_server(portal) -> None:
     _, client, _ = portal
     write = {"x-vibesynergy": "portal", "origin": f"https://{TAILNET}:8447"}
     assert client.get("/api/prefs").json()["data"] == {}
-    nav = {"sections": ["health", "today"], "pages": {"health": ["diary", "sleep"]}}
+    nav = {"homes": ["health", "today"], "tabs": {"health": ["diary", "sleep"]}}
     nav["hidden"] = ["sql"]
     assert client.post("/api/prefs", json={"changes": {"nav": nav}}).status_code == 403
     reply = client.post("/api/prefs", json={"changes": {"nav": nav}}, headers=write)
@@ -720,6 +722,8 @@ def test_menu_order_is_kept_on_server(portal) -> None:
         {"nav": {"sections": ["today", "today"]}},
         {"nav": {"hidden": ["<script>"]}},
         {"nav": {"pages": {"health": "sleep"}}},
+        {"nav": {"tabs": {"health": "sleep"}}},
+        {"nav": {"homes": ["plan", "plan"]}},
         {"nav": {"order": []}},
     ):
         assert client.post("/api/prefs", json={"changes": bad}, headers=write).status_code == 400

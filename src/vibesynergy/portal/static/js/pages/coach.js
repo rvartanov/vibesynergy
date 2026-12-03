@@ -4,7 +4,7 @@ import { get, post } from "../api.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { esc, longDate, sportName, userDate, userDateTime } from "../format.js";
 import { coachMemory, coachSettings } from "../coach_settings.js";
-import { coachShell, coachTabsHtml } from "../coach_tabs.js";
+import { coachHeadHtml, coachShell } from "../coach_tabs.js";
 import { coachRunnerSettings } from "../coach_runner_settings.js";
 import { bindReplies, repliesHtml } from "../coach_replies.js";
 import { bindChangeEntries, changeEntryHtml } from "../change_entry.js";
@@ -136,8 +136,8 @@ async function fillTasks(el, stale) {
     <ul class="kb-list">${rows.join("")}</ul></section>`;
 }
 
-async function renderSection(view, stale, tab, intro, fill, heading) {
-  const el = coachShell(view, tab, { intro, heading });
+async function renderSection(view, stale, tab, intro, fill, heading, share = null) {
+  const el = coachShell(view, tab, { intro, heading, share });
   el.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
   try {
     await fill(el, stale);
@@ -155,8 +155,8 @@ const SUBPAGES = {
   log: async (view, ctx) => (await import("../coach_log.js")).renderLog(view, ctx),
   memory: (view, { stale }) =>
     renderSection(view, stale, "memory", t("What your AI coach keeps about you. It reads this before every piece of advice; only you can change it."), coachMemory),
-  tasks: (view, { stale }) =>
-    renderSection(view, stale, "tasks", t("What your AI coach does, when, and when it last did it."), fillTasks),
+  tasks: (view, { stale, share }) =>
+    renderSection(view, stale, "tasks", t("What your AI coach does, when, and when it last did it."), fillTasks, undefined, share),
   settings: (view, { stale }) => renderSection(view, stale, "settings", "", fillSettings),
   report: (view, { args, stale }) =>
     args[0] ? renderSection(view, stale, "", "", fillReport(args[0]), t("Report")) : render(view, { stale }),
@@ -194,15 +194,14 @@ export async function render(view, { args = [], query, meta, stale }) {
   const share = meta?.data?.share || null;
   const sub = SUBPAGES[args[0]];
   if (sub) return sub(view, { args: args.slice(1), query, stale, share });
-  document.title = `${t("Coach")} · VibeSynergy`;
+  document.title = `${t("Messages")} · ${t("Coach")} · VibeSynergy`;
   // No coach set up and nothing from one yet: say that once, with the way to set it up,
   // instead of "no advice" in every section. A shared view never asks (settings are the owner's).
   if (!share && (await coachMissing())) {
     if (stale()) return;
     const safety = await safetyLines();
     if (stale()) return;
-    view.innerHTML = `<div class="page-head"><h1>${t("Coach")}</h1></div>
-      ${coachTabsHtml("")}
+    view.innerHTML = `${coachHeadHtml("")}
       ${safety.map((line) => `<p class="notice warning">${esc(line)}</p>`).join("")}
       <section class="card empty-state" aria-labelledby="coach-empty-title">
         <h2 id="coach-empty-title">${esc(t("No AI coach set up yet"))}</h2>
@@ -212,8 +211,7 @@ export async function render(view, { args = [], query, meta, stale }) {
     return;
   }
   if (stale()) return;
-  view.innerHTML = `<div class="page-head"><h1>${t("Coach")}</h1></div>
-    ${coachTabsHtml("")}
+  view.innerHTML = `${coachHeadHtml("")}
     ${share ? "" : `<section class="card coach-section dash-today verdict" data-coach-advice aria-labelledby="coach-advice-title"><h2 id="coach-advice-title">${t("Advice for today")}</h2><div data-coach-advice-body>${sectionLoading()}</div></section>`}
     <section class="card coach-section" aria-labelledby="coach-feed-title"><h2 id="coach-feed-title">${t("Messages from your AI coach")}</h2>
       <div data-coach-feed></div></section>

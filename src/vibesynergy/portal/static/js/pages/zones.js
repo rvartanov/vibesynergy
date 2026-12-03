@@ -50,7 +50,7 @@ const PUSH_ERRORS = {
 export async function render(view, { args = [], query, meta, stale }) {
   if (args[0] === "bests") return renderBests(view, { meta, stale });
   if (args[0] === "form") return renderForm(view, { query, stale });
-  document.title = `${t("Zones & thresholds")} · ${t("Fitness")} · VibeSynergy`;
+  document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
   let reply;
   try {
@@ -72,9 +72,9 @@ export async function render(view, { args = [], query, meta, stale }) {
   });
 }
 
-// Fitness → Form: fitness, fatigue and form, projected to the races.
+// Training → Form: fitness, fatigue and form, projected to the races.
 async function renderForm(view, { query, stale }) {
-  document.title = `${t("Form")} · ${t("Fitness")} · VibeSynergy`;
+  document.title = `${t("Form")} · ${t("Training")} · VibeSynergy`;
   const asked = query?.get("range");
   const range = FITNESS_RANGES.some(([v]) => v === asked) ? asked : "90";
   const reply = await get("form", range !== "90" ? { range } : {});
@@ -91,9 +91,9 @@ async function renderForm(view, { query, stale }) {
   });
 }
 
-// Fitness → Best efforts: the start page's block with sport and period.
+// Training → Performance: the start page's block with sport and period.
 async function renderBests(view, { meta, stale }) {
-  document.title = `${t("Best efforts")} · ${t("Fitness")} · VibeSynergy`;
+  document.title = `${t("Performance")} · ${t("Training")} · VibeSynergy`;
   const share = meta?.data?.share;
   const prefs = share ? {} : await loadAllPrefs().then((reply) => reply.data || {}, () => ({}));
   if (stale()) return;

@@ -90,7 +90,6 @@ export async function render(view, { query, meta, stale }) {
   const withLoad = (load.rows || []).some((r) => [1, 2, 3].some((i) => isNum(r[i]) && r[i] !== 0));
 
   view.innerHTML = `
-    <div class="page-head"><h2>${t("Training analysis")}</h2></div>
     <form class="filters">
       ${periodPickerHtml({ id: "period", value: periodValue, extra: EXTRA, today })}
       <label>${t("Sport")} ${select("sport", SPORTS, state.sport)}</label>

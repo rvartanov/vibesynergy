@@ -1,7 +1,7 @@
 // The start page (#/dashboard, #/dashboard/<date>): advice and the plan for the day,
 // check-in and complaints, recovery and the week, what is coming up, the day in numbers,
 // body and measurements, best runs and the diary, as blocks you can reorder and hide.
-// #/today, #/day/<date>, #/diary and #/calendar land here.
+// #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Health → Diary).
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
 import { recoverySummaryText } from "../recovery_summary.js";

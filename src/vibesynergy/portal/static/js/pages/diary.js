@@ -73,6 +73,14 @@ function entryFlags(entryForms) {
 // Roots that already clear the message when a form is sent.
 const flashCleared = new WeakSet();
 
+/** Health → Diary (#/diary, #247): the diary on its own page. A check-in is made on Today or
+ * with +; here you add a note or pain. Behind a share link only with the right to write. */
+export async function render(view, ctx) {
+  const share = ctx.meta?.data?.share;
+  const write = !share || (share.pages.includes("diary") && share.can_write);
+  await mountDiary(view, ctx, { hashBase: "#/diary", entryForms: write ? { checkin: false } : false });
+}
+
 /** Draw the diary (history, complaints and the full entry forms) into `root` on the start page.
  * `section` is kept in the address when the period changes, so the page reopens here. */
 export async function mountDiary(root, ctx, { embedded = false, hashBase, skipHeading = false, entryForms = true, section = null } = {}) {
@@ -136,7 +144,7 @@ export async function mountDiary(root, ctx, { embedded = false, hashBase, skipHe
 `
     : "";
 
-  root.innerHTML = `
+  const html = `
     ${intro}
     <form class="filters">${periodPickerHtml({ id: "period", value, extra: EXTRA, today })}</form>
     <div class="flash" role="status"></div>
@@ -146,6 +154,8 @@ export async function mountDiary(root, ctx, { embedded = false, hashBase, skipHe
       <h3>${t("Day by day")}</h3>
       ${historyHtml(data)}
     </section>`;
+  // On its own page (Health → Diary, #247) the cards are sections under the page's h1.
+  root.innerHTML = embedded ? html : html.replace(/<(\/?)h3\b/g, "<$1h2");
 
   const clearFlash = () => {
     const flash = root.querySelector(".flash");

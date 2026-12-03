@@ -36,14 +36,14 @@ function injuryHtml(item, { canWrite }) {
 }
 
 export async function render(view, { meta, stale }) {
-  document.title = `${t("Complaints & injuries")} · VibeSynergy`;
+  document.title = `${t("Complaints")} · ${t("Health")} · VibeSynergy`;
   const { data } = await get("injuries", { lang: language() });
   if (stale()) return;
   const share = meta?.data?.share;
   const canWrite = !share || share.can_write;
   const open = data.injuries.filter((i) => i.status !== "resolved");
   const healed = data.injuries.filter((i) => i.status === "resolved");
-  view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Complaints & injuries"))}</h1>
+  view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Complaints"))}</h1>
       <p class="sub">${esc(t("What hurts now and how it goes. Add a new complaint with + or on the start page."))}</p></div></div>
     <section aria-labelledby="injuries-open"><h2 id="injuries-open">${esc(t("Now ({n})", { n: open.length }))}</h2>
       ${open.length ? `<ul class="gear-list">${open.map((i) => injuryHtml(i, { canWrite })).join("")}</ul>` : `<p class="empty">${esc(t("Nothing hurts. Good."))}</p>`}</section>

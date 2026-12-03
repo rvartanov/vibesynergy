@@ -284,7 +284,9 @@ def _redirects(browser, base: str, findings: list[dict]) -> None:
         if not _poll(
             page,
             """(tab) => {
-              const link = document.querySelector('nav.tabs a[aria-current="page"]');
+              // Settings' own tabs, or the home's tabs under the header (#247).
+              const link = document.querySelector(
+                'nav.tabs a[aria-current="page"], nav.home-tabs a[aria-current="page"]');
               return Boolean(link && (link.getAttribute('href') || '').endsWith('/' + tab));
             }""",
             arg=new,
@@ -347,7 +349,9 @@ def _keyboard(browser, base: str, findings: list[dict]) -> None:
         if not _poll(
             page,
             """() => {
-              const link = document.querySelector('nav.tabs a[aria-current="page"]');
+              // Settings' own tabs, or the home's tabs under the header (#247).
+              const link = document.querySelector(
+                'nav.tabs a[aria-current="page"], nav.home-tabs a[aria-current="page"]');
               const href = link ? link.getAttribute('href') || '' : '';
               return location.hash.endsWith('/settings/sources') && href.endsWith('/sources');
             }""",
@@ -375,7 +379,9 @@ def _keyboard(browser, base: str, findings: list[dict]) -> None:
         if not _poll(
             page,
             """(tab) => {
-              const link = document.querySelector('nav.tabs a[aria-current="page"]');
+              // Settings' own tabs, or the home's tabs under the header (#247).
+              const link = document.querySelector(
+                'nav.tabs a[aria-current="page"], nav.home-tabs a[aria-current="page"]');
               return Boolean(link && (link.getAttribute('href') || '').endsWith('/' + tab));
             }""",
             timeout=8,

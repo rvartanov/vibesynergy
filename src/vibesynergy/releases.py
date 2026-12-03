@@ -862,6 +862,14 @@ ITEMS: tuple[Item, ...] = (
         "summary. While one runs, your plan, race and setting changes answer "
         "queued_behind_revision and are carried out when it ends.",
     ),
+    Item(
+        "247-homes",
+        "you",
+        "A new menu with five homes: Today, Plan, Training, Health and Coach, each with "
+        "its tabs. On your phone they are a bar at the bottom, with Search, Insight and "
+        "Settings under More. Each home opens on the tab you were last on; old addresses "
+        "keep working.",
+    ),
 )
 
 VERSION = RELEASES[0].version

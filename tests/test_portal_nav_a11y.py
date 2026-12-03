@@ -1,0 +1,221 @@
+"""The menu (#247) in a browser: five homes in the header (1280 px) or in a bar at the bottom
+(390 px), the open home's tabs as one row with aria-current, More by keyboard (Escape
+closes it and focus returns), each home opening on its last tab, the menu name as the page's
+h1, old addresses redirecting, no sideways scroll and axe clean at both widths. A throwaway
+portal without data."""
+
+import json
+
+import pytest
+from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
+
+from vibesynergy.portal import prefs
+from vibesynergy.portal.app import create_portal_app
+
+pytestmark = pytest.mark.integration
+
+
+def _open(page, base: str, route: str) -> None:
+    # A hash route changes in the same document: wait for the new page's h1, not the old one.
+    page.evaluate("() => document.querySelector('#view h1')?.setAttribute('data-old', '')")
+    page.goto(f"{base}/{route}")
+    page.wait_for_function(
+        "() => document.querySelector('#view h1:not([data-old])')", timeout=20000
+    )
+
+
+def _wait_h1(page, name: str) -> None:
+    page.wait_for_function(
+        "(name) => document.querySelector('#view h1')?.textContent === name", arg=name
+    )
+
+
+def _h1(page) -> str:
+    return page.evaluate("() => document.querySelector('#view h1').textContent")
+
+
+def _current_tab(page) -> str | None:
+    return page.evaluate(
+        "() => document.querySelector('nav.home-tabs .home-tabs-row [aria-current]')"
+        "?.textContent || null"
+    )
+
+
+def _current_home(page) -> str | None:
+    return page.evaluate(
+        "() => document.querySelector('nav.homes [aria-current]')?.textContent.trim() || null"
+    )
+
+
+def _sideways(page) -> int:
+    return page.evaluate(
+        "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    )
+
+
+def test_homes_tabs_and_more(runtime) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        for width, height in ((1280, 900), (390, 844)):
+            where = f"{width}px"
+            context = browser.new_context(viewport={"width": width, "height": height})
+            context.add_init_script(axe_script())
+            page = context.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
+
+            # Today: one page, no tab row; the home is the page.
+            _open(page, base, "#/dashboard")
+            homes = page.evaluate(
+                "() => [...document.querySelectorAll('nav.homes a')].map(a => a.textContent.trim())"
+            )
+            assert homes == ["Vandaag", "Plan", "Training", "Gezondheid", "Coach"], where
+            assert page.get_by_role("navigation", name="Hoofdmenu").is_visible(), where
+            assert page.locator("nav.home-tabs").is_hidden(), where
+            assert (
+                page.evaluate(
+                    "() => document.querySelector('nav.homes [data-home=today]')"
+                    ".getAttribute('aria-current')"
+                )
+                == "page"
+            ), where
+            bar = page.evaluate(
+                "() => { const r = document.querySelector('nav.homes').getBoundingClientRect();"
+                " return {top: r.top, bottom: r.bottom}; }"
+            )
+            if width == 390:  # the bottom bar
+                assert abs(bar["bottom"] - height) < 2 and bar["top"] > height - 80, bar
+                assert page.locator("header .search-link").is_hidden()
+                assert page.locator("header .gear").is_hidden()
+            else:
+                assert bar["top"] < 80, bar
+                assert page.locator("header .search-link").is_visible()
+
+            # Plan: four tabs, Week open, the menu name is the h1.
+            page.locator("nav.homes [data-home=plan]").click()
+            page.wait_for_function("() => location.hash === '#/planning'")
+            _wait_h1(page, "Week")
+            tabs = page.evaluate(
+                "() => [...document.querySelectorAll('nav.home-tabs .home-tabs-row a')]"
+                ".map(a => a.textContent)"
+            )
+            assert tabs == ["Week", "Kalender", "Seizoen", "Plan bouwen"], (where, tabs)
+            assert page.get_by_role("navigation", name="Plan").is_visible(), where
+            assert _current_tab(page) == "Week" and _current_home(page) == "Plan", where
+            page.locator("nav.home-tabs a[data-tab=season]").click()
+            _wait_h1(page, "Seizoen")
+            assert _current_tab(page) == "Seizoen", where
+
+            # Training → Form has a second row (Form · Training analysis); Performance and
+            # Complaints carry the menu name as their title.
+            _open(page, base, "#/planning/analysis")
+            assert _h1(page) == "Trainingsanalyse", where
+            assert _current_home(page) == "Training" and _current_tab(page) == "Vorm", where
+            sub = page.evaluate(
+                "() => document.querySelector('nav.home-tabs .home-subtabs [aria-current=page]')"
+                "?.textContent"
+            )
+            assert sub == "Trainingsanalyse", where
+            _open(page, base, "#/zones/bests")
+            assert _h1(page) == "Prestaties" and _current_tab(page) == "Prestaties", where
+            _open(page, base, "#/injuries")
+            assert _h1(page) == "Klachten" and _current_home(page) == "Gezondheid", where
+            _open(page, base, "#/diary")
+            assert _h1(page) == "Dagboek" and _current_tab(page) == "Dagboek", where
+            _open(page, base, "#/coach/methods")
+            assert _h1(page) == "Werkwijze" and _current_home(page) == "Coach", where
+            # The AI coach's settings sit under Settings → AI coach, outside the homes.
+            _open(page, base, "#/coach/tasks")
+            assert _current_home(page) is None and page.locator("nav.home-tabs").is_hidden()
+            assert (
+                page.get_by_role("link", name="AI-coach").first.get_attribute("aria-current")
+                == "page"
+            ), where
+
+            # Each home opens on the tab you were last on.
+            _open(page, base, "#/dashboard")
+            assert page.locator("nav.homes [data-home=plan]").get_attribute("href") == (
+                "#/planning/season"
+            ), where
+            assert page.locator("nav.homes [data-home=training]").get_attribute("href") == (
+                "#/zones/bests"
+            ), where
+
+            # Old addresses redirect: the calendar is Plan → Calendar.
+            _open(page, base, "#/calendar")
+            page.wait_for_function("() => location.hash.startsWith('#/schedule')")
+            assert _current_tab(page) == "Kalender", where
+
+            # More by keyboard: open, go to Metrics, Escape closes and focus returns.
+            _open(page, base, "#/dashboard")
+            page.reload()
+            page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+            assert tab_until(
+                page, "() => document.activeElement?.classList.contains('more-toggle')", steps=40
+            ), where
+            page.keyboard.press("Enter")
+            assert page.locator("#more-menu").is_visible(), where
+            assert page.locator(".more-toggle").get_attribute("aria-expanded") == "true"
+            items = page.evaluate(
+                "() => [...document.querySelectorAll('#more-menu a')].map(a => a.textContent)"
+            )
+            assert items == ["Zoeken", "Meetwaarden", "Correlaties", "SQL", "Instellingen"], items
+            # The open menu itself (it covers part of the page below it, as any menu does).
+            violations = page.evaluate(
+                """async () => (await axe.run('header.top', {runOnly: {type: 'tag',
+                  values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}))
+                  .violations.map((v) => v.id)"""
+            )
+            assert not violations, (where, violations)
+            page.keyboard.press("Escape")
+            assert page.locator("#more-menu").is_hidden(), where
+            assert page.evaluate("() => document.activeElement.classList.contains('more-toggle')")
+            page.keyboard.press("Enter")
+            page.keyboard.press("Tab")
+            page.keyboard.press("Tab")
+            page.keyboard.press("Enter")
+            page.wait_for_function("() => location.hash === '#/metrics'")
+            _wait_h1(page, "Meetwaarden")
+            assert page.locator("#more-menu").is_hidden(), where
+            assert _current_tab(page) == "Meetwaarden", where
+            assert (
+                page.evaluate(
+                    "() => document.querySelector('#more-menu a[aria-current=page]')?.textContent"
+                )
+                == "Meetwaarden"
+            ), where
+
+            # A long tab row scrolls inside itself on a phone, never the page.
+            _open(page, base, "#/gear")
+            assert _current_tab(page) == "Materiaal", where
+            assert _sideways(page) <= 0, (where, _sideways(page))
+            if width == 390:
+                inside = page.evaluate(
+                    """() => {
+                      const row = document.querySelector('nav.home-tabs .home-tabs-row');
+                      const open = row.querySelector('[aria-current]').getBoundingClientRect();
+                      return row.scrollWidth > row.clientWidth && open.right <= innerWidth + 1;
+                    }"""
+                )
+                assert inside, "the open tab is scrolled into view"
+                # The last control on the page is not hidden under the bottom bar.
+                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                foot = page.evaluate(
+                    "() => document.querySelector('.foot .bug-report')"
+                    ".getBoundingClientRect().bottom"
+                )
+                top = page.evaluate(
+                    "() => document.querySelector('nav.homes').getBoundingClientRect().top"
+                )
+                assert foot <= top + 1, (foot, top)
+            violations = run_axe(page)
+            assert not violations, (where, json.dumps(violations, indent=2))
+            # The refresh line (#266) is still there on every page.
+            assert page.locator("[data-page-refresh-now]").is_visible(), where
+            assert not errors, errors
+            context.close()
+        browser.close()

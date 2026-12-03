@@ -1,5 +1,5 @@
 """Portal preferences kept on the server, so they are the same on the phone and the laptop: the
-menu (order of the sections and their pages, hidden pages), the start page's blocks (order,
+menu (order of the homes and their tabs, hidden tabs), the start page's blocks (order,
 hidden ones, the period of the best runs), how the day page is laid out,
 how often open pages reload, and where each kind of alert goes. One small JSON file in the
 data folder; the page knows the defaults and merges these over them, so an id the page no
@@ -108,22 +108,25 @@ def _ids(value: Any, what: str) -> list[str]:
 
 
 def _nav(value: Any) -> dict[str, Any]:
-    """{"sections": [ids], "pages": {section: [ids]}, "hidden": [ids]}, all optional."""
-    if not isinstance(value, dict) or set(value) - {"sections", "pages", "hidden"}:
-        raise ValueError("nav: an object with sections, pages and hidden")
+    """{"homes": [ids], "tabs": {home: [ids]}, "hidden": [ids]}, all optional (#247). The
+    menu before #247 saved "sections" and "pages"; they are still accepted and kept, but the
+    portal no longer reads them."""
+    keys = {"homes", "tabs", "sections", "pages", "hidden"}
+    if not isinstance(value, dict) or set(value) - keys:
+        raise ValueError("nav: an object with homes, tabs and hidden")
     nav: dict[str, Any] = {}
-    if "sections" in value:
-        nav["sections"] = _ids(value["sections"], "nav.sections")
-    if "hidden" in value:
-        nav["hidden"] = _ids(value["hidden"], "nav.hidden")
-    if "pages" in value:
-        pages = value["pages"]
-        if not isinstance(pages, dict) or len(pages) > MAX_IDS:
-            raise ValueError("nav.pages: an object of section id -> page ids")
-        nav["pages"] = {
-            _ids([section], "nav.pages")[0]: _ids(ids, f"nav.pages.{section}")
-            for section, ids in pages.items()
-        }
+    for key in ("homes", "sections", "hidden"):
+        if key in value:
+            nav[key] = _ids(value[key], f"nav.{key}")
+    for key in ("tabs", "pages"):
+        if key in value:
+            groups = value[key]
+            if not isinstance(groups, dict) or len(groups) > MAX_IDS:
+                raise ValueError(f"nav.{key}: an object of home id -> tab ids")
+            nav[key] = {
+                _ids([group], f"nav.{key}")[0]: _ids(ids, f"nav.{key}.{group}")
+                for group, ids in groups.items()
+            }
     return nav
 
 
