@@ -116,6 +116,8 @@ def test_sections_and_preference_chips_by_keyboard(runtime):
 
         # Long run: Saturday or Sunday.
         _on_summary(page, "[data-pref-row='long_run_days']")
+        # One preference row open at a time: opening this one closed the run days.
+        assert not page.locator("[data-pref-row='run_days']").evaluate("d => d.open")
         _press_chip(page, "pref-long_run_days", "5")
         _press_chip(page, "pref-long_run_days", "6")
         assert _pressed(page, "pref-long_run_days") == ["5", "6"]
@@ -130,14 +132,15 @@ def test_sections_and_preference_chips_by_keyboard(runtime):
         assert "Nog niet opgeslagen" in page.locator("[data-builder-status]").inner_text()
 
         # Options only when they apply: test weeks on brings the test day; the sections and
-        # rows that were open stay open, and the focus stays on the switch.
+        # row that was open stays open (still only one), and the focus stays on the switch.
         open_section(page, "method")
         assert tab_until(page, "() => document.activeElement?.name === 'tests'", steps=200)
         page.keyboard.press("Space")
         page.wait_for_function("() => document.querySelector(\"[data-pref-row='test_days']\")")
         assert page.evaluate("document.activeElement?.name") == "tests"
         assert page.locator("[data-section='prefs']").evaluate("d => d.open")
-        assert page.locator("[data-pref-row='long_run_days']").evaluate("d => d.open")
+        assert page.locator("[data-pref-row='key_time']").evaluate("d => d.open")
+        assert page.locator("[data-pref-row][open]").count() == 1
         assert _pressed(page, "pref-long_run_days") == ["5", "6"]
 
         # Save stays in reach while a long section is open, also on a phone.

@@ -26,6 +26,7 @@
 // What you fill in is also kept in this tab (#266, dirty_forms.js): after a reload the
 // builder offers it back, until you carry it out or save it as a draft. While the form has
 // unsaved input the page never refreshes by itself.
+import { firstOpen, oneOpenPerGroup } from "./accordion.js";
 import { get } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
@@ -506,11 +507,12 @@ function prefChoice(key, value) {
   return orList(value.map((d) => lower(shortWeekday(Number(d)))));
 }
 
-function prefRowHtml(key, value, open) {
+// Preference rows are an accordion (#247): one named group, one row open at a time.
+function prefRowHtml(key, value, openKey) {
   const days = key.endsWith("_days");
   const [title, hint] = days ? PREF_DAYS[key] : [PREF_TIMES[key], ""];
   const values = days ? null : TIME_CHOICES.map((v) => [v, t(FIXED_TIMES[v]), t(FIXED_TIMES[v])]);
-  return `<details class="collapsible pref-row" data-pref-row="${key}" data-open-key="pref-${key}"${open.has(`pref-${key}`) ? " open" : ""}>
+  return `<details class="collapsible pref-row" name="builder-prefs" data-pref-row="${key}" data-open-key="pref-${key}"${openKey === `pref-${key}` ? " open" : ""}>
     <summary>${esc(t(title))} <span class="sub" data-pref-summary="${key}">${esc(prefChoice(key, value))}</span></summary>
     ${chipsHtml(`pref-${key}`, value, { legend: t(title), hint: hint ? t(hint) : "", values, hideLegend: true })}</details>`;
 }
@@ -518,8 +520,9 @@ function prefRowHtml(key, value, open) {
 function prefsHtml(s, open) {
   const p = s.preferences || {};
   const { days, times } = prefGroups(s);
+  const openKey = firstOpen([...days.flatMap(([, keys]) => keys), ...times].map((k) => `pref-${k}`), open);
   const groups = days.map(([title, keys]) => (keys.length
-    ? `<h3>${esc(t(title))}</h3><div class="pref-rows">${keys.map((k) => prefRowHtml(k, p[k], open)).join("")}</div>`
+    ? `<h3>${esc(t(title))}</h3><div class="pref-rows">${keys.map((k) => prefRowHtml(k, p[k], openKey)).join("")}</div>`
     : "")).join("");
   const most = [1, 2, 3, 4].map((n) => `<option value="${n}"${Number(p.max_per_day) === n ? " selected" : ""}>${n}</option>`).join("");
   const longest = Object.entries(LONGEST).map(([v, l]) => `<option value="${v}"${p.longest === v ? " selected" : ""}>${esc(t(l))}</option>`).join("");
@@ -530,7 +533,7 @@ function prefsHtml(s, open) {
         <p class="sub field-help" id="pref-longest-hint">${esc(t("Where the long sessions go."))}</p></div>
     </div>`;
   const timeRows = times.length
-    ? `<h3>${esc(t("Time of day"))}</h3><p class="sub">${esc(t("On a day with two sessions."))}</p><div class="pref-rows">${times.map((k) => prefRowHtml(k, p[k], open)).join("")}</div>`
+    ? `<h3>${esc(t("Time of day"))}</h3><p class="sub">${esc(t("On a day with two sessions."))}</p><div class="pref-rows">${times.map((k) => prefRowHtml(k, p[k], openKey)).join("")}</div>`
     : "";
   return `<p class="sub">${esc(t("All optional. The plan follows them where your method's rules allow; otherwise the nearest day that fits, and the preview says so. A fixed moment goes first."))}</p>
     ${groups}${shape}${timeRows}`;
@@ -885,12 +888,9 @@ export async function mountBuilder(host, stale) {
     for (const el of form.querySelectorAll("[data-section-summary]")) el.textContent = lines[el.dataset.sectionSummary] ?? "";
     for (const el of form.querySelectorAll("[data-pref-summary]")) el.textContent = prefChoice(el.dataset.prefSummary, settings.preferences?.[el.dataset.prefSummary]);
   };
-  // One moment open at a time, also where <details name> is not supported.
-  host.addEventListener("toggle", (event) => {
-    const opened = event.target;
-    if (!opened.matches?.("details[data-fixed]") || !opened.open) return;
-    for (const other of host.querySelectorAll("details[data-fixed][open]")) if (other !== opened) other.open = false;
-  }, true);
+  // One fixed moment and one preference row open at a time, also where <details name> is
+  // not supported (accordion.js).
+  oneOpenPerGroup(host);
   const firstField = () => host.querySelector("[data-builder] select, [data-builder] input");
   const reload = async () => {
     [{ data }, drafts] = await Promise.all([get("plan/builder"), loadDrafts()]);

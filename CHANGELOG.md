@@ -13,6 +13,9 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The plan builder's Preferences are an accordion like the fixed moments: one row open at a
+  time (#247). One shared helper (`accordion.js`) keeps every named `<details>` group to
+  one open item, also where the browser does not do that itself; gear uses it too.
 - You can see a plan revision at work: a line next to "Bijgewerkt · Vernieuwen", on the
   plan pages and in the plan builder says "Schema wordt herzien… (stap 2 van 3: de AI-coach
   stemt af)" (the plan builder, then your AI coach's fine-tuning, then the copy to

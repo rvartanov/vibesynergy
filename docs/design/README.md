@@ -288,8 +288,10 @@ screen on a phone, history, logs, per-item settings, and "more" sections. They u
 - What the page is for stays open: today's advice, the week against the plan, the next sessions.
 - A disclosure the user opened stays open while the page refreshes (keyed state, see §6).
 - Keyboard: the summary is the one focus stop; Enter and Space toggle it (native behaviour).
-- **Long editable lists are an accordion** (#247): fixed moments, races and events, gear,
-  alert routes, tokens. Each item is one closed row with a short title and a one-line
+- **Long editable lists are an accordion** (#247): fixed moments, the plan builder's
+  preference rows, races and events, gear, alert routes, tokens. This is the standard for
+  every long list of rows: a named `details` group, kept to one open item by
+  `js/accordion.js` (`oneOpenPerGroup`). Each item is one closed row with a short title and a one-line
   summary; only one is open at a time; a new item opens with focus in its first field. When
   the open item's form holds unsaved input, opening another asks first, inside the form
   ("Close without saving?" with Keep editing focused); never drop typed input silently. The

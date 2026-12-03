@@ -922,6 +922,11 @@ ITEMS: tuple[Item, ...] = (
         "The form line takes the colour of its form zone, with a mark on days in Transition "
         "or High risk and the zone's name when you point at a day.",
     ),
+    Item(
+        "247-builder-prefs-one-open",
+        "you",
+        "In the plan builder's Preferences, one row is open at a time, like the fixed moments.",
+    ),
 )
 
 VERSION = RELEASES[0].version
