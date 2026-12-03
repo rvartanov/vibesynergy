@@ -240,7 +240,9 @@ export async function mountSeason(root, { weeksRoot = null, stale, readOnly = fa
   const focusRevision = () => {
     if (stale() || !focus) return;
     const target = root.querySelector(`#season-revision-${CSS.escape(focus)}`);
-    if (target) {
+    // Someone who is already working in the season view keeps the focus where it is.
+    const busy = root.contains(document.activeElement) && document.activeElement !== target;
+    if (target && !busy) {
       target.scrollIntoView({ block: "start" });
       target.focus();
     }

@@ -68,6 +68,9 @@ def test_the_season_view_by_keyboard(runtime):
         page = context.new_page()
         page.goto(f"{base}/#/planning/season?revision={revision}")
         page.locator(f"#season-revision-{revision}").wait_for()
+        # The page is complete once the revision the link names has the focus: that focus
+        # comes after the race card is drawn, so tabbing before it would be undone.
+        page.wait_for_function(f"() => document.activeElement?.id === 'season-revision-{revision}'")
         assert tab_until(
             page,
             "() => document.activeElement?.closest('.change-comment-form')"
