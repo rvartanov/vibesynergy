@@ -1,12 +1,13 @@
-// Training → Calendar: a compact month or week grid, each session a bar in its sport's
+// Plan → Calendar (#247): a compact month or week grid, each session a bar in its sport's
 // colour (solid when done, dashed when still planned) with its title where there is room
 // (the week view: title, time and distance; the month view from 900px wide: a short title),
-// and below it the day you pick:
-// recovery, the weather, what you did and what is planned. Arrow keys move the selected day
+// and below it the day you pick: the weather, what you did and what is planned, with Move
+// and Skip (session_edit.js). The day's measurements live on Today ("Open the day"). Without
+// a view in the address a phone opens on the week, a wider screen on the month. Arrow keys move the selected day
 // (← → a day, ↑ ↓ a week); the day stays in the address so a reload keeps it. Weather comes
 // from Garmin or Open-Meteo, not intervals.icu: per outdoor session at its start and hour,
 // and a forecast for the coming days.
-import { get, post } from "../api.js";
+import { get } from "../api.js";
 import { addDays, esc, hoursMinutes, isNum, isoDay, longDate, monthYear, number, parseDay, weekday } from "../format.js";
 import { N, t } from "../i18n.js";
 import { sportIcon, sportKey, sportLabel } from "../symbols.js";
@@ -14,6 +15,7 @@ import { complianceChip } from "../compliance.js";
 import { workoutHtml } from "../workout_text.js";
 import { setWeatherUnits } from "../weather_units.js";
 import { weatherHtml } from "../weather_day.js";
+import { bindSessionEdits, sessionEditHtml } from "../session_edit.js";
 
 const STATUS = {
   done: ["success", N("Done")],
@@ -130,24 +132,6 @@ function weekSummaryHtml(start, data) {
     ${week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${esc(week.note).replaceAll("\n", "<br>")}</div></details>` : ""}</section>`;
 }
 
-function wellnessHtml(w) {
-  if (!w) return "";
-  const tiles = [
-    [t("Readiness"), isNum(w.readiness) ? number(w.readiness) : "–"],
-    [t("HRV"), isNum(w.hrv_ms) ? `${number(w.hrv_ms)} ms` : "–"],
-    [t("Sleep"), isNum(w.sleep_s) ? hoursMinutes(w.sleep_s) : "–"],
-    [t("Resting heart rate"), isNum(w.rhr_bpm) ? `${number(w.rhr_bpm)} bpm` : "–"],
-  ];
-  const more = [
-    [t("Heart rate"), isNum(w.rhr_bpm) && isNum(w.hr_max_bpm) ? `${number(w.rhr_bpm)}–${number(w.hr_max_bpm)} bpm` : ""],
-    [t("Stress"), isNum(w.stress) ? number(w.stress) : ""],
-    [t("Body Battery"), isNum(w.bb_charged) || isNum(w.bb_drained) ? `+${number(w.bb_charged || 0)} / −${number(w.bb_drained || 0)}` : ""],
-    [t("Steps"), isNum(w.steps) ? number(w.steps) : ""],
-  ].filter(([, v]) => v);
-  const list = (rows) => rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("");
-  return `<dl class="sched-facts sched-wellness">${list(tiles)}</dl>${more.length ? `<details class="collapsible"><summary>${esc(t("More about the day"))}</summary><dl class="sched-facts">${list(more)}</dl></details>` : ""}`;
-}
-
 function statsLine(x) {
   return [isNum(x.moving_s) ? hoursMinutes(x.moving_s) : "", km(x.distance_m), isNum(x.load) ? t("load {n}", { n: number(x.load) }) : "", isNum(x.avg_hr) ? `${number(x.avg_hr)} bpm` : ""].filter(Boolean).join(" · ");
 }
@@ -167,16 +151,6 @@ function multisportCard(h, partsHtml) {
     <div><details class="collapsible sched-multi" open><summary><b>${esc(h.name || t("Multisport"))}</b> <span class="sub">${esc(t("Multisport"))} · ${esc(facts)}</span></summary>
       <ul class="plain sched-list sched-parts">${partsHtml}</ul></details>
       ${h.id ? `<a class="sub" href="#/activity/${encodeURIComponent(h.id)}">${esc(t("Open the multisport"))}</a>` : ""}</div></li>`;
-}
-
-// Move or skip a planned session, while VibeSynergy leads the plan.
-function editHtml(p, day, today) {
-  return `<details class="collapsible sched-edit"><summary>${esc(t("Change"))}</summary>
-    <div class="filters">
-      <label>${esc(t("Move to"))} <input class="btn" type="date" value="${esc(day)}" min="${esc(today)}" data-move-date></label>
-      <button class="btn" type="button" data-move="${esc(p.session_id)}">${esc(t("Move"))}</button>
-      <button class="btn" type="button" data-skip="${esc(p.session_id)}">${esc(t("Skip this session"))}</button>
-    </div><p class="sub" role="status" data-edit-status></p></details>`;
 }
 
 function plannedCard(p, edit = null) {
@@ -205,16 +179,15 @@ function dayPanelHtml(day, { data, weather, canEdit = false }) {
   const brickParts = new Set();
   const brickCards = (day.planned_multisport || []).filter((b) => b.parts.every((i) => !(day.planned[i].done || []).length)).map((b) => {
     b.parts.forEach((i) => brickParts.add(i));
-    const inner = b.parts.map((i) => plannedCard(day.planned[i], editable(day.planned[i]) ? editHtml(day.planned[i], day.date, data.today) : null)).join("");
+    const inner = b.parts.map((i) => plannedCard(day.planned[i], editable(day.planned[i]) ? sessionEditHtml(day.planned[i].session_id, day.date, data.today) : null)).join("");
     return `<li class="sched-entry is-planned is-multisport" data-sport="brick"><span class="sport-icon">${sportIcon("brick")}</span>
       <div><details class="collapsible sched-multi" open><summary><b>${esc(b.title)}</b> <span class="sub">${esc(t("Multisport"))} · ${esc(hoursMinutes(b.planned_s))}</span></summary>
         <ul class="plain sched-list sched-parts">${inner}</ul></details></div></li>`;
   });
-  const planned = [...brickCards, ...day.planned.filter((p, i) => !brickParts.has(i) && !(p.done || []).length).map((p) => plannedCard(p, editable(p) ? editHtml(p, day.date, data.today) : null))];
+  const planned = [...brickCards, ...day.planned.filter((p, i) => !brickParts.has(i) && !(p.done || []).length).map((p) => plannedCard(p, editable(p) ? sessionEditHtml(p.session_id, day.date, data.today) : null))];
   return `<section class="card sched-panel" aria-labelledby="sched-day-title" aria-live="polite">
     <div class="sched-panel-head"><h2 id="sched-day-title">${esc(longDate(day.date))}</h2>
       <a href="#/dashboard/${day.date}">${esc(t("Open the day"))}</a></div>
-    ${wellnessHtml(day.wellness)}
     ${day.date >= data.today ? weatherHtml((weather?.days || []).find((w) => w.date === day.date), weather?.location) : ""}
     ${races}
     ${done.length ? `<h3>${esc(t("Done"))}</h3><ul class="plain sched-list">${done.join("")}</ul>` : ""}
@@ -243,10 +216,11 @@ async function fillActivityWeather(view, date) {
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoDay(new Date());
   setWeatherUnits(meta?.data?.weather_units);
-  const mode = VIEWS.some(([id]) => id === query.get("view")) ? query.get("view") : "month";
+  const phone = window.matchMedia("(max-width: 599px)").matches;
+  const mode = VIEWS.some(([id]) => id === query.get("view")) ? query.get("view") : phone ? "week" : "month";
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(query.get("date") || "") ? query.get("date") : today;
   const { start, end } = rangeFor(mode, anchor);
-  document.title = `${t("Calendar")} · VibeSynergy`;
+  document.title = `${t("Calendar")} · ${t("Plan")} · VibeSynergy`;
   const [{ data }, weather] = await Promise.all([
     get("schedule", { start, end }),
     get("weather").then((r) => r.data, () => null),
@@ -293,27 +267,10 @@ export async function render(view, { query, meta, stale }) {
     const button = event.target.closest(".sched-cell");
     if (button) show(button.dataset.day);
   });
-  view.querySelector("[data-sched-day]").addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-move], [data-skip]");
-    if (!button) return;
-    const box = button.closest(".sched-edit");
-    const status = box.querySelector("[data-edit-status]");
-    button.disabled = true;
-    try {
-      if (button.dataset.move) {
-        const date = box.querySelector("[data-move-date]").value;
-        await post("plan/session/move", { session_id: button.dataset.move, date });
-        status.textContent = t("Moved. The calendar, intervals.icu and Garmin show it within minutes.");
-      } else {
-        if (!window.confirm(t("Skip this session? It leaves the plan, Garmin and intervals.icu."))) return;
-        await post("plan/session/skip", { session_id: button.dataset.skip });
-        location.hash = `${href(selected)}&changed=${Date.now()}`;
-      }
-    } catch (error) {
-      status.textContent = t("Not saved: {error}", { error: t(error.message) });
-    } finally {
-      button.disabled = false;
-    }
+  bindSessionEdits(view.querySelector("[data-sched-day]"), {
+    skipped: () => {
+      location.hash = `${href(selected)}&changed=${Date.now()}`;
+    },
   });
   view.querySelector(".sched-grid[role=group]").addEventListener("keydown", (event) => {
     // The week is a list of days on a narrow screen: up and down then move one day.

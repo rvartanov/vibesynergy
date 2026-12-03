@@ -503,8 +503,10 @@ export function draftsHtml(drafts, { heading = true, editHref = null, all = fals
   if (!drafts?.length) return "";
   const items = drafts.map((d) => {
     const label = draftTitle(d);
-    const edit = editHref
-      ? `<a class="btn small" href="${esc(editHref(d))}" aria-label="${esc(t("Edit draft: {name}", { name: label }))}">${esc(t("Edit"))}</a>`
+    // A link to the page that edits it, or (no link) a button for `bindDrafts`' onEdit.
+    const href = editHref ? editHref(d) : null;
+    const edit = href
+      ? `<a class="btn small" href="${esc(href)}" aria-label="${esc(t("Edit draft: {name}", { name: label }))}">${esc(t("Edit"))}</a>`
       : `<button class="btn small" type="button" data-draft-edit="${esc(String(d.id))}" aria-label="${esc(t("Edit draft: {name}", { name: label }))}">${esc(t("Edit"))}</button>`;
     return `<li data-draft="${esc(String(d.id))}"><div><b>${esc(label)}</b><div class="sub">${esc(t("Saved {when}", { when: userDateTime(d.updated_at) }))}${d.stale ? ` · ${esc(t("its race or event is gone"))}` : ""}</div></div>
       <p class="actions">

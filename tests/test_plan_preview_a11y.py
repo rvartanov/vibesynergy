@@ -121,7 +121,7 @@ def test_the_preview_by_keyboard(runtime):
         # A race priority: the preview names the race; Escape cancels and changes nothing.
         for width in (1280, 390):
             page.set_viewport_size({"width": width, "height": 900})
-            page.goto(f"{base}/#/planning")
+            page.goto(f"{base}/#/planning/season")
             edit = page.locator(f"[data-race-edit='{race}']")
             edit.wait_for()
             edit.focus()

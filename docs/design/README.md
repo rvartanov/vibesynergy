@@ -151,7 +151,10 @@ as a side effect of a visual change. Moved pages redirect on load and keep their
 | Training | `#/activities` | Filterable list: date, sport, duration, distance, merged sources |
 | Training | `#/activity/<id>` | Summary, assessment, streams and map, laps, zones, source evidence in a disclosure |
 | Training | `#/training` | Period and sport controls, volume, fitness estimates, zones, best efforts |
-| Training | `#/plan` | The intervals.icu plan, read-only: races with countdown, the phase timeline, one week (targets per sport, the week's note) and the next nine days |
+| Plan | `#/planning` | Week (#247): `h1` with a one-line hint and the week picker; the week against the plan; the watch line (one line when all is well, open with the sessions to check otherwise); the coming days with Move / Skip (`session_edit.js`, shared with the calendar) and a "Waiting for you" chip at a session a group training waits for. Races, the trend, the phases and the downloads live on Season; form on Training → Form |
+| Plan | `#/schedule` | Calendar: month or week grid (a phone opens on the week), the picked day's weather, done and planned sessions with Move / Skip; no day measurements (those are on Today) |
+| Plan | `#/planning/season` | Season: the weeks table; races and events as an accordion (one closed row each with summary, one open at a time, a new one opens with focus in its name, unsaved input asks before another row opens); plan against done; drafts; the latest revisions with Herstellen / Commentaar geven; downloads |
+| Plan | `#/planning/builder` | Build a plan: seven closed sections with a one-line summary (#270), weekday chips with "Geen voorkeur", fixed moments as an accordion; Save → preview → Doorvoeren / Opslaan als concept / Annuleren (#245) |
 | Training | `#/coach` | Overview tab: messages from the coach, what the coach knows about you (read-only), morning and evening advice, week and block |
 | Training | `#/coach/settings` | Settings tab: advice language, detail and tone, notes for the coach, what to remember, coaching name rules. Saves as you edit. Tabs are page links with `aria-current` |
 | Health | `#/sleep` | Latest night, personal trend, coverage, estimate label |
@@ -285,6 +288,13 @@ screen on a phone, history, logs, per-item settings, and "more" sections. They u
 - What the page is for stays open: today's advice, the week against the plan, the next sessions.
 - A disclosure the user opened stays open while the page refreshes (keyed state, see §6).
 - Keyboard: the summary is the one focus stop; Enter and Space toggle it (native behaviour).
+- **Long editable lists are an accordion** (#247): fixed moments, races and events, gear,
+  alert routes, tokens. Each item is one closed row with a short title and a one-line
+  summary; only one is open at a time; a new item opens with focus in its first field. When
+  the open item's form holds unsaved input, opening another asks first, inside the form
+  ("Close without saving?" with Keep editing focused); never drop typed input silently. The
+  race card uses a `button[aria-expanded][aria-controls]` per row (`.race-row`) because its
+  form is drawn only while open; the plan builder's fixed moments use a named `details` group.
 
 ## 5. Zones, charts and evidence
 

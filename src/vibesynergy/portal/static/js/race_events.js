@@ -1,18 +1,22 @@
-// Races and events on Planning & progress (#91): the races with a countdown and the
+// Races and events on Plan → Season (#91, #247): the races with a countdown and the
 // projected race-day form, the other events that matter to the plan (group training, camp,
 // holiday, not available), and one form to add, change or delete either. The server checks
 // it with the same function as the MCP (query/race_events.py), refuses a second copy of
 // one that is already there, and copies it to intervals.icu. A change that reshapes the
 // season plan (a new race or event, a delete, another date, priority, distance, sport or
 // kind) first shows a preview (#245, plan_preview.js): carry it out, keep it as a draft or
-// cancel. A change of the name, place, link, notes or times saves at once. Open drafts of
-// races and events are listed in the card.
-// While the form is open the page does not refresh by itself, and what you type is kept in
-// this tab (#266, dirty_forms.js): after a reload the card offers it back, until you save,
-// carry it out, keep it as a draft or cancel.
+// cancel. A change of the name, place, link, notes or times saves at once.
+// The list is an accordion (#247): each race or event is one closed row with its name and a
+// short summary; opening a row shows its details and its form, and only one is open at a
+// time. A new one opens with focus in its first field (the name). Opening another row while
+// the open form has unsaved input asks first, in the form: close without saving, or keep
+// editing. While the form is open the page does not refresh by itself, and what you type is
+// kept in this tab (#266, dirty_forms.js): after a reload the card offers it back, until you
+// save, carry it out, keep it as a draft or cancel. Open drafts of races and events are
+// listed with the season's other drafts (season_view.js), which open them here.
 import { get, post } from "./api.js";
-import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { esc, isNum, longDate, number } from "./format.js";
+import { dropUnsaved, isDirty, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
+import { dayMonth, esc, isNum, longDate, number } from "./format.js";
 import { N, t } from "./i18n.js";
 import { zoneText } from "./form_block.js";
 import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange } from "./plan_preview.js";
@@ -46,32 +50,48 @@ function daysBetween(from, to) {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 }
 
-function editButton(item, readOnly) {
-  if (readOnly) return "";
-  return `<button class="btn small" type="button" data-race-edit="${esc(item.id)}" aria-label="${esc(t("Edit {name}", { name: item.name }))}">${esc(t("Edit"))}</button>`;
+function distanceText(item) {
+  return isNum(item.distance_m) ? `${number(item.distance_m / 1000, item.distance_m % 1000 ? 1 : 0)} km` : "";
 }
 
-function raceRow(item, today, projected, readOnly) {
-  const letter = item.priority ? ` <span class="chip race plan-priority">${esc(t("{letter} race", { letter: item.priority }))}</span>` : "";
-  const facts = [longDate(item.date)];
-  if (item.sport) facts.push(t(SPORT_LABELS[item.sport] || item.sport));
-  if (isNum(item.distance_m)) facts.push(`${number(item.distance_m / 1000, item.distance_m % 1000 ? 1 : 0)} km`);
+/** The one-line summary of a closed row: "12 Apr · Running · 10 km" for a race, "Training
+ * camp · 3 May – 9 May" for an event. */
+export function raceSummary(item) {
+  if (item.kind === "race") {
+    return [dayMonth(item.date), item.sport ? t(SPORT_LABELS[item.sport] || item.sport) : "", distanceText(item)].filter(Boolean).join(" · ");
+  }
+  const when = item.end_date && item.end_date !== item.date ? `${dayMonth(item.date)} – ${dayMonth(item.end_date)}` : dayMonth(item.date);
+  return `${t(KIND_LABELS[item.kind] || KIND_LABELS.other)} · ${when}`;
+}
+
+// A closed row: the toggle (countdown for a race, name, priority, summary) and its empty
+// panel, filled when it opens.
+function rowHtml(item, today) {
+  const id = esc(item.id);
+  const race = item.kind === "race";
+  const letter = race && item.priority ? ` <span class="chip race plan-priority">${esc(t("{letter} race", { letter: item.priority }))}</span>` : "";
+  const days = race ? `<span class="race-days">${esc(countdown(daysBetween(today, item.date)))}</span>` : "";
+  return `<li class="race-item" data-race-id="${id}">
+    <button class="race-row" type="button" data-race-edit="${id}" aria-expanded="false" aria-controls="race-panel-${id}">
+      ${days}<span class="race-what"><b>${esc(item.name)}</b>${letter}<span class="sub">${esc(raceSummary(item))}</span></span></button>
+    <div class="race-panel" id="race-panel-${id}" data-race-panel hidden></div></li>`;
+}
+
+// What an open row shows above its form (or alone, in a shared view): the full date, the
+// projected race-day form, and the goal, place, link and notes.
+function detailsHtml(item, projected) {
+  const lines = [];
+  if (item.end_date && item.end_date !== item.date) lines.push(t("{from} to {to}", { from: longDate(item.date), to: longDate(item.end_date) }));
+  else lines.push([longDate(item.date), item.start_time].filter(Boolean).join(", "));
   const p = projected[`${item.date}|${item.name}`];
-  const form = p && isNum(p.tsb)
-    ? `<div class="sub">${esc(t("Projected race-day form: {zone} (fitness {ctl}, form {tsb})", { zone: zoneText(p.form_zone), ctl: number(p.ctl), tsb: `${p.tsb > 0 ? "+" : ""}${number(p.tsb)}` }))}</div>`
-    : "";
-  return `<li data-race-id="${esc(item.id)}"><div class="race-days">${esc(countdown(daysBetween(today, item.date)))}</div>
-    <div class="race-what"><b>${esc(item.name)}</b>${letter}<div class="sub">${esc(facts.join(" · "))}</div>${form}</div>
-    ${editButton(item, readOnly)}</li>`;
-}
-
-function eventRow(item, readOnly) {
-  const when = item.end_date
-    ? t("{from} to {to}", { from: longDate(item.date), to: longDate(item.end_date) })
-    : longDate(item.date);
-  return `<li data-race-id="${esc(item.id)}"><div class="race-what"><b>${esc(item.name)}</b>
-    <div class="sub">${esc(`${t(KIND_LABELS[item.kind] || KIND_LABELS.other)} · ${when}`)}</div></div>
-    ${editButton(item, readOnly)}</li>`;
+  if (item.kind === "race" && p && isNum(p.tsb)) {
+    lines.push(t("Projected race-day form: {zone} (fitness {ctl}, form {tsb})", { zone: zoneText(p.form_zone), ctl: number(p.ctl), tsb: `${p.tsb > 0 ? "+" : ""}${number(p.tsb)}` }));
+  }
+  if (item.goal_time) lines.push(`${t("Goal time")}: ${item.goal_time}`);
+  if (item.location) lines.push(`${t("Location")}: ${item.location}`);
+  if (item.notes) lines.push(item.notes);
+  const link = item.url && /^https?:\/\//.test(item.url) ? `<p class="sub"><a href="${esc(item.url)}" target="_blank" rel="noopener">${esc(t("Link"))}</a></p>` : "";
+  return `<div class="race-details">${lines.map((l) => `<p class="sub">${esc(l)}</p>`).join("")}${link}</div>`;
 }
 
 function options(pairs, current) {
@@ -88,10 +108,14 @@ function formHtml(item, kinds, sports, draftId = null) {
   const priorityOptions = options([["", t("Not set")], ["A", "A"], ["B", "B"], ["C", "C"]], v.priority || "");
   const heading = draftId ? t("Edit draft: {name}", { name: v.name || "" }) : item?.id ? t("Edit {name}", { name: item.name }) : t("Add a race or event");
   return `<form class="race-form" data-dirty-key="race-event" data-hold-refresh data-race-form="${esc(v.id || "")}"${draftId ? ` data-draft-id="${esc(String(draftId))}"` : ""} novalidate aria-labelledby="race-form-title">
-    <h3 id="race-form-title">${esc(heading)}</h3>
+    <h3 id="race-form-title"${item?.id ? ' class="visually-hidden"' : ""}>${esc(heading)}</h3>
+    <div class="notice" data-race-leave role="group" aria-labelledby="race-leave-text" hidden>
+      <p id="race-leave-text">${esc(t("You have unsaved changes here. Close without saving?"))}</p>
+      <p class="actions"><button class="btn primary" type="button" data-race-leave-yes>${esc(t("Close without saving"))}</button>
+      <button class="btn" type="button" data-race-leave-no>${esc(t("Keep editing"))}</button></p></div>
     <div class="race-form-grid">
-      ${field("kind", t("What"), `<select id="race-kind" name="kind">${kindOptions}</select>`)}
       ${field("name", t("Name"), `<input id="race-name" name="name" required maxlength="200" autocomplete="off" value="${esc(v.name || "")}">`)}
+      ${field("kind", t("What"), `<select id="race-kind" name="kind">${kindOptions}</select>`)}
       ${field("date", t("Date"), `<input id="race-date" name="date" type="date" required value="${esc(v.date || "")}">`)}
       ${field("end_date", t("Last day (if more than one day)"), `<input id="race-end_date" name="end_date" type="date" value="${esc(v.end_date || "")}">`)}
       ${field("sport", t("Sport"), `<select id="race-sport" name="sport">${sportOptions}</select>`)}
@@ -117,19 +141,20 @@ function cardHtml(data, projected, readOnly, drafts = []) {
   const races = data.items.filter((i) => i.kind === "race");
   const events = data.items.filter((i) => i.kind !== "race");
   const raceList = races.length
-    ? `<ul class="plan-races">${races.map((r) => raceRow(r, today, projected, readOnly)).join("")}</ul>`
+    ? `<ul class="plan-races">${races.map((r) => rowHtml(r, today)).join("")}</ul>`
     : `<p class="empty">${esc(t("No upcoming races."))}</p>`;
   const eventList = events.length
-    ? `<h3>${esc(t("Other events"))}</h3><ul class="plan-races plan-events">${events.map((e) => eventRow(e, readOnly)).join("")}</ul>`
+    ? `<h3>${esc(t("Other events"))}</h3><ul class="plan-races plan-events">${events.map((e) => rowHtml(e, today)).join("")}</ul>`
     : "";
   const note = races.length && Object.values(projected).some((p) => isNum(p.tsb))
     ? `<p class="sub">${esc(t("Race-day form is a projection from the plan as it stands now."))}</p>`
     : "";
   return `<h2 id="plan-races-title">${esc(t("Races and events"))}</h2>
+    <p class="sub">${esc(readOnly ? t("Open one to see its details.") : t("Open one to see or change it. A change that reshapes your plan shows what it does first."))}</p>
     ${raceList}${note}${eventList}
     ${readOnly ? "" : draftsHtml(drafts.filter((d) => d.kind === "race"))}
-    ${readOnly ? "" : `<p class="actions"><button class="btn" type="button" data-race-add aria-expanded="false">${esc(t("Add race or event"))}</button></p>`}
     <div data-race-form-slot></div>
+    ${readOnly ? "" : `<p class="actions"><button class="btn" type="button" data-race-add aria-expanded="false">${esc(t("Add race or event"))}</button></p>`}
     <p class="sub" data-race-status role="status" aria-live="polite"></p>`;
 }
 
@@ -192,18 +217,24 @@ async function send(path, body) {
 const UNSAVED = "race-event";
 
 /** Mount the card into `el` (a <section>). `projection` is the planning page's; a shared
- * page (`readOnly`) shows the list without the form. */
-export async function mountRaceEvents(el, { projection = null, stale = () => false, readOnly = false } = {}) {
+ * page (`readOnly`) shows the list without the form. `drafts`: list this card's own drafts
+ * (off where the page lists all drafts). `changed()` runs after a race or event was saved,
+ * carried out, deleted or put back. Returns `{ editDraft(draft, opener), reload() }`. */
+export async function mountRaceEvents(el, { projection = null, stale = () => false, readOnly = false, drafts: showDrafts = true, changed = () => {} } = {}) {
   const projected = Object.fromEntries((projection?.races || []).map((r) => [`${r.date}|${r.title}`, r]));
   let data;
   let drafts = [];
   let lastFocus = null;
+  let openId = null; // the open row's id, "new" for a new one, or null
+  let pending = null; // what to open once the open form may close
 
   async function load() {
-    const [reply, found] = await Promise.all([get("races"), readOnly ? [] : loadDrafts()]);
+    const [reply, found] = await Promise.all([get("races"), readOnly || !showDrafts ? [] : loadDrafts()]);
     if (stale()) return false;
     data = reply.data;
     drafts = found;
+    openId = null;
+    pending = null;
     el.innerHTML = cardHtml(data, projected, readOnly, drafts);
     return true;
   }
@@ -213,41 +244,105 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     if (line) line.innerHTML = html;
   }
 
-  function openForm(item, draftId = null) {
-    const slot = el.querySelector("[data-race-form-slot]");
-    slot.innerHTML = formHtml(item, data.kinds, data.sports, draftId);
-    const form = slot.querySelector("form");
-    el.querySelector("[data-race-add]")?.setAttribute("aria-expanded", item ? "false" : "true");
-    showRaceFields(form);
-    form.elements.name.focus();
+  const rowButton = (id) => el.querySelector(`[data-race-edit="${CSS.escape(id)}"]`);
+  const openForm = () => el.querySelector("form[data-race-form]");
+
+  // Close the open row (its form goes; it was saved, cancelled or allowed to go).
+  function closeOpen() {
+    if (openId === "new") el.querySelector("[data-race-form-slot]").innerHTML = "";
+    else if (openId) {
+      const button = rowButton(openId);
+      const panel = button?.parentElement.querySelector("[data-race-panel]");
+      if (panel) {
+        panel.innerHTML = "";
+        panel.hidden = true;
+      }
+      button?.setAttribute("aria-expanded", "false");
+    }
+    el.querySelector("[data-race-add]")?.setAttribute("aria-expanded", "false");
+    openId = null;
   }
 
-  function closeForm() {
+  // Open a row (`id`, or "new") with `item`'s values; `draftId` when it is a draft. Focus
+  // goes to the name.
+  function openItem(id, item, draftId = null) {
+    closeOpen();
+    if (id === "new" || !rowButton(id)) {
+      const slot = el.querySelector("[data-race-form-slot]");
+      slot.innerHTML = `<div class="race-item race-new">${formHtml(item, data.kinds, data.sports, draftId)}</div>`;
+      el.querySelector("[data-race-add]")?.setAttribute("aria-expanded", "true");
+      openId = "new";
+    } else {
+      const button = rowButton(id);
+      const panel = button.parentElement.querySelector("[data-race-panel]");
+      panel.innerHTML = `${detailsHtml(item, projected)}${readOnly ? "" : formHtml(item, data.kinds, data.sports, draftId)}`;
+      panel.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      openId = id;
+    }
+    const form = openForm();
+    if (form) {
+      showRaceFields(form);
+      form.elements.name.focus();
+    }
+  }
+
+  // Run `next` now, or, while the open form holds unsaved input, after you allow it to close.
+  function whenFree(next) {
+    const form = openForm();
+    if (!form || !isDirty(UNSAVED)) {
+      next();
+      return;
+    }
+    pending = next;
+    const ask = form.querySelector("[data-race-leave]");
+    ask.hidden = false;
+    ask.querySelector("[data-race-leave-no]").focus();
+  }
+
+  function cancelForm() {
+    const back = openId && openId !== "new" ? rowButton(openId) : null;
     dropUnsaved(UNSAVED);
-    el.querySelector("[data-race-form-slot]").innerHTML = "";
-    el.querySelector("[data-race-add]")?.setAttribute("aria-expanded", "false");
-    (lastFocus && el.contains(lastFocus) ? lastFocus : el.querySelector("[data-race-add]"))?.focus();
+    closeOpen();
+    (back || (lastFocus && el.contains(lastFocus) ? lastFocus : el.querySelector("[data-race-add]")))?.focus();
   }
 
   async function reloadAndSay(html, focusId = null) {
     dropUnsaved(UNSAVED); // saved, carried out or kept as a draft: the form closes
     if (!(await load())) return;
     status(html);
-    const target = focusId ? el.querySelector(`[data-race-edit="${CSS.escape(focusId)}"]`) : null;
-    (target || el.querySelector("[data-race-add]"))?.focus();
+    const target = focusId ? rowButton(focusId) : null;
+    (target || el.querySelector("[data-race-add]") || el.querySelector(".race-row"))?.focus();
+    await changed();
   }
+
+  const itemById = (id) => data.items.find((i) => i.id === id);
 
   el.addEventListener("click", async (event) => {
     const target = event.target.closest("button");
     if (!target || !el.contains(target)) return;
     if (target.matches("[data-race-add]")) {
       lastFocus = target;
-      openForm(null);
+      if (openId === "new") openForm()?.elements.name.focus();
+      else whenFree(() => openItem("new", null));
     } else if (target.dataset.raceEdit) {
+      const id = target.dataset.raceEdit;
       lastFocus = target;
-      openForm(data.items.find((i) => i.id === target.dataset.raceEdit));
+      if (openId === id) whenFree(() => cancelForm());
+      else whenFree(() => openItem(id, itemById(id)));
+    } else if (target.matches("[data-race-leave-yes]")) {
+      const next = pending;
+      pending = null;
+      dropUnsaved(UNSAVED);
+      closeOpen();
+      next?.();
+    } else if (target.matches("[data-race-leave-no]")) {
+      pending = null;
+      const form = openForm();
+      form.querySelector("[data-race-leave]").hidden = true;
+      form.elements.name.focus();
     } else if (target.matches("[data-race-cancel]")) {
-      closeForm();
+      cancelForm();
     } else if (target.dataset.raceDelete) {
       // A delete reshapes the plan: the preview first (#245).
       const form = target.closest("form[data-race-form]");
@@ -263,6 +358,15 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       const back = done.reply.data.race;
       await reloadAndSay(esc(t("{name} is back.", { name: back?.name || "" })), back?.id);
     }
+  });
+
+  // Escape in the open form is Cancel (asked first when it holds unsaved input).
+  el.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !event.target.closest?.("form[data-race-form]")) return;
+    if (event.target.tagName === "SELECT") return; // Escape closes its list first
+    if (document.querySelector("dialog[open]")) return; // the preview handles its own Escape
+    event.preventDefault();
+    whenFree(() => cancelForm());
   });
 
   // What you type stays in this tab, for after a reload (#266).
@@ -325,14 +429,24 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     await reloadAndSay(line, saved?.action === "delete" ? null : saved?.race?.id || edit.id);
   }
 
-  bindDrafts(el, {
-    drafts: () => drafts.filter((d) => d.kind === "race"),
-    onEdit: (draft, button) => {
-      lastFocus = button;
-      openForm(draftItem(draft, data.items), draft.id);
-    },
-    after: async (text) => reloadAndSay(esc(text)),
-  });
+  // A draft opens in its own row (an edit) or as a new one (an addition).
+  function editDraft(draft, opener = null) {
+    lastFocus = opener;
+    const item = draftItem(draft, data.items);
+    const id = draft.edit?.id && rowButton(draft.edit.id) ? draft.edit.id : "new";
+    whenFree(() => {
+      openItem(id, item, draft.id);
+      openForm()?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  if (showDrafts) {
+    bindDrafts(el, {
+      drafts: () => drafts.filter((d) => d.kind === "race"),
+      onEdit: (draft, button) => editDraft(draft, button),
+      after: async (text) => reloadAndSay(esc(text)),
+    });
+  }
 
   el.addEventListener("submit", async (event) => {
     const form = event.target.closest("form[data-race-form]");
@@ -352,14 +466,22 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     await previewAndChoose(form, edit, form.querySelector('button[type="submit"]'));
   });
 
-  if (!(await load()) || readOnly) return;
+  const api = {
+    editDraft,
+    reload: async () => {
+      if (openForm()) return; // never over a form that is open
+      await load();
+    },
+  };
+  if (!(await load()) || readOnly) return api;
   const kept = storedUnsaved(UNSAVED);
   if (kept?.values) {
     offerRestore(el, UNSAVED, {
       before: el.querySelector("[data-race-form-slot]"),
       onRestore: () => {
         lastFocus = null;
-        openForm(draftItem({ edit: { id: kept.id || undefined, values: kept.values } }, data.items), kept.draftId);
+        const item = draftItem({ edit: { id: kept.id || undefined, values: kept.values } }, data.items);
+        openItem(kept.id && rowButton(kept.id) ? kept.id : "new", item, kept.draftId);
         markDirty(UNSAVED);
         keepUnsaved(UNSAVED, kept);
         status(esc(t("Your unsaved changes are back in the form.")));
@@ -367,4 +489,5 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       onDiscard: () => el.querySelector("[data-race-add]")?.focus(),
     });
   }
+  return api;
 }

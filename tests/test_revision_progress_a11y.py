@@ -38,7 +38,7 @@ def rt(runtime):
 
 
 def _open_race(page, base: str, race: str) -> None:
-    page.goto(f"{base}/#/planning")
+    page.goto(f"{base}/#/planning/season")
     edit = page.locator(f"[data-race-edit='{race}']")
     edit.wait_for()
     edit.focus()

@@ -515,6 +515,7 @@ def _routes(activity: str) -> list[str]:
         "#/activities",
         "#/activity/" + activity,
         "#/planning",
+        "#/planning/season",
         "#/schedule",
         "#/schedule?view=week&date=2026-11-04",
         "#/planning/analysis",

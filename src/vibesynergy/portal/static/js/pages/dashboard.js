@@ -20,6 +20,7 @@ import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDay
 import { bindCollapse, mountArrange, mountUpcoming } from "../start_blocks.js";
 import { arrangedBlocks } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
+import { groupWaitingHtml } from "../group_training.js";
 import { weatherHtml } from "../weather_day.js";
 import { setWeatherUnits } from "../weather_units.js";
 import { workoutHtml } from "../workout_text.js";
@@ -308,14 +309,6 @@ function dayTileHtml({ isToday, showMeasured, journal, measured, line }) {
     ${noted ? `<div class="day-diary"><h3>${isToday ? t("Noted today") : t("This day in your diary")}</h3>${noted}</div>` : ""}
     ${measured ? `<h3>${isToday ? t("Measured today") : t("Measured on this day")}</h3>${measured}` : ""}
   </section>`;
-}
-
-// A group training waiting for a decision: one line to Waiting for you, where you decide.
-function groupWaitingHtml(list) {
-  const n = Array.isArray(list) ? list.length : 0;
-  if (!n) return "";
-  const text = n === 1 ? t("Waiting for you: a group training from RunSynergy") : t("Waiting for you: {n} group trainings from RunSynergy", { n: number(n) });
-  return `<p class="sub dash-group-waiting"><a href="#/inbox">${esc(text)}</a></p>`;
 }
 
 // A new best of the last 12 months set this week, in the week tile (#247).

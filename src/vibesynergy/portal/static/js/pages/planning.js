@@ -1,22 +1,24 @@
-// Plan → Week (#247), formerly Planning & progress: one page for the plan and how it goes. A week picker on top;
-// the chosen week against the plan per sport and per workout (the start page's week card,
-// query/week_progress.py); plan against done over the weeks and phases; where form stands,
-// with a link to Fitness → Form for the chart and the projection; the next nine
-// days, the remaining phases and the races with a countdown. Training →
-// Form → "Training analysis" (#/planning/analysis) holds the former Training page (load model, volume, zones, power
-// curve). The plan changes through the coach; races and events are added, changed and
-// deleted here (race_events.js, #91).
+// Plan (#247): four tabs. Week (#/planning): a week picker on top; the chosen week against
+// the plan per sport and per workout (the start page's week card, query/week_progress.py);
+// whether the workouts are on your watch, one line unless something needs checking; and the
+// coming days of the plan horizon, each planned session with Move and Skip
+// (session_edit.js) and a mark when a group training for it waits for you. Calendar is
+// pages/schedule.js. Season (#/planning/season): every week up to the A race
+// (season_view.js), the races and events as an accordion (race_events.js), plan against
+// done over the weeks and phases, the drafts and the latest plan revisions with Undo and
+// Comment, and the downloads. Build a plan (#/planning/builder) is plan_builder.js.
+// Training → Form → "Training analysis" (#/planning/analysis) holds the former Training
+// page (load model, volume, zones, power curve).
 import { get, post, url } from "../api.js";
 import { mount, series, token, tooltipBase } from "../charts.js";
 import { addDays, dayMonth, esc, hoursMinutes, isNum, km, longDate, number, shortDate, sportName } from "../format.js";
 import { N, language, t } from "../i18n.js";
 import { workoutHtml } from "../workout_text.js";
 import { workoutRefHtml } from "../workout_ref.js";
-import { formLinkHtml } from "../form_block.js";
 import { sportIcon, sportKey } from "../symbols.js";
 import { weekProgressHtml } from "../week_progress.js";
-import { mountRaceEvents } from "../race_events.js";
-import { bindGroupTrainings, groupTrainingHtml } from "../group_training.js";
+import { groupWaitingHtml } from "../group_training.js";
+import { bindSessionEdits, sessionEditHtml } from "../session_edit.js";
 
 const KINDS = {
   load: N("Load week"),
@@ -61,47 +63,31 @@ export async function render(view, ctx) {
   const plan = d.plan || {};
   const weeks = plan.weeks || [];
   const progress = d.week;
+  const share = Boolean(ctx.meta?.data?.share);
+  const waiting = share ? [] : (d.group_trainings || []).filter((g) => g.state === "proposed");
+  const hint = d.plan_source === "vibesynergy"
+    ? t("Your AI coach changes the plan; you can move or skip a session under the coming days.")
+    : t("No plan yet. Your AI coach makes one with you.");
   view.innerHTML = `
     <div class="page-head"><div><h1>${t("Week")}</h1>
-      <p class="sub">${esc(d.plan_source === "vibesynergy" ? t("Your AI coach changes the plan; you can move or skip a session in the calendar.") : t("No plan yet. Your AI coach makes one with you."))} ${esc(t("Download the plan:"))} <a href="${esc(url(`plan/export.xlsx?lang=${language()}`))}" download>Excel</a> · <a href="${esc(url(`plan/export.pdf?lang=${language()}`))}" download>PDF</a> · <a href="${esc(url("plan/export.csv"))}" download>CSV</a> · <a href="${esc(url("plan/booklet"))}" target="_blank" rel="noopener">${esc(t("Coach booklet (print)"))}</a></p></div>
+      <p class="sub">${esc(hint)}</p></div>
       ${pickerHtml(plan.phases || [], weeks, progress.start, d.today)}</div>
     ${revisionSlot(ctx)}
     ${weeks.length || plan.races?.length || progress.has_plan ? "" : noPlanHtml()}
-    <div class="plan-layout">
-      <div class="plan-main">
-        ${weekCardHtml(progress, weeks, d.today)}
-        ${ctx.meta?.data?.share ? "" : groupCardHtml(d.group_trainings)}
-        ${garminHtml(d.horizon, Boolean(ctx.meta?.data?.share))}
-        ${trendHtml(d.trend)}
-        ${formLinkHtml(d.fitness)}
-        ${upcomingHtml(plan.upcoming)}
-      </div>
-      <div class="plan-side">
-        <section class="card plan-race-events" aria-labelledby="plan-races-title" data-race-events>
-          <h2 id="plan-races-title">${t("Races and events")}</h2><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>
-        ${phasesHtml(plan.phases || [], weeks, d.today)}
-      </div>
-    </div>`;
+    ${weekCardHtml(progress, weeks, d.today)}
+    ${waiting.length ? groupWaitingHtml(waiting) : ""}
+    ${garminHtml(d.horizon, share)}
+    ${upcomingHtml(plan.upcoming, { today: d.today, editable: !share && Boolean(d.plan_editable), waiting })}`;
   const go = (changes) => {
     const params = new URLSearchParams({ ...(week ? { week } : {}), ...changes });
     for (const [k, v] of [...params]) if (!v) params.delete(k);
     location.hash = `#/planning${params.toString() ? `?${params}` : ""}`;
   };
   view.querySelector("#plan-week-picker")?.addEventListener("change", (event) => go({ week: event.target.value }));
-  bindGroupTrainings(view);
   bindGarminRetry(view);
+  const days = view.querySelector("[data-plan-days]");
+  if (days) bindSessionEdits(days, { skipped: () => go({ changed: String(Date.now()) }) });
   mountRevisionSlot(view);
-  const trendEl = view.querySelector(".planning-trend");
-  if (trendEl) trendChart(trendEl, d.trend.weeks);
-  const raceCard = view.querySelector("[data-race-events]");
-  if (raceCard) await mountRaceEvents(raceCard, { projection: d.projection, stale, readOnly: Boolean(ctx.meta?.data?.share) });
-}
-
-// RunSynergy workouts that wait for a yes, each with its day (#113).
-function groupCardHtml(list) {
-  if (!Array.isArray(list) || !list.length) return "";
-  return `<section class="card" aria-labelledby="plan-group-title"><h2 id="plan-group-title">${esc(t("Group training from RunSynergy"))}</h2>
-    ${list.map(groupTrainingHtml).join("")}</section>`;
 }
 
 // Build a plan: the settings a new plan is built from.
@@ -117,20 +103,71 @@ async function renderBuilder(view, ctx) {
   await mountBuilder(view.querySelector("[data-plan-builder]"), ctx.stale);
 }
 
-// The season (#229): every week up to the A race, and the latest plan revisions.
+// The season (#229, #247): every week up to the A race, the races and events, plan against
+// done, the drafts and the latest plan revisions, and the downloads. The race card and the
+// season view redraw each other: a carried-out race change reshapes the weeks, and a
+// carried-out draft can change the races.
 async function renderSeason(view, ctx) {
+  const { stale } = ctx;
+  const share = Boolean(ctx.meta?.data?.share);
+  const focus = ctx.query?.get("revision") || "";
   document.title = `${t("Season")} · ${t("Plan")} · VibeSynergy`;
-  view.innerHTML = `<div class="page-head"><h1>${t("Season")}</h1></div>
+  view.innerHTML = `<div class="page-head"><div><h1>${t("Season")}</h1>
+      <p class="sub">${esc(t("Every week up to your A race, your races and events, and how the plan changed."))}</p></div></div>
     ${revisionSlot(ctx)}
-    <div data-season><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
+    <div data-season-weeks><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>
+    <section class="card plan-race-events" aria-labelledby="plan-races-title" data-race-events>
+      <h2 id="plan-races-title">${t("Races and events")}</h2><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>
+    <div data-season-trend></div>
+    <div data-season></div>
+    ${downloadsHtml(share)}`;
   mountRevisionSlot(view);
-  const { mountSeason } = await import("../season_view.js");
-  if (ctx.stale()) return;
-  await mountSeason(view.querySelector("[data-season]"), {
-    stale: ctx.stale,
-    readOnly: Boolean(ctx.meta?.data?.share),
-    focus: ctx.query?.get("revision") || "",
+  const [{ mountSeason }, { mountRaceEvents }] = await Promise.all([import("../season_view.js"), import("../race_events.js")]);
+  if (stale()) return;
+  let races = null;
+  const planning = get("planning").then((r) => r.data, () => null);
+  const season = await mountSeason(view.querySelector("[data-season]"), {
+    weeksRoot: view.querySelector("[data-season-weeks]"),
+    stale,
+    readOnly: share,
+    focus,
+    editRaceDraft: (draft, button) => races?.editDraft(draft, button),
+    changed: () => races?.reload(),
   });
+  const d = await planning;
+  if (stale()) return;
+  const trendHost = view.querySelector("[data-season-trend]");
+  if (d?.trend) {
+    trendHost.innerHTML = trendHtml(d.trend);
+    const trendEl = trendHost.querySelector(".planning-trend");
+    if (trendEl) trendChart(trendEl, d.trend.weeks);
+  }
+  races = await mountRaceEvents(view.querySelector("[data-race-events]"), {
+    projection: d?.projection,
+    stale,
+    readOnly: share,
+    drafts: false,
+    changed: () => season?.redraw(),
+  });
+  if (stale()) return;
+  season?.focusRevision();
+}
+
+// The season plan as a file (Excel, PDF, CSV, the coach booklet), and where to subscribe to
+// it in your own calendar.
+function downloadsHtml(share) {
+  const lang = language();
+  return `<section class="card" aria-labelledby="season-download-title">
+    <h2 id="season-download-title">${esc(t("Download"))}</h2>
+    <p class="sub">${esc(t("Your season plan as a file to keep or print."))}</p>
+    <p class="actions">
+      <a class="btn" href="${esc(url(`plan/export.xlsx?lang=${lang}`))}" download>Excel</a>
+      <a class="btn" href="${esc(url(`plan/export.pdf?lang=${lang}`))}" download>PDF</a>
+      <a class="btn" href="${esc(url("plan/export.csv"))}" download>CSV</a>
+      <a class="btn" href="${esc(url("plan/booklet"))}" target="_blank" rel="noopener">${esc(t("Coach booklet (print)"))}</a>
+    </p>
+    ${share ? "" : `<p class="sub"><a href="#/settings/sync">${esc(t("Your plan in your own calendar: Settings → Publishing and sync"))}</a></p>`}
+  </section>`;
 }
 
 // The former Training page: Training → Form → Training analysis (#247).
@@ -147,7 +184,7 @@ async function renderAnalysis(view, ctx) {
 function noPlanHtml() {
   return `<section class="card empty-state" aria-labelledby="plan-empty-title">
     <h2 id="plan-empty-title">${esc(t("No plan yet"))}</h2>
-    <p>${esc(t("Build a plan here, or set up your AI coach and let it plan with you. Your weeks, phases and races then show on this page."))}</p>
+    <p>${esc(t("Build a plan, or set up your AI coach and let it plan with you. Your weeks then show here, and your races under Season."))}</p>
     <p class="actions"><a class="btn primary" href="#/planning/builder">${esc(t("Build a plan"))}</a> <a class="btn" href="#/coach/settings">${esc(t("Set up your AI coach"))}</a></p>
   </section>`;
 }
@@ -191,10 +228,10 @@ function garminHtml(h, share) {
     ? `<p><button class="btn" type="button" data-garmin-retry>${esc(t("Try again"))}</button></p>
       <p class="sub" role="status" data-garmin-retry-status></p>`
     : "";
-  return `<section class="card" aria-labelledby="plan-garmin-title">
+  // All well: one line. Something to check: what, why, and Try again.
+  return `<section class="card plan-garmin" aria-labelledby="plan-garmin-title">
     <h2 id="plan-garmin-title">${esc(t("Are your workouts on your watch?"))} <span class="chip ${ok ? "success" : "warning"}">${esc(ok ? t("Yes") : t("{n} to check", { n: rows.length }))}</span></h2>
-    <p class="sub">${esc(t("VibeSynergy puts your planned workouts on your Garmin. This shows whether that worked for the coming days."))}</p>
-    ${ok ? `<p>${esc(t("Everything planned up to {day} is on your Garmin.", { day: longDate(h.through) }))}</p>` : `<ul class="plain">${rows.join("")}</ul>`}
+    ${ok ? `<p class="sub">${esc(t("Everything planned up to {day} is on your Garmin.", { day: longDate(h.through) }))}</p>` : `<p class="sub">${esc(t("VibeSynergy puts your planned workouts on your Garmin. This shows whether that worked for the coming days."))}</p><ul class="plain">${rows.join("")}</ul>`}
     ${pending.length ? `<ul class="plain sub">${pending.join("")}</ul>` : ""}
     ${retry}
   </section>`;
@@ -392,28 +429,14 @@ function trendChart(el, weeks) {
   });
 }
 
-// Remaining phases ----------------------------------------------------------------------
-
-function phasesHtml(phases, weeks, today) {
-  const ahead = phases.filter((p) => p.end >= today);
-  if (!ahead.length) return "";
-  const rows = ahead.map((p) => {
-    const inPhase = weeks.filter((w) => w.start >= p.start && w.end <= p.end);
-    const hours = inPhase.reduce((sum, w) => sum + (w.time_s || 0), 0);
-    const now = p.start <= today && today <= p.end ? ` <span class="chip planned">${t("now")}</span>` : "";
-    const facts = [`${dayMonth(p.start)} – ${dayMonth(p.end)}`, inPhase.length === 1 ? t("{n} week", { n: 1 }) : t("{n} weeks", { n: number(inPhase.length) })];
-    if (hours) facts.push(t("{total} planned", { total: hoursMinutes(hours) }));
-    return `<li><b>${esc(p.phase || t("Other"))}</b>${now}<div class="sub">${esc(facts.join(" · "))}</div></li>`;
-  }).join("");
-  return `<section class="card" aria-labelledby="plan-phases-title"><h2 id="plan-phases-title">${t("Phases still to come")}</h2>
-    <ul class="trends">${rows}</ul></section>`;
-}
-
 // The plan horizon's days (Settings → Plan, 9 by default) -------------------------------
+// Each planned session that is still to come can be moved or skipped here, and a group
+// training waiting for your yes is marked at its session, with a link to decide.
 
-function upcomingHtml(upcoming) {
+function upcomingHtml(upcoming, { today, editable = false, waiting = [] } = {}) {
   const items = upcoming?.items || [];
   const span = Number(upcoming?.days) || 9;
+  const asks = new Set(waiting.map((g) => g.session_id).filter(Boolean));
   const byDay = new Map();
   for (const item of items) {
     if (!byDay.has(item.date)) byDay.set(item.date, []);
@@ -421,29 +444,35 @@ function upcomingHtml(upcoming) {
   }
   const days = [...byDay.entries()].map(([date, rows]) => `<li class="plan-day">
       <h3>${esc(longDate(date).replace(/\s\d{4}$/, ""))}</h3>
-      ${rows.map(sessionHtml).join("")}
+      ${rows.map((item) => sessionHtml(item, { today, editable, asks })).join("")}
     </li>`).join("");
-  return `<section class="card" aria-labelledby="plan-next-title">
+  return `<section class="card" aria-labelledby="plan-next-title" data-plan-days>
     <h2 id="plan-next-title">${t("Next {n} days", { n: number(span) })}</h2>
     ${days ? `<ol class="plan-days">${days}</ol>` : `<p class="empty">${t("Nothing planned in the next {n} days.", { n: number(span) })}</p>`}
   </section>`;
 }
 
-function sessionHtml(item) {
+function sessionHtml(item, { today, editable, asks }) {
   const [tone, label] = STATUS[item.status] || ["", ""];
   const facts = [sportName(item.sport)];
   if (isNum(item.duration_s)) facts.push(hoursMinutes(item.duration_s));
   if (isNum(item.distance_m)) facts.push(km(item.distance_m));
   const chip = label && item.status !== "upcoming" ? ` <span class="chip ${tone}">${esc(t(label))}</span>` : "";
+  const ask = item.session_id && asks.has(item.session_id)
+    ? ` <a class="chip info" href="#/inbox">${esc(t("Waiting for you"))}</a>`
+    : "";
   // Done, the title links to the activity (#181); still planned, its steps fold open below.
   const done = item.done_by?.id;
   const text = item.description && !done
     ? `<details class="collapsible"><summary>${t("Workout details")}</summary>${workoutHtml(item.description)}</details>`
     : "";
+  const change = editable && item.session_id && !done && item.date >= today && item.status !== "done"
+    ? sessionEditHtml(item.session_id, item.date, today)
+    : "";
   const title = workoutRefHtml(
     { title: item.title || sportName(item.sport), activity_id: done },
     { label: (html) => `<span class="sport-icon">${sportIcon(sportKey(item.sport))}</span>${html}` },
   );
-  return `<div class="plan-session" data-sport="${sportKey(item.sport)}"><p><b>${title}</b>${chip}</p>
-    <p class="sub">${esc(facts.join(" · "))}</p>${text}</div>`;
+  return `<div class="plan-session" data-sport="${sportKey(item.sport)}"><p><b>${title}</b>${chip}${ask}</p>
+    <p class="sub">${esc(facts.join(" · "))}</p>${text}${change}</div>`;
 }
