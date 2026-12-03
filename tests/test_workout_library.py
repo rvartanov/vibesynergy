@@ -86,3 +86,82 @@ def test_no_deadlift_from_the_floor() -> None:
         if template.sport != "strength":
             continue
         assert "BARBELL_DEADLIFT" not in wl.render(template.id, "nl")["text"], template.id
+
+
+def _leaves(steps):
+    for step in steps:
+        if step["kind"] == "repeat":
+            yield from _leaves(step["steps"])
+        else:
+            yield step
+
+
+def _sized_templates() -> list[str]:
+    method = workout_method.seed_method()
+    return [t.id for t in wl.TEMPLATES if "minutes" in wl.defaults(t.id, method)]
+
+
+@pytest.mark.parametrize("template", _sized_templates())
+def test_no_length_gives_a_zero_or_negative_step(template) -> None:
+    """#290 F5: "Duurrit Z2 20'" had a main step of minus five minutes. Whatever minutes the
+    plan asks, every step has a length above zero and the text parses back."""
+    if wl.BY_ID[template].garmin is not None:
+        return  # strength, mobility and core have exercises, not steps
+    for minutes in (1, 5, 10, 15, 20, 25, 26, 30, 45, 90):
+        out = wl.render(template, "nl", minutes=minutes)
+        parsed = parse_intervals(out["text"])
+        assert not parsed.unparsed and parsed.steps, (template, minutes, parsed.unparsed)
+        for step in _leaves(parsed.steps):
+            assert (step.get("duration_s") or 0) > 0 or (step.get("distance_m") or 0) > 0, (
+                template,
+                minutes,
+                step,
+            )
+
+
+def test_a_short_endurance_ride_is_one_easy_step_of_the_asked_length() -> None:
+    """Too short for the warm-up, the main part's shortest length (``min_minutes`` of the
+    work step in the workout method) and the cool-down: the main step alone."""
+    method = workout_method.seed_method()
+    work = method.values("ride_endurance")["steps"]["work"]
+    assert work.get("min_minutes"), "the seed names the shortest main part"
+    out = wl.render("ride_endurance", "nl", minutes=20)
+    parsed = parse_intervals(out["text"])
+    assert [s["kind"] for s in parsed.steps] == ["work"]
+    assert out["seconds"] == 20 * 60 and "20'" in out["name"]
+    # Long enough: the warm-up, the main part and the cool-down as before.
+    full = parse_intervals(wl.render("ride_endurance", "nl", minutes=60)["text"])
+    assert [s["kind"] for s in full.steps] == ["warmup", "work", "cooldown"]
+
+
+def test_a_knowledge_base_without_the_shortest_main_part_still_gives_no_negative_step() -> None:
+    """An installed workout method that predates ``min_minutes`` on the main step: the
+    main part must still be longer than nothing, else the main step alone."""
+    seed = workout_method.seed_body() or ""
+    body = seed.replace(", min_minutes = 10", "")
+    assert body != seed
+    method = workout_method.from_body(body, version=1)
+    # The seed fills a value the article lacks; take it out to see the engine without it.
+    for template in ("ride_endurance", "ride_brick", "run_long"):
+        method.values(template)["steps"]["work"].pop("min_minutes", None)
+    for template in ("ride_endurance", "ride_brick", "run_long"):
+        for minutes in (5, 10, 20, 25, 26):
+            out = wl.render(template, "nl", method, minutes=minutes)
+            parsed = parse_intervals(out["text"])
+            assert not parsed.unparsed
+            assert all((s.get("duration_s") or 0) > 0 for s in _leaves(parsed.steps))
+            assert out["seconds"] == minutes * 60
+
+
+def test_render_refuses_a_step_without_a_length() -> None:
+    """The last guard: a template whose values give a step of no length is refused, never
+    rendered (a workout with such a step cannot be sent to a watch)."""
+    seed = workout_method.seed_body() or ""
+    body = seed.replace(
+        "warmup = { minutes = 10, hr_zone = [1] }\nwork = { hr_zone = [2]",
+        "warmup = { minutes = 0, hr_zone = [1] }\nwork = { hr_zone = [2]",
+    )
+    assert body != seed
+    method = workout_method.from_body(body, version=1)
+    with pytest.raises(ValueError, match="length"):
+        wl.render("run_long", "nl", method, minutes=60)

@@ -163,13 +163,14 @@ def test_a_missing_or_wrong_value_comes_from_the_seed_and_is_named(runtime) -> N
     old_steps = "\n".join(
         (
             "warmup = { minutes = 15, ftp_pct = [50, 65], cadence = [80, 95] }",
-            f'work = {{ ftp_pct = [62, 72], cadence = [80, 95], cue = "{Z2_CUE}" }}',
+            f'work = {{ ftp_pct = [62, 72], cadence = [80, 95], cue = "{Z2_CUE}", '
+            "min_minutes = 10 }",
         )
     )
     new_steps = "\n".join(
         (
             "warmup = { minutes = 15, ftp_pct = [50, 65] }",
-            'work = { ftp_pct = "fast", cadence = [80, 95] }',
+            'work = { ftp_pct = "fast", cadence = [80, 95], min_minutes = 10 }',
         )
     )
     broken = body.replace(old_steps, new_steps, 1)

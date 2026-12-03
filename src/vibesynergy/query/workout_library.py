@@ -55,8 +55,20 @@ def _one_step(v: Values, minutes: float) -> Steps:
     return [v.step("work", minutes=minutes)]
 
 
+def _main_minutes(v: Values, minutes: float, *around: str) -> float | None:
+    """The minutes the main step has when the steps ``around`` it keep their own length, or
+    None when that is less than its shortest length (``min_minutes`` of the ``work`` step in
+    the workout method; without one: when nothing is left). #290 F5: a 20-minute ride with a
+    15-minute warm-up and a 10-minute cool-down had a main step of minus five minutes."""
+    left = minutes - sum(v.minutes(name) for name in around)
+    return left if left > 0 and left >= v.floor("work") else None
+
+
 def _run_long(v: Values, minutes: float) -> Steps:
-    return [v.step("warmup"), v.step("work", minutes=minutes - v.minutes("warmup"))]
+    main = _main_minutes(v, minutes, "warmup")
+    if main is None:  # too short for a warm-up of its own: the main step alone
+        return _one_step(v, minutes)
+    return [v.step("warmup"), v.step("work", minutes=main)]
 
 
 def _run_intervals(
@@ -80,24 +92,31 @@ def _test(v: Values, minutes: float) -> Steps:
 
 
 def _ride_endurance(v: Values, minutes: float) -> Steps:
-    main = minutes - v.minutes("warmup") - v.minutes("cooldown")
+    main = _main_minutes(v, minutes, "warmup", "cooldown")
+    if main is None:  # too short for a warm-up and a cool-down of their own (#290 F5)
+        return _one_step(v, minutes)
     return [v.step("warmup"), v.step("work", minutes=main), v.step("cooldown")]
 
 
 def _ride_brick(v: Values, minutes: float) -> Steps:
     """The ride of a brick (BRICK-4): a warm-up, then the main set to the end and no
     cool-down, so the run starts straight off the bike's effort."""
-    return [v.step("warmup"), v.step("work", minutes=minutes - v.minutes("warmup"))]
+    main = _main_minutes(v, minutes, "warmup")
+    if main is None:
+        return _one_step(v, minutes)
+    return [v.step("warmup"), v.step("work", minutes=main)]
 
 
 def _ride_force(v: Values, reps: int, work_min: float, minutes: float) -> Steps:
     main = reps * (work_min + v.minutes("recovery"))
     cool = max(v.floor("cooldown"), minutes - v.minutes("warmup") - main)
-    return [
+    out = [
         v.step("warmup"),
         _repeat(reps, [v.step("work", minutes=work_min), v.step("recovery")]),
-        v.step("cooldown", minutes=cool),
     ]
+    if cool > 0:  # no minutes left and no shortest cool-down in the method: none
+        out.append(v.step("cooldown", minutes=cool))
+    return out
 
 
 def _ride_sweetspot(v: Values, reps: int, work_min: float) -> Steps:
@@ -245,8 +264,11 @@ def _s_swim_sets(v: Values, reps: int, metres: int, **_: Any) -> Steps:
 def _s_strides(v: Values, minutes: float, reps: int, **_: Any) -> Steps:
     """An easy run, then ``reps`` short strides with a jog or walk between (#253)."""
     block = reps * (v.minutes("stride") + v.minutes("stride_rest"))
+    easy = max(minutes - block, v.floor("work"))
+    if easy <= 0:  # too short for the strides after it: the easy run alone (#290 F5)
+        return _one_step(v, minutes)
     return [
-        v.step("work", minutes=max(minutes - block, v.floor("work"))),
+        v.step("work", minutes=easy),
         _repeat(reps, [v.step("stride", "work"), v.step("stride_rest", "recovery")]),
     ]
 
@@ -254,9 +276,9 @@ def _s_strides(v: Values, minutes: float, reps: int, **_: Any) -> Steps:
 def _s_two_part(v: Values, minutes: float, block_minutes: float, **_: Any) -> Steps:
     """Warm-up, an easy part, then a block (race pace) to the end (#253)."""
     warm = v.minutes("warmup") if v.entry("warmup") else 0
-    out = [v.step("warmup")] if warm else []
+    out = [v.step("warmup")] if warm > 0 else []
     first = max(minutes - warm - block_minutes, 0)
-    if first:
+    if first > 0:
         out.append(v.step("part_a", "work", minutes=first))
     out.append(v.step("part_b", "work", minutes=block_minutes))
     return out
@@ -389,6 +411,23 @@ def sized(
     return {**params, name: best}
 
 
+def _leaves(steps: Steps) -> Steps:
+    out: Steps = []
+    for step in steps:
+        out += _leaves(step["steps"]) if step["kind"] == "repeat" else [step]
+    return out
+
+
+def without_length(steps: Steps) -> list[dict[str, Any]]:
+    """The steps that have no length above zero (#290 F5). A workout with one cannot be read
+    back or sent to a watch, so ``render`` refuses it."""
+    return [
+        step
+        for step in _leaves(steps)
+        if not ((step.get("duration_s") or 0) > 0 or (step.get("distance_m") or 0) > 0)
+    ] + [s for s in steps if s["kind"] == "repeat" and int(s.get("times") or 0) < 1]
+
+
 def _name(v: Values, lang: str, values: dict[str, Any]) -> str:
     text = v.text("name", lang) or v.id
     try:
@@ -491,6 +530,11 @@ def render(
             out["note"] = "No weights: add weight= per exercise from the athlete's history."
         return out
     steps = found.build(v, **values)
+    if without_length(steps):
+        raise ValueError(
+            f"{template_id} with {values} has a step without a length: check the steps of "
+            f"[{template_id}] in the knowledge-base article {workout_method.SLUG}"
+        )
     intro = v.text("cue", lang)
     if found.id == "swim_technique":  # the week's drill focus explained
         from vibesynergy.query import swim_drills

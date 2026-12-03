@@ -128,7 +128,6 @@ KNOWN_FAILURES: list[Known] = [
     Known("block", "season.ramp", 22, "ee551aaca8", "F8 ramp above [recent] max_ramp"),
     Known("block", "week.complete", 4, "ebff7e469e", "F3 pattern sessions dropped"),
     Known("block", "week.hours", 24, "197f0f3204", "F3 week hours off the target"),
-    Known("block", "workout.parses", 1, "721e84fe53", "F5 short ride renders a negative step"),
     Known("block", "workout.progression", 4, "e1726ae3fc", "F13 no progression over the phase"),
     # coggan
     Known("coggan", "hard.before_race", 2, "170acca17c", "F10 hard day before a test or race"),
@@ -192,7 +191,6 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "daniels", "workout.adds_up", 20, "dfa2fec85a", "F14 name states the effort, not the length"
     ),
-    Known("daniels", "workout.parses", 1, "5e3f1b2349", "F5 short ride renders a negative step"),
     Known("daniels", "workout.progression", 1, "c74662816b", "F13 no progression over the phase"),
     Known("daniels", "workout.variety", 5, "789d032960", "F13 identical key sessions"),
     # friel
@@ -229,7 +227,6 @@ KNOWN_FAILURES: list[Known] = [
     ),
     Known("hansons", "week.complete", 4, "59dc45bf30", "F3 pattern sessions dropped"),
     Known("hansons", "week.hours", 15, "4b36fe465e", "F3 week hours off the target"),
-    Known("hansons", "workout.parses", 4, "275c380f06", "F5 short ride renders a negative step"),
     Known("hansons", "workout.progression", 3, "9b62b7ac37", "F13 no progression over the phase"),
     Known("hansons", "workout.variety", 1, "5286896471", "F13 identical key sessions"),
     # lydiard
@@ -536,8 +533,8 @@ def test_a_case_reads_as_valid_builder_settings() -> None:
 
 # The invariants no input may break, even before phase B: a crash, a non-deterministic
 # season, training on a rest or race day, a fixed moment off its day, a "sometimes" moment
-# that holds something, a workout that leans on another one or has a target the watch cannot take.
-# (workout.parses is not here yet: a short ride renders a negative step, see KNOWN_FAILURES.)
+# that holds something, a workout that leans on another one, does not read back, has a step
+# without a length (#290 F5) or a target the watch cannot take.
 ALWAYS = (
     "season.builds",
     "season.deterministic",
@@ -545,6 +542,8 @@ ALWAYS = (
     "race.day_free",
     "fixed.optional_empty",
     "workout.self_contained",
+    "workout.parses",
+    "workout.step_length",
     "workout.targets",
 )
 

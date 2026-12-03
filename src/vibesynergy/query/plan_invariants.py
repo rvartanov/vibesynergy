@@ -114,6 +114,8 @@ INVARIANTS: dict[str, Invariant] = dict(
         # The workouts.
         _inv("workout.parses", ERROR, "workout",
              "Every endurance session has steps the plan model reads, and no stray lines."),
+        _inv("workout.step_length", ERROR, "workout",
+             "Every step of a session has a length above zero (time or distance)."),
         _inv("workout.structure", WARNING, "workout",
              "A session with intervals has a warm-up before and a cool-down after its main set."),
         _inv("workout.adds_up", ERROR, "workout",
@@ -1151,6 +1153,7 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
         garmin_strength,
         plan_lint,
         self_contained,
+        workout_library,
         workout_model,
     )
 
@@ -1181,6 +1184,10 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
                 f"unparsed: {parsed.unparsed[:2]}" if parsed.unparsed else "no steps",
             )
         )
+        return out
+    empty = workout_library.without_length(parsed.steps)
+    if empty:
+        out.append(_fail("workout.step_length", case, where, f"no length: {empty[0]}"[:200]))
         return out
     seconds, _metres = workout_model.planned_totals(parsed.steps, swim=sport == "swim")
     if seconds is not None and abs(seconds / 60 - s["minutes"]) > 1:

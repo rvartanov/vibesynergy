@@ -112,6 +112,10 @@ The short "What changed" the portal shows after an update is in
   long one. The share of the hours per sport is read from the knowledge base. The new values
   are in the knowledge base (season method, workout method and the Friel, CSS and polarised
   methods); until they are there your plan builds as before.
+- Fixes from the plan builder audit (#290). A workout never has a step without a length: a
+  session too short for its warm-up and cool-down (a 20-minute easy ride) is now one easy
+  step of that length, where it had a main step of minus five minutes that could not be sent
+  to your watch.
 
 ## 0.1.0-beta.0.42 – 3-12-2026
 
