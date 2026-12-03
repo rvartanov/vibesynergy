@@ -163,10 +163,10 @@ export async function mountCalendar(view, { query, meta, stale }, { hashBase = "
         return;
       }
       say(t("Working out what it changes…"));
-      const { previewChange, outcomeText } = await import("../plan_preview.js");
+      const { changed, previewChange, outcomeText } = await import("../plan_preview.js");
       const edit = { subject: "race", action: "change", id: row.dataset.sourceId, values: { priority: select.value } };
       const result = await previewChange({ edits: [edit], opener: button });
-      settle(result.action === "applied" ? select.value : select.dataset.current || "");
+      settle(changed(result) ? select.value : select.dataset.current || "");
       say(outcomeText(result));
     } catch {
       settle(select.dataset.current || "");

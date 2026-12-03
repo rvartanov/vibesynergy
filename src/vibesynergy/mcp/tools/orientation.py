@@ -194,6 +194,11 @@ def register(kit: ToolKit) -> None:
                 "written": True,
                 "revision": followed.get("revision"),
                 "queued": followed.get("queued"),
+                **(
+                    {"queued_behind_revision": True, "revision_progress": followed["behind"]}
+                    if followed.get("behind")
+                    else {}
+                ),
             }
         )
 
@@ -252,6 +257,16 @@ def register(kit: ToolKit) -> None:
         last = _date(end) if end else first + timedelta(days=13)
         return envelope(plan_model.view(engine, first, last), span=Window(first, last))
 
+    def _revision_running() -> dict[str, Any] | None:
+        """The plan revision that runs now (#267), unless this call is that revision's own
+        AI coach run."""
+        from vibesynergy.coach_runner import contract as harness_contract
+        from vibesynergy.coach_runner import replan
+
+        if (harness_contract.current_run() or {}).get("task") == replan.TASK:
+            return None
+        return replan.running(rt)
+
     def _plan_write(
         name: str,
         arguments: dict[str, Any],
@@ -284,6 +299,31 @@ def register(kit: ToolKit) -> None:
         if (approval_id or "").strip():
             # The plan version says it carries the athlete's yes: a revision keeps it (#229).
             reason = f"{reason} (approved by the athlete, {(approval_id or '').strip()})"
+        if _revision_running() is not None:
+            # A plan revision runs (#267): the change waits for it and is carried out when
+            # it ends, on the plan it leaves.
+            from vibesynergy.coach_runner import replan
+
+            found = replan.hold(
+                rt,
+                {
+                    "kind": "tool",
+                    "name": name,
+                    "arguments": arguments,
+                    "author": author,
+                    "reason": reason,
+                },
+            )
+            return envelope(
+                {
+                    "written": False,
+                    "queued_behind_revision": True,
+                    "revision_progress": found,
+                    "summary": replan.summary(found),
+                    "note": "Carried out by itself when the running revision ends; do not "
+                    "send it again.",
+                }
+            )
         out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason)
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
@@ -470,15 +510,27 @@ def register(kit: ToolKit) -> None:
         a KB rule that is missing), the per-week before and after, and the athlete's
         comments. Read the comments before you change the plan again: adapt to them with a
         new change. revision_id: one revision with every item's full state before and after.
-        Undo one with vibesynergy_plan_revision_revert."""
+        Undo one with vibesynergy_plan_revision_revert.
+
+        progress (#267): whether a revision is running now (step 1 the plan builder, 2 the
+        AI coach's fine-tuning, 3 the copy to intervals.icu and Garmin), when it started and
+        how many changes wait for it, with a one-line summary. While one runs, your direct
+        plan changes and race or setting changes wait for it (queued_behind_revision) and
+        are carried out when it ends: do not send them again. A flag "interrupted" on a
+        revision: a newer change stopped its fine-tuning."""
+        from vibesynergy.coach_runner import replan
         from vibesynergy.query import plan_revision
 
+        found = replan.progress(rt)
+        progress = {**found, "summary": replan.summary(found)}
         if revision_id is not None:
             try:
-                return envelope({"revision": plan_revision.get(engine, revision_id)})
+                return envelope(
+                    {"revision": plan_revision.get(engine, revision_id), "progress": progress}
+                )
             except LookupError as exc:
                 raise ToolError(str(exc)) from exc
-        return envelope({"revisions": plan_revision.latest(engine, limit)})
+        return envelope({"revisions": plan_revision.latest(engine, limit), "progress": progress})
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_revision_revert(

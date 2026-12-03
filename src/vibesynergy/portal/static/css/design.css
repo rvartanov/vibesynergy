@@ -57,6 +57,9 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .page-refresh-line { margin: 0; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--space-1); font-size: var(--type-secondary); color: var(--ink-2); }
 .page-refresh-line .foot-link { padding: 0 var(--space-2); }
 .page-refresh-ask { align-self: stretch; margin: var(--space-2) 0; }
+/* A running plan revision (#267): in front of "Updated · Refresh", and on the plan pages. */
+.page-refresh-line .revision-status:not(.is-idle) { padding-right: var(--space-2); border-right: 1px solid var(--line); }
+p.revision-status { margin: var(--space-2) 0; font-size: var(--type-secondary); color: var(--ink-2); }
 .page-refresh-ask[hidden] { display: none; }
 /* Fixed moments in the plan builder: one closed row each, one open at a time. */
 .fixed-moments { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }

@@ -1213,7 +1213,14 @@ The plan's revisions (#229), newest first: `id`, `cause`, `reason`, `status` (`a
 `reverted`), `version`, `flags` (`large_beyond_horizon`, `no_clear_cause`, `setting` with
 `setting`, `chosen`, `used`; `kb_rule_missing` with `rule`), `weeks` (per week before and
 after: phase, kind, hours, targets, sessions added, changed, moved and removed) and
-`comments`. Read the comments before you change the plan again.
+`comments`. Read the comments before you change the plan again. A flag `interrupted`: a
+newer change stopped the AI coach's fine-tuning of that revision (#267). `progress` (#267):
+whether a revision runs now (`state` `idle`, `running` with `step` 1 to 3 and `phase`
+`builder`, `coach` or `mirror`, or `done` with its `outcome` for a few minutes), when it
+started, its `revision`, how many changes wait for it (`held`) and a one-line `summary`.
+While one runs, the plan tools, race and event tools and `vibesynergy_plan_settings_set`
+answer `queued_behind_revision: true` with `revision_progress`: the change is carried out
+when the revision ends; do not send it again.
 - Params: `revision_id` (one revision with every item's full state before and after),
   `limit` (default 5).
 

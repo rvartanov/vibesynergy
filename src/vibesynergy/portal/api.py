@@ -135,6 +135,8 @@ class PlanChangeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     edits: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
     drafts: list[int] = Field(default_factory=list, max_length=50)
+    # While a revision runs (#267): "after" waits for it, "interrupt" stops its fine-tuning.
+    when: Literal["after", "interrupt"] | None = None
 
 
 class PlanDraftRequest(BaseModel):

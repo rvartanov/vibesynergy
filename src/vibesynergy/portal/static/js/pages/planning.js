@@ -42,6 +42,18 @@ const STATUS = {
 };
 const FAMILY_SPORT = { swim: "swimming", ride: "cycling", run: "running", strength: "strength_training", walk: "walking" };
 
+// A running plan revision (#267): its progress under the tabs (the header's line announces).
+function revisionSlot(ctx) {
+  return ctx.meta?.data?.share ? "" : `<p data-revision-status hidden></p>`;
+}
+
+async function mountRevisionSlot(view) {
+  const el = view.querySelector("[data-revision-status]");
+  if (!el) return;
+  const { mountRevisionStatus } = await import("../revision_status.js");
+  mountRevisionStatus(el);
+}
+
 function tabsHtml(current) {
   return `<nav class="tabs settings-nav" aria-label="${esc(t("Planning & progress"))}">${TABS.map(([id, label]) => `<a class="btn" href="#/planning${id ? `/${id}` : ""}"${id === current ? ' aria-current="page"' : ""}>${esc(t(label))}</a>`).join("")}</nav>`;
 }
@@ -64,6 +76,7 @@ export async function render(view, ctx) {
       <p class="sub">${esc(d.plan_source === "vibesynergy" ? t("Your AI coach changes the plan; you can move or skip a session in the calendar.") : t("No plan yet. Your AI coach makes one with you."))} ${esc(t("Download the plan:"))} <a href="${esc(url(`plan/export.xlsx?lang=${language()}`))}" download>Excel</a> · <a href="${esc(url(`plan/export.pdf?lang=${language()}`))}" download>PDF</a> · <a href="${esc(url("plan/export.csv"))}" download>CSV</a> · <a href="${esc(url("plan/booklet"))}" target="_blank" rel="noopener">${esc(t("Coach booklet (print)"))}</a></p></div>
       ${pickerHtml(plan.phases || [], weeks, progress.start, d.today)}</div>
     ${tabsHtml("")}
+    ${revisionSlot(ctx)}
     ${weeks.length || plan.races?.length || progress.has_plan ? "" : noPlanHtml()}
     <div class="plan-layout">
       <div class="plan-main">
@@ -88,6 +101,7 @@ export async function render(view, ctx) {
   view.querySelector("#plan-week-picker")?.addEventListener("change", (event) => go({ week: event.target.value }));
   bindGroupTrainings(view);
   bindGarminRetry(view);
+  mountRevisionSlot(view);
   const trendEl = view.querySelector(".planning-trend");
   if (trendEl) trendChart(trendEl, d.trend.weeks);
   const raceCard = view.querySelector("[data-race-events]");
@@ -106,8 +120,10 @@ async function renderBuilder(view, ctx) {
   document.title = `${t("Build a plan")} · ${t("Planning & progress")} · VibeSynergy`;
   view.innerHTML = `<div class="page-head"><h1>${t("Planning & progress")}</h1></div>
     ${tabsHtml("builder")}
+    ${revisionSlot(ctx)}
     <p class="sub">${esc(t("The plan builder uses these settings. They start from your current plan; when you save, you first see what a change does to your season plan."))}</p>
     <div data-plan-builder><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
+  mountRevisionSlot(view);
   const { mountBuilder } = await import("../plan_builder.js");
   if (ctx.stale()) return;
   await mountBuilder(view.querySelector("[data-plan-builder]"), ctx.stale);
@@ -118,7 +134,9 @@ async function renderSeason(view, ctx) {
   document.title = `${t("Season")} · ${t("Planning & progress")} · VibeSynergy`;
   view.innerHTML = `<div class="page-head"><h1>${t("Planning & progress")}</h1></div>
     ${tabsHtml("season")}
+    ${revisionSlot(ctx)}
     <div data-season><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
+  mountRevisionSlot(view);
   const { mountSeason } = await import("../season_view.js");
   if (ctx.stale()) return;
   await mountSeason(view.querySelector("[data-season]"), {
