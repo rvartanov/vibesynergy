@@ -2212,8 +2212,12 @@ def grow_target(
         rule.get("from"),
         rule.get("to"),
     )
-    if not all(
-        isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= 1 for x in (low, high)
+    if (
+        isinstance(low, bool)
+        or isinstance(high, bool)
+        or not isinstance(low, (int, float))
+        or not isinstance(high, (int, float))
+        or not (0 <= low <= 1 and 0 <= high <= 1)
     ):
         return None
     if not isinstance(phases, list):
