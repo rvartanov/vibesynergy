@@ -8,6 +8,7 @@
 // In your own portal (never behind a share link) also: gear of your own (swim gear, a
 // wetsuit; a new one opens with focus), the default gear per sport, and the one-time mapping
 // of your gear to Garmin's (#114), closed once everything is matched.
+import { oneOpenPerGroup } from "../accordion.js";
 import { get, post } from "../api.js";
 import { esc, isNum, longDate, number, sportName } from "../format.js";
 import { N, t } from "../i18n.js";
@@ -160,17 +161,8 @@ export async function render(view, ctx) {
   if (ctx.openRef) openItem(view, ctx.openRef);
 }
 
-// One item open at a time, also where <details name> is not supported (bound once per view).
-const watched = new WeakSet();
-function oneOpen(view) {
-  if (watched.has(view)) return;
-  watched.add(view);
-  view.addEventListener("toggle", (event) => {
-    const opened = event.target;
-    if (!opened.matches?.("details[data-gear-row]") || !opened.open) return;
-    for (const other of view.querySelectorAll("details[data-gear-row][open]")) if (other !== opened) other.open = false;
-  }, true);
-}
+// One item open at a time, also where <details name> is not supported: accordion.js.
+const oneOpen = (view) => oneOpenPerGroup(view);
 
 // Open an item (a new one, or the one just saved) with focus in its first field.
 function openItem(view, ref, focus = "[name=status]") {

@@ -479,7 +479,8 @@ Details: [SOURCES.md](SOURCES.md).
   hard days, days that stay easy, at most so many sessions a day (fixed moments count) and
   the longest session in the weekend or on a weekday; and a time of day (morning,
   afternoon, evening) for key, long and easy sessions or per sport, used on a day with two
-  sessions. Every day preference is several weekdays or "Geen voorkeur" (the default). A
+  sessions. Every day preference is several weekdays or "Geen voorkeur" (the default); the
+  preference rows are an accordion, one open at a time. A
   preference is soft: a session goes to its preferred day nearest to it when the rest days,
   races, fixed moments, one session of a sport a day (without doubles; an easy session of
   that sport swaps days when that is all that is in the way) and the method's hard days and
