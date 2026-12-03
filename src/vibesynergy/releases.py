@@ -934,6 +934,19 @@ ITEMS: tuple[Item, ...] = (
         "course gets a long swim and a third swim, and the long run and ride build to their "
         "maximum before the taper.",
     ),
+    Item(
+        "247-health",
+        "you",
+        "Complaints is the one place for pain and injuries: add one with the body map, open "
+        "one row at a time to log today's pain with Save, and see the pain next to your "
+        "training. The diary holds your notes and check-ins day by day.",
+    ),
+    Item(
+        "247-recovery",
+        "you",
+        "Recovery shows each night's HRV in the colour of where it falls against your normal "
+        "band, with a mark below it, and your recovery markers that were under Zones.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -439,20 +439,20 @@ function historyBlock(sport) {
       ${h.pushes.length ? `<span class="sub"> · ${esc(h.pushes.map((p) => `${PLATFORMS[p.platform] || p.platform} ${p.outcome === "ok" ? t("done") : t("failed")} (${userDateTime(p.at)})`).join(", "))}</span>` : ""}</li>`).join("")}</ul></details>`;
 }
 
+// The measured recovery markers (resting heart rate, HRV range) live on Health → Recovery
+// (#247); here only the recovery baselines the plan uses (thresholds), and one line there.
 function generalCard(data) {
   const m = data.measured || {};
   const items = [];
-  if (m.resting_hr) items.push(t("Resting heart rate: {value} bpm on average over 60 days", { value: number(m.resting_hr.value) }));
-  if (m.hrv_low && m.hrv_high) items.push(t("HRV: your normal range is {low}–{high} ms", { low: number(m.hrv_low.value), high: number(m.hrv_high.value) }));
-  if (m.hrv_week) items.push(t("HRV this week: {value} ms", { value: number(m.hrv_week.value) }));
   for (const g of data.general || []) {
     if (g.plan) items.push(`${t(METRIC_NAMES[g.metric] || g.metric)} (${t("plan")}): ${valueText(g.metric, g.plan.value)}`);
   }
-  if (!items.length) return "";
-  // Closed: Health → Recovery is their home; here only what the coach reads for the plan.
-  return `<details class="card collapsible zones-general"><summary>${esc(t("Recovery markers"))} <span class="sub">· ${esc(t("{n} values", { n: items.length }))}</span></summary>
-    <ul>${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-    <p class="sub">${esc(t("Measured by Garmin. Your AI coach uses them to judge recovery."))} <a href="#/recovery">${esc(t("Health → Recovery"))}</a></p></details>`;
+  const recovery = m.resting_hr || m.hrv_low || m.hrv_week
+    ? `<p class="sub">${esc(t("Your recovery markers (resting heart rate, HRV) are under"))} <a href="#/recovery">${esc(t("Health → Recovery"))}</a></p>`
+    : "";
+  if (!items.length) return recovery;
+  return `<section class="card zones-general"><h2>${esc(t("Recovery baselines in your plan"))}</h2>
+    <ul>${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${recovery}</section>`;
 }
 
 // Formatting --------------------------------------------------------------------------------

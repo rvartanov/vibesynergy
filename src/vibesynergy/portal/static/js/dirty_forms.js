@@ -117,3 +117,73 @@ export function offerRestore(host, key, { onRestore, onDiscard = () => {}, befor
   });
   return box;
 }
+
+// Pages with several small forms (Health → Complaints and Diary, #247) keep each form's
+// input under one key per page: { [form key]: [[name, value or checked], …] }. A form's
+// entry goes when it is saved or cancelled; the rest stays.
+
+/** Keep one form's snapshot under the page's `key`. */
+export function keepForm(key, form, snapshot, storage = globalThis.sessionStorage) {
+  const all = { ...(storedUnsaved(key, storage) || {}), [form]: snapshot };
+  keepUnsaved(key, all, storage);
+}
+
+/** Forget one form's kept input (saved or cancelled); the page's key goes with the last. */
+export function dropForm(key, form, storage = globalThis.sessionStorage) {
+  const all = { ...(storedUnsaved(key, storage) || {}) };
+  delete all[form];
+  if (Object.keys(all).length) keepUnsaved(key, all, storage);
+  else dropUnsaved(key, storage);
+  markClean(form);
+}
+
+/** What a form holds: each named field's value (checkboxes and radios: checked), in order. */
+export function snapshotOf(form) {
+  return [...form.elements]
+    .filter((el) => el.name && el.type !== "submit" && el.type !== "button")
+    .map((el) => [el.name, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
+}
+
+/** Put a snapshot back into its form (fields matched by name, in order). */
+export function fillForm(form, snapshot) {
+  const seen = new Map();
+  const fields = [...form.elements].filter((el) => el.name && el.type !== "submit" && el.type !== "button");
+  for (const [name, value] of snapshot || []) {
+    const n = seen.get(name) || 0;
+    seen.set(name, n + 1);
+    const el = fields.filter((f) => f.name === name)[n];
+    if (!el) continue;
+    if (el.type === "checkbox" || el.type === "radio") el.checked = Boolean(value);
+    else el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+/**
+ * Keep what you type in the forms of `host` marked `data-keep` (key: `data-dirty-key`) in
+ * this tab, and after a reload offer it back: Restore fills each form again, `reveal(form)`
+ * opens what holds it (a closed row, a hidden form) and focus goes to the first one.
+ * Call after every draw of the page; `offer: false` after redrawing one part of it.
+ */
+export function keepForms(host, key, { reveal = () => {}, offer = true, storage = globalThis.sessionStorage } = {}) {
+  const forms = [...host.querySelectorAll("form[data-keep]")];
+  for (const form of forms) {
+    const save = () => keepForm(key, formKey(form), snapshotOf(form), storage);
+    form.addEventListener("input", save);
+    form.addEventListener("change", save);
+  }
+  const kept = offer ? storedUnsaved(key, storage) : null;
+  const waiting = forms.filter((form) => kept && Object.hasOwn(kept, formKey(form)));
+  if (!waiting.length) return null;
+  return offerRestore(host, key, {
+    onRestore: () => {
+      for (const form of waiting) {
+        reveal(form);
+        fillForm(form, kept[formKey(form)]);
+        markDirty(formKey(form));
+      }
+      keepUnsaved(key, kept, storage);
+      waiting[0].querySelector("input, select, textarea")?.focus();
+    },
+  });
+}

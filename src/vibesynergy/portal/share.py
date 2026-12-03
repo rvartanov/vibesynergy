@@ -30,8 +30,9 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
     # One page since Today and Day merged; older links name either.
     "today": {"read": ("/today", "/day", "/body-summary")},
     "day": {"read": ("/today", "/day", "/body-summary")},
+    # The diary's complaints moved to Health → Complaints (#247); a diary link still sees them.
     "diary": {
-        "read": ("/diary",),
+        "read": ("/diary", "/injuries"),
         "write": ("/diary/note", "/diary/checkin", "/diary/injury"),
     },
     # The workout's photos and videos too (#114): never a removed one, never the original file.

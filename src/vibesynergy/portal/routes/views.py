@@ -27,6 +27,7 @@ from vibesynergy.query import (
     dashboard,
     periods,
     planning,
+    thresholds,
     training,
     views,
     workouts,
@@ -34,6 +35,16 @@ from vibesynergy.query import (
 from vibesynergy.query import series as qs
 
 log = logging.getLogger(__name__)
+
+# The measured references that are about recovery; their home is Health → Recovery (#247).
+RECOVERY_MARKERS = ("resting_hr", "hrv_low", "hrv_high", "hrv_week")
+
+
+def recovery_markers(engine: Any, day: date) -> dict[str, Any]:
+    """Resting heart rate over 60 days, the HRV normal range and HRV this week: the values
+    Zones & thresholds showed as recovery markers."""
+    refs = thresholds.measured(engine, day)
+    return {key: refs[key] for key in RECOVERY_MARKERS}
 
 
 def register(kit: PortalKit) -> None:
@@ -377,9 +388,10 @@ def register(kit: PortalKit) -> None:
     def recovery_page(
         period: str | None = None, start: str | None = None, end: str | None = None
     ) -> dict[str, Any]:
-        """Recovery page: HRV with your normal band, resting heart rate, readiness,
-        Body Battery and stress per day, plus the morning check-ins; vibesynergy_recovery's
-        series."""
+        """Health → Recovery: HRV with your normal band, resting heart rate, readiness,
+        Body Battery and stress per day (vibesynergy_recovery's series), the recovery markers
+        your AI coach reads (resting heart rate over 60 days, the HRV normal range, HRV this
+        week; #247, from Zones & thresholds) and the morning check-ins (shown in the Diary)."""
         from sqlalchemy import select as _select
 
         from vibesynergy.store.schema import checkin
@@ -402,7 +414,11 @@ def register(kit: PortalKit) -> None:
                 for r in rows
             ]
         return envelope(
-            {"series": views.recovery(engine, span), "checkins": checkins},
+            {
+                "series": views.recovery(engine, span),
+                "markers": recovery_markers(engine, today()),
+                "checkins": checkins,
+            },
             period={"start": str(span.start), "end": str(span.end)},
         )
 

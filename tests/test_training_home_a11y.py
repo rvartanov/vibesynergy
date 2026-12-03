@@ -119,6 +119,8 @@ def test_the_training_home_by_keyboard(runtime):
             page.locator(".form-chart svg").first.wait_for(timeout=20000)
             view = page.locator("#view")
             assert page.locator(".form-zone-key").is_visible()  # the zones, named (#218)
+            # The volume card draws after its own fetch: wait for it instead of counting at once.
+            view.get_by_role("heading", name="Volume per week").wait_for(timeout=20000)
             assert view.get_by_role("heading", name="Volume per week").count() == 1
             assert page.locator("[data-zones]").count() == 1
             assert page.locator(".form-more").get_attribute("open") is None  # counting folded

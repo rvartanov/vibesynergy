@@ -13,6 +13,15 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Gezondheid is tidier (#247). Klachten is the one home of complaints: **Klacht
+  toevoegen** opens the body map; each complaint is a closed row with its latest pain, one
+  open at a time, with the warnings, the pain next to your training, today's pain with
+  **Opslaan** (no saving while you choose) and the notes. Dagboek holds your notes (**Notitie
+  toevoegen**) and day by day your notes, check-ins and workouts; its pain form and complaint
+  cards moved to Klachten. What you typed in either is offered back after a reload.
+- Herstel shows each night's HRV in the colour of where it falls against your own normal
+  band, with a mark below it (#218), and the recovery markers that were under Zones &
+  drempels; the morning check-ins are in the Dagboek.
 - The plan builder's Preferences are an accordion like the fixed moments: one row open at a
   time (#247). One shared helper (`accordion.js`) keeps every named `<details>` group to
   one open item, also where the browser does not do that itself; gear uses it too.

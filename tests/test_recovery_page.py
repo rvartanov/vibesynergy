@@ -29,5 +29,7 @@ def test_recovery_api_gives_series_and_checkins(runtime) -> None:
     (row,) = data["checkins"]
     assert row["date"] == "2026-11-03" and row["sleep_quality"] == 4 and "subject_id" not in row
     assert reply["meta"]["period"] == {"start": "2026-11-01", "end": "2026-11-05"}
+    # The recovery markers moved here from Zones & thresholds (#247); none without data.
+    assert data["markers"] == dict.fromkeys(("resting_hr", "hrv_low", "hrv_high", "hrv_week"))
     too_long = api.get("/api/recovery", params={"start": "2024-01-01", "end": "2026-11-05"})
     assert too_long.status_code == 400
