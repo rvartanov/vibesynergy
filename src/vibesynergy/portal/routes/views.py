@@ -187,6 +187,8 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.query import plan_model
 
         data["plan_source"] = plan_model.source(engine)  # always vibesynergy (#111)
+        # The coming days' sessions can be moved and skipped while VibeSynergy leads (#247).
+        data["plan_editable"] = plan_model.current_plan_id(engine) is not None
         # RunSynergy workouts that wait for a yes, with their day (#113).
         from vibesynergy.core.timeutil import local_now
         from vibesynergy.query import group_training

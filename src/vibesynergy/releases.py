@@ -890,6 +890,19 @@ ITEMS: tuple[Item, ...] = (
         "Form zones (transition, fresh, grey, optimal, high_risk) take their bounds from the "
         "knowledge-base article form-zones; change them there with vibesynergy_kb_propose_change.",
     ),
+    Item(
+        "247-plan",
+        "you",
+        "Plan is tidier. Week shows your week, whether your workouts are on your watch and "
+        "the coming days, where you can move or skip a session. Season holds every week up to "
+        "your A race, your races and events, plan against done and the downloads.",
+    ),
+    Item(
+        "247-plan-races",
+        "you",
+        "Races and events are a list of closed rows: open one to see or change it, one at a "
+        "time. The calendar opens on the week on your phone.",
+    ),
 )
 
 VERSION = RELEASES[0].version

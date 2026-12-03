@@ -63,8 +63,11 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/form",
         )
     },
-    "training": {"read": ("/planning", "/training", "/power_curve", "/pace_curve", "/races")},
-    "plan": {"read": ("/planning", "/races")},
+    # The races moved to Plan → Season (#247): these older links keep seeing them there.
+    "training": {
+        "read": ("/planning", "/training", "/power_curve", "/pace_curve", "/races", "/plan/season")
+    },
+    "plan": {"read": ("/planning", "/races", "/plan/season")},
     "sleep": {"read": ("/sleep",)},
     "recovery": {"read": ("/recovery",)},
     "injuries": {"read": ("/injuries",), "write": ("/diary/injury",)},

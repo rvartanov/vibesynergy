@@ -52,6 +52,23 @@ The short "What changed" the portal shows after an update is in
   own pages; a measurement of today is in De dag in cijfers (#247).
 - One "Bijgewerkt · Vernieuwen" under the header: Vandaag lost its own Verversen button and
   the footer its second "last updated" line (#247).
+- Plan → Week is about this week: the week against your plan, one line on whether your
+  workouts are on your watch (the details only when something needs checking), and the
+  coming days, where you can now move or skip a session yourself. A group training that
+  waits for you is one line to Wacht op jou and a mark at its session. The races, plan
+  tegenover gedaan, the phases still to come and the downloads moved to Seizoen; the form
+  line left Week (form has its own place under Training → Vorm) (#247).
+- Plan → Seizoen has everything about the season on one page: every week up to your A race,
+  your races and events, plan tegenover gedaan, your drafts, the latest plan revisions with
+  Herstellen and Commentaar geven, and Downloaden (Excel, PDF, CSV, coachboekje, and a link to
+  your calendar subscription) (#247).
+- Races and events are a list of closed rows: each shows the countdown, name, priority and a
+  one-line summary; open one to see its details and change it, one at a time. A new one
+  opens with the cursor in its name. If you typed something and open another row, it asks
+  first: Sluiten zonder opslaan or Verder bewerken. The preview with Doorvoeren, Opslaan als
+  concept and Annuleren works as before (#247).
+- Plan → Kalender opens on the week on your phone and on the month on a laptop. The day you
+  pick no longer repeats its measurements; "Open de dag" shows them on Vandaag (#247).
 
 ## 0.1.0-beta.0.42 – 3-12-2026
 

@@ -165,6 +165,11 @@ def test_planning_api_and_old_addresses(runtime, monkeypatch) -> None:
         assert data["horizon"] is not None and {"missing", "fill"} <= set(data["horizon"])
         assert data["horizon"]["has_plan"] is True
         assert data["plan_source"] == "vibesynergy"  # the only plan source (#111)
+        # Plan → Week moves and skips the coming days' own sessions by their id (#247).
+        assert data["plan_editable"] is True
+        items = data["plan"]["upcoming"]["items"]
+        assert items and all("session_id" in i for i in items)
+        assert any(i["session_id"] for i in items if i["source"] == "vibesynergy")
         assert data["trend"]["weeks"][-1]["start"] == "2026-11-02"
         assert data["fitness"]["columns"][7] == "source"
         assert data["projection"]["label"] == "projection"

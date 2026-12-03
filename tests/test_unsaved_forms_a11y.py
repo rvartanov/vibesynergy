@@ -55,8 +55,8 @@ def test_unsaved_input_survives_refresh_and_reload(runtime):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.clock.install()
 
-        # An untouched Planning page refreshes by itself: the clock trick works.
-        page.goto(f"{base}/#/planning")
+        # An untouched Season page refreshes by itself: the clock trick works.
+        page.goto(f"{base}/#/planning/season")
         add = page.locator("[data-race-add]")
         add.wait_for()
         page.evaluate(MARK)
@@ -92,7 +92,7 @@ def test_unsaved_input_survives_refresh_and_reload(runtime):
         page.locator("form[data-race-form] button[type=submit]").focus()
         page.evaluate(MARK)
         _tick(page)
-        assert page.evaluate(MARKED), "the planning page refreshed over an open race form"
+        assert page.evaluate(MARKED), "the season page refreshed over an open race form"
         assert page.locator("#race-name").input_value() == "Synthetic Trail"
         assert _kept(page, "race-event")
 

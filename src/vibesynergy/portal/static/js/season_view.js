@@ -1,4 +1,4 @@
-// Planning & progress → Season (#229 phase 4): every week of your season plan up to your
+// Plan → Season (#229 phase 4, #247): every week of your season plan up to your
 // A race (or the last race when that is later): the phase, the kind of week, the hours per
 // sport, the races and events on it, this week marked, and the weeks beyond the plan
 // horizon marked "planned, can still change". Below: the latest plan revisions, each with
@@ -6,6 +6,7 @@
 // the per-week before and after, and the shared actions of change_entry.js: undo the whole
 // revision ("Herstellen") or comment on it ("Commentaar geven"), with your AI coach's answers.
 import { get } from "./api.js";
+import { holdsInput } from "./dirty_forms.js";
 import { dayMonth, esc, hoursMinutes, isNum, longDate, userDate, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 import { sportLabel } from "./symbols.js";
@@ -173,10 +174,11 @@ function revisionsHtml(data, { canAct, focus }) {
 }
 
 // Your open drafts (#245): changes of the builder settings or a race or event that change
-// nothing until you carry them out; edited on their own page.
-function draftsSectionHtml(drafts) {
+// nothing until you carry them out. A settings draft is edited on Build a plan; a race or
+// event draft opens in the race card on this page (`editRaceDraft`).
+function draftsSectionHtml(drafts, { raceEdits }) {
   if (!drafts.length) return "";
-  const editHref = (d) => (d.kind === "settings" ? "#/planning/builder" : "#/planning");
+  const editHref = (d) => (d.kind === "settings" ? "#/planning/builder" : raceEdits ? null : "#/planning/season");
   return `<section class="card" aria-labelledby="season-drafts-title" data-season-drafts>
     <h2 id="season-drafts-title" tabindex="-1">${esc(t("Drafts"))}</h2>
     ${draftsHtml(drafts, { heading: false, editHref, all: true })}
@@ -184,10 +186,18 @@ function draftsSectionHtml(drafts) {
   </section>`;
 }
 
-/** Draw the season view into ``root``; ``focus`` is a revision id from the address. */
-export async function mountSeason(root, { stale, readOnly = false, focus = "" } = {}) {
+/**
+ * Draw the season view: the weeks into `weeksRoot` (else into `root`), the drafts and the
+ * latest revisions into `root`. `focus` is a revision id from the address; `editRaceDraft`
+ * opens a race or event draft in the race card; `changed()` runs after a draft was carried
+ * out or discarded (the races may have changed). Returns `{ redraw, focusRevision }`;
+ * `focusRevision()` scrolls to and focuses the revision `focus` names, once the page is
+ * complete.
+ */
+export async function mountSeason(root, { weeksRoot = null, stale, readOnly = false, focus = "", editRaceDraft = null, changed = () => {} } = {}) {
   let drafts = [];
-  const draw = async () => {
+  // `weeksOnly`: leave the drafts and revisions as they are (a comment is being written).
+  const draw = async ({ weeksOnly = false } = {}) => {
     const [reply, found] = await Promise.all([
       get("plan/season", focus ? { revision: focus } : {}),
       readOnly ? [] : loadDrafts(),
@@ -195,14 +205,22 @@ export async function mountSeason(root, { stale, readOnly = false, focus = "" } 
     if (stale()) return;
     const data = reply.data;
     drafts = found;
-    root.innerHTML = `${weeksHtml(data)}${draftsSectionHtml(drafts)}${revisionsHtml(data, { canAct: !readOnly, focus })}`;
+    const rest = `${draftsSectionHtml(drafts, { raceEdits: Boolean(editRaceDraft) })}${revisionsHtml(data, { canAct: !readOnly, focus })}`;
+    if (weeksRoot) {
+      weeksRoot.innerHTML = weeksHtml(data);
+      if (weeksOnly) return;
+      root.innerHTML = rest;
+    } else root.innerHTML = `${weeksHtml(data)}${rest}`;
     bindChangeEntries(root, draw);
   };
   if (!readOnly) {
     bindDrafts(root, {
       drafts: () => drafts,
+      onEdit: editRaceDraft,
       after: async (text, focusOn) => {
         await draw();
+        if (stale()) return;
+        await changed();
         if (stale()) return;
         const line = root.querySelector("[data-drafts-status]");
         if (line) {
@@ -219,10 +237,15 @@ export async function mountSeason(root, { stale, readOnly = false, focus = "" } 
     });
   }
   await draw();
-  if (stale() || !focus) return;
-  const target = root.querySelector(`#season-revision-${CSS.escape(focus)}`);
-  if (target) {
-    target.scrollIntoView({ block: "start" });
-    target.focus();
-  }
+  const focusRevision = () => {
+    if (stale() || !focus) return;
+    const target = root.querySelector(`#season-revision-${CSS.escape(focus)}`);
+    if (target) {
+      target.scrollIntoView({ block: "start" });
+      target.focus();
+    }
+  };
+  // Another card changed the plan: draw again, but never over a comment being written.
+  const redraw = () => draw({ weeksOnly: holdsInput(root) });
+  return { redraw, focusRevision };
 }

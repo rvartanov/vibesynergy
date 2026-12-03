@@ -240,20 +240,29 @@ Details: [SOURCES.md](SOURCES.md).
   zones, the history of each value with the test or race it came from (date and link),
   what Garmin and intervals.icu hold, the proposals from your tests and races and from the
   AI coach. A change saves at once; Garmin and intervals.icu only change when you tick them.
-- **Calendar** (`#/schedule`): month or week grid, sessions in their sport's colour with
-  their title (week: also time and distance; on a phone the week is a list of days), the day
-  with recovery, weather (°C/°F, wind in km/h, m/s, knots or Beaufort, and where) and the
-  plan. Every planned session of the season shows; one after the plan horizon is marked
-  "planned, can still change" (#229).
-- **Season** (Planning & progress → Season, `#/planning/season`, #229): every week up to the
-  A race, or the last race when that is later: phase, kind, hours per sport (from the season
-  layer, else summed from the sessions), the races and events on it, this week marked and
-  the weeks beyond the plan horizon marked. Below it the latest plan revisions with cause,
-  flags, the per-week before and after, "Herstellen" and "Commentaar geven" and the AI
-  coach's answers; a revision's notice and feed entry link to it
-  (`#/planning/season?revision=<id>`). Read-only on a share link. API: `GET /api/plan/season`.
-- **Planning & progress**: the week against the plan per sport and per workout, plan against
-  done over the weeks and phases, form, the next nine days; download the plan as Excel or PDF.
+- **Calendar** (Plan → Calendar, `#/schedule`): month or week grid, sessions in their sport's
+  colour with their title (week: also time and distance; on a phone the week is a list of
+  days); without a view in the address a phone opens on the week and a laptop on the month
+  (#247). The day you pick shows the weather (°C/°F, wind in km/h, m/s, knots or Beaufort,
+  and where), what was done and what is planned, with Move and Skip; its measurements are on
+  Today ("Open the day"). Every planned session of the season shows; one after the plan
+  horizon is marked "planned, can still change" (#229).
+- **Season** (Plan → Season, `#/planning/season`, #229, #247): every week up to the A race,
+  or the last race when that is later: phase, kind, hours per sport (from the season layer,
+  else summed from the sessions), the races and events on it, this week marked and the weeks
+  beyond the plan horizon marked. Then the races and events (see Races), plan against done
+  over the weeks and phases (chart, and a table per week and per phase), your open drafts,
+  the latest plan revisions with cause, flags, the per-week before and after, "Herstellen"
+  and "Commentaar geven" and the AI coach's answers, and the downloads (Excel, PDF, CSV, the
+  coach booklet, and a link to the calendar subscription). A revision's notice and feed
+  entry link to it (`#/planning/season?revision=<id>`). Read-only on a share link. API:
+  `GET /api/plan/season`.
+- **Week** (Plan → Week, `#/planning`, #247): a week picker, the week against the plan per
+  sport and per workout, whether your workouts are on your watch (one line when they are, the
+  sessions to check and Try again when not), a line to Waiting for you when a group training
+  waits, and the coming days of the plan horizon: each planned session with its workout
+  details and Move or Skip, and a "Waiting for you" mark on a session a group training is
+  waiting for.
 - **Training plan**: the plan lives in VibeSynergy (weeks, phases, targets, sessions with
   steps) and every page, the advice and the AI coach read it there and only there; started in
   VibeSynergy (`vibesynergy plan create`) or copied once from intervals.icu
@@ -281,8 +290,12 @@ Details: [SOURCES.md](SOURCES.md).
   the planning page, in the AI apps or to the AI coach, and it never counts as planned
   (#153). VibeSynergy's own copies on Garmin fold into their session; the synced Garmin
   calendar stays in the database and VibeSynergy does not change it.
-- **Races**: VibeSynergy's own race list with an A/B/C priority per race (Calendar page,
-  `vibesynergy_race_set_priority`); the next A race is the primary race. A priority change is
+- **Races**: VibeSynergy's own race list with an A/B/C priority per race (Plan → Season,
+  `vibesynergy_race_set_priority`). On Season the races and events are an accordion (#247):
+  each a closed row with its countdown, name, priority and a one-line summary; opening one
+  shows its details (projected race-day form, goal, place, link, notes) and its form, one at
+  a time, and a new one opens with focus in its name. Opening another row while the form
+  holds unsaved input asks first (close without saving, or keep editing); Escape cancels; the next A race is the primary race. A priority change is
   saved like every race change: with a reason, an undo and a plan change on the coach feed;
   an AI coach's own change waits for your yes (#229). The taper and the race week come from
   your plan's weeks; without a plan only the race week itself counts (#229).

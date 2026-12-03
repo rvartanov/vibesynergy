@@ -151,6 +151,8 @@ def _session(item: dict[str, Any]) -> dict[str, Any]:
     extra = item.get("extra") or {}
     return {
         "id": f"{item['source']}:{item['source_id']}",
+        # VibeSynergy's own session: Plan → Week moves or skips it by this id (#247).
+        "session_id": item.get("session_id"),
         "date": item["date"],
         "title": item.get("title"),
         "sport": item.get("sport"),

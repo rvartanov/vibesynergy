@@ -6,7 +6,7 @@
 // other sessions that day (#113). A group training on a day without that session (an
 // optional fixed moment, #275) is offered to add.
 import { post } from "./api.js";
-import { esc, shortDay } from "./format.js";
+import { esc, number, shortDay } from "./format.js";
 import { N, t } from "./i18n.js";
 
 const PARTS = { warmup: N("Warm-up"), work: N("Core"), cooldown: N("Cool-down") };
@@ -28,6 +28,15 @@ function stepsHtml(steps) {
     rows.push(`<li><strong>${esc(t(PARTS[kind] || PARTS.work))}</strong>: ${esc(text)}</li>`);
   }
   return `<ol class="workout-steps">${rows.join("")}</ol>`;
+}
+
+/** Group trainings waiting for a decision: one line to Waiting for you, where you decide
+ * (Today and Plan → Week, #247). */
+export function groupWaitingHtml(list) {
+  const n = Array.isArray(list) ? list.length : 0;
+  if (!n) return "";
+  const text = n === 1 ? t("Waiting for you: a group training from RunSynergy") : t("Waiting for you: {n} group trainings from RunSynergy", { n: number(n) });
+  return `<p class="sub dash-group-waiting"><a href="#/inbox">${esc(text)}</a></p>`;
 }
 
 /** The day it is for, with the start time when there is one: "do 20 nov, 19:30". */

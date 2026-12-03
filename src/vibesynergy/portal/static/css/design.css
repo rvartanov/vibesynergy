@@ -364,13 +364,9 @@ a.week-day:hover { background: var(--wash); }
 .dash-body-day > summary { cursor: pointer; font-weight: 600; }
 .note-activity { margin-top: var(--space-1); }
 
-/* Training plan page: week card, next nine days, races and the phase timeline. */
-.plan-layout { display: grid; gap: var(--space-4); }
-.plan-main, .plan-side { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
-.plan-main > .card, .plan-side > .card { margin-top: 0; }
-@media (min-width: 900px) {
-  .plan-layout { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-}
+/* Plan → Week (#247): the week card, the watch line and the coming days, one column. */
+.plan-session .sched-edit { margin-top: var(--space-1); }
+.plan-garmin h2 + .sub { margin-top: var(--space-1); }
 .plan-week-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
 .plan-week-head h2 { margin: 0; }
 .plan-week-head .sub { margin: var(--space-1) 0 0; }
@@ -390,14 +386,24 @@ a.week-day:hover { background: var(--wash); }
 .page-head:has(.plan-picker) { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
 .plan-picker { display: grid; gap: var(--space-1); min-width: min(100%, 22rem); }
 .plan-picker select { min-height: var(--control); width: 100%; }
+/* Races and events (#91, #247): an accordion. Each one is a closed row (countdown, name,
+   priority, one-line summary) that opens to its details and form; one open at a time. */
 .plan-races { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.plan-races li { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); background: var(--wash); border-radius: 8px; }
-.plan-races .race-days { min-width: 6.5em; font-size: var(--type-h3); }
-/* Races and events (#91): edit per row, one form under the list. */
-.plan-races .race-what { flex: 1; min-width: 0; }
-.plan-races .btn.small { min-height: var(--control); }
+.race-item { background: var(--wash); border-radius: 8px; }
+.race-row { display: flex; gap: var(--space-3); align-items: center; width: 100%; min-height: var(--control); padding: var(--space-2) var(--space-3); border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.race-row::after { content: "\25BE"; content: "\25BE" / ""; margin-left: auto; padding-left: var(--space-2); color: var(--focus); transition: transform 150ms ease; }
+.race-row[aria-expanded="true"]::after { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .race-row::after { transition: none; } }
+.race-row .race-days { min-width: 6.5em; font-size: var(--type-h3); }
+.race-row .race-what { flex: 1; min-width: 0; }
+.race-row .race-what .sub { display: block; }
+.race-panel { padding: 0 var(--space-3) var(--space-3); }
+.race-details p { margin: var(--space-1) 0 0; }
+.race-new { margin-top: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-3); }
+.race-new .race-form { margin-top: 0; border-top: 0; }
 .plan-race-events h3 { margin-top: var(--space-3); }
 .race-form { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--subtle); }
+.race-form [data-race-leave] { margin-bottom: var(--space-3); }
 .race-form-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .race-form .field[hidden] { display: none; }
 .race-form textarea { width: 100%; }
