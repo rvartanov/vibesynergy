@@ -331,6 +331,7 @@ def projection(
         target_weeks += 1 if days else 0
 
     # Start from yesterday's state so today's still-open workouts count too.
+    zones = fitness_model.zones(engine)
     by_day = {row[0]: row for row in rows}
     yesterday = by_day.get(str(today - timedelta(days=1)))
     done_today = (by_day.get(str(today)) or [None, 0.0])[1] or 0.0
@@ -338,11 +339,11 @@ def projection(
     if yesterday:
         loads[today] = done_today + daily.get(today, 0.0)
         series = fitness_model.project(
-            yesterday[2], yesterday[3], today - timedelta(days=1), loads, horizon
+            yesterday[2], yesterday[3], today - timedelta(days=1), loads, horizon, zones
         )
     else:
         last = rows[-1]
-        series = fitness_model.project(last[2], last[3], today, loads, horizon)
+        series = fitness_model.project(last[2], last[3], today, loads, horizon, zones)
     by_date = {row["date"]: row for row in series}
     race_rows = []
     for race in races:

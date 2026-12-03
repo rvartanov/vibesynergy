@@ -1258,13 +1258,17 @@ def _checkin_reflow(browser, base: str, axe: str, findings: list[dict]) -> None:
 def _tasks(browser, base: str, seeded: dict, findings: list[dict]) -> None:
     context = _context(browser, "void 0", "nl", "light", 1280, 800)
     page = context.new_page()
-    view = _dashboard_copy(page, base, "nl", findings)
+    _dashboard_copy(page, base, "nl", findings)
     _dashboard_copy(page, base, "en", findings)
-    _show_dashboard(page, base, "nl")
     year, month, day = seeded["today"].split("-")
     numeric_date = f"{int(day)}-{int(month)}-{year}"
-    if numeric_date not in view:
-        findings.append({"where": "dashboard date", "missing": numeric_date})
+    # Dates read d-m-yyyy. Today's tiles name days by weekday; the period of Training →
+    # Performance (which took the best efforts off Today, #247) ends today.
+    _open(page, base, "#/zones/bests")
+    page.locator("[data-bests-range]:not(:empty)").wait_for(timeout=20000)
+    if numeric_date not in page.locator("#view").inner_text():
+        findings.append({"where": "performance date", "missing": numeric_date})
+    _show_dashboard(page, base, "nl")
     page.keyboard.press("Tab")
     skip = page.locator(".skip-main")
     if page.evaluate("() => document.activeElement.className") != "skip-main":
@@ -1464,7 +1468,7 @@ def _bests_keyboard(browser, base: str, axe: str, findings: list[dict]) -> None:
     """the best-efforts block switches sport by keyboard and stays accessible."""
     context = _context(browser, axe, "nl", "dark", 390, 844)
     page = context.new_page()
-    _open(page, base, "#/dashboard")
+    _open(page, base, "#/zones/bests")
     sport = page.locator("[data-bests-sport]")
     if sport.count() == 0:
         findings.append({"where": "bests", "missing": "sport choice"})

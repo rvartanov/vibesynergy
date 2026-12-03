@@ -3,30 +3,27 @@
 // applied. No DOM here, so node --test can check it.
 import { N } from "./i18n.js";
 
-// Default order: advice and the check-in first (on a phone they must be on the first screen),
-// then the week, how you are and what is coming, then what you noted, the day's numbers and
-// the diary. A saved order (prefs.dashboard_order) wins over this.
+// Default order (the athlete's choice, 02-12-2026, #247): advice and the check-in first (on a
+// phone they are the first screen), then recovery, form, the week, what is coming, the day in
+// numbers, and complaints last. A saved order (prefs.dashboard_order) wins over this; a
+// check-in that is filled in for today moves to the bottom (checkinLast).
 // wide: spans the page; the others share the width two by two on a large screen.
+// folded: folded to its key line until opened (prefs.dashboard_expanded remembers that).
+// hint: one line in "Arrange the start page" that says what the tile holds.
 export const BLOCKS = [
-  { id: "advice", label: N("Advice and plan"), wide: true },
-  { id: "checkin", label: N("Check-in") },
-  { id: "week", label: N("This week") },
-  { id: "recovery", label: N("Recovery") },
-  { id: "upcoming", label: N("Coming up and calendar"), wide: true },
-  { id: "complaints", label: N("Complaints") },
-  { id: "noted", label: N("Diary notes of the day") },
-  { id: "numbers", label: N("Key numbers"), wide: true },
-  { id: "sleep", label: N("Last night") },
-  { id: "body", label: N("Body and measurements"), short: N("Body") },
-  { id: "timeline", label: N("Timeline"), wide: true },
-  { id: "bests", label: N("Best efforts") },
-  { id: "other", label: N("Other measurements"), wide: true },
-  { id: "diary", label: N("Diary") },
+  { id: "advice", label: N("Advice and plan"), hint: N("Today's advice, what is planned and what you did."), wide: true },
+  { id: "checkin", label: N("Check-in"), hint: N("How you slept and feel; a note or pain.") },
+  { id: "recovery", label: N("Recovery"), hint: N("HRV, sleep and resting heart rate against your usual, and last night."), folded: true },
+  { id: "form", label: N("Form"), hint: N("Form zone, fitness and fatigue, and the last six weeks."), folded: true },
+  { id: "week", label: N("This week"), hint: N("The week against your plan, and a new record."), folded: true },
+  { id: "upcoming", label: N("Coming up"), hint: N("The next three days; open it for the week."), folded: true },
+  { id: "day", label: N("The day in numbers"), hint: N("Steps, stress, Body Battery, notes and the timeline."), wide: true, folded: true },
+  { id: "complaints", label: N("Complaints"), hint: N("Your open complaints and today's pain.") },
 ];
 
 // Blocks that are left out while they have nothing to show, and named in one line at the
 // bottom instead. A block the athlete pinned (prefs.dashboard_pinned) stays, empty or not.
-export const HIDE_WHEN_EMPTY = ["numbers", "sleep", "body", "timeline", "other"];
+export const HIDE_WHEN_EMPTY = ["form", "day"];
 
 export const DEFAULT_ORDER = BLOCKS.map((block) => block.id);
 const KNOWN = new Set(DEFAULT_ORDER);
@@ -53,14 +50,27 @@ export function blockOrder(saved) {
  * `empty` lists blocks that have nothing to show now: unless pinned they are `noData` (not
  * drawn, named in the "not shown" line).
  */
-export function arrangedBlocks(prefs = {}, available = DEFAULT_ORDER, empty = []) {
+export function arrangedBlocks(prefs = {}, available = DEFAULT_ORDER, empty = [], { checkedIn = false } = {}) {
   const can = new Set(available);
   const hidden = new Set(Array.isArray(prefs.dashboard_hidden) ? prefs.dashboard_hidden : []);
   const left = leftOut(prefs, empty);
   const byId = Object.fromEntries(BLOCKS.map((block) => [block.id, block]));
-  return blockOrder(prefs.dashboard_order)
+  const order = blockOrder(prefs.dashboard_order);
+  return (checkedIn ? checkinLast(order) : order)
     .filter((id) => can.has(id))
     .map((id) => ({ ...byId[id], hidden: hidden.has(id), noData: left.has(id) }));
+}
+
+/** The order with the check-in at the bottom: done for today, it makes room (#247). */
+export function checkinLast(order) {
+  return [...order.filter((id) => id !== "checkin"), ...(order.includes("checkin") ? ["checkin"] : [])];
+}
+
+/** Whether `id` is folded now: a block folded by default unless opened, else when folded. */
+export function isFolded(prefs = {}, id) {
+  const block = BLOCKS.find((item) => item.id === id);
+  const list = (key) => (Array.isArray(prefs[key]) ? prefs[key] : []);
+  return block?.folded ? !list("dashboard_expanded").includes(id) : list("dashboard_collapsed").includes(id);
 }
 
 /** The empty blocks that are left out: those that may be, and that are not pinned. */

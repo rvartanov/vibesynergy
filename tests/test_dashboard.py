@@ -658,6 +658,17 @@ def test_current_load_matches_dashboard_and_training(runtime) -> None:
     trained = client.get("/api/training").json()["data"]["load"]["current"]
     for key in ("ctl", "atl", "tsb"):
         assert dash[key] == snapshot[key] == trained[key]
+    # The Form tile (#247): the zone on the knowledge base's bounds, the week ago and this
+    # week's load per sport.
+    assert dash["form_zone"] in {"transition", "fresh", "grey", "optimal", "high_risk"}
+    assert trained["form_zone"] == dash["form_zone"]
+    assert dash["ctl_7d_ago"] is not None and dash["atl_7d_ago"] is not None
+    assert [row["family"] for row in dash["week_by_sport"]] == ["run"]
+    assert dash["week_by_sport"][0]["load"] > 0
+    # Opened tiles are remembered per user.
+    from vibesynergy.portal import prefs
+
+    assert prefs.VALIDATORS["dashboard_expanded"](["form"]) == ["form"]
 
 
 def test_a_cut_short_night_with_a_good_check_in_is_asked_about() -> None:

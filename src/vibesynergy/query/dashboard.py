@@ -126,7 +126,10 @@ def dashboard(
     # badly recorded night stays out of them.
     marks = _block(lambda: _sleep_marks(engine, rt, today, timezone))
     recovery = _block(lambda: _recovery(engine, today, timezone))
-    load = _block(lambda: _load(engine, today, load_rt))
+    load: dict[str, Any] = _block(lambda: _load(engine, today, load_rt))
+    if not _failed(load):
+        # This week's load per sport for the Form tile: a short window of stored loads.
+        load["week_by_sport"] = _block(lambda: _week_load_by_sport(engine, today, load_rt))
     _today_zones(engine, rt, today, athlete)
     plan = _block(
         lambda: plan_q.plan(
@@ -701,11 +704,34 @@ def _load(engine: Engine, today: date, rt) -> dict[str, Any]:
                 activity_unified.c.local_date <= today
             )
         ).scalar()
+    # The Form tile (#247, #230): fitness and fatigue a week ago, for the change.
+    week_ago = rows[-8] if len(rows) >= 8 else None
     return {
         **current,
         "acwr": round(acute / chronic, 2) if chronic else None,
         "days_since_training": (today - last).days if last else None,
+        "ctl_7d_ago": week_ago[2] if week_ago else None,
+        "atl_7d_ago": week_ago[3] if week_ago else None,
     }
+
+
+def _week_load_by_sport(engine: Engine, today: date, rt) -> list[dict[str, Any]]:
+    """This week's own load per sport family, highest first (the Form tile's details)."""
+    monday = today - timedelta(days=today.weekday())
+    totals: dict[str, float] = {}
+    for item in training.activity_loads(
+        engine,
+        Window(monday, today),
+        getattr(rt.settings, "athlete", None),
+        parquet=getattr(rt, "parquet", None),
+    ):
+        family = item.get("family") or "other"
+        totals[family] = totals.get(family, 0.0) + (item.get("load") or 0.0)
+    return [
+        {"family": family, "load": round(load, 1)}
+        for family, load in sorted(totals.items(), key=lambda kv: -kv[1])
+        if load > 0
+    ]
 
 
 # Verdict ------------------------------------------------------------------------------

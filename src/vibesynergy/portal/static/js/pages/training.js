@@ -9,6 +9,7 @@ import { alpha, mount, series, token, tooltipBase } from "../charts.js";
 import { addDays, clock, esc, hoursMinutes, isNum, km, monthYear, number, shortDate, sportName } from "../format.js";
 import { N, t } from "../i18n.js";
 import { fitnessChart, fitnessLegendHtml } from "../fitness_chart.js";
+import { FORM_ZONE, zoneChipHtml } from "../form_block.js";
 import { speedText, speedUnit } from "../sport_units.js";
 import {
   apiParams,
@@ -48,14 +49,7 @@ const FAMILIES = [
   [N("Gym & strength"), /strength|training|fitness|yoga|pilates|mobility|elliptical|row/i],
 ];
 const OTHER = N("Other");
-// Friel's form zones (form as % of fitness) and, for the other loads, the older bands.
-const FORM_ZONE = {
-  transition: [N("Transition"), N("very rested; fitness is fading")],
-  fresh: [N("Fresh"), N("ready to race")],
-  grey: [N("Grey zone"), N("keeping fitness, not building it")],
-  optimal: [N("Optimal"), N("building fitness")],
-  high_risk: [N("High risk"), N("very tired; plan rest soon")],
-};
+// Form zones and their chip come from form_block.js (#247); for a view without them, the older bands.
 const FORM_HELP = {
   fresh: N("rested; fitness may be dropping"),
   neutral: N("balanced"),
@@ -206,7 +200,7 @@ function tilesHtml(c) {
   const ramp = isNum(c.ctl_ramp_7d) ? `${c.ctl_ramp_7d > 0 ? "+" : ""}${number(c.ctl_ramp_7d, 1)}` : "–";
   const zone = FORM_ZONE[c.form_zone];
   const formContext = zone
-    ? `<span class="chip" data-form-zone="${esc(c.form_zone)}">${esc(t(zone[0]))}</span> ${esc(t(zone[1]))}`
+    ? zoneChipHtml(c.form_zone)
     : `<span class="chip">${esc(t(c.form))}</span> ${esc(FORM_HELP[c.form] ? t(FORM_HELP[c.form]) : "")}`;
   const pct = zone && isNum(c.form_pct) ? ` <span class="sub">(${c.form_pct > 0 ? "+" : ""}${number(Math.trunc(c.form_pct))}%)</span>` : "";
   const trend = !isNum(c.ctl_ramp_7d) ? "" : c.ctl_ramp_7d >= 1 ? t("Your fitness is building.") : c.ctl_ramp_7d <= -1 ? t("Your fitness is dropping.") : t("Your fitness is steady.");

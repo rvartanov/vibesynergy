@@ -131,18 +131,30 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
             # The check-in follows the advice and starts in the first screen; it may scroll.
             assert checkin["y"] >= today_bottom, (checkin, today)
             assert checkin["y"] + 48 <= first_screen, (checkin, first_screen)
-            # One long start page in the default block order: the day's cards,
-            # then coming up and the calendar, and the diary.
+            # The tiles in the athlete's order (#247): advice, check-in, recovery, form,
+            # the week and what is coming up; complaints only with open complaints.
             tops = page.evaluate(
-                """() => ['.dash-today', '.dash-checkin', '.dash-week', '.dash-recovery',
-                    '#calendar', '#diary'].map(
+                """() => ['.dash-today', '.dash-checkin', '.dash-recovery', '.dash-week',
+                    '.dash-upcoming-card'].map(
                     (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? null)"""
             )
             assert None not in tops and tops == sorted(tops), tops
-            # Blocks with nothing to show take no space: one line names them instead.
-            left_out = page.locator("[data-dash-nodata]")
-            if page.locator("#day-details-title").count() == 0:
-                assert left_out.is_visible() and "Key numbers" in left_out.inner_text()
+            # Folded by default, Coming up still shows the next days; the week its summary.
+            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "false"
+            assert page.locator("[data-block='upcoming'] .dash-upcoming > li").first.is_visible()
+            # The Form tile (#230): folded, the zone and fitness and fatigue; opened, the
+            # six-week chart is drawn.
+            form = page.locator("[data-block='form']")
+            assert form.count() == 1
+            assert form.locator(".dash-form-numbers").is_visible()
+            assert not form.locator("[data-form-chart-host]").is_visible()
+            # One "Updated · Refresh" in the header (#266), no second one on the page or
+            # at the bottom.
+            assert page.locator("[data-dashboard-refresh]").count() == 0
+            assert page.locator("[data-page-refresh-now]").count() == 1
+            assert "updated" not in page.locator("#foot").inner_text().lower()
+            width = page.evaluate("() => document.documentElement.scrollWidth")
+            assert width <= PHONE["width"], width
             today_text = page.locator(".dash-today").inner_text()
             assert "Easy run" in today_text
             assert RUN_NAME in today_text
@@ -162,6 +174,10 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
                     found = True
                     break
             assert found, seen
+            page.click("[data-collapse='form']")
+            form.locator(".dash-form-chart svg").first.wait_for(timeout=20000)
+            violations = run_axe(page)
+            assert not violations, violations
             # A header warning gets its own row: it used to sit on top of the name.
             page.evaluate(
                 """() => {

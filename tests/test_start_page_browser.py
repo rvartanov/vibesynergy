@@ -1,7 +1,9 @@
-"""Start page blocks in Chrome: reorder with the keyboard only, hide and show a block,
-reset, choose the best-runs period, workout context on diary notes, and no axe violations
-(WCAG 2.x A/AA) in English and Dutch, with the arrange panel open. And the Today card's
-edge: always the current colour, also once the day is done; neutral without one (#217)."""
+"""Start page tiles in Chrome (#247): the athlete's order, reorder with the keyboard only,
+hide and show a tile, reset, fold and open (folded tiles keep their key line), workout context
+on diary notes in The day in numbers, a filled-in check-in moving to the bottom, and no axe
+violations (WCAG 2.x A/AA) in English and Dutch, with the arrange panel open. And the Today
+card's edge: always the current colour, also once the day is done; neutral without one
+(#217)."""
 
 from __future__ import annotations
 
@@ -115,123 +117,125 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             context.add_init_script(axe)
             page = context.new_page()
             page.goto(base + "/#/dashboard", wait_until="domcontentloaded")
-            page.locator("[data-block='body'] .dash-body-weight").wait_for(timeout=20000)
-            page.locator("[data-bests-range]:not(:empty)").wait_for(timeout=20000)
             page.locator(".dash-upcoming").wait_for(timeout=20000)
             default = _blocks(page)
-            assert default[:2] == ["advice", "checkin"]
+            assert default[:3] == ["advice", "checkin", "recovery"]
+            assert default.index("week") < default.index("upcoming") < default.index("day")
+            assert "complaints" not in default  # only with open complaints
+            # Gone from Today: body, best efforts, the diary and the full calendar (#247).
+            for gone in ("body", "bests", "diary", "noted", "numbers", "sleep", "timeline"):
+                assert gone not in default
             assert "Long run" in page.locator("[data-block='upcoming']").inner_text()
-            assert "Dune 15 km" in page.locator("[data-block='upcoming']").inner_text()
+            # Folded, Coming up shows three days: the race in four days waits behind it.
+            assert "Dune 15 km" not in page.locator("[data-block='upcoming']").inner_text()
             # Today's plan shows once, in the advice block, not again under Coming up.
             assert "Easy swim" not in page.locator("[data-block='upcoming']").inner_text()
             assert "Easy swim" in page.locator("[data-block='advice']").inner_text()
-            noted = page.locator("[data-block='noted']").inner_text()
-            assert "Harbour loop" in noted  # the note says which workout it belongs to
-            assert page.locator("[data-block='noted'] .note-activity a").count() == 1
+            # The day in numbers is folded to one line; opened, the note says its workout.
+            assert page.get_attribute("[data-collapse='day']", "aria-expanded") == "false"
+            assert page.locator("[data-block='day'] .dash-day-line").is_visible()
+            assert not page.locator("[data-block='day'] .day-diary").is_visible()
+            page.click("[data-collapse='day']")
+            noted = page.locator("[data-block='day'] .day-diary").inner_text()
+            assert "Harbour loop" in noted
+            assert page.locator("[data-block='day'] .note-activity a").count() == 1
+            _wait(
+                lambda: prefs.load(rt.settings.data_dir).get("dashboard_expanded") == ["day"],
+                "opened tile remembered",
+            )
 
             # Open the arrange panel with the keyboard.
             _tab_to(page, lambda html: "data-arrange-toggle" in html)
             page.keyboard.press("Enter")
             assert page.locator("#dash-arrange").is_visible()
             assert page.get_attribute("[data-arrange-toggle]", "aria-expanded") == "true"
+            assert "Steps, stress" in page.locator("#dash-arrange").inner_text()  # the hint
             violations = run_axe(page)
             assert not violations, violations
 
-            # Move "Body and measurements" up twice with the keyboard; focus stays on it.
-            _tab_to(page, lambda html: 'data-move="-1" data-id="body"' in html)
-            before = default.index("body")
+            # Move "The day in numbers" up twice with the keyboard; focus stays on it.
+            _tab_to(page, lambda html: 'data-move="-1" data-id="day"' in html)
+            before = default.index("day")
             page.keyboard.press("Enter")
-            _wait(lambda: _blocks(page).index("body") == before - 1, "body moved up")
+            _wait(lambda: _blocks(page).index("day") == before - 1, "day moved up")
             page.keyboard.press("Enter")
-            _wait(lambda: _blocks(page).index("body") == before - 2, "body moved up twice")
+            _wait(lambda: _blocks(page).index("day") == before - 2, "day moved up twice")
             focused = page.evaluate("() => document.activeElement.dataset.id")
-            assert focused == "body"
+            assert focused == "day"
             status = page.locator("[data-arrange-status]").inner_text()
-            assert "Body and measurements" in status
+            assert "The day in numbers" in status
             saved = prefs.load(rt.settings.data_dir)
-            assert saved["dashboard_order"].index("body") < saved["dashboard_order"].index(
+            assert saved["dashboard_order"].index("day") < saved["dashboard_order"].index(
                 default[before - 2]
             )
 
-            # Hide Best efforts with Space, then show it again.
-            page.focus("input[data-show='bests']")
+            # Hide This week with Space, then show it again.
+            page.focus("input[data-show='week']")
             page.keyboard.press("Space")
-            _wait(lambda: "bests" not in _blocks(page), "best efforts hidden")
-            assert prefs.load(rt.settings.data_dir)["dashboard_hidden"] == ["bests"]
+            _wait(lambda: "week" not in _blocks(page), "week hidden")
+            assert prefs.load(rt.settings.data_dir)["dashboard_hidden"] == ["week"]
             page.keyboard.press("Space")
-            _wait(lambda: "bests" in _blocks(page), "best efforts shown again")
+            _wait(lambda: "week" in _blocks(page), "week shown again")
             _wait(
-                lambda: page.evaluate("() => document.activeElement?.dataset?.show") == "bests",
-                "focus back on the best efforts checkbox",
+                lambda: page.evaluate("() => document.activeElement?.dataset?.show") == "week",
+                "focus back on the week checkbox",
             )
-
-            # The timeline has nothing to show: it is left out, named in one line and
-            # unticked here. Ticking it pins it, so it stays although it is empty.
-            assert not page.locator("[data-block='timeline']").is_visible()
-            assert "Timeline" in page.locator("[data-dash-nodata]").inner_text()
-            assert not page.is_checked("input[data-show='timeline']")
-            page.focus("input[data-show='timeline']")
-            page.keyboard.press("Space")
-            _wait(lambda: page.locator("[data-block='timeline']").is_visible(), "timeline pinned")
-            assert prefs.load(rt.settings.data_dir)["dashboard_pinned"] == ["timeline"]
-            _wait(
-                lambda: page.evaluate("() => document.activeElement?.dataset?.show") == "timeline",
-                "focus back on the timeline checkbox",
-            )
-            assert "Timeline" not in page.locator("[data-dash-nodata]").inner_text()
 
             # Reset to the default layout.
             page.focus("[data-arrange-reset]")
             page.keyboard.press("Enter")
             _wait(lambda: _blocks(page) == default, "default order")
             assert "dashboard_order" not in prefs.load(rt.settings.data_dir)
-            assert "dashboard_pinned" not in prefs.load(rt.settings.data_dir)
 
             # Folded, the advice keeps its one line; unfold it again.
             page.click("[data-collapse='advice']")
             assert page.locator("[data-block='advice'] [data-dash-main]").is_visible()
             assert not page.locator("[data-block='advice'] .dash-plan").is_visible()
             page.click("[data-collapse='advice']")
-            # Folded, Coming up keeps its first day.
-            page.click("[data-collapse='upcoming']")
-            assert page.locator("[data-block='upcoming'] .dash-upcoming > li").first.is_visible()
-            page.click("[data-collapse='upcoming']")
-            # Folded, Body keeps the weight line with its value.
-            page.click("[data-collapse='body']")
-            assert page.locator("[data-block='body'] .dash-body-weight .value").is_visible()
-            page.click("[data-collapse='body']")
             _wait(
                 lambda: not prefs.load(rt.settings.data_dir).get("dashboard_collapsed"),
                 "advice unfolded",
             )
-
-            # Fold Coming up with the keyboard: the heading stays, the rest goes,
+            # Folded by default, Coming up keeps the next days; open it with the keyboard
             # and it is remembered.
+            # (The reset drew the page again: wait for Coming up to have loaded.)
+            page.locator("[data-block='upcoming'] .dash-upcoming > li").first.wait_for(
+                state="visible", timeout=20000
+            )
+            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "false"
             page.focus("[data-collapse='upcoming']")
             page.keyboard.press("Enter")
             _wait(
-                lambda: prefs.load(rt.settings.data_dir).get("dashboard_collapsed") == ["upcoming"],
-                "fold saved",
+                lambda: (
+                    prefs.load(rt.settings.data_dir).get("dashboard_expanded")
+                    == ["upcoming", "day"]
+                ),
+                "open saved",
             )
-            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "false"
-            assert not page.locator("[data-block='upcoming'] [data-calendar-details]").is_visible()
+            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "true"
+            assert "Dune 15 km" in page.locator("[data-block='upcoming']").inner_text()
 
-            # Choose the best-runs period; it is saved and shown.
-            page.select_option("[data-bests-period]", "all")
-            _wait(
-                lambda: prefs.load(rt.settings.data_dir).get("best_runs_period") == "all",
-                "period saved",
+            # Filled in for today, the check-in moves to the bottom (02-12-2026).
+            journal.set_checkin(
+                rt.engine,
+                today_in(rt.settings.timezone),
+                sleep_quality=4,
+                soreness=2,
+                mood=4,
+                stress=2,
+                motivation=4,
             )
-            page.locator("[data-bests-range]:not(:empty)").wait_for()
+            page.reload(wait_until="domcontentloaded")
+            page.locator(".dash-upcoming").wait_for(timeout=20000)
+            assert _blocks(page)[-1] == "checkin"
 
             # Dutch, on a phone, with the panel open: still no violations.
             page.evaluate("() => localStorage.setItem('vibesynergy-language', 'nl')")
             page.set_viewport_size({"width": 390, "height": 844})
             page.reload(wait_until="domcontentloaded")
-            page.locator("[data-block='body'] .dash-body-weight").wait_for(timeout=20000)
-            assert "Lichaam en metingen" in page.locator("[data-block='body']").inner_text()
-            assert page.eval_on_selector("[data-bests-period]", "el => el.value") == "all"
-            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "false"
+            page.locator(".dash-upcoming").wait_for(timeout=20000)
+            assert "De dag in cijfers" in page.locator("[data-block='day']").inner_text()
+            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "true"
             page.click("[data-arrange-toggle]")
             violations = run_axe(page)
             assert not violations, violations

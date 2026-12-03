@@ -1,10 +1,12 @@
 // Fitness, fatigue and form with the projection to the races: the Form tab under
 // Training → Fitness. Planning & progress links here with a one-line summary.
-import { esc, isNum, number } from "./format.js";
+import { get } from "./api.js";
+import { esc, isNum, number, sportName } from "./format.js";
 import { N, t } from "./i18n.js";
 import { fitnessChart, fitnessLegendHtml } from "./fitness_chart.js";
 
-// Friel's form zones: name and what it means for the race.
+// Friel's five form zones, the same words everywhere (#247): name and what it means. The
+// bounds are in the knowledge base (article form-zones); the server names the zone.
 export const FORM_ZONE = {
   transition: [N("Transition"), N("very rested; fitness is fading")],
   fresh: [N("Fresh"), N("ready to race")],
@@ -25,6 +27,16 @@ export const FITNESS_RANGES = [
 
 export function zoneText(zone) {
   return FORM_ZONE[zone] ? t(FORM_ZONE[zone][0]) : "–";
+}
+
+// The chip's tone per zone, never colour alone: the zone's name is always written.
+const ZONE_TONE = { transition: "info", fresh: "success", grey: "", optimal: "good", high_risk: "danger" };
+
+/** The zone as a chip with its meaning, or "" without a zone. */
+export function zoneChipHtml(zone) {
+  const found = FORM_ZONE[zone];
+  if (!found) return "";
+  return `<span class="chip ${ZONE_TONE[zone] || ""}" data-form-zone="${esc(zone)}">${esc(t(found[0]))}</span> ${esc(t(found[1]))}`;
 }
 
 // Any training load at all in the past rows (fitness or fatigue above zero)?
@@ -69,7 +81,7 @@ export function formHtml(fitness, projection, range = "90") {
     <div class="grid tiles">
       ${tile(t("Fitness"), number(c.ctl), esc(t("42-day average load")))}
       ${tile(t("Fatigue"), number(c.atl), esc(t("7-day average load")))}
-      ${tile(t("Form"), signed(c.tsb), zone ? `<span class="chip" data-form-zone="${esc(c.form_zone)}">${esc(t(zone[0]))}</span> ${esc(t(zone[1]))}` : "")}
+      ${tile(t("Form"), signed(c.tsb), zone ? zoneChipHtml(c.form_zone) : "")}
       ${tile(t("Ramp rate"), signed(c.ctl_ramp_7d, 1), esc(t("fitness change over 7 days")))}
     </div>
     ${rangePicker}
@@ -91,10 +103,75 @@ export function mountForm(root, data, onRange) {
 export function formLinkHtml(fitness) {
   const c = fitness?.current;
   const zone = c && hasLoad(fitness) ? FORM_ZONE[c.form_zone] : null;
-  const now = zone ? `<span class="chip" data-form-zone="${esc(c.form_zone)}">${esc(t(zone[0]))}</span> ${esc(t(zone[1]))}` : esc(t("No training load yet."));
+  const now = zone ? zoneChipHtml(c.form_zone) : esc(t("No training load yet."));
   return `<section class="card" aria-labelledby="plan-form-title">
     <h2 id="plan-form-title">${t("Form")}</h2>
     <p>${now}</p>
     <p><a href="#/zones/form">${esc(t("Fitness, fatigue and form, and the projection to your races"))}</a></p>
   </section>`;
+}
+
+// The Form tile on Today (#230, #247) ------------------------------------------------------
+
+// Sport per load family, so a row reads "Cycling", not "ride".
+const FAMILY_SPORT = { swim: "swimming", ride: "cycling", run: "running", strength: "strength_training", walk: "walking" };
+
+/** Whether the start page has load to show: fitness or fatigue above zero. */
+export function formTileEmpty(load) {
+  return !load || Boolean(load.error) || !((isNum(load.ctl) && load.ctl > 0) || (isNum(load.atl) && load.atl > 0));
+}
+
+function change(now, before) {
+  if (!isNum(now) || !isNum(before)) return "";
+  const diff = Math.round((now - before) * 10) / 10;
+  if (!diff) return t("same as a week ago");
+  return t("{diff} on a week ago", { diff: `${diff > 0 ? "+" : ""}${number(diff, Math.abs(diff) < 10 ? 1 : 0)}` });
+}
+
+/**
+ * The tile's body after its heading. Folded: today's form with its zone and meaning, and
+ * fitness and fatigue with the change on a week ago. Open: the last six weeks with the
+ * projection to the races (drawn by mountFormTileChart), the ramp rate, this week's load per
+ * sport, where the numbers come from and the way to Training → Form.
+ */
+export function formTileHtml(load, { linkForm = true } = {}) {
+  const signed = (v) => (isNum(v) ? `${v > 0 ? "+" : ""}${number(v)}` : "–");
+  const chip = zoneChipHtml(load.form_zone);
+  const zoneLine = `<p class="dash-keep-line dash-form-zone">${esc(t("Form {tsb}", { tsb: signed(load.tsb) }))}${chip ? ` · ${chip}` : ""}</p>`;
+  const numbers = `<dl class="dash-form-numbers dash-keep-line">
+      <div><dt>${esc(t("Fitness"))}</dt><dd>${esc(number(load.ctl))} <span class="sub">${esc(change(load.ctl, load.ctl_7d_ago))}</span></dd></div>
+      <div><dt>${esc(t("Fatigue"))}</dt><dd>${esc(number(load.atl))} <span class="sub">${esc(change(load.atl, load.atl_7d_ago))}</span></dd></div>
+    </dl>`;
+  const ramp = isNum(load.ctl_ramp_7d)
+    ? `<p class="sub">${esc(t("Ramp rate: {n} fitness per week.", { n: `${load.ctl_ramp_7d > 0 ? "+" : ""}${number(load.ctl_ramp_7d, 1)}` }))}</p>`
+    : "";
+  const sports = (Array.isArray(load.week_by_sport) ? load.week_by_sport : []).filter((row) => isNum(row.load) && row.load > 0);
+  const perSport = sports.length
+    ? `<h3>${esc(t("Load this week"))}</h3><ul class="trends">${sports.map((row) => `<li>${esc(sportName(FAMILY_SPORT[row.family] || row.family))}: ${esc(number(row.load))}</li>`).join("")}</ul>`
+    : "";
+  return `${zoneLine}${numbers}
+    <div data-form-chart-host><p class="sub" role="status">${esc(t("Loading…"))}</p></div>
+    ${ramp}${perSport}
+    <p class="sub">${esc(t("Your load as VibeSynergy counts it: power on the bike, pace in the water, otherwise heart rate."))}</p>
+    ${linkForm ? `<p class="sub"><a href="#/zones/form">${esc(t("Training → Form"))}</a></p>` : ""}`;
+}
+
+/** Draw the tile's six-week chart once, when the tile is open and can size it. */
+export async function mountFormTileChart(host, stale) {
+  if (!host || host.dataset.drawn) return;
+  host.dataset.drawn = "1";
+  try {
+    const { data } = await get("form", { range: 42 });
+    if (stale() || !host.isConnected) return;
+    if (!hasLoad(data.fitness)) {
+      host.innerHTML = "";
+      return;
+    }
+    const projection = Boolean(data.projection?.rows?.length);
+    host.innerHTML = `${fitnessLegendHtml({ projection })}
+      <div class="chart pmc form-chart dash-form-chart" role="img" aria-label="${esc(t("Fitness, fatigue and form over the last six weeks and projected to the races"))}"></div>`;
+    fitnessChart(host.querySelector(".form-chart"), data.fitness.rows || [], { projection: data.projection, zoneText });
+  } catch (error) {
+    if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
+  }
 }

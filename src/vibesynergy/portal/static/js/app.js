@@ -3,7 +3,7 @@ import { get, invalidateMeta, meta, prefs as loadAllPrefs, setMetaMaxAge } from 
 import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { bindBugReport } from "./bugreport.js";
-import { ago, esc, timeOfDay } from "./format.js";
+import { esc, timeOfDay } from "./format.js";
 import { mountPageRefresh } from "./page_refresh.js";
 import { mountRevisionStatus } from "./revision_status.js";
 import { versionLinkHtml } from "./about_version.js";
@@ -551,14 +551,13 @@ window.addEventListener("vibesynergy-alerts", alertBanner);
 
 async function footer() {
   try {
-    const m = await meta();
-    const latest = Object.values(m.meta.freshness).filter(Boolean).sort().pop();
-    // The running version links to Settings → System → About this version.
+    // The running version links to Settings → System → About this version. When the page
+    // was last updated is said once, in "Updated · Refresh" under the header (#266, #247).
     const info = await get("about").then((reply) => reply.data).catch(() => null);
     document.getElementById("foot").innerHTML =
       // the old Sources and Settings links had no use here; who made it,
       // the licence and how to reach us do.
-      `<p>${esc(latest ? t("Data last updated {when}", { when: ago(latest) }) : t("No data yet"))}${info ? ` · ${versionLinkHtml(info)}` : ""}</p>` +
+      `${info ? `<p>${versionLinkHtml(info)}</p>` : ""}` +
       `<p>© 2026 VibeSynergy · ${esc(t("Open source under the MIT licence"))} · <a href="mailto:info@vibesynergy.nl">info@vibesynergy.nl</a></p>`;
   } catch {
     // the page itself reports load errors

@@ -208,7 +208,10 @@ def test_the_start_page_load_is_unchanged_and_computed_once(runtime, monkeypatch
         return real(*args, **kwargs)
 
     monkeypatch.setattr(training, "_loads_with_kind", counted)
-    assert dashboard._load(runtime.engine, today, runtime) == expected
+    got = dashboard._load(runtime.engine, today, runtime)
+    # The Form tile's week-ago values (#247) come from the same series.
+    assert got.pop("ctl_7d_ago") is not None and got.pop("atl_7d_ago") is not None
+    assert got == expected
     assert passes[0] == 1  # one pass over the activities (four before)
 
 

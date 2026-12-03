@@ -335,6 +335,17 @@ a.week-day:hover { background: var(--wash); }
 .dash-arrange h2 { margin-top: 0; }
 .dash-arrange-list .menu-row { min-height: var(--control); }
 .dash-arrange-list .btn.small { min-width: var(--control); min-height: var(--control); }
+/* One line under each tile's name in Arrange the start page: what it holds (#247). */
+.dash-arrange-list .menu-hint { display: block; margin: 0 0 var(--space-2); }
+/* The Form tile (#230, #247): zone line, fitness and fatigue, the six-week chart. */
+.dash-form-zone { margin: 0 0 var(--space-2); }
+.dash-form-numbers { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-2); }
+.dash-form-numbers div { display: flex; gap: var(--space-2); align-items: baseline; }
+.dash-form-numbers dt { color: var(--muted); }
+.dash-form-numbers dd { margin: 0; font-weight: 600; }
+.chart.pmc.dash-form-chart { height: 260px; }
+.dash-day-line { margin: 0 0 var(--space-2); }
+.dash-week-records[hidden], [data-timeline-wrap][hidden], [data-day-other-wrap][hidden] { display: none; }
 .dash-upcoming { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .dash-upcoming > li { display: grid; grid-template-columns: minmax(6.5em, auto) minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
 .dash-upcoming ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }

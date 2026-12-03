@@ -9,15 +9,43 @@ import pytest
 
 from vibesynergy.query import fitness_model, own_load, planned_load
 
+ZONES_MD = """# Vorm
 
-def test_form_zones_on_form_percent() -> None:
-    assert fitness_model.form_zone(50, 15) == "transition"  # +30 %
-    assert fitness_model.form_zone(50, 5) == "fresh"  # +10 %
-    assert fitness_model.form_zone(50, -2) == "grey"  # -4 %
-    assert fitness_model.form_zone(50, -10) == "optimal"  # -20 %
-    assert fitness_model.form_zone(50, -20) == "high_risk"  # -40 %
-    assert fitness_model.form_zone(0, -5) is None
+```toml
+[zones]
+transition = 20
+fresh = 5
+grey = -10
+optimal = -30
+```
+"""
+
+
+def test_form_zones_on_form_percent_from_the_article() -> None:
+    zones = fitness_model.parse_zones(ZONES_MD)
+    assert fitness_model.form_zone(50, 15, zones) == "transition"  # +30 %
+    assert fitness_model.form_zone(50, 5, zones) == "fresh"  # +10 %
+    assert fitness_model.form_zone(50, -2, zones) == "grey"  # -4 %
+    assert fitness_model.form_zone(50, -10, zones) == "optimal"  # -20 %
+    assert fitness_model.form_zone(50, -20, zones) == "high_risk"  # -40 %
+    assert fitness_model.form_zone(0, -5, zones) is None
     assert fitness_model.form_pct(40, -12) == -30.0
+
+
+def test_no_zone_without_valid_bounds() -> None:
+    # Bounds are a coaching fact: without the article, or with a broken one, no zone.
+    assert fitness_model.form_zone(50, 15, None) is None
+    assert fitness_model.parse_zones("no block") is None
+    assert fitness_model.parse_zones(ZONES_MD.replace("fresh = 5\n", "")) is None
+    assert fitness_model.parse_zones(ZONES_MD.replace("grey = -10", "grey = 50")) is None
+    other = fitness_model.parse_zones(ZONES_MD.replace("fresh = 5", "fresh = 10"))
+    assert fitness_model.form_zone(50, 4, other) == "grey"  # +8 %: below the new bound
+
+
+def test_the_seeded_article_gives_the_zones(runtime) -> None:
+    zones = fitness_model.zones(runtime.engine)
+    assert zones is not None
+    assert [name for _, name in zones] == list(fitness_model.ZONE_NAMES)
 
 
 def test_step_uses_the_42_and_7_day_exponential_weights() -> None:
