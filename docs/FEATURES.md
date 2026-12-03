@@ -109,7 +109,7 @@ Details: [SOURCES.md](SOURCES.md).
 ## Finding your way
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
-  Calendar, Season and Build a plan; Training has Activities, Form (with Training analysis),
+  Calendar, Season and Build a plan; Training has Activities, Form,
   Performance, Zones & thresholds and Gear; Health has Recovery, Sleep, Body, Complaints and
   Diary; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
   in the menu is the page's title.
@@ -221,9 +221,9 @@ Details: [SOURCES.md](SOURCES.md).
 - **Training load per session** (VibeSynergy's own): power (TSS) on the bike, pace against CSS
   in the water, otherwise the heart-rate stream (an hour at threshold is 100), with the
   thresholds valid on that day. A session stored twice counts once.
-- **Fitness, fatigue and form** (Fitness → Form): 42- and 7-day weighted averages, form zones
+- **Fitness, fatigue and form** (Training → Form): 42- and 7-day weighted averages, form zones
   (transition, fresh, grey, optimal, high risk), ramp rate.
-- **Race predictions** (Fitness → Form): 5 km, 10 km, 10 miles, half marathon, marathon and
+- **Race predictions** (Training → Performance): 5 km, 10 km, 10 miles, half marathon, marathon and
   50 km, from one hour at your threshold pace, your races (a run marked as a race, over
   its whole distance) and your fastest runs of the last 12 weeks (Riegel; stricter beyond
   the half marathon), with how certain each is, the change against six weeks ago and
@@ -231,11 +231,21 @@ Details: [SOURCES.md](SOURCES.md).
   prediction of the day before it.
 - **Projection to the races**: fitness and form per day if the plan is done as written, from
   each planned session's steps and intensity; the projected form on each race day.
-- **Training analysis**: the fitness chart, weekly volume per sport, time in heart-rate, power
-  and pace zones (counted from the streams with the zones of that day), the
-  easy/moderate/hard split and polarisation index, fitness markers (VO2max, Garmin's
-  race predictions), the power curve. Heart-rate TRIMP, TSS and Garmin's load remain
-  available to compare.
+- **Training → Form** (#247, took in the former Training analysis; its old address
+  redirects): one row of choices for the page (range, sport, and folded away how load is
+  counted: VibeSynergy, heart-rate TRIMP, TSS or Garmin's load, with or without coaching),
+  the fitness chart with the projection, the volume per week per sport, and the time in
+  heart-rate, power and pace zones (counted from the streams with the zones of that day,
+  with the easy/moderate/hard split and polarisation index; per week folded away).
+- **Form coloured by zone** (#218): the form line takes the colour of each day's form zone
+  (bounds from the knowledge base, the zone named per day by the server), a marker on days
+  in transition or high risk, and the zone's name in the tooltip and the key; the same on
+  the Vorm tile. `charts.js` has the shared range colours (`rangeColour`,
+  `rangeVisualMap`) for the next charts.
+- **Training → Performance** (#247): best efforts per sport and period, the race
+  predictions, the fitness markers (VO2max running and cycling, fitness age over the last
+  12 months, `/api/fitness-markers`) and the power curve, closed until you open it because
+  it reads every power file.
 - **Zones & thresholds**: FTP, LTHR, max heart rate, threshold pace and CSS per sport, their
   zones, the history of each value with the test or race it came from (date and link),
   what Garmin and intervals.icu hold, the proposals from your tests and races and from the
@@ -532,8 +542,9 @@ Details: [SOURCES.md](SOURCES.md).
   split on each week. Its own templates (with targets in its own words: VDOT paces, race
   pace, a MAF ceiling, lactate, RPE, CSS offsets, all relative) render for intervals.icu and
   Garmin; % of threshold pace is a new target. The daily advice inputs and the replan run get
-  the method's adjust rules. Friel without its article builds as before. A card per method
-  (how VibeSynergy applies it, goal, pros, cons, for whom, sources) and a one-line help per
+  the method's adjust rules. Friel without its article builds as before. Under the method
+  choice only the chosen method's card, closed ("Over {method}", #265: how VibeSynergy
+  applies it, goal, pros, cons, for whom, sources) and a one-line help per
   builder choice from `plan-builder-help`; seeds in `docs/plan-methods`.
 - **Mixed-sport seasons** (#254): the A race's sport and the chosen method set the season's
   backbone; each sport has its sport method (the main method's default, the KB's suggestion
@@ -569,10 +580,13 @@ Details: [SOURCES.md](SOURCES.md).
   gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
   herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
   and reads it as `start_point` in `vibesynergy_plan_preview`.
-- **Gear**: shoes, bikes and the rest with distance against lifetime, last use, your own
-  status, limits and service reminders; default gear per sport. Gear of your own (#114):
+- **Gear**: shoes, bikes and the rest as an accordion (#247): each item one closed row with
+  its distance against its lifetime and what needs attention, one open at a time; open, its
+  details, your status, lifetime and note (kept with **Save**, never while you type; saving
+  redraws only that item) and its service reminders. Default gear per sport; the Garmin
+  mapping folds away once everything is matched. Gear of your own (#114):
   swim gear such as a pull buoy, paddles or fins, a wetsuit or a trainer, added on the Gear
-  page. A one-time **mapping to Garmin's gear list** on the Gear page, with suggested
+  page; the new item opens in the list with focus in its first field. A one-time **mapping to Garmin's gear list** on the Gear page, with suggested
   matches by type and name (*Use the suggested matches*), each editable; a Strava bike or
   pair of shoes is its own Strava item.
 - **Gear on the workout page** (#114): one tap links the gear VibeSynergy suggests, with the

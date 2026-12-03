@@ -89,9 +89,21 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
         "write": ("/resync", "/files/upload"),
     },
     "schedule": {"read": ("/schedule", "/schedule/weather", "/weather")},
+    # Training → Zones & thresholds, Form and Performance (#247): Form took in the volume
+    # and time in zones of the former Training analysis, Performance its power curve and
+    # fitness markers.
     "zones": {
-        "read": ("/thresholds", "/bests", "/best-runs", "/form", "/race-predictions")
-    },  # Fitness
+        "read": (
+            "/thresholds",
+            "/bests",
+            "/best-runs",
+            "/form",
+            "/race-predictions",
+            "/training",
+            "/power_curve",
+            "/fitness-markers",
+        )
+    },
     # The coach's advice, messages, tasks, knowledge and change log. Not its memory or
     # settings: those are the owner's own context.
     "coach": {

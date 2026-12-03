@@ -602,13 +602,30 @@ table.activities td { vertical-align: middle; }
 .workout-ref > summary { font-weight: 400; }
 .coach-entry > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .coach-archive [data-archive-type] { margin: var(--space-2) 0; }
-/* Gear */
-.gear-list { list-style: none; padding: 0; margin: 0 0 var(--space-4); display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
-.gear-item h3 { margin: 0; overflow-wrap: break-word; }
+/* Gear (#247): an accordion, one closed row per item with its one-line summary. */
+.gear-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.gear-row { background: var(--wash); border-radius: 8px; padding: 0 var(--space-3); }
+.gear-row > summary { font-weight: 400; }
+.gear-what { display: flex; flex-direction: column; min-width: 0; }
+.gear-name { font-weight: 600; overflow-wrap: anywhere; }
+.gear-panel { padding-bottom: var(--space-3); }
+.gear-panel > :first-child { margin-top: 0; }
+.gear-own { margin-top: 0; }
+.gear-form .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; }
 .gear-life { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; }
 .gear-life meter { flex: 1; min-width: 0; height: 12px; }
 .gear-form { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
 .gear-form textarea, .gear-form input { width: 100%; }
+
+/* Training → Form (#247): one row of choices for the page; how load is counted folds away. */
+.form-filters { align-items: center; }
+.form-filters .form-more { flex-basis: 100%; }
+.form-filters .form-more > summary { font-weight: 400; }
+.form-filters .form-more[open] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.form-filters .form-more[open] > summary, .form-filters .form-more > p { flex-basis: 100%; margin: 0; }
+.form-filters .form-more label { flex: 0 1 auto; }
+.form-filters .form-more label.check { flex-direction: row; align-items: center; gap: var(--space-2); min-height: var(--control); }
+.form-zone-key { margin-top: calc(-1 * var(--space-1)); }
 
 /* Zones tiles: one line of values while collapsed */
 .zones-summary { margin: 0 0 var(--space-2); font-variant-numeric: tabular-nums; }

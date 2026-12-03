@@ -614,7 +614,7 @@ def training_load(
 
     zones = fitness_model.zones(engine)
     if load == "vibesynergy":
-        return _vibesynergy_shape(result, zones)
+        return _with_row_zones(_vibesynergy_shape(result, zones), zones)
     if result["current"]:
         ctl, tsb = result["current"]["ctl"], result["current"]["tsb"]
         result["current"] = {
@@ -622,6 +622,15 @@ def training_load(
             "form_pct": fitness_model.form_pct(ctl, tsb),
             "form_zone": fitness_model.form_zone(ctl, tsb, zones),
         }
+    return _with_row_zones(result, zones)
+
+
+def _with_row_zones(result: dict[str, Any], found: Zones | None) -> dict[str, Any]:
+    """The form zone of every day (``row_zones``, None without the knowledge base's
+    bounds), so a chart can colour form by zone (#218) without knowing the bounds."""
+    from vibesynergy.query import fitness_model
+
+    result["row_zones"] = [fitness_model.form_zone(r[2], r[4], found) for r in result["rows"]]
     return result
 
 

@@ -136,18 +136,17 @@ def test_workout_gear_and_mapping_by_keyboard_and_axe(runtime):
                 ).wait_for()
                 assert gear_map.garmin_of(runtime.engine)["strava:g1"] == "u-peg"
                 assert page.evaluate("document.activeElement?.hasAttribute('data-gear-map-ref')")
-                summary = page.locator(".gear-own summary")
-                summary.focus()
+                # Gear of your own (#247): the button opens the form with focus in its name;
+                # the new item then opens in the list with focus in its first field.
+                page.locator("[data-gear-own-open]").focus()
                 page.keyboard.press("Enter")
-                assert tab_until(page, "() => document.activeElement?.id === 'gear-own-name'")
+                assert page.evaluate("document.activeElement?.id === 'gear-own-name'")
                 page.keyboard.type(f"Pullbuoy {language} {theme}")
-                assert tab_until(
-                    page, "() => document.activeElement?.hasAttribute('data-gear-own-add')"
-                )
                 page.keyboard.press("Enter")
-                page.locator("[data-gear-own-status]").wait_for()
-                page.wait_for_function(
-                    "() => document.querySelector('[data-gear-own-status]')?.textContent"
+                page.wait_for_function("() => document.activeElement?.name === 'status'")
+                assert (
+                    f"Pullbuoy {language} {theme}"
+                    in page.locator("[data-gear-row][open]").inner_text()
                 )
                 names = [i["name"] for i in gear_map.own_items(runtime.engine)]
                 assert f"Pullbuoy {language} {theme}" in names

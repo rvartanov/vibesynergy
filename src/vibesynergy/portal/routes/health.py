@@ -149,6 +149,16 @@ def register(kit: PortalKit) -> None:
         data = training.power_curve(engine, rt.parquet, span, sport=sport)
         return envelope(data, period={"start": str(span.start), "end": str(span.end)})
 
+    @router.get("/fitness-markers")
+    def fitness_markers_page(
+        period: str | None = None, start: str | None = None, end: str | None = None
+    ) -> dict[str, Any]:
+        """Training → Performance: VO2max and fitness age over the period, as change points
+        (``training.fitness``), without the load and zones the Form page computes."""
+        span = periods.resolve(period, start, end, today=today(), default="last_365d")
+        data = training.fitness(engine, span)
+        return envelope(data, period={"start": str(span.start), "end": str(span.end)})
+
     @router.get("/files")
     def files_page() -> dict[str, Any]:
         """The drop folder and what was imported from it lately."""

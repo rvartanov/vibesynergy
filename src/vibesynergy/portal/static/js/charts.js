@@ -79,6 +79,33 @@ function tooltipBase() {
   };
 }
 
+// Colour by range (#218): a value gets the colour of its range's role (good, warning,
+// danger, info or neutral), from the theme's message tokens, so light and dark both work.
+// The ranges themselves never live here: they come with the data (the athlete's zones,
+// thresholds and baselines, or the knowledge base). Colour is never the only signal: a chart
+// coloured this way also names the range in its tooltip and marks a crossed limit.
+const RANGE_TOKENS = { good: "msg-success", warning: "msg-warning", danger: "msg-danger", info: "msg-info", neutral: "secondary" };
+
+export function rangeColour(tone) {
+  return token(RANGE_TOKENS[tone] || RANGE_TOKENS.neutral);
+}
+
+/**
+ * A hidden piecewise visualMap that colours the series `seriesIndex` (one or a list) by the
+ * range of each point: its data items are [x, y, range index] and `tones` lists the tone per
+ * range index. A point without a range (index -1) keeps `fallback`.
+ */
+export function rangeVisualMap(seriesIndex, tones, fallback) {
+  return {
+    type: "piecewise",
+    show: false,
+    seriesIndex,
+    dimension: 2,
+    pieces: tones.map((tone, value) => ({ value, color: rangeColour(tone) })),
+    outOfRange: { color: fallback },
+  };
+}
+
 // A small trend line for a stat tile: points = [[isoDate, value|null], …].
 // Hover shows the date and the formatted value; the last value gets an end dot.
 export function sparkline(el, points, formatValue) {

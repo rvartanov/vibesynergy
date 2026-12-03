@@ -1126,6 +1126,8 @@ def _zone_contract(browser, base: str, seeded: dict, findings: list[dict]) -> No
                     }
                 )
         page.select_option("[data-zone-kind]", "power")
+        # Time in zones per week is folded away on Training → Form (#247); open it.
+        page.locator('[data-zone-panel="power"] details > summary').click()
         try:
             page.wait_for_function(
                 """() => {
@@ -1395,7 +1397,7 @@ def _share_keyboard(browser, base: str, findings: list[dict]) -> None:
 
 
 def _gear_keyboard(browser, base: str, findings: list[dict]) -> None:
-    """an item's settings open and save by keyboard alone."""
+    """an item opens and its settings save with Save, by keyboard alone."""
     context = _context(browser, "void 0", "nl", "light", 390, 844)
     page = context.new_page()
     _open(page, base, "#/gear")
@@ -1410,7 +1412,12 @@ def _gear_keyboard(browser, base: str, findings: list[dict]) -> None:
     if page.evaluate("() => document.activeElement?.name") != "status":
         findings.append({"where": "gear", "focus": "status not next after the summary"})
     page.keyboard.press("ArrowDown")
-    page.keyboard.press("Tab")
+    # Nothing saves while you choose or type (#247): Save does.
+    if page.locator(".gear-item [data-gear-status]").get_by_text("Opgeslagen.").count():
+        findings.append({"where": "gear", "saved": "saved before Save"})
+    if not tab_until(page, "() => document.activeElement?.type === 'submit'", steps=6):
+        findings.append({"where": "gear", "missing": "Save not reached by Tab"})
+    page.keyboard.press("Enter")
     try:
         page.locator(".gear-item [data-gear-status]").get_by_text("Opgeslagen.").first.wait_for(
             timeout=8000

@@ -125,7 +125,7 @@ def test_portal_menu_homes_and_redirects(portal) -> None:
     redirects = nav.split("REDIRECTS")[1]
     for old in ("today:", "day:", "calendar:", "training:", "plan:", "knowledge:"):
         assert old in redirects
-    assert "training: (query) => `planning/analysis${query}`" in redirects
+    assert "training: (query) => `zones/form${formQuery(query)}`" in redirects
     assert "plan: (query) => `planning${query}`" in redirects
     assert "settings/data/sync" in nav
     assert "settings/data/sources" in nav
@@ -558,6 +558,21 @@ def test_training_page(with_activities) -> None:
     assert set(kinds) == {"hr", "power", "pace"}
     assert kinds["hr"]["basis"] == "hr" and "three_zone_share" not in kinds["power"]
     assert kinds["hr"]["total_seconds_by_zone"] == data["zones"]["total_seconds_by_zone"]
+    # A form zone per day for the chart's colours (#218), for every way of counting load.
+    for reply in (data, trimp["data"], garmin["data"]):
+        load = reply["load"]
+        assert len(load["row_zones"]) == len(load["rows"])
+        assert set(load["row_zones"]) <= {
+            None,
+            "transition",
+            "fresh",
+            "grey",
+            "optimal",
+            "high_risk",
+        }
+    # Training → Performance reads the fitness markers on their own (#247).
+    markers = client.get("/api/fitness-markers", params={"period": "all"}).json()
+    assert set(markers["data"]) == {"markers", "thresholds"} and markers["meta"]["period"]
 
 
 def test_training_keeps_power_and_pace_zone_counts(with_activities, monkeypatch) -> None:
@@ -886,14 +901,14 @@ def test_portal_period_pages_import_period_picker() -> None:
         "history.js",
         "metrics.js",
         "sleep.js",
-        "training.js",
     ]
     missing = [p for p in pages if "period_picker.js" not in (js / p).read_text()]
     assert not missing, f"import period_picker.js in: {missing}"
     activities = (js / "activities.js").read_text()
     assert "apiParams(periodValue" in activities and "offset: next" in activities
-    training = (js / "training.js").read_text()
-    assert "sport: state.curve" in training
+    # Training → Performance asks for the power curve of the chosen sport and period (#247).
+    zones = (js / "zones.js").read_text()
+    assert "loadCurve(" in zones and "sport: sport.value, period: period.value" in zones
 
 
 def test_mail_and_alert_settings(runtime, tmp_path) -> None:

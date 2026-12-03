@@ -7,7 +7,7 @@ globalThis.localStorage = {
   setItem: (key, value) => store.set(key, String(value)),
 };
 
-const { HOMES, INSIGHT, REDIRECTS, START_PAGES, layout, limitTo, locate, markCurrent, rememberTab, settingsRoute, titleFor } =
+const { HOMES, INSIGHT, REDIRECTS, START_PAGES, formQuery, layout, limitTo, locate, markCurrent, rememberTab, settingsRoute, titleFor } =
   await import("../src/vibesynergy/portal/static/js/nav.js");
 
 // Five homes, in the approved order, at most five tabs each.
@@ -35,10 +35,10 @@ assert.equal(spot("planning"), "plan/planning");
 assert.equal(spot("schedule"), "plan/schedule");
 assert.equal(spot("planning", ["season"]), "plan/season");
 assert.equal(spot("planning", ["builder"]), "plan/builder");
-assert.equal(spot("planning", ["analysis"]), "training/form/planning/analysis");
+assert.equal(spot("planning", ["analysis"]), "training/form"); // redirected to Form (#247)
 assert.equal(spot("activity", ["123"]), "training/activities");
 assert.equal(spot("zones"), "training/zones");
-assert.equal(spot("zones", ["form"]), "training/form/zones/form");
+assert.equal(spot("zones", ["form"]), "training/form");
 assert.equal(spot("zones", ["bests"]), "training/bests");
 assert.equal(spot("gear"), "training/gear");
 assert.equal(spot("diary"), "health/diary");
@@ -56,13 +56,17 @@ assert.equal(spot("inbox"), null);
 assert.ok(settingsRoute("coach", ["tasks"]) && settingsRoute("settings") && !settingsRoute("coach"));
 assert.equal(titleFor("planning"), "Week");
 assert.equal(titleFor("zones", ["bests"]), "Performance");
-assert.equal(titleFor("planning", ["analysis"]), "Training analysis");
+assert.equal(titleFor("zones", ["form"]), "Form");
 assert.equal(titleFor("coach", ["knowledge"]), "Knowledge");
 assert.equal(titleFor("injuries"), "Complaints");
 
 // Old addresses keep working.
 assert.equal(REDIRECTS.plan("?week=2026-11-02"), "planning?week=2026-11-02");
-assert.equal(REDIRECTS.training("?period=last_3m"), "planning/analysis?period=last_3m");
+// The former Training analysis is part of Training → Form; only its choices that Form
+// still has go along.
+assert.equal(REDIRECTS.training("?period=last_3m&sport=run"), "zones/form?sport=run");
+assert.equal(formQuery("?load=tss&curve=run"), "?load=tss");
+assert.equal(formQuery(""), "");
 assert.equal(REDIRECTS.today(""), "dashboard");
 assert.equal(REDIRECTS.day("", ["2026-10-30"]), "dashboard/2026-10-30");
 assert.equal(REDIRECTS.calendar("?view=week"), "schedule?view=week");
@@ -107,10 +111,11 @@ assert.deepEqual(current(), []);
 assert.equal(links.find((l) => l.dataset.home === "plan").getAttribute("href"), "#/planning/season");
 assert.equal(links.find((l) => l.dataset.home === "health").getAttribute("href"), "#/recovery");
 
-// Behind a share link only its pages: Coach without Memory; Form opens Training analysis
-// when only the plan is shared.
+// Behind a share link only its pages: Coach without Memory; Training opens on Form when only
+// the plan is shared (Form took in its former Training analysis).
 limitTo(["planning", "coach"]);
-markCurrent(nav, "planning", ["analysis"]);
+markCurrent(nav, "zones", ["form"]);
 assert.equal(links.find((l) => l.dataset.home === "plan").getAttribute("href"), "#/planning/season");
+assert.equal(links.find((l) => l.dataset.home === "training").getAttribute("href"), "#/zones/form");
 
 console.log("check_nav: ok");

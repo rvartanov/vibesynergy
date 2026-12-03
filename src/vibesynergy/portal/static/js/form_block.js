@@ -1,5 +1,5 @@
-// Fitness, fatigue and form with the projection to the races: the Form tab under
-// Training → Fitness. Planning & progress links here with a one-line summary.
+// Fitness, fatigue and form with the projection to the races: the top card of Training →
+// Form and the Form tile on Today (#247).
 import { get } from "./api.js";
 import { esc, isNum, number, sportName } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -15,7 +15,7 @@ export const FORM_ZONE = {
   high_risk: [N("High risk"), N("very tired; plan rest soon")],
 };
 
-// The past shown in the fitness chart; the projection to the races always follows.
+// The past shown on Training → Form; the projection to the races always follows.
 export const FITNESS_RANGES = [
   ["42", N("6 weeks")],
   ["90", N("3 months")],
@@ -29,14 +29,26 @@ export function zoneText(zone) {
   return FORM_ZONE[zone] ? t(FORM_ZONE[zone][0]) : "–";
 }
 
-// The chip's tone per zone, never colour alone: the zone's name is always written.
-const ZONE_TONE = { transition: "info", fresh: "success", grey: "", optimal: "good", high_risk: "danger" };
+// The range role per zone (#218), for the chip and the chart alike: both ends are a limit
+// crossed (fitness fading, very tired), optimal is where fitness grows, fresh is race-ready.
+// Never colour alone: the zone's name is always written.
+const ZONE_ROLE = { transition: "warning", fresh: "info", grey: "neutral", optimal: "good", high_risk: "danger" };
+const CHIP_CLASS = { warning: "warning", info: "info", neutral: "", good: "good", danger: "danger" };
+
+/** The form zones for the chart (fitness_chart.js): order, role per zone, the zones that
+ * get a marker, and their names. */
+export const FORM_ZONES_CHART = {
+  order: Object.keys(FORM_ZONE),
+  tones: Object.keys(FORM_ZONE).map((zone) => ZONE_ROLE[zone]),
+  marked: ["transition", "high_risk"],
+  name: zoneText,
+};
 
 /** The zone as a chip with its meaning, or "" without a zone. */
 export function zoneChipHtml(zone) {
   const found = FORM_ZONE[zone];
   if (!found) return "";
-  return `<span class="chip ${ZONE_TONE[zone] || ""}" data-form-zone="${esc(zone)}">${esc(t(found[0]))}</span> ${esc(t(found[1]))}`;
+  return `<span class="chip ${CHIP_CLASS[ZONE_ROLE[zone]] || ""}" data-form-zone="${esc(zone)}">${esc(t(found[0]))}</span> ${esc(t(found[1]))}`;
 }
 
 // Any training load at all in the past rows (fitness or fatigue above zero)?
@@ -52,23 +64,24 @@ function trendLine(c) {
   return `<p class="dash-recovery-summary">${esc(text)}</p>`;
 }
 
-export function formHtml(fitness, projection, range = "90") {
+/**
+ * The card: a trend line, four numbers, the chart (coloured by form zone) and where the
+ * numbers come from. `note` says how this load is counted; the projection is VibeSynergy's
+ * own load only.
+ */
+export function formHtml(fitness, projection, { note = "" } = {}) {
   const c = fitness?.current;
-  if (!c) return "";
-  const rangePicker = `<div class="filters"><label>${t("Range")} <select class="btn" id="form-range" name="range">${FITNESS_RANGES.map(([v, label]) => `<option value="${v}"${v === range ? " selected" : ""}>${esc(t(label))}</option>`).join("")}</select></label></div>`;
-  if (!hasLoad(fitness)) {
-    // No load yet: an empty state instead of flat zero lines and "0" tiles. The
-    // range stays: a longer one may have load.
+  if (!c || !hasLoad(fitness)) {
+    // No load yet: an empty state instead of flat zero lines and "0" tiles.
     return `<section class="card" aria-labelledby="form-title">
       <h2 id="form-title">${t("Fitness, fatigue and form")}</h2>
-      ${rangePicker}
       <p class="empty">${t("No training load yet. VibeSynergy counts it from power, pace or heart rate: set your thresholds under Zones & thresholds.")} <a href="#/zones">${t("Zones & thresholds")}</a></p>
     </section>`;
   }
   const zone = FORM_ZONE[c.form_zone];
   const signed = (v, digits = 0) => (isNum(v) ? `${v > 0 ? "+" : ""}${number(v, digits)}` : "–");
   const tile = (label, value, context) => `<div class="card tile"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div><div class="context">${context}</div></div>`;
-  const source = t("Your load as VibeSynergy counts it: power on the bike, pace in the water, otherwise heart rate.");
+  const zoned = (fitness.row_zones || []).some(Boolean) || (projection?.rows || []).some((r) => r.form_zone);
   const proj = projection?.rows?.length
     ? `<p class="sub">${esc(t("After today: a projection if you do the plan as written. It changes when the plan changes."))}</p>
       <details class="details"><summary>${t("How the projection is made")}</summary>
@@ -84,31 +97,19 @@ export function formHtml(fitness, projection, range = "90") {
       ${tile(t("Form"), signed(c.tsb), zone ? zoneChipHtml(c.form_zone) : "")}
       ${tile(t("Ramp rate"), signed(c.ctl_ramp_7d, 1), esc(t("fitness change over 7 days")))}
     </div>
-    ${rangePicker}
-    ${fitnessLegendHtml({ projection: Boolean(projection?.rows?.length) })}
+    ${fitnessLegendHtml({ projection: Boolean(projection?.rows?.length), zones: zoned ? FORM_ZONES_CHART : null })}
     <div class="chart pmc form-chart" role="img" aria-label="${esc(t("Fitness, fatigue and form over the chosen range and projected to the races"))}"></div>
-    <p class="sub">${esc(source)}</p>
+    ${note ? `<p class="sub">${esc(note)}</p>` : ""}
     ${proj}
   </section>`;
 }
 
-/** Draw the chart and wire the range picker after formHtml is in the page. */
-export function mountForm(root, data, onRange) {
-  root.querySelector("#form-range")?.addEventListener("change", (event) => onRange(event.target.value));
+/** Draw the chart after formHtml is in the page. */
+export function mountForm(root, fitness, projection) {
   const el = root.querySelector(".form-chart");
-  if (el && hasLoad(data.fitness)) fitnessChart(el, data.fitness.rows || [], { projection: data.projection, zoneText });
-}
-
-/** Planning & progress: where form stands now, and the way to the whole picture. */
-export function formLinkHtml(fitness) {
-  const c = fitness?.current;
-  const zone = c && hasLoad(fitness) ? FORM_ZONE[c.form_zone] : null;
-  const now = zone ? zoneChipHtml(c.form_zone) : esc(t("No training load yet."));
-  return `<section class="card" aria-labelledby="plan-form-title">
-    <h2 id="plan-form-title">${t("Form")}</h2>
-    <p>${now}</p>
-    <p><a href="#/zones/form">${esc(t("Fitness, fatigue and form, and the projection to your races"))}</a></p>
-  </section>`;
+  if (el && hasLoad(fitness)) {
+    fitnessChart(el, fitness.rows || [], { projection, zoneText, rowZones: fitness.row_zones || null, zones: FORM_ZONES_CHART });
+  }
 }
 
 // The Form tile on Today (#230, #247) ------------------------------------------------------
@@ -168,9 +169,10 @@ export async function mountFormTileChart(host, stale) {
       return;
     }
     const projection = Boolean(data.projection?.rows?.length);
-    host.innerHTML = `${fitnessLegendHtml({ projection })}
+    const zoned = (data.fitness.row_zones || []).some(Boolean);
+    host.innerHTML = `${fitnessLegendHtml({ projection, zones: zoned ? FORM_ZONES_CHART : null })}
       <div class="chart pmc form-chart dash-form-chart" role="img" aria-label="${esc(t("Fitness, fatigue and form over the last six weeks and projected to the races"))}"></div>`;
-    fitnessChart(host.querySelector(".form-chart"), data.fitness.rows || [], { projection: data.projection, zoneText });
+    fitnessChart(host.querySelector(".form-chart"), data.fitness.rows || [], { projection: data.projection, zoneText, rowZones: data.fitness.row_zones || null, zones: FORM_ZONES_CHART });
   } catch (error) {
     if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
   }

@@ -446,6 +446,7 @@ def form(
             "current": fitness["current"],
             "source": fitness["source"],
             "days_by_source": fitness["days_by_source"],
+            "row_zones": fitness.get("row_zones", []),
         },
         "projection": projection(
             engine,

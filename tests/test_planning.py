@@ -185,6 +185,8 @@ def test_planning_api_and_old_addresses(runtime, monkeypatch) -> None:
         # Fitness → Form carries the same chart and projection on its own.
         form = client.get("/api/form", params={"range": 42}).json()["data"]
         assert set(form) == {"fitness", "projection"} and len(form["fitness"]["rows"]) == 42
+        # One form zone per day, so Training → Form colours the line by zone (#218).
+        assert len(form["fitness"]["row_zones"]) == 42
         assert client.get("/api/form", params={"range": 7}).status_code == 400
     finally:
         rt.close()
@@ -196,6 +198,10 @@ def test_share_links_for_the_old_pages_open_the_merged_page() -> None:
     for page in ("training", "plan", "planning"):
         assert Share("x", "t", (page,), False).allows("GET", "/planning")
     assert not Share("x", "t", ("sleep",), False).allows("GET", "/planning")
+    # Training → Form and Performance took in the former Training analysis (#247).
+    zones = Share("x", "t", ("zones",), False)
+    for path in ("/form", "/training", "/power_curve", "/fitness-markers", "/race-predictions"):
+        assert zones.allows("GET", path), path
 
 
 def test_mcp_plan_vs_done_and_projection(runtime, monkeypatch) -> None:

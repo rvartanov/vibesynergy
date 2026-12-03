@@ -9,7 +9,7 @@ import { mountRevisionStatus } from "./revision_status.js";
 import { versionLinkHtml } from "./about_version.js";
 import { hideNews, showNews } from "./release_news.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
-import { REDIRECTS, START_PAGES, drawMore, drawNav, drawTabs, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
+import { REDIRECTS, START_PAGES, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
 import { applyPalette, applyTheme, persistPalette, storedPalette, storedTheme } from "./theme.js";
 const PAGE_LOADERS = {
   dashboard: () => import("./pages/dashboard.js"),
@@ -247,6 +247,8 @@ function shareAllows(name, args = []) {
   if (page === "knowledge") return sharedPages.has("knowledge") || sharedPages.has("coach");
   if (page === "coach") return sharedPages.has("coach") && !["memory", "settings"].includes(args[0]);
   if (page === "planning") return PLANNING_SHARES.some((id) => sharedPages.has(id));
+  // Training → Form took in the plan's former Training analysis (#247).
+  if (page === "zones" && args[0] === "form") return sharedPages.has("zones") || PLANNING_SHARES.some((id) => sharedPages.has(id));
   // Health → Diary (#247) was a section of the start page; a link that shares it opens both.
   if (page === "diary") return sharedPages.has("diary");
   // The start page shows the sections a link allows (its old pages: day, diary, calendar).
@@ -268,6 +270,11 @@ function applyRedirects() {
   // thresholds, time zone and units to Settings → System.
   if (name === "settings" && (parts[1] === "you" || parts[1] === "profile")) {
     history.replaceState(null, "", `#/zones${search ? `?${search}` : ""}`);
+    return true;
+  }
+  // The former Training analysis is part of Training → Form (#247).
+  if (name === "planning" && parts[1] === "analysis") {
+    history.replaceState(null, "", `#/zones/form${formQuery(search)}`);
     return true;
   }
   if (!parts.length || !Object.hasOwn(REDIRECTS, name)) return false;

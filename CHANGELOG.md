@@ -69,6 +69,26 @@ The short "What changed" the portal shows after an update is in
   concept and Annuleren works as before (#247).
 - Plan → Kalender opens on the week on your phone and on the month on a laptop. The day you
   pick no longer repeats its measurements; "Open de dag" shows them on Vandaag (#247).
+- Training → Vorm now holds everything about your form: fitness, fatigue and form with the
+  line to your races, the volume per week and the time in zones (the former
+  Trainingsanalyse, whose address now opens Vorm). One row of choices for the whole page:
+  Bereik and Sport, and folded away how load is counted (VibeSynergy, TRIMP, TSS or Garmin,
+  with or without coaching). The duplicate fitness tiles and chart are gone (#247).
+- The form line takes the colour of its zone (Overgang, Fris, Grijze zone, Optimaal, Hoog
+  risico), with a mark on days in Overgang or Hoog risico and the zone's name in the key and
+  when you point at a day; also in the Vorm tile (#218, #247).
+- Training → Prestaties is a page of its own: Beste prestaties, Wedstrijdvoorspelling (moved
+  from Vorm), Fitheidsindicatoren (VO2max and fitheidsleeftijd) and the Vermogenscurve, which
+  loads when you open it. The table "Beste hardloopprestaties" was the same as Beste
+  prestaties and is gone (#247).
+- Training → Materiaal is a list of closed rows: each item shows how far it has gone and what
+  needs attention; open one to see and change it, one at a time. Your changes are kept with
+  Opslaan, never while you type. Eigen materiaal toevoegen opens the new item with the cursor
+  in it; Materiaal op Strava en Garmin folds away once everything is matched (#247).
+- Zones & drempels opens one sport at a time; VO2max moved to Prestaties and the
+  herstelwaarden are folded away (their home is Gezondheid → Herstel) (#247).
+- The activity page starts with the facts, how it went and the charts; your texts, gear,
+  photos and diary follow, and weather, training load and sources are folded together (#247).
 
 ## 0.1.0-beta.0.42 – 3-12-2026
 

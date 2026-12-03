@@ -56,12 +56,12 @@ function channels(sport) {
   ].filter(Boolean);
 }
 
-// VibeSynergy's own training load next to intervals.icu's; provenance, so collapsed.
+// VibeSynergy's own training load: provenance, in the closed "Weather, load and sources".
 const LOAD_METHODS = { power: N("from power"), hr_stream: N("from heart rate"), hr: N("from average heart rate"), pace: N("from pace") };
 function ownLoadHtml(load) {
   if (!load) return "";
-  return `<details class="card collapsible"><summary>${esc(t("Training load: {n}", { n: number(load.load) }))}</summary>
-    <p class="sub">${esc(t("Counted {method}, with your thresholds of that day. This is what your fitness is built from.", { method: t(LOAD_METHODS[load.method] || load.method) }))}</p></details>`;
+  return `<h2>${esc(t("Training load: {n}", { n: number(load.load) }))}</h2>
+    <p class="sub">${esc(t("Counted {method}, with your thresholds of that day. This is what your fitness is built from.", { method: t(LOAD_METHODS[load.method] || load.method) }))}</p>`;
 }
 
 // A multisport holder lists its parts; a part links back to its holder.
@@ -100,21 +100,21 @@ export async function render(view, { args, meta, stale }) {
     </div>
     <section class="card facts-card">${factsHtml(a)}</section>
     ${multisportHtml(reply.data.multisport)}
-    ${meta.data.share ? "" : `<section class="card workout-texts" aria-labelledby="wt-title" data-workout-texts hidden></section>`}
-    ${meta.data.share ? "" : `<section class="card workout-gear" aria-labelledby="wg-title" data-workout-gear hidden></section>`}
-    <section class="card workout-media" aria-labelledby="wm-title" data-workout-media hidden></section>
-    ${meta.data.share ? "" : markCardHtml(a)}
     ${effortCardHtml(effort, !!meta.data.share)}
-    <section class="card activity-notes" data-activity-notes${notes.length ? "" : " hidden"}>${notesHtml(notes)}</section>
     ${hasRoute ? `<section class="card map-card"><div class="map" role="region" aria-label="${esc(t("Route map"))}"></div></section>` : ""}
     ${panels.length ? `<section class="card"><h2>${t("Over time")}</h2><div class="streams" role="img" aria-label="${esc(t("{channels} over the activity", { channels: panels.map((p) => p[1]).join(", ") }))}"></div>${streamZoneLegend(zones, panels, a.sport)}</section>` : ""}
     ${laps.length > 1 ? `<section class="card">${lapsHtml(laps, a.sport, zones)}</section>` : ""}
-    <section class="grid two">
-      ${zones.length ? `<div class="card">${zonesHtml(zones, a.sport)}</div>` : ""}
-      <div class="card">${sourcesHtml(sources, a)}</div>
-    </section>
-    <p class="sub" data-activity-weather></p>
-    ${ownLoadHtml(reply.data.own_load)}
+    ${zones.length ? `<section class="card">${zonesHtml(zones, a.sport)}</section>` : ""}
+    ${meta.data.share ? "" : markCardHtml(a)}
+    ${meta.data.share ? "" : `<section class="card workout-texts" aria-labelledby="wt-title" data-workout-texts hidden></section>`}
+    ${meta.data.share ? "" : `<section class="card workout-gear" aria-labelledby="wg-title" data-workout-gear hidden></section>`}
+    <section class="card workout-media" aria-labelledby="wm-title" data-workout-media hidden></section>
+    <section class="card activity-notes" data-activity-notes${notes.length ? "" : " hidden"}>${notesHtml(notes)}</section>
+    <details class="card collapsible activity-background"><summary>${esc(t("Weather, load and sources"))}</summary>
+      <p class="sub" data-activity-weather></p>
+      ${ownLoadHtml(reply.data.own_load)}
+      ${sourcesHtml(sources, a)}
+    </details>
     ${meta.data.share ? "" : `<details class="card collapsible activity-settings" data-activity-settings>
       <summary>${t("Settings for this activity")}</summary>
       <section aria-labelledby="activity-purpose-title"><h3 id="activity-purpose-title">${t("Session purpose")}</h3><label>${t("Purpose")}
