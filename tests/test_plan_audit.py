@@ -524,7 +524,8 @@ def test_a_case_reads_as_valid_builder_settings() -> None:
 # The invariants no input may break, even before phase B: a crash, a non-deterministic
 # season, training on a rest or race day, a fixed moment off its day, a "sometimes" moment
 # that holds something, a workout that leans on another one, does not read back, has a step
-# without a length (#290 F5) or a target the watch cannot take.
+# without a length (#290 F5) or a target the watch cannot take, and a long session that
+# jumps more than the KB's step or stays under the KB's build-up without a note (#290 F20).
 ALWAYS = (
     "season.builds",
     "season.deterministic",
@@ -535,6 +536,8 @@ ALWAYS = (
     "workout.parses",
     "workout.step_length",
     "workout.targets",
+    "long.step",
+    "long.grow_start",
 )
 
 
