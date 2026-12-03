@@ -37,6 +37,7 @@ const PAGE_LOADERS = {
 };
 const CHART_PAGES = new Set([
   "dashboard", "metrics", "sleep", "sql", "planning", "activity", "body", "correlations",
+  "recovery", "injuries", "zones",
 ]);
 let chartsLoaded = false;
 
@@ -251,6 +252,8 @@ function shareAllows(name, args = []) {
   if (page === "zones" && args[0] === "form") return sharedPages.has("zones") || PLANNING_SHARES.some((id) => sharedPages.has(id));
   // Health → Diary (#247) was a section of the start page; a link that shares it opens both.
   if (page === "diary") return sharedPages.has("diary");
+  // Health → Complaints took in the diary's complaints (#247).
+  if (page === "injuries") return sharedPages.has("injuries") || sharedPages.has("diary");
   // The start page shows the sections a link allows (its old pages: day, diary, calendar).
   if (page === "dashboard") return START_PAGES.some((id) => sharedPages.has(id));
   return sharedPages.has(page);

@@ -1,8 +1,10 @@
-// Recovery: how rested you are. HRV against your own normal band (the band is the
-// signal, one night is not), resting heart rate, Garmin's readiness and Body Battery per
-// day, and your morning check-ins. Missing data is never drawn as zero.
+// Health → Recovery (#247): how rested you are. HRV against your own normal band (the band
+// is the signal, one night is not; each night takes the colour of where it falls, #218),
+// resting heart rate, Paraatheid and Body Battery per day, and the recovery markers your AI
+// coach reads (moved here from Zones & thresholds). The morning check-ins are in the Diary.
+// Missing data is never drawn as zero.
 import { get } from "../api.js";
-import { alpha, mount, token, tooltipBase } from "../charts.js";
+import { alpha, mount, rangeColour, token, tooltipBase } from "../charts.js";
 import { esc, isNum, number, shortDate } from "../format.js";
 import { N, t } from "../i18n.js";
 import {
@@ -18,13 +20,6 @@ import {
 const STORAGE = "vibesynergy.period.recovery";
 const DEFAULT = { period: "last_1m" };
 const EXTRA = [["last_12m", N("12 months")]];
-const CHECKIN = [
-  ["sleep_quality", N("Sleep")],
-  ["soreness", N("Muscle soreness")],
-  ["mood", N("Mood")],
-  ["stress", N("Stress")],
-  ["motivation", N("Motivation")],
-];
 
 function column(data, metric) {
   const i = data.columns.indexOf(metric);
@@ -74,9 +69,30 @@ function lineChart(el, data, lines, { band = null } = {}) {
     lineStyle: { width: 2, color: token(colour) },
     itemStyle: { color: token(colour) },
   }));
+  let tooltip = { ...tooltipBase(), trigger: "axis" };
   if (band) {
     const low = column(data, band[0]);
     const high = column(data, band[1]);
+    // Each night of the first line takes the colour of where it falls against the band;
+    // a night below it also gets a marker (never colour alone). The line keeps its colour.
+    const values = series[0].data;
+    const places = values.map((v, i) => bandPlace(v, low[i], high[i]));
+    series[0].data = values.map((v, i) => {
+      const place = places[i];
+      if (!place) return v;
+      const point = { value: v, itemStyle: { color: rangeColour(BAND_TONES[place]) } };
+      return place === "below" ? { ...point, symbol: "triangle", symbolSize: 9 } : point;
+    });
+    const unit = band[2] || "";
+    tooltip = {
+      ...tooltip,
+      formatter: (items) => {
+        const i = items[0].dataIndex;
+        const v = values[i];
+        const place = places[i];
+        return `<b>${esc(shortDate(days[i]))}</b><br>${esc(series[2].name)} ${isNum(v) ? esc(`${number(v)}${unit ? ` ${unit}` : ""}`) : "—"}${place ? `<br>${esc(t(BAND_WORDS[place]))}` : ""}${isNum(low[i]) && isNum(high[i]) ? ` (${esc(number(low[i]))}–${esc(number(high[i]))})` : ""}`;
+      },
+    };
     // The normal band as a shaded area: an invisible base plus the band's height.
     series.unshift(
       { name: "low", type: "line", data: low, stack: "band", lineStyle: { opacity: 0 }, symbol: "none", tooltip: { show: false } },
@@ -96,17 +112,38 @@ function lineChart(el, data, lines, { band = null } = {}) {
     grid: { left: 44, right: 16, top: 16, bottom: 28 },
     xAxis: { type: "category", data: days, axisLabel: { color: muted, formatter: (d) => shortDate(d) }, axisLine: { lineStyle: { color: token("axis") } }, axisTick: { show: false } },
     yAxis: { type: "value", scale: true, splitNumber: 3, axisLabel: { color: muted }, splitLine: { lineStyle: { color: token("grid") } } },
-    tooltip: { ...tooltipBase(), trigger: "axis" },
+    tooltip,
     series,
   });
 }
 
-function checkinsHtml(checkins) {
-  if (!checkins.length) return `<p class="empty">${esc(t("No check-ins in this period."))}</p>`;
-  const head = CHECKIN.map(([, label]) => `<th scope="col" class="num">${esc(t(label))}</th>`).join("");
-  const rows = checkins.map((c) => `<tr><th scope="row">${esc(shortDate(c.date))}</th>${CHECKIN.map(([field]) => `<td class="num">${isNum(c[field]) ? esc(number(c[field])) : "—"}</td>`).join("")}<td>${esc(c.note || "")}</td></tr>`).join("");
-  return `<div class="table-wrap"><table aria-label="${esc(t("Morning check-ins"))}"><thead><tr><th scope="col">${esc(t("Day"))}</th>${head}<th scope="col">${esc(t("Note"))}</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="sub">${esc(t("1 to 5; for soreness and stress, 1 is none."))}</p>`;
+// Where a night's HRV falls against your normal band: its range role (#218). The band is
+// your own baseline; no band, no range.
+const BAND_TONES = { below: "warning", within: "good", above: "info" };
+const BAND_WORDS = { below: N("below your normal band"), within: N("within your normal band"), above: N("above your normal band") };
+const TONE_VAR = { good: "--msg-success", warning: "--msg-warning", info: "--msg-info" };
+
+export function bandPlace(value, low, high) {
+  if (!isNum(value) || !isNum(low) || !isNum(high)) return null;
+  return value < low ? "below" : value > high ? "above" : "within";
+}
+
+function bandKeyHtml() {
+  return `<div class="legend key rec-band-key"><span class="sub">${esc(t("Each night against your normal band"))}:</span>${Object.entries(BAND_TONES)
+    .map(([place, tone]) => `<span><i style="background:var(${TONE_VAR[tone]})"></i>${esc(t(BAND_WORDS[place]))}${place === "below" ? " ▲" : ""}</span>`)
+    .join("")}</div>`;
+}
+
+function markersHtml(markers) {
+  const m = markers || {};
+  const items = [];
+  if (m.resting_hr) items.push(t("Resting heart rate: {value} bpm on average over 60 days", { value: number(m.resting_hr.value) }));
+  if (m.hrv_low && m.hrv_high) items.push(t("HRV: your normal range is {low}–{high} ms", { low: number(m.hrv_low.value), high: number(m.hrv_high.value) }));
+  if (m.hrv_week) items.push(t("HRV this week: {value} ms", { value: number(m.hrv_week.value) }));
+  if (!items.length) return "";
+  return `<section class="card" aria-labelledby="rec-markers"><h2 id="rec-markers">${esc(t("Recovery markers"))}</h2>
+    <ul>${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+    <p class="sub">${esc(t("Measured by Garmin. Your AI coach uses them to judge recovery."))}</p></section>`;
 }
 
 export async function render(view, { query, meta, stale }) {
@@ -114,7 +151,7 @@ export async function render(view, { query, meta, stale }) {
   const value = mergePeriodValue(query, STORAGE, DEFAULT, { today });
   const reply = await get("recovery", apiParams(value, today));
   if (stale()) return;
-  document.title = `${t("Recovery")} · VibeSynergy`;
+  document.title = `${t("Recovery")} · ${t("Health")} · VibeSynergy`;
   const { data, meta: replyMeta } = reply;
   const s = data.series;
   const has = (metric) => column(s, metric).some(isNum);
@@ -125,12 +162,14 @@ export async function render(view, { query, meta, stale }) {
     ${tilesHtml(s)}
     <section class="card"><h2>${t("HRV and your normal band")}</h2>
       ${has("hrv.night_avg") ? `<div class="chart rec-hrv" role="img" aria-label="${esc(t("HRV per night with your normal band"))}"></div>
+      ${bandKeyHtml()}
       <p class="sub">${esc(t("A night outside the band is not a signal on its own; several nights in a row are."))}</p>` : `<p class="empty">${esc(t("No HRV in this period."))}</p>`}</section>
     <section class="card"><h2>${t("Resting heart rate")}</h2>
       ${has("hr.resting") ? `<div class="chart rec-rhr" role="img" aria-label="${esc(t("Resting heart rate per day"))}"></div>` : `<p class="empty">${esc(t("No resting heart rate in this period."))}</p>`}</section>
     <section class="card"><h2>${t("Readiness and Body Battery")}</h2>
       ${has("recovery.readiness") || has("recovery.body_battery.max") ? `<div class="chart rec-ready" role="img" aria-label="${esc(t("Readiness and highest Body Battery per day"))}"></div>` : `<p class="empty">${esc(t("No readiness in this period."))}</p>`}</section>
-    <details class="card collapsible"><summary>${esc(t("Morning check-ins ({n})", { n: data.checkins.length }))}</summary>${checkinsHtml(data.checkins)}</details>`;
+    ${markersHtml(data.markers)}
+    <p class="sub">${esc(t("Your morning check-ins are in the diary:"))} <a href="#/diary">${esc(t("Health → Diary"))}</a></p>`;
   bindPeriodPicker(view, {
     id: "period",
     value,
@@ -144,7 +183,7 @@ export async function render(view, { query, meta, stale }) {
     },
   });
   const hrv = view.querySelector(".rec-hrv");
-  if (hrv) lineChart(hrv, s, [["hrv.night_avg", N("HRV"), "s1"]], { band: ["hrv.baseline_low", "hrv.baseline_high"] });
+  if (hrv) lineChart(hrv, s, [["hrv.night_avg", N("HRV"), "s1"]], { band: ["hrv.baseline_low", "hrv.baseline_high", "ms"] });
   const rhr = view.querySelector(".rec-rhr");
   if (rhr) lineChart(rhr, s, [["hr.resting", N("Resting heart rate"), "s2"]]);
   const ready = view.querySelector(".rec-ready");

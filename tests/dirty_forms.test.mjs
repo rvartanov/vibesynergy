@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  dropForm,
   dropUnsaved,
   holdsInput,
   isDirty,
+  keepForm,
   keepUnsaved,
   markClean,
   markDirty,
@@ -108,4 +110,17 @@ test("a storage that throws leaves the page working", () => {
   keepUnsaved("plan-builder", { a: 1 }, broken);
   assert.equal(storedUnsaved("plan-builder", broken), null);
   dropUnsaved("plan-builder", broken);
+});
+
+test("a page with several forms keeps and drops each form's input on its own (#247)", () => {
+  const storage = memory();
+  keepForm("complaints", "complaint-add", [["note", "Synthetic"]], storage);
+  keepForm("complaints", "complaint-a1", [["pain", "4"]], storage);
+  assert.deepEqual(Object.keys(storedUnsaved("complaints", storage)), ["complaint-add", "complaint-a1"]);
+  markDirty("complaint-add");
+  dropForm("complaints", "complaint-add", storage);
+  assert.deepEqual(storedUnsaved("complaints", storage), { "complaint-a1": [["pain", "4"]] });
+  assert.equal(isDirty("complaint-add"), false);
+  dropForm("complaints", "complaint-a1", storage);
+  assert.equal(storedUnsaved("complaints", storage), null);
 });

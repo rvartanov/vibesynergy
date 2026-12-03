@@ -927,6 +927,19 @@ ITEMS: tuple[Item, ...] = (
         "you",
         "In the plan builder's Preferences, one row is open at a time, like the fixed moments.",
     ),
+    Item(
+        "247-health",
+        "you",
+        "Complaints is the one place for pain and injuries: add one with the body map, open "
+        "one row at a time to log today's pain with Save, and see the pain next to your "
+        "training. The diary holds your notes and check-ins day by day.",
+    ),
+    Item(
+        "247-recovery",
+        "you",
+        "Recovery shows each night's HRV in the colour of where it falls against your normal "
+        "band, with a mark below it, and your recovery markers that were under Zones.",
+    ),
 )
 
 VERSION = RELEASES[0].version

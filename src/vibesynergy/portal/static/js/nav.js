@@ -53,7 +53,8 @@ export const HOMES = [
       tab("recovery", N("Recovery"), "recovery"),
       tab("sleep", N("Sleep"), "sleep"),
       tab("body", N("Body"), "body"),
-      tab("injuries", N("Complaints"), "injuries"),
+      // The diary's complaints moved here (#247): a link that shares the diary sees them too.
+      tab("injuries", N("Complaints"), "injuries", ["injuries", "diary"]),
       tab("diary", N("Diary"), "diary"),
     ],
   },

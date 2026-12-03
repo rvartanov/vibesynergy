@@ -617,6 +617,17 @@ table.activities td { vertical-align: middle; }
 .gear-form { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
 .gear-form textarea, .gear-form input { width: 100%; }
 
+/* Health → Complaints and Diary (#247): complaints as an accordion like gear; the forms open
+   from a button. */
+.complaint-pain { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
+.complaint-pain input:not([type=checkbox]) { width: 100%; }
+.complaint-pain .actions, .complaint-add .actions, .diary-note .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; }
+.complaint-add { margin-top: 0; }
+.complaint-add h2, .diary-note h2 { margin: 0; }
+.diary-note { margin-top: 0; }
+.diary-note:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-2); }
+.rec-band-key { margin-top: var(--space-1); }
+
 /* Training → Form (#247): one row of choices for the page; how load is counted folds away. */
 .form-filters { align-items: center; }
 .form-filters .form-more { flex-basis: 100%; }

@@ -599,17 +599,24 @@ Details: [SOURCES.md](SOURCES.md).
 
 ## Health
 
-- **Recovery**: HRV against your own normal band, resting heart rate, readiness, Body Battery,
-  morning check-ins. Missing days are never drawn as zero.
+- **Recovery**: HRV against your own normal band, each night in the colour of where it falls
+  (below the band also marked), resting heart rate, Paraatheid and Body Battery, and the
+  recovery markers your AI coach reads (resting heart rate over 60 days, HRV normal range,
+  HRV this week). Missing days are never drawn as zero.
 - **Sleep**: stages and score per night, bed and wake times and their regularity, hypnograms,
   the other nightly measurements, and the nights the sleep check marked, with the reason.
   Badly recorded or incomplete nights stay out of the HRV, sleep and readiness baselines and
   trends.
 - **Body**: weigh-ins with a smoothed trend, body composition, blood pressure.
-- **Diary**: morning check-in (stays in VibeSynergy), notes with tags (e.g. sick, travel),
-  linked to activities; optional private copy of notes to intervals.icu.
-- **Complaints & injuries**: pain per day on a body map, how it went, fixed warning rules (not a
-  diagnosis), what healed.
+- **Complaints**: the one home of complaints and injuries. Add one on a body map; each
+  complaint is a closed row (latest pain, since when, how it goes), one open at a time, with
+  fixed warning rules (not a diagnosis), the pain per day next to your training, today's pain
+  with its own Save button, how it goes (improving, worse again, resolved) and notes (physio
+  advice, return-to-run step); what healed folds away. Unsaved input is offered back after a
+  reload. A link that shares the diary also shows the complaints.
+- **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and day by
+  day your notes, morning check-ins (stay in VibeSynergy) and workouts; optional private copy
+  of notes to intervals.icu. The check-in is made on Today or with +.
 
 ## Insight
 
