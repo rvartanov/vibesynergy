@@ -5,6 +5,7 @@ import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { bindBugReport } from "./bugreport.js";
 import { ago, esc, timeOfDay } from "./format.js";
 import { mountPageRefresh } from "./page_refresh.js";
+import { mountRevisionStatus } from "./revision_status.js";
 import { versionLinkHtml } from "./about_version.js";
 import { hideNews, showNews } from "./release_news.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
@@ -593,8 +594,13 @@ async function redraw() {
   }
 }
 
-// Refresh by hand, on every page (#266): "Updated 14:05 · Refresh" under the header.
+// Refresh by hand, on every page (#266): "Updated 14:05 · Refresh" under the header, with
+// a running plan revision's progress in front of it (#267).
+const revisionLine = document.createElement("span");
+revisionLine.dataset.revisionHeader = "";
+mountRevisionStatus(revisionLine, { live: true });
 const pageRefresh = mountPageRefresh(header, {
+  extra: revisionLine,
   refresh: async () => {
     if (refreshing) return;
     invalidateMeta();

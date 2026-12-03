@@ -100,6 +100,20 @@ def register(kit: ToolKit) -> None:
             "flags": found.get("flags"),
             "queued": found.get("queued"),
             "plan_note": found.get("error"),
+            **_behind(found),
+        }
+
+    def _behind(found: dict[str, Any]) -> dict[str, Any]:
+        """A change that waits for the running plan revision (#267): saved, and the plan
+        follows it when that revision ends."""
+        from vibesynergy.coach_runner import replan
+
+        if not found.get("behind"):
+            return {}
+        return {
+            "queued_behind_revision": True,
+            "revision_progress": found["behind"],
+            "summary": replan.summary(found["behind"]),
         }
 
     @tool(READ, "read")

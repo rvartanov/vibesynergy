@@ -68,6 +68,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import threading
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -339,7 +340,10 @@ def check(rt, now: datetime | None = None) -> dict[str, Any] | None:
             before = dict(waiting.get("race_before") or {})
             for ident, info in ((stored or {}).get("race_info") or {}).items():
                 before.setdefault(ident, info)
+            # What a change carried out on purpose added (``now``, its revisions, the
+            # athlete's words, an interrupted run, #245 #267) stays with the new changes.
             doc["pending"] = {
+                **waiting,
                 "changes": _merge(waiting.get("changes") or {}, found),
                 "race_before": before,
                 "trigger_info": {**(waiting.get("trigger_info") or {}), **info},
@@ -384,17 +388,38 @@ def state(rt) -> dict[str, Any]:
 
 
 def busy(rt) -> bool:
-    """A replan is queued or running: never two at once."""
+    """A replan is queued or running: never two at once (``_active_job``)."""
+    return _active_job(rt) is not None
+
+
+def _active_job(rt) -> dict[str, Any] | None:
+    """The replan job that is queued, or running and not yet ended (#267): a job whose run
+    has ended is still "running" in the queue while ``after_run`` finishes, and the next
+    revision may be queued from there."""
     from vibesynergy.coach_runner import schedule
+    from vibesynergy.store.schema import coach_run
     from vibesynergy.store.schema import job as job_table
 
     with rt.engine.connect() as conn:
         rows = conn.execute(
-            select(job_table.c.payload).where(
-                job_table.c.kind == schedule.JOB, job_table.c.status.in_(("queued", "running"))
+            select(job_table.c.id, job_table.c.status, job_table.c.payload, job_table.c.created_at)
+            .where(job_table.c.kind == schedule.JOB, job_table.c.status.in_(("queued", "running")))
+            .order_by(job_table.c.id)
+        ).mappings()
+        for row in rows:
+            payload = row["payload"]
+            if not isinstance(payload, dict) or payload.get("job") != TASK:
+                continue
+            if row["status"] == "queued":
+                return dict(row)
+            status = conn.scalar(
+                select(coach_run.c.status).where(
+                    coach_run.c.job == TASK, coach_run.c.run_key == payload.get("run_key")
+                )
             )
-        ).scalars()
-        return any(isinstance(p, dict) and p.get("job") == TASK for p in rows)
+            if status in (None, "running"):
+                return dict(row)
+    return None
 
 
 def runs_today(rt, now: datetime) -> int:
@@ -428,6 +453,10 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
     except Exception:  # a failure here never stops the other runs
         log.exception("checking the replan fingerprint failed")
         return None
+    try:
+        release_stale(rt, now)  # held changes whose revision is gone (#267)
+    except Exception:
+        log.exception("carrying out the held plan changes failed")
     if not enabled(rt) or (cfg.tasks.get(TASK) or {}).get("on") is False:
         return None
     pending = state(rt).get("pending")
@@ -456,6 +485,8 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
             # The revision the change already made at once (#245): the AI coach tunes it.
             "revisions": pending.get("revisions") or [],
             "requests": pending.get("requests") or [],
+            # The revision this one interrupted (#267): the AI coach tunes for both causes.
+            "interrupted": pending.get("interrupted"),
         },
     }
 
@@ -465,13 +496,15 @@ def queue_now(
     *,
     revision: int | None = None,
     request: str | None = None,
+    interrupted: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Queue the replan for a change carried out on purpose, without the quiet wait (#245):
     the athlete's Doorvoeren in the portal, or a change he asked the AI coach for. The
     change itself is already saved and the builder's revision (``revision``) applied; the
     replan lets the AI coach fine-tune that same revision. ``request``: the athlete's words,
-    for the run. Returns ``{"queued", "job_id"?, "why"?}``; ``why`` says why nothing was
+    for the run; ``interrupted``: the revision whose tuning this change interrupted (#267).
+    Returns ``{"queued", "job_id"?, "why"?}``; ``why`` says why nothing was
     queued (the task is off, nothing changed, a replan is busy or the day's limit is hit:
     then it follows by the usual rules)."""
     from vibesynergy.coach_runner import runner, schedule
@@ -496,6 +529,8 @@ def queue_now(
         pending["revisions"] = sorted({*(pending.get("revisions") or []), int(revision)})
     if request:
         pending["requests"] = [*(pending.get("requests") or []), request[:1000]][-5:]
+    if interrupted:
+        pending["interrupted"] = interrupted
     doc["pending"] = pending
     store.set(STATE_DOC, doc)
     cfg = schedule._active(rt)  # pyright: ignore[reportPrivateUsage]
@@ -812,6 +847,8 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
         out["rerender"] = _rerender(rt, today, cause, horizon_end, out["revision"])
         out["revision"] = out["revision"] or out["rerender"].get("revision")
     out["requests"] = [str(r) for r in payload.get("requests") or []][:5]
+    if isinstance(payload.get("interrupted"), dict):
+        out["interrupted"] = payload["interrupted"]
     out["method"] = _method(rt)
     comments = plan_revision.open_comments(rt.engine, exclude_author=RUNNER_AUTHOR)
     out["comments"] = [int(c["id"]) for c in comments]
@@ -920,11 +957,16 @@ def _adopted(rt, payload: dict[str, Any]) -> int | None:
 def after_run(rt) -> None:
     """When a replan run ends, however it ends: one mirror of the revision to intervals.icu
     (the builder's changes and the AI coach's tuning together, #229 phase 4). While the run
-    writes, the mirror waits (``plan_model.revision_in_progress``)."""
+    writes, the mirror waits (``plan_model.revision_in_progress``). Then the changes that
+    waited behind it are carried out (``release``, #267)."""
     from vibesynergy.query import plan_model
 
     if getattr(rt, "jobs", None) is None:
         return
+    try:
+        release(rt)
+    except Exception:  # the run's own outcome stands; the scheduler tries again
+        log.exception("carrying out the changes that waited for the replan run failed")
     try:
         plan_model.mirror_soon(rt.jobs)
     except Exception:  # the run's own outcome stands
@@ -962,6 +1004,14 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "De planbouwer leest deze aanleiding niet; er is nog geen herziening. Is er iets "
             "nodig, dan maakt je eerste vibesynergy_revision_tune een nieuwe herziening met "
             "deze aanleiding."
+        )
+    stopped = prepared.get("interrupted") or {}
+    if stopped:
+        which = f"herziening #{stopped['revision']}" if stopped.get("revision") else "de vorige run"
+        lines.append(
+            f"Deze wijziging onderbrak {which} (aanleiding: {stopped.get('cause') or '?'}) "
+            "voordat die was afgestemd; wat de planbouwer daar deed staat. Stem nu af vanuit "
+            "de samengevoegde stand en neem beide aanleidingen mee."
         )
     triggers = [i for i in prepared["cause"].get("items") or [] if i.get("kind") == "trigger"]
     for item in triggers:
@@ -1021,6 +1071,8 @@ def nothing_to_do(prepared: dict[str, Any]) -> bool:
     actions = set(prepared.get("actions") or [])
     if "trigger" in kinds and (not actions or "tune" in actions):
         return False  # a trigger whose action is tune is for the AI coach (#259)
+    if prepared.get("interrupted"):
+        return False  # the interrupted revision was not tuned yet (#267)
     rerendered = "rerender" in prepared and not (prepared["rerender"] or {}).get("error")
     return (
         not prepared.get("revision")
@@ -1029,3 +1081,343 @@ def nothing_to_do(prepared: dict[str, Any]) -> bool:
         and (bool(prepared.get("from_day")) or rerendered)
         and kinds <= {"race", "event", "settings", "trigger"}
     )
+
+
+# --- progress, a change while one runs, and interrupting (#267) --------------------------------
+#
+# A revision runs in three steps: the builder (queued, or ``prepare``), the AI coach's
+# fine-tuning (the model's turns) and the mirror to intervals.icu and from there Garmin (the
+# ``plan_mirror`` job after the run). ``progress`` reads them from the job queue and the run,
+# for the portal's status line and the AI coach (MCP). A change while one runs is **held**
+# (``hold``): the athlete's Doorvoeren with "Wacht en voer daarna uit", and every direct
+# change of an AI coach (MCP). When the run ends, ``release`` carries the held changes out
+# (``after_run``), so the plan follows them from the state the running revision left.
+# "Onderbreken en nu uitvoeren" also asks the run to stop (``interrupt``): the runner checks
+# ``cancelled`` before each model turn and tool call, so the builder's revision stands, the
+# fine-tuning stops between two steps (never halfway a write) and the revision's entry says
+# it was interrupted (``interrupted``). Every revision keeps its own one undo.
+
+CANCEL_DOC = "replan_cancel"
+HELD_DOC = "replan_held"
+STEPS = ("builder", "coach", "mirror")
+INTERRUPTED = "interrupted"  # the stop reason of a run that a newer change interrupted
+HELD = "replan.held"  # a change that waits for the running revision (audit)
+INTERRUPT = "replan.interrupt"  # the athlete interrupted the running revision (audit)
+RELEASED = "replan.released"  # the held changes were carried out (audit)
+DONE_SHOWN = timedelta(minutes=10)  # "Schema herzien" stays this long after the run
+MIRROR_SHOWN = timedelta(minutes=30)  # a mirror after this is not the revision's own
+HELD_STALE = timedelta(minutes=2)  # held changes with no run to wait for (a restart)
+MAX_HELD = 50
+_LOCK = threading.Lock()
+
+
+def _store(rt):
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    return runner_settings.store(rt)
+
+
+def _iso(value: Any) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _held_doc(rt) -> dict[str, Any]:
+    doc = _store(rt).get(HELD_DOC)
+    return dict(doc) if isinstance(doc, dict) else {}
+
+
+def held(rt) -> list[dict[str, Any]]:
+    """The changes that wait for the running revision, oldest first."""
+    return [i for i in _held_doc(rt).get("items") or [] if isinstance(i, dict)]
+
+
+def _run_row(rt, run_key: Any) -> dict[str, Any] | None:
+    from vibesynergy.store.schema import coach_run
+
+    with rt.engine.connect() as conn:
+        row = (
+            conn.execute(
+                select(coach_run).where(coach_run.c.job == TASK, coach_run.c.run_key == run_key)
+            )
+            .mappings()
+            .first()
+        )
+    return dict(row) if row else None
+
+
+def _mirror_waits(rt) -> bool:
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import job as job_table
+
+    with rt.engine.connect() as conn:
+        return (
+            conn.execute(
+                select(job_table.c.id).where(
+                    job_table.c.kind == plan_model.MIRROR_JOB,
+                    job_table.c.status.in_(("queued", "running")),
+                )
+            ).first()
+            is not None
+        )
+
+
+def _step(n: int) -> dict[str, Any]:
+    return {"step": n, "steps": len(STEPS), "phase": STEPS[n - 1]}
+
+
+def progress(rt, now: datetime | None = None) -> dict[str, Any]:
+    """Where the revision is: ``state`` idle, running (``step`` 1 to 3 with its ``phase``:
+    builder, coach, mirror) or done (``outcome`` done, interrupted or failed, for
+    ``DONE_SHOWN``); ``started_at``, ``revision`` (its link), ``stopping`` (asked to stop)
+    and ``held`` (changes that wait for it)."""
+    now = now or utc_now()
+    out: dict[str, Any] = {"state": "idle", "held": len(held(rt))}
+    active = _active_job(rt)
+    if active is not None:
+        key = (active.get("payload") or {}).get("run_key")
+        run = _run_row(rt, key)
+        prepared = ((run or {}).get("harness") or {}).get("replan")
+        tuning = bool(run and run["status"] == "running" and isinstance(prepared, dict))
+        adopted = [int(r) for r in (active["payload"].get("payload") or {}).get("revisions") or []]
+        revision = (prepared or {}).get("revision") if tuning else None
+        cancel = _store(rt).get(CANCEL_DOC)
+        out.update(
+            state="running",
+            **_step(2 if tuning else 1),
+            started_at=_iso(active["created_at"]),
+            revision=revision or (max(adopted) if adopted else None),
+            stopping=isinstance(cancel, dict) and cancel.get("run_key") == key,
+            run_key=key,
+        )
+        return out
+    from vibesynergy.store.schema import coach_run
+
+    with rt.engine.connect() as conn:
+        last = (
+            conn.execute(
+                select(coach_run)
+                .where(coach_run.c.job == TASK, coach_run.c.finished_at.is_not(None))
+                .order_by(coach_run.c.id.desc())
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+    if last is None:
+        return out
+    prepared = (last.get("harness") or {}).get("replan") or {}
+    since = now - last["finished_at"]
+    revision = prepared.get("revision")
+    common = {
+        "started_at": _iso(last["started_at"]),
+        "finished_at": _iso(last["finished_at"]),
+        "revision": revision,
+        "run_key": last["run_key"],
+    }
+    if revision and since <= MIRROR_SHOWN and _mirror_waits(rt):
+        return {**out, **common, "state": "running", **_step(3), "stopping": False}
+    if since <= DONE_SHOWN:
+        outcome = "failed" if last["status"] == "failed" else "done"
+        if last.get("stop_reason") == INTERRUPTED:
+            outcome = INTERRUPTED
+        return {**out, **common, "state": "done", "outcome": outcome}
+    return out
+
+
+def running(rt, now: datetime | None = None) -> dict[str, Any] | None:
+    """The revision that runs now (the builder or the AI coach), else None. The mirror after
+    it is no reason to wait: a new change then goes through at once."""
+    found = progress(rt, now)
+    return found if found["state"] == "running" and found["step"] < 3 else None
+
+
+def summary(found: dict[str, Any]) -> str:
+    """The progress in one English sentence, for the AI coach (MCP)."""
+    if found.get("state") == "running":
+        what = {
+            "builder": "the plan builder rebuilds the season",
+            "coach": "the AI coach fine-tunes it",
+            "mirror": "it is copied to intervals.icu and Garmin",
+        }[found["phase"]]
+        text = (
+            f"A plan revision is running (step {found['step']} of {found['steps']}: {what}), "
+            f"started {found.get('started_at')}."
+        )
+        if found.get("stopping"):
+            text += " It was asked to stop for a newer change."
+    elif found.get("state") == "done":
+        text = f"The last plan revision ended ({found.get('outcome')})."
+        if found.get("revision"):
+            text += f" Revision #{found['revision']}."
+    else:
+        text = "No plan revision is running."
+    if found.get("held"):
+        text += f" {found['held']} change(s) wait and are carried out when it ends."
+    return text
+
+
+def hold(rt, item: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
+    """Keep a change until the running revision ends (``release``). ``item`` is one of:
+
+    - ``{"kind": "commit", "edits", "author", "builder_author", "reason"}``: the athlete's
+      Doorvoeren, not saved yet;
+    - ``{"kind": "follow", "races", "settings", "author", "request"}``: an AI coach's saved
+      race or setting change that the builder still follows;
+    - ``{"kind": "tool", "name", "arguments", "author", "reason"}``: an AI coach's direct
+      plan change, carried out as ``plan_proposals.execute``.
+
+    Returns the progress."""
+    now = now or utc_now()
+    with _LOCK:
+        doc = _held_doc(rt)
+        items = [*held(rt), {**json.loads(json.dumps(item, default=str)), "at": now.isoformat()}]
+        doc["items"] = items[-MAX_HELD:]
+        _store(rt).set(HELD_DOC, doc)
+    _audit(rt, now, HELD, {"kind": item.get("kind"), "tool": item.get("name")})
+    return progress(rt, now)
+
+
+def interrupt(rt, now: datetime | None = None) -> dict[str, Any] | None:
+    """Ask the running revision to stop (#267): the builder's revision stands, the AI
+    coach's fine-tuning stops at its next step. None when nothing runs."""
+    now = now or utc_now()
+    active = _active_job(rt)
+    if active is None:
+        return None
+    key = (active.get("payload") or {}).get("run_key")
+    _store(rt).set(CANCEL_DOC, {"run_key": key, "at": now.isoformat()})
+    _audit(rt, now, INTERRUPT, {"run_key": key})
+    return progress(rt, now)
+
+
+def cancelled(rt, run_key: str) -> bool:
+    """The run was asked to stop (``interrupt``); the runner asks before each step."""
+    doc = _store(rt).get(CANCEL_DOC)
+    return isinstance(doc, dict) and bool(run_key) and doc.get("run_key") == run_key
+
+
+def interrupted(rt, run_id: int, run_key: str, prepared: dict[str, Any]) -> None:
+    """The run stopped for a newer change: its revision's entry says so, and the next
+    revision (``release``) is told what was left untuned."""
+    from vibesynergy.query import plan_revision
+
+    revision = prepared.get("revision")
+    if revision:
+        try:
+            plan_revision.mark_interrupted(rt.engine, int(revision))
+        except (LookupError, ValueError):
+            log.warning("marking revision %s as interrupted failed", revision, exc_info=True)
+    with _LOCK:
+        doc = _held_doc(rt)
+        doc["interrupted"] = {
+            "run_id": run_id,
+            "revision": revision,
+            "cause": ((prepared.get("cause") or {}).get("text") or "")[:300],
+        }
+        _store(rt).set(HELD_DOC, doc)
+        current = _store(rt).get(CANCEL_DOC)
+        if isinstance(current, dict) and current.get("run_key") == run_key:
+            _store(rt).set(CANCEL_DOC, {})
+
+
+def release(rt, now: datetime | None = None) -> dict[str, Any]:
+    """Carry out the held changes once no revision runs: the AI coach's direct changes in
+    the order they came, the athlete's waiting Doorvoeren (``plan_changes.commit``: one
+    revision, the next ones held again behind it), then the AI coach's saved race and
+    setting changes in one ``plan_changes.follow`` (one builder revision from the combined
+    state, and the replan queued at once to tune it)."""
+    from vibesynergy.coach_runner import runner
+    from vibesynergy.query import plan_changes, plan_proposals
+
+    now = now or utc_now()
+    if busy(rt):
+        return {"released": 0, "why": "busy"}
+    with _LOCK:
+        doc = _held_doc(rt)
+        items = [i for i in doc.get("items") or [] if isinstance(i, dict)]
+        stopped = doc.get("interrupted") if isinstance(doc.get("interrupted"), dict) else None
+        if items or stopped:
+            _store(rt).set(HELD_DOC, {})
+    out: dict[str, Any] = {"released": len(items), "tools": [], "commits": [], "follow": None}
+    if not items:
+        return out
+    for item in (i for i in items if i.get("kind") == "tool"):
+        try:
+            plan_proposals.execute(
+                rt.engine,
+                str(item.get("name")),
+                dict(item.get("arguments") or {}),
+                author=str(item.get("author") or "mcp"),
+                reason=str(item.get("reason") or ""),
+                data_dir=rt.settings.data_dir,
+            )
+            out["tools"].append({"name": item.get("name"), "done": True})
+        except (LookupError, ValueError) as exc:  # the plan moved on: named, not retried
+            log.warning("a held plan change failed: %s: %s", item.get("name"), exc)
+            out["tools"].append({"name": item.get("name"), "done": False, "error": str(exc)})
+    for item in (i for i in items if i.get("kind") == "commit"):
+        # The athlete's Doorvoeren that waited (#267): carried out now, or held again when
+        # another revision got in first; one revision each.
+        try:
+            done = plan_changes.commit(
+                rt,
+                list(item.get("edits") or []),
+                author=str(item.get("author") or "portal"),
+                builder_author=str(item.get("builder_author") or "athlete"),
+                today=now.astimezone(runner.zone(rt)).date(),
+                reason=str(item.get("reason") or "changed in the portal"),
+                when="after",
+                interrupted=stopped,
+            )
+            out["commits"].append({"revision": done.get("revision"), "held": "behind" in done})
+        except (LookupError, ValueError) as exc:  # the race is gone, the setting no longer fits
+            log.warning("a held plan change could not be carried out: %s", exc)
+            out["commits"].append({"error": str(exc)})
+        stopped = None  # only the first is told about the interrupted revision
+    follows = [i for i in items if i.get("kind") == "follow"]
+    if follows:
+        races: dict[str, Any] = {}
+        for item in follows:
+            for ident, before in item.get("races") or []:
+                races.setdefault(str(ident), before)
+        keys = sorted({str(k) for item in follows for k in item.get("settings") or []})
+        words = [str(i["request"]) for i in follows if i.get("request")]
+        out["follow"] = plan_changes.follow(
+            rt,
+            races=list(races.items()),
+            settings=keys,
+            author=str(follows[-1].get("author") or "athlete"),
+            today=now.astimezone(runner.zone(rt)).date(),
+            request=" / ".join(words)[: plan_changes.REQUEST_LIMIT] or None,
+            interrupted=stopped,
+        )
+    _audit(
+        rt,
+        now,
+        RELEASED,
+        {
+            "items": len(items),
+            "tools": out["tools"],
+            "commits": out["commits"],
+            "interrupted": doc.get("interrupted"),
+            "follow": {k: (out["follow"] or {}).get(k) for k in ("revision", "queued", "error")},
+        },
+    )
+    return out
+
+
+def release_stale(rt, now: datetime | None = None) -> None:
+    """Held changes with no revision left to wait for (the service restarted while one ran):
+    the scheduler carries them out (``due``)."""
+    from vibesynergy.query import plan_model
+
+    now = now or utc_now()
+    items = held(rt)
+    if not items or busy(rt):
+        return
+    oldest = min(datetime.fromisoformat(str(i.get("at") or now.isoformat())) for i in items)
+    if now - oldest < HELD_STALE:
+        return  # the run that just ended releases them itself
+    done = release(rt, now)
+    if done.get("tools") and getattr(rt, "jobs", None) is not None:
+        plan_model.mirror_soon(rt.jobs)

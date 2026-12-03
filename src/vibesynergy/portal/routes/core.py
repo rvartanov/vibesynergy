@@ -444,11 +444,27 @@ def register(kit: PortalKit) -> None:
                 builder_author="athlete",
                 today=today(),
                 reason="changed in the portal",
+                when=request.when,
+            )
+        except plan_changes.RevisionRunning as exc:
+            # Nothing saved: the athlete chooses wait, interrupt or draft (#267).
+            return JSONResponse(
+                status_code=409,
+                content={"error": str(exc), "code": "revision_running", "values": exc.running},
             )
         except (LookupError, ValueError) as exc:
             return _change_error(exc)
         plan_changes.discard(engine, request.drafts)
         return envelope({**done, "drafts": plan_changes.drafts(engine)})
+
+    @router.get("/plan/revision-status")
+    def plan_revision_status_route():
+        """Where the running plan revision is (#267): the builder, the AI coach's
+        fine-tuning or the mirror to intervals.icu and Garmin, or "Schema herzien" with its
+        revision for a few minutes after; and how many changes wait for it."""
+        from vibesynergy.coach_runner import replan
+
+        return envelope({"progress": replan.progress(rt)})
 
     @router.get("/plan/drafts")
     def plan_drafts_route():

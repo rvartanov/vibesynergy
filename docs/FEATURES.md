@@ -293,6 +293,27 @@ Details: [SOURCES.md](SOURCES.md).
   builder settings, `vibesynergy_plan_preview` shows the same before and after to AI apps.
   Portal API: `POST /api/plan/preview`, `POST /api/plan/changes`, `GET`/`POST
   /api/plan/drafts`, `POST /api/plan/drafts/{id}/delete`.
+- **A revision in progress** (#267): while a revision runs, a status line next to
+  "Bijgewerkt · Vernieuwen" in the header (the polite live region), on the plan pages and in
+  the plan builder says where it is: "Schema wordt herzien… (stap 1 van 3: de planbouwer
+  bouwt het seizoen opnieuw op)", stap 2 the AI coach's fine-tuning, stap 3 the copy to
+  intervals.icu and from there Garmin. It updates by itself (every few seconds while one
+  runs) and ends with "Schema herzien" and a link to the revision for ten minutes; an
+  interrupted or failed fine-tuning says so. **Doorvoeren while one runs** saves nothing
+  until you choose, in the preview dialog: "Er loopt al een herziening (gestart om hh:mm)"
+  with **Wacht en voer daarna uit** (kept, and carried out as the next revision when the
+  running one ends, so that one never takes it in halfway), **Onderbreken en nu
+  uitvoeren** (the running revision's AI coach stops before its next step: the plan
+  builder's revision and any fine-tuning already written stay, its entry says
+  "Onderbroken", and your change runs next from that plan, the AI coach told which
+  revision it interrupted), **Opslaan als concept** and **Annuleren** (Escape). By
+  keyboard, focus on the notice's heading. Every revision keeps its one undo. Portal API:
+  `GET /api/plan/revision-status`; `POST /api/plan/changes` answers 409
+  `revision_running` with the progress, and takes `when` (`after` or `interrupt`).
+  The AI coach (MCP) gets the same progress in `vibesynergy_plan_revisions`; its direct
+  plan changes (`vibesynergy_plan_session_set` and the other plan tools) and its race and
+  setting changes wait for a running revision (`queued_behind_revision`) and are carried
+  out when it ends; after a restart the scheduler carries out what was left waiting.
 - **The replan task, "Schema herzien"** (#229): when a race or event, the plan builder
   settings, a new injury or a missed week change, or you comment on a revision, your AI coach
   revises the season a few minutes after the last change (one at a time, at most

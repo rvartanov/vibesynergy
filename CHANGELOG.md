@@ -13,6 +13,21 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- You can see a plan revision at work: a line next to "Bijgewerkt · Vernieuwen", on the
+  plan pages and in the plan builder says "Schema wordt herzien… (stap 2 van 3: de AI-coach
+  stemt af)" (the plan builder, then your AI coach's fine-tuning, then the copy to
+  intervals.icu and Garmin), updates by itself and ends with "Schema herzien" and a link to
+  the revision (#267).
+- Doorvoeren while a revision runs no longer starts a second one beside it: "Er loopt al
+  een herziening (gestart om 14:05)" lets you choose Wacht en voer daarna uit (your change
+  becomes the next revision), Onderbreken en nu uitvoeren (your AI coach stops fine-tuning
+  the running one, what the plan builder did stays, its entry says it was interrupted, and
+  yours runs right after), Opslaan als concept or Annuleren. Every revision keeps its own
+  undo (#267).
+- AI apps see the same progress in `vibesynergy_plan_revisions` (`progress`); while a
+  revision runs, their direct plan changes and race or setting changes wait for it
+  (`queued_behind_revision`) and are carried out when it ends (#267).
+
 ## 0.1.0-beta.0.42 – 3-12-2026
 
 - The plan builder has day and time preferences: swim days (also the days the pool is

@@ -847,6 +847,21 @@ ITEMS: tuple[Item, ...] = (
         "longest. Soft: the season engine follows them where spacing and hard-day rules allow; "
         "the preferences and preference flags name where they landed and what was not met.",
     ),
+    Item(
+        "267-progress",
+        "you",
+        "While your plan is being revised you see where it is, next to Updated · Refresh and "
+        "on the plan pages, until Plan revised with a link to the revision. Carry out again "
+        "while one runs and you choose: wait, interrupt it, or keep a draft.",
+    ),
+    Item(
+        "267-ai-progress",
+        "ai",
+        "vibesynergy_plan_revisions has progress (#267): whether a revision is running (the "
+        "builder, the AI coach's fine-tuning, the copy to intervals.icu and Garmin) and a "
+        "summary. While one runs, your plan, race and setting changes answer "
+        "queued_behind_revision and are carried out when it ends.",
+    ),
 )
 
 VERSION = RELEASES[0].version

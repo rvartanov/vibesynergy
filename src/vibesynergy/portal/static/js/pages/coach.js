@@ -397,6 +397,7 @@ function coachSummary(entry) {
 const REVISION_FLAGS = {
   large_beyond_horizon: N("Large change beyond the horizon."),
   no_clear_cause: N("No clear cause."),
+  interrupted: N("Interrupted: a newer change went first, so your AI coach did not finish fine-tuning it."),
 };
 
 /** A plan revision (#229): the weeks it changed, and what its entry must say. */

@@ -9,9 +9,10 @@ import { t } from "./i18n.js";
 
 /**
  * Put the line after `header`. `refresh()` draws the page again (a promise); `dirty()` says
- * whether the page holds unsaved input. Returns `{ stamp(text), relabel() }`.
+ * whether the page holds unsaved input; `extra`, an element shown at the start of the line
+ * (the running plan revision, #267). Returns `{ stamp(text), relabel() }`.
  */
-export function mountPageRefresh(header, { refresh, dirty }) {
+export function mountPageRefresh(header, { refresh, dirty, extra = null }) {
   const bar = document.createElement("div");
   bar.className = "page-refresh";
   bar.dataset.pageRefresh = "";
@@ -25,6 +26,7 @@ export function mountPageRefresh(header, { refresh, dirty }) {
         <p class="actions"><button class="btn primary" type="button" data-page-refresh-yes>${esc(t("Refresh now"))}</button>
         <button class="btn" type="button" data-page-refresh-no>${esc(t("Cancel"))}</button></p></div>
       <span class="visually-hidden" role="status" aria-live="polite" data-page-refresh-status></span>`;
+    if (extra) bar.querySelector(".page-refresh-line").prepend(extra);
   };
   const button = () => bar.querySelector("[data-page-refresh-now]");
   const ask = () => bar.querySelector("[data-page-refresh-ask]");

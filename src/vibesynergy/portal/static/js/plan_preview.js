@@ -10,6 +10,11 @@
 // - Annuleren: nothing happens.
 // The dialog is modal (a native <dialog>): focus goes to its heading, Escape cancels, and
 // focus returns to the button that opened it.
+// A revision already running (#267): Doorvoeren then shows "Er loopt al een herziening
+// (gestart om 14:05)" in the dialog, with Wacht en voer daarna uit (saved now, carried out
+// when that one ends), Onderbreken en nu uitvoeren (its AI coach stops fine-tuning; the
+// builder's part stands, and yours runs next), Opslaan als concept and Annuleren. Focus
+// goes to the notice's heading; nothing is saved until you choose.
 // Mixed-sport seasons (#254): the race blocks for B and C races in another sport are listed;
 // a block that does not fit has its choices (finish, C, more hours, accept the risk) and a
 // sport the plan does not train yet asks whether to add it and with which method. Each
@@ -17,6 +22,7 @@
 import { get, post } from "./api.js";
 import { dayMonth, esc, hoursMinutes, isNum, longDate, number, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { progressLine, refreshRevisionStatus, runningTitle } from "./revision_status.js";
 
 const KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
 const PHASES = { base: N("Base"), build: N("Build"), peak: N("Peak"), taper: N("Taper"), race: N("Race week"), recovery: N("Recovery") };
@@ -297,7 +303,8 @@ export async function fetchPreview({ edits = [], drafts = [] }) {
 /**
  * Show the preview and let the athlete choose. ``opener`` gets focus back. ``allowDraft``
  * offers "Opslaan als concept" (one edit; ``draftId`` updates that draft). Resolves to
- * ``{action: "applied" | "draft" | "cancel", reply}``.
+ * ``{action: "applied" | "queued" | "interrupting" | "draft" | "cancel", reply}``: queued
+ * and interrupting when a revision was running (#267).
  */
 export function choose(data, { edits = [], drafts = [], opener = null, allowDraft = true, draftId = null, title = "" } = {}) {
   const el = dialog();
@@ -306,8 +313,9 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
     ${title ? `<p class="sub">${esc(title)}</p>` : ""}
     <div id="plan-preview-summary">${bodyHtml(data)}</div>
     <p class="notice warning" data-preview-error role="alert" hidden></p>
+    <div class="notice warning plan-preview-running" data-preview-running hidden></div>
     <p class="sub" data-preview-status role="status" aria-live="polite"></p>
-    <p class="actions">
+    <p class="actions" data-preview-actions>
       <button class="btn primary" type="button" data-preview-apply>${esc(t("Carry out"))}</button>
       ${draftable ? `<button class="btn" type="button" data-preview-draft>${esc(t("Save as draft"))}</button>` : ""}
       <button class="btn" type="button" data-preview-cancel>${esc(t("Cancel"))}</button>
@@ -359,10 +367,58 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
       }
       busy = false;
     };
+    // A revision is running: the choices, in place of the dialog's own buttons.
+    const running = (p) => {
+      const box = el.querySelector("[data-preview-running]");
+      const line = progressLine(p);
+      const draft = draftable || drafts.length;
+      box.innerHTML = `<h3 id="plan-preview-running-title" tabindex="-1">${esc(runningTitle(p))}</h3>
+        ${line ? `<p>${esc(line.text)}</p>` : ""}
+        <p>${esc(t("What should happen with your change?"))}</p>
+        <p class="actions" role="group" aria-labelledby="plan-preview-running-title">
+          <button class="btn primary" type="button" data-preview-when="after">${esc(t("Wait and carry it out after"))}</button>
+          <button class="btn" type="button" data-preview-when="interrupt">${esc(t("Interrupt and carry it out now"))}</button>
+          ${draft ? `<button class="btn" type="button" data-preview-when="draft">${esc(t("Save as draft"))}</button>` : ""}
+          <button class="btn" type="button" data-preview-cancel>${esc(t("Cancel"))}</button>
+        </p>
+        <p class="sub">${esc(t("Interrupting keeps what the plan builder already changed; your AI coach stops fine-tuning it, and your change runs next from that plan."))}</p>`;
+      box.hidden = false;
+      el.querySelector("[data-preview-actions]").hidden = true;
+      status("");
+      box.querySelector("#plan-preview-running-title").focus();
+    };
+    // Wait, interrupt or keep as a draft (#267).
+    const when = async (choice) => {
+      busy = true;
+      problem("");
+      status(choice === "draft" ? t("Saving the draft…") : t("Saving…"));
+      try {
+        if (choice === "draft") {
+          // Drafts being carried out stay drafts; a new change becomes one (each edit).
+          let reply = null;
+          if (!drafts.length) {
+            for (const edit of current) {
+              reply = await post("plan/drafts", { edit, ...(draftId && current.length === 1 ? { id: draftId } : {}) });
+            }
+          }
+          busy = false;
+          return finish({ action: "draft", reply: reply?.data });
+        }
+        const reply = await post("plan/changes", { edits: current, drafts, when: choice });
+        busy = false;
+        refreshRevisionStatus();
+        finish({ action: choice === "interrupt" ? "interrupting" : "queued", reply: reply.data });
+      } catch (error) {
+        busy = false;
+        status("");
+        problem(changeProblem(error));
+      }
+    };
     const onClick = async (event) => {
       const button = event.target.closest("button");
       if (!button || busy) return;
       if (button.matches("[data-preview-cancel]")) return finish({ action: "cancel" });
+      if (button.dataset.previewWhen) return when(button.dataset.previewWhen);
       if (button.dataset.previewChoice) {
         const [i, j] = button.dataset.previewChoice.split(":").map(Number);
         const edit = shown.warnings[i]?.choices?.[j]?.edit;
@@ -390,9 +446,11 @@ export function choose(data, { edits = [], drafts = [], opener = null, allowDraf
           ? await post("plan/changes", { edits: current, drafts })
           : await post("plan/drafts", { edit: current[0], ...(draftId ? { id: draftId } : {}) });
         busy = false;
+        if (apply) refreshRevisionStatus();
         finish({ action: apply ? "applied" : "draft", reply: reply.data });
       } catch (error) {
         busy = false;
+        if (error?.code === "revision_running") return running(error.values);
         status("");
         problem(changeProblem(error));
       }
@@ -412,7 +470,14 @@ export function outcomeText(result) {
     return t("Carried out. Your plan did not need to change.");
   }
   if (result.action === "draft") return t("Saved as a draft. It changes nothing until you carry it out.");
+  if (result.action === "queued") return t("Saved. It is carried out as the next revision when the running one has finished.");
+  if (result.action === "interrupting") return t("Saved. The running revision stops its fine-tuning; yours is carried out right after.");
   return t("Nothing changed.");
+}
+
+/** The change was saved (carried out now, or after the running revision, #267). */
+export function changed(result) {
+  return ["applied", "queued", "interrupting"].includes(result?.action);
 }
 
 /** Preview the edits, then let the athlete choose; resolves like ``choose``. */
@@ -470,7 +535,7 @@ export function bindDrafts(root, { drafts, onEdit = null, after }) {
       try {
         const data = await fetchPreview({ drafts: ids });
         const result = await choose(data, { drafts: ids, opener: button, allowDraft: false });
-        await after(outcomeText(result), result.action === "applied" ? null : button);
+        await after(outcomeText(result), changed(result) ? null : button);
       } catch (error) {
         await after(changeProblem(error), button);
       }

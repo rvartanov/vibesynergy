@@ -810,6 +810,9 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
         from vibesynergy.coach_runner import replan
 
         prepared = _replan_prepare(rt, row, for_date, payload)
+        if replan.cancelled(rt, row["run_key"]):
+            # A newer change interrupted it (#267): the builder's revision stands.
+            return _interrupted(rt, row, prepared, None, 0, 0.0)
         if replan.nothing_to_do(prepared):
             # The builder changed nothing and no comment waits: no model call.
             _save(rt, row["id"], status="done", finished_at=utc_now(), stop_reason="no_change")
@@ -951,7 +954,20 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
     turns = int(row["turns"])
     month_before = usage(rt)["cost_usd"] - cost  # other runs this month
     stop: str | None = None
+
+    def stopped() -> bool:
+        """A newer change interrupted this replan run (#267): asked before every model
+        turn and every tool call, so a write is never cut off halfway."""
+        if job != "replan":
+            return False
+        from vibesynergy.coach_runner import replan
+
+        return replan.cancelled(rt, row["run_key"])
+
     for _ in range(cfg.max_turns):
+        if stopped():
+            stop = "interrupted"
+            break
         left = cfg.max_output_tokens - totals["output"]
         if left <= 0:
             stop = "max_output_tokens"
@@ -1012,6 +1028,9 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             break
         results = []
         for block in uses:
+            if stopped():
+                stop = "interrupted"
+                break
             text, is_error = box.call(block.get("name", ""), block.get("input"))
             results.append(
                 {
@@ -1021,6 +1040,8 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
                     **({"is_error": True} if is_error else {}),
                 }
             )
+        if stop == "interrupted":
+            break
         messages.append({"role": "user", "content": results})
     else:
         stop = "max_turns"
@@ -1074,6 +1095,10 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             return result
         _mail(rt, row, job, for_date, entry, result, advice_day=advice_target)
         return result
+    if job == "replan" and stop == "interrupted":
+        final = {**(prepared or {}), "revision": under.get("revision")}
+        _save(rt, row["id"], harness={**harness, "replan": final})
+        return _interrupted(rt, row, final, harness, turns, cost)
     if job == "replan":
         from vibesynergy.coach_runner import replan
 
@@ -1083,6 +1108,31 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
         _save(rt, row["id"], harness={**harness, "replan": final})
     _save(rt, row["id"], status="done", finished_at=finished)
     return result
+
+
+def _interrupted(
+    rt,
+    row: dict[str, Any],
+    prepared: dict[str, Any],
+    harness: dict[str, Any] | None,
+    turns: int,
+    cost: float,
+) -> RunResult:
+    """A replan run that a newer change interrupted (#267) ends here: done, stop reason
+    ``interrupted``. Its revision stands as far as it got, its entry says it was
+    interrupted, and the comments it was shown stay open for the next run."""
+    from vibesynergy.coach_runner import replan
+
+    replan.interrupted(rt, row["id"], row["run_key"], prepared)
+    values: dict[str, Any] = {"status": "done", "finished_at": utc_now()}
+    values["stop_reason"] = replan.INTERRUPTED
+    if harness is None:
+        values["harness"] = {**(row.get("harness") or {}), "replan": prepared}
+    _save(rt, row["id"], **values)
+    log.info("coach runner: replan %s interrupted by a newer change", row["run_key"])
+    return RunResult(
+        status="done", run_id=row["id"], cost_usd=cost, turns=turns, stop=replan.INTERRUPTED
+    )
 
 
 def _advice_target(job: str, for_date: date) -> date | None:

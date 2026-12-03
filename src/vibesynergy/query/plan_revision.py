@@ -60,6 +60,11 @@ SESSION_KEYS = (
     "description",
     "status",
 )
+# A revision whose fine-tuning a newer change interrupted (#267): the entry says so.
+INTERRUPTED_TEXT = (
+    "Onderbroken: een nieuwere wijziging ging voor, dus de AI-coach heeft deze herziening "
+    "niet (helemaal) afgestemd. De volgende herziening gaat verder vanaf deze stand."
+)
 COMMENT_LIMIT = change_entry.COMMENT_LIMIT
 REASON_LIMIT = 4000
 
@@ -478,6 +483,8 @@ def _entry_text(reason: str, found: list[dict[str, Any]]) -> str:
             lines.append("Zonder duidelijke aanleiding.")
         elif flag["kind"] == "setting":
             lines.append(str(flag.get("text") or setting_text(flag)))
+        elif flag["kind"] == "interrupted":
+            lines.append(INTERRUPTED_TEXT)
         elif flag["kind"] == "kb_rule_missing" and flag.get("text"):
             lines.append(str(flag["text"]))  # a rule of another method (mobility, #126)
         elif flag["kind"] == "kb_rule_missing" and flag.get("rule"):
@@ -1004,6 +1011,31 @@ def amend(
         )
     out.update(version=n, flags=found, weeks=week_summary(merged))
     return out
+
+
+def mark_interrupted(engine: Engine, revision_id: int) -> bool:
+    """A newer change interrupted the AI coach's fine-tuning of this revision (#267): its
+    flags and its feed entry say so. What was applied stays, and one undo still reverts the
+    whole revision. False when it already said so."""
+    with engine.begin() as conn:
+        row = (
+            conn.execute(select(plan_revision).where(plan_revision.c.id == int(revision_id)))
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise LookupError(f"no plan revision {revision_id}")
+        found = list(row["flags"] or [])
+        if any(f.get("kind") == "interrupted" for f in found):
+            return False
+        found.append({"kind": "interrupted", "at": utc_now().isoformat()})
+        conn.execute(
+            update(plan_revision).where(plan_revision.c.id == int(revision_id)).values(flags=found)
+        )
+        lines = [_entry_text(row["reason"], found)]
+        lines += [f"AI-coach: {t['reason']}" for t in row["tuning"] or []]
+        _update_feed(conn, dict(row), "\n".join(lines), {"flags": found, "interrupted": True})
+    return True
 
 
 def open_comments(

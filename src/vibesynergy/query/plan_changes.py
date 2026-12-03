@@ -61,6 +61,19 @@ MAX_EDITS = 20
 REQUEST_LIMIT = 1000
 
 
+WHEN = ("after", "interrupt")  # a change while a revision runs (#267)
+
+
+class RevisionRunning(Exception):
+    """Doorvoeren while a revision runs (#267): nothing was saved; the athlete chooses
+    (``when``): wait and carry it out after, interrupt and carry it out now, or keep it as a
+    draft. ``running``: the running revision's progress."""
+
+    def __init__(self, running: dict[str, Any]) -> None:
+        super().__init__("A plan revision is running")
+        self.running = running
+
+
 class ChangeError(ValueError):
     """An edit that cannot be previewed or carried out, with a message that says why.
     ``code`` and ``values`` carry a race error's details for the page."""
@@ -674,16 +687,20 @@ def follow(
     author: str,
     today: date,
     request: str | None = None,
+    interrupted: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """After a change was saved on purpose: the season engine runs at once from the first
     affected week (one revision with its notice), then the replan is queued without the
     quiet wait so the AI coach fine-tunes that revision. ``races``: each changed race or
     event's id with its state before (``{"date", "priority", "kind"}``, None for a new
     one); ``settings``: the builder setting keys that changed; ``request``: the athlete's
-    words when he asked the AI coach for it (quoted in the reason).
+    words when he asked the AI coach for it (quoted in the reason); ``interrupted``: the
+    revision this change interrupted (#267), for the AI coach.
 
     Inside the AI coach's replan run the change goes into that run's revision instead, and
-    nothing is queued (that run is the replan)."""
+    nothing is queued (that run is the replan). While another revision runs, the change
+    waits for it (``replan.hold``, #267): ``behind`` says which, and the builder follows it
+    when that one ends, from the state it left."""
     from vibesynergy import i18n
     from vibesynergy.coach_runner import contract as harness_contract
     from vibesynergy.coach_runner import replan
@@ -715,11 +732,25 @@ def follow(
     cause = {k: cause[k] for k in ("kind", "kinds", "text", "items")}
     if request:
         cause["request"] = request
+    run = harness_contract.current_run() or {}
+    in_replan = run.get("task") == replan.TASK
+    behind = None if in_replan else replan.running(rt)
+    if behind is not None:
+        out["behind"] = replan.hold(
+            rt,
+            {
+                "kind": "follow",
+                "races": [[ident, before] for ident, before in races or []],
+                "settings": sorted(settings or []),
+                "author": author,
+                "request": request,
+            },
+        )
+        out["queued"] = {"queued": False, "why": "behind"}
+        return out
     first = first_day(
         engine, today, settings=bool(settings), states=states, last=_last_race(engine, today)
     )
-    run = harness_contract.current_run() or {}
-    in_replan = run.get("task") == replan.TASK
     horizon_end = horizon.window(data_dir, today)[1]
     if plan_model.current_plan_id(engine):
         try:
@@ -744,7 +775,9 @@ def follow(
                 run["revision"] = out["revision"]
     if in_replan:
         return out
-    out["queued"] = replan.queue_now(rt, revision=out["revision"], request=request)
+    out["queued"] = replan.queue_now(
+        rt, revision=out["revision"], request=request, interrupted=interrupted
+    )
     return out
 
 
@@ -756,14 +789,48 @@ def commit(
     builder_author: str,
     today: date,
     reason: str,
+    when: str | None = None,
+    interrupted: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Doorvoeren: save the edits, then ``follow`` (the engine at once, the replan queued
     without the quiet wait). ``author`` writes the races (``portal``); ``builder_author``
-    the revision (``athlete``: never an agreement the next revision must keep)."""
+    the revision (``athlete``: never an agreement the next revision must keep).
+
+    While a revision runs (#267) nothing is carried out without ``when``
+    (``RevisionRunning``): ``after`` keeps the edits (``replan.hold``) and carries them out
+    as the next revision when that one ends, so the running revision never takes them in
+    halfway; ``interrupt`` also stops its AI coach's fine-tuning (the builder's part
+    stands), so this one runs next from the combined state. ``interrupted``: the revision
+    it interrupted, for the AI coach (``replan.release``)."""
+    from vibesynergy.coach_runner import replan
     from vibesynergy.query import plan_model, race_events
 
     engine = rt.engine
     checked = check_all(engine, edits)
+    if when is not None and when not in WHEN:
+        raise ChangeError(f"when is one of {', '.join(WHEN)}")
+    running = replan.running(rt)
+    if running is not None and when is None:
+        raise RevisionRunning(running)
+    if running is not None:
+        stopping = replan.interrupt(rt) if when == "interrupt" else None
+        item = {
+            "kind": "commit",
+            "edits": edits,
+            "author": author,
+            "builder_author": builder_author,
+            "reason": reason,
+        }
+        out: dict[str, Any] = {
+            "saved": [],
+            "revision": None,
+            "queued": {"queued": False, "why": "behind"},
+            "error": None,
+            "behind": replan.hold(rt, item),
+        }
+        if stopping is not None:
+            out["interrupting"] = stopping
+        return out
     before = {
         e["id"]: _info(race_events.get(engine, e["id"]))
         for e in checked
@@ -778,7 +845,14 @@ def commit(
         else:
             ident = item["race"]["id"]
             races.append((ident, before.get(ident)))
-    followed = follow(rt, races=races, settings=keys, author=builder_author, today=today)
+    followed = follow(
+        rt,
+        races=races,
+        settings=keys,
+        author=builder_author,
+        today=today,
+        interrupted=interrupted,
+    )
     jobs = getattr(rt, "jobs", None)
     if jobs is not None and races:
         plan_model.mirror_soon(jobs)  # the races' own copies in intervals.icu
