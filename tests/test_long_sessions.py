@@ -103,6 +103,15 @@ LIMITS = (
     )
     + SWIM_LIMITS
 )
+# The key sessions' own limits (#290 F4): key1, key2 and key3 without a table of their own.
+KEY_LIMITS = """
+[limits.run.key]
+min = 30
+max = 100
+[limits.ride.key]
+min = 45
+max = 120
+"""
 RACE_KM = {"olympic": 1.5, "middle": 1.9, "full": 3.8}
 
 GROUP = {

@@ -14,6 +14,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import partial
 from typing import Any
@@ -1425,6 +1426,15 @@ def _sessions(
     fixed_rows = [(spec, rendered(spec, {})) for spec in specs if spec[3] is None]
     shared_specs = [spec for spec in specs if spec[3] is not None]
     bounds = [limit(spec[1], spec[4]) if limit else None for spec in shared_specs]
+    # A key session keeps its own length (#290 F4): it never takes the minutes other
+    # sessions have above their maximum, and without a maximum of its own in the KB it is
+    # never longer than the longest session of its sport that week.
+    held = {i for i, spec in enumerate(shared_specs) if spec[4] in KEY_ROLES}
+    caps = list(bounds)
+    top = getattr(limit, "top", None)
+    for i in held:
+        if top is not None and (bounds[i] is None or bounds[i][1] is None):
+            caps[i] = (bounds[i][0] if bounds[i] is not None else None, top(shared_specs[i][1]))
     floors = [
         int(b[0]) if b is not None and b[0] is not None else 20 for b in bounds
     ]  # the shortest each endurance session can be, the KB's minimum when it has one
@@ -1455,7 +1465,10 @@ def _sessions(
     for _ in range(4):  # rendered lengths differ a little from the asked minutes
         asked = [(w or 0) * factor for *_, w, _ in shared_specs]
         target, below = _capped(
-            shared_specs, _grown(shared_specs, asked, least, floors, left - sum(asked)), bounds
+            shared_specs,
+            _grown(shared_specs, asked, least, floors, left - sum(asked)),
+            caps,
+            held,
         )
         shared_rows = [
             rendered(spec, {"minutes": max(low, int(round(m / 5) * 5))})
@@ -1537,14 +1550,19 @@ def _grown(
 
 
 def _capped(
-    specs: list[Spec], wanted: list[float], bounds: list[Any]
+    specs: list[Spec],
+    wanted: list[float],
+    bounds: list[Any],
+    held: set[int] | frozenset[int] = frozenset(),
 ) -> tuple[list[float], dict[str, float]]:
     """The minutes per shared session with the KB's maximum per session (#268): what a
     session has above its maximum goes to the sport's other shared sessions below theirs (in
-    proportion); what none can take is returned per sport (the week stays below its hours)."""
+    proportion); what none can take is returned per sport (the week stays below its hours).
+    ``held``: the sessions that never take minutes from another one (#290 F4: a key session
+    keeps its own length)."""
     out = list(wanted)
     below: dict[str, float] = {}
-    for sport in {spec[1] for spec in specs}:
+    for sport in sorted({spec[1] for spec in specs}):
         mine = [i for i, spec in enumerate(specs) if spec[1] == sport]
         capped: set[int] = set()
         for _ in range(len(mine) + 1):
@@ -1557,7 +1575,7 @@ def _capped(
                     capped.add(i)
             if surplus <= 0:
                 break
-            room = [i for i in mine if i not in capped]
+            room = [i for i in mine if i not in capped and i not in held]
             if not room:
                 below[sport] = below.get(sport, 0.0) + surplus
                 break
@@ -2115,8 +2133,10 @@ def _ease(session: dict[str, Any], method: Any) -> dict[str, Any] | None:
 
 # The roles a complete week must have (when its specs have them).
 REQUIRED_ROLES = ("key1", "key2", "key3", "long", "brick", "test", "strength")
-# A role without its own limits follows these; the others need their own rule.
-LIMIT_FALLBACK = {"recovery": "easy", "steady": "easy"}
+# A role without its own limits follows these; the others need their own rule. The key
+# sessions share ``[limits.<sport>.key]`` (#290 F4).
+KEY_ROLES = ("key1", "key2", "key3")
+LIMIT_FALLBACK = {"recovery": "easy", "steady": "easy", **dict.fromkeys(KEY_ROLES, "key")}
 _ROLE_ORDER = {"key1": 0, "key2": 1, "key3": 2, "brick": 3, "long": 4, "test": 5}
 
 
@@ -2151,6 +2171,38 @@ def session_limit(
     if node is None:
         return None
     return _limit_value(node.get("min"), keys), _limit_value(node.get("max"), keys)
+
+
+def sport_top(
+    table: dict[str, Any] | None, sport: str, keys: list[str], distance: str | None
+) -> float | None:
+    """The most minutes any role of the sport may have this week (the largest ``max`` of its
+    limits), or None without one. A role without a rule of its own is never longer."""
+    sport_table = (table or {}).get(sport)
+    if not isinstance(sport_table, dict):
+        return None
+    tops = [
+        bound[1]
+        for role in sport_table
+        if (bound := session_limit(table, sport, role, keys, distance)) and bound[1] is not None
+    ]
+    return max(tops) if tops else None
+
+
+@dataclass(frozen=True)
+class WeekLimits:
+    """The KB's limits of one session in one week (#268): called with a sport and a role it
+    gives (min, max) or None; ``top`` is the most any role of the sport may have."""
+
+    table: dict[str, Any]
+    keys: list[str]
+    distance: str | None
+
+    def __call__(self, sport: str, role: str | None) -> tuple[float | None, float | None] | None:
+        return session_limit(self.table, sport, role, self.keys, self.distance)
+
+    def top(self, sport: str) -> float | None:
+        return sport_top(self.table, sport, self.keys, self.distance)
 
 
 def _limit_node(
@@ -3315,11 +3367,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             if k
         ]
 
-        limit = (
-            partial(session_limit, limit_rules, keys=week_keys, distance=distance)
-            if limit_rules is not None
-            else None
-        )
+        limit = WeekLimits(limit_rules, week_keys, distance) if limit_rules is not None else None
         # The KB's least minutes of a growing session this week (#285).
         grow = (
             partial(
@@ -3529,14 +3577,17 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             }
         )
     for rule in sorted(limits_missing):
-        limit_notes.append(
-            {
-                "kind": "kb_rule_missing",
-                "rule": rule,
-                "text": f"De kennisbank heeft geen grens voor {rule}: die sessie neemt de "
-                "uren over die andere sessies van die sport boven hun maximum hebben.",
-            }
+        text = (
+            f"De kennisbank heeft geen grens voor {rule}: die sessie neemt de uren over die "
+            "andere sessies van die sport boven hun maximum hebben."
         )
+        if rule.rsplit(".", 1)[-1] in KEY_ROLES:
+            text = (
+                f"De kennisbank heeft geen grens voor {rule} (of voor de sleutelsessies "
+                f"samen, {rule.rsplit('.', 1)[0]}.key): die sleutelsessie houdt haar eigen "
+                "lengte, hooguit zo lang als de langste sessie van die sport in die week."
+            )
+        limit_notes.append({"kind": "kb_rule_missing", "rule": rule, "text": text})
     # A missing limit first: the other lines of the entry stay in their order.
     notes[:0] = limit_notes
     if lacking:

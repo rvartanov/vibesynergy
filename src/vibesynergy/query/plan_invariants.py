@@ -655,17 +655,8 @@ def _limits(ctx, case, season, plan, kb) -> list[Failure]:
             if bound is None:
                 # No rule for this role: never longer than the longest any role of the
                 # sport may be this week.
-                tops = [
-                    b[1]
-                    for role in (table.get(s["sport"]) or {})
-                    if (
-                        b := plan_builder.session_limit(
-                            table, s["sport"], role, keys, case.distance
-                        )
-                    )
-                    and b[1] is not None
-                ]
-                bound = (None, max(tops)) if tops else None
+                top = plan_builder.sport_top(table, s["sport"], keys, case.distance)
+                bound = (None, top) if top is not None else None
             if bound is None:
                 continue
             low, high = bound

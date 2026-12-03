@@ -200,6 +200,96 @@ def test_a_missing_role_rule_is_named_and_takes_the_surplus(friel) -> None:
     assert "limits.run.easy" in rules and "limits.run.long" in rules
 
 
+KEY_LIMITS = """
+[limits.run.key]
+min = 30
+max = 90
+"""
+
+
+def _run_settings(rt, low: float, high: float) -> None:
+    _settings(
+        rt,
+        sport="run",
+        distance="5k",
+        method="polarised",
+        hours_min=low,
+        hours_max=high,
+        rhythm="3:1",
+        fixed=[],
+    )
+
+
+def _keys_and_tops(season: dict[str, Any], top: dict[str, int]) -> list[tuple[int, int]]:
+    """(minutes, the most any run may have that week) of every key run with a share."""
+    out = []
+    for w in season["weeks"]:
+        for s in w["sessions"]:
+            if s["sport"] == "run" and (s.get("role") or "").startswith("key"):
+                out.append((s["minutes"], top.get(w["kind"], top["default"])))
+    return out
+
+
+def test_a_key_session_without_a_limit_rule_does_not_take_the_leftover_minutes(runtime) -> None:
+    """#290 F4: at many hours the easy and long runs are at their maximum; the key run kept
+    absorbing what was left (a key session of 1365 minutes). It keeps its own length, never
+    longer than the longest session of the sport that week; what cannot be placed is named."""
+    _workout_kb(runtime)
+    _method_kb(runtime)
+    _season_kb(runtime)
+    _run_settings(runtime, 25, 30)
+    season = _draft(runtime)
+    found = _keys_and_tops(season, {"default": 150, "recovery": 90})
+    assert found
+    assert all(minutes <= top + 5 for minutes, top in found), max(found)
+    rules = {n.get("rule"): n for n in season["notes"] if n["kind"] == "kb_rule_missing"}
+    assert "limits.run.key1" in rules
+    assert "eigen lengte" in rules["limits.run.key1"]["text"]
+    # The hours that fit nowhere are named, per week.
+    below = [n for n in season["notes"] if n["kind"] == "limits" and n["sport"] == "run"]
+    assert below and below[0]["weeks"]
+
+
+def test_the_key_rule_of_the_kb_limits_every_key_session(runtime) -> None:
+    """``[limits.<sport>.key]`` is the rule of key1, key2 and key3 without their own."""
+    _workout_kb(runtime)
+    _method_kb(runtime)
+    _season_kb(runtime, LIMITS + KEY_LIMITS)
+    _run_settings(runtime, 25, 30)
+    season = _draft(runtime)
+    shared = [
+        s["minutes"]
+        for w in season["weeks"]
+        for s in w["sessions"]
+        if s["sport"] == "run"
+        and (s.get("role") or "").startswith("key")
+        and "minutes" in s["params"]
+    ]
+    assert shared and max(shared) <= 90
+    rules = {n.get("rule") for n in season["notes"] if n["kind"] == "kb_rule_missing"}
+    assert not {r for r in rules if r and r.startswith("limits.run.key")}
+    table = plan_builder.limits_table({"limits": {"run": {"key": {"min": 30, "max": 90}}}}, None)
+    for role in ("key1", "key2", "key3"):
+        assert plan_builder.session_limit(table, "run", role, [], None) == (30.0, 90.0)
+    assert plan_builder.session_limit(table, "run", "long", [], None) is None
+
+
+def test_leftover_minutes_go_to_the_easy_sessions_never_to_a_key_session() -> None:
+    specs = [
+        (1, "run", "run_strides", 60.0, "key1"),
+        (3, "run", "run_easy", 60.0, "easy"),
+        (6, "run", "run_long", 200.0, "long"),
+    ]
+    bounds = [None, (30.0, 75.0), (45.0, 150.0)]
+    out, below = plan_builder._capped(specs, [60.0, 60.0, 200.0], bounds, held={0})  # pyright: ignore[reportPrivateUsage]
+    assert out == [60.0, 75.0, 150.0] and below == {"run": 35.0}
+    # A key session with a rule is held at its maximum and gives what is above it.
+    out, below = plan_builder._capped(  # pyright: ignore[reportPrivateUsage]
+        specs, [120.0, 40.0, 100.0], [(30.0, 90.0), (30.0, 75.0), (45.0, 150.0)], held={0}
+    )
+    assert out[0] == 90.0 and sum(out) == 260.0 and not below
+
+
 def test_the_completeness_check_fails_a_week_without_its_key_sessions() -> None:
     specs = [
         (1, "run", "run_intervals", None, "key1"),

@@ -23,14 +23,14 @@ from typing import Any
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from test_long_sessions import LIMITS, SPLIT
+from test_long_sessions import KEY_LIMITS, LIMITS, SPLIT
 from test_plan_methods import DOCS, _additions
 from test_race_blocks import BLOCKS, SEASON
 from test_recent_start import RECENT
 
 from vibesynergy.query import plan_audit, plan_invariants, plan_methods, workout_method
 
-SEASON_METHOD = SPLIT + LIMITS + SEASON + BLOCKS + RECENT
+SEASON_METHOD = SPLIT + LIMITS + KEY_LIMITS + SEASON + BLOCKS + RECENT
 
 
 def articles() -> list[dict[str, Any]]:
@@ -182,9 +182,9 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "daniels",
         "session.limits",
-        12,
-        "5824944bf6",
-        "F4 key roles without a limit take the minutes",
+        2,
+        "c7f3630e29",
+        "F3 a session under its minimum at low hours (named)",
     ),
     Known("daniels", "week.complete", 2, "c7f3630e29", "F3 pattern sessions dropped"),
     Known("daniels", "week.hours", 25, "11d6c2e05d", "F3 week hours off the target"),
@@ -221,13 +221,13 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "hansons",
         "session.limits",
-        2,
-        "2103b54b01",
-        "F4 key roles without a limit take the minutes",
+        1,
+        "b0bb828af7",
+        "F3 a session under its minimum at low hours (named)",
     ),
     Known("hansons", "week.complete", 4, "59dc45bf30", "F3 pattern sessions dropped"),
     Known("hansons", "week.hours", 15, "4b36fe465e", "F3 week hours off the target"),
-    Known("hansons", "workout.progression", 3, "9b62b7ac37", "F13 no progression over the phase"),
+    Known("hansons", "workout.progression", 2, "effa54f1fb", "F13 no progression over the phase"),
     Known("hansons", "workout.variety", 1, "5286896471", "F13 identical key sessions"),
     # lydiard
     Known("lydiard", "hard.before_race", 18, "90d394a8e1", "F10 hard day before a test or race"),
@@ -267,7 +267,11 @@ KNOWN_FAILURES: list[Known] = [
     Known("maf", "season.ramp", 5, "5cae29fd9b", "F8 ramp above [recent] max_ramp"),
     Known("maf", "season.recovery", 23, "8eb1f92ae3", "F1 the rhythm restarts at each phase"),
     Known(
-        "maf", "session.limits", 2, "e6574310b7", "F4 key roles without a limit take the minutes"
+        "maf",
+        "session.limits",
+        2,
+        "e6574310b7",
+        "F3 a session under its minimum at low hours (named)",
     ),
     Known("maf", "test.not_with_long", 4, "5f03283d56", "F17 test on a long-session day"),
     Known("maf", "week.complete", 1, "561ce2a814", "F3 pattern sessions dropped"),
@@ -314,13 +318,6 @@ KNOWN_FAILURES: list[Known] = [
     Known(
         "pfitzinger", "season.recovery", 12, "28632d894e", "F1 the rhythm restarts at each phase"
     ),
-    Known(
-        "pfitzinger",
-        "session.limits",
-        3,
-        "f9a539ad3b",
-        "F4 key roles without a limit take the minutes",
-    ),
     Known("pfitzinger", "week.complete", 2, "4e209d6435", "F3 pattern sessions dropped"),
     Known("pfitzinger", "week.hours", 16, "30d9e8afa7", "F3 week hours off the target"),
     Known(
@@ -331,7 +328,7 @@ KNOWN_FAILURES: list[Known] = [
         "F14 name states the effort, not the length",
     ),
     Known(
-        "pfitzinger", "workout.progression", 2, "6fb62387ba", "F13 no progression over the phase"
+        "pfitzinger", "workout.progression", 1, "84581a9aec", "F13 no progression over the phase"
     ),
     Known("pfitzinger", "workout.variety", 9, "335cc6f598", "F13 identical key sessions"),
     # polarised
@@ -355,16 +352,9 @@ KNOWN_FAILURES: list[Known] = [
     Known("polarised", "season.ramp", 4, "5892e9e5ec", "F8 ramp above [recent] max_ramp"),
     Known("polarised", "season.recovery", 28, "d68a07afc3", "F1 the rhythm restarts at each phase"),
     Known("polarised", "season.taper", 1, "e7748b23e6", "F16 taper volume off the method share"),
-    Known(
-        "polarised",
-        "session.limits",
-        12,
-        "7a99703847",
-        "F4 key roles without a limit take the minutes",
-    ),
     Known("polarised", "week.complete", 6, "4458eeee9e", "F3 pattern sessions dropped"),
     Known("polarised", "week.hours", 31, "96df6f34ff", "F3 week hours off the target"),
-    Known("polarised", "workout.progression", 5, "f7e8a5901d", "F13 no progression over the phase"),
+    Known("polarised", "workout.progression", 4, "2625382606", "F13 no progression over the phase"),
     Known("polarised", "workout.variety", 28, "3e9fef9d15", "F13 identical key sessions"),
     # pyramidal
     Known("pyramidal", "hard.before_race", 6, "63d442552d", "F10 hard day before a test or race"),
@@ -391,7 +381,7 @@ KNOWN_FAILURES: list[Known] = [
         "session.limits",
         1,
         "52205f6ad4",
-        "F4 key roles without a limit take the minutes",
+        "F3 a session under its minimum at low hours (named)",
     ),
     Known("pyramidal", "week.complete", 2, "5979b3f31c", "F3 pattern sessions dropped"),
     Known("pyramidal", "week.hours", 34, "e465f4f5f3", "F3 week hours off the target"),
@@ -419,7 +409,7 @@ KNOWN_FAILURES: list[Known] = [
         "session.limits",
         1,
         "310e2e6c53",
-        "F4 key roles without a limit take the minutes",
+        "F3 a session under its minimum at low hours (named)",
     ),
     Known("reverse", "week.complete", 4, "0e0683e085", "F3 pattern sessions dropped"),
     Known("reverse", "week.hours", 19, "1f6497a74b", "F3 week hours off the target"),

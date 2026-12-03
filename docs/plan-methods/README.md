@@ -97,6 +97,11 @@ coach to fill in later. Two optional parts of a method (and of `season-method`) 
   sport's other shared sessions below theirs; what none can take leaves the week below its
   hours (flag `limits`). A role without a rule is named (`kb_rule_missing`,
   `limits.<sport>.<role>`); without `[limits]` at all there is no limit (rule `limits`).
+- `[limits.<sport>.key]` (#290): the limits of the key sessions (`key1`, `key2`, `key3`)
+  that have no table of their own. A key session keeps its own length: it never takes the
+  minutes other sessions have above their maximum (those go to the easy and long sessions,
+  and what fits nowhere is named). Without a key rule it is never longer than the longest
+  session of its sport that week, and the missing rule is named.
 
 A test never shares its day with another session of its sport (it moves to the nearest
 day without one). The builder checks every week after the build (`_check_week`): a role of
@@ -112,6 +117,10 @@ long = [5]
 min = 60
 max = { base = 180, build = 210, peak = 240, recovery = 120, taper = 150, race = 60 }
 by_distance.full = { max = { base = 240, build = 300, peak = 330, recovery = 150 } }
+
+[limits.run.key]            # key1, key2 and key3 without their own table
+min = 30
+max = 100
 ```
 
 ## Long sessions and the split (#285)
