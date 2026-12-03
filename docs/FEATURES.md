@@ -508,6 +508,19 @@ Details: [SOURCES.md](SOURCES.md).
   zo"). Options show only when they apply (an add-on's options while it is on, the test day
   with test weeks on, the brick for a triathlon, the time of day with two sessions possible).
   Open sections stay open while you work, and Save stays at the bottom of the screen.
+- **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
+  made-up athletes (every method with every sport and distance it declares, hours, rhythm,
+  taper, season length, add-ons and their placements, rest days, fixed and "sometimes"
+  moments, preferences, building on recent training, B and C races, and input just outside
+  what a method declares) and checks each against the invariants of a responsible plan:
+  complete weeks, session limits, long sessions, hours, recovery, taper, hard days, rest and
+  race days, preferences, intensity, every workout's steps, targets, texts and watch
+  payload, and revisions (apply, re-apply, a small change, undo). Every threshold comes from
+  the knowledge base. The report lists per method what passes, warns or fails, with the
+  smallest input that shows each failure. `--full` adds a seeded sample, `--method` one
+  method, `--json` a machine-readable report. It reads the installed database read-only and
+  builds in a scratch copy of the KB; nothing is written to your plan. The fast set runs in
+  the tests on the seed KB, with today's known failures listed there.
 - **Mobility** (#126): a choice in the plan builder next to strength: on or off, sessions per
   week, minutes per session and when (after an easy session, on a rest day, or before a run
   that is not hard; each explained on the page). What you leave alone follows the workout

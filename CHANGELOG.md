@@ -13,6 +13,9 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- `vibesynergy plan audit` checks the plan builder (#290, phase A): it builds seasons for
+  made-up athletes over every method and option and checks each against the rules of a
+  responsible plan and its workouts, with a report per method. It only reads your database.
 - Gezondheid is tidier (#247). Klachten is the one home of complaints: **Klacht
   toevoegen** opens the body map; each complaint is a closed row with its latest pain, one
   open at a time, with the warnings, the pain next to your training, today's pain with

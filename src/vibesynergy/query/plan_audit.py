@@ -1,0 +1,798 @@
+"""The plan builder audit (#290, phase A): an option matrix, invariants and a report.
+
+The plan builder must give a sound plan for every method and every option, and keep doing
+so after a code or knowledge-base (KB) change. This module builds seasons for a matrix of
+made-up athletes and checks each against the invariants in ``plan_invariants``; every
+threshold an invariant uses is read from the KB the season was built with, never typed here.
+
+- **Cases** (``Case``): one builder input: a method, a sport and distance, weekly hours,
+  rhythm, taper, season length, add-ons and their placements, rest days, fixed moments,
+  "sometimes" moments, day and time preferences, building on recent training, and B and C
+  races (also in another sport). The values come from the method's own article (its
+  sports, distances, hours, rhythms, taper and minimum season); a case also takes a few
+  values just outside what the method declares, which the builder must refuse or name.
+- **Matrix**: ``fast`` is a covering set (every method with every sport and distance it
+  declares, its edge cases, and every pair of option levels at least once); ``full`` adds
+  a seeded random sample of the whole cross product. Both are reproducible.
+- **Runner** (``run``): builds each case in a scratch database that holds only a copy of
+  the KB articles and the case's own made-up races and events. The installed database is
+  only read (``installed_articles``, SQLite read-only mode); nothing is ever written to it.
+- **Report** (``report_text``, ``report_json``): per method the cases that pass, warn or
+  fail; per failing invariant its id, the smallest reproducing input and what was seen.
+
+``vibesynergy plan audit`` runs it on a machine; ``tests/test_plan_audit.py`` runs the fast
+set on the seed KB with the known failures of phase A listed there.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import random
+import shutil
+import sqlite3
+import tempfile
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
+from itertools import combinations
+from pathlib import Path
+from typing import Any
+
+# The audit's "today": a fixed Monday, so a run is the same on every day it runs.
+TODAY = date(2026, 11, 9)
+GOAL = "Hometown race"
+# Weekly hours the builder accepts (``plan_builder.validate``); outside it is refused.
+HOURS_RANGE = (1.0, 40.0)
+# Season lengths in weeks besides the method's own minimum: a very short one, a usual one
+# and a whole year. Inputs of the matrix, not coaching values.
+VERY_SHORT_WEEKS = 3
+USUAL_WEEKS = 20
+YEAR_WEEKS = 52
+FULL_SAMPLE = 400
+SEED = 290
+
+# Option levels of the pairwise set. Each is resolved per method in ``_resolve``.
+LEVELS: dict[str, tuple[str, ...]] = {
+    "spot": ("first", "last", "middle"),  # which declared sport and distance
+    "hours": ("low", "mid", "high"),
+    "rhythm": ("default", "other"),
+    "taper": ("default", "min", "max"),
+    "weeks": ("min", "usual", "year"),
+    "strength": ("off", "method", "after_easy", "rest_day", "hard_day", "days"),
+    "core": ("off", "kb", "after_easy", "rest_day", "with_strength"),
+    "mobility": ("off", "kb", "after_easy", "rest_day", "before_run"),
+    "tests": ("on", "off"),
+    "doubles": ("on", "off"),
+    "rest": ("none", "one", "two"),
+    "fixed": ("none", "counted", "not_counted", "optional", "biweekly", "hard"),
+    "prefs": ("none", "days", "times", "shape"),
+    "recent": ("off", "on"),
+    "races": ("none", "b_other", "c_same", "both"),
+}
+DEFAULTS = {name: values[0] for name, values in LEVELS.items()}
+DEFAULTS.update({"spot": "first", "hours": "mid", "taper": "default", "weeks": "usual"})
+# Edge cases: input outside what the method declares, which must be refused or named.
+EDGES = ("sport", "distance", "hours_under", "hours_over", "rhythm", "taper", "short")
+# Sample race distances per sport (km), for B and C races of a mixed season. A triathlete's
+# B race is a swim race, so the swim race block (#254) is in the matrix.
+RACE_KM = {"run": (10.0, 21.1), "ride": (100.0, 120.0), "swim": (1.5, 3.8)}
+OTHER_SPORT = {"run": "ride", "ride": "run", "swim": "run", "triathlon": "swim"}
+
+
+@dataclass(frozen=True)
+class Race:
+    """A B or C race of the season (made up), ``week`` weeks after the season's start."""
+
+    name: str
+    sport: str
+    km: float | None
+    priority: str
+    week: int
+
+
+@dataclass(frozen=True)
+class Case:
+    """One builder input for a made-up athlete."""
+
+    method: str
+    sport: str
+    distance: str
+    weeks: int
+    hours: tuple[float, float]
+    levels: tuple[tuple[str, str], ...] = ()  # the option levels it was made from
+    rhythm: str | None = None
+    taper: int | None = None
+    strength: bool = True
+    strength_place: dict[str, Any] | None = None
+    tests: bool = True
+    doubles: bool = True
+    mobility: dict[str, Any] | None = None
+    core: dict[str, Any] | None = None
+    rest_days: tuple[int, ...] = ()
+    fixed: tuple[dict[str, Any], ...] = ()
+    preferences: dict[str, Any] | None = None
+    recent: bool = False
+    races: tuple[Race, ...] = ()
+    # What lies outside the method on purpose (EDGES): the builder must say so.
+    expect: tuple[str, ...] = ()
+    revise: bool = False  # also run the revision checks on this case
+
+    @property
+    def start(self) -> date:
+        return TODAY + timedelta(days=(7 - TODAY.weekday()) % 7 or 7)
+
+    @property
+    def race_date(self) -> date:
+        return self.start + timedelta(days=7 * (self.weeks - 1) + 6)
+
+    def settings(self) -> dict[str, Any]:
+        """The builder settings (``plan_builder.validate``'s shape)."""
+        sport_type = {"run": "road", "triathlon": "road", "ride": "road", "swim": "pool"}
+        out: dict[str, Any] = {
+            "goal": {"new": {"name": GOAL, "date": self.race_date.isoformat()}},
+            "sport": self.sport,
+            "distance": self.distance,
+            "type": sport_type.get(self.sport, "road"),
+            "method": self.method,
+            "hours_min": self.hours[0],
+            "hours_max": self.hours[1],
+            "strength": self.strength,
+            "tests": self.tests,
+            "doubles": self.doubles,
+            "recent": self.recent,
+            "rest_days": list(self.rest_days),
+            "fixed": [dict(m) for m in self.fixed],
+            "mobility": dict(self.mobility or {"on": False}),
+            "core": dict(self.core or {"on": False}),
+        }
+        if self.distance == "custom":
+            out["custom"] = {"run_km": 15.0} if self.sport == "run" else {}
+        if self.rhythm is not None:
+            out["rhythm"] = self.rhythm
+        if self.taper is not None:
+            out["taper_weeks"] = self.taper
+        if self.strength_place:
+            out["strength_place"] = dict(self.strength_place)
+        if self.preferences:
+            out["preferences"] = dict(self.preferences)
+        return out
+
+    def described(self) -> dict[str, Any]:
+        """The input as a reader needs it to reproduce the case: what is not a default."""
+        out: dict[str, Any] = {
+            "method": self.method,
+            "sport": self.sport,
+            "distance": self.distance,
+            "weeks": self.weeks,
+            "hours": list(self.hours),
+        }
+        for name, level in self.levels:
+            if level != DEFAULTS.get(name):
+                out[name] = level
+        if self.expect:
+            out["outside_method"] = list(self.expect)
+        return out
+
+    @property
+    def size(self) -> int:
+        """How much the case asks beyond the defaults (the report shows the smallest)."""
+        return len(self.described()) + len(self.races) + len(self.fixed)
+
+    @property
+    def id(self) -> str:
+        """A stable id: the method, sport and distance, and a hash of the whole input."""
+        raw = json.dumps(
+            {"settings": self.settings(), "races": [r.__dict__ for r in self.races]},
+            sort_keys=True,
+            default=str,
+        )
+        digest = hashlib.sha256(raw.encode()).hexdigest()[:8]
+        return f"{self.method}:{self.sport}-{self.distance}:{digest}"
+
+
+# --- the matrix -----------------------------------------------------------------------------
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def season_methods(defs: dict[str, Any]) -> list[str]:
+    """The methods that can drive a season (complete, kind season), sorted."""
+    return sorted(i for i, d in defs.items() if "season" in d.kinds and d.complete)
+
+
+def declared(defn: Any) -> list[tuple[str, str]]:
+    """Every (builder sport, distance) the method declares; a sport without a distance
+    list has all the builder's distances of that sport."""
+    from vibesynergy.query import plan_builder
+
+    out: list[tuple[str, str]] = []
+    distances = _dict(defn.method.get("distances"))
+    for sport in defn.method.get("sports") or []:
+        if sport not in plan_builder.SPORTS:
+            continue
+        found = distances.get(sport)
+        names = found if isinstance(found, list) else plan_builder.SPORTS[sport]["distances"]
+        out += [(sport, str(d)) for d in names if d in plan_builder.SPORTS[sport]["distances"]]
+    return out
+
+
+def _method_numbers(defn: Any, sport: str, distance: str) -> dict[str, Any]:
+    """The method's own values a case is made from (its article, variants applied)."""
+    from vibesynergy.query import plan_methods
+
+    data = plan_methods.resolved(defn, sport, distance)
+    method = _dict(data.get("method"))
+    hours = method.get("hours")
+    low, high = (
+        (float(hours[0]), float(hours[1]))
+        if isinstance(hours, list) and len(hours) == 2
+        else (None, None)
+    )
+    season = _dict(data.get("season"))
+    rhythm = _dict(season.get("rhythm"))
+    taper = _dict(_dict(data.get("races")).get("A")).get("taper_weeks")
+    if isinstance(taper, dict):
+        tmin, tdef, tmax = taper.get("min"), taper.get("default"), taper.get("max")
+    else:
+        tmin = tdef = tmax = taper if isinstance(taper, int) else None
+    min_weeks = season.get("min_weeks")
+    return {
+        "hours": (low, high),
+        "rhythms": [r for r in rhythm.get("options") or [] if isinstance(r, str)],
+        "rhythm": rhythm.get("default"),
+        "taper": (tmin, tdef, tmax),
+        "min_weeks": int(min_weeks) if isinstance(min_weeks, int) else None,
+    }
+
+
+def _hours(level: str, low: float | None, high: float | None) -> tuple[float, float]:
+    """Weekly hours for a level within (or, for an edge, outside) the method's range. The
+    quarters and the factor outside are sampling choices of the audit."""
+    if low is None or high is None:
+        low, high = 6.0, 10.0  # no hours in the method: the builder's own first plan
+    span = high - low
+
+    def r(x: float) -> float:
+        return max(HOURS_RANGE[0], min(HOURS_RANGE[1], round(x * 2) / 2))
+
+    return {
+        "low": (r(low), r(low + span / 4)),
+        "mid": (r(low + span / 4), r(low + span * 3 / 4)),
+        "high": (r(low + span * 3 / 4), r(high)),
+        "under": (r(low / 3), r(low / 2) if low / 2 > HOURS_RANGE[0] else r(low * 0.75)),
+        "over": (r(high * 1.25), r(high * 1.5)),
+    }[level]
+
+
+def _fixed(level: str, sport: str, start: date) -> tuple[dict[str, Any], ...]:
+    """A made-up fixed moment for a level (the athlete's own choice, not a coaching value)."""
+    kind = {"triathlon": "swim", "run": "run", "ride": "ride", "swim": "swim"}[sport]
+    base = {
+        "day": 1,
+        "kind": kind,
+        "name": "Club session",
+        "minutes": 60,
+        "time": "evening",
+        "load": "easy",
+        "frequency": "weekly",
+    }
+    if level == "none":
+        return ()
+    if level == "counted":
+        return ({**base, "counts_toward_hours": True},)
+    if level == "not_counted":
+        return ({**base, "kind": "yoga", "name": "Yoga class", "day": 3},)
+    if level == "optional":
+        return ({**base, "name": "Run group", "kind": "run", "frequency": "optional", "day": 2},)
+    if level == "biweekly":
+        return ({**base, "frequency": "biweekly", "start": start.isoformat(), "day": 4},)
+    return ({**base, "load": "hard", "name": "Track session", "kind": "run", "day": 3},)
+
+
+def _prefs(level: str, sport: str) -> dict[str, Any] | None:
+    if level == "none":
+        return None
+    if level == "days":
+        main = "ride" if sport == "ride" else "swim" if sport == "swim" else "run"
+        return {f"long_{main}_days": [5]} if main != "swim" else {"swim_days": [0, 2, 4]}
+    if level == "times":
+        return {"key_time": ["evening"], "long_time": ["morning"]}
+    return {"hard_days": [1, 3], "easy_days": [4], "longest": "weekend"}
+
+
+def _races(level: str, sport: str, weeks: int) -> tuple[Race, ...]:
+    if level == "none" or weeks < 8:
+        return ()
+    other = OTHER_SPORT[sport]
+    same = "run" if sport == "triathlon" else sport
+    out: list[Race] = []
+    if level in ("b_other", "both"):
+        out.append(Race("Riverside race", other, RACE_KM[other][1], "B", weeks * 3 // 5))
+    if level in ("c_same", "both"):
+        out.append(Race("Parkside race", same, RACE_KM[same][0], "C", weeks * 2 // 5))
+    return tuple(out)
+
+
+def _light(level: str) -> dict[str, Any] | None:
+    """Mobility or core: off, on with the KB's defaults, or on with a placement."""
+    if level == "off":
+        return None
+    return {"on": True} if level == "kb" else {"on": True, "placement": level}
+
+
+def method_defaults(defn: Any) -> dict[str, str]:
+    """The option levels of the method's own ``[defaults]`` (what the builder fills in when
+    the method is chosen)."""
+    found = _dict(defn.data.get("defaults"))
+    row = dict(DEFAULTS)
+    row["strength"] = "method" if found.get("strength", True) else "off"
+    row["tests"] = "on" if found.get("tests", True) else "off"
+    row["doubles"] = "on" if found.get("doubles", True) else "off"
+    row["mobility"] = "kb" if found.get("mobility") else "off"
+    row["core"] = "kb" if found.get("core") else "off"
+    return row
+
+
+def _resolve(defn: Any, row: dict[str, str], spots: list[tuple[str, str]]) -> Case:
+    """A case from option levels and the method's own values."""
+    from vibesynergy.query import plan_builder
+
+    pick = {"first": 0, "last": len(spots) - 1, "middle": len(spots) // 2}[row["spot"]]
+    sport, distance = spots[pick]
+    nums = _method_numbers(defn, sport, distance)
+    tmin, tdef, tmax = nums["taper"]
+    taper = {"default": tdef, "min": tmin, "max": tmax}[row["taper"]]
+    rhythms = nums["rhythms"]
+    rhythm = nums["rhythm"]
+    if row["rhythm"] == "other":
+        rhythm = next((r for r in rhythms if r != nums["rhythm"]), nums["rhythm"])
+    min_weeks = nums["min_weeks"] or VERY_SHORT_WEEKS
+    weeks = {"min": min_weeks, "usual": max(USUAL_WEEKS, min_weeks), "year": YEAR_WEEKS}[
+        row["weeks"]
+    ]
+    case = Case(
+        method=defn.id,
+        sport=sport,
+        distance=distance,
+        weeks=weeks,
+        hours=_hours(row["hours"], *nums["hours"]),
+        levels=tuple(sorted(row.items())),
+        rhythm=rhythm if isinstance(rhythm, str) else None,
+        taper=int(taper) if isinstance(taper, int) else None,
+        strength=row["strength"] != "off",
+        strength_place=(
+            {"placement": row["strength"]}
+            if row["strength"] in plan_builder.STRENGTH_PLACEMENTS
+            else {"days": [1, 4]}
+            if row["strength"] == "days"
+            else None
+        ),
+        tests=row["tests"] == "on",
+        doubles=row["doubles"] == "on",
+        mobility=_light(row["mobility"]),
+        core=_light(row["core"]),
+        rest_days={"none": (), "one": (0,), "two": (0, 4)}[row["rest"]],
+        preferences=_prefs(row["prefs"], sport),
+        recent=row["recent"] == "on",
+    )
+    return replace(
+        case,
+        fixed=_fixed(row["fixed"], sport, case.start),
+        races=_races(row["races"], sport, weeks),
+    )
+
+
+def base_cases(defs: dict[str, Any]) -> list[Case]:
+    """Every season method with every sport and distance it declares, at its defaults."""
+    out: list[Case] = []
+    for ident in season_methods(defs):
+        spots = declared(defs[ident])
+        for i in range(len(spots)):
+            case = _resolve(defs[ident], method_defaults(defs[ident]), spots[i : i + 1])
+            out.append(replace(case, revise=i == 0))
+    return out
+
+
+def edge_cases(defs: dict[str, Any], kinds: tuple[str, ...] = EDGES) -> list[Case]:
+    """Input just outside what each method declares (``EDGES``): a sport or distance it
+    does not declare, hours below or above its range, a rhythm it does not offer, a taper
+    outside its range and a season shorter than its minimum."""
+    from vibesynergy.query import plan_builder
+
+    out: list[Case] = []
+    for ident in season_methods(defs):
+        defn = defs[ident]
+        spots = declared(defn)
+        if not spots:
+            continue
+        base = _resolve(defn, method_defaults(defn), spots[:1])
+        nums = _method_numbers(defn, base.sport, base.distance)
+        for kind in kinds:
+            case: Case | None = None
+            if kind == "sport":
+                other = next(
+                    (s for s in plan_builder.SPORTS if s not in {x for x, _ in spots}), None
+                )
+                if other is not None:
+                    dist = plan_builder.SPORTS[other]["default"]
+                    case = replace(base, sport=other, distance=str(dist))
+            elif kind == "distance":
+                own = {d for s, d in spots if s == base.sport}
+                other = next(
+                    (d for d in plan_builder.SPORTS[base.sport]["distances"] if d not in own), None
+                )
+                if other is not None:
+                    case = replace(base, distance=str(other))
+            elif kind in ("hours_under", "hours_over") and nums["hours"][0] is not None:
+                case = replace(base, hours=_hours(kind.split("_")[1], *nums["hours"]))
+            elif kind == "rhythm":
+                other = next((r for r in plan_builder.RHYTHMS if r not in nums["rhythms"]), None)
+                if other is not None:
+                    case = replace(base, rhythm=other)
+            elif kind == "taper":
+                tmin, _, tmax = nums["taper"]
+                if isinstance(tmax, int) and tmax < 4:
+                    case = replace(base, taper=tmax + 1)
+                elif isinstance(tmin, int) and tmin > 1:
+                    case = replace(base, taper=tmin - 1)
+            elif kind == "short" and (nums["min_weeks"] or 0) > VERY_SHORT_WEEKS:
+                case = replace(base, weeks=VERY_SHORT_WEEKS)
+            if case is not None:
+                out.append(replace(case, expect=(kind,), levels=(("edge", kind),)))
+    return out
+
+
+def pairwise(dims: dict[str, tuple[str, ...]], seed: int = SEED, tries: int = 40) -> list[dict]:
+    """A covering set: every pair of values of two dimensions in at least one row
+    (greedy: each new row the random candidate that covers the most open pairs)."""
+    rng = random.Random(seed)
+    names = list(dims)
+    open_pairs = {
+        (a, va, b, vb) for a, b in combinations(names, 2) for va in dims[a] for vb in dims[b]
+    }
+    rows: list[dict[str, str]] = []
+    while open_pairs:
+        a, va, b, vb = min(open_pairs)  # always cover one open pair: the loop ends
+        best, gain = None, -1
+        for _ in range(tries):
+            row = {n: rng.choice(dims[n]) for n in names}
+            row[a], row[b] = va, vb
+            covered = sum(
+                1 for x, y in combinations(names, 2) if (x, row[x], y, row[y]) in open_pairs
+            )
+            if covered > gain:
+                best, gain = row, covered
+        assert best is not None
+        rows.append(best)
+        open_pairs -= {(x, best[x], y, best[y]) for x, y in combinations(names, 2)}
+    return rows
+
+
+def _rows_to_cases(defs: dict[str, Any], rows: list[dict[str, str]]) -> list[Case]:
+    out = []
+    for row in rows:
+        defn = defs[row.pop("method")]
+        spots = declared(defn)
+        if spots:
+            out.append(_resolve(defn, row, spots))
+    return out
+
+
+def fast(defs: dict[str, Any]) -> list[Case]:
+    """The covering set: base cases, edge cases and the pairwise rows over all methods."""
+    methods = season_methods(defs)
+    rows = pairwise({"method": tuple(methods), **LEVELS}) if methods else []
+    return _unique(base_cases(defs) + edge_cases(defs) + _rows_to_cases(defs, rows))
+
+
+def full(defs: dict[str, Any], sample: int = FULL_SAMPLE, seed: int = SEED) -> list[Case]:
+    """The fast set plus ``sample`` seeded random cases from the whole cross product."""
+    rng = random.Random(seed)
+    methods = season_methods(defs)
+    rows = [
+        {"method": rng.choice(methods), **{n: rng.choice(v) for n, v in LEVELS.items()}}
+        for _ in range(sample if methods else 0)
+    ]
+    return _unique(fast(defs) + _rows_to_cases(defs, rows))
+
+
+def _unique(cases: list[Case]) -> list[Case]:
+    seen: dict[str, Case] = {}
+    for case in cases:
+        if case.id not in seen:
+            seen[case.id] = case
+        elif case.revise:
+            seen[case.id] = replace(seen[case.id], revise=True)
+    return list(seen.values())
+
+
+# --- the knowledge base ---------------------------------------------------------------------
+
+# The articles the builder reads; everything else of the KB is left out of the scratch copy.
+ARTICLE_SLUGS = ("season-method", "workout-method", "form-zones", "plan-builder-help")
+ARTICLE_PREFIX = "method-"
+
+
+def installed_articles(db_path: Path) -> list[dict[str, Any]]:
+    """The active KB articles the builder reads, from the installed database, opened in
+    SQLite's read-only mode: nothing is written there."""
+    uri = f"file:{db_path}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    try:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT slug, title, topic, body_md, evidence_grade, status FROM kb_article "
+            "WHERE status = 'active'"
+        ).fetchall()
+    finally:
+        conn.close()
+    return [
+        dict(r) for r in rows if r["slug"] in ARTICLE_SLUGS or r["slug"].startswith(ARTICLE_PREFIX)
+    ]
+
+
+def _cache_dir() -> Path:
+    import os
+
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    path = Path(base) / "vibesynergy-audit"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+@contextmanager
+def scratch(articles: list[dict[str, Any]], where: Path | None = None) -> Iterator[Any]:
+    """A fresh database with only these KB articles, in a temporary folder (under the user
+    cache folder unless ``where`` is given) that is removed afterwards. Yields a Runtime."""
+    from vibesynergy.core.config import Settings
+    from vibesynergy.query import knowledge
+    from vibesynergy.runtime import Runtime
+
+    folder = Path(tempfile.mkdtemp(prefix="audit-", dir=where or _cache_dir()))
+    try:
+        config = folder / "config.toml"
+        config.write_text('[user]\ntimezone = "Europe/Amsterdam"\n')
+        rt = Runtime.open(Settings(config_path=config, data_dir=folder / "data"))
+        try:
+            rt.migrate()
+            for article in articles:
+                knowledge.upsert_article(
+                    rt.engine,
+                    slug=article["slug"],
+                    title=article.get("title") or article["slug"],
+                    topic=article.get("topic") or "",
+                    body_md=article.get("body_md") or "",
+                    evidence_grade=article.get("evidence_grade"),
+                    author="athlete",
+                    status="active",
+                )
+            yield rt
+        finally:
+            rt.close()
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@contextmanager
+def copy_of(rt: Any) -> Iterator[Any]:
+    """A copy of a scratch runtime's database in its own folder (for the revision checks,
+    which write a plan)."""
+    from vibesynergy.core.config import Settings
+    from vibesynergy.runtime import Runtime
+
+    folder = Path(tempfile.mkdtemp(prefix="revise-", dir=rt.settings.data_dir.parent))
+    try:
+        (folder / "data" / "db").mkdir(parents=True)
+        rt.engine.dispose()
+        shutil.copy(rt.settings.db_path, folder / "data" / "db" / "vibesynergy.sqlite")
+        other = Runtime.open(
+            Settings(config_path=rt.settings.config_path, data_dir=folder / "data")
+        )
+        try:
+            yield other
+        finally:
+            other.close()
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@contextmanager
+def with_races(engine: Any, case: Case) -> Iterator[None]:
+    """The case's B and C races in the scratch database while it is built."""
+    from vibesynergy.core.timeutil import utc_now
+    from vibesynergy.store.schema import race
+
+    ids = []
+    now = utc_now()
+    with engine.begin() as conn:
+        for i, r in enumerate(case.races):
+            ident = f"audit-{i}"
+            conn.execute(
+                race.insert().values(
+                    id=ident,
+                    subject_id=1,
+                    name=r.name,
+                    date=case.start + timedelta(days=7 * r.week + 6),
+                    priority=r.priority,
+                    sport=r.sport,
+                    distance_m=r.km * 1000 if r.km else None,
+                    links={},
+                    origin="vibesynergy",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            ids.append(ident)
+    try:
+        yield
+    finally:
+        with engine.begin() as conn:
+            for ident in ids:
+                conn.execute(race.delete().where(race.c.id == ident))
+
+
+# --- running ----------------------------------------------------------------------------------
+
+
+@dataclass
+class Outcome:
+    """What one case gave: the failures (each a ``plan_invariants.Failure``) and timing."""
+
+    case: Case
+    failures: list[Any] = field(default_factory=list)
+    refused: str | None = None  # the builder's refusal of the input (validate), if any
+    seconds: float = 0.0
+
+    @property
+    def status(self) -> str:
+        if any(f.severity == "error" for f in self.failures):
+            return "fail"
+        return "warn" if self.failures else "pass"
+
+
+def build(rt: Any, case: Case) -> tuple[dict[str, Any] | None, str | None, str | None]:
+    """(season, refusal, error) for a case: the builder's ``validate`` refusal of the input
+    (a clear refusal is a fine answer to impossible input), or the season it builds, or the
+    exception it raised. Nothing is written."""
+    from vibesynergy.query import plan_builder
+
+    settings = case.settings()
+    try:
+        plan_builder.validate(settings)
+    except ValueError as exc:
+        return None, str(exc), None
+    with with_races(rt.engine, case), plan_builder.pending(settings):
+        try:
+            return plan_builder.draft(rt.engine, rt.settings.data_dir, TODAY), None, None
+        except Exception as exc:
+            return None, None, f"{type(exc).__name__}: {exc}"
+
+
+def run(
+    rt: Any,
+    cases: list[Case],
+    *,
+    revisions: bool = True,
+    progress: Callable[[int, int, Case], None] | None = None,
+) -> list[Outcome]:
+    """Every case built and checked (``plan_invariants``); the revision checks on the
+    cases marked ``revise``, each in a copy of the scratch database."""
+    from vibesynergy.query import plan_invariants
+
+    context = plan_invariants.Context.load(rt.engine)
+    out: list[Outcome] = []
+    for i, case in enumerate(cases):
+        if progress is not None:
+            progress(i, len(cases), case)
+        began = time.monotonic()
+        outcome = Outcome(case)
+        season, refused, error = build(rt, case)
+        outcome.refused = refused
+        if error is not None:
+            outcome.failures.append(plan_invariants.crash(case, error))
+        elif season is not None:
+            again, _, _ = build(rt, case)
+            outcome.failures += plan_invariants.check(context, case, season, again)
+        else:
+            outcome.failures += plan_invariants.check_refusal(context, case, refused or "")
+        if revisions and case.revise and season is not None:
+            with copy_of(rt) as other:
+                outcome.failures += plan_invariants.check_revisions(other, case, season)
+        outcome.seconds = time.monotonic() - began
+        out.append(outcome)
+    return out
+
+
+def kb_findings(rt: Any) -> list[Any]:
+    """The checks of the KB itself (``plan_invariants.check_kb``)."""
+    from vibesynergy.query import plan_invariants
+
+    return plan_invariants.check_kb(plan_invariants.Context.load(rt.engine), rt.engine)
+
+
+# --- the report -------------------------------------------------------------------------------
+
+
+def summary(outcomes: list[Outcome], kb: list[Any] | None = None) -> dict[str, Any]:
+    """Per method: cases, pass, warn and fail; per invariant its failures with the smallest
+    reproducing case; and the KB's own findings."""
+    from vibesynergy.query import plan_invariants
+
+    methods: dict[str, dict[str, Any]] = {}
+    for o in outcomes:
+        m = methods.setdefault(
+            o.case.method, {"cases": 0, "pass": 0, "warn": 0, "fail": 0, "invariants": {}}
+        )
+        m["cases"] += 1
+        m[o.status] += 1
+        for f in o.failures:
+            entry = m["invariants"].setdefault(
+                f.invariant, {"severity": f.severity, "cases": 0, "seen": 0, "smallest": None}
+            )
+            if f.severity == "error":
+                entry["severity"] = "error"
+            entry["seen"] += 1
+            if f is next(x for x in o.failures if x.invariant == f.invariant):
+                entry["cases"] += 1
+            smallest = entry["smallest"]
+            if smallest is None or o.case.size < smallest["size"]:
+                entry["smallest"] = {
+                    "case": o.case.id,
+                    "size": o.case.size,
+                    "input": o.case.described(),
+                    "seen": f.seen,
+                    "where": f.where,
+                }
+    for m in methods.values():
+        # A failure counts once per case in "cases" above; keep the order stable.
+        m["invariants"] = dict(sorted(m["invariants"].items()))
+    return {
+        "today": TODAY.isoformat(),
+        "cases": len(outcomes),
+        "seconds": round(sum(o.seconds for o in outcomes), 1),
+        "invariants": {
+            i.id: {"severity": i.severity, "text": i.text}
+            for i in plan_invariants.INVARIANTS.values()
+        },
+        "methods": dict(sorted(methods.items())),
+        "kb": [f.as_dict() for f in kb or []],
+    }
+
+
+def report_json(outcomes: list[Outcome], kb: list[Any] | None = None) -> str:
+    return json.dumps(summary(outcomes, kb), indent=2, ensure_ascii=False, default=str)
+
+
+def report_text(outcomes: list[Outcome], kb: list[Any] | None = None) -> str:
+    """The readable report: per method pass, warnings and failures; per failing invariant
+    the smallest reproducing input and what was seen."""
+    found = summary(outcomes, kb)
+    lines = [
+        f"Plan builder audit: {found['cases']} cases, {found['seconds']} s "
+        f"(today = {found['today']})",
+        "",
+    ]
+    for method, m in found["methods"].items():
+        lines.append(
+            f"{method}: {m['cases']} cases, {m['pass']} pass, {m['warn']} with warnings, "
+            f"{m['fail']} failing"
+        )
+        for ident, entry in m["invariants"].items():
+            s = entry["smallest"]
+            lines.append(
+                f"  [{entry['severity']}] {ident}: {entry['cases']} cases, {entry['seen']} times"
+            )
+            lines.append(f"      input: {json.dumps(s['input'], ensure_ascii=False)}")
+            where = f" ({s['where']})" if s["where"] else ""
+            lines.append(f"      seen{where}: {s['seen']}")
+        lines.append("")
+    if found["kb"]:
+        lines.append("Knowledge base:")
+        for f in found["kb"]:
+            lines.append(f"  [{f['severity']}] {f['invariant']} {f['where']}: {f['seen']}")
+    return "\n".join(lines).rstrip() + "\n"

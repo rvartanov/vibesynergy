@@ -388,3 +388,59 @@ def plan_core(
             "The workout method has no [core] rules yet: the builder makes no core sessions "
             "until the knowledge base has them."
         )
+
+
+@plan_app.command("audit")
+def plan_audit_cmd(
+    full: Annotated[
+        bool, typer.Option("--full", help="the larger seeded sample, not only the fast set")
+    ] = False,
+    method: Annotated[
+        str | None, typer.Option("--method", help="only this method (its id, e.g. polarised)")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="the report as JSON")] = False,
+    sample: Annotated[int, typer.Option(min=1, help="cases in the --full sample")] = 400,
+    revisions: Annotated[
+        bool, typer.Option("--revisions/--no-revisions", help="also the revision checks")
+    ] = True,
+    config: ConfigOpt = None,
+) -> None:
+    """Audit the plan builder (#290): build seasons for an option matrix of made-up athletes
+    with the installed knowledge base and check every invariant. The installed database is
+    only read (SQLite read-only); the seasons are built in a scratch copy of the KB under
+    the user cache folder, removed afterwards. Nothing is written to your plan."""
+    import sys
+
+    from vibesynergy.core.config import ConfigError, load_settings
+    from vibesynergy.query import plan_audit, plan_methods
+
+    try:
+        settings = load_settings(config)
+    except ConfigError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if not settings.db_path.exists():
+        _fail(f"No database at {settings.db_path}.")
+    articles = plan_audit.installed_articles(settings.db_path)
+    with plan_audit.scratch(articles) as rt:
+        defs = plan_methods.definitions(rt.engine)
+        cases = plan_audit.full(defs, sample=sample) if full else plan_audit.fast(defs)
+        if method:
+            cases = [c for c in cases if c.method == method]
+            if not cases:
+                _fail(f"No cases for method {method!r}.")
+
+        def progress(i: int, n: int, case: plan_audit.Case) -> None:
+            if not as_json:
+                sys.stderr.write(f"\r{i + 1}/{n} {case.id[:60]:<60}")
+                sys.stderr.flush()
+
+        outcomes = plan_audit.run(rt, cases, revisions=revisions, progress=progress)
+        kb = plan_audit.kb_findings(rt)
+    if not as_json:
+        sys.stderr.write("\n")
+    console.print(
+        plan_audit.report_json(outcomes, kb) if as_json else plan_audit.report_text(outcomes, kb),
+        markup=False,
+        highlight=False,
+        soft_wrap=True,
+    )

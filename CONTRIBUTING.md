@@ -31,6 +31,18 @@ these (`check_zone_presentation.mjs` and `check_dashboard_refresh.mjs` inside `p
 other checks as their own steps). Docs-only
 changes: check links and `git diff --check`.
 
+A change to the plan builder (`query/plan_builder.py`, `plan_methods.py`, the workout library
+or method) or to a method article in `docs/plan-methods` runs the builder audit (#290). Its
+fast set is `tests/test_plan_audit.py` (part of `pytest`); `KNOWN_FAILURES` there lists what
+fails today, strictly: a new failure fails the test, and so does a known one that is fixed
+(the test prints the lines to paste). On a machine with a knowledge base:
+
+```bash
+vibesynergy plan audit                 # fast set, installed KB (read-only), readable report
+vibesynergy plan audit --full --json   # the seeded larger sample, as JSON
+vibesynergy plan audit --method polarised --no-revisions
+```
+
 Small pull requests, one theme each; say in the description which checks you ran.
 
 ## Conventions
