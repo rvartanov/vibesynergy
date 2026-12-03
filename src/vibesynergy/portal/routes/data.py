@@ -29,7 +29,6 @@ from vibesynergy.query import (
 )
 from vibesynergy.query import series as qs
 
-
 # How many days of pain log (and of training next to it) Health → Complaints shows.
 INJURY_DAYS = 120
 
