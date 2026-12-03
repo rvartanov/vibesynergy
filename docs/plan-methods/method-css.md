@@ -115,19 +115,33 @@ expect = { gain_s_per_100_per_week = [0.3, 0.5], plateau_weeks = [8, 12], missed
 easy = "swim_technique"
 steady = "swim_steady"
 key1 = "swim_css"
-long = "swim_endurance"
+long = "swim_long"                       # #285: de lange zwemtraining (was swim_endurance)
 [roles.swim.base]
 key1 = "swim_steady"
 
+# De zwemtrainingen delen de zwemuren van de week (het derde getal, #285), binnen
+# [limits.swim.*] van season-method; zonder getal houdt een training haar eigen lengte.
+# De verdeling is interpretatie van VS.
 [pattern.swim]
-base = [[0, "easy"], [2, "steady"], [4, "key1"]]
-build = [[0, "easy"], [2, "steady"], [4, "key1"]]
+base = [[0, "easy", 0.3], [2, "steady", 0.4], [4, "key1", 0.3]]
+build = [[0, "easy", 0.3], [2, "steady", 0.4], [4, "key1", 0.3]]
+peak = [[0, "easy", 0.3], [2, "steady", 0.4], [4, "key1", 0.3]]   # #285: ontbrak; een seizoensmethode met een piekfase kreeg daar geen zwemtrainingen
 recovery = [[0, "easy"], [3, "steady"]]
-taper = [[0, "easy"], [3, "key1"]]
+taper = [[0, "easy", 0.5], [3, "key1", 0.5]]
 race = [[0, "easy"]]
 # Bij te weinig zwemuren voor drie beurten valt de steady-sessie eerst weg (interpretatie);
 # de season engine laat een rij weg zoals nu met kracht en testen (_sessions).
 drop_order = ["steady", "easy"]
+
+# Lange afstand (#285): de steady-training wordt de lange zwemtraining, die opbouwt tot
+# ongeveer de wedstrijdafstand ([limits.swim.long] van season-method). Interpretatie van VS.
+[variants.long_course]
+applies = { triathlon = ["middle", "full"], swim = ["3800m", "5k"] }
+[variants.long_course.pattern.swim]
+base = [[0, "easy", 0.25], [2, "long", 0.45], [4, "key1", 0.3]]
+build = [[0, "easy", 0.25], [2, "long", 0.45], [4, "key1", 0.3]]
+peak = [[0, "easy", 0.25], [2, "long", 0.45], [4, "key1", 0.3]]
+taper = [[0, "easy", 0.4], [3, "long", 0.6]]
 
 [addons.open_water]
 mode = "recommends"

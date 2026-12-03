@@ -149,12 +149,15 @@ peak = [[2, "key1"], [5, "long", 1.0]]
 recovery = [[5, "long", 1.0]]
 taper = [[2, "easy", 0.4], [5, "easy", 0.6]]
 race = [[1, "easy"]]
+# De zwemtrainingen delen de zwemuren van de week (het derde getal, #285), binnen
+# [limits.swim.*] van season-method; zonder getal houdt een training haar eigen lengte.
+# De verdeling is interpretatie van VS.
 [pattern.swim]
-base = [[0, "easy"], [3, "easy"]]
-build = [[0, "easy"], [3, "key1"]]
-peak = [[0, "easy"], [3, "key1"]]
+base = [[0, "easy", 0.5], [3, "easy", 0.5]]
+build = [[0, "easy", 0.45], [3, "key1", 0.55]]
+peak = [[0, "easy", 0.45], [3, "key1", 0.55]]
 recovery = [[0, "easy"]]
-taper = [[0, "easy"], [3, "key1"]]
+taper = [[0, "easy", 0.5], [3, "key1", 0.5]]
 race = [[0, "easy"]]
 
 [addons.strength]
@@ -210,6 +213,14 @@ ease_to = "easier"                       # een zware sessie wordt rustig, nooit 
 
 [variants.long_course]
 applies = { triathlon = ["middle", "full"], run = ["marathon"] }
+# Halve en hele triatlon (#285): een lange zwemtraining op vrijdag die opbouwt tot ongeveer
+# de wedstrijdafstand ([limits.swim.long] van season-method); in opbouw en piek is dat de
+# derde zwemtraining. Interpretatie van VS.
+[variants.long_course.pattern.swim]
+base = [[0, "easy", 0.4], [4, "long", 0.6]]
+build = [[0, "easy", 0.25], [3, "key1", 0.3], [4, "long", 0.45]]
+peak = [[0, "easy", 0.25], [3, "key1", 0.3], [4, "long", 0.45]]
+taper = [[0, "easy", 0.4], [4, "long", 0.6]]
 [variants.long_course.intensity]
 peak = { z1 = 0.75, z2 = 0.15, z3 = 0.10 }   # TID-2: racetempo-blokken in de laatste 8–10 weken
 [variants.long_course.addons.race_pace_blocks]
