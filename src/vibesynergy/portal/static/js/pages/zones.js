@@ -1,14 +1,33 @@
-// Training → Zones & thresholds: the values the plan uses per sport (FTP, LTHR, max HR,
-// threshold pace, CSS), their zones, what Garmin and intervals.icu hold now, the history of
-// each value and the coach's open proposals. A change saves at once; Garmin and
-// intervals.icu only change when the athlete ticks them. The cards are reusable: the
-// planning & progress page can mount sportCard() on its own.
-import { fitnessHeadHtml } from "../fitness_tabs.js";
+// Training → Zones & thresholds (#/zones), Form (#/zones/form) and Performance
+// (#/zones/bests), #247.
+//
+// Zones & thresholds: the values the plan uses per sport (FTP, LTHR, max HR, threshold pace,
+// CSS), their zones, what Garmin and intervals.icu hold now, the history of each value and
+// the coach's open proposals. One sport is open at a time. A change saves with its own Save
+// button; Garmin and intervals.icu only change when the athlete ticks them. The cards are
+// reusable: sportCard() can be mounted elsewhere.
+//
+// Form: fitness, fatigue and form coloured by form zone (#218) with the projection to the
+// races, then the volume per week and the time in zones (the former Training analysis).
+// One range for the page; sport and the way load is counted are choices that also apply.
+//
+// Performance: best efforts, the race predictions, the fitness markers and the power curve.
 import { mountBests } from "../bests_block.js";
 import { FITNESS_RANGES, formHtml, mountForm } from "../form_block.js";
 import { mountPredictions } from "../race_predictions.js";
+import {
+  CURVE_PERIODS,
+  CURVE_SPORTS,
+  bindZoneKind,
+  loadCurve,
+  mountMarkers,
+  mountVolume,
+  selectHtml,
+  volumeCardHtml,
+  zonesCardHtml,
+} from "../training_analysis.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
-import { esc, number, userDate, userDateTime } from "../format.js";
+import { addDays, esc, isNum, number, userDate, userDateTime } from "../format.js";
 import { N, t } from "../i18n.js";
 import { isoToday } from "../period_picker.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
@@ -47,9 +66,14 @@ const PUSH_ERRORS = {
   no_sport_settings: N("there are no settings for this sport there yet."),
 };
 
+// The page head: the tab's name as the title (the tabs are the shell's) and one line.
+function headHtml(title, hint) {
+  return `<div class="page-head"><div><h1>${esc(t(title))}</h1>${hint ? `<p class="sub">${esc(hint)}</p>` : ""}</div></div>`;
+}
+
 export async function render(view, { args = [], query, meta, stale }) {
   if (args[0] === "bests") return renderBests(view, { meta, stale });
-  if (args[0] === "form") return renderForm(view, { query, stale });
+  if (args[0] === "form") return renderForm(view, { query, meta, stale });
   document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
   let reply;
@@ -57,7 +81,7 @@ export async function render(view, { args = [], query, meta, stale }) {
     reply = await get("thresholds");
   } catch (error) {
     if (stale()) return;
-    view.innerHTML = `${fitnessHeadHtml("")}
+    view.innerHTML = `${headHtml(N("Zones & thresholds"))}
       <p class="notice error" role="alert">${esc(t("Could not load your zones: {error}", { error: error.message }))}</p>`;
     return;
   }
@@ -72,33 +96,135 @@ export async function render(view, { args = [], query, meta, stale }) {
   });
 }
 
-// Training → Form: fitness, fatigue and form, projected to the races.
-async function renderForm(view, { query, stale }) {
-  document.title = `${t("Form")} · ${t("Training")} · VibeSynergy`;
-  const asked = query?.get("range");
-  const range = FITNESS_RANGES.some(([v]) => v === asked) ? asked : "90";
-  const reply = await get("form", range !== "90" ? { range } : {});
-  if (stale()) return;
-  const d = reply.data;
-  const body = formHtml(d.fitness, d.projection, range);
-  view.innerHTML = `${fitnessHeadHtml("form", t("How fit and how fresh you are, and where the plan takes you on race day."))}
-    ${body || `<div class="card empty">${esc(t("No training load yet."))}</div>`}
-    <section class="card" aria-labelledby="predictions-title"><h2 id="predictions-title">${esc(t("Race predictions"))}</h2>
-      <div data-predictions><p class="sub" role="status">${esc(t("Loading…"))}</p></div></section>`;
-  mountPredictions(view.querySelector("[data-predictions]"), { stale });
-  mountForm(view, d, (value) => {
-    location.hash = `#/zones/form${value !== "90" ? `?range=${value}` : ""}`;
-  });
+// Training → Form ---------------------------------------------------------------------------
+
+const FORM_SPORTS = [
+  ["", N("All sports")],
+  ["run", N("Running")],
+  ["cycl", N("Cycling")],
+  ["walk", N("Walking")],
+  ["swim", N("Swimming")],
+];
+const LOADS = [
+  ["vibesynergy", N("VibeSynergy")],
+  ["trimp", N("Heart rate (TRIMP)")],
+  ["tss", N("Power (TSS)")],
+  ["garmin", N("Garmin training load")],
+];
+const FORM_DEFAULTS = { range: "90", sport: "", load: "vibesynergy", include_coaching: true };
+
+/** The choices of the Form page from its address, each checked against its list. */
+export function formChoices(query) {
+  const pick = (name, list) => {
+    const value = query?.get(name) ?? FORM_DEFAULTS[name];
+    return list.some(([v]) => v === value) ? value : FORM_DEFAULTS[name];
+  };
+  return {
+    range: pick("range", FITNESS_RANGES),
+    sport: pick("sport", FORM_SPORTS),
+    load: pick("load", LOADS),
+    include_coaching: query?.get("include_coaching") !== "false",
+  };
 }
 
-// Training → Performance: the start page's block with sport and period.
+/** The Form page's address for these choices: only what differs from the defaults. */
+export function formHash(choices) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(choices)) {
+    if (value !== FORM_DEFAULTS[key]) params.set(key, String(value));
+  }
+  const qs = params.toString();
+  return `#/zones/form${qs ? `?${qs}` : ""}`;
+}
+
+// How the chosen load is counted, in one line.
+function loadNote(load) {
+  if (load.load === "vibesynergy") return t("Your load as VibeSynergy counts it: power on the bike, pace in the water, otherwise heart rate.");
+  if (load.load === "tss") return t("Load is estimated from power and your FTP. Activities without power add nothing.");
+  if (load.load === "garmin") return t("Older activities count as zero load until the Garmin history fill reaches them.");
+  const p = load.hr_profile || {};
+  if (!isNum(p.max_hr)) return t("Set your maximum heart rate under Zones & thresholds to estimate load from heart rate.");
+  return t("Load is estimated from each activity's duration and average heart rate (max {max} bpm, resting {rest} bpm). Activities without heart rate add nothing.", { max: number(p.max_hr), rest: number(p.rest_hr) });
+}
+
+function formFiltersHtml(choices) {
+  const loadName = t(LOADS.find(([v]) => v === choices.load)[1]);
+  const how = choices.include_coaching ? loadName : `${loadName} · ${t("without coaching")}`;
+  return `<form class="filters form-filters" aria-label="${esc(t("What the page shows"))}">
+    <label>${esc(t("Range"))} ${selectHtml("range", FITNESS_RANGES, choices.range, "form-range")}</label>
+    <label>${esc(t("Sport"))} ${selectHtml("sport", FORM_SPORTS, choices.sport, "form-sport")}</label>
+    <details class="collapsible form-more"${choices.load !== "vibesynergy" || !choices.include_coaching ? " open" : ""}>
+      <summary>${esc(t("Counting: {how}", { how }))}</summary>
+      <p class="sub" id="form-load-hint">${esc(t("Compare with another way of counting load. The projection to your races uses VibeSynergy's own."))}</p>
+      <label>${esc(t("Load"))} ${selectHtml("load", LOADS, choices.load, "form-load").replace("<select ", '<select aria-describedby="form-load-hint" ')}</label>
+      <label class="check"><input type="checkbox" name="include_coaching"${choices.include_coaching ? " checked" : ""}> ${esc(t("Include coaching load"))}</label>
+    </details>
+  </form>`;
+}
+
+async function renderForm(view, { query, meta, stale }) {
+  document.title = `${t("Form")} · ${t("Training")} · VibeSynergy`;
+  const choices = formChoices(query);
+  view.innerHTML = `${headHtml(N("Form"), t("How fit and how fresh you are, where the plan takes you on race day, and what you trained."))}
+    ${formFiltersHtml(choices)}
+    <div data-form-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
+  const filters = view.querySelector(".form-filters");
+  filters.addEventListener("change", (event) => {
+    const el = event.target;
+    if (!el.name) return;
+    const next = { ...choices, [el.name]: el.type === "checkbox" ? el.checked : el.value };
+    location.hash = formHash(next);
+  });
+  const today = meta?.data?.today || isoToday();
+  // The projection is VibeSynergy's own load over every sport; another choice shows that
+  // load's own curve without a projection.
+  const own = choices.load === "vibesynergy" && !choices.sport && choices.include_coaching;
+  const [form, training] = await Promise.all([
+    own ? get("form", choices.range !== "90" ? { range: choices.range } : {}) : Promise.resolve(null),
+    get("training", {
+      start: addDays(today, -(Number(choices.range) - 1)),
+      end: today,
+      sport: choices.sport,
+      load: choices.load,
+      include_coaching: choices.include_coaching,
+    }),
+  ]);
+  if (stale()) return;
+  const data = training.data;
+  const fitness = own ? form.data.fitness : data.load;
+  const projection = own ? form.data.projection : null;
+  const body = view.querySelector("[data-form-body]");
+  body.innerHTML = `${formHtml(fitness, projection, { note: loadNote(data.load) })}
+    ${volumeCardHtml(data)}
+    ${zonesCardHtml(data.zone_kinds || { hr: data.zones }, choices.sport)}
+    <p class="sub">${esc(t("Best efforts, race predictions, VO2max and the power curve are under Performance."))} <a href="#/zones/bests">${esc(t("Performance"))}</a></p>`;
+  mountForm(body, fitness, projection);
+  mountVolume(body, data);
+  bindZoneKind(body, choices.sport, data.zone_kinds || { hr: data.zones });
+}
+
+// Training → Performance --------------------------------------------------------------------
+
 async function renderBests(view, { meta, stale }) {
   document.title = `${t("Performance")} · ${t("Training")} · VibeSynergy`;
   const share = meta?.data?.share;
   const prefs = share ? {} : await loadAllPrefs().then((reply) => reply.data || {}, () => ({}));
   if (stale()) return;
-  view.innerHTML = `${fitnessHeadHtml("bests", t("Your best times, power and longest sessions, per sport or all together."))}
-    <section class="card" aria-label="${esc(t("Best efforts"))}"><div data-bests></div></section>`;
+  view.innerHTML = `${headHtml(N("Performance"), t("Your best efforts, what they predict for a race, and your fitness markers."))}
+    <section class="card" aria-labelledby="bests-title"><h2 id="bests-title">${esc(t("Best efforts"))}</h2><div data-bests></div></section>
+    <section class="card" aria-labelledby="predictions-title"><h2 id="predictions-title">${esc(t("Race predictions"))}</h2>
+      <div data-predictions><p class="sub" role="status">${esc(t("Loading…"))}</p></div></section>
+    <section class="card" aria-labelledby="markers-title"><h2 id="markers-title">${esc(t("Fitness markers"))}</h2>
+      <div data-markers><p class="sub" role="status">${esc(t("Loading…"))}</p></div></section>
+    <section class="card" aria-labelledby="curve-title"><h2 id="curve-title">${esc(t("Power curve"))}</h2>
+      <p class="sub" id="curve-hint">${esc(t("Your best average power per duration. It reads every power file, so it loads when you open it."))}</p>
+      <details class="collapsible" data-curve><summary>${esc(t("Show the power curve"))}</summary>
+        <div class="filters">
+          <label>${esc(t("Sport"))} ${selectHtml("curve_sport", CURVE_SPORTS, "cycl", "curve-sport")}</label>
+          <label>${esc(t("Period"))} ${selectHtml("curve_period", CURVE_PERIODS, "last_90d", "curve-period")}</label>
+        </div>
+        <div class="curve" data-curve-host></div>
+      </details></section>`;
   mountBests(view.querySelector("[data-bests]"), {
     period: prefs.best_runs_period,
     sport: prefs.best_sport,
@@ -106,15 +232,32 @@ async function renderBests(view, { meta, stale }) {
     stale,
     linkActivities: !share || share.pages.includes("activities"),
   });
+  mountPredictions(view.querySelector("[data-predictions]"), { stale });
+  const markers = view.querySelector("[data-markers]");
+  mountMarkers(markers, { stale }).catch((error) => {
+    if (!stale() && markers.isConnected) markers.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
+  });
+  const curve = view.querySelector("[data-curve]");
+  const sport = view.querySelector("#curve-sport");
+  const period = view.querySelector("#curve-period");
+  const load = () => loadCurve(view.querySelector("[data-curve-host]"), { sport: sport.value, period: period.value, stale });
+  curve.addEventListener("toggle", () => {
+    if (curve.open && !curve.dataset.loaded) {
+      curve.dataset.loaded = "1";
+      load();
+    }
+  });
+  sport.addEventListener("change", load);
+  period.addEventListener("change", load);
 }
 
 function draw(view, data, results, stale, profile) {
-  // A tile you opened stays open when the page redraws after a change.
+  // The sport you opened stays open when the page redraws after a change (one at a time).
   const open = new Set(
     [...view.querySelectorAll("[data-sport-card] > details[open]")].map((d) => d.parentElement.dataset.sportCard),
   );
   view.innerHTML = `
-    ${fitnessHeadHtml("", t("Your plan and workouts use these values. Update them after a test or race."))}
+    ${headHtml(N("Zones & thresholds"), t("Your plan and workouts use these values. Update them after a test or race."))}
     <p class="notice info" data-zones-status role="status" aria-live="polite"${results.length ? "" : " hidden"}>${resultsText(results)}</p>
     ${proposalsCard(data.proposals || [])}
     ${data.intervals && data.intervals.connected !== false && !data.intervals.ok ? `<p class="notice warning">${esc(t("intervals.icu could not be reached; its values are missing below."))}</p>` : ""}
@@ -169,7 +312,7 @@ export function sportCard(sport, data = {}, { open = false } = {}) {
     <h2 id="${titleId}"><span class="sport-icon">${sportIcon(sport.sport)}</span>${esc(name)}</h2>
     <p class="zones-summary">${esc(summaryLine(sport))}</p>
     ${mismatchNotice(sport)}
-    <details class="collapsible zones-more"${open ? " open" : ""}><summary>${esc(t("Zones, change and history"))}</summary>
+    <details class="collapsible zones-more" name="zones-sports"${open ? " open" : ""}><summary>${esc(t("Zones, change and history"))}</summary>
     <div class="table-wrap"><table class="zones-values">
       <caption class="visually-hidden">${esc(t("Thresholds for {sport}", { sport: name }))}</caption>
       <thead><tr><th scope="col">${esc(t("Value"))}</th><th scope="col">${esc(t("In your plan"))}</th>
@@ -275,7 +418,6 @@ function measuredBlock(sport) {
   if (sport.highest_hr) {
     items.push(`<li>${esc(t("Highest heart rate in the last 12 months: {value} bpm", { value: number(sport.highest_hr.value) }))} ${activityLink(sport.highest_hr.activity_id, userDate(sport.highest_hr.date))}</li>`);
   }
-  if (sport.vo2max) items.push(`<li>${esc(t("VO2max (Garmin): {value}", { value: number(sport.vo2max.value, 1) }))}</li>`);
   return items.length ? `<ul class="zones-measured sub">${items.join("")}</ul>` : "";
 }
 
@@ -307,9 +449,10 @@ function generalCard(data) {
     if (g.plan) items.push(`${t(METRIC_NAMES[g.metric] || g.metric)} (${t("plan")}): ${valueText(g.metric, g.plan.value)}`);
   }
   if (!items.length) return "";
-  return `<section class="card" aria-labelledby="zones-general-title"><h2 id="zones-general-title">${esc(t("Recovery markers"))}</h2>
+  // Closed: Health → Recovery is their home; here only what the coach reads for the plan.
+  return `<details class="card collapsible zones-general"><summary>${esc(t("Recovery markers"))} <span class="sub">· ${esc(t("{n} values", { n: items.length }))}</span></summary>
     <ul>${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-    <p class="sub">${esc(t("Measured by Garmin. Your AI coach uses them to judge recovery."))}</p></section>`;
+    <p class="sub">${esc(t("Measured by Garmin. Your AI coach uses them to judge recovery."))} <a href="#/recovery">${esc(t("Health → Recovery"))}</a></p></details>`;
 }
 
 // Formatting --------------------------------------------------------------------------------

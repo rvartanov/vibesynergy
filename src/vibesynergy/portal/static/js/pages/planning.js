@@ -7,8 +7,8 @@
 // (season_view.js), the races and events as an accordion (race_events.js), plan against
 // done over the weeks and phases, the drafts and the latest plan revisions with Undo and
 // Comment, and the downloads. Build a plan (#/planning/builder) is plan_builder.js.
-// Training → Form → "Training analysis" (#/planning/analysis) holds the former Training
-// page (load model, volume, zones, power curve).
+// The former Training analysis (#/planning/analysis) is part of Training → Form (#247);
+// the shell redirects its address there.
 import { get, post, url } from "../api.js";
 import { mount, series, token, tooltipBase } from "../charts.js";
 import { addDays, dayMonth, esc, hoursMinutes, isNum, km, longDate, number, shortDate, sportName } from "../format.js";
@@ -52,7 +52,6 @@ async function mountRevisionSlot(view) {
 
 export async function render(view, ctx) {
   const { args = [], query, stale } = ctx;
-  if (args[0] === "analysis") return renderAnalysis(view, ctx);
   if (args[0] === "builder") return renderBuilder(view, ctx);
   if (args[0] === "season") return renderSeason(view, ctx);
   const week = query.get("week") || "";
@@ -168,16 +167,6 @@ function downloadsHtml(share) {
     </p>
     ${share ? "" : `<p class="sub"><a href="#/settings/sync">${esc(t("Your plan in your own calendar: Settings → Publishing and sync"))}</a></p>`}
   </section>`;
-}
-
-// The former Training page: Training → Form → Training analysis (#247).
-async function renderAnalysis(view, ctx) {
-  document.title = `${t("Training analysis")} · ${t("Training")} · VibeSynergy`;
-  view.innerHTML = `<div class="page-head"><h1>${t("Training analysis")}</h1></div>
-    <div data-planning-analysis><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
-  const { render: renderTraining } = await import("./training.js");
-  if (ctx.stale()) return;
-  await renderTraining(view.querySelector("[data-planning-analysis]"), ctx);
 }
 
 // No plan yet: say so once, with the next step.

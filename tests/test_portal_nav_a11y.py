@@ -110,16 +110,14 @@ def test_homes_tabs_and_more(runtime) -> None:
             _wait_h1(page, "Seizoen")
             assert _current_tab(page) == "Seizoen", where
 
-            # Training → Form has a second row (Form · Training analysis); Performance and
-            # Complaints carry the menu name as their title.
-            _open(page, base, "#/planning/analysis")
-            assert _h1(page) == "Trainingsanalyse", where
+            # Training → Form took in the former Training analysis: its old address
+            # redirects, and Form has no second row. Performance and Complaints carry the
+            # menu name as their title.
+            _open(page, base, "#/planning/analysis?sport=run")
+            page.wait_for_function("() => location.hash === '#/zones/form?sport=run'")
+            _wait_h1(page, "Vorm")
             assert _current_home(page) == "Training" and _current_tab(page) == "Vorm", where
-            sub = page.evaluate(
-                "() => document.querySelector('nav.home-tabs .home-subtabs [aria-current=page]')"
-                "?.textContent"
-            )
-            assert sub == "Trainingsanalyse", where
+            assert not page.locator("nav.home-tabs .home-subtabs").count(), where
             _open(page, base, "#/zones/bests")
             assert _h1(page) == "Prestaties" and _current_tab(page) == "Prestaties", where
             _open(page, base, "#/injuries")

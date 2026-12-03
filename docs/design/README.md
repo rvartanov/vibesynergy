@@ -137,7 +137,7 @@ ignored now.
 |---|---|
 | Today | – (`#/dashboard`, `#/dashboard/<date>`) |
 | Plan | Week (`#/planning`) · Calendar (`#/schedule`) · Season (`#/planning/season`) · Build a plan (`#/planning/builder`) |
-| Training | Activities (`#/activities`, `#/activity/<id>`) · Form (`#/zones/form`, `#/planning/analysis`) · Performance (`#/zones/bests`) · Zones & thresholds (`#/zones`) · Gear (`#/gear`) |
+| Training | Activities (`#/activities`, `#/activity/<id>`) · Form (`#/zones/form`; `#/planning/analysis` redirects) · Performance (`#/zones/bests`) · Zones & thresholds (`#/zones`) · Gear (`#/gear`) |
 | Health | Recovery (`#/recovery`) · Sleep (`#/sleep`) · Body (`#/body`) · Complaints (`#/injuries`) · Diary (`#/diary`) |
 | Coach | Messages (`#/coach`, `#/coach/report/<id>`) · Memory (`#/coach/memory`) · Working method (`#/coach/methods`, `#/coach/knowledge`) · Log (`#/coach/log`) |
 | More | Search (`#/search`) · Insight: Metrics, Correlations, SQL · Settings (`#/settings/<theme>`; AI coach: `#/coach/settings`, `#/coach/tasks`) |
@@ -294,7 +294,9 @@ screen on a phone, history, logs, per-item settings, and "more" sections. They u
   the open item's form holds unsaved input, opening another asks first, inside the form
   ("Close without saving?" with Keep editing focused); never drop typed input silently. The
   race card uses a `button[aria-expanded][aria-controls]` per row (`.race-row`) because its
-  form is drawn only while open; the plan builder's fixed moments use a named `details` group.
+  form is drawn only while open; the plan builder's fixed moments use a named `details` group. Gear uses a named `details` group too (`gear-items`): each
+  item's form stays in the page while closed, so closing it never drops typed input, and it
+  saves only with its Save button.
 
 ## 5. Zones, charts and evidence
 
@@ -322,6 +324,14 @@ Summaries distinguish average from moving average. Bars start at zero; zoomed li
 show their scale clearly. Hover details also work through keyboard/focus or an equivalent
 adjacent table. Legends identify metric, unit and zone set. No 3D charts or decorative gauges.
 The prototype uses a five-zone synthetic example only, not production thresholds.
+
+**Colour by range (#218).** A value may take the colour of its range's role: good, warning,
+danger, info or neutral, from the message tokens (`rangeColour`, `rangeVisualMap` in
+`charts.js`), so both themes work. The ranges come with the data (the athlete's zones,
+thresholds and baselines, or the knowledge base), never from chart code; a kind of data
+without a known range keeps one colour. A crossed limit also gets a marker and the range is
+named in the tooltip and the key. First use: the form line by form zone (transition and
+high risk marked).
 
 ## 6. Loading, errors and editing
 

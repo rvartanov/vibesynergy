@@ -903,6 +903,25 @@ ITEMS: tuple[Item, ...] = (
         "Races and events are a list of closed rows: open one to see or change it, one at a "
         "time. The calendar opens on the week on your phone.",
     ),
+    Item(
+        "247-training",
+        "you",
+        "Training is tidier. Form holds fitness, fatigue and form with the line to your "
+        "races, the volume per week and the time in zones. Performance holds your best "
+        "efforts, race predictions, VO2max and the power curve.",
+    ),
+    Item(
+        "247-gear",
+        "you",
+        "Gear is a list of closed rows: open one item to see or change it, one at a time, "
+        "and keep your changes with Save. Gear of your own opens right after you add it.",
+    ),
+    Item(
+        "218-form-colours",
+        "you",
+        "The form line takes the colour of its form zone, with a mark on days in Transition "
+        "or High risk and the zone's name when you point at a day.",
+    ),
 )
 
 VERSION = RELEASES[0].version

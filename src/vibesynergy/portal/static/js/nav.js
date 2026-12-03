@@ -38,12 +38,9 @@ export const HOMES = [
     label: N("Training"),
     tabs: [
       tab("activities", N("Activities"), "activities"),
-      // Form and the former Training page (volume, time in zones, power curve) until the
-      // Form page holds them all (a later step of #247).
-      tab("form", N("Form"), "zones/form", ["zones"], [
-        sub("zones/form", N("Form"), ["zones"]),
-        sub("planning/analysis", N("Training analysis"), PLANNING_SHARES),
-      ]),
+      // Form took in the former Training analysis (volume, time in zones; #247), so a link
+      // that shares the plan or the old Training page sees it too.
+      tab("form", N("Form"), "zones/form", ["zones", ...PLANNING_SHARES]),
       tab("bests", N("Performance"), "zones/bests", ["zones"]),
       tab("zones", N("Zones & thresholds"), "zones"),
       tab("gear", N("Gear"), "gear"),
@@ -102,8 +99,8 @@ const icon = (id) =>
  * set of pages of a share link (null for the owner). */
 export const REDIRECTS = {
   analysis: (query) => `metrics${query}`,
-  // Training and Training plan became one page, Planning & progress.
-  training: (query) => `planning/analysis${query}`,
+  // The former Training page is part of Training → Form (#247).
+  training: (query) => `zones/form${formQuery(query)}`,
   plan: (query) => `planning${query}`,
   today: (query) => `dashboard${query}`,
   day: (query, args = []) => (args[0] ? `dashboard/${args[0]}${query}` : `dashboard${query}`),
@@ -118,6 +115,18 @@ export const REDIRECTS = {
   knowledge: (query, args = []) =>
     `coach/knowledge${args.map((part) => `/${part}`).join("")}${query}`,
 };
+
+/** The former Training analysis's address keeps only what Training → Form still offers
+ * (sport, load, coaching); its period became the page's range. */
+export function formQuery(query) {
+  const old = new URLSearchParams(query.replace(/^\?/, ""));
+  const params = new URLSearchParams();
+  for (const key of ["sport", "load", "include_coaching"]) {
+    if (old.has(key)) params.set(key, old.get(key));
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
 
 function withSection(query, section) {
   const params = new URLSearchParams(query.replace(/^\?/, ""));
@@ -136,7 +145,7 @@ export function locate(name, args = []) {
     case "planning":
       if (first === "season") return at("plan", "season");
       if (first === "builder") return at("plan", "builder");
-      if (first === "analysis") return at("training", "form", "planning/analysis");
+      if (first === "analysis") return at("training", "form"); // redirected to zones/form
       return at("plan", "planning");
     case "schedule":
       return at("plan", "schedule");
@@ -144,7 +153,7 @@ export function locate(name, args = []) {
     case "activity":
       return at("training", "activities");
     case "zones":
-      if (first === "form") return at("training", "form", "zones/form");
+      if (first === "form") return at("training", "form");
       if (first === "bests") return at("training", "bests");
       return at("training", "zones");
     case "gear":

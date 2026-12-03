@@ -51,7 +51,7 @@ export async function render(view, { query, meta, stale }) {
   const reply = await get("activities", { ...apiParams(periodValue, today), ...filters, limit: PAGE, offset: 0 });
   if (stale()) return;
   const tz = reply.meta.timezone;
-  document.title = `${t("Activities")} · VibeSynergy`;
+  document.title = `${t("Activities")} · ${t("Training")} · VibeSynergy`;
   const { data } = reply;
 
   view.innerHTML = `
