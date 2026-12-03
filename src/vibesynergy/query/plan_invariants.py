@@ -1,0 +1,1685 @@
+"""The invariants of a responsible plan (#290): what every built season must hold.
+
+Each invariant has an id, a severity (``error``: the plan is wrong; ``warning``: the plan
+is doubtful or the builder had to give way and said so) and a one-line explanation. Every
+threshold an invariant uses comes from the knowledge base the season was built with (the
+season method, the training method and the workout method), never from a number in this
+module. The few numbers here are about reading a plan (minutes round to five, a quarter of
+an hour) and the made-up thresholds the watch payload is built with.
+
+A failure the builder itself named in the season's notes or week checks stays a failure,
+but is reported as a ``warning`` ("named"): the athlete was told. A silent one is an error.
+
+``plan_audit`` runs these over the option matrix; nothing here writes outside the scratch
+database it is given.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+ERROR, WARNING = "error", "warning"
+# Reading a plan: the builder rounds session minutes to fives and week hours to quarters.
+ROUND_MIN = 5
+ROUND_HOURS = 0.25
+# A made-up athlete's thresholds for the watch payload (LTHR, max HR, threshold pace s/km,
+# FTP): only to see that every target converts.
+WATCH_VALUES = {"lthr": 165.0, "max_hr": 190.0, "threshold_pace": 270.0, "ftp": 250.0}
+ENDURANCE = ("run", "ride", "swim")
+LIGHT = ("strength", "mobility", "core")
+KEY_ROLES = ("key1", "key2", "key3")
+SINGLE_ROLES = ("key1", "key2", "key3", "long", "brick", "test")
+
+
+@dataclass(frozen=True)
+class Invariant:
+    id: str
+    severity: str
+    level: str  # kb, season, week, workout, revision
+    text: str
+
+
+def _inv(ident: str, severity: str, level: str, text: str) -> tuple[str, Invariant]:
+    return ident, Invariant(ident, severity, level, text)
+
+
+INVARIANTS: dict[str, Invariant] = dict(
+    [
+        # The knowledge base itself.
+        _inv("kb.pattern_covers_sports", ERROR, "kb",
+             "A season method offered for a sport has a weekly pattern for each of its sports."),
+        _inv("kb.evidence_grade", WARNING, "kb",
+             "The article's evidence grade equals the grade in its method block."),
+        _inv("kb.unread_keys", WARNING, "kb",
+             "Every key a method article sets is read by the builder (else it does nothing)."),
+        _inv("kb.rule_missing", WARNING, "kb",
+             "The season method has the rules the builder and the invariants need."),
+        # The season.
+        _inv("season.builds", ERROR, "season",
+             "Valid input builds a season; the builder never crashes."),
+        _inv("season.deterministic", ERROR, "season", "The same input gives the same season."),
+        _inv("input.named", ERROR, "season",
+             "Input outside what the method declares is refused or named in the notes."),
+        _inv("season.phase_order", ERROR, "season",
+             "Phases follow the method's order; taper weeks come right before race week."),
+        _inv("season.phase_weeks", WARNING, "season",
+             "Each phase lasts within the method's [min, max] weeks, or the notes say why."),
+        _inv("season.recovery", ERROR, "season",
+             "The rhythm's recovery weeks come on time at the method's share of the hours."),
+        _inv("season.taper", ERROR, "season",
+             "Taper length and taper hours follow the method's A-race rule."),
+        _inv("season.ramp", WARNING, "season",
+             "Load weeks rise no faster than the KB's ramp rule ([recent] max_ramp)."),
+        _inv("week.hours", ERROR, "week",
+             "A week's sessions add up to its hours (above never; below only when named)."),
+        _inv("week.hours_cap", ERROR, "week",
+             "No week has more hours than the athlete's maximum."),
+        _inv("week.complete", ERROR, "week",
+             "Every week has each session of its pattern (a missing one is named)."),
+        _inv("week.no_double", ERROR, "week",
+             "No key, long, brick or test session appears more often than its pattern has it."),
+        _inv("session.limits", ERROR, "week",
+             "Every session is within the KB's [limits] for its sport, role and week."),
+        _inv("long.reaches_distance", ERROR, "season",
+             "The long session grows to what the KB limits ask for the distance, or it is named."),
+        _inv("hard.per_week", ERROR, "week",
+             "No more hard days per week than the method allows."),
+        _inv("hard.spacing", ERROR, "week",
+             "Hard days are at least the method's min_gap_h apart."),
+        _inv("hard.race_counts", WARNING, "week",
+             "With race_counts, tests and B/C races count as hard days within the limit."),
+        _inv("hard.before_race", ERROR, "week",
+             "No hard session on the easy days before a race or the day before a test."),
+        _inv("test.not_with_long", ERROR, "week",
+             "A test and a long session are not on one day."),
+        _inv("intensity.split", WARNING, "season",
+             "Time per intensity class per phase is within the method's split and tolerance."),
+        _inv("days.rest", ERROR, "week", "No training on the athlete's rest days."),
+        _inv("race.day_free", ERROR, "week", "No training session on a race day."),
+        _inv("fixed.honoured", ERROR, "week",
+             "Every active fixed moment is in the plan on its day, at its length."),
+        _inv("fixed.optional_empty", ERROR, "week",
+             "A 'sometimes' moment holds nothing: no session for it, nothing moved for it."),
+        _inv("prefs.honoured", ERROR, "week",
+             "Day preferences are met, or the notes say which were not."),
+        _inv("block.sized", WARNING, "week",
+             "Race-block sessions are sized to the block's dose, not the template's length."),
+        # The workouts.
+        _inv("workout.parses", ERROR, "workout",
+             "Every endurance session has steps the plan model reads, and no stray lines."),
+        _inv("workout.structure", WARNING, "workout",
+             "A session with intervals has a warm-up before and a cool-down after its main set."),
+        _inv("workout.adds_up", ERROR, "workout",
+             "The steps add up to the planned minutes, and the name states the same length."),
+        _inv("workout.reps_sane", ERROR, "workout",
+             "Repeats and work:rest stay within the template's scale and its own ratio."),
+        _inv("workout.targets", ERROR, "workout",
+             "Every target is valid for the sport (kind, zone and percentage range)."),
+        _inv("workout.intensity", WARNING, "workout",
+             "A hard session has work above its warm-up; an easy one has no intervals."),
+        _inv("workout.watch", ERROR, "workout",
+             "The watch payload has the plan's steps, repeats and targets (fallback without)."),
+        _inv("workout.self_contained", ERROR, "workout",
+             "A session never points at another session for its content."),
+        _inv("workout.texts", WARNING, "workout",
+             "The session reads in Dutch and English with the same steps and no placeholders."),
+        _inv("workout.progression", WARNING, "season",
+             "A key session does not get easier from one load week to the next in a phase."),
+        _inv("workout.variety", WARNING, "season",
+             "A key session is not the very same in every load week over more than a cycle."),
+        # Revisions.
+        _inv("revise.build_equals_apply", ERROR, "revision",
+             "Applying the season stores exactly the sessions the draft shows."),
+        _inv("revise.idempotent", ERROR, "revision",
+             "Applying the same input again changes nothing."),
+        _inv("revise.local", ERROR, "revision",
+             "A small change (a C race, an unavailable day) changes only the weeks it touches."),
+        _inv("revise.revert_exact", ERROR, "revision",
+             "Undoing a revision restores the plan exactly."),
+    ]
+)  # fmt: skip
+
+
+@dataclass
+class Failure:
+    invariant: str
+    severity: str
+    case: str
+    where: str
+    seen: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "invariant": self.invariant,
+            "severity": self.severity,
+            "case": self.case,
+            "where": self.where,
+            "seen": self.seen,
+        }
+
+
+def _fail(ident: str, case: Any, where: str, seen: str, named: bool = False) -> Failure:
+    severity = INVARIANTS[ident].severity
+    if named and severity == ERROR:
+        severity = WARNING
+        seen = f"{seen} (named)"
+    return Failure(ident, severity, getattr(case, "id", str(case)), where, seen)
+
+
+# --- the context: the KB the season was built with ----------------------------------------------
+
+
+@dataclass
+class Context:
+    engine: Any
+    kb: dict[str, Any]
+    workout: Any
+    defs: dict[str, Any]
+    plans: dict[tuple[str, str, str], Any] = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, engine: Any) -> Context:
+        from vibesynergy.query import plan_methods, season_method, workout_method
+
+        return cls(
+            engine,
+            season_method.load(engine),
+            workout_method.load(engine),
+            plan_methods.definitions(engine),
+        )
+
+    def plan(self, case: Any) -> Any:
+        """The season method for the case (``plan_methods.season_plan``), or None."""
+        from vibesynergy.query import plan_methods
+
+        key = (case.method, case.sport, case.distance)
+        if key not in self.plans:
+            plan, _ = plan_methods.season_plan(self.engine, case.settings(), self.workout)
+            self.plans[key] = plan
+        return self.plans[key]
+
+    def season_kb(self, plan: Any) -> dict[str, Any]:
+        from vibesynergy.query import plan_builder
+
+        return plan_builder.method_kb(self.kb, plan) if plan is not None else self.kb
+
+
+def crash(case: Any, error: str) -> Failure:
+    return _fail("season.builds", case, "", error[:300])
+
+
+# --- reading a season -------------------------------------------------------------------------
+
+
+def _family(s: dict[str, Any]) -> str:
+    from vibesynergy.query.plan import family
+
+    if s["sport"] in (*ENDURANCE, *LIGHT):
+        return s["sport"]
+    return family(s["sport"]) or s["sport"]
+
+
+def _day(s: dict[str, Any]) -> date:
+    return date.fromisoformat(s["date"])
+
+
+def _keys(w: dict[str, Any]) -> list[str]:
+    """The week's keys for a KB lookup, as the builder takes them."""
+    return [
+        k
+        for k in (
+            w.get("week_kind"),
+            w["kind"] if w["kind"] != "load" else None,
+            w.get("method_phase"),
+            w["phase"],
+        )
+        if k
+    ]
+
+
+def _sports(case: Any) -> list[str]:
+    return ["swim", "ride", "run"] if case.sport == "triathlon" else [case.sport]
+
+
+def _notes_text(season: dict[str, Any]) -> str:
+    return json.dumps(season.get("notes") or [], ensure_ascii=False, default=str)
+
+
+def _named(season: dict[str, Any], *kinds: str, week: str | None = None) -> bool:
+    """Whether the season's notes have a note of one of ``kinds`` (for ``week`` when given)."""
+    for note in season.get("notes") or []:
+        if note.get("kind") not in kinds:
+            continue
+        weeks = note.get("weeks")
+        if week is None or not isinstance(weeks, list) or week in weeks:
+            return True
+    return False
+
+
+def _steps(s: dict[str, Any]) -> Any:
+    from vibesynergy.query import workout_model
+
+    return workout_model.parse_intervals(s.get("description"))
+
+
+def _leaves(steps: list[dict[str, Any]], times: int = 1) -> list[tuple[dict[str, Any], int]]:
+    out: list[tuple[dict[str, Any], int]] = []
+    for step in steps:
+        if step.get("kind") == "repeat":
+            out += _leaves(step.get("steps") or [], times * int(step.get("times") or 1))
+        else:
+            out.append((step, times))
+    return out
+
+
+def _seconds(step: dict[str, Any], sport: str) -> float:
+    from vibesynergy.query import workout_model
+
+    if "distance_m" in step and sport == "swim":
+        return float(step["distance_m"]) * workout_model.SWIM_S_PER_M
+    return float(step.get("duration_s") or 0)
+
+
+def _sessions(season: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    return [(w, s) for w in season["weeks"] for s in w["sessions"]]
+
+
+def _races(season: dict[str, Any], case: Any) -> list[tuple[date, str]]:
+    out = [(date.fromisoformat(season["race_date"]), "A")]
+    for w in season["weeks"]:
+        out += [(date.fromisoformat(r["date"]), r.get("priority") or "C") for r in w["races"]]
+    return sorted(set(out))
+
+
+# --- the checks -------------------------------------------------------------------------------
+
+
+def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[Failure]:
+    """Every season, week and workout invariant for one built case."""
+    out: list[Failure] = []
+    if again is not None and _plain(season) != _plain(again):
+        out.append(_fail("season.deterministic", case, "", "two builds differ"))
+    plan = ctx.plan(case)
+    kb = ctx.season_kb(plan)
+    for fn in (
+        _input_named,
+        _phase_order,
+        _phase_weeks,
+        _recovery,
+        _taper,
+        _ramp,
+        _hours,
+        _complete,
+        _limits,
+        _long_reaches,
+        _hard,
+        _before_race,
+        _test_long,
+        _intensity_split,
+        _rest_days,
+        _race_days,
+        _fixed,
+        _prefs,
+        _blocks,
+        _progression,
+        _variety,
+    ):
+        out += fn(ctx, case, season, plan, kb)
+    out += _workouts(ctx, case, season)
+    return out
+
+
+def _plain(season: dict[str, Any]) -> str:
+    return json.dumps(
+        {k: v for k, v in season.items() if k != "weeks"}
+        | {"weeks": [{k: v for k, v in w.items() if k != "current"} for w in season["weeks"]]},
+        sort_keys=True,
+        default=str,
+    )
+
+
+def check_refusal(ctx: Context, case: Any, refused: str) -> list[Failure]:
+    """Input the builder refused: fine for input outside what it accepts; a failure for a
+    case that only asks what the method declares."""
+    if case.expect or not refused:
+        return []
+    return [_fail("season.builds", case, "", f"valid input refused: {refused}")]
+
+
+def _input_named(ctx, case, season, plan, kb) -> list[Failure]:
+    """Each value outside the method (``case.expect``) has a note that names it."""
+    out = []
+    notes = season.get("notes") or []
+    for kind in case.expect:
+        if kind in ("sport", "distance"):
+            ok = any(n.get("kind") == "method" and set(n) <= {"kind", "text"} for n in notes)
+            ok = ok or plan is None
+        elif kind == "rhythm":
+            ok = any(n.get("setting") == "rhythm" for n in notes)
+        elif kind == "taper":
+            ok = any(n.get("setting") == "taper_weeks" for n in notes)
+        elif kind.startswith("hours"):
+            ok = any(str(n.get("setting") or "").startswith("hours") for n in notes)
+        else:  # short
+            weeks = (plan.data.get("season") or {}).get("min_weeks") if plan else None
+            ok = any(n.get("kind") == "method" and str(weeks) in str(n.get("text")) for n in notes)
+        if not ok:
+            out.append(_fail("input.named", case, kind, f"{kind} outside the method, no note"))
+    return out
+
+
+def _order(plan: Any) -> dict[str, int]:
+    return {p["id"]: i for i, p in enumerate(plan.phases)} if plan is not None else {}
+
+
+def _phase_order(ctx, case, season, plan, kb) -> list[Failure]:
+    out = []
+    weeks = season["weeks"]
+    if not weeks:
+        return [_fail("season.phase_order", case, "", "no weeks")]
+    if weeks[-1]["kind"] != "race":
+        out.append(_fail("season.phase_order", case, weeks[-1]["start"], "last week is no race"))
+    order = _order(plan)
+    seen = -1
+    for w in weeks:
+        mp = w.get("method_phase")
+        if mp in order:
+            if order[mp] < seen:
+                out.append(
+                    _fail("season.phase_order", case, w["start"], f"phase {mp} after a later one")
+                )
+                break
+            seen = order[mp]
+    kinds = [w["kind"] for w in weeks]
+    if "taper" in kinds:
+        first = kinds.index("taper")
+        if any(k not in ("taper", "race") for k in kinds[first:]):
+            out.append(_fail("season.phase_order", case, "", "training weeks after the taper"))
+    return out
+
+
+def _phase_weeks(ctx, case, season, plan, kb) -> list[Failure]:
+    if plan is None:
+        return []
+    min_weeks = (plan.data.get("season") or {}).get("min_weeks")
+    if isinstance(min_weeks, int) and len(season["weeks"]) < min_weeks:
+        return []  # a short season: the phases are shorter, and _input_named checks the note
+    counts = Counter(w.get("method_phase") for w in season["weeks"])
+    out = []
+    for p in plan.phases:
+        bounds = p.get("weeks")
+        if not (isinstance(bounds, list) and len(bounds) == 2) or p["maps_to"] == "taper":
+            continue
+        n = counts.get(p["id"], 0)
+        if not bounds[0] <= n <= bounds[1]:
+            named = _named(season, "method", "setting")
+            out.append(
+                _fail(
+                    "season.phase_weeks",
+                    case,
+                    p["id"],
+                    f"{n} weeks, method says {bounds[0]}-{bounds[1]}",
+                    named,
+                )
+            )
+    return out
+
+
+def _recovery(ctx, case, season, plan, kb) -> list[Failure]:
+    from vibesynergy.query import plan_methods
+
+    if plan is None:
+        return []
+    rhythm = plan.rhythm_for(case.rhythm)
+    cycle = plan_methods.CYCLE.get(rhythm)
+    share = plan.rhythm.get("recovery_share")
+    within = set(plan.rhythm.get("recovery_in") or [])
+    if not cycle:
+        return []
+    out = []
+    run = 0
+    last_load: float | None = None
+    for w in season["weeks"]:
+        if w.get("method_phase") not in within:
+            run, last_load = 0, w["hours"] if w["kind"] == "load" else last_load
+            continue
+        if w["kind"] == "load":
+            run += 1
+            last_load = w["hours"]
+            if run > cycle - 1:
+                out.append(_fail("season.recovery", case, w["start"], f"{run} load weeks in a row"))
+                run = 0
+        elif w["kind"] == "recovery":
+            run = 0
+            if isinstance(share, (int, float)) and last_load:
+                want = last_load * share
+                if abs(w["hours"] - want) > ROUND_HOURS + 0.01:
+                    out.append(
+                        _fail(
+                            "season.recovery",
+                            case,
+                            w["start"],
+                            f"recovery week {w['hours']} h, method share gives {want:.2f} h",
+                        )
+                    )
+    return out
+
+
+def _taper(ctx, case, season, plan, kb) -> list[Failure]:
+    if plan is None:
+        return []
+    rule = plan.races().get("A") or {}
+    weeks = season["weeks"]
+    tapers = [w for w in weeks if w["kind"] == "taper"]
+    out = []
+    limits = rule.get("taper_weeks")
+    chosen = case.taper
+    if isinstance(limits, dict):
+        chosen = chosen if chosen is not None else limits.get("default")
+        if chosen is not None and isinstance(limits.get("min"), int):
+            chosen = max(chosen, limits["min"])
+        if chosen is not None and isinstance(limits.get("max"), int):
+            chosen = min(chosen, limits["max"])
+    elif isinstance(limits, int):
+        chosen = limits
+    room_note = any(n.get("setting") == "taper_weeks" for n in season.get("notes") or [])
+    if isinstance(chosen, int) and len(tapers) != chosen and not room_note:
+        out.append(
+            _fail("season.taper", case, "", f"{len(tapers)} taper weeks, method gives {chosen}")
+        )
+    shares = rule.get("taper_shares")
+    if isinstance(shares, list) and shares:
+        for i, w in enumerate(tapers):
+            want = case.hours[1] * float(shares[min(i, len(shares) - 1)])
+            if abs(w["hours"] - want) > ROUND_HOURS + 0.01:
+                out.append(
+                    _fail(
+                        "season.taper",
+                        case,
+                        w["start"],
+                        f"taper week {w['hours']} h, method share gives {want:.2f} h",
+                    )
+                )
+    return out
+
+
+def _ramp(ctx, case, season, plan, kb) -> list[Failure]:
+    from vibesynergy.query import season_method
+
+    ramp = season_method.number(kb, "recent", "max_ramp")
+    if ramp is None:
+        return []
+    loads = [w for w in season["weeks"] if w["kind"] == "load"]
+    for a, b in pairwise(loads):
+        if a["hours"] and b["hours"] > a["hours"] * (1 + ramp) + ROUND_HOURS:
+            return [
+                _fail(
+                    "season.ramp",
+                    case,
+                    b["start"],
+                    f"{a['hours']} h to {b['hours']} h, KB ramp {ramp:.0%}",
+                )
+            ]
+    return []
+
+
+def _counted(case: Any, s: dict[str, Any]) -> bool:
+    """Whether a session counts toward the week's hours."""
+    if s["sport"] in ("mobility", "core"):
+        return False
+    if s.get("fixed"):
+        return any(m.get("counts_toward_hours") and m["name"] in s["name"] for m in case.fixed)
+    return True
+
+
+def _hours(ctx, case, season, plan, kb) -> list[Failure]:
+    out = []
+    for w in season["weeks"]:
+        if w["hours"] > case.hours[1] + ROUND_HOURS:
+            out.append(
+                _fail("week.hours_cap", case, w["start"], f"{w['hours']} h > {case.hours[1]} h")
+            )
+        if w["races"] or w["kind"] == "race":
+            continue  # the race is part of that week
+        planned = sum(s["minutes"] for s in w["sessions"] if _counted(case, s))
+        target = w["hours"] * 60
+        slack = ROUND_MIN * max(len(w["sessions"]), 1)
+        if planned > target + slack:
+            out.append(
+                _fail(
+                    "week.hours",
+                    case,
+                    w["start"],
+                    f"{planned} min planned for {target:.0f} min",
+                )
+            )
+        elif planned < target - slack:
+            named = _named(season, "limits", "incomplete", "setting", week=w["start"])
+            out.append(
+                _fail(
+                    "week.hours",
+                    case,
+                    w["start"],
+                    f"{planned} min planned for {target:.0f} min",
+                    named,
+                )
+            )
+    return out
+
+
+def _expected_roles(plan: Any, case: Any, w: dict[str, Any]) -> Counter:
+    """(sport, role) the week's pattern asks for."""
+    keys = [w["kind"] if w["kind"] != "load" else None, w.get("week_kind"), w.get("method_phase")]
+    keys = [k for k in [*keys, w["phase"]] if k]
+    want: Counter = Counter()
+    for sport in _sports(case):
+        rows = plan.pattern(sport, keys) or []
+        for row in rows:
+            want[(sport, row[1])] += 1
+    return want
+
+
+def _complete(ctx, case, season, plan, kb) -> list[Failure]:
+    if plan is None:
+        return []
+    out = []
+    for w in season["weeks"]:
+        if w["races"] or w["kind"] == "race":
+            continue
+        want = _expected_roles(plan, case, w)
+        have: Counter = Counter()
+        fixed_by_family: Counter = Counter()
+        for s in w["sessions"]:
+            if s.get("fixed"):
+                fixed_by_family[_family(s)] += 1
+                continue
+            if s.get("eased_for") and s.get("eased_for") != "race":
+                continue
+            have[(_family(s), s.get("role"))] += 1
+        named_roles = {(c.get("sport"), c.get("role")) for c in w.get("checks") or []}
+        for (sport, role), n in sorted(want.items(), key=str):
+            got = have[(sport, role)]
+            if got < n and role not in (*KEY_ROLES, "long", "brick"):
+                # A fixed moment of the sport stands for one of its easy sessions.
+                spare = min(fixed_by_family[sport], n - got)
+                fixed_by_family[sport] -= spare
+                got += spare
+            if got < n:
+                out.append(
+                    _fail(
+                        "week.complete",
+                        case,
+                        w["start"],
+                        f"{sport} {role}: {got} of {n}",
+                        (sport, role) in named_roles,
+                    )
+                )
+            if role in SINGLE_ROLES and have[(sport, role)] > n:
+                out.append(
+                    _fail(
+                        "week.no_double",
+                        case,
+                        w["start"],
+                        f"{sport} {role}: {have[(sport, role)]} for {n}",
+                    )
+                )
+    return out
+
+
+def _limits(ctx, case, season, plan, kb) -> list[Failure]:
+    from vibesynergy.query import plan_builder
+
+    table = plan_builder.limits_table(kb, plan)
+    if table is None:
+        return []
+    out = []
+    for w in season["weeks"]:
+        keys = _keys(w)
+        named = {(c.get("sport"), c.get("role")) for c in w.get("checks") or []}
+        for s in w["sessions"]:
+            if s.get("fixed") or not s.get("role") or s["sport"] not in ENDURANCE:
+                continue
+            bound = plan_builder.session_limit(table, s["sport"], s["role"], keys, case.distance)
+            if bound is None:
+                continue
+            low, high = bound
+            if high is not None and s["minutes"] > high + ROUND_MIN:
+                out.append(
+                    _fail(
+                        "session.limits",
+                        case,
+                        s["date"],
+                        f"{s['sport']} {s['role']} {s['minutes']} min > max {high:.0f}",
+                        (s["sport"], s["role"]) in named,
+                    )
+                )
+            elif low is not None and s["minutes"] < low - ROUND_MIN and not s.get("eased_for"):
+                out.append(
+                    _fail(
+                        "session.limits",
+                        case,
+                        s["date"],
+                        f"{s['sport']} {s['role']} {s['minutes']} min < min {low:.0f}",
+                        (s["sport"], s["role"]) in named,
+                    )
+                )
+    return out
+
+
+def _top(node: dict[str, Any], keys: list[str]) -> float | None:
+    """The most a session may have in a load week: the largest ``max`` over the load keys."""
+    value = node.get("max")
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    if not isinstance(value, dict):
+        return None
+    found = [
+        float(v)
+        for k, v in value.items()
+        if k in keys and isinstance(v, (int, float)) and not isinstance(v, bool)
+    ]
+    return max(found) if found else None
+
+
+def _long_reaches(ctx, case, season, plan, kb) -> list[Failure]:
+    """With a ``grow`` rule the session reaches ``to`` times the most its limits allow in a
+    load week of the season (its standard phases and the method's own phase ids)."""
+    from vibesynergy.query import plan_builder
+
+    table = plan_builder.limits_table(kb, plan)
+    if table is None:
+        return []
+    out = []
+    loads = [w for w in season["weeks"] if w["kind"] == "load"]
+    keys = sorted({k for w in loads for k in _keys(w)} | {"default"})
+    for sport in _sports(case):
+        for role in ("long",):
+            node = plan_builder._limit_node(table, sport, role, case.distance)  # pyright: ignore[reportPrivateUsage]
+            rule = (node or {}).get("grow")
+            if (
+                not node
+                or not isinstance(rule, dict)
+                or not isinstance(rule.get("to"), (int, float))
+            ):
+                continue
+            top = _top(node, [*keys, "base", "build", "peak"])
+            if top is None:
+                continue
+            want = top * float(rule["to"])
+            got = max(
+                (s["minutes"] for w in loads for s in w["sessions"]
+                 if _family(s) == sport and s.get("role") == role),
+                default=0,
+            )  # fmt: skip
+            if got < want - ROUND_MIN:
+                out.append(
+                    _fail(
+                        "long.reaches_distance",
+                        case,
+                        f"{sport} {role}",
+                        f"longest {got} min, KB asks {want:.0f} min",
+                        _named(season, "limits", "grow"),
+                    )
+                )
+    return out
+
+
+def _hard_sessions(plan: Any, w: dict[str, Any]) -> list[dict[str, Any]]:
+    rules = plan.data.get("hard_days") or {}
+    strength = bool(rules.get("strength_counts"))
+    return [
+        s
+        for s in w["sessions"]
+        if s.get("load") == "hard"
+        and not s.get("fixed")
+        and s.get("role") != "test"
+        and (s["sport"] not in LIGHT or (strength and s["sport"] == "strength"))
+    ]
+
+
+def _hard(ctx, case, season, plan, kb) -> list[Failure]:
+    if plan is None:
+        return []
+    rules = plan.data.get("hard_days") or {}
+    out = []
+    for w in season["weeks"]:
+        limit = plan.per_week(w["method_phase"], w["phase"], w["kind"], w.get("week_kind"))
+        if limit is None:
+            continue
+        days = sorted({_day(s) for s in _hard_sessions(plan, w)})
+        if len(days) > limit:
+            out.append(
+                _fail("hard.per_week", case, w["start"], f"{len(days)} hard days, method {limit}")
+            )
+        gap = 0 if w.get("week_kind") and limit > 2 else plan.min_gap_days
+        for a, b in pairwise(days):
+            if (b - a).days < gap:
+                out.append(
+                    _fail("hard.spacing", case, w["start"], f"{a} and {b}: under {gap} days")
+                )
+                break
+        if rules.get("race_counts"):
+            extra = {_day(s) for s in w["sessions"] if s.get("role") == "test"}
+            extra |= {date.fromisoformat(r["date"]) for r in w["races"]}
+            total = len(set(days) | extra)
+            if total > limit:
+                out.append(
+                    _fail(
+                        "hard.race_counts",
+                        case,
+                        w["start"],
+                        f"{total} hard days with tests and races, method {limit}",
+                    )
+                )
+    return out
+
+
+def _before_race(ctx, case, season, plan, kb) -> list[Failure]:
+    from vibesynergy.query import season_method
+
+    out = []
+    hard = {}
+    for _w, s in _sessions(season):
+        if s.get("load") == "hard" and not s.get("fixed") and s["sport"] not in LIGHT:
+            hard.setdefault(_day(s), s)
+    for day, priority in _races(season, case):
+        before = season_method.number(kb, "races", priority, "easy_days_before")
+        days = int(before) if before is not None and priority != "A" else 1
+        for k in range(1, days + 1):
+            found = hard.get(day - timedelta(days=k))
+            if found is not None:
+                out.append(
+                    _fail(
+                        "hard.before_race",
+                        case,
+                        found["date"],
+                        f"{found['name']} {k} day(s) before a {priority} race",
+                    )
+                )
+    for _w, s in _sessions(season):
+        if s.get("role") == "test":
+            found = hard.get(_day(s) - timedelta(days=1))
+            if found is not None:
+                out.append(
+                    _fail("hard.before_race", case, found["date"], f"{found['name']} before a test")
+                )
+    return out
+
+
+def _test_long(ctx, case, season, plan, kb) -> list[Failure]:
+    out = []
+    for w in season["weeks"]:
+        for t in (s for s in w["sessions"] if s.get("role") == "test"):
+            same = [
+                s
+                for s in w["sessions"]
+                if s is not t and s["date"] == t["date"] and s.get("role") == "long"
+            ]
+            if same:
+                out.append(
+                    _fail(
+                        "test.not_with_long",
+                        case,
+                        t["date"],
+                        f"{t['name']} with {same[0]['name']}",
+                    )
+                )
+    return out
+
+
+# The top intensity class per model (kb-shape: "Intensity keys per model").
+_TOP = {"3zone": "z3", "coggan_ftp": "L4_plus", "8020_7zone": "moderate_high", "css": "css"}
+
+
+def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
+    """Per method phase over its load weeks: the share of the top intensity class. The KB
+    has no table that maps a step's target to the method's zones, so the class comes from
+    the template's load in the workout method: the work of a ``hard`` session is the top
+    class; warm-up, cool-down and recovery steps are never. Only the top class is checked:
+    a ``moderate`` session (a long run in Friel's base) may be low or middle."""
+    if plan is None:
+        return []
+    table = plan.data.get("intensity") or {}
+    model, count = table.get("model"), table.get("count") or "time"
+    tolerance = table.get("tolerance")
+    top = _TOP.get(str(model))
+    if top is None or not isinstance(tolerance, (int, float)):
+        return []
+    per_phase: dict[str, dict[str, float]] = {}
+    for w in season["weeks"]:
+        if w["kind"] != "load" or not w.get("intensity"):
+            continue
+        tally = per_phase.setdefault(w["method_phase"], {"top": 0.0, "rest": 0.0})
+        for s in w["sessions"]:
+            if s.get("fixed") or s["sport"] not in ENDURANCE:
+                continue
+            hard = s.get("load") == "hard"
+            if count == "sessions":
+                tally["top" if hard else "rest"] += 1.0
+                continue
+            for step, times in _leaves(_steps(s).steps):
+                cls = "top" if hard and step.get("kind") == "work" else "rest"
+                tally[cls] += _seconds(step, s["sport"]) * times
+    out = []
+    for phase, tally in per_phase.items():
+        total = sum(tally.values())
+        split = (plan.intensity(phase, plan.maps_to(phase), "load") or {}).get("split") or {}
+        want = split.get(top)
+        if not total or not isinstance(want, (int, float)):
+            continue
+        got = tally["top"] / total
+        if abs(got - want) > tolerance:
+            out.append(
+                _fail(
+                    "intensity.split",
+                    case,
+                    phase,
+                    f"{top} {got:.0%} of {count}, method {want:.0%} ± {tolerance:.0%}",
+                )
+            )
+    return out
+
+
+def _rest_days(ctx, case, season, plan, kb) -> list[Failure]:
+    out = []
+    rest = set(case.rest_days)
+    for _w, s in _sessions(season):
+        if not s.get("fixed") and _day(s).weekday() in rest:
+            out.append(_fail("days.rest", case, s["date"], f"{s['name']} on a rest day"))
+            break
+    return out
+
+
+def _race_days(ctx, case, season, plan, kb) -> list[Failure]:
+    out = []
+    days = {d for d, _ in _races(season, case)}
+    for _w, s in _sessions(season):
+        if _day(s) in days and not s.get("fixed"):
+            out.append(_fail("race.day_free", case, s["date"], f"{s['name']} on a race day"))
+    return out
+
+
+def _fixed(ctx, case, season, plan, kb) -> list[Failure]:
+    out = []
+    for m in case.fixed:
+        for w in season["weeks"]:
+            monday = date.fromisoformat(w["start"])
+            day = monday + timedelta(days=m["day"])
+            present = [s for s in w["sessions"] if s.get("fixed") and m["name"] in s["name"]]
+            if m["frequency"] == "optional":
+                if present:
+                    out.append(
+                        _fail("fixed.optional_empty", case, w["start"], f"{m['name']} planned")
+                    )
+                    break
+                moved = [s for s in w["sessions"] if s.get("eased_for") == "fixed"]
+                if moved and not any(f["frequency"] != "optional" for f in case.fixed):
+                    out.append(
+                        _fail("fixed.optional_empty", case, w["start"], "a session eased for it")
+                    )
+                    break
+                continue
+            if w["kind"] == "race" or any(date.fromisoformat(r["date"]) == day for r in w["races"]):
+                continue
+            if m["frequency"] == "biweekly":
+                first = date.fromisoformat(m["start"])
+                first -= timedelta(days=first.weekday())
+                if ((monday - first).days // 7) % 2:
+                    continue
+            if not present or present[0]["date"] != day.isoformat():
+                out.append(_fail("fixed.honoured", case, w["start"], f"{m['name']} not on its day"))
+                break
+            if abs(present[0]["minutes"] - m["minutes"]) > ROUND_MIN:
+                out.append(
+                    _fail(
+                        "fixed.honoured",
+                        case,
+                        w["start"],
+                        f"{m['name']} {present[0]['minutes']} min for {m['minutes']} min",
+                    )
+                )
+                break
+    return out
+
+
+def _prefs(ctx, case, season, plan, kb) -> list[Failure]:
+    from vibesynergy.query import plan_preferences
+
+    prefs = plan_preferences.stored(case.settings())
+    if not prefs:
+        return []
+    named = _named(season, "preference", "preferences")
+    for _w, s in _sessions(season):
+        found = plan_preferences.wanted(s, prefs)
+        if found and _day(s).weekday() not in found[0]:
+            return [
+                _fail(
+                    "prefs.honoured",
+                    case,
+                    s["date"],
+                    f"{s['name']} not on {found[1]} {found[0]}",
+                    named,
+                )
+            ]
+    return []
+
+
+def _blocks(ctx, case, season, plan, kb) -> list[Failure]:
+    """A race block's sizable session (its template takes a scale, not minutes) at its
+    template's own length: the dose's minutes did not size it (#254, #285)."""
+    from vibesynergy.query import workout_library
+
+    out = []
+    for _w, s in _sessions(season):
+        if not s.get("block") or s["sport"] not in ENDURANCE:
+            continue
+        template = s["template"]
+        if "minutes" in workout_library.defaults(template, ctx.workout):
+            continue
+        if workout_library.sizable(template, ctx.workout) and s.get("params") == {
+            k: v for k, v in workout_library.defaults(template, ctx.workout).items()
+        }:
+            out.append(
+                _fail(
+                    "block.sized",
+                    case,
+                    s["date"],
+                    f"{s['name']} at its template's own {s['minutes']} min",
+                )
+            )
+            break
+    for m in case.fixed:
+        if m["kind"] not in ("swim", "open_water") or m["frequency"] == "optional":
+            continue
+        for _w, s in _sessions(season):
+            if (
+                s.get("fixed")
+                and m["name"] in s["name"]
+                and abs(s["minutes"] - m["minutes"]) > ROUND_MIN
+            ):
+                out.append(
+                    _fail(
+                        "block.sized",
+                        case,
+                        s["date"],
+                        f"fixed swim {s['minutes']} min for {m['minutes']} min",
+                    )
+                )
+                break
+    return out
+
+
+def _work_seconds(s: dict[str, Any]) -> float:
+    return sum(
+        _seconds(step, s["sport"]) * times
+        for step, times in _leaves(_steps(s).steps)
+        if step.get("kind") == "work"
+    )
+
+
+def _progression(ctx, case, season, plan, kb) -> list[Failure]:
+    series: dict[tuple[str, str, str], list[tuple[str, str, float]]] = {}
+    for w in season["weeks"]:
+        if w["kind"] != "load":
+            continue
+        for s in w["sessions"]:
+            if s.get("role") in KEY_ROLES and not s.get("eased_for"):
+                key = (w.get("method_phase") or w["phase"], s["sport"], s["role"])
+                series.setdefault(key, []).append((w["start"], s["template"], _work_seconds(s)))
+    for (phase, sport, role), rows in series.items():
+        for (_d1, t1, a), (d2, t2, b) in pairwise(rows):
+            if t1 == t2 and b < a - 60:
+                return [
+                    _fail(
+                        "workout.progression",
+                        case,
+                        d2,
+                        f"{sport} {role} in {phase}: work {a / 60:.0f} to {b / 60:.0f} min",
+                    )
+                ]
+    return []
+
+
+def _variety(ctx, case, season, plan, kb) -> list[Failure]:
+    from vibesynergy.query import plan_methods
+
+    if plan is None:
+        return []
+    cycle = plan_methods.CYCLE.get(plan.rhythm_for(case.rhythm)) or 0
+    if not cycle:
+        return []
+    series: dict[tuple[str, str, str], list[str]] = {}
+    for w in season["weeks"]:
+        if w["kind"] != "load":
+            continue
+        for s in w["sessions"]:
+            if s.get("role") in KEY_ROLES and not s.get("eased_for"):
+                key = (w.get("method_phase") or w["phase"], s["sport"], s["role"])
+                series.setdefault(key, []).append(s.get("description") or "")
+    for (phase, sport, role), texts in series.items():
+        if len(texts) > cycle and len(set(texts)) == 1:
+            return [
+                _fail(
+                    "workout.variety",
+                    case,
+                    phase,
+                    f"{sport} {role} the same in all {len(texts)} load weeks",
+                )
+            ]
+    return []
+
+
+# --- workouts -----------------------------------------------------------------------------------
+
+_TARGETS = {
+    "run": {"hr_zone", "pct_lthr", "pct_pace", "pace_zone", "none"},
+    "ride": {"pct_ftp", "hr_zone", "none"},
+    "swim": {"pace_zone", "none"},
+}
+
+
+def _zones(kind: str, sport: str) -> set[int]:
+    from vibesynergy.query import thresholds
+
+    if kind == "hr_zone":
+        found = thresholds.hr_zones(sport, WATCH_VALUES["lthr"], WATCH_VALUES["max_hr"])
+    else:
+        found = thresholds.pace_zones(sport, WATCH_VALUES["threshold_pace"])
+    return {int(z["zone"]) for z in found}
+
+
+def _workouts(ctx: Context, case: Any, season: dict[str, Any]) -> list[Failure]:
+    """The workout invariants, once per distinct session text (they depend on it alone)."""
+    out: list[Failure] = []
+    seen: set[tuple[str, str]] = set()
+    reported: set[str] = set()
+    for _w, s in _sessions(season):
+        key = (s.get("name") or "", s.get("description") or "")
+        if key in seen:
+            continue
+        seen.add(key)
+        for f in _workout(ctx, case, s):
+            if f.invariant not in reported:  # one example per invariant and case
+                reported.add(f.invariant)
+                out.append(f)
+    return out
+
+
+def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
+    from vibesynergy.query import (
+        garmin_strength,
+        plan_lint,
+        self_contained,
+        workout_model,
+    )
+
+    out: list[Failure] = []
+    where = f"{s['date']} {s.get('name')}"
+    parsed = _steps(s)
+    text = "\n".join([parsed.intro, *self_contained.cues(parsed.steps)])
+    if self_contained.references(text):
+        out.append(_fail("workout.self_contained", case, where, self_contained.references(text)[0]))
+    if s["sport"] in ("strength", "core", "mobility"):
+        try:
+            garmin_strength.check_description(s.get("description"))
+            block = garmin_strength.parse_block(s.get("description"))
+            if block is None:
+                out.append(_fail("workout.watch", case, where, "no [garmin] exercise block"))
+        except ValueError as exc:
+            out.append(_fail("workout.watch", case, where, str(exc)[:200]))
+        return out
+    if s.get("fixed") or s["sport"] not in ENDURANCE:
+        return out
+    sport = s["sport"]
+    if parsed.unparsed or not parsed.steps:
+        out.append(
+            _fail(
+                "workout.parses",
+                case,
+                where,
+                f"unparsed: {parsed.unparsed[:2]}" if parsed.unparsed else "no steps",
+            )
+        )
+        return out
+    seconds, _metres = workout_model.planned_totals(parsed.steps, swim=sport == "swim")
+    if seconds is not None and abs(seconds / 60 - s["minutes"]) > 1:
+        out.append(
+            _fail(
+                "workout.adds_up", case, where, f"steps {seconds / 60:.0f} min, plan {s['minutes']}"
+            )
+        )
+    stated = plan_lint.name_minutes(s.get("name"))
+    if stated is not None and abs(stated - s["minutes"]) * 60 > plan_lint.NAME_SLACK_S:
+        out.append(
+            _fail("workout.adds_up", case, where, f"name says {stated}', plan {s['minutes']}'")
+        )
+    out += _structure(case, s, parsed.steps, where)
+    out += _reps(ctx, case, s, parsed.steps, where)
+    out += _targets(case, sport, parsed.steps, where)
+    out += _watch(ctx, case, s, parsed, where)
+    out += _texts(ctx, case, s, where)
+    return out
+
+
+def _structure(
+    case: Any, s: dict[str, Any], steps: list[dict[str, Any]], where: str
+) -> list[Failure]:
+    out = []
+    kinds = [step["kind"] for step in steps]
+    if "repeat" in kinds and s.get("load") in ("moderate", "hard"):
+        first, last = kinds.index("repeat"), len(kinds) - 1 - kinds[::-1].index("repeat")
+        if "warmup" not in kinds[:first]:
+            out.append(_fail("workout.structure", case, where, "intervals without a warm-up"))
+        elif "cooldown" not in kinds[last:]:
+            out.append(_fail("workout.structure", case, where, "intervals without a cool-down"))
+    if s.get("load") == "hard":
+        work = [st for st, _ in _leaves(steps) if st["kind"] == "work"]
+        warm = [st for st, _ in _leaves(steps) if st["kind"] == "warmup"]
+        kinds = {(st.get("target") or {}).get("type") for st in [*work, *warm]}
+        if (
+            work
+            and warm
+            and len(kinds) == 1
+            and None not in kinds
+            and _level(max(work, key=_level)) <= _level(warm[0])
+        ):
+            out.append(_fail("workout.intensity", case, where, "hard, but no work above warm-up"))
+    if (
+        s.get("load") == "easy"
+        and s.get("role") not in (None, "test")
+        and any(
+            st["kind"] == "repeat" and any(x["kind"] == "recovery" for x in st["steps"])
+            for st in steps
+        )
+    ):
+        out.append(_fail("workout.intensity", case, where, "an easy session with intervals"))
+    return out
+
+
+def _level(step: dict[str, Any]) -> float:
+    target = step.get("target") or {}
+    return float(target.get("high") or 0)
+
+
+def _reps(
+    ctx: Context, case: Any, s: dict[str, Any], steps: list[dict[str, Any]], where: str
+) -> list[Failure]:
+    """Repeats within the template's ``scale`` (or its own count), and work:rest within a
+    factor two of the template's own ratio at its default parameters."""
+    from vibesynergy.query import workout_library, workout_model
+
+    out: list[Failure] = []
+    template = s.get("template")
+    if (
+        not template
+        or template == "fixed"
+        or workout_library.template(template, ctx.workout) is None
+    ):
+        return out
+    values = ctx.workout.values(template)
+    scale = values.get("scale") if isinstance(values.get("scale"), dict) else None
+    params = values.get("params") or {}
+    repeats = [st for st in steps if st["kind"] == "repeat"]
+    if scale and scale.get("param") in ("reps", "sets") and repeats:
+        n = max(int(r["times"]) for r in repeats)
+        if not int(scale["min"]) <= n <= int(scale["max"]):
+            out.append(
+                _fail(
+                    "workout.reps_sane",
+                    case,
+                    where,
+                    f"{n} repeats, scale {scale['min']}-{scale['max']}",
+                )
+            )
+    elif "reps" in params and repeats and not scale:
+        n = max(int(r["times"]) for r in repeats)
+        if n != int(params["reps"]) and n > 2 * int(params["reps"]):
+            out.append(
+                _fail("workout.reps_sane", case, where, f"{n} repeats, template {params['reps']}")
+            )
+    try:
+        own = workout_library.render(template, "nl", ctx.workout)
+    except ValueError:
+        return out
+    ref = _ratio(workout_model.parse_intervals(own["text"]).steps, s["sport"])
+    got = _ratio(steps, s["sport"])
+    if ref and got and not ref / 2 <= got <= ref * 2:
+        out.append(
+            _fail("workout.reps_sane", case, where, f"work:rest {got:.2f}, template {ref:.2f}")
+        )
+    return out
+
+
+def _ratio(steps: list[dict[str, Any]], sport: str) -> float | None:
+    for st in steps:
+        if st["kind"] != "repeat":
+            continue
+        work = sum(_seconds(x, sport) for x in st["steps"] if x["kind"] == "work")
+        rest = sum(_seconds(x, sport) for x in st["steps"] if x["kind"] in ("recovery", "rest"))
+        if work and rest:
+            return work / rest
+    return None
+
+
+def _targets(case: Any, sport: str, steps: list[dict[str, Any]], where: str) -> list[Failure]:
+    out = []
+    for step, _ in _leaves(steps):
+        target = step.get("target")
+        if not target:
+            continue
+        kind = target.get("type")
+        if kind not in _TARGETS[sport]:
+            out.append(_fail("workout.targets", case, where, f"{kind} target on a {sport}"))
+            break
+        if kind == "none":
+            continue
+        low, high = target.get("low"), target.get("high")
+        if not isinstance(low, int) or not isinstance(high, int) or low > high or low <= 0:
+            out.append(_fail("workout.targets", case, where, f"{kind} {low}-{high}"))
+            break
+        if kind in ("hr_zone", "pace_zone"):
+            zones = _zones(kind, sport)
+            if zones and (low not in zones or high not in zones):
+                out.append(_fail("workout.targets", case, where, f"{kind} Z{low}-Z{high}"))
+                break
+    return out
+
+
+def _flat_plan(steps: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
+    out: list[tuple[Any, ...]] = []
+    for st in steps:
+        if st["kind"] == "repeat":
+            out.append(("repeat", int(st["times"])))
+            out += _flat_plan(st["steps"])
+        elif st.get("until_lap"):
+            out.append(("lap",))
+        elif "distance_m" in st:
+            out.append(("distance", float(st["distance_m"])))
+        else:
+            out.append(("time", float(st.get("duration_s") or 0)))
+    return out
+
+
+def _flat_watch(steps: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
+    out: list[tuple[Any, ...]] = []
+    for st in steps:
+        if st["type"] == "RepeatGroupDTO":
+            out.append(("repeat", int(st["numberOfIterations"])))
+            out += _flat_watch(st["workoutSteps"])
+            continue
+        cond = st["endCondition"]["conditionTypeKey"]
+        if cond == "lap.button":
+            out.append(("lap",))
+        elif cond == "distance":
+            out.append(("distance", float(st["endConditionValue"])))
+        else:  # time or a rest at the wall
+            out.append(("time", float(st["endConditionValue"])))
+    return out
+
+
+def _targeted(steps: list[dict[str, Any]]) -> tuple[int, int]:
+    """(steps with a target, of which the watch has one) for the payload's steps."""
+    have = total = 0
+    for st in steps:
+        if st["type"] == "RepeatGroupDTO":
+            a, b = _targeted(st["workoutSteps"])
+            have, total = have + a, total + b
+        else:
+            total += 1
+            if st["targetType"]["workoutTargetTypeKey"] != "no.target":
+                have += 1
+    return have, total
+
+
+def _watch(ctx: Context, case: Any, s: dict[str, Any], parsed: Any, where: str) -> list[Failure]:
+    """The Garmin payload equals the plan's steps; with the made-up thresholds every plan
+    target becomes a watch target; without thresholds it still builds (no targets)."""
+    from vibesynergy.query import garmin_endurance, workout_method
+
+    sport = s["sport"]
+    trimmed = garmin_endurance.trim_rest_before_lap(parsed.steps)
+    try:
+        if sport == "swim":
+            table = ctx.workout.settings.get(workout_method.GARMIN_SWIM)
+            payload = garmin_endurance.build_swim(s["name"], parsed, table)
+            bare = None
+        else:
+            build = garmin_endurance.build_run if sport == "run" else garmin_endurance.build_ride
+            payload = build(s["name"], parsed, dict(WATCH_VALUES))
+            bare = build(s["name"], parsed, {})
+    except Exception as exc:
+        return [_fail("workout.watch", case, where, f"{type(exc).__name__}: {exc}"[:200])]
+    steps = payload["workoutSegments"][0]["workoutSteps"]
+    if _flat_watch(steps) != _flat_plan(trimmed):
+        return [_fail("workout.watch", case, where, "watch steps differ from the plan's")]
+    if sport != "swim":
+        planned = sum(
+            1
+            for st, _ in _leaves(trimmed)
+            if (st.get("target") or {}).get("type") not in (None, "none")
+        )
+        have, _total = _targeted(steps)
+        if have < planned:
+            return [
+                _fail("workout.watch", case, where, f"{planned - have} targets lost on the watch")
+            ]
+        if bare is not None and _flat_watch(
+            bare["workoutSegments"][0]["workoutSteps"]
+        ) != _flat_plan(trimmed):
+            return [_fail("workout.watch", case, where, "without thresholds the steps differ")]
+    return []
+
+
+def _texts(ctx: Context, case: Any, s: dict[str, Any], where: str) -> list[Failure]:
+    """The same session rendered in English: a name, no placeholders, the same steps."""
+    from vibesynergy.query import workout_library, workout_model
+
+    template = s.get("template")
+    if (
+        not template
+        or template == "fixed"
+        or workout_library.template(template, ctx.workout) is None
+    ):
+        return []
+    params = dict(s.get("params") or {})
+    try:
+        en = workout_library.render(template, "en", ctx.workout, **params)
+    except ValueError as exc:
+        return [_fail("workout.texts", case, where, f"no English text: {exc}"[:200])]
+    for lang, name in (("nl", s.get("name") or ""), ("en", en["name"])):
+        if "{" in name or not name.strip() or name == template:
+            return [_fail("workout.texts", case, where, f"{lang} name {name!r}")]
+    nl_steps = _flat_plan(_steps(s).steps)
+    en_steps = _flat_plan(workout_model.parse_intervals(en["text"]).steps)
+    if nl_steps != en_steps:
+        return [_fail("workout.texts", case, where, "English steps differ from the Dutch")]
+    return []
+
+
+# --- revisions ------------------------------------------------------------------------------------
+
+
+def _state(engine: Any) -> list[tuple[Any, ...]]:
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_session, plan_week
+
+    with engine.connect() as conn:
+        sessions = [
+            ("s", str(r.id), str(r.date), r.name, r.sport, r.description, r.status)
+            for r in conn.execute(select(plan_session))
+        ]
+        weeks = [
+            ("w", *[str(v) for k, v in r._mapping.items() if k not in ("version",)])
+            for r in conn.execute(select(plan_week))
+        ]
+    return sorted(sessions + weeks)
+
+
+def _changed_days(result: dict[str, Any]) -> list[date]:
+    out = []
+    for item in (result.get("changes") or {}).get("sessions") or []:
+        for state in (item.get("before"), item.get("after")):
+            if state and state.get("date"):
+                out.append(date.fromisoformat(str(state["date"])[:10]))
+    return out
+
+
+def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]:
+    """Build, apply, re-apply, a C race and an unavailable day, and their undo, in a scratch
+    database (``rt`` is a copy; this writes to it)."""
+    from vibesynergy.query import plan_builder, plan_model, plan_revision, season_method
+    from vibesynergy.query.plan_audit import TODAY, with_races
+    from vibesynergy.store.schema import plan_session
+
+    out: list[Failure] = []
+    engine, data_dir = rt.engine, rt.settings.data_dir
+    plan_model.create_plan(
+        engine,
+        name="Season",
+        start=case.start,
+        end=case.race_date,
+        reason="audit",
+        author="athlete",
+    )
+    horizon = case.race_date + timedelta(days=7)
+
+    def apply(reason: str) -> dict[str, Any]:
+        return plan_builder.apply(
+            engine, data_dir, TODAY, reason=reason, author="athlete", horizon_end=horizon
+        )
+
+    with with_races(engine, case), plan_builder.pending(case.settings()):
+        apply("audit build")
+        from sqlalchemy import select
+
+        with engine.connect() as conn:
+            stored = sorted(
+                (str(r.date), r.name, r.description) for r in conn.execute(select(plan_session))
+            )
+        drafted = sorted((s["date"], s["name"], s["description"]) for _w, s in _sessions(season))
+        if stored != drafted:
+            missing = len(set(drafted) - set(stored))
+            extra = len(set(stored) - set(drafted))
+            out.append(
+                _fail(
+                    "revise.build_equals_apply",
+                    case,
+                    "",
+                    f"{missing} drafted sessions not stored, {extra} stored not drafted",
+                )
+            )
+        again = apply("audit again")
+        if any((again.get("counts") or {}).values()):
+            out.append(_fail("revise.idempotent", case, "", f"changes {again.get('counts')}"))
+        before = _state(engine)
+        # A C race in the middle of the season: only its week and its easy days change.
+        weeks = len(season["weeks"])
+        if weeks >= 6:
+            week = weeks // 2
+            day = case.start + timedelta(days=7 * week + 5)
+            _add(engine, "audit-c", "Parkside race", day, "C", "race", case)
+            changed = apply("audit C race")
+            after = season_method.number(ctx_kb(engine), "races", "C", "easy_days_after") or 0
+            taper = season_method.number(ctx_kb(engine), "races", "C", "taper_weeks") or 0
+            low = case.start + timedelta(days=7 * (week - int(taper)))
+            high = day + timedelta(days=int(after) + 7)
+            outside = [d for d in _changed_days(changed) if not low <= d <= high]
+            if outside:
+                out.append(
+                    _fail(
+                        "revise.local",
+                        case,
+                        "C race",
+                        f"{len(outside)} changes outside {low}..{high}, first {min(outside)}",
+                    )
+                )
+            if changed.get("revision"):
+                plan_revision.revert(engine, changed["revision"], author="athlete", today=TODAY)
+                if _state(engine) != before:
+                    out.append(_fail("revise.revert_exact", case, "C race", "state differs"))
+            _remove(engine, "audit-c")
+            # An unavailable stretch of three days: only its week changes.
+            start = case.start + timedelta(days=7 * (week - 1) + 1)
+            _add(engine, "audit-off", "Away", start, None, "unavailable", case, days=3)
+            changed = apply("audit unavailable")
+            monday = start - timedelta(days=start.weekday())
+            outside = [
+                d for d in _changed_days(changed) if not monday <= d <= monday + timedelta(days=6)
+            ]
+            if outside:
+                out.append(
+                    _fail(
+                        "revise.local",
+                        case,
+                        "unavailable",
+                        f"{len(outside)} changes outside week {monday}, first {min(outside)}",
+                    )
+                )
+            _remove(engine, "audit-off")
+    return out
+
+
+def ctx_kb(engine: Any) -> dict[str, Any]:
+    from vibesynergy.query import season_method
+
+    return season_method.load(engine)
+
+
+def _add(
+    engine: Any,
+    ident: str,
+    name: str,
+    day: date,
+    priority: str | None,
+    kind: str,
+    case: Any,
+    days: int = 1,
+) -> None:
+    from vibesynergy.core.timeutil import utc_now
+    from vibesynergy.store.schema import race
+
+    now = utc_now()
+    sport = "run" if case.sport == "triathlon" else case.sport
+    with engine.begin() as conn:
+        conn.execute(
+            race.insert().values(
+                id=ident,
+                subject_id=1,
+                name=name,
+                date=day,
+                end_date=day + timedelta(days=days - 1) if days > 1 else None,
+                kind=kind,
+                priority=priority,
+                sport=sport if kind == "race" else None,
+                links={},
+                origin="vibesynergy",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+
+
+def _remove(engine: Any, ident: str) -> None:
+    from vibesynergy.store.schema import race
+
+    with engine.begin() as conn:
+        conn.execute(race.delete().where(race.c.id == ident))
+
+
+# --- the knowledge base ---------------------------------------------------------------------------
+
+
+def _source_text() -> str:
+    """The builder's source code, to see which method keys it reads at all."""
+    root = Path(__file__).resolve().parents[1]
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(root.rglob("*.py")))
+
+
+def _key_paths(node: Any, prefix: str = "") -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    if isinstance(node, dict):
+        for key, value in node.items():
+            path = f"{prefix}.{key}" if prefix else str(key)
+            out.append((path, str(key)))
+            out += _key_paths(value, path)
+    return out
+
+
+# Tables whose keys are names chosen in the article (phase ids, template ids, per-phase
+# values), not keys the code looks up by name.
+_FREE_TABLES = (
+    "templates",
+    "roles",
+    "pattern",
+    "intensity",
+    "variants",
+    "hard_days.per_week",
+    "limits",
+    "split",
+    "adjust",
+    "zones",
+    "tests",
+    "addons",
+    "season.week_kinds",
+    "races",
+    "needs",
+    "method.distances",
+    "method.sport_methods",
+    "method.name",
+)
+
+
+def check_kb(ctx: Context, engine: Any) -> list[Failure]:
+    """The KB's own checks: patterns for every sport a season method is offered for, the
+    evidence grade in the article and in its block, method keys no code reads, and the
+    season method's rules the builder needs."""
+    from sqlalchemy import select
+
+    from vibesynergy.query import plan_methods
+    from vibesynergy.query.plan_audit import declared
+    from vibesynergy.store.schema import kb_article
+
+    out: list[Failure] = []
+    source = _source_text()
+    with engine.connect() as conn:
+        grades = {
+            r.slug: r.evidence_grade
+            for r in conn.execute(select(kb_article.c.slug, kb_article.c.evidence_grade))
+        }
+    for ident, defn in sorted(ctx.defs.items()):
+        if "season" not in defn.kinds or not defn.complete:
+            continue
+        for sport in sorted({s for s, _ in declared(defn)}):
+            distance = next(d for s, d in declared(defn) if s == sport)
+            settings = {"method": ident, "sport": sport, "distance": distance}
+            plan, _ = plan_methods.season_plan(engine, settings, ctx.workout)
+            if plan is None:
+                continue
+            sports = ["swim", "ride", "run"] if sport == "triathlon" else [sport]
+            for plan_sport in sports:
+                keys = [p["id"] for p in plan.phases] + ["base", "build"]
+                if plan.pattern(plan_sport, keys) is None:
+                    out.append(
+                        _fail(
+                            "kb.pattern_covers_sports",
+                            ident,
+                            f"method-{ident} {sport}",
+                            f"no pattern for {plan_sport}",
+                        )
+                    )
+        grade = (defn.method.get("evidence") or "").strip()
+        stored = grades.get(f"method-{ident}")
+        if grade and stored and grade != stored:
+            out.append(
+                _fail(
+                    "kb.evidence_grade",
+                    ident,
+                    f"method-{ident}",
+                    f"article {stored}, block {grade}",
+                )
+            )
+        unread = sorted(
+            {
+                path
+                for path, key in _key_paths(defn.data)
+                if not any(path == t or path.startswith(f"{t}.") for t in _FREE_TABLES)
+                and f'"{key}"' not in source
+                and f"'{key}'" not in source
+            }
+        )
+        if unread:
+            out.append(_fail("kb.unread_keys", ident, f"method-{ident}", ", ".join(unread)))
+    for rule in ("limits", "split", "recent", "blocks", "races.A", "races.B", "races.C"):
+        node: Any = ctx.kb
+        for part in rule.split("."):
+            node = node.get(part) if isinstance(node, dict) else None
+        if not isinstance(node, dict):
+            out.append(_fail("kb.rule_missing", "season-method", "season-method", f"no [{rule}]"))
+    return out

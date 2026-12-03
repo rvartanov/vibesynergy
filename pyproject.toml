@@ -52,6 +52,7 @@ runsynergy = "vibesynergy.sources.runsynergy:RunSynergySource"
 dev = [
     "basedpyright>=1.31",
     "httpx2>=2.13",
+    "hypothesis>=6.170.27",
     "pytest>=9.1",
     "pytest-xdist>=3.8",
     "ruff>=0.16",
