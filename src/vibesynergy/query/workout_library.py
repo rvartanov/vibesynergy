@@ -358,12 +358,17 @@ def sizable(template_id: str, method: Method | None = None) -> bool:
 
 
 def sized(
-    template_id: str, minutes: float, method: Method | None = None, **params: Any
+    template_id: str,
+    minutes: float,
+    method: Method | None = None,
+    *,
+    over: float = 0,
+    **params: Any,
 ) -> dict[str, Any]:
     """The parameters that give a session of about ``minutes`` (#285): ``minutes`` itself
     when the template takes it; else the largest value of its ``scale`` parameter whose
-    session is not longer, or the smallest one. A template that cannot be sized keeps its
-    own length."""
+    session is not more than ``over`` minutes longer (the caller's rounding), or the
+    smallest one. A template that cannot be sized keeps its own length."""
     method = _method(method)
     if "minutes" in defaults(template_id, method):
         return {**params, "minutes": minutes}
@@ -378,7 +383,7 @@ def sized(
     for n in range(low, high + 1):
         steps = found.build(v, **{**known, name: n})
         seconds = total_seconds(steps) + round(SWIM_S_PER_M * total_metres(steps))
-        if seconds > timedelta(minutes=minutes).total_seconds():
+        if seconds > timedelta(minutes=minutes + over).total_seconds():
             break
         best = n
     return {**params, name: best}

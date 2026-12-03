@@ -927,6 +927,13 @@ ITEMS: tuple[Item, ...] = (
         "you",
         "In the plan builder's Preferences, one row is open at a time, like the fixed moments.",
     ),
+    Item(
+        "285-long-sessions",
+        "you",
+        "Long sessions grow to the distance: your swims follow the week's swim hours, the long "
+        "course gets a long swim and a third swim, and the long run and ride build to their "
+        "maximum before the taper.",
+    ),
 )
 
 VERSION = RELEASES[0].version

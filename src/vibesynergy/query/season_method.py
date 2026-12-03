@@ -32,6 +32,11 @@ The tables it reads (see the PR of #229 phase 2 for the proposed text):
   ``sharpen``, ``[blocks.propose]`` ``c_within_days`` and per sport its ``method``,
   ``roles``, ``templates`` and ``[[blocks.<sport>.doses]]`` (see
   ``docs/plan-methods/README.md``). Without it no block is made and the rule is named.
+- ``[limits.<sport>.<role>]``: the minutes of one session (#268), and ``grow``: how a long
+  session builds to its maximum before the taper (#285, ``plan_builder.grow_target``).
+- ``[split.<sport>]``: the share of the hours per sport of a plan with several sports
+  (#285). The builder still has its own in code (``plan_builder.SPLITS``); a rule here, or
+  the training method's, wins over it.
 """
 
 from __future__ import annotations

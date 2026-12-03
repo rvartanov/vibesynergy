@@ -92,6 +92,14 @@ The short "What changed" the portal shows after an update is in
   herstelwaarden are folded away (their home is Gezondheid → Herstel) (#247).
 - The activity page starts with the facts, how it went and the charts; your texts, gear,
   photos and diary follow, and weather, training load and sources are folded together (#247).
+- Long sessions grow to the distance (#285). The plan builder sizes your swims from the
+  week's swim hours, gives the long course a long swim that builds to about the race
+  distance and a third swim in build and peak, and lets the long run, long ride and long
+  swim grow to their maximum from the knowledge base in the last weeks before the taper. A
+  fixed moment that counts toward your hours now shortens the easy sessions first, not the
+  long one. The share of the hours per sport is read from the knowledge base. The new values
+  are in the knowledge base (season method, workout method and the Friel, CSS and polarised
+  methods); until they are there your plan builds as before.
 
 ## 0.1.0-beta.0.42 – 3-12-2026
 

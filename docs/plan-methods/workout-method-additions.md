@@ -170,6 +170,7 @@ cue = { nl = "Zwaar = op CSS-tempo; gelijkmatig, korte rust.", en = "Hard = CSS 
 phases = ["build", "peak"]
 load = "hard"
 params = { reps = 8, metres = 100 }            # Swim Smooth: drempelsessie op CSS; 8x100 interpretatie
+scale = { param = "reps", min = 6, max = 20 }  # #285: de herhalingen volgen de zwemminuten (interpretatie)
 easier = "swim_endurance"
 
 [swim_css.steps]
@@ -186,11 +187,33 @@ cue = { nl = "Middel = CSS + ~6 s per 100 m.", en = "Moderate = CSS + ~6 s per 1
 phases = ["base", "build", "peak"]
 load = "moderate"
 params = { reps = 4, metres = 400 }
+scale = { param = "reps", min = 2, max = 8 }   # #285
 easier = "swim_technique"
 
 [swim_steady.steps]
 warmup = { metres = 300, pace_zone = [1], cue = "Licht" }
 work = { css_offset = [6], pace_zone = [2], cue = "Middel" }   # Swim Smooth: steady = CSS + 6 s/100 m
+rest = { seconds = 20 }
+cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
+
+# De lange zwemtraining (#285): lange herhalingen in een gelijkmatig duurtempo, opbouwend tot
+# ongeveer de wedstrijdafstand. Het aantal herhalingen volgt de zwemminuten van de week
+# (`scale`), binnen [limits.swim.long] van season-method. 400 m per herhaling en de rust zijn
+# interpretatie van VS.
+[swim_long]
+structure = "swim_sets"
+name = { nl = "Zwemmen lang {reps}x{metres}", en = "Long swim {reps}x{metres}" }
+purpose = { nl = "Zwemduur voor de wedstrijdafstand: lang en gelijkmatig.", en = "Swim endurance for the race distance: long and even." }
+cue = { nl = "Middel = RPE 5-6: gelijkmatig duurtempo dat je de hele set vasthoudt; let op je techniek als je moe wordt.", en = "Moderate = RPE 5-6: an even endurance pace you hold for the whole set; mind your technique when tired." }
+phases = ["base", "build", "peak"]
+load = "moderate"
+params = { reps = 4, metres = 400 }
+scale = { param = "reps", min = 3, max = 12 }
+easier = "swim_technique"
+
+[swim_long.steps]
+warmup = { metres = 300, pace_zone = [1], cue = "Licht" }
+work = { pace_zone = [2], cue = "Middel" }
 rest = { seconds = 20 }
 cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
 

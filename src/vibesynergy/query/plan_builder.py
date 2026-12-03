@@ -965,32 +965,31 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
 def _kb_split(
     current: dict[str, Any], kb: dict[str, Any] | None, plan: Any, sports: set[str]
 ) -> dict[str, float] | None:
-    """The KB's shares of the hours per sport (#285): ``[split.<sport>]`` of the season
-    method with the training method's on top (its variants included), and
-    ``by_distance.<distance>`` on top of that. None: no rule that names exactly ``sports``."""
-    from vibesynergy.query import plan_methods
-
-    table: dict[str, Any] = {}
-    for source in (kb, plan.data if plan is not None else None):
-        found = source.get("split") if isinstance(source, dict) else None
-        if isinstance(found, dict):
-            table = plan_methods.deep_merge(table, found)
-    node = table.get(current.get("sport") or "")
-    if not isinstance(node, dict):
-        return None
-    by_distance = node.get("by_distance")
-    extra = (
-        by_distance.get(current.get("distance") or "") if isinstance(by_distance, dict) else None
-    )
-    shares = {k: v for k, v in node.items() if k != "by_distance"}
-    if isinstance(extra, dict):
-        shares.update(extra)
-    if set(shares) != sports or not all(
-        isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in shares.values()
-    ):
-        return None
-    total = sum(shares.values())
-    return {name: float(share) / total for name, share in shares.items()}
+    """The KB's shares of the hours per sport (#285): ``[split.<sport>]`` of the training
+    method (its variants included) when it has one that reads, else the season method's;
+    ``by_distance.<distance>`` of that table on top. None: no rule that names exactly
+    ``sports``."""
+    for source in (plan.data if plan is not None else None, kb):
+        table = source.get("split") if isinstance(source, dict) else None
+        node = table.get(current.get("sport") or "") if isinstance(table, dict) else None
+        if not isinstance(node, dict):
+            continue
+        by_distance = node.get("by_distance")
+        extra = (
+            by_distance.get(current.get("distance") or "")
+            if isinstance(by_distance, dict)
+            else None
+        )
+        shares = {k: v for k, v in node.items() if k != "by_distance"}
+        if isinstance(extra, dict):
+            shares.update(extra)
+        if set(shares) == sports and all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
+            for v in shares.values()
+        ):
+            total = sum(shares.values())
+            return {name: float(share) / total for name, share in shares.items()}
+    return None
 
 
 def _split(
@@ -1587,6 +1586,11 @@ def _test_days(specs: list[Spec], current: dict[str, Any]) -> list[Spec]:
     return out
 
 
+# The builder asks for minutes in steps of five: a session sized by a count (#285) may be
+# half a step longer than asked.
+_HALF_STEP = 2.5
+
+
 def _render(
     start: date, day: int, sport: str, template: str, params: dict[str, Any], method: Any
 ) -> dict[str, Any]:
@@ -1598,7 +1602,9 @@ def _render(
         params["week"] = (start + timedelta(days=day)).isocalendar()[1]
     if "minutes" in params:
         # A template without minutes is sized by the parameter its method names (#285).
-        params = workout_library.sized(template, params.pop("minutes"), method, **params)
+        params = workout_library.sized(
+            template, params.pop("minutes"), method, over=_HALF_STEP, **params
+        )
     done = workout_library.render(template, "nl", method, **params)
     return {
         "date": (start + timedelta(days=day)).isoformat(),
@@ -2190,31 +2196,45 @@ def grow_target(
     index: int,
 ) -> float | None:
     """The minutes a session of this sport and role has at least in week ``index`` (#285),
-    from ``grow`` in its limits: ``{ phases = ["build", "peak"], from = 0.8, to = 1.0 }``.
-    In the load weeks of those phases (standard or the method's own) the session grows from
-    ``from`` to ``to`` as a share of that week's ``max``, evenly over those weeks up to the
-    segment's race; recovery, taper and race weeks follow their own limits. None: no rule,
-    or not such a week."""
+    from ``grow`` in its limits: ``{ weeks = 8, from = 0.8, to = 1.0 }``. In the last
+    ``weeks`` load weeks before the taper of the segment's race the session grows from
+    ``from`` to ``to`` as a share of that week's ``max``, evenly over those weeks.
+    ``phases = ["build", "peak"]`` (standard phases or the method's own) counts only the
+    load weeks of those phases; one of the two must be there. Recovery, taper and race weeks
+    follow their own limits. None: no rule, or not such a week."""
     node = _limit_node(table, sport, role, distance)
     rule = node.get("grow") if node else None
     if node is None or not isinstance(rule, dict):
         return None
-    phases, low, high = rule.get("phases"), rule.get("from"), rule.get("to")
-    if not isinstance(phases, list) or not all(
+    phases, last, low, high = (
+        rule.get("phases"),
+        rule.get("weeks"),
+        rule.get("from"),
+        rule.get("to"),
+    )
+    if not all(
         isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= 1 for x in (low, high)
     ):
+        return None
+    if not isinstance(phases, list):
+        phases = None
+    if isinstance(last, bool) or not isinstance(last, int) or last < 1:
+        last = None
+    if phases is None and last is None:
         return None
 
     def grows(week: dict[str, Any]) -> bool:
         return week["kind"] == "load" and (
-            week["phase"] in phases or week.get("method_phase") in phases
+            phases is None or week["phase"] in phases or week.get("method_phase") in phases
         )
 
     week = frame[index]
     top = _limit_value(node.get("max"), keys)
-    if top is None or not grows(week):
-        return None
     mine = [i for i, w in enumerate(frame) if w.get("segment") == week.get("segment") and grows(w)]
+    if last is not None:
+        mine = mine[-last:]
+    if top is None or index not in mine:
+        return None
     done = mine.index(index) / (len(mine) - 1) if len(mine) > 1 else 1.0
     return top * (low + (high - low) * done)
 

@@ -136,7 +136,8 @@ def test_a_key_run_wish_against_the_hard_day_spacing_is_named(friel) -> None:
 
 
 def test_swim_days_restrict_the_swims(friel) -> None:
-    _settings(friel, fixed=[], preferences={"swim_days": [0, 4]})
+    # The olympic distance: two swims a week (the long course has three since #285).
+    _settings(friel, fixed=[], distance="olympic", preferences={"swim_days": [0, 4]})
     season = _draft(friel)
     swims = [s for w in season["weeks"] for s in w["sessions"] if s["sport"] == "swim"]
     assert swims

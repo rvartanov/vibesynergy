@@ -507,6 +507,7 @@ def structured_template(
         missing += [f"{tid}.{key}" for key in lacking]
         return None
     out["sport"] = template_sport(tid, out)
+    _check_scale(tid, out, problems)
     return out
 
 
@@ -698,10 +699,20 @@ def merge(data: dict[str, Any] | None, seed: dict[str, Any]) -> tuple[dict, dict
             problems.append(f"{tid}.params must name {', '.join(base.get('params') or {})}")
             fallback.append("params")
             out["params"] = base.get("params") or {}
+        _check_scale(tid, out, problems)
         templates[tid] = out
         if fallback:
             fallbacks[tid] = fallback
     return templates, fallbacks, problems
+
+
+def _check_scale(tid: str, values: dict[str, Any], problems: list[str]) -> None:
+    """A ``scale`` must name one of the template's own parameters (#285); else it is left
+    out and named."""
+    scale = values.get("scale")
+    if scale is not None and scale["param"] not in (values.get("params") or {}):
+        problems.append(f"{tid}.scale names no parameter of the template")
+        del values["scale"]
 
 
 def from_body(body_md: str | None, *, version: int | None) -> Method:
