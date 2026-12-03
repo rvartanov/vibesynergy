@@ -37,6 +37,8 @@ _.capture_signals
 _.show_version
 # sqlite3's authorizer callback takes five arguments (query/sql.py).
 _.arg2
+# sqlite3 reads a connection's row_factory (query/plan_audit.py).
+_.row_factory
 # Source plugins, loaded through the entry points in pyproject.toml.
 _.CalDAVSource
 _.DemoSource

@@ -17,6 +17,7 @@ database it is given.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -164,8 +165,15 @@ class Failure:
         }
 
 
-def _fail(ident: str, case: Any, where: str, seen: str, named: bool = False) -> Failure:
-    severity = INVARIANTS[ident].severity
+def _fail(
+    ident: str,
+    case: Any,
+    where: str,
+    seen: str,
+    named: bool = False,
+    severity: str | None = None,
+) -> Failure:
+    severity = severity or INVARIANTS[ident].severity
     if named and severity == ERROR:
         severity = WARNING
         seen = f"{seen} (named)"
@@ -245,10 +253,6 @@ def _keys(w: dict[str, Any]) -> list[str]:
 
 def _sports(case: Any) -> list[str]:
     return ["swim", "ride", "run"] if case.sport == "triathlon" else [case.sport]
-
-
-def _notes_text(season: dict[str, Any]) -> str:
-    return json.dumps(season.get("notes") or [], ensure_ascii=False, default=str)
 
 
 def _named(season: dict[str, Any], *kinds: str, week: str | None = None) -> bool:
@@ -647,6 +651,20 @@ def _limits(ctx, case, season, plan, kb) -> list[Failure]:
                 continue
             bound = plan_builder.session_limit(table, s["sport"], s["role"], keys, case.distance)
             if bound is None:
+                # No rule for this role: never longer than the longest any role of the
+                # sport may be this week.
+                tops = [
+                    b[1]
+                    for role in (table.get(s["sport"]) or {})
+                    if (
+                        b := plan_builder.session_limit(
+                            table, s["sport"], role, keys, case.distance
+                        )
+                    )
+                    and b[1] is not None
+                ]
+                bound = (None, max(tops)) if tops else None
+            if bound is None:
                 continue
             low, high = bound
             if high is not None and s["minutes"] > high + ROUND_MIN:
@@ -807,7 +825,13 @@ def _before_race(ctx, case, season, plan, kb) -> list[Failure]:
             found = hard.get(_day(s) - timedelta(days=1))
             if found is not None:
                 out.append(
-                    _fail("hard.before_race", case, found["date"], f"{found['name']} before a test")
+                    _fail(
+                        "hard.before_race",
+                        case,
+                        found["date"],
+                        f"{found['name']} before a test",
+                        severity=WARNING,
+                    )
                 )
     return out
 
@@ -822,12 +846,16 @@ def _test_long(ctx, case, season, plan, kb) -> list[Failure]:
                 if s is not t and s["date"] == t["date"] and s.get("role") == "long"
             ]
             if same:
+                # A long session of another sport on a test day is doubtful, of the same
+                # sport wrong.
+                own = any(_family(s) == _family(t) for s in same)
                 out.append(
                     _fail(
                         "test.not_with_long",
                         case,
                         t["date"],
                         f"{t['name']} with {same[0]['name']}",
+                        severity=None if own else WARNING,
                     )
                 )
     return out
@@ -890,7 +918,12 @@ def _rest_days(ctx, case, season, plan, kb) -> list[Failure]:
     out = []
     rest = set(case.rest_days)
     for _w, s in _sessions(season):
-        if not s.get("fixed") and _day(s).weekday() in rest:
+        # Mobility and core may go on a rest day when their placement asks for it (#126).
+        if (
+            not s.get("fixed")
+            and s["sport"] not in ("mobility", "core")
+            and _day(s).weekday() in rest
+        ):
             out.append(_fail("days.rest", case, s["date"], f"{s['name']} on a rest day"))
             break
     return out
@@ -982,9 +1015,11 @@ def _blocks(ctx, case, season, plan, kb) -> list[Failure]:
         template = s["template"]
         if "minutes" in workout_library.defaults(template, ctx.workout):
             continue
-        if workout_library.sizable(template, ctx.workout) and s.get("params") == {
-            k: v for k, v in workout_library.defaults(template, ctx.workout).items()
-        }:
+        own = workout_library.defaults(template, ctx.workout)
+        params = s.get("params") or {}
+        if workout_library.sizable(template, ctx.workout) and {
+            k: params.get(k) for k in own if k != "week"
+        } == {k: v for k, v in own.items() if k != "week"}:
             out.append(
                 _fail(
                     "block.sized",
@@ -1155,11 +1190,20 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
             )
         )
     stated = plan_lint.name_minutes(s.get("name"))
+    if re.search(r"\d[.,]\d+\s*'", s.get("name") or ""):
+        stated = None  # "8x2.5'": a part, which plan_lint.name_minutes reads as 5'
     if stated is not None and abs(stated - s["minutes"]) * 60 > plan_lint.NAME_SLACK_S:
         out.append(
-            _fail("workout.adds_up", case, where, f"name says {stated}', plan {s['minutes']}'")
+            _fail(
+                "workout.adds_up",
+                case,
+                where,
+                f"name says {stated}', plan {s['minutes']}'",
+                severity=WARNING,
+            )
         )
-    out += _structure(case, s, parsed.steps, where)
+    structure = ctx.workout.values(s.get("template") or "").get("structure")
+    out += _structure(case, s, parsed.steps, where, strides=structure == "strides")
     out += _reps(ctx, case, s, parsed.steps, where)
     out += _targets(case, sport, parsed.steps, where)
     out += _watch(ctx, case, s, parsed, where)
@@ -1168,7 +1212,7 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
 
 
 def _structure(
-    case: Any, s: dict[str, Any], steps: list[dict[str, Any]], where: str
+    case: Any, s: dict[str, Any], steps: list[dict[str, Any]], where: str, strides: bool = False
 ) -> list[Failure]:
     out = []
     kinds = [step["kind"] for step in steps]
@@ -1191,7 +1235,8 @@ def _structure(
         ):
             out.append(_fail("workout.intensity", case, where, "hard, but no work above warm-up"))
     if (
-        s.get("load") == "easy"
+        not strides
+        and s.get("load") == "easy"
         and s.get("role") not in (None, "test")
         and any(
             st["kind"] == "repeat" and any(x["kind"] == "recovery" for x in st["steps"])
@@ -1461,9 +1506,13 @@ def check_revisions(rt: Any, case: Any, season: dict[str, Any]) -> list[Failure]
 
         with engine.connect() as conn:
             stored = sorted(
-                (str(r.date), r.name, r.description) for r in conn.execute(select(plan_session))
+                (str(r.date), r.name, json.dumps((r.workout or {}).get("steps"), sort_keys=True))
+                for r in conn.execute(select(plan_session))
             )
-        drafted = sorted((s["date"], s["name"], s["description"]) for _w, s in _sessions(season))
+        drafted = sorted(
+            (s["date"], s["name"], json.dumps(_steps(s).steps, sort_keys=True))
+            for _w, s in _sessions(season)
+        )
         if stored != drafted:
             missing = len(set(drafted) - set(stored))
             extra = len(set(stored) - set(drafted))

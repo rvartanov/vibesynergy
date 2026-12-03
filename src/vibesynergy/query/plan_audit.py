@@ -76,9 +76,10 @@ DEFAULTS = {name: values[0] for name, values in LEVELS.items()}
 DEFAULTS.update({"spot": "first", "hours": "mid", "taper": "default", "weeks": "usual"})
 # Edge cases: input outside what the method declares, which must be refused or named.
 EDGES = ("sport", "distance", "hours_under", "hours_over", "rhythm", "taper", "short")
-# Sample race distances per sport (km), for B and C races of a mixed season.
+# Sample race distances per sport (km), for B and C races of a mixed season. A triathlete's
+# B race is a swim race, so the swim race block (#254) is in the matrix.
 RACE_KM = {"run": (10.0, 21.1), "ride": (100.0, 120.0), "swim": (1.5, 3.8)}
-OTHER_SPORT = {"run": "ride", "ride": "run", "swim": "run", "triathlon": "run"}
+OTHER_SPORT = {"run": "ride", "ride": "run", "swim": "run", "triathlon": "swim"}
 
 
 @dataclass(frozen=True)
