@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.43 – 4-12-2026
+
 - `vibesynergy plan audit` checks the plan builder (#290, phase A): it builds seasons for
   made-up athletes over every method and option and checks each against the rules of a
   responsible plan and its workouts, with a report per method. It only reads your database.
