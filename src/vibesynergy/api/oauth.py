@@ -583,6 +583,13 @@ class VibeSynergyOAuthProvider:
                 .where(oauth_client.c.client_id == client_id, oauth_client.c.approved_at.is_(None))
                 .values(approved_at=utc_now())
             )
+            # What the owner granted now, not what the app asked for (#303). A new consent is
+            # the one way to widen it; tokens from an earlier consent keep their own scopes.
+            conn.execute(
+                update(oauth_client)
+                .where(oauth_client.c.client_id == client_id)
+                .values(granted_scopes=chosen)
+            )
         self._audit("oauth.approved", {"client_id": client_id, "scopes": chosen})
         self._approved[request_id] = _ApprovedRequest(time.monotonic(), client_id, code)
         return ApproveOutcome(
@@ -661,9 +668,13 @@ class VibeSynergyOAuthProvider:
             # Two uses of one refresh token: one of them is not the app. End them all.
             self.revoke_client_grants(client.client_id or "", reason="refresh_reused")
             raise TokenError("invalid_grant", "refresh token already used")
+        # A refresh never widens: the new tokens hold at most the refresh token's own scopes
+        # (the SDK checks this too; #303).
+        own = expand_scopes(refresh_token.scopes)
+        narrowed = [scope for scope in expand_scopes(scopes) if scope in own] or own
         # The request's own `resource` was validated in token_route. A legacy grant may carry a
         # foreign stored resource; new tokens are always bound to this MCP resource.
-        return self._issue(client.client_id or "", scopes or refresh_token.scopes, self.resource)
+        return self._issue(client.client_id or "", narrowed, self.resource)
 
     async def load_access_token(self, token: str) -> AccessToken | None:
         grant = self._load_grant(token, "access", None)
@@ -1131,15 +1142,22 @@ def update_oauth_client_scopes(
     *,
     add: list[str] | None = None,
     remove: list[str] | None = None,
-) -> list[str]:
-    """Change what an approved app may do, without a new consent round.
+) -> dict[str, Any]:
+    """Change what an approved app may do (#303).
 
-    Updates the registration (what a later consent page offers) and the app's live access
-    and refresh tokens. A scope named in both lists is removed.
+    Removing a permission takes it away at once: from what the owner granted the app, from
+    what the app may ask for at its next approval, and from each of its live codes, access
+    and refresh tokens. Each token is only narrowed from its own scopes; a token left with
+    no permission ends. Adding a permission never touches the grant or a live token: it only
+    lets the app ask for it, and the owner grants it (or not) at the app's next approval.
+    A scope named in both lists is removed.
+
+    Returns the granted set, the set the app may ask for, and how many tokens were
+    narrowed or ended.
     """
-    granted = check_scope_names(add or [])
+    offered_more = check_scope_names(add or [])
     dropped = set(check_scope_names(remove or []))
-    if not granted and not dropped:
+    if not offered_more and not dropped:
         raise ValueError("Name a scope to add or remove.")
     now = utc_now()
     with engine.begin() as conn:
@@ -1150,34 +1168,49 @@ def update_oauth_client_scopes(
         ).first()
         if row is None or row.approved_at is None:
             raise ValueError(f"No approved app with client id {client_id.strip()}.")
-        current = expand_scopes((row.info.get("scope") or " ".join(DEFAULT_SCOPES)).split())
-        updated = [scope for scope in current if scope not in dropped]
-        for scope in granted:
-            if scope not in dropped and scope not in updated:
-                updated.append(scope)
-        updated = expand_scopes(updated)
-        if not updated:
+        offered_before = expand_scopes((row.info.get("scope") or " ".join(DEFAULT_SCOPES)).split())
+        offered = [scope for scope in offered_before if scope not in dropped]
+        offered = expand_scopes(offered + [scope for scope in offered_more if scope not in dropped])
+        if not offered:
             raise ValueError("Choose at least one permission.")
+        granted_before = expand_scopes(row.granted_scopes or [])
+        granted = [scope for scope in granted_before if scope not in dropped]
+        if granted_before and not granted:
+            raise ValueError(
+                "That removes every permission this app was granted; revoke the app instead."
+            )
         info = dict(row.info)
-        info["scope"] = " ".join(updated)
+        info["scope"] = " ".join(offered)
         conn.execute(
-            update(oauth_client).where(oauth_client.c.client_id == row.client_id).values(info=info)
+            update(oauth_client)
+            .where(oauth_client.c.client_id == row.client_id)
+            .values(info=info, granted_scopes=granted or row.granted_scopes)
         )
         live = conn.execute(
             select(oauth_grant.c.token_hash, oauth_grant.c.data).where(
                 oauth_grant.c.client_id == row.client_id,
-                oauth_grant.c.kind.in_(("access", "refresh")),
+                oauth_grant.c.kind.in_(("code", "access", "refresh")),
                 oauth_grant.c.used_at.is_(None),
                 oauth_grant.c.expires_at > now,
             )
         ).all()
+        narrowed = ended = 0
         for grant in live:
-            data = dict(grant.data)
-            data["scopes"] = updated
+            own = expand_scopes(grant.data.get("scopes"))
+            kept = [scope for scope in own if scope not in dropped]
+            if kept == own:
+                continue
+            if kept:
+                values: dict[str, Any] = {"data": {**grant.data, "scopes": kept}}
+                narrowed += 1
+            else:
+                # Never store an empty list: elsewhere "no scopes" can read as the defaults.
+                values = {"used_at": now}
+                ended += 1
             conn.execute(
                 update(oauth_grant)
                 .where(oauth_grant.c.token_hash == grant.token_hash)
-                .values(data=data)
+                .values(**values)
             )
         conn.execute(
             audit_log.insert().values(
@@ -1187,13 +1220,16 @@ def update_oauth_client_scopes(
                 client_id=row.client_id,
                 detail={
                     "client_id": row.client_id,
-                    "before": current,
-                    "after": updated,
-                    "tokens": len(live),
+                    "before": granted_before,
+                    "after": granted,
+                    "offered_before": offered_before,
+                    "offered_after": offered,
+                    "tokens": narrowed,
+                    "ended": ended,
                 },
             )
         )
-    return updated
+    return {"granted": granted, "offered": offered, "narrowed": narrowed, "ended": ended}
 
 
 def revoke_personal_access_token(engine: Engine, name_or_id: str) -> bool:
@@ -1479,7 +1515,8 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
                     if outcome is not None
                     else _page(tr, "Request expired.", "")
                 )
-            granted = form.get("scope") if form.get("scopes_shown") else None
+            # Shown but none ticked is an empty choice, never "everything asked for" (#303).
+            granted = form.get("scope", []) if form.get("scopes_shown") else None
             outcome = provider.approve(request_id, form.get("passphrase", [""])[0], granted=granted)
             return _respond_approve(provider, request_id, outcome, tr)
         cached = provider.approved_outcome(request_id)

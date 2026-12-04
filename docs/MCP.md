@@ -592,8 +592,14 @@ are rewritten once, when the service starts, to what it meant: every scope excep
 `publish` and `plan.write`, so including `sql`; an audit entry
 `oauth.legacy_scope.expanded` records how many. A request or stored grant with no scope
 at all still means that same set. The consent page lists each requested scope in plain
-words (Dutch and English) and stores the checked set. A client that omits a scope at
-registration may request any advertised scope; the consent page is the grant. A new personal
+words (Dutch and English) and stores the checked set: on the tokens, and per app as
+`oauth_client.granted_scopes` (what the owner granted at the latest approval; #303). A
+client that omits a scope at registration may request any advertised scope; the consent
+page is the grant. `vibesynergy mcp scopes <client_id> --remove <scope>` takes a scope
+away from the granted set, from what the app may ask for, and from each live code, access
+and refresh token, starting from that token's own scopes; a token left with nothing ends.
+`--add` only lets the app ask for a scope: no live token widens until the owner approves
+the app again. A refresh never returns more than the refresh token held. A new personal
 token starts as `read`, `coach.write`, `diary.write` and `plan.propose` (no `publish`, no
 `sql`), expires in 30, 90 or 365 days, and is created in Settings → Sharing → Coach apps with the
 coach passphrase: the tailnet alone cannot mint one. Wrong passphrases there and on

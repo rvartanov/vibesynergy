@@ -998,6 +998,13 @@ ITEMS: tuple[Item, ...] = (
         "session moved to the key and long-session days of each sport. It warns when chosen "
         "days contradict each other, and a key session stays on its sport's own days.",
     ),
+    Item(
+        "303-app-permissions",
+        "you",
+        "Taking a permission away from a connected app now only ever narrows what its tokens "
+        "already hold. A permission you declined when you approved the app stays declined; to "
+        "give an app more, approve it again.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Taking a permission away from a connected app (`vibesynergy mcp scopes --remove`) now
+  only narrows what each of its tokens already holds (#303). Before, it could hand the app
+  a permission you had declined when you approved it. Adding a permission no longer widens
+  live tokens: the app can ask for it, and you grant it when you approve the app again.
+- Approving an app with every permission unticked now asks you to choose one, instead of
+  granting everything the app asked for (#303).
 - The plan builder's day choices are per sport (#290, phase B): "Hard days" and "Longest
   session" are gone, and what you chose there moves to the key-session and long-session
   days of each sport. The form warns when chosen days contradict each other (a key day

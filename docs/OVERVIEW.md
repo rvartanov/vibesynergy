@@ -52,6 +52,6 @@ Each MCP app (OAuth client or personal access token) has its own scopes, see
 
 ```bash
 vibesynergy mcp clients                                   # OAuth apps
-vibesynergy mcp scopes <client_id> --add plan.write       # an OAuth app; live tokens follow
+vibesynergy mcp scopes <client_id> --remove sql          # an OAuth app; live tokens narrow
 vibesynergy mcp token scopes <name> --remove plan.write   # a personal access token
 ```
