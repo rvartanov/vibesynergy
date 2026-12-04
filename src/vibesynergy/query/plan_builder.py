@@ -2931,7 +2931,9 @@ def _relocate(
                 continue
             if is_hard and day in before:
                 continue
-            if (is_hard or was.get("role") in (*KEY_ROLES, "test")) and day in calm:
+            if day in calm and (
+                is_hard or was.get("load") == "hard" or was.get("role") in (*KEY_ROLES, "test")
+            ):
                 continue  # the recovery after a race (#290 F32)
             if is_hard and day not in hard_days:
                 if limit is not None and len(hard_days) >= limit:
@@ -3004,7 +3006,7 @@ def _relocate(
             continue
         if s["template"] != was["template"]:
             problems.append({**problem, "kind": f"{race_week}eased", "easier": s["name"]})
-        out.append({k: v for k, v in s.items() if k not in ("was", "drop", "race_week")})
+        out.append({k: v for k, v in s.items() if k not in ("was", "drop", "race_week", "stay")})
     return sorted(out, key=lambda s: (s["date"], s["sport"])), problems
 
 
@@ -4308,6 +4310,15 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         tests = {spec[2] for spec in week_specs if spec[4] == "test"}
         if plan is not None:
             sessions = _hard_days(sessions, w, plan, method, tests, week_races)
+            if b_week:
+                # A B race's week loses volume (#290 F30): a hard session beyond the week's
+                # hard days stays as its easier template (or goes), it does not join another.
+                sessions = [
+                    {**s, "stay": True, "race_week": True}
+                    if s.get("was") and s.get("eased_for") == "hard_days"
+                    else s
+                    for s in sessions
+                ]
         for s in sessions:
             if (
                 s.get("block")

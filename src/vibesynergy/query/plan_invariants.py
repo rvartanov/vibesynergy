@@ -633,7 +633,8 @@ def _complete(ctx, case, season, plan, kb) -> list[Failure]:
             if s.get("fixed"):
                 fixed_by_family[_family(s)] += 1
                 continue
-            if s.get("eased_for") and s.get("eased_for") != "race":
+            # Eased for a race or the recovery after it (#290 F32): the role is there.
+            if s.get("eased_for") and s.get("eased_for") not in ("race", "recovery"):
                 continue
             have[(_family(s), s.get("role"))] += 1
         named_roles = {(c.get("sport"), c.get("role")) for c in w.get("checks") or []}

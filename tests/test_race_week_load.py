@@ -77,7 +77,8 @@ def test_a_b_race_week_loses_volume_instead_of_crowding_its_days(kb) -> None:  #
     _b_half(kb)
     season = _draft(kb)
     week = _week_of(season, B_RACE)
-    assert not [s for s in week["sessions"] if s.get("moved_for") == "race"]
+    # Nothing moves within the week: not for the race, not for the week's hard days.
+    assert not [s for s in week["sessions"] if s.get("moved_for")], week["sessions"]
     case = _case(_race(B_RACE, "run", 21.1, "B"), preferences={"max_per_day": 2})
     rules = _kb(kb)
     for check in (
