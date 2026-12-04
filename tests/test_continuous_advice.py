@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,6 +27,7 @@ from test_coach_runner import (
 from vibesynergy import alerts, mailer
 from vibesynergy.coach_runner import runner, schedule, triggers
 from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.core import timeutil
 from vibesynergy.core.timeutil import today_in, utc_now
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import coach_runner as runner_q
@@ -52,6 +53,31 @@ def rt(runtime):
     runner_settings.save(rt, {"enabled": True})
     yield rt
     rt.close()
+
+
+# The wall clock the real-clock tests run at: shortly after local midnight (the app's zone is
+# ahead of UTC, so 23:10 UTC is already the next local day) and midday. Both must give the same
+# result. Before this the tests placed runs "an hour ago" by the UTC clock, which fell on the
+# previous local day when CI ran in the first part of the UTC hour before local midnight.
+CLOCKS = [
+    datetime(2026, 11, 10, 23, 10, tzinfo=UTC),
+    datetime(2026, 11, 10, 23, 50, tzinfo=UTC),
+    datetime(2026, 11, 10, 12, 0, tzinfo=UTC),
+]
+
+
+@pytest.fixture(params=CLOCKS, ids=lambda c: c.strftime("%H:%M-utc"))
+def clock(request, monkeypatch):
+    """Freeze the app's clock (``utc_now`` and ``today_in`` in every module) at one instant."""
+    frozen = request.param
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return frozen.astimezone(tz) if tz else frozen.replace(tzinfo=None)
+
+    monkeypatch.setattr(timeutil, "datetime", Frozen)
+    return frozen
 
 
 @pytest.fixture
@@ -159,7 +185,7 @@ def test_a_schedule_saved_before_moves_the_morning_to_seven_once(rt):
     assert runner_settings.load(rt).schedule["morning"]["time"] == "08:15"  # a new choice holds
 
 
-def test_the_daily_maximum_is_a_setting_with_its_cost(rt):
+def test_the_daily_maximum_is_a_setting_with_its_cost(rt, clock):
     assert runner_settings.load(rt).advice == {
         "max_runs": triggers.DEFAULT_MAX_RUNS,
         "collapse_minutes": triggers.DEFAULT_COLLAPSE_MINUTES,
@@ -416,6 +442,14 @@ def test_the_evening_advice_is_for_tomorrow(rt, mail):
     assert len(mail) == 1  # the first advice for tomorrow
 
 
+def _earlier_today(rt, share):
+    """An instant on today's local day, ``share`` (0..1) of the way from local midnight to now:
+    always on today's side of the day limit and never in the future, at any wall-clock time."""
+    now = utc_now()
+    midnight = triggers.day_start(rt, now.astimezone(runner.zone(rt)).date())
+    return midnight + (now - midnight) * share
+
+
 def _today_rt(rt):
     """A valid AI advice for today, made by today's fixed run, to read with the real clock."""
     day = today_in(rt.settings.timezone)
@@ -435,12 +469,12 @@ def _today_rt(rt):
             ],
         )
     runner_settings.save(rt, {"schedule": {"evening": {"on": False}}})
-    base_run(rt, day, started=utc_now() - timedelta(hours=1))
+    base_run(rt, day, started=_earlier_today(rt, 0.2))
     with rt.engine.begin() as conn:
         conn.execute(
             insert(coach_decision_log).values(
                 subject_id=1,
-                at=utc_now() - timedelta(minutes=55),
+                at=_earlier_today(rt, 0.3),
                 kind="coach",
                 author="client:coach-runner",
                 entry_type="morning",
@@ -452,7 +486,7 @@ def _today_rt(rt):
     return day
 
 
-def test_new_data_shows_the_advice_is_being_updated(rt):
+def test_new_data_shows_the_advice_is_being_updated(rt, clock):
     day = _today_rt(rt)
     assert daily_advice.current(rt, day)["updating"] is None
     journal.set_checkin(rt.engine, day, mood=2)
@@ -461,10 +495,10 @@ def test_new_data_shows_the_advice_is_being_updated(rt):
     assert found["updating"]["changes"] == ["checkin"]
 
 
-def test_at_the_daily_maximum_the_rules_give_the_advice_with_the_reason(rt):
+def test_at_the_daily_maximum_the_rules_give_the_advice_with_the_reason(rt, clock):
     day = _today_rt(rt)
     runner_settings.save(rt, {"advice": {"max_runs": 1}})
-    base_run(rt, day, key="event-x", trigger="event", started=utc_now() - timedelta(minutes=30))
+    base_run(rt, day, key="event-x", trigger="event", started=_earlier_today(rt, 0.5))
     assert daily_advice.current(rt, day)["source"] == "ai"  # nothing new: the AI's stands
     journal.set_checkin(rt.engine, day, mood=2)
     found = daily_advice.current(rt, day)
