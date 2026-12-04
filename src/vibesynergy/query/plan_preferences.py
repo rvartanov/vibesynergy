@@ -125,6 +125,19 @@ def is_key(s: dict[str, Any]) -> bool:
     return _role(s).startswith("key")
 
 
+def is_endurance(s: dict[str, Any]) -> bool:
+    """An endurance session of a sport: easy, long, recovery or steady; not a key session,
+    a test, a brick, a hard session or a fixed moment. A day has one of a sport at most
+    (#290 F23)."""
+    return (
+        s["sport"] in SPORTS
+        and not s.get("fixed")
+        and not is_key(s)
+        and _role(s) not in ("test", "brick")
+        and s.get("load") != "hard"
+    )
+
+
 def _hard(s: dict[str, Any], strength_counts: bool = False) -> bool:
     """A session that makes a hard day (as ``plan_builder._counts_hard``; a test never)."""
     return (
@@ -265,7 +278,8 @@ class Week:
     ) -> str | None:
         """Why ``s`` cannot go on weekday ``d`` (None: it fits): a rest day, a blocked day, a
         fixed moment of its sport (or a hard one, for a hard session), another session of its
-        sport (a test has its day to itself; without doubles one a day), a day that stays
+        sport (a test has its day to itself; without doubles one a day; never a second
+        endurance session of the sport), a day that stays
         easy or the method's hard days and spacing (for a hard session), or the most
         sessions a day."""
         here = self.monday + timedelta(days=d)
@@ -293,6 +307,8 @@ class Week:
                 o.get("load") in ("easy", None) and _role(o) not in ("long", "test") for o in same
             ):
                 return "sport"
+            if is_endurance(s) and any(is_endurance(o) for o in same):
+                return "sport"  # one endurance session of a sport a day (#290 F23)
         if hard:
             if d in set(self.prefs.get("easy_days") or []):
                 return "easy_day"

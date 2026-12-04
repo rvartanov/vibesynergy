@@ -97,6 +97,9 @@ min_gap_h = 48
 across_sports = true
 strength_counts = false
 race_counts = true
+# Interpretatie (#290): een test telt als harde dag (race_counts) en de methode test in de
+# herstelweek; hooguit één test per herstelweek, zodat de week licht blijft.
+recovery_tests = 1
 
 [zones.ride]
 basis = ["power", "hr"]

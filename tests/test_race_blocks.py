@@ -249,7 +249,11 @@ def test_with_methods_the_sport_method_fills_the_block_and_the_hard_days_count_t
     assert season["block_methods"] == {"run": "pyramidal"}
     block = _block(season)
     for before, week in zip(base["weeks"], season["weeks"], strict=True):
-        assert _hard_rides(week) == _hard_rides(before)
+        if week["races"]:
+            # The B race is one of its week's hard days (``race_counts``, #290 F9).
+            assert set(_hard_rides(week)) < set(_hard_rides(before))
+        else:
+            assert _hard_rides(week) == _hard_rides(before)
         hard_runs = [s for s in _runs(week) if s.get("load") == "hard"]
         # Coggan's hard days are the bike's: a hard run beyond them is eased, never a ride.
         assert len({d for d, _ in _hard_rides(week)} | {s["date"] for s in hard_runs}) <= 2
