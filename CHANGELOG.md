@@ -112,6 +112,21 @@ The short "What changed" the portal shows after an update is in
   long one. The share of the hours per sport is read from the knowledge base. The new values
   are in the knowledge base (season method, workout method and the Friel, CSS and polarised
   methods); until they are there your plan builds as before.
+- Fixes from the plan builder audit (#290). A workout never has a step without a length: a
+  session too short for its warm-up and cool-down (a 20-minute easy ride) is now one easy
+  step of that length, where it had a main step of minus five minutes that could not be sent
+  to your watch.
+- Key sessions keep the length of their structure (#290): minutes that fit nowhere else no
+  longer turn an interval session into one of several hours. They go to the easy and long
+  sessions within their limits, and what is left is named in the plan notes.
+- Long sessions start from what you do now (#290): with "build on recent training" on, the
+  long run, ride and swim start from your long session of the last weeks, and the start
+  point says which. From week to week a long session grows by at most the step in the
+  knowledge base, also from one phase to the next, so no jump of 45 minutes at the start of
+  the build. Where your hours or the method's maximum do not allow it, the plan notes say so.
+  In reverse periodisation the long sessions reach their full length in the volume block.
+- The share links on Settings → Sharing show their heading while they load, and a link to
+  one plan revision no longer takes the focus back when you already moved on with Tab (#290).
 
 ## 0.1.0-beta.0.42 – 3-12-2026
 

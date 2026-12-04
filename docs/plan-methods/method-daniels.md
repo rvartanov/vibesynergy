@@ -146,6 +146,12 @@ recovery = [[1, "easy", 0.3], [3, "easy", 0.3], [6, "long", 0.4]]
 taper = [[1, "key1"], [3, "easy", 0.5], [5, "easy", 0.5]]
 race = [[2, "easy"]]
 
+# Fase III: de lange duurloop (L) is de derde kwaliteitssessie. Daniels (Running Formula):
+# een L-loop is hooguit 150 minuten (en 25–30% van de weekomvang: het aandeel hierboven).
+# De andere sleutelsessies volgen [limits.run.key] van season-method.
+[limits.run.key3]
+max = { phase3 = 150, default = 100 }
+
 [addons.strides]
 mode = "includes"
 reason = { nl = "Versnellingen horen bij fase I en bij veel E-lopen." }

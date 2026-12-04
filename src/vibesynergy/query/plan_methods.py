@@ -265,6 +265,8 @@ def check(data: dict[str, Any] | None, ident: str) -> tuple[list[str], list[str]
                     problems.append(f"season.phases[{i}].share")
                 elif "fixed" in phase and not _number(phase["fixed"]):
                     problems.append(f"season.phases[{i}].fixed")
+                elif "limits_as" in phase and phase["limits_as"] not in STANDARD_PHASES:
+                    problems.append(f"season.phases[{i}].limits_as")
             if not any(isinstance(p, dict) and _number(p.get("share")) for p in phases):
                 missing.append("season.phases.share")
         rhythm = _dict(season.get("rhythm"))
@@ -647,6 +649,14 @@ class SeasonPlan:
             return phase_id
         found = next((p for p in self.phases if p["id"] == phase_id), None)
         return found["maps_to"] if found else phase_id
+
+    def limits_as(self, phase_id: str | None) -> str | None:
+        """The standard phase whose session limits a phase follows (``limits_as`` of the
+        phase, #290): the volume block of reverse periodisation maps to the base, but its
+        long sessions follow the peak's limits. None: the phase names none."""
+        found = next((p for p in self.phases if p["id"] == phase_id), None)
+        value = found.get("limits_as") if found else None
+        return value if value in STANDARD_PHASES else None
 
     @property
     def rhythm(self) -> dict[str, Any]:

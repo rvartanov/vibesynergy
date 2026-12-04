@@ -5,7 +5,8 @@ from zero. The first new week starts from the hours he actually trained over the
 (done, per sport), within his hours range and rising no faster than the ramp rule; the
 rhythm goes on where it is (after a recovery week load week 1, in load week 2 of a 3:1 load
 week 3), the base and build weeks already done count, so a revision does not restart base,
-and a recent A race, an open injury, his fitness and form, a recent test and missed weeks
+the long sessions start from the long session he does now (``long_now``, #290), and a
+recent A race, an open injury, his fitness and form, a recent test and missed weeks
 count too. Agreements and hand edits stay protected by ``plan_builder.merge`` as before.
 
 Every coaching value comes from the KB ``season-method`` article, table ``[recent]``
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import math
 from datetime import date, timedelta
+from statistics import median
 from typing import Any
 
 from sqlalchemy import select
@@ -107,6 +109,45 @@ def _done(
         week = out.setdefault(_monday(day), {})
         week[family] = week.get(family, 0.0) + float(moving or elapsed or 0) / 3600
     return out
+
+
+def _longest(
+    engine: Engine, first: date, last: date, sports: set[str]
+) -> dict[date, dict[str, float]]:
+    """Minutes of the longest single session per week (Monday) and sport from ``first`` to
+    ``last``; a multisport container does not count (its parts do)."""
+    from vibesynergy.query import own_load
+    from vibesynergy.query import plan as plan_q
+    from vibesynergy.store.schema import activity_unified as t
+
+    out: dict[date, dict[str, float]] = {}
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(t.c.local_date, t.c.sport, t.c.moving_s, t.c.elapsed_s).where(
+                t.c.local_date.between(first, last)
+            )
+        ).all()
+    for day, sport, moving, elapsed in rows:
+        if str(sport or "").lower() in own_load.PARENT_SPORTS:
+            continue
+        family = plan_q.family(sport)
+        if family not in sports:
+            continue
+        week = out.setdefault(_monday(day), {})
+        week[family] = max(week.get(family, 0.0), float(moving or elapsed or 0) / 60)
+    return out
+
+
+def long_now(by_week: dict[date, dict[str, float]]) -> dict[str, int]:
+    """Per sport the long session the athlete does now (#290 F20): of every week that has
+    a session of the sport its longest one, and of those weeks the middle value (so one
+    race or one short week does not set it), in whole minutes rounded to five."""
+    out: dict[str, int] = {}
+    for sport in sorted({s for week in by_week.values() for s in week}):
+        found = [week[sport] for week in by_week.values() if week.get(sport, 0) > 0]
+        if found:
+            out[sport] = int(round(median(found) / 5) * 5)
+    return {sport: minutes for sport, minutes in out.items() if minutes > 0}
 
 
 def _plan_weeks(engine: Engine) -> tuple[dict[date, dict[str, Any]], date | None]:
@@ -251,6 +292,8 @@ def start_point(
     }
     average = round(sum(per_sport.values()), 2)
     notes: list[dict[str, Any]] = []
+    # The long session he does now, per sport: the plan's long sessions start there (#290).
+    longest = long_now(_longest(engine, lookback[0], this_monday - timedelta(days=1), set(sports)))
 
     # A recent A race: its recovery weeks first, then a new season (nothing to continue).
     race = _last_a_race(engine, today, lookback[0])
@@ -334,6 +377,7 @@ def start_point(
         "ramp": ramp,
         "block_ramp": block_ramp,
         "no_tests": _fresh_tests(engine, int(values["test_fresh_weeks"])),
+        "longest": longest,
     }
     info = {
         "on": True,
@@ -341,6 +385,7 @@ def start_point(
         "weeks": n,
         "average": average,
         "sports": per_sport,
+        "longest": longest,
         "missed": len(missed),
         "missed_counted": bool(values["missed_in_average"]),
         "fitness": fitness,
@@ -428,6 +473,11 @@ def line(info: dict[str, Any]) -> str:
     if info.get("missed"):
         counted = "telt mee" if info.get("missed_counted") else "telt niet mee"
         extra.append(f"{info['missed']} gemiste week {counted} in het gemiddelde")
+    longest = " · ".join(
+        f"{SPORT_TEXT.get(s, s)} {m} min" for s, m in (info.get("longest") or {}).items()
+    )
+    if longest:
+        extra.append(f"je langste sessie nu: {longest}")
     if extra:
         out += "; " + "; ".join(extra)
     return out + "."

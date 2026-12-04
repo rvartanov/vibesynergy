@@ -191,7 +191,7 @@ function draw(view, ctx, flash = "") {
   const { s, prefs, theme, stale, query, access } = ctx;
   const parts = {
     account: `<div data-account-host></div>`,
-    sharing: `${coachAppsHtml(access || {})}<section class="card" data-shares aria-labelledby="shares-title"></section>${logHtml()}`,
+    sharing: `${coachAppsHtml(access || {})}<section class="card" data-shares aria-labelledby="shares-title"><h2 id="shares-title">${t("Share links")}</h2><p class="sub" role="status" aria-busy="true">${t("Loading…")}</p></section>${logHtml()}`,
     sync: syncTabHtml(s),
     sources: ctx.dataSub ? `<div data-data-panel class="settings-data-panel"></div>` : sourcesTabHtml(s, { focus: ctx.focus }),
     alerts: `${alertsHtml(s.alerts, s.mail)}${pushHtml()}${alertGroupsHtml(s.alerts)}

@@ -89,6 +89,10 @@ INVARIANTS: dict[str, Invariant] = dict(
              "Every session is within the KB's [limits] for its sport, role and week."),
         _inv("long.reaches_distance", ERROR, "season",
              "The long session grows to what the KB limits ask for the distance, or it is named."),
+        _inv("long.step", ERROR, "season",
+             "A long session is at most the KB's step longer than the longest one before it."),
+        _inv("long.grow_start", ERROR, "season",
+             "A long session below the KB's build-up (grow) in a load week is named."),
         _inv("hard.per_week", ERROR, "week",
              "No more hard days per week than the method allows."),
         _inv("hard.spacing", ERROR, "week",
@@ -114,6 +118,8 @@ INVARIANTS: dict[str, Invariant] = dict(
         # The workouts.
         _inv("workout.parses", ERROR, "workout",
              "Every endurance session has steps the plan model reads, and no stray lines."),
+        _inv("workout.step_length", ERROR, "workout",
+             "Every step of a session has a length above zero (time or distance)."),
         _inv("workout.structure", WARNING, "workout",
              "A session with intervals has a warm-up before and a cool-down after its main set."),
         _inv("workout.adds_up", ERROR, "workout",
@@ -237,18 +243,11 @@ def _day(s: dict[str, Any]) -> date:
     return date.fromisoformat(s["date"])
 
 
-def _keys(w: dict[str, Any]) -> list[str]:
+def _keys(w: dict[str, Any], plan: Any = None) -> list[str]:
     """The week's keys for a KB lookup, as the builder takes them."""
-    return [
-        k
-        for k in (
-            w.get("week_kind"),
-            w["kind"] if w["kind"] != "load" else None,
-            w.get("method_phase"),
-            w["phase"],
-        )
-        if k
-    ]
+    from vibesynergy.query import plan_builder
+
+    return plan_builder.week_keys(w, plan)
 
 
 def _sports(case: Any) -> list[str]:
@@ -322,6 +321,7 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
         _complete,
         _limits,
         _long_reaches,
+        _long_grows,
         _hard,
         _before_race,
         _test_long,
@@ -579,11 +579,11 @@ def _hours(ctx, case, season, plan, kb) -> list[Failure]:
 
 def _expected_roles(plan: Any, case: Any, w: dict[str, Any]) -> Counter:
     """(sport, role) the week's pattern asks for."""
-    keys = [w["kind"] if w["kind"] != "load" else None, w.get("week_kind"), w.get("method_phase")]
-    keys = [k for k in [*keys, w["phase"]] if k]
+    from vibesynergy.query import plan_builder
+
     want: Counter = Counter()
     for sport in _sports(case):
-        rows = plan.pattern(sport, keys) or []
+        rows = plan_builder.pattern_rows(plan, sport, w) or []
         for row in rows:
             want[(sport, row[1])] += 1
     return want
@@ -644,7 +644,7 @@ def _limits(ctx, case, season, plan, kb) -> list[Failure]:
         return []
     out = []
     for w in season["weeks"]:
-        keys = _keys(w)
+        keys = _keys(w, plan)
         named = {(c.get("sport"), c.get("role")) for c in w.get("checks") or []}
         for s in w["sessions"]:
             if s.get("fixed") or not s.get("role") or s["sport"] not in ENDURANCE:
@@ -653,17 +653,8 @@ def _limits(ctx, case, season, plan, kb) -> list[Failure]:
             if bound is None:
                 # No rule for this role: never longer than the longest any role of the
                 # sport may be this week.
-                tops = [
-                    b[1]
-                    for role in (table.get(s["sport"]) or {})
-                    if (
-                        b := plan_builder.session_limit(
-                            table, s["sport"], role, keys, case.distance
-                        )
-                    )
-                    and b[1] is not None
-                ]
-                bound = (None, max(tops)) if tops else None
+                top = plan_builder.sport_top(table, s["sport"], keys, case.distance)
+                bound = (None, top) if top is not None else None
             if bound is None:
                 continue
             low, high = bound
@@ -715,7 +706,7 @@ def _long_reaches(ctx, case, season, plan, kb) -> list[Failure]:
         return []
     out = []
     loads = [w for w in season["weeks"] if w["kind"] == "load"]
-    keys = sorted({k for w in loads for k in _keys(w)} | {"default"})
+    keys = sorted({k for w in loads for k in _keys(w, plan)} | {"default"})
     for sport in _sports(case):
         for role in ("long",):
             node = plan_builder._limit_node(table, sport, role, case.distance)  # pyright: ignore[reportPrivateUsage]
@@ -745,6 +736,89 @@ def _long_reaches(ctx, case, season, plan, kb) -> list[Failure]:
                         _named(season, "limits", "grow"),
                     )
                 )
+    return out
+
+
+def _long_frame(season: dict[str, Any]) -> list[dict[str, Any]]:
+    """The season's weeks with their segment (the weeks up to one race week), as the
+    builder's ``grow_target`` reads them."""
+    out, segment = [], 0
+    for w in season["weeks"]:
+        out.append({**w, "segment": segment})
+        segment += 1 if w["kind"] == "race" else 0
+    return out
+
+
+def _long_minutes(w: dict[str, Any], sport: str) -> int | None:
+    """The week's own long session of the sport (not a fixed moment, not eased for a race)."""
+    found = [
+        s["minutes"]
+        for s in w["sessions"]
+        if s.get("role") == "long"
+        and _family(s) == sport
+        and not s.get("fixed")
+        and not s.get("eased_for")
+    ]
+    return max(found) if found else None
+
+
+def _long_grows(ctx, case, season, plan, kb) -> list[Failure]:
+    """The long session over the load weeks of a segment: never more than the KB's step
+    (``grow.step``) above the longest one before it (or above its minimum), and never under
+    the KB's build-up (``grow``) without a line in the entry for that week."""
+    from vibesynergy.query import plan_builder
+
+    table = plan_builder.limits_table(kb, plan)
+    if table is None:
+        return []
+    out = []
+    frame = _long_frame(season)
+    for sport in _sports(case):
+        node = plan_builder._limit_node(table, sport, "long", case.distance)  # pyright: ignore[reportPrivateUsage]
+        if not node:
+            continue
+        step = plan_builder.grow_step(node)
+        before: tuple[int, int] | None = None  # (segment, the longest one so far in it)
+        for i, w in enumerate(frame):
+            if w["kind"] != "load":
+                continue
+            minutes = _long_minutes(w, sport)
+            if minutes is None:
+                continue
+            if before is not None and before[0] != w["segment"]:
+                before = None
+            low = plan_builder._limit_value(node.get("min"), _keys(w, plan))  # pyright: ignore[reportPrivateUsage]
+            if (
+                step is not None
+                and before is not None
+                and minutes > max(before[1] + step, low or 0) + ROUND_MIN
+            ):
+                out.append(
+                    _fail(
+                        "long.step",
+                        case,
+                        w["start"],
+                        f"{sport} long {before[1]} -> {minutes} min, KB step {step:.0f}",
+                    )
+                )
+            before = (w["segment"], max(minutes, before[1] if before else 0))
+            want = plan_builder.grow_target(
+                table, sport, "long", _keys(w, plan), case.distance, frame, i
+            )
+            if want is not None and minutes < want - ROUND_MIN:
+                named = _named(season, "grow", "limits", week=w["start"]) or any(
+                    c.get("sport") == sport and c.get("role") == "long"
+                    for c in w.get("checks") or []
+                )
+                if not named:
+                    out.append(
+                        _fail(
+                            "long.grow_start",
+                            case,
+                            w["start"],
+                            f"{sport} long {minutes} min, KB build-up asks {want:.0f}, no note",
+                        )
+                    )
     return out
 
 
@@ -1151,6 +1225,7 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
         garmin_strength,
         plan_lint,
         self_contained,
+        workout_library,
         workout_model,
     )
 
@@ -1181,6 +1256,10 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
                 f"unparsed: {parsed.unparsed[:2]}" if parsed.unparsed else "no steps",
             )
         )
+        return out
+    empty = workout_library.without_length(parsed.steps)
+    if empty:
+        out.append(_fail("workout.step_length", case, where, f"no length: {empty[0]}"[:200]))
         return out
     seconds, _metres = workout_model.planned_totals(parsed.steps, swim=sport == "swim")
     if seconds is not None and abs(seconds / 60 - s["minutes"]) > 1:

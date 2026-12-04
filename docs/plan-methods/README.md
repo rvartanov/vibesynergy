@@ -97,6 +97,11 @@ coach to fill in later. Two optional parts of a method (and of `season-method`) 
   sport's other shared sessions below theirs; what none can take leaves the week below its
   hours (flag `limits`). A role without a rule is named (`kb_rule_missing`,
   `limits.<sport>.<role>`); without `[limits]` at all there is no limit (rule `limits`).
+- `[limits.<sport>.key]` (#290): the limits of the key sessions (`key1`, `key2`, `key3`)
+  that have no table of their own. A key session keeps its own length: it never takes the
+  minutes other sessions have above their maximum (those go to the easy and long sessions,
+  and what fits nowhere is named). Without a key rule it is never longer than the longest
+  session of its sport that week, and the missing rule is named.
 
 A test never shares its day with another session of its sport (it moves to the nearest
 day without one). The builder checks every week after the build (`_check_week`): a role of
@@ -112,6 +117,10 @@ long = [5]
 min = 60
 max = { base = 180, build = 210, peak = 240, recovery = 120, taper = 150, race = 60 }
 by_distance.full = { max = { base = 240, build = 300, peak = 330, recovery = 150 } }
+
+[limits.run.key]            # key1, key2 and key3 without their own table
+min = 30
+max = 100
 ```
 
 ## Long sessions and the split (#285)
@@ -140,6 +149,28 @@ Sessions grow to the distance, and the hours per sport come from the knowledge b
   toward the hours shortens those other sessions first. Recovery, taper and race weeks
   follow their own `max`. Without `grow` a long session is its share of the sport's hours,
   as before.
+- **`step` in `grow`** (#290): `grow = { step = 15 }` on the role itself (a `grow` inside
+  `by_distance.<distance>` adds its own keys to it): the most minutes the session is
+  longer than the longest one before it in the season (so at most this step from one load
+  week to the next, also across a phase boundary; a week that was short for another reason
+  does not hold the next ones down). With a step the session
+  starts growing early enough to reach the `grow` targets in such steps. Without it the
+  step has no limit, and the entry names the missing rule
+  (`limits.<sport>.long.grow.step`).
+- **Where a long session starts** (#290): with "build on recent training" on, a long
+  session starts from the long session the athlete does now: per sport the middle value
+  of the longest session per week over `[recent] lookback_weeks`. It is not planned below
+  that in the first weeks; when the method's maximum or the hours do not allow it, the
+  entry says so (`long_start`). A long session under the `grow` targets (too few hours,
+  or the step) is named with its weeks (`grow`). Without a recent value the method's own
+  build-up sets the start.
+- **`limits_as` on a phase** (#290): `{ id = "volume", maps_to = "base", limits_as = "peak" }`.
+  The load weeks of that phase read the session limits of the named standard phase (after
+  the phase's own id). For a method whose last phase before the taper maps to the base
+  (reverse periodisation), so its long sessions reach the peak's limits there.
+- **A long session in recovery weeks only** (#290): when a phase's load weeks have no
+  `long` row for a sport, a `long` row in its recovery weeks is planned as an easy session
+  (a recovery week never has the phase's only long session).
 - **`[split.<sport>]`**: the share of the week's hours per sport for a plan with several
   sports (`[split.triathlon]` with `swim`, `ride` and `run`), `by_distance.<distance>` on
   top. The training method's own `[split]` (its variants included) replaces the season
@@ -158,6 +189,7 @@ by_distance.full = { swim = 0.2, ride = 0.5, run = 0.3 }
 
 [limits.swim.long]          # season-method
 min = 40
+grow = { step = 10 }        # at most 10 minutes longer per load week
 max = { default = 45, race = 30 }
 by_distance.full = { max = { default = 100, recovery = 60, taper = 60 }, grow = { weeks = 8, from = 0.8, to = 1.0 } }
 

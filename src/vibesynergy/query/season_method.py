@@ -33,7 +33,9 @@ The tables it reads (see the PR of #229 phase 2 for the proposed text):
   ``roles``, ``templates`` and ``[[blocks.<sport>.doses]]`` (see
   ``docs/plan-methods/README.md``). Without it no block is made and the rule is named.
 - ``[limits.<sport>.<role>]``: the minutes of one session (#268), and ``grow``: how a long
-  session builds to its maximum before the taper (#285, ``plan_builder.grow_target``).
+  session builds to its maximum before the taper (#285, ``plan_builder.grow_target``), with
+  ``grow.step``: the most minutes it gains from one load week to the next (#290,
+  ``plan_builder.LongSessions``). ``[limits.<sport>.key]`` holds the key sessions (#290).
 - ``[split.<sport>]``: the share of the hours per sport of a plan with several sports
   (#285). The builder still has its own in code (``plan_builder.SPLITS``); a rule here, or
   the training method's, wins over it.

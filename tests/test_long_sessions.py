@@ -77,6 +77,7 @@ by_distance.full = {{ max = 75 }}
 by_distance."3800m" = {{ max = 75 }}
 [limits.swim.long]
 min = 40
+grow = {{ step = 10 }}
 max = {{ default = 45, race = 30 }}
 by_distance.middle = {{ max = {{ default = 65, recovery = 45, taper = 45 }}, {GROW} }}
 by_distance.full = {{ max = {{ default = 100, recovery = 60, taper = 60 }}, {GROW} }}
@@ -101,8 +102,20 @@ LIMITS = (
         "by_distance.full = { max = { base = 240, build = 300, peak = 330, recovery = 150 }, "
         f"{GROW} }}",
     )
+    # The step a long session gains from one load week to the next at most (#290 F20).
+    .replace("[limits.ride.long]\nmin = 60", "[limits.ride.long]\nmin = 60\ngrow = { step = 30 }")
+    .replace("[limits.run.long]\nmin = 45", "[limits.run.long]\nmin = 45\ngrow = { step = 15 }")
     + SWIM_LIMITS
 )
+# The key sessions' own limits (#290 F4): key1, key2 and key3 without a table of their own.
+KEY_LIMITS = """
+[limits.run.key]
+min = 30
+max = 100
+[limits.ride.key]
+min = 45
+max = 120
+"""
 RACE_KM = {"olympic": 1.5, "middle": 1.9, "full": 3.8}
 
 GROUP = {

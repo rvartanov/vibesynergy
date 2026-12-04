@@ -50,7 +50,7 @@ interpretation = ["season.phases.weeks", "races", "pattern", "intensity", "metho
 # rekt VS beide blokken op met dezelfde verhouding (interpretatie).
 phases = [
   { id = "intensity", maps_to = "build", weeks = [4, 12], share = 0.5 },
-  { id = "volume",    maps_to = "base",  weeks = [4, 12], share = 0.5 },
+  { id = "volume",    maps_to = "base",  weeks = [4, 12], share = 0.5, limits_as = "peak" },  # de lange sessies volgen hier de grenzen van de piek (#290, interpretatie)
   { id = "taper",     maps_to = "taper", weeks = [2, 2] },
   { id = "race",      maps_to = "race",  weeks = [1, 1], fixed = 1 },
 ]

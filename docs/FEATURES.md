@@ -521,6 +521,15 @@ Details: [SOURCES.md](SOURCES.md).
   method, `--json` a machine-readable report. It reads the installed database read-only and
   builds in a scratch copy of the KB; nothing is written to your plan. The fast set runs in
   the tests on the seed KB, with today's known failures listed there.
+- **Fixes from the audit** (#290, phase B): a workout never has a step without a length (a
+  session too short for its warm-up and cool-down is one easy step; the smallest main part
+  is `min_minutes` in the workout method). Key sessions keep the length of their structure
+  (`[limits.<sport>.key]`); leftover minutes go to the easy and long sessions. A long
+  session starts from the long session you do now (the middle value of the longest session
+  per week over the lookback weeks), gains at most the KB's step per load week
+  (`grow.step`), also across a phase boundary, and is named in the plan notes when it stays
+  below what you do now or below the KB's build-up. A phase can name the limits it follows
+  (`limits_as`), so reverse periodisation builds its long sessions in the volume block.
 - **Mobility** (#126): a choice in the plan builder next to strength: on or off, sessions per
   week, minutes per session and when (after an easy session, on a rest day, or before a run
   that is not hard; each explained on the page). What you leave alone follows the workout

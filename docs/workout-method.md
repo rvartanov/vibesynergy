@@ -127,7 +127,7 @@ easier = "run_easy"
 
 [run_long.steps]
 warmup = { minutes = 10, hr_zone = [1] }
-work = { hr_zone = [2] }
+work = { hr_zone = [2], min_minutes = 10 }
 
 [run_brick]
 name = { nl = "Brickloop Z2 {minutes}'", en = "Brick run Z2 {minutes}'" }
@@ -182,7 +182,7 @@ params = { minutes = 60 }
 
 [ride_endurance.steps]
 warmup = { minutes = 15, ftp_pct = [50, 65], cadence = [80, 95] }
-work = { ftp_pct = [62, 72], cadence = [80, 95], cue = "cadans 80-95 (eigen keuze binnen die band)" }
+work = { ftp_pct = [62, 72], cadence = [80, 95], cue = "cadans 80-95 (eigen keuze binnen die band)", min_minutes = 10 }
 cooldown = { minutes = 10, ftp_pct = [55] }
 
 [ride_brick]
@@ -195,7 +195,7 @@ params = { minutes = 105 }
 
 [ride_brick.steps]
 warmup = { minutes = 15, ftp_pct = [50, 65], cadence = [80, 95] }
-work = { ftp_pct = [62, 72], cadence = [80, 95], cue = "cadans 80-95 (eigen keuze binnen die band)" }
+work = { ftp_pct = [62, 72], cadence = [80, 95], cue = "cadans 80-95 (eigen keuze binnen die band)", min_minutes = 10 }
 
 [ride_force]
 name = { nl = "Kracht op de fiets {reps}x{work_min}'", en = "Force on the bike {reps}x{work_min}'" }
