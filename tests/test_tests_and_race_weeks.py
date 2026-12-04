@@ -238,10 +238,12 @@ def test_a_b_race_has_no_long_key_or_test_on_its_easy_days(kb) -> None:  # noqa:
         if _day(s) in window and not s.get("fixed"):
             assert s.get("role") not in ("long", "key1", "key2", "key3", "brick", "test"), s
             assert s.get("load") != "hard", s
-    # The long ride of the race weekend moved earlier in the week, eased for the race.
+    # The long ride of the race weekend does not move earlier in the week (#290 F30): it
+    # goes, and the plan says why.
     rides = [s for s in week["sessions"] if s["sport"] == "ride" and s.get("role") == "long"]
-    assert rides and all(_day(s) < B_RACE - timedelta(days=2) for s in rides)
-    assert all(s.get("eased_for") == "race" for s in rides)
+    assert all(_day(s) < B_RACE - timedelta(days=2) for s in rides)
+    assert not [s for s in week["sessions"] if s.get("moved_for") == "race"]
+    assert any(c["kind"].startswith("race_") for c in week["checks"]), week["checks"]
 
 
 def test_never_two_endurance_sessions_of_one_sport_on_a_day(kb) -> None:  # noqa: F811

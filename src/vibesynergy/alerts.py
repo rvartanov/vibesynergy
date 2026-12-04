@@ -537,8 +537,9 @@ def plan_revision_text(revision: dict[str, Any], tr: Any) -> str:
         text += " " + tr("Large change beyond the horizon.")
     if "no_clear_cause" in kinds:
         text += " " + tr("No clear cause.")
-    if kinds & {"incomplete", "limits"}:
-        # A week the builder could not make complete (#268): named in the revision.
+    if "incomplete" in kinds:
+        # A week the builder could not make complete (#268): named in the revision. Hours
+        # the sessions cannot hold ("limits") need nothing done: no alarm for them (#290 F34).
         text += " " + tr(
             "Not every week could be made complete; the revision names what is missing."
         )

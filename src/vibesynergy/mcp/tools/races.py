@@ -236,10 +236,11 @@ def register(kit: ToolKit) -> None:
         weekdays 0-6, [] = no preference: swim_days, run_days, ride_days, long_run_days,
         long_ride_days, brick_days, key_run_days, key_ride_days, key_swim_days, test_days,
         open_water_days (the open-water swim in its season, KB [open_water] months),
-        hard_days (preferred hard days), easy_days (days that stay easy); time keys, each a
-        list of morning|afternoon|evening for days with two sessions: key_time, long_time,
-        easy_time, swim_time, run_time, ride_time, strength_time; max_per_day 1-4; longest
-        weekend|weekday (the long sessions). Keys you pass replace those keys; the others
+        easy_days (days that stay easy); time keys, each a list of morning|afternoon|evening
+        for days with two sessions: key_time, long_time, easy_time, swim_time, run_time,
+        ride_time, strength_time; max_per_day 1-4 (the builder's own sessions; an easy or
+        optional fixed moment takes no slot). The old hard_days and longest are moved to the
+        per-sport key and long days (#290). Keys you pass replace those keys; the others
         stay). Only what you pass changes. These are the
         athlete's choices: change them only when he asks. With requested_by_athlete and
         request_ref (his words, or comment:<id> of his comment on a revision) the athlete's

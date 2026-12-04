@@ -461,7 +461,8 @@ Details: [SOURCES.md](SOURCES.md).
   when no day fits does it become its easier version, named in the revision. Each session
   stays within the KB's minimum and maximum per sport, role, phase and distance
   (`[limits]` in `season-method` or the method); minutes above a maximum go to the other
-  sessions of that sport, or the week stays below its hours and the revision says so. A test
+  sessions of that sport, or the week stays below its hours: one calm line in the revision and
+  the preview names per sport how far and in which weeks, with nothing to do (#290 F34). A test
   never shares its day with another session of its sport. After the build every week is
   checked (roles, limits, test days); what still is not there is a warning in the revision
   and the preview, and the AI coach's fine-tuning fills it instead of deferring it.
@@ -486,9 +487,10 @@ Details: [SOURCES.md](SOURCES.md).
   the pool is open), run days and ride days; the day of the long run, the long ride, the
   brick (with its ride), the key sessions per sport, the test (in a test week) and the
   open-water swim (the technique swim of its open-water week, in the season of
-  `[open_water] months` of the season method; without that rule all year, named); preferred
-  hard days, days that stay easy, at most so many sessions a day (fixed moments count) and
-  the longest session in the weekend or on a weekday; and a time of day (morning,
+  `[open_water] months` of the season method; without that rule all year, named); days
+  that stay easy and at most so many sessions a day (#290 F29: the builder's own sessions;
+  an easy or "sometimes" fixed moment takes no slot, a moderate or hard one does); and a
+  time of day (morning,
   afternoon, evening) for key, long and easy sessions or per sport, used on a day with two
   sessions. Every day preference is several weekdays or "Geen voorkeur" (the default); the
   preference rows are an accordion, one open at a time. A
@@ -542,6 +544,23 @@ Details: [SOURCES.md](SOURCES.md).
   session a day: a second one joins the first. Long sessions right after a race simulation
   (a multisport session you or the AI coach planned) are shorter by the season method's
   `[race_sim]`. What the KB does not say is named in the plan notes.
+- **Race weeks and the days after a race** (#290, phase B): a B race's week loses volume:
+  what cannot stay on its day for the easy days before the race becomes its easier template
+  or goes (named), nothing moves onto the week's other days, and its long sessions keep the
+  season method's `[races.<P>] long_share` of their minutes. A B or C race that takes at
+  least as long as the week's long session of its sport is that week's long session (its
+  goal time, else its distance at `[race_length] minutes_per_km`). The days after a B or C
+  race, as many as `[races.<P>] recovery_days` gives for the race's length, hold no test and
+  no key or hard session. What the KB does not say is named in the plan notes.
+- **Day choices per sport** (#290, phase B): the builder's general "hard days" and "longest
+  session" are gone; stored choices move on load to the key-session and long-session days
+  of each sport (within the sport's own days, never a day that stays easy when another is
+  left). The Voorkeuren section warns before a build when chosen days contradict each
+  other (a key day that stays easy or is a rest day, a key or long day outside the sport's
+  days, a sport whose only days all go to its long session); the plan notes say the same.
+  A key session whose chosen days do not fit takes one of its sport's own days (the day of
+  an easy session of that sport, which moves) before a day outside them, and never the day
+  of another sport's long session or the day after a long session when another day fits.
 - **Mobility** (#126): a choice in the plan builder next to strength: on or off, sessions per
   week, minutes per session and when (after an easy session, on a rest day, or before a run
   that is not hard; each explained on the page). What you leave alone follows the workout

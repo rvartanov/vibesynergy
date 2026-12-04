@@ -18,7 +18,14 @@ The tables it reads (see the PR of #229 phase 2 for the proposed text):
   plan. ``taper_weeks`` (a later race that ends the season), ``recovery_weeks`` (after an A
   race, before the next block), ``week_hours_share`` (the hours of a B or C race's week as a
   share of what the week would have), ``easy_days_before`` and ``easy_days_after`` (days
-  around the race with only easy sessions: a harder one becomes its ``easier`` template).
+  around the race with only easy sessions: a harder one becomes its ``easier`` template),
+  ``long_share`` (the long sessions of a B or C race's week keep this share of their
+  minutes, #290 F30) and ``recovery_days`` (rows ``{ up_to_minutes, days }``: that many
+  days after a B or C race of that length hold no test, key or hard session, #290 F32).
+  Without these two the plan names the missing rule and does what it did before.
+- ``[race_length]``: ``minutes_per_km`` per sport, to estimate how long a race without a
+  goal time takes (#290 F31, F32: a long race is that week's long session; the recovery
+  days go by the race's length). Without it such a race has no length.
 - ``[events.<kind>]``: ``train = false`` for an event kind without training on its days.
   The kind ``unavailable`` means just that, so it needs no rule.
 - ``[builder]`` and ``[pattern]``: the plan builder's shares and weekly pattern (#155). The

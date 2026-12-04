@@ -13,6 +13,22 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The plan builder's day choices are per sport (#290, phase B): "Hard days" and "Longest
+  session" are gone, and what you chose there moves to the key-session and long-session
+  days of each sport. The form warns when chosen days contradict each other (a key day
+  that stays easy, a sport whose only days all go to its long session), and a key session
+  stays on its sport's own days instead of the day after a long session.
+- "At most sessions a day" counts the plan's own sessions (#290): a fixed moment that is
+  easy or happens sometimes takes no place, a moderate or hard one does, and a session
+  moved to another day never makes that day fuller than your maximum.
+- A B race's week loses volume instead of crowding its other days (#290, phase B): what
+  cannot stay around the race becomes easier or goes, and its long sessions keep the KB's
+  share. A B or C race at least as long as the week's long session is that long session,
+  and the days after a race (as many as the KB gives for its length) hold no test and no
+  hard session. Without those rules the plan says which one it misses.
+- Hours your sessions cannot hold are one calm line (#290): when the sessions are at their
+  limits in the knowledge base, the plan says once, for every sport, how far below the hours
+  target which weeks stay; nothing needs to be done, and it raises no alarm.
 - The plan builder spaces tests and keeps race weeks light (#290, phase B): tests of a
   sport at least the KB's weeks apart and in the method's phases, a test or B/C race counts
   as a hard day, no test on a long-session day or after a hard day, no long session or hard

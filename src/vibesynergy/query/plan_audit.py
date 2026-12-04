@@ -302,7 +302,15 @@ def _prefs(level: str, sport: str) -> dict[str, Any] | None:
         return {f"long_{main}_days": [5]} if main != "swim" else {"swim_days": [0, 2, 4]}
     if level == "times":
         return {"key_time": ["evening"], "long_time": ["morning"]}
-    return {"hard_days": [1, 3], "easy_days": [4], "longest": "weekend"}
+    # The week's shape per sport (#290 F19: the general hard days and longest session are
+    # gone): key sessions on Tuesday or Thursday, the long ones in the weekend, Friday easy.
+    sports = ("swim", "ride", "run") if sport == "triathlon" else (sport,)
+    out: dict[str, Any] = {"easy_days": [4]}
+    for one in sports:
+        out[f"key_{one}_days"] = [1, 3]
+        if one != "swim":
+            out[f"long_{one}_days"] = [5, 6]
+    return out
 
 
 def _races(level: str, sport: str, weeks: int) -> tuple[Race, ...]:
