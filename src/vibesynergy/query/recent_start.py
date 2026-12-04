@@ -211,14 +211,12 @@ def _open_injuries(engine: Engine) -> int:
         return len(conn.execute(select(injury.c.id).where(injury.c.status != "resolved")).all())
 
 
-def _fresh_tests(engine: Engine, weeks: int) -> dict[str, date]:
-    """Per plan sport, until when a test is not planned again: ``weeks`` after its newest
-    current threshold."""
+def last_tests(engine: Engine) -> dict[str, date]:
+    """Per plan sport the day of its newest current threshold: the athlete's last real test
+    (#290 F21: the builder plans the next one at least the KB's spacing later)."""
     from vibesynergy.query import thresholds
 
     out: dict[str, date] = {}
-    if weeks <= 0:
-        return out
     for sport, metrics in thresholds.current_values(engine).items():
         mine = _THRESHOLD_SPORT.get(sport)
         if mine is None:
@@ -229,9 +227,16 @@ def _fresh_tests(engine: Engine, weeks: int) -> dict[str, date]:
             if metric in _TESTED.get(sport, ()) and row.get("date_set")
         ]
         if days:
-            until = max(days) + timedelta(days=7 * weeks)
-            out[mine] = max(out.get(mine, until), until)
+            out[mine] = max(out.get(mine, max(days)), max(days))
     return out
+
+
+def _fresh_tests(engine: Engine, weeks: int) -> dict[str, date]:
+    """Per plan sport, until when a test is not planned again: ``weeks`` after its newest
+    current threshold."""
+    if weeks <= 0:
+        return {}
+    return {sport: day + timedelta(days=7 * weeks) for sport, day in last_tests(engine).items()}
 
 
 def _last_a_race(engine: Engine, today: date, since: date) -> dict[str, Any] | None:

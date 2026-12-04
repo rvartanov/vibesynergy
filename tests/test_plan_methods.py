@@ -130,7 +130,9 @@ def _shape(season: dict[str, Any]) -> list[Any]:
 
 def _friel_with_fixed_swims(rt) -> None:
     """The Friel article with the swim pattern of before #285: every swim its template's own
-    length (no shares) and no long-course swim pattern, as the builder's own pattern has it."""
+    length (no shares) and no long-course swim pattern, as the builder's own pattern has it;
+    and without ``race_counts`` (#290 F9: a test as a hard day), which the builder of before
+    does not know."""
     out: list[str] = []
     table = ""
     for line in (DOCS / "method-friel.md").read_text(encoding="utf-8").splitlines():
@@ -140,6 +142,8 @@ def _friel_with_fixed_swims(rt) -> None:
             continue
         if table == "[pattern.swim]":
             line = re.sub(r'(\[\d, "[a-z0-9]+"), [0-9.]+\]', r"\1]", line)
+        if line.startswith("race_counts"):
+            continue
         out.append(line)
     knowledge.upsert_article(
         rt.engine,

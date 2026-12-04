@@ -530,6 +530,18 @@ Details: [SOURCES.md](SOURCES.md).
   (`grow.step`), also across a phase boundary, and is named in the plan notes when it stays
   below what you do now or below the KB's build-up. A phase can name the limits it follows
   (`limits_as`), so reverse periodisation builds its long sessions in the volume block.
+- **Tests and race weeks** (#290, phase B): two tests of a sport are at least the season
+  method's `test_fresh_weeks` apart (a test done before the plan counts), within the method's
+  `every_weeks`; a method's test `phases` are kept; with several sports due the one that
+  waited longest goes first. With `race_counts` a hard test or a B/C race takes one of the
+  week's hard days, and a recovery week holds tests only when the method gives
+  `recovery_tests`. A test is never on the day of a long session or a brick nor the day after
+  a hard session, the day before stays easy, and no strength that day with
+  `stop_days_before_A`. The easy days around a B or C race have no long session, key, brick
+  or test, and the long session of that week is the easier one. A sport has one endurance
+  session a day: a second one joins the first. Long sessions right after a race simulation
+  (a multisport session you or the AI coach planned) are shorter by the season method's
+  `[race_sim]`. What the KB does not say is named in the plan notes.
 - **Mobility** (#126): a choice in the plan builder next to strength: on or off, sessions per
   week, minutes per session and when (after an easy session, on a rest day, or before a run
   that is not hard; each explained on the page). What you leave alone follows the workout

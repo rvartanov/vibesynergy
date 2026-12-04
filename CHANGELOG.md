@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The plan builder spaces tests and keeps race weeks light (#290, phase B): tests of a
+  sport at least the KB's weeks apart and in the method's phases, a test or B/C race counts
+  as a hard day, no test on a long-session day or after a hard day, no long session or hard
+  work on the easy days around a B or C race, one endurance session per sport a day, and
+  shorter long sessions right after a race simulation.
+
 ## 0.1.0-beta.0.43 – 4-12-2026
 
 - `vibesynergy plan audit` checks the plan builder (#290, phase A): it builds seasons for

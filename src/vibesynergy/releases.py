@@ -976,6 +976,14 @@ ITEMS: tuple[Item, ...] = (
         "week to week, also from one phase to the next. Key sessions keep their own length, "
         "and the plan revision says what did not fit.",
     ),
+    Item(
+        "290-tests-race-weeks",
+        "you",
+        "Tests are spread out and only in the right phases, a test or race counts as a hard "
+        "day, and race weeks stay light: no long session or hard work on the easy days around "
+        "a B or C race, one endurance session per sport a day, and a shorter long session "
+        "right after a race simulation.",
+    ),
 )
 
 VERSION = RELEASES[0].version
