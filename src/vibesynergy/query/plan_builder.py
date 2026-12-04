@@ -88,8 +88,21 @@ def chosen_settings(data_dir: Any) -> dict[str, Any]:
 
     found = _PENDING.get()
     if found is not None:
-        return dict(found)
-    return dict(prefs.load(data_dir).get("plan_builder") or {})
+        return _migrated(dict(found))
+    return _migrated(dict(prefs.load(data_dir).get("plan_builder") or {}))
+
+
+def _migrated(chosen: dict[str, Any]) -> dict[str, Any]:
+    """The settings with the day choices of before #290 F19 (the general hard days and
+    longest session) moved to the per-sport days (``plan_preferences.migrate``). Done on
+    every load, so stored settings read the new way; the next save stores them so."""
+    from vibesynergy.query import plan_preferences
+
+    found = chosen.get("preferences")
+    if isinstance(found, dict) and any(k in found for k in plan_preferences.LEGACY):
+        sports = plan_preferences.plan_sports(chosen.get("sport"))
+        chosen["preferences"] = plan_preferences.migrate(found, sports)
+    return chosen
 
 
 def _km(target: Any) -> float | None:
@@ -281,6 +294,9 @@ def validate(value: Any) -> dict[str, Any]:
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
     sport = out.get("sport")
+    if "preferences" in out:
+        # The choices of before #290 F19 go to the per-sport days (unknown sport: all three).
+        out = _migrated(out)
     if sport and "distance" in out and out["distance"] not in SPORTS[sport]["distances"]:
         raise ValueError("plan_builder.distance does not fit the sport")
     if sport and "type" in out and out["type"] not in SPORTS[sport]["types"]:
@@ -974,7 +990,6 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 "days": list(plan_preferences.DAY_KEYS),
                 "times": list(plan_preferences.TIME_KEYS),
                 "time_values": list(plan_preferences.TIMES),
-                "longest": list(plan_preferences.LONGEST),
                 "max_per_day": list(plan_preferences.MAX_PER_DAY),
             },
         },
@@ -3938,6 +3953,10 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     # The athlete's day and time preferences (#270): soft, named when not met.
     prefs = plan_preferences.stored(current)
     tally = plan_preferences.Tally()
+    # Day choices that contradict each other are named, as the form warns (#290 F19).
+    notes += plan_preferences.conflict_notes(
+        prefs, tuple(split), list(current.get("rest_days") or [])
+    )
     months = (
         (kb.get("open_water") or {}).get("months")
         if isinstance(kb.get("open_water"), dict)

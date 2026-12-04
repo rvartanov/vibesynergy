@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The plan builder's day choices are per sport (#290, phase B): "Hard days" and "Longest
+  session" are gone, and what you chose there moves to the key-session and long-session
+  days of each sport. The form warns when chosen days contradict each other (a key day
+  that stays easy, a sport whose only days all go to its long session), and a key session
+  stays on its sport's own days instead of the day after a long session.
 - The plan builder spaces tests and keeps race weeks light (#290, phase B): tests of a
   sport at least the KB's weeks apart and in the method's phases, a test or B/C race counts
   as a hard day, no test on a long-session day or after a hard day, no long session or hard

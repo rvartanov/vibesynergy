@@ -99,8 +99,12 @@ def test_sections_and_preference_chips_by_keyboard(runtime):
         _on_summary(page, "[data-section='prefs']")
         rows = page.locator("[data-pref-row]")
         keys = [r.get_attribute("data-pref-row") for r in rows.all()]
-        assert {"run_days", "long_run_days", "key_run_days", "hard_days", "easy_days"} <= set(keys)
-        assert not {"swim_days", "brick_days", "test_days", "open_water_days"} & set(keys), keys
+        assert {"run_days", "long_run_days", "key_run_days", "easy_days"} <= set(keys)
+        # The general hard days and longest session are gone (#290 F19).
+        assert not {"swim_days", "brick_days", "test_days", "open_water_days", "hard_days"} & set(
+            keys
+        ), keys
+        assert not page.locator("[name='pref_longest']").count()
 
         # Run days: Tuesday and Thursday, then "Geen voorkeur" clears them.
         _on_summary(page, "[data-pref-row='run_days']", steps=10)
@@ -125,6 +129,20 @@ def test_sections_and_preference_chips_by_keyboard(runtime):
         line = page.locator("[data-section-summary='prefs']").inner_text()
         assert "Lange duurloop: za of zo" in line, line
 
+        # Day choices that contradict each other are warned before the build (#290 F19): a
+        # key run on Friday while Friday stays easy; no warning once Friday is no key day.
+        assert not page.locator("[data-pref-conflict-list]").count()
+        _on_summary(page, "[data-pref-row='key_run_days']")
+        _press_chip(page, "pref-key_run_days", "4")
+        _on_summary(page, "[data-pref-row='easy_days']")
+        _press_chip(page, "pref-easy_days", "4")
+        warning = page.locator("[data-pref-conflict-list]")
+        warning.wait_for()
+        assert "rustig blijft (vr)" in warning.inner_text(), warning.inner_text()
+        _on_summary(page, "[data-pref-row='key_run_days']", steps=400)
+        _press_chip(page, "pref-key_run_days", "none")
+        page.wait_for_function("() => !document.querySelector('[data-pref-conflict-list]')")
+
         # Key sessions in the morning (time of day, for days with two sessions).
         _on_summary(page, "[data-pref-row='key_time']", steps=80)
         _press_chip(page, "pref-key_time", "morning")
@@ -146,7 +164,7 @@ def test_sections_and_preference_chips_by_keyboard(runtime):
         # Save stays in reach while a long section is open, also on a phone.
         for width in (1280, 390):
             page.set_viewport_size({"width": width, "height": 800})
-            page.locator("[data-pref-row='hard_days'] summary").scroll_into_view_if_needed()
+            page.locator("[data-pref-row='easy_days'] summary").scroll_into_view_if_needed()
             box = page.locator("[data-builder-save]").bounding_box()
             assert box and box["y"] + box["height"] <= 800, (width, box)
             page.evaluate("window.scrollTo(0, 0)")

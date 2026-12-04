@@ -31,6 +31,7 @@ import { get } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
+import { prefConflicts } from "./plan_prefs_check.js";
 import { bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText } from "./plan_preview.js";
 
 const LABELS = {
@@ -467,7 +468,6 @@ const PREF_DAYS = {
   key_swim_days: [N("Key sessions swimming"), ""],
   test_days: [N("Test day"), N("When a test week comes.")],
   open_water_days: [N("Open water"), N("In the open-water season.")],
-  hard_days: [N("Hard days"), N("The days you prefer for hard sessions.")],
   easy_days: [N("Days that stay easy"), N("For example the day before a busy work day.")],
 };
 const PREF_TIMES = {
@@ -475,7 +475,15 @@ const PREF_TIMES = {
   swim_time: N("Swimming"), run_time: N("Running"), ride_time: N("Cycling"), strength_time: N("Strength"),
 };
 const TIME_CHOICES = ["morning", "afternoon", "evening"];
-const LONGEST = { weekend: N("In the weekend"), weekday: N("On a weekday") };
+// Day choices that contradict each other (#290 F19): warned before you build.
+const CONFLICTS = {
+  key_easy: N("{sport}: a key-session day is also a day that stays easy ({days}). The easy day wins."),
+  key_rest: N("{sport}: a key-session day is a rest day ({days}). The rest day wins."),
+  long_rest: N("{sport}: a long-session day is a rest day ({days}). The rest day wins."),
+  key_outside: N("{sport}: a key-session day is not one of the sport's days ({days})."),
+  long_outside: N("{sport}: a long-session day is not one of the sport's days ({days})."),
+  only_long: N("{sport}: all of the sport's days are long-session days ({days}); its other sessions need another day."),
+};
 
 // The plan's own sports: a triathlon has all three.
 const planSports = (s) => (s.sport === "triathlon" ? ["swim", "ride", "run"] : [s.sport].filter((x) => ["swim", "ride", "run"].includes(x)));
@@ -490,7 +498,7 @@ function prefGroups(s) {
       s.sport === "triathlon" && "brick_days", ...sports.map((x) => `key_${x}_days`),
       s.tests && "test_days", sports.includes("swim") && "open_water_days",
     ].filter(Boolean)],
-    [N("Week shape"), ["hard_days", "easy_days"]],
+    [N("Week shape"), ["easy_days"]],
   ];
   const times = s.doubles || sports.length > 1 || s.strength
     ? ["key_time", "long_time", "easy_time", ...sports.map((x) => `${x}_time`), ...(s.strength ? ["strength_time"] : [])]
@@ -525,18 +533,29 @@ function prefsHtml(s, open) {
     ? `<h3>${esc(t(title))}</h3><div class="pref-rows">${keys.map((k) => prefRowHtml(k, p[k], openKey)).join("")}</div>`
     : "")).join("");
   const most = [1, 2, 3, 4].map((n) => `<option value="${n}"${Number(p.max_per_day) === n ? " selected" : ""}>${n}</option>`).join("");
-  const longest = Object.entries(LONGEST).map(([v, l]) => `<option value="${v}"${p.longest === v ? " selected" : ""}>${esc(t(l))}</option>`).join("");
+  // At most a day counts the plan's own sessions (#290 F29): an easy or "sometimes" fixed
+  // moment takes no place; a moderate or hard one does.
   const shape = `<div class="settings-grid">
       <div><label>${esc(t("At most sessions a day"))} <select class="btn" name="pref_max_per_day" aria-describedby="pref-most-hint"><option value="">${esc(t("No preference"))}</option>${most}</select></label>
-        <p class="sub field-help" id="pref-most-hint">${esc(t("Fixed moments count too."))}</p></div>
-      <div><label>${esc(t("Longest session"))} <select class="btn" name="pref_longest" aria-describedby="pref-longest-hint"><option value="">${esc(t("No preference"))}</option>${longest}</select></label>
-        <p class="sub field-help" id="pref-longest-hint">${esc(t("Where the long sessions go."))}</p></div>
+        <p class="sub field-help" id="pref-most-hint">${esc(t("Counts the plan's own sessions. A fixed moment that is easy or happens sometimes takes no place; a moderate or hard one does."))}</p></div>
     </div>`;
   const timeRows = times.length
     ? `<h3>${esc(t("Time of day"))}</h3><p class="sub">${esc(t("On a day with two sessions."))}</p><div class="pref-rows">${times.map((k) => prefRowHtml(k, p[k], openKey)).join("")}</div>`
     : "";
   return `<p class="sub">${esc(t("All optional. The plan follows them where your method's rules allow; otherwise the nearest day that fits, and the preview says so. A fixed moment goes first."))}</p>
+    <div data-pref-conflicts aria-live="polite">${conflictsHtml(s)}</div>
     ${groups}${shape}${timeRows}`;
+}
+
+// The warning for day choices that contradict each other (#290 F19); empty when none do.
+function conflictsHtml(s) {
+  const found = prefConflicts(s.preferences, { sports: planSports(s), rest: s.rest_days || [] });
+  if (!found.length) return "";
+  const lines = found.map((c) => `<li>${esc(t(CONFLICTS[c.kind], {
+    sport: t(PREF_TIMES[`${c.sport}_time`]),
+    days: c.days.map((d) => lower(shortWeekday(Number(d)))).join(", "),
+  }))}</li>`).join("");
+  return `<div class="notice warning" data-pref-conflict-list><p>${esc(t("These day choices contradict each other. The plan still builds and says which wishes it could not keep."))}</p><ul>${lines}</ul></div>`;
 }
 
 function collectPreferences(form, before) {
@@ -552,11 +571,10 @@ function collectPreferences(form, before) {
     if (most.value) out.max_per_day = Number(most.value);
     else delete out.max_per_day;
   }
-  const longest = form.elements.pref_longest;
-  if (longest) {
-    if (longest.value) out.longest = longest.value;
-    else delete out.longest;
-  }
+  // The general "hard days" and "longest session" of before #290 F19: the server moved
+  // them to the per-sport days, so a form from before never sends them back.
+  delete out.hard_days;
+  delete out.longest;
   return Object.keys(out).length || before ? out : undefined;
 }
 
@@ -575,7 +593,6 @@ function prefsSummary(s) {
   const keys = [...Object.keys(PREF_DAYS), ...Object.keys(PREF_TIMES)].filter((k) => p[k]?.length);
   const parts = keys.map((k) => `${t(PREF_DAYS[k]?.[0] || PREF_TIMES[k])}: ${prefChoice(k, p[k])}`);
   if (p.max_per_day) parts.push(t("at most {n} a day", { n: p.max_per_day }));
-  if (p.longest) parts.push(`${t("Longest session")}: ${lower(t(LONGEST[p.longest]))}`);
   if (!parts.length) return t("No preferences");
   return parts.length > 3 ? `${parts.slice(0, 3).join(" · ")} ${t("+{n} more", { n: parts.length - 3 })}` : parts.join(" · ");
 }
@@ -887,6 +904,9 @@ export async function mountBuilder(host, stale) {
     const lines = sectionSummaries(settings, current);
     for (const el of form.querySelectorAll("[data-section-summary]")) el.textContent = lines[el.dataset.sectionSummary] ?? "";
     for (const el of form.querySelectorAll("[data-pref-summary]")) el.textContent = prefChoice(el.dataset.prefSummary, settings.preferences?.[el.dataset.prefSummary]);
+    const warn = form.querySelector("[data-pref-conflicts]");
+    const html = conflictsHtml(settings);
+    if (warn && warn.innerHTML !== html) warn.innerHTML = html;
   };
   // One fixed moment and one preference row open at a time, also where <details name> is
   // not supported (accordion.js).

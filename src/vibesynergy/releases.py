@@ -984,6 +984,13 @@ ITEMS: tuple[Item, ...] = (
         "a B or C race, one endurance session per sport a day, and a shorter long session "
         "right after a race simulation.",
     ),
+    Item(
+        "290-day-choices",
+        "you",
+        "The plan builder asks for days per sport only: your old hard days and longest "
+        "session moved to the key and long-session days of each sport. It warns when chosen "
+        "days contradict each other, and a key session stays on its sport's own days.",
+    ),
 )
 
 VERSION = RELEASES[0].version

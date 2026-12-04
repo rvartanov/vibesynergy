@@ -1182,10 +1182,12 @@ another; default yes) and `race_blocks` (`{race_id: "finish"|"accept"}`: the ath
 when a race block does not fit) and `preferences` (#270: the athlete's day and time
 preferences, soft; day keys `swim_days`, `run_days`, `ride_days`, `long_run_days`,
 `long_ride_days`, `brick_days`, `key_run_days`, `key_ride_days`, `key_swim_days`,
-`test_days`, `open_water_days`, `hard_days`, `easy_days`, each a list of weekdays 0-6 with
+`test_days`, `open_water_days`, `easy_days`, each a list of weekdays 0-6 with
 `[]` for no preference; time keys `key_time`, `long_time`, `easy_time`, `swim_time`,
 `run_time`, `ride_time`, `strength_time`, each a list of `morning`, `afternoon`, `evening`;
-`max_per_day` 1-4; `longest` `weekend` or `weekday`; the keys you pass replace those keys,
+`max_per_day` 1-4 (the builder's own sessions: an easy or optional fixed moment takes no
+slot, #290); the old `hard_days` and `longest` are still read and moved to the per-sport
+key and long-session days (#290); the keys you pass replace those keys,
 the others stay; a preference not met is a `preference` flag with its text, and
 `preferences` says where they landed). Only what you pass changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
 name, minutes, time, load, frequency, start, counts_toward_hours, in_race_week}`: `kind` one

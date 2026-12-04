@@ -69,7 +69,6 @@ def test_preferences_are_checked_and_no_preference_is_not_stored() -> None:
                 "key_time": "morning",
                 "easy_time": ["evening", "afternoon", "evening"],
                 "max_per_day": 2,
-                "longest": "weekend",
             }
         }
     )
@@ -78,7 +77,6 @@ def test_preferences_are_checked_and_no_preference_is_not_stored() -> None:
         "key_time": ["morning"],
         "easy_time": ["evening", "afternoon"],
         "max_per_day": 2,
-        "longest": "weekend",
     }
     for bad in (
         {"long_run_days": [7]},
@@ -225,13 +223,15 @@ def test_the_ai_coach_sets_preferences_through_the_settings_tool(rt) -> None:
 
 
 def test_wanted_days_take_the_role_first_then_the_sport() -> None:
-    p = {"run_days": [1, 3, 5], "long_run_days": [6], "hard_days": [1], "easy_days": [3]}
+    p = {"run_days": [1, 3, 5], "long_run_days": [6], "key_run_days": [1], "easy_days": [3]}
     long = {"sport": "run", "role": "long", "load": "moderate"}
     easy = {"sport": "run", "role": "easy", "load": "easy"}
     key = {"sport": "run", "role": "key1", "load": "hard"}
     assert plan_preferences.wanted(long, p) == ([6], "long_run_days")
     assert plan_preferences.wanted(easy, p) == ([1, 3, 5], "run_days")
-    assert plan_preferences.wanted(key, p) == ([1], "hard_days")
+    assert plan_preferences.wanted(key, p) == ([1], "key_run_days")
+    # A hard session of the sport without key days of its own: the sport's days, easy ones out.
+    assert plan_preferences.wanted({**key, "role": "steady"}, p) == ([1, 5], "run_days")
     assert plan_preferences.wanted({**key, "role": "key2"}, {"easy_days": [3]}) == (
         [0, 1, 2, 4, 5, 6],
         "easy_days",

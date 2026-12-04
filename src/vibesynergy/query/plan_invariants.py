@@ -121,6 +121,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "A 'sometimes' moment holds nothing: no session for it, nothing moved for it."),
         _inv("prefs.honoured", ERROR, "week",
              "Day preferences are met, or the notes say which were not."),
+        _inv("prefs.key_day", ERROR, "week",
+             "A key session is not on another sport's long-session day or the day after a "
+             "long session while another of its sport's days is free."),
         _inv("block.sized", WARNING, "week",
              "Race-block sessions are sized to the block's dose, not the template's length."),
         # The workouts.
@@ -341,6 +344,7 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
         _race_days,
         _fixed,
         _prefs,
+        _key_day,
         _blocks,
         _progression,
         _variety,
@@ -1183,6 +1187,66 @@ def _prefs(ctx, case, season, plan, kb) -> list[Failure]:
                 )
             ]
     return []
+
+
+def _key_day(ctx, case, season, plan, kb) -> list[Failure]:
+    """A key session keeps to its sport's own days (#290 F33): not on the day of another
+    sport's long session nor the day after a long session while another of the sport's
+    chosen days (``<sport>_days``) is free: not a rest day or a day that stays easy, no
+    key, long, brick, test or hard session on it, not the day after a long session, and the
+    method's hard-day spacing kept. Weeks with a race are left to the race rules."""
+    from vibesynergy.query import plan_preferences
+
+    settings = case.settings()
+    prefs = plan_preferences.stored(settings)
+    if not prefs:
+        return []
+    off = set(settings.get("rest_days") or []) | set(prefs.get("easy_days") or [])
+    gap = max(plan.min_gap_days if plan is not None else 1, 1)
+    out = []
+    for w in season["weeks"]:
+        if w["races"] or w["kind"] in ("race", "taper"):
+            continue
+        monday = date.fromisoformat(w["start"])
+        mine = [s for s in w["sessions"] if not s.get("fixed") and s["sport"] not in LIGHT]
+        longs = [_day(s) for s in mine if s.get("role") == "long"]
+        heavy = [
+            s
+            for s in mine
+            if s.get("role") in (*KEY_ROLES, "long", "brick", "test") or s.get("load") == "hard"
+        ]
+        for k in mine:
+            if k.get("role") not in KEY_ROLES or k.get("eased_for"):
+                continue
+            sport, day = _family(k), _day(k)
+            poor = (
+                any(_day(s) == day and _family(s) != sport for s in mine if s.get("role") == "long")
+                or (day - timedelta(days=1)) in longs
+            )
+            own = prefs.get(f"{sport}_days") or []
+            if not poor or not own:
+                continue
+            hard = [_day(s) for s in heavy if s is not k]
+            free = [
+                d
+                for d in own
+                if d not in off
+                and (here := monday + timedelta(days=d)) != day
+                and here not in hard
+                and here - timedelta(days=1) not in longs
+                and all(abs((here - h).days) >= gap for h in hard if h != here)
+            ]
+            if free:
+                out.append(
+                    _fail(
+                        "prefs.key_day",
+                        case,
+                        k["date"],
+                        f"{k['name']} next to a long session; free {sport} days {free}",
+                    )
+                )
+                break
+    return out
 
 
 def _blocks(ctx, case, season, plan, kb) -> list[Failure]:
