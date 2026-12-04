@@ -266,7 +266,8 @@ per_week = { base = 1, build = 2, peak = 2, recovery = 0, taper = 1, race = 0 }
 min_gap_h = 48
 across_sports = true                       # a hard run and a hard ride count together (#254)
 strength_counts = false                    # heavy strength on a hard day does not add a day
-race_counts = true                         # a B/C race or test is a hard day
+race_counts = true                         # a B/C race or hard test is a hard day
+recovery_tests = 1                         # with race_counts: tests allowed in a recovery week
 
 [zones.run]                                # R for kind sport, per sport it fits
 basis = ["hr", "pace"]                     # hr, pace, power, rpe, lactate (first = primary)
@@ -442,6 +443,24 @@ Next to the shape above:
 - `[tests.<sport>]` has `day` (weekday, 0 = Monday) and `when`: `recovery` (every recovery
   week), `after_recovery` (the same), `phase_end` (the last load week of a phase) or `fixed`
   (a load week once every `every_weeks[0]` weeks, on a day without a session of that sport).
+  `phases` (method phase ids or standard phases) limits the weeks a test may fall in. Two
+  tests of a sport are at least `[recent] test_fresh_weeks` (season method) apart, kept
+  within `every_weeks` [min, max]; a test done before the plan starts counts. Of the sports
+  due in one week the one that waited longest goes first. A test is not on the day of a long
+  session or a brick, nor the day after a hard session; the day before it stays easy, and
+  there is no strength that day with `stop_days_before_A` running (#290 F9, F10, F17, F21).
+- `hard_days.race_counts`: a B/C race and a hard test take one of the week's hard days. In a
+  recovery week (`per_week` 0) tests need `recovery_tests` (how many hard days a recovery
+  week keeps for them); without it the week has no test and the plan names the missing key.
+- Season method `[race_sim]` (#290 F26): `long_share` (the long sessions within
+  `within_days` days after a race simulation, a multisport session the athlete or the AI
+  coach planned, shrink to this share of their minutes). Without it the plan names the
+  missing key and leaves the long sessions as they are.
+- `[races.B]`/`[races.C]` `easy_days_before`/`easy_days_after`: no long session, key,
+  brick, test or other hard session on those days; a long session in a B/C race week is the
+  race week's easier one (#290 F22).
+- One endurance session of a sport a day: a second one moved there joins the first; the long
+  one keeps the other's minutes up to the KB's maximum and the other goes, named (#290 F23).
 - `[addons.bricks]` has `day` and `phases` (standard phases); the brick fills the `brick` role.
 - `[addons.strength]`: `phases` (phase id or standard phase → templates), `per_week`, `days`.
 - `[zones.<sport>]`: `targets` and `fallback` map a method's word (`T`, `marathon`, `maf`) to a
@@ -461,7 +480,7 @@ Next to the shape above:
   `season.shorten_order`, `season.skip_phase1_if_trained`, `season.hours_curve` (the hours
   rise anyway), phase `weeks` bounds, `intensity` (shown on the week and given to the AI
   coach, not checked against the sessions), `needs`, pattern `slot` (am/pm),
-  `addons.*.stop_days_before_A`, the `[adjust]` keys beyond `rules`, `missed_key` and
+  `stop_days_before_A` of add-ons other than strength, the `[adjust]` keys beyond `rules`, `missed_key` and
   `ease_to`.
 
 ## Replan triggers (#259)
