@@ -180,8 +180,10 @@ def test_no_session_is_longer_than_the_kb_maximum_and_a_test_has_its_day(friel) 
             assert not same, (test["date"], test["template"], [s["template"] for s in same])
     assert max(longs) > 200  # the long ride still grows to its maximum
     # What the limits leave over is named: the week stays below its hours.
-    below = [n for n in season["notes"] if n["kind"] == "limits"]
-    assert below and below[0]["sport"] == "ride"
+    # One calm line for every sport (#290 F34): nothing needs to be done.
+    (below,) = [n for n in season["notes"] if n["kind"] == "limits"]
+    assert "ride" in below["sports"] and below["weeks"]
+    assert "Je hoeft niets te doen" in below["text"] and "fietsen tot" in below["text"]
     assert not [n for n in season["notes"] if n.get("rule") == "limits"]
 
 
@@ -246,7 +248,7 @@ def test_a_key_session_without_a_limit_rule_does_not_take_the_leftover_minutes(r
     assert "limits.run.key1" in rules
     assert "eigen lengte" in rules["limits.run.key1"]["text"]
     # The hours that fit nowhere are named, per week.
-    below = [n for n in season["notes"] if n["kind"] == "limits" and n["sport"] == "run"]
+    below = [n for n in season["notes"] if n["kind"] == "limits" and "run" in n["sports"]]
     assert below and below[0]["weeks"]
 
 

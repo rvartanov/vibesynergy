@@ -461,7 +461,8 @@ Details: [SOURCES.md](SOURCES.md).
   when no day fits does it become its easier version, named in the revision. Each session
   stays within the KB's minimum and maximum per sport, role, phase and distance
   (`[limits]` in `season-method` or the method); minutes above a maximum go to the other
-  sessions of that sport, or the week stays below its hours and the revision says so. A test
+  sessions of that sport, or the week stays below its hours: one calm line in the revision and
+  the preview names per sport how far and in which weeks, with nothing to do (#290 F34). A test
   never shares its day with another session of its sport. After the build every week is
   checked (roles, limits, test days); what still is not there is a warning in the revision
   and the preview, and the AI coach's fine-tuning fills it instead of deferring it.

@@ -26,6 +26,9 @@ The short "What changed" the portal shows after an update is in
   share. A B or C race at least as long as the week's long session is that long session,
   and the days after a race (as many as the KB gives for its length) hold no test and no
   hard session. Without those rules the plan says which one it misses.
+- Hours your sessions cannot hold are one calm line (#290): when the sessions are at their
+  limits in the knowledge base, the plan says once, for every sport, how far below the hours
+  target which weeks stay; nothing needs to be done, and it raises no alarm.
 - The plan builder spaces tests and keeps race weeks light (#290, phase B): tests of a
   sport at least the KB's weeks apart and in the method's phases, a test or B/C race counts
   as a hard day, no test on a long-session day or after a hard day, no long session or hard

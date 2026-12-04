@@ -188,3 +188,34 @@ def test_no_test_or_hard_session_in_the_recovery_after_a_race(kb) -> None:  # no
     }
     assert plan_builder.recovery_days(race, {}, lacking) is None
     assert "races.B.recovery_days" in lacking
+
+
+# --- F34: one calm notice for the hours the sessions cannot hold ---------------------------------
+
+
+def test_the_hours_the_sessions_cannot_hold_are_one_calm_notice() -> None:
+    below = {
+        "ride": [("2027-02-01", 90.0), ("2027-02-08", 120.0)],
+        "run": [("2027-02-08", 45.0)],
+        "swim": [("2027-03-01", 30.0)],
+    }
+    note = plan_builder.limits_note(below)
+    assert note["kind"] == "limits"
+    assert note["sports"] == {"ride": 2.0, "run": 0.8, "swim": 0.5}
+    assert note["weeks"] == ["2027-02-01", "2027-02-08", "2027-03-01"]
+    text = note["text"]
+    assert text.startswith("Je urendoel is in 3 weken hoger dan de sessies kunnen bevatten")
+    assert "fietsen tot 2,0 uur en lopen tot 0,8 uur en zwemmen tot 0,5 uur" in text
+    assert "Je hoeft niets te doen" in text and "voeg dan een dag voor die sport toe" in text
+    (one,) = [n for n in plan_builder.completeness_notes([], 0, below) if n["kind"] == "limits"]
+    assert one == note
+
+
+def test_hours_the_sessions_cannot_hold_raise_no_alarm() -> None:
+    from vibesynergy import alerts, i18n
+
+    tr = i18n.translator("en")
+    calm = {"reason": "Made-up change", "flags": [{"kind": "limits", "text": "x"}]}
+    assert "Not every week" not in alerts.plan_revision_text(calm, tr)
+    short = {"reason": "Made-up change", "flags": [{"kind": "incomplete", "text": "x"}]}
+    assert "Not every week" in alerts.plan_revision_text(short, tr)

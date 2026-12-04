@@ -3238,21 +3238,32 @@ def completeness_notes(
                 "text": text,
             }
         )
-    for sport, rows in sorted(below.items()):
-        hours = max(m for _, m in rows) / 60
-        days = ", ".join(_week_text(d) for d, _ in rows[:6]) + (" …" if len(rows) > 6 else "")
-        notes.append(
-            {
-                "kind": "limits",
-                "sport": sport,
-                "weeks": [d for d, _ in rows],
-                "text": f"De sessies {SPORT_TEXT.get(sport, sport)} zitten aan hun maximum uit "
-                f"de kennisbank (per sessie, of de stap per week van de lange sessie): die "
-                f"weken blijven tot {hours:.1f} uur onder hun doel ({days}). Meer sessies van "
-                "die sport vraagt een patroon met meer dagen.",
-            }
-        )
+    if below:
+        notes.append(limits_note(below))
     return notes
+
+
+def limits_note(below: dict[str, list[tuple[str, float]]]) -> dict[str, Any]:
+    """One calm line for the weeks whose hours the sessions cannot hold (#290 F34): the
+    sessions are at the KB's maximum (per session, or the long session's step per week), so
+    the hours target is higher than they can hold. Per sport the most hours under target;
+    nothing needs to be done. ``sports`` and ``weeks`` let the portal say it in English."""
+    sports = {sport: round(max(m for _, m in rows) / 60, 1) for sport, rows in below.items()}
+    weeks = sorted({d for rows in below.values() for d, _ in rows})
+    parts = [
+        f"{SPORT_TEXT.get(sport, sport)} tot {hours:.1f}".replace(".", ",") + " uur"
+        for sport, hours in sorted(sports.items())
+    ]
+    days = ", ".join(_week_text(d) for d in weeks[:6]) + (" …" if len(weeks) > 6 else "")
+    return {
+        "kind": "limits",
+        "sports": sports,
+        "weeks": weeks,
+        "text": f"Je urendoel is in {len(weeks)} weken hoger dan de sessies kunnen bevatten "
+        "(hun grenzen in de kennisbank): " + " en ".join(parts) + f" onder het doel ({days}). "
+        "Je hoeft niets te doen; wil je die uren toch, voeg dan een dag voor die sport toe of "
+        "verlaag de uren.",
+    }
 
 
 # Mobility (#126) ------------------------------------------------------------------------------
