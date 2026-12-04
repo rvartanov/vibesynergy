@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- VibeSynergy no longer removes a Garmin workout it did not create (#302). A workout of
+  yours with the same name as a planned session on that day stays on your calendar and in
+  your workout library; the Planning page names it as twice on your Garmin, so you can
+  remove it yourself if it is a leftover copy.
 - The plan builder's day choices are per sport (#290, phase B): "Hard days" and "Longest
   session" are gone, and what you chose there moves to the key-session and long-session
   days of each sport. The form warns when chosen days contradict each other (a key day

@@ -4,9 +4,10 @@ Deterministic and read-only. A workout of VibeSynergy's plan (the only plan, #11
 on Garmin when the calendar merge in ``plan.plan`` folded at least one Garmin copy into it
 (intervals.icu's push, VibeSynergy's own strength workout, a brick's multisport copy). Other
 Garmin workouts (Garmin Coach, one added by hand) are not VibeSynergy's: the guard neither
-checks nor lists them (#153). Two
-copies matched by name are fine for strength and pilates (VibeSynergy's emoji copy next to
-intervals.icu's); for other sports they are a duplicate.
+checks nor lists them (#153). Two copies matched by name are a duplicate. For a session
+VibeSynergy delivers itself, that is its own copy (in the delivery ledger) next to a
+same-name workout it did not create: an earlier intervals.icu push or the athlete's own.
+VibeSynergy never removes that one (#302); the guard names it, so the athlete can.
 
 The window is the plan horizon, the one setting ``prefs.horizon_days`` (#229: 9 days by
 default, 7 to 14 in Settings): ``window`` and ``for_runtime`` read it. Sessions intervals.icu
@@ -87,6 +88,7 @@ def status(
     duplicates: list[dict[str, Any]] = []
     absent: list[tuple[dict[str, Any], dict[str, Any], bool]] = []
     checked = 0
+    ours, settling = _ledger(engine)
     for item in calendar["items"]:
         if (
             item.get("source") not in plan_q.PLAN_SOURCES
@@ -105,10 +107,11 @@ def status(
         if not copies:
             if not optional(item.get("title")):
                 absent.append((item, entry, own))
-        elif (
-            sum(1 for c in copies if c.get("match") == "name") > 1
-            and not own  # VibeSynergy's emoji copy next to intervals.icu's is on purpose
-        ):
+        elif not own and sum(1 for c in copies if c.get("match") == "name") > 1:
+            duplicates.append(entry)
+        elif own and day not in settling and _foreign_copy(copies, ours):
+            # VibeSynergy leaves a same-name workout it did not create alone (#302): the
+            # athlete sees it here and removes it by hand if it is a second copy.
             duplicates.append(entry)
     now = now or utc_now()
     missing, pending = _causes(engine, absent, now)
@@ -188,6 +191,39 @@ def _causes(
         else:
             missing.append({**found, "cause": "not_sent", "error": None})
     return missing, pending
+
+
+def _ledger(engine: Any) -> tuple[set[str], set[date]]:
+    """The Garmin calendar ids VibeSynergy delivered (``workout:<scheduled id>``), and the
+    days whose deliveries the last Garmin calendar sync has not seen yet (a replaced copy of
+    ours may still be listed there)."""
+    if engine is None:
+        return set(), set()
+    from vibesynergy.query import garmin_strength
+
+    synced = garmin_strength._calendar_synced_at(engine)
+    ours: set[str] = set()
+    settling: set[date] = set()
+    with engine.connect() as conn:
+        for row in conn.execute(select(garmin_strength_delivery)).mappings():
+            if row["scheduled_id"]:
+                ours.add(f"workout:{row['scheduled_id']}")
+            updated, day = row["updated_at"], row["event_date"]
+            if updated is None or day is None:
+                continue
+            if synced is None or _naive(synced) < _naive(updated) + garmin_strength.SEEN_AFTER:
+                settling.add(day if isinstance(day, date) else date.fromisoformat(str(day)))
+    return ours, settling
+
+
+def _naive(moment: datetime) -> datetime:
+    return moment.replace(tzinfo=None) if moment.tzinfo else moment
+
+
+def _foreign_copy(copies: list[dict[str, Any]], ours: set[str]) -> bool:
+    """VibeSynergy's own delivery and, next to it, a same-name Garmin workout that is not."""
+    named = [str(c.get("source_id")) for c in copies if c.get("match") == "name"]
+    return any(i in ours for i in named) and any(i not in ours for i in named)
 
 
 def cause_text(tr: Any, cause: str | None) -> str:

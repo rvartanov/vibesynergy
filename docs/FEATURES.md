@@ -299,7 +299,11 @@ Details: [SOURCES.md](SOURCES.md).
   "Drempel", one added by hand in Garmin) is not shown: not on the start page, the day view,
   the planning page, in the AI apps or to the AI coach, and it never counts as planned
   (#153). VibeSynergy's own copies on Garmin fold into their session; the synced Garmin
-  calendar stays in the database and VibeSynergy does not change it.
+  calendar stays in the database and VibeSynergy does not change it. On Garmin VibeSynergy
+  changes and deletes only the workouts its delivery ledger says it created (#302): a
+  same-name workout on the same day that it did not create (an earlier intervals.icu copy,
+  or your own) stays, and "Are your workouts on your watch?" names it as twice on your
+  Garmin, so you can remove it by hand.
 - **Races**: VibeSynergy's own race list with an A/B/C priority per race (Plan → Season,
   `vibesynergy_race_set_priority`). On Season the races and events are an accordion (#247):
   each a closed row with its countdown, name, priority and a one-line summary; opening one
