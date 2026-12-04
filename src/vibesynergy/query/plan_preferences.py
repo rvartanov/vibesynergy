@@ -301,6 +301,11 @@ class Week:
     across: bool = True
     strength_counts: bool = False
     months: list[int] | None = None
+    # A B race's easy days (#290 F30): a session that is not easy stays where it is there
+    # (the race window eases it or it goes), so the week's other days do not get fuller.
+    keep: set[date] = field(default_factory=set)
+    # The recovery after a race (#290 F32): no key, hard session or test there.
+    calm: set[date] = field(default_factory=set)
 
     def day(self, s: dict[str, Any]) -> int:
         return (date.fromisoformat(s["date"]) - self.monday).days
@@ -359,6 +364,8 @@ class Week:
         if here in self.blocked:
             return "blocked"
         hard = _hard(s, self.strength_counts)
+        if here in self.calm and (hard or is_key(s) or _role(s) == "test"):
+            return "blocked"
         for day, family, load in self.moments:
             if day == d and (family == s["sport"] or (hard and load == "hard")):
                 return "fixed"
@@ -466,6 +473,11 @@ def arrange(week: Week, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         days, key = found
         s["pref"] = {"key": key, "days": days}
+        heavy = is_key(s) or _role(s) in ("long", "brick", "test") or _hard(s)
+        if heavy and date.fromisoformat(s["date"]) in week.keep:
+            if week.day(s) not in days:
+                s["pref_why"] = "blocked"  # a B race's easy days: it stays (#290 F30)
+            continue
         partner = _partner(s, out)
         if (
             partner is not None

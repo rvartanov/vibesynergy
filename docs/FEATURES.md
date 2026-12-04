@@ -543,6 +543,14 @@ Details: [SOURCES.md](SOURCES.md).
   session a day: a second one joins the first. Long sessions right after a race simulation
   (a multisport session you or the AI coach planned) are shorter by the season method's
   `[race_sim]`. What the KB does not say is named in the plan notes.
+- **Race weeks and the days after a race** (#290, phase B): a B race's week loses volume:
+  what cannot stay on its day for the easy days before the race becomes its easier template
+  or goes (named), nothing moves onto the week's other days, and its long sessions keep the
+  season method's `[races.<P>] long_share` of their minutes. A B or C race that takes at
+  least as long as the week's long session of its sport is that week's long session (its
+  goal time, else its distance at `[race_length] minutes_per_km`). The days after a B or C
+  race, as many as `[races.<P>] recovery_days` gives for the race's length, hold no test and
+  no key or hard session. What the KB does not say is named in the plan notes.
 - **Day choices per sport** (#290, phase B): the builder's general "hard days" and "longest
   session" are gone; stored choices move on load to the key-session and long-session days
   of each sport (within the sport's own days, never a day that stays easy when another is

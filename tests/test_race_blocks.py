@@ -34,12 +34,27 @@ taper_weeks = 1
 week_hours_share = 0.8
 easy_days_before = 2
 easy_days_after = 1
+long_share = 0.5
+recovery_days = [
+  { up_to_minutes = 75, days = 2 },
+  { up_to_minutes = 150, days = 3 },
+  { days = 5 },
+]
 
 [races.C]
 taper_weeks = 0
 week_hours_share = 1.0
 easy_days_before = 1
 easy_days_after = 0
+long_share = 1.0
+recovery_days = [
+  { up_to_minutes = 75, days = 1 },
+  { up_to_minutes = 150, days = 2 },
+  { days = 3 },
+]
+
+[race_length]
+minutes_per_km = { run = 6.0, ride = 2.2, swim = 25.0, triathlon = 3.0 }
 """
 
 BLOCKS = """
@@ -210,8 +225,14 @@ def test_a_bike_a_and_run_b_season_gets_a_run_block_with_the_kb_dose(runtime) ->
     sharpen = range(block["sharpen_from_week"] - 1, race_week - 1)
     for i, (before, week) in enumerate(zip(base["weeks"], season["weeks"], strict=True)):
         runs = _runs(week)
-        # The bike's key sessions stay as they were, and the week's hours stay in the range.
-        assert _hard_rides(week) == _hard_rides(before)
+        # The bike's key sessions stay as they were, and the week's hours stay in the range;
+        # the week after the race moves them past its recovery days (#290 F32: a half
+        # marathon takes three days in the synthetic season method).
+        if i == race_week + 1:
+            assert len(_hard_rides(week)) == len(_hard_rides(before))
+            assert all(day > "2027-03-31" for day, _ in _hard_rides(week))
+        else:
+            assert _hard_rides(week) == _hard_rides(before)
         assert week["hours"] <= before["hours"] <= 14  # less only in the B race's week
         assert sum(s["minutes"] for s in week["sessions"]) <= week["hours"] * 60 + 10
         if i > race_week:

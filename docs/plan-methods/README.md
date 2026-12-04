@@ -246,11 +246,18 @@ taper_weeks = 1
 week_hours_share = 0.8
 easy_days_before = 2
 easy_days_after = 1
+long_share = 0.5                           # long sessions of a B race week keep this share
+recovery_days = [{ up_to_minutes = 75, days = 2 }, { days = 5 }]  # by race length
 [races.C]
 taper_weeks = 0
 week_hours_share = 1.0
 easy_days_before = 1
 easy_days_after = 0
+long_share = 1.0
+recovery_days = [{ up_to_minutes = 75, days = 1 }, { days = 3 }]
+
+[race_length]                              # season-method: to estimate a race's length
+minutes_per_km = { run = 6.0, ride = 2.2, swim = 25.0, triathlon = 3.0 }
 
 [intensity]                                # R for kind season
 model = "3zone"                            # 3zone: z1 < LT1/VT1, z2 between, z3 > LT2/VT2
@@ -459,6 +466,19 @@ Next to the shape above:
 - `[races.B]`/`[races.C]` `easy_days_before`/`easy_days_after`: no long session, key,
   brick, test or other hard session on those days; a long session in a B/C race week is the
   race week's easier one (#290 F22).
+- A B race's week loses volume (#290 F30): what cannot stay on its day because of the easy
+  days before the race becomes its easier template or goes (named); nothing moves onto the
+  week's other days, which stay as full as a normal load day of the phase.
+  `[races.<P>] long_share`: the long sessions of that race week keep this share of their
+  minutes (0 drops them). Without it the long sessions stay and the plan names the key.
+- A B or C race that takes at least as long as the week's long session of its sport is that
+  week's long session: the long session is not planned (#290 F31). A race's length is its
+  goal time (`extra.goal_time`, H:MM or H:MM:SS), else its distance at season-method
+  `[race_length] minutes_per_km.<sport>`; without either the long session stays.
+- `[races.<P>] recovery_days` (#290 F32): rows `{ up_to_minutes, days }` (the last row
+  without `up_to_minutes` holds for longer races). That many days after a B or C race hold
+  no test, key or hard session. Without it only `easy_days_after` holds and the plan names
+  the key.
 - One endurance session of a sport a day: a second one moved there joins the first; the long
   one keeps the other's minutes up to the KB's maximum and the other goes, named (#290 F23).
 - `[addons.bricks]` has `day` and `phases` (standard phases); the brick fills the `brick` role.
