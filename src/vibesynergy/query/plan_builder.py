@@ -2857,9 +2857,14 @@ def _relocate(
     and the other goes, named (``merged``). When no day fits, the easier template stays on
     its day (or the session goes) and is returned as a problem for the entry. Key sessions
     first, then bricks, long sessions and the rest. A session marked ``stay`` is not moved."""
+    from vibesynergy.query import plan_preferences
+
     rest = set(current.get("rest_days") or [])
     rules = (plan.data.get("hard_days") or {}) if plan is not None else {}
     counts = bool(rules.get("race_counts")) if isinstance(rules, dict) else False
+    # The athlete's most sessions a day (#290 F29, F30): a moved session never makes a day
+    # fuller than that (an easy fixed moment takes no place).
+    most = plan_preferences.stored(current).get("max_per_day")
     limit = (
         plan.per_week(week["method_phase"], week["phase"], week["kind"], week.get("week_kind"))
         if plan is not None
@@ -2910,6 +2915,17 @@ def _relocate(
                 continue
             if was.get("role") == "test" and (
                 day in long_days or day - timedelta(days=1) in hard_any | reserved
+            ):
+                continue
+            if (
+                most
+                and not joins
+                and sum(
+                    1
+                    for o in out
+                    if o["date"] == day.isoformat() and plan_preferences.takes_place(o)
+                )
+                >= most
             ):
                 continue
             if is_hard and day in before:

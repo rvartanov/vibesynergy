@@ -223,3 +223,60 @@ def test_the_key_day_invariant_sees_a_key_after_the_long_ride() -> None:
     week["sessions"][3] = at(2, "ride", "key1", "hard")
     week["sessions"][0] = at(6, "ride", "easy")
     assert not plan_invariants._key_day(None, Case(), {"weeks": [week]}, None, {})
+
+
+# --- F29: at most a day counts the builder's own sessions ---------------------------------------
+
+
+def test_an_easy_or_optional_fixed_moment_takes_no_place() -> None:
+    """Tuesday holds an easy run and a key ride; a fixed moment that day: an easy group run
+    takes the easy run's place and no place of its own, a moderate class takes one."""
+    monday = date(2027, 3, 1)
+    out = [_at(monday, 1, "run", "easy"), _at(monday, 1, "ride", "key1", "hard")]
+
+    def count(*moments: tuple[int, str | None, str]) -> int:
+        week = plan_preferences.Week(monday, {"max_per_day": 2}, moments=list(moments))
+        return week.count(1, out)
+
+    assert count() == 2
+    assert count((1, "run", "easy")) == 1  # the group run replaces the easy run
+    assert count((1, None, "easy")) == 2  # an easy class: no place
+    assert count((1, None, "moderate")) == 3
+    assert count((1, "run", "hard")) == 2  # a hard group run in place of the easy run
+    week = plan_preferences.Week(monday, {"max_per_day": 2}, moments=[(1, None, "easy")])
+    assert week.fit(_at(monday, 1, "swim", "easy"), 1, out) == "max_per_day"
+    assert week.fit(_at(monday, 1, "swim", "easy"), 1, out[:1]) is None
+    assert plan_preferences.takes_place({"sport": "run", "fixed": True, "load": "easy"}) is False
+    assert plan_preferences.takes_place({"sport": "yoga", "fixed": True, "load": "moderate"})
+    assert not plan_preferences.takes_place({"sport": "mobility"})
+
+
+def test_most_a_day_holds_with_an_easy_fixed_moment(friel) -> None:
+    """Two a day at most, with an easy class every Wednesday: the class takes no place, so
+    Wednesday still holds two of the builder's sessions where the week needs them, and no
+    day holds more than two that take a place."""
+    yoga = {
+        "day": 2,
+        "kind": "yoga",
+        "name": "Yoga class",
+        "minutes": 60,
+        "time": "evening",
+        "load": "easy",
+        "frequency": "weekly",
+    }
+    _settings(friel, fixed=[yoga], doubles=True, preferences={"max_per_day": 2})
+    season = _draft(friel)
+
+    class Case:
+        id = "f29"
+        fixed = (yoga,)
+
+        def settings(self) -> dict[str, Any]:
+            return plan_builder.chosen_settings(friel.settings.data_dir)
+
+    assert not plan_invariants._max_per_day(None, Case(), season, None, {})
+    wednesdays = [
+        [s for s in w["sessions"] if _weekday(s) == 2 and plan_preferences.takes_place(s)]
+        for w in _load(season, "build")
+    ]
+    assert any(len(day) == 2 for day in wednesdays), wednesdays

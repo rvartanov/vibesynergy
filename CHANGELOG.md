@@ -18,6 +18,9 @@ The short "What changed" the portal shows after an update is in
   days of each sport. The form warns when chosen days contradict each other (a key day
   that stays easy, a sport whose only days all go to its long session), and a key session
   stays on its sport's own days instead of the day after a long session.
+- "At most sessions a day" counts the plan's own sessions (#290): a fixed moment that is
+  easy or happens sometimes takes no place, a moderate or hard one does, and a session
+  moved to another day never makes that day fuller than your maximum.
 - The plan builder spaces tests and keeps race weeks light (#290, phase B): tests of a
   sport at least the KB's weeks apart and in the method's phases, a test or B/C race counts
   as a hard day, no test on a long-session day or after a hard day, no long session or hard

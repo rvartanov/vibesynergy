@@ -309,8 +309,11 @@ class Week:
         return (self.monday + timedelta(days=d)).isoformat()
 
     def count(self, d: int, out: list[dict[str, Any]], skip: tuple[Any, ...] = ()) -> int:
-        """Sessions on weekday ``d``: the week's own and the fixed moments (a sport moment
-        takes the place of an easy session of its sport, so it counts once)."""
+        """Sessions on weekday ``d`` that take a place of the most a day (#290 F29): the
+        week's own, and the fixed moments that are moderate or hard. An easy fixed moment
+        takes no place (an optional one is not in ``moments`` at all). A sport moment takes
+        the place of a session of its sport (an easy one; any one when the moment is hard),
+        so that session no longer counts."""
         mine = [
             o
             for o in out
@@ -318,15 +321,28 @@ class Week:
             and not any(o is x for x in skip)
             and o["sport"] not in _LIGHT
         ]
-        extra = 0
-        for day, family, _load in self.moments:
+        n = len(mine)
+        gone: list[dict[str, Any]] = []
+        for day, family, load in self.moments:
             if day != d:
                 continue
-            replaces = family and any(
-                o["sport"] == family and o.get("load") in ("easy", None) for o in mine
+            replaced = next(
+                (
+                    o
+                    for o in mine
+                    if family
+                    and o["sport"] == family
+                    and (load == "hard" or o.get("load") in ("easy", None))
+                    and not any(o is g for g in gone)
+                ),
+                None,
             )
-            extra += 0 if replaces else 1
-        return len(mine) + extra
+            if replaced is not None:
+                gone.append(replaced)
+                n -= 1
+            if load != "easy":
+                n += 1
+        return n
 
     def fit(
         self, s: dict[str, Any], d: int, out: list[dict[str, Any]], skip: tuple[Any, ...] = ()
@@ -402,6 +418,14 @@ def _partner(s: dict[str, Any], out: list[dict[str, Any]]) -> dict[str, Any] | N
             None,
         )
     return None
+
+
+def takes_place(s: dict[str, Any]) -> bool:
+    """Whether a planned session takes a place of the most a day (#290 F29): the builder's
+    own (not mobility or core) and a fixed moment that is not easy."""
+    if s["sport"] in _LIGHT:
+        return False
+    return not (s.get("fixed") and s.get("load") == "easy")
 
 
 def _swap_partner(
@@ -774,7 +798,7 @@ class Tally:
                     landed.setdefault(key, (timed.get("why") or "other", -1))
         most = prefs.get("max_per_day")
         if most:
-            per_day = Counter(s["date"] for s in sessions if s["sport"] not in _LIGHT)
+            per_day = Counter(s["date"] for s in sessions if takes_place(s))
             ok = all(n <= most for n in per_day.values())
             seen["max_per_day"] = ok
             if not ok:
