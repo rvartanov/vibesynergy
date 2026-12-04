@@ -51,7 +51,7 @@ def _dav_ready(url: str, process: subprocess.Popen) -> None:
 
 def test_radicale_portal_selection_and_sync(tmp_path, monkeypatch):
     chrome = require_browser()
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
 
     if not shutil.which("radicale"):
         if os.environ.get("VIBESYNERGY_A11Y_REQUIRED"):
@@ -129,20 +129,27 @@ def test_radicale_portal_selection_and_sync(tmp_path, monkeypatch):
             process.terminate()
             process.wait(timeout=5)
             assert rt.sync.sync("caldav", ["calendar"], window)[0].error
-            for route, text in (
-                ("#/settings/calendar", "Your calendar couldn't be read"),
-                ("#/data", "Your calendar couldn't be read"),
+            view = page.locator("#view")
+            panel = view.locator("[data-data-panel]")
+            # Both routes are the settings page, which keeps what it shows until the new
+            # route has drawn: wait for the route's own heading, or the check runs on the
+            # calendar settings left from the step before (the flaky run).
+            text = "Your calendar couldn't be read"
+            for route, scope, own in (
+                ("#/settings/calendar", view, view.locator("#caldav-title")),
+                ("#/data", panel, panel.get_by_role("heading", name="Sync", exact=True)),
             ):
                 page.goto(portal + "/?error-state=1" + route)
-                page.get_by_text(text, exact=False).first.wait_for()
+                own.wait_for()
+                scope.get_by_text(text, exact=False).first.wait_for()
                 violations = run_axe(page)
                 assert not violations, violations
                 # The error's technical details open by keyboard.
-                summary = page.locator("summary", has_text="details").first
+                summary = scope.locator("summary", has_text="details").first
                 detail = summary.locator("xpath=..")
                 summary.focus()
                 page.keyboard.press("Enter")
-                assert detail.get_attribute("open") is not None
+                expect(detail).to_have_attribute("open", "")
             browser.close()
     finally:
         if rt:
