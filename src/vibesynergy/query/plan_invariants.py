@@ -103,6 +103,14 @@ INVARIANTS: dict[str, Invariant] = dict(
              "No hard session on the easy days before a race or the day before a test."),
         _inv("test.not_with_long", ERROR, "week",
              "A test and a long session are not on one day."),
+        _inv("test.spacing", ERROR, "season",
+             "Two tests of one sport are at least the KB's spacing apart (test_fresh_weeks)."),
+        _inv("test.phases", ERROR, "season",
+             "A test only falls in the phases its method's [tests.<sport>] names."),
+        _inv("race.easy_days", ERROR, "week",
+             "No long, key or brick session, test or hard session on a B or C race's easy days."),
+        _inv("day.endurance_once", ERROR, "week",
+             "No day has two endurance sessions (easy, long) of one sport."),
         _inv("intensity.split", WARNING, "season",
              "Time per intensity class per phase is within the method's split and tolerance."),
         _inv("days.rest", ERROR, "week", "No training on the athlete's rest days."),
@@ -325,6 +333,9 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
         _hard,
         _before_race,
         _test_long,
+        _test_spacing,
+        _race_easy_days,
+        _endurance_once,
         _intensity_split,
         _rest_days,
         _race_days,
@@ -836,6 +847,8 @@ def _hard_sessions(plan: Any, w: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _hard(ctx, case, season, plan, kb) -> list[Failure]:
+    from vibesynergy.query import plan_builder
+
     if plan is None:
         return []
     rules = plan.data.get("hard_days") or {}
@@ -857,10 +870,21 @@ def _hard(ctx, case, season, plan, kb) -> list[Failure]:
                 )
                 break
         if rules.get("race_counts"):
-            extra = {_day(s) for s in w["sessions"] if s.get("role") == "test"}
-            extra |= {date.fromisoformat(r["date"]) for r in w["races"]}
-            total = len(set(days) | extra)
-            if total > limit:
+            # A hard test and a race are hard days; an easy test (a MAF test) is not. A
+            # recovery week may hold the method's ``recovery_tests`` (#290 F9).
+            extra = {
+                _day(s)
+                for s in w["sessions"]
+                if s.get("role") == "test" and s.get("load") == "hard"
+            }
+            races = {date.fromisoformat(r["date"]) for r in w["races"]}
+            total = len(set(days) | extra | races)
+            room = plan_builder.test_room(plan, w, 0)[0]
+            if room is not None and days and room > limit:
+                room = limit  # the extra room is for tests only
+            # A race is the athlete's: it may fill the week, but nothing else on top.
+            most = max(room if room is not None else limit, len(races))
+            if total > most:
                 out.append(
                     _fail(
                         "hard.race_counts",
@@ -932,6 +956,90 @@ def _test_long(ctx, case, season, plan, kb) -> list[Failure]:
                         severity=None if own else WARNING,
                     )
                 )
+    return out
+
+
+def _test_spacing(ctx, case, season, plan, kb) -> list[Failure]:
+    """Per sport the tests at least ``plan_builder.test_gap`` weeks apart (the season
+    method's ``test_fresh_weeks`` within the method's ``every_weeks``), and each in a phase
+    its ``[tests.<sport>] phases`` names (#290 F18, F21)."""
+    from vibesynergy.query import plan_builder
+
+    if plan is None:
+        return []
+    out = []
+    for sport in _sports(case):
+        test = plan.tests(sport)
+        if test is None:
+            continue
+        gap, _ = plan_builder.test_gap(kb, test)
+        phases = {str(p) for p in test.get("phases") or []}
+        mine = [
+            (w, s)
+            for w in season["weeks"]
+            for s in w["sessions"]
+            if s.get("role") == "test" and _family(s) == sport
+        ]
+        for w, s in mine:
+            if phases and not phases & {w.get("method_phase"), w.get("phase")}:
+                out.append(
+                    _fail("test.phases", case, s["date"], f"{s['name']} in {w.get('method_phase')}")
+                )
+        for (wa, _a), (wb, b) in pairwise(mine):
+            weeks = (date.fromisoformat(wb["start"]) - date.fromisoformat(wa["start"])).days // 7
+            if weeks < gap:
+                out.append(
+                    _fail(
+                        "test.spacing",
+                        case,
+                        b["date"],
+                        f"{sport} test {weeks} weeks after, KB {gap}",
+                    )
+                )
+    return out
+
+
+def _race_easy_days(ctx, case, season, plan, kb) -> list[Failure]:
+    """No long, key or brick session, no test and no hard session on a B or C race's day
+    or its easy days (``[races.<P>] easy_days_before`` / ``easy_days_after``, #290 F22)."""
+    from vibesynergy.query import season_method
+
+    days: set[date] = set()
+    for day, priority in _races(season, case):
+        if priority not in ("B", "C"):
+            continue
+        before = season_method.number(kb, "races", priority, "easy_days_before") or 0
+        after = season_method.number(kb, "races", priority, "easy_days_after") or 0
+        days |= {day + timedelta(days=k) for k in range(-int(before), int(after) + 1)}
+    out = []
+    for _w, s in _sessions(season):
+        if s.get("fixed") or s["sport"] in LIGHT or _day(s) not in days:
+            continue
+        role = s.get("role")
+        eased = bool(s.get("eased_for")) and role in KEY_ROLES  # its easier template
+        if (
+            role in ("long", "brick", "test")
+            or (role in KEY_ROLES and not eased)
+            or s.get("load") == "hard"
+        ):
+            out.append(
+                _fail("race.easy_days", case, s["date"], f"{s['name']} ({role}) near a race")
+            )
+    return out
+
+
+def _endurance_once(ctx, case, season, plan, kb) -> list[Failure]:
+    """One endurance session (easy, long, recovery) of a sport a day (#290 F23)."""
+    from vibesynergy.query import plan_preferences
+
+    out = []
+    for w in season["weeks"]:
+        seen = Counter(
+            (s["date"], _family(s)) for s in w["sessions"] if plan_preferences.is_endurance(s)
+        )
+        for (day, sport), n in sorted(seen.items()):
+            if n > 1:
+                out.append(_fail("day.endurance_once", case, day, f"{n} {sport} sessions"))
     return out
 
 

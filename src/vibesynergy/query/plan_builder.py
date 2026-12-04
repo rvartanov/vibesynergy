@@ -767,6 +767,22 @@ def _place(
         if s.get("fixed") or weekday not in rest or not free:
             continue
         later = [d for d in free if d > weekday] or free
+        if is_endurance(s):
+            # Not onto a day with an endurance session of its sport when another day is
+            # free of one (#290 F23).
+            fam = _family(s)
+            clear = [
+                d
+                for d in later
+                if not any(
+                    o is not s
+                    and is_endurance(o)
+                    and _family(o) == fam
+                    and o["date"] == (start + timedelta(days=d)).isoformat()
+                    for o in out
+                )
+            ]
+            later = clear or later
         s["date"] = (start + timedelta(days=later[0])).isoformat()
         s["moved"] = True
     return sorted(out, key=lambda s: (s["date"], s["sport"])), effect
@@ -1975,7 +1991,7 @@ def _hard_days(
             s.get("load") == "hard"
             and not s.get("fixed")
             and (s["sport"] not in _NOT_HARD or (strength and s["sport"] == "strength"))
-            and s["template"] not in tests
+            and not _is_test(s, tests)
             and not s.get("was")  # already off its day (#268)
             # A race block whose risk the athlete accepted keeps its hard session (#254).
             and not s.get("block_accept")
@@ -2790,8 +2806,15 @@ def _counts_hard(s: dict[str, Any], strength: bool, tests: set[str]) -> bool:
         and not s.get("fixed")
         and not s.get("was")
         and (s["sport"] not in _NOT_HARD or (strength and s["sport"] == "strength"))
-        and s["template"] not in tests
+        and not _is_test(s, tests)
     )
+
+
+def _is_test(s: dict[str, Any], tests: set[str] | frozenset[str]) -> bool:
+    """A test session: its role, or (a session without a role) its template. A key session
+    may use a test's template (Lydiard's time trial) and stays a key session (#290 F9)."""
+    role = s.get("role")
+    return role == "test" or (role is None and s["template"] in tests)
 
 
 def _relocate(
@@ -2949,6 +2972,48 @@ def _relocate(
     return sorted(out, key=lambda s: (s["date"], s["sport"])), problems
 
 
+def _one_endurance(
+    monday: date, sessions: list[dict[str, Any]], limit: Limit | None, method: Any
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(the week, problems) with one endurance session of a sport a day (#290 F23): where
+    a day still has two (a session moved off a rest day, say), they become one: the long
+    one (else the longer one) takes the other's minutes up to the KB's maximum for its
+    role, and the other goes, named (``merged``)."""
+    out = list(sessions)
+    problems: list[dict[str, Any]] = []
+    for d in range(7):
+        day = (monday + timedelta(days=d)).isoformat()
+        for fam in ("run", "ride", "swim"):
+            here = [o for o in out if o["date"] == day and is_endurance(o) and _family(o) == fam]
+            if len(here) < 2:
+                continue
+            stays, gone = _merge(here[0], here[1:])
+            bound = limit(fam, stays.get("role")) if limit is not None else None
+            high = bound[1] if bound is not None else None
+            total = stays["minutes"] + sum(g["minutes"] for g in gone)
+            wanted = int(round((min(total, high) if high is not None else total) / 5) * 5)
+            if wanted > stays["minutes"] and "template" in stays:
+                done = _render(
+                    monday, d, stays["sport"], stays["template"], {"minutes": wanted}, method
+                )
+                merged = {**stays, **done}
+            else:
+                merged = stays
+            out = [merged if o is stays else o for o in out if not any(o is g for g in gone)]
+            problems += [
+                {
+                    "kind": "merged",
+                    "sport": fam,
+                    "role": g.get("role"),
+                    "date": day,
+                    "why": "rest",
+                    "name": g["name"],
+                }
+                for g in gone
+            ]
+    return sorted(out, key=lambda s: (s["date"], s["sport"])), problems
+
+
 def _merge(
     moved: dict[str, Any], there: list[dict[str, Any]]
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -3050,6 +3115,7 @@ WHY_TEXT = {
     "hard_days": "de regel voor harde dagen",
     "race": "de rustige dagen rond een wedstrijd",
     "off": "een dag dat je niet kunt",
+    "rest": "een rustdag",
 }
 
 
@@ -4054,6 +4120,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             tests | TEST_TEMPLATES,
             week_races,
         )
+        # One endurance session of a sport a day (#290 F23).
+        sessions, merged = _one_endurance(monday, sessions, limit, method)
+        problems += merged
         relocated += sum(1 for s in sessions if s.get("moved_from"))
         for sport, m in (info.get("below") or {}).items():
             if m >= 15:
