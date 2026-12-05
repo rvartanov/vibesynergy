@@ -122,7 +122,8 @@ In a pull request:
   paths, scopes or providers also updates README.md, INSTALL.md, deploy/README.md and the
   docs/ files that describe it, in the same pull request. `tests/test_docs_current.py` guards
   part of this: the `vibesynergy` commands the docs name, the tool count, menu paths written
-  as "Settings → Sources" and relative links. The rest needs a reader.
+  as "Settings → Sources" and relative links (also for docs-only pull requests, in
+  `.github/workflows/docs.yml`). The rest needs a reader.
 - **Internal only** (refactor, tests, CI, docs for developers): add the label `no-changelog`.
 
 **A release** is made by `vibesynergy update` (and **Update now**) when it installs new
