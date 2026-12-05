@@ -1,21 +1,26 @@
-"""Day and time preferences in the plan builder (#270).
+"""Day preferences in the plan builder (#270, trimmed in #335).
 
 The athlete's own choices of when he trains, all optional (empty: the method decides):
 
-- per sport the days it may be on (``swim_days`` also the days the pool is open, ``run_days``,
-  ``ride_days``);
-- per role the days it goes on: the long run and the long ride, the brick, the key sessions
-  per sport, the test (when a test week comes) and the open-water swim (in its season);
-- the week's shape: the days that stay easy and at most so many sessions a day (the builder's
-  own sessions: an easy or optional fixed moment takes no slot, #290 F29);
-- the time of day per role or sport (morning, afternoon, evening), used on a day with two
-  sessions.
+- the swim days (also the days the pool is open);
+- per sport with a long session the days it goes on: the long run and the long ride (the
+  brick follows the long ride: it moves with its ride, unless a fixed moment says otherwise);
+- at most so many sessions a day (the builder's own sessions: an easy or optional fixed
+  moment takes no slot, #290 F29).
 
-Every day preference is several weekdays or none; a time preference several times or none.
-A preference is soft: the builder follows it when the method's spacing and hard-day rules,
-the rest days, the fixed moments and the races allow; otherwise it takes the nearest day that
-fits and says so (``notes``: the preview and the revision entry). A fixed moment wins over a
-preference. Nothing here is a coaching value: the days and times are the athlete's.
+Rest days, strength days and fixed moments are settings of their own. Every day preference
+is several weekdays or none. A preference is soft: the builder follows it when the method's
+spacing and hard-day rules, the rest days, the fixed moments and the races allow; otherwise
+it takes the nearest day that fits and says so (``notes``: the preview and the revision
+entry). A fixed moment wins over a preference. Nothing here is a coaching value: the days
+are the athlete's.
+
+Since #335 the other choices of #270 and #290 (ride and run days, key-session days, brick,
+test and open-water days, days that stay easy and every time of day) are no longer used: the
+method and the builder decide, and the AI coach moves a single session. Stored values of
+them still read (``validate``) so nothing is lost on its own, but the builder ignores them
+(``active``) and the builder page and the preview name them (``unused``); the next save of
+the builder form leaves them out.
 """
 
 from __future__ import annotations
@@ -26,12 +31,12 @@ from datetime import date, timedelta
 from typing import Any
 
 SPORTS = ("run", "ride", "swim")
-DAY_KEYS = (
-    "swim_days",
+DAY_KEYS = ("swim_days", "long_run_days", "long_ride_days")
+# Choices no longer used since #335: still read from stored settings (and refused when an
+# AI client sets one), ignored by the builder, named once and removed on the next save.
+UNUSED_DAY_KEYS = (
     "run_days",
     "ride_days",
-    "long_run_days",
-    "long_ride_days",
     "brick_days",
     "key_run_days",
     "key_ride_days",
@@ -39,11 +44,9 @@ DAY_KEYS = (
     "test_days",
     "open_water_days",
     "easy_days",
+    "hard_days",  # the general hard days of before #290 F19
 )
-# Choices of before #290 F19 (the general "hard days" and "longest session"): still read from
-# stored settings and moved to the per-sport days by ``migrate``; the form no longer has them.
-LEGACY = ("hard_days", "longest")
-TIME_KEYS = (
+UNUSED_TIME_KEYS = (
     "key_time",
     "long_time",
     "easy_time",
@@ -52,6 +55,10 @@ TIME_KEYS = (
     "ride_time",
     "strength_time",
 )
+UNUSED = (*UNUSED_DAY_KEYS, *UNUSED_TIME_KEYS)
+# The "longest session" of before #290 F19: still read, and moved to the long-session days
+# by ``migrate``; the form no longer has it.
+LEGACY = ("longest",)
 TIMES = ("morning", "afternoon", "evening")
 LONGEST = ("weekend", "weekday")  # the legacy ``longest``
 MAX_PER_DAY = (1, 4)
@@ -68,7 +75,7 @@ def validate(item: Any) -> dict[str, Any]:
         raise ValueError("plan_builder.preferences: an object")
     out: dict[str, Any] = {}
     for key, value in item.items():
-        if key in DAY_KEYS or key == "hard_days":
+        if key in DAY_KEYS or key in UNUSED_DAY_KEYS:
             if value is None:
                 continue
             if not isinstance(value, list) or any(
@@ -79,7 +86,7 @@ def validate(item: Any) -> dict[str, Any]:
                 )
             if value:
                 out[key] = sorted(set(value))
-        elif key in TIME_KEYS:
+        elif key in UNUSED_TIME_KEYS:
             if value is None:
                 continue
             values = [value] if isinstance(value, str) else value
@@ -109,13 +116,30 @@ def validate(item: Any) -> dict[str, Any]:
 
 
 def stored(current: dict[str, Any]) -> dict[str, Any]:
-    """The stored preferences; what no longer reads is left out (checked when saved), and
-    the choices of before #290 F19 moved to the per-sport days (``migrate``)."""
+    """The preferences the builder uses: the stored ones that still read (checked when
+    saved), the "longest session" of before #290 F19 moved to the long-session days
+    (``migrate``), and only the choices still in use (``active``, #335)."""
+    return active(_read(current))
+
+
+def _read(current: dict[str, Any]) -> dict[str, Any]:
     try:
         found = validate(current.get("preferences") or {})
     except ValueError:
         return {}
     return migrate(found, plan_sports(current.get("sport")))
+
+
+def active(prefs: dict[str, Any]) -> dict[str, Any]:
+    """The preferences without the choices no longer used (#335)."""
+    return {k: v for k, v in prefs.items() if k not in UNUSED}
+
+
+def unused(prefs: dict[str, Any] | None) -> list[str]:
+    """The stored choices the builder no longer uses (#335), in the order of ``UNUSED``:
+    shown on the builder page and in the preview until a save leaves them out."""
+    found = prefs or {}
+    return [k for k in UNUSED if found.get(k) not in (None, [], "")]
 
 
 def plan_sports(sport: Any) -> tuple[str, ...]:
@@ -124,54 +148,38 @@ def plan_sports(sport: Any) -> tuple[str, ...]:
 
 
 def migrate(prefs: dict[str, Any], sports: tuple[str, ...] = SPORTS) -> dict[str, Any]:
-    """The preferences without the choices of before #290 F19, their wish kept on the
-    per-sport days: where a sport has no days of its own for the role yet, the old "hard
-    days" become its key days (those of its sport days when any are, never a day that stays
-    easy when another is left) and the old "longest session" (weekend or weekdays) becomes
-    its long-session days (likewise within its sport days). Then the old keys go. Running it
-    again changes nothing."""
+    """The preferences without the "longest session" of before #290 F19, its wish kept on
+    the long-session days: where a sport with a long session (run, ride) has no days for it
+    yet, the weekend or the weekdays become its long-session days. Running it again changes
+    nothing. (The general "hard days" went to the key-session days until #335; those are no
+    longer used, so the hard days stay as they are, unused.)"""
     if not any(k in prefs for k in LEGACY):
         return prefs
     out = {k: v for k, v in prefs.items() if k not in LEGACY}
-    easy = set(prefs.get("easy_days") or [])
-    hard = list(prefs.get("hard_days") or [])
     longest = prefs.get("longest")
     side = list(WEEKEND) if longest == "weekend" else [0, 1, 2, 3, 4] if longest else []
     for sport in sports:
-        own = set(prefs.get(f"{sport}_days") or [])
-        if hard and not out.get(f"key_{sport}_days"):
-            days = [d for d in hard if d in own] or hard
-            days = [d for d in days if d not in easy] or days
-            out[f"key_{sport}_days"] = sorted(set(days))
         if side and sport != "swim" and not out.get(f"long_{sport}_days"):
-            out[f"long_{sport}_days"] = sorted({d for d in side if d in own} or set(side))
+            out[f"long_{sport}_days"] = list(side)
     return out
 
 
 def conflicts(
     prefs: dict[str, Any], sports: tuple[str, ...] = SPORTS, rest: list[int] | None = None
 ) -> list[dict[str, Any]]:
-    """Day choices that contradict each other (#290 F19), as the form warns before a build:
-    a key or long-session day that is also a day that stays easy (key) or a rest day, a key
-    or long-session day outside the sport's own days, and a sport whose own days all go to
-    its long session (no day left for its other sessions). Each ``{"kind", "sport", "days"}``;
-    the builder still builds (a preference is soft) and names what it could not keep."""
+    """Day choices that contradict the rest days (#290 F19, trimmed in #335), as the form
+    warns before a build: a long-session day or a swim day that is a rest day. Each
+    ``{"kind", "sport", "days"}``; the builder still builds (a preference is soft, the rest
+    day wins) and names what it could not keep."""
     out: list[dict[str, Any]] = []
-    easy = set(prefs.get("easy_days") or [])
     off = set(rest or [])
     for sport in sports:
-        own = set(prefs.get(f"{sport}_days") or [])
-        key = set(prefs.get(f"key_{sport}_days") or [])
-        long = set(prefs.get(f"long_{sport}_days") or [])
-        if key & easy:
-            out.append({"kind": "key_easy", "sport": sport, "days": sorted(key & easy)})
-        for role, days in (("key", key), ("long", long)):
-            if days & off:
-                out.append({"kind": f"{role}_rest", "sport": sport, "days": sorted(days & off)})
-            if own and days - own:
-                out.append({"kind": f"{role}_outside", "sport": sport, "days": sorted(days - own)})
-        if own and long and own <= long:
-            out.append({"kind": "only_long", "sport": sport, "days": sorted(own)})
+        if sport == "swim":
+            days, kind = set(prefs.get("swim_days") or []), "swim_rest"
+        else:
+            days, kind = set(prefs.get(f"long_{sport}_days") or []), "long_rest"
+        if days & off:
+            out.append({"kind": kind, "sport": sport, "days": sorted(days & off)})
     return out
 
 
@@ -213,71 +221,21 @@ def _hard(s: dict[str, Any], strength_counts: bool = False) -> bool:
     )
 
 
-def open_water(s: dict[str, Any], months: list[int] | None) -> bool:
-    """The week's open-water swim: the technique swim in its open-water focus week
-    (``swim_drills``), in the open-water season (``months``; None: every month)."""
-    from vibesynergy.query import swim_drills
-
-    week = (s.get("params") or {}).get("week")
-    if s.get("template") != "swim_technique" or not isinstance(week, int):
-        return False
-    if swim_drills.focus_for_week(week) != "open_water":
-        return False
-    return months is None or date.fromisoformat(s["date"]).month in months
-
-
-def wanted(
-    s: dict[str, Any], prefs: dict[str, Any], *, open_water_week: bool = False
-) -> tuple[list[int], str] | None:
-    """The weekdays a session wants and the preference that says so, or None: the role's own
-    preference first (test, brick, long, key, open water), then the sport's days. A hard
-    session never wants a day that stays easy. (The general "hard days" and "longest
-    session" of before #290 F19 are moved to the per-sport days by ``migrate``.)"""
+def wanted(s: dict[str, Any], prefs: dict[str, Any]) -> tuple[list[int], str] | None:
+    """The weekdays a session wants and the preference that says so, or None: a long run or
+    long ride its long-session days, a swim the swim days. A brick has no days of its own:
+    it moves with its ride (#335)."""
     sport, role = s["sport"], _role(s)
     if sport not in SPORTS or s.get("fixed"):
         return None
-    sport_days = list(prefs.get(f"{sport}_days") or [])
-    hard = _hard(s)
     found: tuple[list[int], str] | None = None
-    if role == "test" and prefs.get("test_days"):
-        found = (prefs["test_days"], "test_days")
-    elif role == "brick" and prefs.get("brick_days"):
-        found = (prefs["brick_days"], "brick_days")
-    elif role == "long" and prefs.get(f"long_{sport}_days"):
+    if role == "long" and prefs.get(f"long_{sport}_days"):
         found = (prefs[f"long_{sport}_days"], f"long_{sport}_days")
-    elif role.startswith("key") and prefs.get(f"key_{sport}_days"):
-        found = (prefs[f"key_{sport}_days"], f"key_{sport}_days")
-    elif open_water_week and prefs.get("open_water_days"):
-        found = (prefs["open_water_days"], "open_water_days")
-    if found is None and sport_days:
-        found = (sport_days, f"{sport}_days")
-    easy = set(prefs.get("easy_days") or [])
-    if hard and easy:
-        if found is None:
-            found = ([d for d in range(7) if d not in easy], "easy_days")
-        else:
-            kept = [d for d in found[0] if d not in easy]
-            found = (kept or found[0], found[1])
+    elif sport == "swim" and prefs.get("swim_days"):
+        found = (prefs["swim_days"], "swim_days")
     if found is None or not found[0]:
         return None
     return sorted(found[0]), found[1]
-
-
-def wanted_time(s: dict[str, Any], prefs: dict[str, Any]) -> tuple[list[str], str] | None:
-    """The times of day a session wants: its role's (key, long, easy), else its sport's."""
-    role, sport = _role(s), s["sport"]
-    keys = []
-    if role.startswith("key"):
-        keys.append("key_time")
-    elif role == "long":
-        keys.append("long_time")
-    elif role in _EASY_ROLES:
-        keys.append("easy_time")
-    keys.append(f"{sport}_time")
-    for key in keys:
-        if prefs.get(key):
-            return list(prefs[key]), key
-    return None
 
 
 # Placing a week --------------------------------------------------------------------------------
@@ -300,7 +258,6 @@ class Week:
     gap: int = 0
     across: bool = True
     strength_counts: bool = False
-    months: list[int] | None = None
     # A B race's easy days (#290 F30): a session that is not easy stays where it is there
     # (the race window eases it or it goes), so the week's other days do not get fuller.
     keep: set[date] = field(default_factory=set)
@@ -355,9 +312,8 @@ class Week:
         """Why ``s`` cannot go on weekday ``d`` (None: it fits): a rest day, a blocked day, a
         fixed moment of its sport (or a hard one, for a hard session), another session of its
         sport (a test has its day to itself; without doubles one a day; never a second
-        endurance session of the sport), a day that stays
-        easy or the method's hard days and spacing (for a hard session), or the most
-        sessions a day."""
+        endurance session of the sport), the method's hard days
+        and spacing (for a hard session), or the most sessions a day."""
         here = self.monday + timedelta(days=d)
         if d in self.rest:
             return "rest"
@@ -388,8 +344,6 @@ class Week:
             if is_endurance(s) and any(is_endurance(o) for o in same):
                 return "sport"  # one endurance session of a sport a day (#290 F23)
         if hard:
-            if d in set(self.prefs.get("easy_days") or []):
-                return "easy_day"
             hard_days = {
                 date.fromisoformat(o["date"])
                 for o in out
@@ -468,7 +422,7 @@ def arrange(week: Week, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
         key=lambda s: (_ORDER.get(_role(s), 9), s["date"]),
     )
     for s in queue:
-        found = wanted(s, prefs, open_water_week=open_water(s, week.months))
+        found = wanted(s, prefs)
         if found is None:
             continue
         days, key = found
@@ -478,16 +432,8 @@ def arrange(week: Week, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if week.day(s) not in days:
                 s["pref_why"] = "blocked"  # a B race's easy days: it stays (#290 F30)
             continue
-        partner = _partner(s, out)
-        if (
-            partner is not None
-            and s["sport"] == "ride"
-            and _role(partner) == "brick"
-            and wanted(partner, prefs) is not None
-        ):
-            s["pref_why"] = "brick"  # the ride follows its brick's preference
-            continue
-        _place_one(week, s, days, partner, out)
+        # A brick has no days of its own: it moves with its long ride (#335).
+        _place_one(week, s, days, _partner(s, out), out)
     if prefs.get("max_per_day"):
         _spread(week, out)
     return sorted(out, key=lambda s: (s["date"], s["sport"]))
@@ -607,15 +553,6 @@ def _place_one(
     if onto(days):
         return
     s["pref_why"] = why
-    # A key session keeps to its sport's own days when its own preferred days do not fit
-    # (#290 F33): the day of an easy session of its sport before a day outside them.
-    own = [d for d in week.prefs.get(f"{s['sport']}_days") or [] if d not in days]
-    if key and own:
-        if home in own and fits(home) is None:
-            return
-        if onto(own):
-            return
-        days = days + own
     rest = [d for d in range(7) if d not in days and (d == home or fits(d) is None)]
     if rest:
         best = min(
@@ -668,81 +605,13 @@ def _spread(week: Week, out: list[dict[str, Any]]) -> None:
                 break
 
 
-def assign_times(sessions: list[dict[str, Any]], prefs: dict[str, Any]) -> None:
-    """The time of day on a day with two or more sessions (#270): each session its role's or
-    sport's preferred time when that is still free (a fixed moment keeps its own time), else
-    the time it had or the first one free, with ``pref_time`` saying whether the preference
-    was met. A brick goes with its ride."""
-    if not any(prefs.get(k) for k in TIME_KEYS):
-        return
-    days: dict[str, list[dict[str, Any]]] = {}
-    for s in sessions:
-        if s["sport"] not in _LIGHT:
-            days.setdefault(s["date"], []).append(s)
-    for group in days.values():
-        if len(group) < 2:
-            continue
-        fixed_times = {f.get("time") for f in group if f.get("fixed") and f.get("time")}
-        taken = set(fixed_times)
-        mine = sorted(
-            (s for s in group if not s.get("fixed") and _role(s) != "brick"),
-            key=lambda s: (_ORDER.get(_role(s), 6 if s["sport"] != "strength" else 7), s["sport"]),
-        )
-        for s in mine:
-            want = wanted_time(s, prefs)
-            if want is None:
-                continue
-            times, key = want
-            free = [t for t in times if t not in taken]
-            if free:
-                s["time"] = free[0]
-                s["pref_time"] = {"key": key, "times": times, "ok": True}
-            else:
-                why = "fixed_time" if any(t in fixed_times for t in times) else "slot"
-                spare = [t for t in TIMES if t not in taken]
-                if (not s.get("time") or s["time"] in taken) and spare:
-                    s["time"] = spare[0]
-                s["pref_time"] = {"key": key, "times": times, "ok": False, "why": why}
-            if s.get("time"):
-                taken.add(s["time"])
-        timed = [s for s in mine if s.get("time")]
-        for s in mine:
-            if s.get("time") or not timed:
-                continue
-            spare = [t for t in ("morning", "evening", "afternoon") if t not in taken]
-            if spare:
-                s["time"] = spare[0]
-                taken.add(spare[0])
-        for s in group:
-            if _role(s) == "brick":
-                ride = next((o for o in group if o["sport"] == "ride" and o.get("time")), None)
-                if ride is not None:
-                    s["time"] = ride["time"]
-
-
 # What the entry says ---------------------------------------------------------------------------
 
 DAY_SHORT = ("ma", "di", "wo", "do", "vr", "za", "zo")
 LABEL = {
     "swim_days": "zwemmen",
-    "run_days": "lopen",
-    "ride_days": "fietsen",
     "long_run_days": "lange duurloop",
     "long_ride_days": "lange rit",
-    "brick_days": "brick",
-    "key_run_days": "sleutelsessie lopen",
-    "key_ride_days": "sleutelsessie fietsen",
-    "key_swim_days": "sleutelsessie zwemmen",
-    "test_days": "test",
-    "open_water_days": "open water",
-    "easy_days": "harde sessies",
-    "key_time": "sleutelsessies",
-    "long_time": "lange sessies",
-    "easy_time": "rustige sessies",
-    "swim_time": "zwemmen",
-    "run_time": "lopen",
-    "ride_time": "fietsen",
-    "strength_time": "kracht",
     "max_per_day": "sessies per dag",
 }
 WHY = {
@@ -750,15 +619,10 @@ WHY = {
     "blocked": "een wedstrijd of een dag dat je niet kunt",
     "fixed": "een vast moment",
     "sport": "een andere sessie van die sport op die dag",
-    "easy_day": "een dag die rustig blijft",
     "hard_days": "de regel voor harde dagen",
     "max_per_day": "het maximum aantal sessies per dag",
-    "brick": "de brick gaat voor",
-    "fixed_time": "een vast moment op dat tijdstip",
-    "slot": "een andere sessie op dat tijdstip",
     "other": "het weekpatroon",
 }
-TIME_WORD = {"morning": "'s ochtends", "afternoon": "'s middags", "evening": "'s avonds"}
 
 
 def days_text(days: list[int], joiner: str = " of ") -> str:
@@ -766,14 +630,10 @@ def days_text(days: list[int], joiner: str = " of ") -> str:
 
 
 def wish_text(key: str, prefs: dict[str, Any]) -> str:
-    """The preference in words: "lange duurloop op za of zo", "sleutelsessies 's ochtends"."""
+    """The preference in words: "lange duurloop op za of zo", "hoogstens 2 sessies per dag"."""
     label = LABEL.get(key, key)
-    if key == "easy_days":
-        return f"{label} niet op {days_text(prefs.get('easy_days') or [], ', ')}"
     if key == "max_per_day":
         return f"hoogstens {prefs.get('max_per_day')} {label}"
-    if key in TIME_KEYS:
-        return f"{label} {' of '.join(TIME_WORD[t] for t in prefs.get(key) or [])}"
     return f"{label} op {days_text(prefs.get(key) or [])}"
 
 
@@ -785,7 +645,6 @@ class Tally:
     total: Counter[str] = field(default_factory=Counter)
     met: Counter[str] = field(default_factory=Counter)
     missed: dict[tuple[str, str], list[tuple[str, int | None]]] = field(default_factory=dict)
-    kb_missing: set[str] = field(default_factory=set)
 
     def week(self, start: str, sessions: list[dict[str, Any]], prefs: dict[str, Any]) -> None:
         """Count one week's final sessions (after relocation and the races)."""
@@ -802,12 +661,6 @@ class Tally:
                 if not ok:
                     why = s.get("pref_why") or _moved_why(s)
                     landed.setdefault(key, (why, d))
-            timed = s.get("pref_time")
-            if timed:
-                key = timed["key"]
-                seen[key] = seen.get(key, True) and timed["ok"]
-                if not timed["ok"]:
-                    landed.setdefault(key, (timed.get("why") or "other", -1))
         most = prefs.get("max_per_day")
         if most:
             per_day = Counter(s["date"] for s in sessions if takes_place(s))
@@ -827,15 +680,6 @@ class Tally:
         """The entry's lines: where the preferences landed (one line), then per preference
         and reason the weeks it was not met, with the day it went to."""
         out: list[dict[str, Any]] = []
-        for rule in sorted(self.kb_missing):
-            out.append(
-                {
-                    "kind": "kb_rule_missing",
-                    "rule": rule,
-                    "text": "De kennisbank heeft geen seizoen voor open water "
-                    "([open_water] months): de voorkeursdag voor open water geldt het hele jaar.",
-                }
-            )
         if not self.total:
             return out
         parts = []
@@ -872,21 +716,15 @@ class Tally:
 
 SPORT_WORD = {"run": "lopen", "ride": "fietsen", "swim": "zwemmen"}
 CONFLICT_TEXT = {
-    "key_easy": "een dag voor sleutelsessies is ook een dag die rustig blijft ({days}); de "
-    "rustige dag gaat voor",
-    "key_rest": "een dag voor sleutelsessies is een rustdag ({days}); de rustdag gaat voor",
     "long_rest": "een dag voor de lange sessie is een rustdag ({days}); de rustdag gaat voor",
-    "key_outside": "een dag voor sleutelsessies is geen dag van die sport ({days})",
-    "long_outside": "een dag voor de lange sessie is geen dag van die sport ({days})",
-    "only_long": "alle dagen van die sport zijn dagen voor de lange sessie ({days}); de andere "
-    "sessies hebben een andere dag nodig",
+    "swim_rest": "een zwemdag is een rustdag ({days}); de rustdag gaat voor",
 }
 
 
 def conflict_notes(
     prefs: dict[str, Any], sports: tuple[str, ...], rest: list[int] | None
 ) -> list[dict[str, Any]]:
-    """The entry's line for day choices that contradict each other (#290 F19), the same
+    """The entry's line for day choices that contradict the rest days (#290 F19), the same
     warning the form gives before a build; none when they agree."""
     found = conflicts(prefs, sports, rest)
     if not found:
@@ -911,5 +749,5 @@ def _moved_why(s: dict[str, Any]) -> str:
 
 
 def _key_order(key: str) -> int:
-    order = (*DAY_KEYS, "max_per_day", *TIME_KEYS)
+    order = (*DAY_KEYS, "max_per_day")
     return order.index(key) if key in order else len(order)

@@ -13,6 +13,24 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The plan builder asks for fewer days (#335). "Voorkeuren" now holds only your swim days
+  (also the days the pool is open), the day of your long run and your long ride, and at most
+  sessions a day; rest days, strength days and fixed moments stay where they were. Your
+  training method places every other session, the brick goes with the long ride unless a
+  fixed moment says otherwise, and the AI coach moves a single session when you ask. The run
+  and ride days, key-session days, the brick, test and open-water days, the days that stay
+  easy and every time of day are gone. If you chose any of them before, they stay in your
+  settings but the plan ignores them; the builder and the preview name them once, and your
+  next Save in the builder removes them. The warning for contradicting choices now only
+  checks a long-session or swim day that is also a rest day.
+- The plan builder's seven sections are one accordion (#334, the builder part): opening one
+  closes the others and scrolls it into view when its title was out of sight. A closed
+  section keeps its one-line summary up to date while you edit.
+- For AI apps: `vibesynergy_plan_settings_set` takes only `swim_days`, `long_run_days`,
+  `long_ride_days` and `max_per_day` in `preferences` (#335). The dropped keys are refused;
+  passing one as `[]` removes a stored value. The preview names stored ones in a
+  `preferences_unused` warning.
+
 - Pain is judged per complaint and per sport now (#328). Before, any complaint at 7/10 or
   more made the whole day a rest day for every sport, even when the pain was a short peak
   during one movement. When you log pain, "More about the pain (optional)" lets you say how

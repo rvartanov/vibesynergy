@@ -403,6 +403,33 @@ def _race_windows(
     return sorted(out, key=lambda e: e["date"] or e["date_before"] or "")
 
 
+def _unused_preferences(
+    before: dict[str, Any], after: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    """The stored day choices the builder no longer uses (#335), as one warning: ``keys``,
+    and ``removed`` when this change leaves them out (the builder form's save does)."""
+    from vibesynergy.query import plan_preferences
+
+    keys = plan_preferences.unused(before.get("preferences"))
+    if not keys:
+        return []
+    left = plan_preferences.unused((after if after is not None else before).get("preferences"))
+    return [
+        {
+            "kind": "preferences_unused",
+            "keys": keys,
+            "removed": not left,
+            "text": "Niet meer gebruikt in de schemabouwer: "
+            + ", ".join(keys)
+            + (
+                "; deze wijziging haalt ze weg."
+                if not left
+                else "; het schema negeert ze en de volgende keer opslaan haalt ze weg."
+            ),
+        }
+    ]
+
+
 def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The revision's flags as warnings for the preview (the same words as its entry)."""
     from vibesynergy.query import plan_revision
@@ -545,6 +572,8 @@ def preview(
         "new_sports": [],
         "horizon_end": horizon_end.isoformat(),
     }
+    before = plan_builder.chosen_settings(data_dir)
+    out["warnings"] = _unused_preferences(before, chosen)
     before_races = races.rows(engine, today, since=today)
     with plan_builder.pending(chosen), races.pending(rows):
         after_races = races.rows(engine, today, since=today)
@@ -586,7 +615,7 @@ def preview(
         for k in out["sessions"]:
             out["sessions"][k] += len(item[k])
     out["races"] = _race_windows(engine, changes, before_races, after_races)
-    out["warnings"] = _warnings(done["flags"])
+    out["warnings"] = _unused_preferences(before, chosen) + _warnings(done["flags"])
     _choice_edits(out["warnings"], now, rows)
     season = done.get("season") or {}
     out["blocks"] = season.get("blocks") or []

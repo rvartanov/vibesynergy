@@ -521,34 +521,40 @@ Details: [SOURCES.md](SOURCES.md).
   day): each week the builder picks the best day from what you allow. Strength had no choice
   of days before; now it has (`strength_place`). The preview shows where each one lands, the
   time of day next to a fixed moment, the day a session moved from and a lighter version.
-- **Day and time preferences** (#270): a "Voorkeuren" section in the plan builder and
-  `preferences` in `vibesynergy_plan_settings_set`, all optional: swim days (also the days
-  the pool is open), run days and ride days; the day of the long run, the long ride, the
-  brick (with its ride), the key sessions per sport, the test (in a test week) and the
-  open-water swim (the technique swim of its open-water week, in the season of
-  `[open_water] months` of the season method; without that rule all year, named); days
-  that stay easy and at most so many sessions a day (#290 F29: the builder's own sessions;
-  an easy or "sometimes" fixed moment takes no slot, a moderate or hard one does); and a
-  time of day (morning,
-  afternoon, evening) for key, long and easy sessions or per sport, used on a day with two
-  sessions. Every day preference is several weekdays or "Geen voorkeur" (the default); the
-  preference rows are an accordion, one open at a time. A
-  preference is soft: a session goes to its preferred day nearest to it when the rest days,
-  races, fixed moments, one session of a sport a day (without doubles; an easy session of
-  that sport swaps days when that is all that is in the way) and the method's hard days and
-  spacing allow; otherwise to the day nearest a preferred day that fits. A fixed moment
-  wins. Relocated sessions (#268) prefer their preferred days too. The preview and the
-  revision entry list where the preferences landed ("lange duurloop op za: 16 van 18
-  weken") and each one not met, with why, the day it went to and the weeks; the draft marks
-  "jouw dag" or "niet op jouw dag" per session.
-- **The plan builder in sections** (#270): seven closed rows with a one-line summary, the
-  first open: Doel en sport, Methode, Uren en ritme, Kracht mobiliteit en core, Vaste
-  momenten, Voorkeuren, Wedstrijden. Weekday choices (rest days, strength, mobility and core
+- **Day preferences** (#270, trimmed in #335): a "Voorkeuren" section in the plan builder
+  and `preferences` in `vibesynergy_plan_settings_set`, all optional and few: the swim days
+  (also the days the pool is open), the day of the long session per sport that has one (the
+  long run, the long ride; the brick goes with the long ride unless a fixed moment says
+  otherwise) and at most so many sessions a day (#290 F29: the builder's own sessions; an
+  easy or "sometimes" fixed moment takes no slot, a moderate or hard one does). Rest days,
+  strength days and fixed moments are their own settings. Your training method places every
+  other session, and the AI coach moves a single one when you ask. Every day preference is
+  several weekdays or "Geen voorkeur" (the default); the preference rows are an accordion,
+  one open at a time. A preference is soft: a session goes to its preferred day nearest to
+  it when the rest days, races, fixed moments, one session of a sport a day (without
+  doubles; an easy session of that sport swaps days when that is all that is in the way)
+  and the method's hard days and spacing allow; otherwise to the day nearest a preferred day
+  that fits. A fixed moment wins. Relocated sessions (#268) prefer their preferred days too.
+  The preview and the revision entry list where the preferences landed ("lange duurloop op
+  za: 16 van 18 weken") and each one not met, with why, the day it went to and the weeks;
+  the draft marks "jouw dag" or "niet op jouw dag" per session. A long-session or swim day
+  that is also a rest day is warned in the form and named in the notes.
+- **Fewer day choices** (#335): the run and ride days, the key-session days per sport, the
+  brick, test and open-water days, the days that stay easy and every time of day are gone
+  from the builder. A value you stored for one of them stays in your settings but the
+  builder ignores it; the builder page and the preview name them once ("Niet meer
+  gebruikt"), and your next Save in the builder removes them. An AI client that still sets
+  one gets a clear refusal; passing it as `[]` removes it.
+- **The plan builder in sections** (#270, #334): seven closed rows with a one-line summary,
+  the first open: Doel en sport, Methode, Uren en ritme, Kracht mobiliteit en core, Vaste
+  momenten, Voorkeuren, Wedstrijden. They are one accordion: opening a section closes the
+  others and, when its title is out of sight, scrolls it to the top; a closed section keeps
+  its summary up to date while you edit. The fixed moments and the preference rows inside
+  are accordions of their own. Weekday choices (rest days, strength, mobility and core
   days, every day preference) are toggle chips (Ma … Zo and "Geen voorkeur") with
   `aria-pressed`; each preference is a closed row with its choice ("Lange duurloop: za of
-  zo"). Options show only when they apply (an add-on's options while it is on, the test day
-  with test weeks on, the brick for a triathlon, the time of day with two sessions possible).
-  Open sections stay open while you work, and Save stays at the bottom of the screen.
+  zo"). Options show only when they apply (an add-on's options while it is on, the long
+  ride and swim days for a plan with those sports). Save stays at the bottom of the screen.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
   taper, season length, add-ons and their placements, rest days, fixed and "sometimes"

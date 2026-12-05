@@ -22,3 +22,36 @@ export function oneOpenPerGroup(root = document) {
 export function firstOpen(keys, open) {
   return keys.find((k) => open?.has?.(k)) ?? null;
 }
+
+// Opening a row by hand scrolls it to the top when its title is not in view (#334): closing
+// the open one above it can push the new one out of sight. Only rows matching `selector`,
+// only when the athlete opened it (a click or Enter/Space on its summary), never when a
+// redraw opens one. The html's scroll-padding keeps it clear of the sticky header.
+const scrolling = new WeakMap();
+
+export function scrollOnOpen(root = document, selector = "details") {
+  if (!scrolling.has(root)) scrolling.set(root, new Set());
+  const selectors = scrolling.get(root);
+  if (selectors.has(selector)) return;
+  selectors.add(selector);
+  let clicked = null;
+  root.addEventListener("click", (event) => {
+    const summary = event.target.closest?.("summary");
+    const details = summary?.parentElement;
+    if (details instanceof HTMLDetailsElement && details.matches(selector) && summary === details.querySelector(":scope > summary")) clicked = details;
+  }, true);
+  root.addEventListener("toggle", (event) => {
+    const opened = event.target;
+    if (opened !== clicked) return;
+    clicked = null;
+    if (!opened.open) return;
+    requestAnimationFrame(() => {
+      const summary = opened.querySelector(":scope > summary") || opened;
+      const box = summary.getBoundingClientRect();
+      const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+      if (box.top >= pad && box.bottom <= window.innerHeight) return; // already in view
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      opened.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+    });
+  }, true);
+}

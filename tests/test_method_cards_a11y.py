@@ -44,9 +44,11 @@ def test_method_cards_by_keyboard(runtime):
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
-        # The builder's sections are closed rows (#270): Methode and Uren en ritme by keyboard.
-        open_section(page, "method")
+        # The builder's sections are closed rows (#270), one open at a time (#334): Uren en
+        # ritme for the taper's help line, then Methode by keyboard.
         open_section(page, "hours")
+        assert page.locator("#help-taper").inner_text().startswith("Taperweken")
+        open_section(page, "method")
 
         options = page.locator("[name=method] option")
         ids = [options.nth(i).get_attribute("value") for i in range(options.count())]
@@ -60,7 +62,6 @@ def test_method_cards_by_keyboard(runtime):
         assert cards.get_attribute("data-method-card") == "friel"
         assert cards.get_attribute("open") is None
         assert page.locator(".method-field > [data-method-card='friel']").count() == 1
-        assert page.locator("#help-taper").inner_text().startswith("Taperweken")
 
         # The next stop after the choice is the card, and Enter opens it.
         page.locator("[name=method]").focus()

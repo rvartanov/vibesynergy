@@ -229,19 +229,17 @@ def register(kit: ToolKit) -> None:
         race block does not fit his hours or weeks: the goal lowered to finishing, or the
         whole block with the risk accepted; the preview's block warning lists the choices,
         moving the race to C or raising the hours are a race change and hours_min/max),
-        preferences (#270, the athlete's day and time preferences, all optional and soft:
-        the builder follows them when the method's spacing and hard-day rules, rest days,
-        races and fixed moments allow, else it takes the nearest day that fits and the
-        preview and revision entry say so; a fixed moment wins. Day keys, each a list of
-        weekdays 0-6, [] = no preference: swim_days, run_days, ride_days, long_run_days,
-        long_ride_days, brick_days, key_run_days, key_ride_days, key_swim_days, test_days,
-        open_water_days (the open-water swim in its season, KB [open_water] months),
-        easy_days (days that stay easy); time keys, each a list of morning|afternoon|evening
-        for days with two sessions: key_time, long_time, easy_time, swim_time, run_time,
-        ride_time, strength_time; max_per_day 1-4 (the builder's own sessions; an easy or
-        optional fixed moment takes no slot). The old hard_days and longest are moved to the
-        per-sport key and long days (#290). Keys you pass replace those keys; the others
-        stay). Only what you pass changes. These are the
+        preferences (#270, #335: the athlete's day preferences, all optional and soft: the
+        builder follows them when the method's spacing and hard-day rules, rest days, races
+        and fixed moments allow, else it takes the nearest day that fits and the preview and
+        revision entry say so; a fixed moment wins. swim_days, long_run_days and
+        long_ride_days, each a list of weekdays 0-6, [] = no preference (the brick follows
+        the long ride); max_per_day 1-4 (the builder's own sessions; an easy or optional
+        fixed moment takes no slot). The method places everything else: to move one
+        session use vibesynergy_plan_session_move. Choices no longer used (run_days,
+        ride_days, key and brick days, test_days, open_water_days, easy_days, hard_days and
+        every *_time) are refused; passing one as [] or null removes a stored value. Keys
+        you pass replace those keys; the others stay). Only what you pass changes. These are the
         athlete's choices: change them only when he asks. With requested_by_athlete and
         request_ref (his words, or comment:<id> of his comment on a revision) the athlete's
         own agent and the primary AI coach change it at once: the season plan is rebuilt
@@ -277,6 +275,19 @@ def register(kit: ToolKit) -> None:
             }.items()
             if v is not None
         }
+        if preferences:
+            from vibesynergy.query import plan_preferences
+
+            dropped = [
+                k for k in plan_preferences.UNUSED if preferences.get(k) not in (None, [], "")
+            ]
+            if dropped:
+                raise ToolError(
+                    "preferences no longer used (#335): "
+                    + ", ".join(dropped)
+                    + "; the method places these sessions (vibesynergy_plan_session_move"
+                    " moves one)"
+                )
         for key, value in (("mobility", mobility), ("core", core), ("preferences", preferences)):
             if value is not None:
                 stored = plan_builder.chosen_settings(rt.settings.data_dir).get(key) or {}

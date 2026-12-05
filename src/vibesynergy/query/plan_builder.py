@@ -985,12 +985,12 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             },
             # Strength days (#268): fixed weekdays and/or placements combined.
             "strength_place": {"placements": list(STRENGTH_PLACEMENTS)},
-            # Day and time preferences (#270): every day one is several weekdays or none.
+            # Day preferences (#270, #335): every day one is several weekdays or none. The
+            # stored choices no longer used are named once, until the next save drops them.
             "preferences": {
                 "days": list(plan_preferences.DAY_KEYS),
-                "times": list(plan_preferences.TIME_KEYS),
-                "time_values": list(plan_preferences.TIMES),
                 "max_per_day": list(plan_preferences.MAX_PER_DAY),
+                "unused": plan_preferences.unused(current.get("preferences")),
             },
         },
     }
@@ -4136,22 +4136,13 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     relocated = 0
     below: dict[str, list[tuple[str, float]]] = {}
     limits_missing: set[str] = set()
-    # The athlete's day and time preferences (#270): soft, named when not met.
+    # The athlete's day preferences (#270, #335): soft, named when not met.
     prefs = plan_preferences.stored(current)
     tally = plan_preferences.Tally()
     # Day choices that contradict each other are named, as the form warns (#290 F19).
     notes += plan_preferences.conflict_notes(
         prefs, tuple(split), list(current.get("rest_days") or [])
     )
-    months = (
-        (kb.get("open_water") or {}).get("months")
-        if isinstance(kb.get("open_water"), dict)
-        else None
-    )
-    if not (isinstance(months, list) and all(isinstance(m, int) for m in months)):
-        months = None
-        if prefs.get("open_water_days"):
-            tally.kb_missing.add("open_water.months")
     across, strength_counts = _hard_rule(plan)
     # The long sessions start from what the athlete does now and grow in steps (#290 F20).
     longs = LongSessions(limit_rules, distance, frame, plan, (begin or {}).get("longest"))
@@ -4290,7 +4281,6 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                     else plan.min_gap_days,
                     across=across,
                     strength_counts=strength_counts,
-                    months=months,
                 ),
             )
         args = (monday, w, minutes, current, method, values["pattern"], fresh, specs, limit)
@@ -4386,9 +4376,6 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 # the build-up does not count from it.
                 s = {**s, "eased_for": "race"}
             kept.append(s)
-        if prefs:
-            # Two sessions on a day: the preferred time of day for each (#270).
-            plan_preferences.assign_times(kept, prefs)
         if mobility:
             # Each fixed moment the method counts as mobility stands for one session (#249).
             wanted = max(mobility["per_week"] - effect["mobility"], 0)

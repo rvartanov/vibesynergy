@@ -20,19 +20,21 @@
 // settings and the race priorities together.
 // The form is seven sections (#270), each a closed row with a one-line summary and the first
 // open: Doel en sport, Methode, Uren en ritme, Kracht mobiliteit en core, Vaste momenten,
-// Voorkeuren, Wedstrijden. Weekday choices are toggle chips (aria-pressed) with "Geen
+// Voorkeuren, Wedstrijden. They are one accordion (#334): opening one closes the others and
+// scrolls it into view. Weekday choices are toggle chips (aria-pressed) with "Geen
 // voorkeur"; options show only when they apply; Save stays at the bottom of the screen.
-// Voorkeuren holds the day and time preferences: soft, named in the preview when not met.
+// Voorkeuren holds the day preferences (#335: swim days, the long run and long ride, at most
+// sessions a day): soft, named in the preview when not met.
 // What you fill in is also kept in this tab (#266, dirty_forms.js): after a reload the
 // builder offers it back, until you carry it out or save it as a draft. While the form has
 // unsaved input the page never refreshes by itself.
-import { firstOpen, oneOpenPerGroup } from "./accordion.js";
+import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { get } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
 import { prefConflicts } from "./plan_prefs_check.js";
-import { bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText } from "./plan_preview.js";
+import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
 
 const LABELS = {
   run: N("Running"),
@@ -451,59 +453,30 @@ function raceEdits(form, data) {
   return out;
 }
 
-// Day and time preferences (#270) -----------------------------------------------------------
+// Day preferences (#270, trimmed in #335) ---------------------------------------------------
 // All optional and soft: the plan follows them when the method's spacing and hard-day rules
-// allow, otherwise the nearest day that fits, named in the preview. A fixed moment wins.
-// Every day preference is several weekdays or none; each is a closed row with its choice
-// ("Long run: Sat or Sun"), opened to change it.
+// allow, otherwise the nearest day that fits, named in the preview. A fixed moment wins. Only
+// the swim days and the long-session day per sport with one, plus at most sessions a day: the
+// method places the rest, and the AI coach moves a single session. Every day preference is
+// several weekdays or none; each is a closed row with its choice ("Long run: Sat or Sun").
 const PREF_DAYS = {
   swim_days: [N("Swim days"), N("Also the days the pool is open.")],
-  run_days: [N("Run days"), ""],
-  ride_days: [N("Ride days"), N("Indoors and outdoors.")],
   long_run_days: [N("Long run"), ""],
   long_ride_days: [N("Long ride"), ""],
-  brick_days: [N("Brick"), N("The long ride with the run straight after it.")],
-  key_run_days: [N("Key sessions running"), N("For example intervals on Tuesday or Thursday.")],
-  key_ride_days: [N("Key sessions cycling"), ""],
-  key_swim_days: [N("Key sessions swimming"), ""],
-  test_days: [N("Test day"), N("When a test week comes.")],
-  open_water_days: [N("Open water"), N("In the open-water season.")],
-  easy_days: [N("Days that stay easy"), N("For example the day before a busy work day.")],
 };
-const PREF_TIMES = {
-  key_time: N("Key sessions"), long_time: N("Long sessions"), easy_time: N("Easy sessions"),
-  swim_time: N("Swimming"), run_time: N("Running"), ride_time: N("Cycling"), strength_time: N("Strength"),
-};
-const TIME_CHOICES = ["morning", "afternoon", "evening"];
-// Day choices that contradict each other (#290 F19): warned before you build.
+// Day choices that contradict the rest days (#290 F19): warned before you build.
 const CONFLICTS = {
-  key_easy: N("{sport}: a key-session day is also a day that stays easy ({days}). The easy day wins."),
-  key_rest: N("{sport}: a key-session day is a rest day ({days}). The rest day wins."),
   long_rest: N("{sport}: a long-session day is a rest day ({days}). The rest day wins."),
-  key_outside: N("{sport}: a key-session day is not one of the sport's days ({days})."),
-  long_outside: N("{sport}: a long-session day is not one of the sport's days ({days})."),
-  only_long: N("{sport}: all of the sport's days are long-session days ({days}); its other sessions need another day."),
+  swim_rest: N("{sport}: a swim day is a rest day ({days}). The rest day wins."),
 };
 
 // The plan's own sports: a triathlon has all three.
 const planSports = (s) => (s.sport === "triathlon" ? ["swim", "ride", "run"] : [s.sport].filter((x) => ["swim", "ride", "run"].includes(x)));
 
 // The preferences that apply to these settings (#270: show options only when they apply).
-function prefGroups(s) {
+function prefKeys(s) {
   const sports = planSports(s);
-  const days = [
-    [N("Per sport"), sports.map((x) => `${x}_days`)],
-    [N("Per session"), [
-      sports.includes("run") && "long_run_days", sports.includes("ride") && "long_ride_days",
-      s.sport === "triathlon" && "brick_days", ...sports.map((x) => `key_${x}_days`),
-      s.tests && "test_days", sports.includes("swim") && "open_water_days",
-    ].filter(Boolean)],
-    [N("Week shape"), ["easy_days"]],
-  ];
-  const times = s.doubles || sports.length > 1 || s.strength
-    ? ["key_time", "long_time", "easy_time", ...sports.map((x) => `${x}_time`), ...(s.strength ? ["strength_time"] : [])]
-    : [];
-  return { days, times };
+  return [sports.includes("swim") && "swim_days", sports.includes("run") && "long_run_days", sports.includes("ride") && "long_ride_days"].filter(Boolean);
 }
 
 const lower = (x) => String(x).toLocaleLowerCase(locale());
@@ -511,27 +484,30 @@ const orList = (items) => items.join(` ${t("or")} `);
 
 function prefChoice(key, value) {
   if (!value?.length) return t("no preference");
-  if (key.endsWith("_time")) return orList(value.map((v) => lower(t(FIXED_TIMES[v] || v))));
   return orList(value.map((d) => lower(shortWeekday(Number(d)))));
 }
 
 // Preference rows are an accordion (#247): one named group, one row open at a time.
-function prefRowHtml(key, value, openKey) {
-  const days = key.endsWith("_days");
-  const [title, hint] = days ? PREF_DAYS[key] : [PREF_TIMES[key], ""];
-  const values = days ? null : TIME_CHOICES.map((v) => [v, t(FIXED_TIMES[v]), t(FIXED_TIMES[v])]);
+function prefRowHtml(key, value, openKey, s) {
+  const [title, own] = PREF_DAYS[key];
+  // The brick goes with the long ride (#335): said where there is one.
+  const hint = key === "long_ride_days" && s.sport === "triathlon" ? N("The brick goes with it, unless a fixed moment says otherwise.") : own;
   return `<details class="collapsible pref-row" name="builder-prefs" data-pref-row="${key}" data-open-key="pref-${key}"${openKey === `pref-${key}` ? " open" : ""}>
     <summary>${esc(t(title))} <span class="sub" data-pref-summary="${key}">${esc(prefChoice(key, value))}</span></summary>
-    ${chipsHtml(`pref-${key}`, value, { legend: t(title), hint: hint ? t(hint) : "", values, hideLegend: true })}</details>`;
+    ${chipsHtml(`pref-${key}`, value, { legend: t(title), hint: hint ? t(hint) : "", hideLegend: true })}</details>`;
 }
 
-function prefsHtml(s, open) {
+function unusedHtml(c) {
+  const text = unusedText(c.preferences?.unused);
+  if (!text) return "";
+  return `<div class="notice" data-pref-unused><p>${esc(t("No longer used: {list}. The plan ignores these choices now; your next Save removes them.", { list: text }))}</p></div>`;
+}
+
+function prefsHtml(s, c, open) {
   const p = s.preferences || {};
-  const { days, times } = prefGroups(s);
-  const openKey = firstOpen([...days.flatMap(([, keys]) => keys), ...times].map((k) => `pref-${k}`), open);
-  const groups = days.map(([title, keys]) => (keys.length
-    ? `<h3>${esc(t(title))}</h3><div class="pref-rows">${keys.map((k) => prefRowHtml(k, p[k], openKey)).join("")}</div>`
-    : "")).join("");
+  const keys = prefKeys(s);
+  const openKey = firstOpen(keys.map((k) => `pref-${k}`), open);
+  const rows = keys.length ? `<div class="pref-rows">${keys.map((k) => prefRowHtml(k, p[k], openKey, s)).join("")}</div>` : "";
   const most = [1, 2, 3, 4].map((n) => `<option value="${n}"${Number(p.max_per_day) === n ? " selected" : ""}>${n}</option>`).join("");
   // At most a day counts the plan's own sessions (#290 F29): an easy or "sometimes" fixed
   // moment takes no place; a moderate or hard one does.
@@ -539,20 +515,18 @@ function prefsHtml(s, open) {
       <div><label>${esc(t("At most sessions a day"))} <select class="btn" name="pref_max_per_day" aria-describedby="pref-most-hint"><option value="">${esc(t("No preference"))}</option>${most}</select></label>
         <p class="sub field-help" id="pref-most-hint">${esc(t("Counts the plan's own sessions. A fixed moment that is easy or happens sometimes takes no place; a moderate or hard one does."))}</p></div>
     </div>`;
-  const timeRows = times.length
-    ? `<h3>${esc(t("Time of day"))}</h3><p class="sub">${esc(t("On a day with two sessions."))}</p><div class="pref-rows">${times.map((k) => prefRowHtml(k, p[k], openKey)).join("")}</div>`
-    : "";
-  return `<p class="sub">${esc(t("All optional. The plan follows them where your method's rules allow; otherwise the nearest day that fits, and the preview says so. A fixed moment goes first."))}</p>
+  return `<p class="sub">${esc(t("All optional. Your method places the other sessions. The plan follows these where your method's rules allow; otherwise the nearest day that fits, and the preview says so. A fixed moment goes first."))}</p>
+    ${unusedHtml(c)}
     <div data-pref-conflicts aria-live="polite">${conflictsHtml(s)}</div>
-    ${groups}${shape}${timeRows}`;
+    ${rows}${shape}`;
 }
 
-// The warning for day choices that contradict each other (#290 F19); empty when none do.
+// The warning for day choices that contradict the rest days (#290 F19); empty when none do.
 function conflictsHtml(s) {
   const found = prefConflicts(s.preferences, { sports: planSports(s), rest: s.rest_days || [] });
   if (!found.length) return "";
   const lines = found.map((c) => `<li>${esc(t(CONFLICTS[c.kind], {
-    sport: t(PREF_TIMES[`${c.sport}_time`]),
+    sport: label(c.sport),
     days: c.days.map((d) => lower(shortWeekday(Number(d)))).join(", "),
   }))}</li>`).join("");
   return `<div class="notice warning" data-pref-conflict-list><p>${esc(t("These day choices contradict each other. The plan still builds and says which wishes it could not keep."))}</p><ul>${lines}</ul></div>`;
@@ -563,7 +537,7 @@ function collectPreferences(form, before) {
   for (const group of form.querySelectorAll('[data-chips^="pref-"]')) {
     const key = group.dataset.chips.slice(5);
     const values = chipValues(form, group.dataset.chips);
-    if (values.length) out[key] = key.endsWith("_days") ? values.map(Number) : values;
+    if (values.length) out[key] = values.map(Number);
     else delete out[key];
   }
   const most = form.elements.pref_max_per_day;
@@ -571,10 +545,9 @@ function collectPreferences(form, before) {
     if (most.value) out.max_per_day = Number(most.value);
     else delete out.max_per_day;
   }
-  // The general "hard days" and "longest session" of before #290 F19: the server moved
-  // them to the per-sport days, so a form from before never sends them back.
-  delete out.hard_days;
-  delete out.longest;
+  // The choices no longer used (#335) and the "longest session" of before #290 F19 (the
+  // server moved it to the long-session days): a save leaves them out.
+  for (const key of [...UNUSED_PREF_KEYS, "longest"]) delete out[key];
   return Object.keys(out).length || before ? out : undefined;
 }
 
@@ -585,13 +558,14 @@ const SECTIONS = [
   ["prefs", N("Preferences")], ["races", N("Races")],
 ];
 const FIRST_OPEN = new Set(["section-goal"]);
+const SECTION_KEYS = SECTIONS.map(([key]) => `section-${key}`);
 
 const numberText = (x) => (Number.isFinite(Number(x)) ? Number(x).toLocaleString(locale()) : "–");
 
 function prefsSummary(s) {
   const p = s.preferences || {};
-  const keys = [...Object.keys(PREF_DAYS), ...Object.keys(PREF_TIMES)].filter((k) => p[k]?.length);
-  const parts = keys.map((k) => `${t(PREF_DAYS[k]?.[0] || PREF_TIMES[k])}: ${prefChoice(k, p[k])}`);
+  const keys = prefKeys(s).filter((k) => p[k]?.length);
+  const parts = keys.map((k) => `${t(PREF_DAYS[k][0])}: ${prefChoice(k, p[k])}`);
   if (p.max_per_day) parts.push(t("at most {n} a day", { n: p.max_per_day }));
   if (!parts.length) return t("No preferences");
   return parts.length > 3 ? `${parts.slice(0, 3).join(" · ")} ${t("+{n} more", { n: parts.length - 3 })}` : parts.join(" · ");
@@ -618,8 +592,10 @@ function sectionSummaries(s, data) {
   };
 }
 
+// The sections are one accordion (#334): opening one closes the others. Nested groups (the
+// fixed moments, the preference rows) have names of their own, so they stay independent.
 function sectionHtml(key, title, summary, body, open) {
-  return `<details class="collapsible builder-section" data-section="${key}" data-open-key="section-${key}"${open.has(`section-${key}`) ? " open" : ""}>
+  return `<details class="collapsible builder-section" name="builder-sections" data-section="${key}" data-open-key="section-${key}"${open.has(`section-${key}`) ? " open" : ""}>
     <summary><span class="builder-section-title">${esc(t(title))}</span> <span class="sub" data-section-summary="${key}">${esc(summary)}</span></summary>
     <div class="builder-section-body">${body}</div></details>`;
 }
@@ -628,6 +604,8 @@ function formHtml(data) {
   const s = data.settings;
   const c = data.choices;
   const open = data.open || FIRST_OPEN;
+  // One section open at most, also when a redraw finds more (#334).
+  const section = firstOpen(SECTION_KEYS, open);
   const sport = c.sports[s.sport] || c.sports.triathlon;
   const goalValue = s.goal?.new ? "new" : s.goal?.race || "";
   const races = data.races.map((r) => `<option value="${esc(r.id)}"${r.id === goalValue ? " selected" : ""}>${esc(`${r.title} · ${r.date}${r.priority ? ` (${r.priority})` : ""}`)}</option>`).join("");
@@ -672,13 +650,13 @@ function formHtml(data) {
     ${lightHtml("mobility", s, c)}
     ${lightHtml("core", s, c)}`,
     fixed: fixedSectionHtml(s, c, data.openFixed ?? null),
-    prefs: prefsHtml(s, open),
+    prefs: prefsHtml(s, c, open),
     races: `${seasonRacesHtml(data) || `<p class="sub">${esc(t("No other races in your season."))}</p>`}${blockSportsHtml(s, c)}`,
   };
   const summary = sectionSummaries(s, data);
   return `<form class="card settings-section builder-form" data-builder data-dirty-key="plan-builder" novalidate>
     <h2 class="visually-hidden">${esc(t("Plan builder settings"))}</h2>
-    ${SECTIONS.map(([key, title]) => sectionHtml(key, title, summary[key], body[key], open)).join("")}
+    ${SECTIONS.map(([key, title]) => sectionHtml(key, title, summary[key], body[key], new Set(section ? [section] : []))).join("")}
     <div class="builder-actions">
       <p class="actions"><button class="btn primary" type="button" data-builder-save>${esc(t("Save…"))}</button>
         <span class="sub">${esc(t("You first see what it changes in your plan."))}</span></p>
@@ -908,9 +886,10 @@ export async function mountBuilder(host, stale) {
     const html = conflictsHtml(settings);
     if (warn && warn.innerHTML !== html) warn.innerHTML = html;
   };
-  // One fixed moment and one preference row open at a time, also where <details name> is
-  // not supported (accordion.js).
+  // One section, one fixed moment and one preference row open at a time, also where
+  // <details name> is not supported (accordion.js); a section you open scrolls into view.
   oneOpenPerGroup(host);
+  scrollOnOpen(host, "details.builder-section");
   const firstField = () => host.querySelector("[data-builder] select, [data-builder] input");
   const reload = async () => {
     [{ data }, drafts] = await Promise.all([get("plan/builder"), loadDrafts()]);

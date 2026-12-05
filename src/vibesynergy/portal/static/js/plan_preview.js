@@ -196,7 +196,31 @@ function limitsText(w) {
   });
 }
 
+// The builder's day choices of before #335, no longer used: named in the builder and in the
+// preview until a Save leaves them out. The times of day are one name.
+const UNUSED_PREFS = {
+  run_days: N("Run days"), ride_days: N("Ride days"), brick_days: N("Brick"),
+  key_run_days: N("Key sessions running"), key_ride_days: N("Key sessions cycling"), key_swim_days: N("Key sessions swimming"),
+  test_days: N("Test day"), open_water_days: N("Open water"), easy_days: N("Days that stay easy"), hard_days: N("Hard days"),
+};
+const UNUSED_TIMES = ["key_time", "long_time", "easy_time", "swim_time", "run_time", "ride_time", "strength_time"];
+export const UNUSED_PREF_KEYS = [...Object.keys(UNUSED_PREFS), ...UNUSED_TIMES];
+
+/** The stored choices no longer used, in words: "Run days, Days that stay easy, Time of day". */
+export function unusedText(keys) {
+  const names = (keys || []).filter((k) => UNUSED_PREFS[k]).map((k) => t(UNUSED_PREFS[k]));
+  if ((keys || []).some((k) => UNUSED_TIMES.includes(k))) names.push(t("Time of day"));
+  return names.join(", ");
+}
+
 function warningText(w) {
+  if (w.kind === "preferences_unused") {
+    const list = unusedText(w.keys);
+    if (!list) return "";
+    return w.removed
+      ? t("No longer used in the plan builder, removed with this change: {list}.", { list })
+      : t("No longer used in the plan builder: {list}. The plan ignores them; your next Save in the plan builder removes them.", { list });
+  }
   if (w.kind === "limits" && w.sports) return limitsText(w);
   if (w.kind === "large_beyond_horizon") return t("Large change beyond the horizon: {weeks} weeks and {sessions} sessions further ahead change.", { weeks: w.weeks ?? 0, sessions: w.sessions ?? 0 });
   if (w.kind === "kb_rule_missing" && !w.text) return t("A rule is missing in the season method: {rule}. Your AI coach proposes it.", { rule: w.rule || "" });
