@@ -885,3 +885,160 @@ def test_anonymous_requests_cannot_push_out_the_owners_pending_approval(setup, m
     provider = client.app.state.oauth
     assert provider.pending(request_id) is not None
     assert len(provider._pending) == 5
+
+
+# What the owner granted (#303) -----------------------------------------------------------------
+
+BROAD = "read sql publish plan.write"
+
+
+def _consent(client, client_id: str, ticked: list[str]) -> dict:
+    """Authorize asking for BROAD, tick only ``ticked`` on the consent page, get tokens."""
+    verifier, challenge = _pkce()
+    reply = client.get(
+        "/vibesynergy/authorize",
+        params={
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": REDIRECT_HTTPS,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "st-1",
+            "scope": BROAD,
+            "resource": f"{HOST}/vibesynergy/mcp",
+        },
+    )
+    assert reply.status_code == 302, reply.text
+    approved = client.post(
+        "/vibesynergy/approve",
+        data={
+            "request": _request_id(reply.headers["location"]),
+            "passphrase": PASSPHRASE,
+            "action": "approve",
+            "scopes_shown": "1",
+            "scope": ticked,
+        },
+    )
+    code = _CODE_INPUT.search(approved.text)
+    assert code, approved.text
+    token = client.post(
+        "/vibesynergy/token",
+        data={
+            "grant_type": "authorization_code",
+            "code": code.group(1),
+            "redirect_uri": REDIRECT_HTTPS,
+            "client_id": client_id,
+            "code_verifier": verifier,
+        },
+    )
+    assert token.status_code == 200, token.text
+    return {"client_id": client_id, **token.json()}
+
+
+def _register_broad(client) -> str:
+    reply = client.post(
+        "/vibesynergy/register",
+        json={
+            "client_name": "Broad app",
+            "redirect_uris": [REDIRECT_HTTPS],
+            "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "scope": BROAD,
+        },
+    )
+    assert reply.status_code == 201, reply.text
+    return reply.json()["client_id"]
+
+
+def _access_scopes(rt, token: str) -> list[str]:
+    import anyio
+
+    provider = oauth.VibeSynergyOAuthProvider(
+        rt.engine, SecretStore(rt.settings.secrets_dir, "mcp"), HOST, f"{HOST}/vibesynergy/mcp"
+    )
+    access = anyio.run(provider.load_access_token, token)
+    assert access is not None
+    return sorted(access.scopes)
+
+
+def _refresh(client, tokens: dict, scope: str | None = None):
+    data = {
+        "grant_type": "refresh_token",
+        "refresh_token": tokens["refresh_token"],
+        "client_id": tokens["client_id"],
+    }
+    if scope is not None:
+        data["scope"] = scope
+    return client.post("/vibesynergy/token", data=data)
+
+
+def test_removing_a_scope_never_grants_a_declined_one(setup) -> None:
+    rt, client = setup
+    client_id = _register_broad(client)
+    tokens = _consent(client, client_id, ["read", "sql"])
+    assert sorted(tokens["scope"].split()) == ["read", "sql"]
+    with rt.engine.connect() as conn:
+        stored = conn.execute(
+            select(oauth_client.c.granted_scopes).where(oauth_client.c.client_id == client_id)
+        ).scalar_one()
+    assert stored == ["read", "sql"]
+
+    result = oauth.update_oauth_client_scopes(rt.engine, client_id, remove=["sql"])
+    assert result["granted"] == ["read"]
+    assert _access_scopes(rt, tokens["access_token"]) == ["read"]
+
+    # A refresh keeps the narrowed set and cannot ask for more.
+    assert _refresh(client, tokens, "read publish").status_code == 400
+    refreshed = _refresh(client, tokens)
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["scope"].split() == ["read"]
+    assert _access_scopes(rt, refreshed.json()["access_token"]) == ["read"]
+
+
+def test_adding_a_scope_waits_for_a_new_consent(setup) -> None:
+    rt, client = setup
+    client_id = _register_broad(client)
+    tokens = _consent(client, client_id, ["read"])
+    result = oauth.update_oauth_client_scopes(rt.engine, client_id, add=["diary.write"])
+    assert result["granted"] == ["read"]
+    assert _access_scopes(rt, tokens["access_token"]) == ["read"]
+
+    # The owner approves again and ticks more: that is how a grant widens.
+    wider = _consent(client, client_id, ["read", "publish"])
+    assert sorted(wider["scope"].split()) == ["publish", "read"]
+    with rt.engine.connect() as conn:
+        stored = conn.execute(
+            select(oauth_client.c.granted_scopes).where(oauth_client.c.client_id == client_id)
+        ).scalar_one()
+    assert stored == ["read", "publish"]
+
+
+def test_consent_with_nothing_ticked_grants_nothing(setup) -> None:
+    _, client = setup
+    client_id = _register_broad(client)
+    _, challenge = _pkce()
+    reply = client.get(
+        "/vibesynergy/authorize",
+        params={
+            "response_type": "code",
+            "client_id": client_id,
+            "redirect_uri": REDIRECT_HTTPS,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "state": "st-1",
+            "scope": BROAD,
+            "resource": f"{HOST}/vibesynergy/mcp",
+        },
+    )
+    approved = client.post(
+        "/vibesynergy/approve",
+        data={
+            "request": _request_id(reply.headers["location"]),
+            "passphrase": PASSPHRASE,
+            "action": "approve",
+            "scopes_shown": "1",
+        },
+    )
+    assert _CODE_INPUT.search(approved.text) is None
+    assert "Choose at least one permission" in approved.text

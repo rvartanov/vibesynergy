@@ -1005,6 +1005,13 @@ ITEMS: tuple[Item, ...] = (
         "with the same name as a planned session stays; the Planning page names it as twice "
         "on your Garmin, so you can remove it yourself.",
     ),
+    Item(
+        "303-app-permissions",
+        "you",
+        "Taking a permission away from a connected app now only ever narrows what its tokens "
+        "already hold. A permission you declined when you approved the app stays declined; to "
+        "give an app more, approve it again.",
+    ),
 )
 
 VERSION = RELEASES[0].version

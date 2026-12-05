@@ -498,6 +498,9 @@ oauth_client = Table(
     Column("created_at", UTCDateTime, nullable=False),
     Column("approved_at", UTCDateTime),  # first successful passphrase approval
     Column("revoked_at", UTCDateTime),
+    # What the owner granted at the latest approval (consent), minus what was removed since.
+    # Not the registration's ``scope``: that is only what the app may ask for (#303).
+    Column("granted_scopes", JSON),
 )
 
 oauth_grant = Table(

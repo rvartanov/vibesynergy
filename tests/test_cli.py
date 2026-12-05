@@ -12,8 +12,8 @@ def run(*args: str):
 
 
 def test_init_sync_status(env) -> None:
-    assert "schema at revision 0077" in run("init")
-    assert "revision 0077" in run("init")  # idempotent
+    assert "schema at revision 0078" in run("init")
+    assert "revision 0078" in run("init")  # idempotent
     out = run("sync", "demo", "--start", "2026-03-01", "--end", "2026-03-03")
     assert "demo.daily" in out and "ok" in out
     status = run("status")
@@ -83,7 +83,9 @@ def test_mcp_token_scopes_change_without_reissuing(env) -> None:
         rt.close()
 
 
-def test_mcp_client_scopes_update_live_tokens(env) -> None:
+def test_mcp_client_scopes_only_narrow_live_tokens(env) -> None:
+    """#303: removing a permission narrows each live token from its own scopes, never from
+    what the app asked for at registration; adding one never widens a live token."""
     from datetime import timedelta
 
     from sqlalchemy import select
@@ -97,49 +99,71 @@ def test_mcp_client_scopes_update_live_tokens(env) -> None:
 
     rt = Runtime.open(load_settings())
     now = utc_now()
-    old = ["read", "plan.propose"]
+    asked = "read sql publish plan.write"  # what the app registered for
+    granted = ["read", "sql"]  # what the owner ticked at consent
     try:
         with rt.engine.begin() as conn:
             conn.execute(
                 oauth_client.insert().values(
                     client_id="app-1",
-                    info={"client_id": "app-1", "client_name": "App", "scope": " ".join(old)},
+                    info={"client_id": "app-1", "client_name": "App", "scope": asked},
                     created_at=now,
                     approved_at=now,
+                    granted_scopes=granted,
                 )
             )
-            for token_hash, kind, used, expires in (
-                ("live-a", "access", None, now + timedelta(hours=1)),
-                ("live-r", "refresh", None, now + timedelta(days=30)),
-                ("used-r", "refresh", now, now + timedelta(days=30)),
-                ("old-a", "access", None, now - timedelta(hours=1)),
+            for token_hash, kind, scopes, used, expires in (
+                ("live-a", "access", granted, None, now + timedelta(hours=1)),
+                ("live-r", "refresh", granted, None, now + timedelta(days=30)),
+                ("only-sql", "access", ["sql"], None, now + timedelta(hours=1)),
+                ("used-r", "refresh", granted, now, now + timedelta(days=30)),
+                ("old-a", "access", granted, None, now - timedelta(hours=1)),
             ):
                 conn.execute(
                     oauth_grant.insert().values(
                         token_hash=token_hash,
                         kind=kind,
                         client_id="app-1",
-                        data={"scopes": old},
+                        data={"scopes": scopes},
                         expires_at=expires,
                         created_at=now,
                         used_at=used,
                     )
                 )
-        listed = run("mcp", "scopes", "app-1", "--add", "plan.write")
-        assert listed.strip().split() == ["read", "plan.propose", "plan.write"]
+        listed = run("mcp", "scopes", "app-1", "--remove", "sql")
+        assert listed.split("\n")[0].split() == ["read"]
         with rt.engine.connect() as conn:
-            info = conn.execute(select(oauth_client.c.info)).scalar_one()
-            grants = dict(conn.execute(select(oauth_grant.c.token_hash, oauth_grant.c.data)).all())
+            client = conn.execute(select(oauth_client)).one()
+            grants = {r.token_hash: r for r in conn.execute(select(oauth_grant)).all()}
             audit = conn.execute(
                 select(audit_log.c.detail).where(audit_log.c.action == "oauth.client.scopes")
             ).scalar_one()
-        assert info["scope"] == "read plan.propose plan.write"
-        assert grants["live-a"]["scopes"] == ["read", "plan.propose", "plan.write"]
-        assert grants["live-r"]["scopes"] == ["read", "plan.propose", "plan.write"]
-        assert grants["used-r"]["scopes"] == old
-        assert grants["old-a"]["scopes"] == old
-        assert audit["before"] == old
-        assert audit["tokens"] == 2
+        assert client.granted_scopes == ["read"]
+        assert client.info["scope"] == "read publish plan.write"
+        assert grants["live-a"].data["scopes"] == ["read"]
+        assert grants["live-r"].data["scopes"] == ["read"]
+        assert grants["only-sql"].used_at is not None  # nothing left: the token ends
+        assert grants["used-r"].data["scopes"] == granted
+        assert grants["old-a"].data["scopes"] == granted
+        assert audit["before"] == granted and audit["after"] == ["read"]
+        assert audit["tokens"] == 2 and audit["ended"] == 1
+
+        # Adding only lets the app ask for it at its next approval.
+        added = run("mcp", "scopes", "app-1", "--add", "diary.write")
+        assert added.split("\n")[0].split() == ["read"]
+        assert "next approval" in " ".join(added.split())
+        with rt.engine.connect() as conn:
+            client = conn.execute(select(oauth_client)).one()
+            live = conn.execute(
+                select(oauth_grant.c.data).where(oauth_grant.c.token_hash == "live-a")
+            ).scalar_one()
+        assert client.granted_scopes == ["read"]
+        assert "diary.write" in client.info["scope"].split()
+        assert live["scopes"] == ["read"]
+
+        everything = runner.invoke(app, ["mcp", "scopes", "app-1", "--remove", "read"])
+        assert everything.exit_code == 1
+        assert "revoke the app" in " ".join(everything.output.split())
         missing = runner.invoke(app, ["mcp", "scopes", "nope", "--add", "read"])
         assert missing.exit_code == 1
         assert "No approved app" in missing.output

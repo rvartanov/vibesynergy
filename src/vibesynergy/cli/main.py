@@ -938,15 +938,25 @@ def mcp_scopes(
     ] = None,
     config: ConfigOpt = None,
 ) -> None:
-    """Change an approved app's permissions. Its live tokens follow at once."""
+    """Change an approved app's permissions.
+
+    --remove takes a permission away at once, also from its live tokens. --add only lets the
+    app ask for it: you grant it when you approve the app again.
+    """
     from vibesynergy.api import oauth
 
     rt = _runtime(config)
     try:
-        scopes = oauth.update_oauth_client_scopes(rt.engine, client_id, add=add, remove=remove)
+        result = oauth.update_oauth_client_scopes(rt.engine, client_id, add=add, remove=remove)
     except ValueError as exc:
         _fail(str(exc))
-    console.print(" ".join(scopes))
+    console.print(" ".join(result["granted"]))
+    asking = [scope for scope in result["offered"] if scope not in result["granted"]]
+    if asking:
+        console.print(
+            f"It may ask for {' '.join(asking)} at its next approval. "
+            "Existing tokens keep their permissions until you approve it again."
+        )
 
 
 @mcp_token_app.command("create")
