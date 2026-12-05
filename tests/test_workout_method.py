@@ -106,13 +106,9 @@ def test_the_migration_puts_the_seed_in_the_knowledge_base_with_todays_values(ru
     for template_id in ("ride_endurance", "ride_brick"):
         text = workout_library.render(template_id, "nl", method)["text"]
         assert "80-95rpm" in text and Z2_CUE in text, text
-    # The method is part of the working method, and the lint has nothing to say about its
-    # values. It does name the rules the seed cites that this knowledge base does not hold
-    # (#331): in a fresh install that is every family, PLAN- included.
+    # The method is part of the working method, and the lint has nothing to say about it.
     assert knowledge.method_group(article) == "method"
-    found = [w for w in knowledge.lint(runtime.engine) if w["ref"] == workout_method.SLUG]
-    assert [w["check"] for w in found] == ["unknown_rule"]
-    assert {"PLAN-1", "PLAN-7"} <= set(found[0]["names"])
+    assert not [w for w in knowledge.lint(runtime.engine) if w["ref"] == workout_method.SLUG]
 
 
 def test_the_migration_leaves_an_existing_article_alone(runtime) -> None:

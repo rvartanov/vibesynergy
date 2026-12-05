@@ -1,14 +1,16 @@
 """The plan's rules on paper (#331): what the coach booklet and the plan export print.
 
 The plan itself is the plan model (``plan_model``): its weeks, sessions and notes. Its rules
-come from two places, never from an article found by the shape of its slug (the ``*-plan``
-convention of before #331 is gone, so a race-specific article is never read as the plan):
+come from these places:
 
 1. **The method the athlete chose** (the plan builder's settings, else the plan model's
    method, else the built-in one): the knowledge-base rules its article cites (``kb`` of its
    adjust rules, ``kb_rules`` of its templates), each only while it is in use. A rule of an
    archived article, or one that does not exist, is left out (the lint names it).
-2. **The athlete's own supplements** from the private layer (agreements, limits and race
+2. Until it is archived, an active plan article of before the plan builder (slug
+   ``*-plan``, ``knowledge.legacy_plan``): its rules in use, after the method's. The lint
+   asks to archive it once what is unique in it has moved.
+3. **The athlete's own supplements** from the private layer (agreements, limits and race
    notes, §11.7 of the #331 design). That layer is not built yet: ``private_supplements`` is
    the hook and adds nothing until it is. Product text never holds them.
 """
@@ -76,5 +78,13 @@ def rules(
         method = {"id": defn.id, "name": defn.name(lang), "article": plan_methods.PREFIX + defn.id}
         cited = plan_methods.cited_rules(defn, current.get("sport"), current.get("distance"))
         out = [{**r, "source": "method"} for r in _rule_texts(engine, cited)]
+    # A plan article of before the plan builder still counts until it is archived.
+    from vibesynergy.query import knowledge
+
+    seen = {r["id"] for r in out}
+    for rule in (knowledge.legacy_plan(engine) or {}).get("rules") or []:
+        if rule["id"] not in seen:
+            out.append({"id": rule["id"], "text": rule["text"], "source": "legacy_plan"})
+            seen.add(rule["id"])
     out += [{**r, "source": "private"} for r in private_supplements(engine, today)]
     return {"method": method, "rules": out}

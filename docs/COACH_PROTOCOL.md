@@ -252,8 +252,8 @@ handbook); the athlete changes it in Settings → AI coach, so read it, never as
 | **Insight** | on `activity.published` (`vibesynergy_events`) | `vibesynergy_activity_insights(days=2)`; per activity in `missing`: `vibesynergy_activity`, `vibesynergy_icu_events` for that day, `vibesynergy_week` if needed | One `activity_assessment` per activity with `activity_id` and `public_insight` | None: no message to the athlete |
 
 Decision rules come from the KB, not from this table: never decide on HRV alone (HRV-4); with
-suppressed recovery the hard session goes first (TID-4, PLAN-1); every change carries its
-coupled updates (COACH-5).
+suppressed recovery the hard session goes first (TID-4 and the adjust rules of the method the
+plan follows); every change carries its coupled updates (COACH-5).
 
 ## 4. Writing coach entries
 
@@ -359,7 +359,7 @@ and Garmin gets it as one multisport workout with the transitions.
 descriptions) and anything in a workout's name or description (it reaches Garmin, Zwift and
 the shared calendar). Never put there: HRV, sleep, readiness, resting heart rate, weight,
 blood pressure, pain, injury, illness, diary or check-in content, private appointments, or
-medical statements (INS-2, PLAN-8). What is already public about the activity may be named,
+medical statements (INS-2). What is already public about the activity may be named,
 at most one or two numbers that carry the judgement. Insight: 1–2 sentences, at most 300
 characters, one paragraph, no `[`, `]`, `/*`, `*/`; when in doubt, no insight. Your
 `details` and reports to the athlete are private; GitHub, issue trackers and logs outside VibeSynergy

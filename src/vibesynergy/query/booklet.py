@@ -120,7 +120,8 @@ def render(info: dict[str, Any], lang: str = "nl") -> str:
         heading = (
             t("Rules of your method: {method}", method=method["name"])
             if method.get("name")
-            else t("Rules of your method")
+            # Only the rules of a plan article of before the plan builder (#331).
+            else t("Rules of the plan")
         )
         out.append(f"<h2>{e(heading)}</h2><ul>")
         for rule in info["rules"]:

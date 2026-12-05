@@ -7,8 +7,8 @@ a warning. A warning only: the athlete decides about the text, through a proposa
 - ``retired_names``: names that are gone (the old app name, the plan-source command, old
   article slugs). VibeSynergy is the app and the only plan source (#111).
 - ``rule_ranges`` and ``unknown_rules``: a reference such as ``ICU-1..4`` while ICU-6 is in
-  use, or ``TRI-9`` that does not exist. A family with no rule in use at all (``PLAN-1``, or
-  the rules of an archived article) is a dead reference too (#331).
+  use, or ``TRI-9`` that does not exist. A family whose rules are all out of use (an
+  archived article's), or a retired family (``PLAN-1``), is a dead reference too (#331).
 - ``dead_articles``: an article named in the text that is not in use: an archived or draft
   article, or a slug of the knowledge base's own kinds (``evidence-*``, ``method-*``,
   ``coach-prompt-*``) that is not there (#331).
@@ -123,15 +123,22 @@ def rule_ranges(text: str, families: Mapping[str, set[int]]) -> list[tuple[str, 
     return out
 
 
-# Written like a rule id but never one: heart-rate or power zones (``Z2-3``) and standard
-# names (ISO-639, UTF-8, COVID-19).
-_NOT_A_FAMILY = re.compile(r"^(?:Z\d+|ISO|UTF|COVID|SARS)$")
+# Families that are gone for good: a reference to one is dead in every install. ``PLAN`` held
+# the rules of the plan article of before the plan builder (#331).
+RETIRED_FAMILIES = frozenset({"PLAN"})
 
 
-def unknown_rules(text: str, families: Mapping[str, set[int]]) -> list[str]:
+def unknown_rules(
+    text: str,
+    families: Mapping[str, set[int]],
+    known: Iterable[str] = (),
+) -> list[str]:
     """Rule ids the text names that are not in use: one of a family in use whose number is
-    not (``TRI-9``), and any id or range of a family with no rule in use at all (``PLAN-1``,
-    ``OLD-1..8`` after its article was archived, #331)."""
+    not (``TRI-9``), and any id or range of a family with no rule in use that this knowledge
+    base knows as out of use (``known``: it holds rules of that family, all archived or
+    inactive) or that is retired everywhere (``PLAN-1``, #331). A family the knowledge base
+    never held is not named: a fresh install has not got every evidence article yet."""
+    dead = set(known) | RETIRED_FAMILIES
     out: list[str] = []
     for match in _RULE_REF.finditer(text):
         prefix, number, end = match.group(1), int(match.group(2)), match.group(3)
@@ -140,7 +147,7 @@ def unknown_rules(text: str, families: Mapping[str, set[int]]) -> list[str]:
             if end is not None or number in numbers:
                 continue  # a range of a family in use is rule_ranges' to judge
             ref = f"{prefix}-{number}"
-        elif _NOT_A_FAMILY.match(prefix):
+        elif prefix not in dead:
             continue
         else:
             ref = f"{prefix}-{number}" if end is None else f"{prefix}-{number}..{int(end)}"

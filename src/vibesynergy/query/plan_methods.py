@@ -919,6 +919,8 @@ def context(engine: Engine | None, current: dict[str, Any]) -> dict[str, Any] | 
         },
         "intensity": _dict(data.get("intensity")),
         "hard_days": _dict(data.get("hard_days")),
+        # An active plan article of before the plan builder still counts until archived.
+        "legacy_plan": knowledge.legacy_plan(engine) if engine is not None else None,
     }
 
 

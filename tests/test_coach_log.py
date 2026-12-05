@@ -40,7 +40,7 @@ def test_methods_groups_prompts_method_and_evidence_and_hides_retired(runtime) -
     _article(runtime)
     _article(runtime, slug="ai-coach-loop", topic="coach-loop", rules=[], sources=[])
     _article(runtime, slug="swim-data-quality", topic="swim", rules=[], sources=[])
-    # A slug ending in -plan no longer makes an article the plan (#331): it is no method.
+    # A plan article of before the plan builder still counts as method while active (#331).
     _article(runtime, slug="example-2027-plan", topic="example-2027", rules=[], sources=[])
     _article(runtime, slug="old-loop", topic="old-loop", status="retired", rules=[], sources=[])
     coach_prompts.seed(runtime.engine)
@@ -49,7 +49,7 @@ def test_methods_groups_prompts_method_and_evidence_and_hides_retired(runtime) -
     assert [a["slug"] for a in groups["evidence"]] == ["evidence-hrv"]
     assert groups["evidence"][0]["rules"][0]["id"] == "HRV-4"
     assert groups["evidence"][0]["sources"] == 1
-    assert {a["slug"] for a in groups["method"]} == {"ai-coach-loop"}
+    assert {a["slug"] for a in groups["method"]} == {"ai-coach-loop", "example-2027-plan"}
     assert {a["slug"] for a in groups["prompts"]} == {
         f"coach-prompt-{job}" for job in coach_prompts.JOBS
     }

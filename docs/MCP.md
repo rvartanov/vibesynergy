@@ -216,7 +216,10 @@ provider or model, and the server enforces them for every write tool
   task's `kb_due` or any context (a method's `adjust` rules cite only rules in use).
   `vibesynergy_kb_get` still reads it by slug, with every version and `in_use: false`, for
   an audit or to bring it back; a rule says `in_use` the same way. No article is the plan:
-  an article whose slug ends in `-plan` is no longer read as the plan's rules anywhere.
+  the rules come from the method the plan follows. An install that still has an active
+  article whose slug ends in `-plan` keeps its rules in the booklet, the export, Methods &
+  rules and the coach context (`legacy_plan` in `vibesynergy_coach_state`) until that article
+  is archived; the lint gives it a `legacy_plan` hint to archive it.
   A slug an article had before keeps working in both (#96:
   `claude-coach-loop` is now `ai-coach-loop`; `knowledge.SLUG_ALIASES`), and in proposals
   and writes, which land on the article under its current slug. A proposal for a routine

@@ -264,6 +264,39 @@ def list_articles(engine: Engine, *, status: str | None = None) -> list[dict[str
         ]
 
 
+# A plan article of before the plan builder (#331): its slug ends in ``-plan``. While one is
+# active its rules still count (booklet, export, Methods & rules, coach context) and the
+# lint says to archive it once what is unique in it has moved; archived, nothing reads it.
+LEGACY_PLAN_SUFFIX = "-plan"
+
+
+def is_legacy_plan(slug: str | None) -> bool:
+    return str(slug or "").endswith(LEGACY_PLAN_SUFFIX)
+
+
+def legacy_plan(engine: Engine) -> dict[str, Any] | None:
+    """The active plan articles of before the plan builder and their rules in use:
+    ``{"articles": [slug, ...], "rules": [{"id", "text", "article"}, ...]}``, or None."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(kb_article.c.id, kb_article.c.slug)
+            .where(kb_article.c.status == ACTIVE, kb_article.c.slug.like("%" + LEGACY_PLAN_SUFFIX))
+            .order_by(kb_article.c.slug)
+        ).all()
+        if not rows:
+            return None
+        slug_of = {r.id: r.slug for r in rows}
+        rules = conn.execute(
+            select(kb_rule.c.id, kb_rule.c.text, kb_rule.c.article_id)
+            .where(kb_rule.c.active.is_(True), kb_rule.c.article_id.in_(list(slug_of)))
+            .order_by(kb_rule.c.id)
+        ).all()
+    return {
+        "articles": [r.slug for r in rows],
+        "rules": [{"id": r.id, "text": r.text, "article": slug_of[r.article_id]} for r in rules],
+    }
+
+
 def active_articles(engine: Engine) -> list[dict[str, Any]]:
     """The articles in use: what the coach, the handbook, the booklet and the lint read."""
     return list_articles(engine, status=ACTIVE)
@@ -474,6 +507,9 @@ _MESSAGES = {
     "unknown_rule": "{kind} {ref} refers to {found}, which is not a rule in use.",
     "dead_article": "{kind} {ref} refers to {found}, which is not an article in use. Name an "
     "article in use, or remove the reference.",
+    "legacy_plan": "{kind} {ref} is a plan article from before the plan builder; its rules "
+    "still count until it is archived. Move what is unique in it to the plan builder's "
+    "settings, the races or the coach memory, then archive it.",
     "private_marker": "{kind} {ref} is product text but holds personal markers ({found}). "
     "Personal agreements, races and places belong in the athlete's own data (settings, "
     "races, coach memory), not in a product article.",
@@ -547,6 +583,8 @@ def _lint_context(conn: Connection, markers: tuple[str, ...] = ()) -> dict[str, 
     return {
         # Only the rules in use count (#331): the rules of an archived article are dead.
         "families": kb_lint.rule_families(_rules_in_use(conn)),
+        # Every family the knowledge base holds rules of, in use or not.
+        "known": frozenset(kb_lint.rule_families(conn.execute(select(kb_rule.c.id)).scalars())),
         "tools": tool_names(),
         "retired": kb_lint.retired_list(SLUG_ALIASES),
         "in_use": frozenset(in_use_slugs | set(SLUG_ALIASES)),
@@ -588,7 +626,7 @@ def _text_warnings(
         )
     for found_range, expected in kb_lint.rule_ranges(text, ctx["families"]):
         out.append(_warning(kind, ref, article, "rule_range", [found_range], expected=[expected]))
-    unknown = kb_lint.unknown_rules(text, ctx["families"])
+    unknown = kb_lint.unknown_rules(text, ctx["families"], ctx["known"])
     if unknown:
         out.append(_warning(kind, ref, article, "unknown_rule", unknown))
     dead = kb_lint.dead_articles(text, ctx["in_use"], ctx["out_of_use"])
@@ -628,6 +666,8 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
       ``unknown_rule`` also for a family with no rule in use (#331);
     - ``dead_article`` (#331): any text names an archived or draft article, or a slug of the
       knowledge base's kinds that is not there;
+    - ``legacy_plan`` (#331): an active plan article of before the plan builder (``*-plan``),
+      whose rules still count until it is archived;
     - ``private_marker`` (#331): a product article or its rule holds one of the install's
       personal ``markers`` (``private_markers(settings)``);
     - ``fixed_threshold`` (#120): an instruction, working-method or plan article, or a rule
@@ -666,6 +706,8 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
                 )
             )
             out.extend(_workout_warnings("article", row.slug, row.body_md))
+            if is_legacy_plan(row.slug):
+                out.append(_warning("article", row.slug, row.slug, "legacy_plan", [row.slug]))
         rules = conn.execute(
             select(kb_rule.c.id, kb_rule.c.text, kb_rule.c.article_id)
             .where(kb_rule.c.active.is_(True))
@@ -1429,9 +1471,9 @@ def method_group(article: Mapping[Any, Any]) -> str | None:
     """Which part of Coach → Methods & rules an article belongs to, if any."""
     if article["topic"] == PROMPT_TOPIC:
         return "prompts"
-    # No slug convention marks a plan article any more (#331): the plan is the plan model, its
-    # method the method article the athlete chose.
-    if article["topic"] in METHOD_TOPICS:
+    # The plan is the plan model, its rules the chosen method's (#331). A plan article of
+    # before the plan builder (slug ``*-plan``) still counts while it is active.
+    if article["topic"] in METHOD_TOPICS or is_legacy_plan(article["slug"]):
         return "method"
     if str(article["slug"]).startswith(EVIDENCE_PREFIX):
         return "evidence"

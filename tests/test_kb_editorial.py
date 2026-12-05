@@ -11,8 +11,6 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
-import pytest
-from conftest import drop_workout_method
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
@@ -22,14 +20,6 @@ from vibesynergy.mcp.server import tool_names
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import coach_log, inbox, kb_editorial, kb_fix, knowledge
 from vibesynergy.store.schema import job, kb_proposal
-
-
-@pytest.fixture(autouse=True)
-def _no_seeded_workout_method(runtime) -> None:
-    """Without the workout method every new database gets: its seed cites rules these
-    knowledge bases do not hold, which the lint rightly names (#331)."""
-    drop_workout_method(runtime)
-
 
 LOOP = (
     "# Werkwijze\n\n"

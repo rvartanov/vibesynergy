@@ -145,18 +145,53 @@ def test_the_migration_moves_retired_to_archived_and_empties_the_index(tmp_path)
             status = "SELECT status FROM kb_article WHERE slug = 'old-loop'"
             assert conn.execute(text(status)).scalar() == "archived"
             assert conn.execute(text("SELECT count(*) FROM kb_fts")).scalar() == 0
-        # Down again: archived is retired as before.
+        # Written after the upgrade: a version, a proposal and a KB change that archive.
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO kb_article_revision (article_id, version, slug, topic, title, "
+                    "body_md, evidence_grade, status, author, created_at) VALUES ('a1', 2, "
+                    "'old-loop', 'old', 'Oud', 'Tekst.', 'C', 'archived', 'user', "
+                    "'2026-01-02 00:00:00')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO kb_proposal (id, kind, target, base_version, changes, "
+                    "rationale, status, author, created_at) VALUES ('p1', 'article', "
+                    "'old-loop', 1, :changes, 'Weg.', 'applied', 'user', '2026-01-02 00:00:00')"
+                ),
+                {"changes": json.dumps({"status": "archived"})},
+            )
+            diff = [{"field": "status", "type": "value", "before": "active", "after": "archived"}]
+            conn.execute(
+                text(
+                    "INSERT INTO kb_change (proposal_id, kind, target, title, created_at, "
+                    "author, reason, grounds, base_version, version, diff, status) VALUES "
+                    "('p1', 'article', 'old-loop', 'Oud', '2026-01-02 00:00:00', 'user', "
+                    "'Weg.', '{}', 1, 2, :diff, 'applied')"
+                ),
+                {"diff": json.dumps(diff)},
+            )
+        # Down again: archived is retired as before, everywhere it was written.
         cfg = db._alembic_config()
         with engine.begin() as conn:
             cfg.attributes["connection"] = conn
             command.downgrade(cfg, "0081")
         with engine.connect() as conn:
             assert conn.execute(text(status)).scalar() == "retired"
+            assert conn.execute(
+                text("SELECT status FROM kb_article_revision WHERE article_id = 'a1'")
+            ).scalar() == ("retired")
+            changes = conn.execute(text("SELECT changes FROM kb_proposal")).scalar()
+            assert json.loads(changes)["status"] == "retired"
+            stored = json.loads(conn.execute(text("SELECT diff FROM kb_change")).scalar())
+            assert stored[0]["after"] == "retired" and stored[0]["before"] == "active"
     finally:
         engine.dispose()
 
 
-# --- the booklet and the export: the method's rules, never a -plan article ------------------
+# --- the booklet and the export: the method's rules, and an old plan article until archived --
 
 
 def test_booklet_and_export_print_the_methods_rules_in_use_only(runtime) -> None:
@@ -176,21 +211,48 @@ def test_booklet_and_export_print_the_methods_rules_in_use_only(runtime) -> None
     )
     info = booklet.data(engine, DAY)
     assert info["method"]["id"] == "friel"
-    assert [r["id"] for r in info["rules"]] == ["EX-1"]
+    # The method's rule in use, then the active old plan article's until it is archived.
+    assert [(r["id"], r["source"]) for r in info["rules"]] == [
+        ("EX-1", "method"),
+        ("RACE-1", "legacy_plan"),
+    ]
     page = booklet.render(info, "en")
     assert "Rules of your method: Voorbeeldmethode" in page and "EX-1" in page
-    assert "OLD-1" not in page and "RACE-1" not in page
+    assert "OLD-1" not in page and "RACE-1" in page
     sections = {s["key"]: s for s in plan_export.extras(engine, DAY)}
-    assert sections["rules"]["rows"] == [["EX-1", "Na drie weken een rustige week.", "", ""]]
+    assert [row[0] for row in sections["rules"]["rows"]] == ["EX-1", "RACE-1"]
+    # Archived, the old plan article is read nowhere.
+    knowledge.edit_article(
+        engine, "another-race-plan", author="user", expected_version=1, status="archived"
+    )
+    assert [r["id"] for r in booklet.data(engine, DAY)["rules"]] == ["EX-1"]
 
 
-def test_without_a_method_article_the_booklet_has_no_rules_and_no_crash(runtime) -> None:
-    _old_plan(runtime, status="active")  # an active -plan article is not read either
+def test_without_a_method_article_an_active_old_plan_article_still_counts(runtime) -> None:
+    engine = runtime.engine
+    _old_plan(runtime, status="active")
+    info = booklet.data(engine, DAY)
+    assert info["method"] is None
+    assert [(r["id"], r["source"]) for r in info["rules"]] == [("OLD-1", "legacy_plan")]
+    assert "Regels van het plan" in booklet.render(info, "nl")
+    assert [
+        r[0] for r in {s["key"]: s for s in plan_export.extras(engine, DAY)}["rules"]["rows"]
+    ] == ["OLD-1"]
+    # It is in Coach → Methods & rules, the coach state, and the lint asks to archive it.
+    groups = knowledge.methods_index(engine)["groups"]
+    assert "example-race-plan" in {a["slug"] for a in groups["method"]}
+    legacy = _call(runtime, "vibesynergy_coach_state", {})["legacy_plan"]
+    assert legacy["articles"] == ["example-race-plan"] and legacy["rules"][0]["id"] == "OLD-1"
+    hints = [w for w in knowledge.lint(engine) if w["check"] == "legacy_plan"]
+    assert [w["ref"] for w in hints] == ["example-race-plan"]
+
+
+def test_without_a_method_or_a_plan_article_the_booklet_has_no_rules(runtime) -> None:
     info = booklet.data(runtime.engine, DAY)
     assert info["method"] is None and info["rules"] == []
-    page = booklet.render(info, "nl")
-    assert "Coachboekje" in page and "Regels van je methode" not in page
+    assert "Regels van" not in booklet.render(info, "nl")
     assert "rules" not in {s["key"] for s in plan_export.extras(runtime.engine, DAY)}
+    assert _call(runtime, "vibesynergy_coach_state", {})["legacy_plan"] is None
 
 
 # --- the coach contexts ----------------------------------------------------------------------
@@ -287,3 +349,28 @@ def test_lint_names_personal_markers_in_product_articles(runtime, env) -> None:
     env.write_text(env.read_text().replace(', " ", 7]', ', "x", "Run group"]'))
     assert knowledge.private_markers(load_settings()) == ("Hometown", "Run group")
     assert knowledge.private_markers(SimpleNamespace(knowledge={})) == ()
+
+
+def test_a_method_that_cannot_be_read_is_a_warning_not_a_silent_null(runtime, monkeypatch) -> None:
+    from vibesynergy.query import plan_rules
+
+    def broken(*_args, **_kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(plan_rules, "chosen", broken)
+    box = ToolBox(runtime, frozenset(COACH_SCOPES))
+    answer, is_error = box.call("vibesynergy_coach_state", {})
+    assert not is_error
+    reply = json.loads(answer)
+    assert reply["data"]["method"] is None
+    assert any("method could not be read (RuntimeError)" in w for w in reply["meta"]["warnings"])
+
+
+def test_a_fresh_install_with_the_seeds_has_no_dead_rule_references(runtime) -> None:
+    """Product seed text names rule families a fresh install does not hold yet: no warning."""
+    from vibesynergy.query import coach_prompts
+
+    coach_prompts.seed(runtime.engine)  # the workout method came with the migrations
+    _method_kb(runtime)  # every method seed in docs/plan-methods
+    found = [w for w in knowledge.lint(runtime.engine) if w["check"] == "unknown_rule"]
+    assert found == []

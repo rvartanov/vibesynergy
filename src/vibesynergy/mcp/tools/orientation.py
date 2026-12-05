@@ -52,13 +52,18 @@ def register(kit: ToolKit) -> None:
 
     # Orientation ------------------------------------------------------------------------
 
-    def _plan_method() -> dict[str, Any] | None:
+    def _plan_method(warnings: list[str]) -> dict[str, Any] | None:
         from vibesynergy.query import plan_methods, plan_rules
 
         try:
             chosen = plan_rules.chosen(engine, today(), kit.settings.data_dir)
             return plan_methods.context(engine, chosen)
-        except Exception:  # the state never fails on the method
+        except Exception as exc:  # the state still answers, and says the method is missing
+            log.warning("coach state: the plan's method could not be read", exc_info=True)
+            warnings.append(
+                f"method could not be read ({type(exc).__name__}); read the plan with "
+                "vibesynergy_plan_model and the method article with vibesynergy_kb_get"
+            )
             return None
 
     @tool(READ, "read")
@@ -76,8 +81,11 @@ def register(kit: ToolKit) -> None:
         use behind them, its intensity split and hard days), or null without one.
         """
         from vibesynergy.coach_runner import contact
+        from vibesynergy.query import knowledge
 
         snap = coach.snapshot(engine)
+        warnings: list[str] = []
+        method = _plan_method(warnings)
         return envelope(
             {
                 **snap,
@@ -89,9 +97,13 @@ def register(kit: ToolKit) -> None:
                 "contact_window": contact.state(rt),
                 # The method the plan follows (#331): its rules, never an article found by
                 # the shape of its slug.
-                "method": _plan_method(),
+                "method": method,
+                # An active plan article of before the plan builder still counts until it
+                # is archived (#331): its slug and its rules in use, else null.
+                "legacy_plan": knowledge.legacy_plan(engine),
                 "note": coach.COACH_STATE_NOTE,
-            }
+            },
+            warnings=warnings,
         )
 
     @tool(READ, "read")

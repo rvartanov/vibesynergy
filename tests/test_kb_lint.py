@@ -8,22 +8,12 @@ from __future__ import annotations
 
 import json
 
-import pytest
-from conftest import drop_workout_method
 from fastapi.testclient import TestClient
 
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
 from vibesynergy.mcp.server import tool_names
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import coach_handbook, coach_prompts, kb_lint, knowledge
-
-
-@pytest.fixture(autouse=True)
-def _no_seeded_workout_method(runtime) -> None:
-    """Without the workout method every new database gets: its seed cites rules these
-    knowledge bases do not hold, which the lint rightly names (#331)."""
-    drop_workout_method(runtime)
-
 
 FAMILIES = {"TRI": set(range(1, 9)), "ICU": set(range(1, 7)), "HRV": set(range(1, 6))}
 
@@ -91,15 +81,20 @@ def test_a_range_from_one_must_end_at_the_last_rule_in_use() -> None:
 
 def test_a_single_rule_that_is_not_in_use_is_found() -> None:
     text = "Volg TRI-9 en ICU-2 v3, HRV-* en TRI-9 nog eens; ABC-4 bestaat niet als familie."
-    # A family with no rule in use at all is a dead reference too (#331).
-    assert kb_lint.unknown_rules(text, FAMILIES) == ["TRI-9", "ABC-4"]
+    assert kb_lint.unknown_rules(text, FAMILIES) == ["TRI-9"]
 
 
-def test_a_family_without_rules_in_use_is_dead_but_zones_and_standards_are_not() -> None:
-    text = "Zie PLAN-1 en PLAN-7, OLD-1..8; Z2-3 rustig, ISO-639 en UTF-8, COVID-19."
-    assert kb_lint.unknown_rules(text, FAMILIES) == ["PLAN-1", "PLAN-7", "OLD-1..8"]
-    # A range of a family in use is rule_ranges' to judge, not this check.
-    assert kb_lint.unknown_rules("TRI-1..9", FAMILIES) == []
+def test_a_family_out_of_use_or_retired_is_dead_and_one_never_held_is_not() -> None:
+    text = "Zie PLAN-1 en PLAN-7, OLD-1..8 en OLD-2; Z2-3 rustig, NEW-4 uit een ander artikel."
+    # OLD's rules are all archived here, PLAN is retired everywhere (#331); NEW and Z2 were
+    # never rules of this knowledge base, as in a fresh install.
+    assert kb_lint.unknown_rules(text, FAMILIES, known={"OLD"}) == [
+        "PLAN-1",
+        "PLAN-7",
+        "OLD-1..8",
+        "OLD-2",
+    ]
+    assert kb_lint.unknown_rules("TRI-1..9", FAMILIES) == []  # rule_ranges' to judge
 
 
 def test_tool_names_come_from_the_real_registry() -> None:
@@ -142,31 +137,14 @@ def test_fixed_thresholds_with_units_are_found_and_relative_targets_are_not() ->
 # --- the lint on the knowledge base --------------------------------------------------------
 
 
-def _cited_by_the_seeds(runtime) -> None:
-    """The rules the seed prompts name, so a knowledge base with them is clean."""
-    knowledge.upsert_article(
-        runtime.engine,
-        slug="evidence-example",
-        author="user",
-        title="Voorbeeld",
-        body_md="Bewijs.",
-        topic="example-evidence",
-        rules=[
-            *({"id": f"INS-{n}", "text": f"Regel {n}.", "grade": "C"} for n in (1, 2, 3)),
-            {"id": "COACH-5", "text": "Werkregel.", "grade": "C"},
-            {"id": "HRV-4", "text": "Regel.", "grade": "C"},
-            {"id": "TID-4", "text": "Regel.", "grade": "C"},
-        ],
-    )
-
-
 def test_lint_reads_every_article_and_rule_in_use(runtime) -> None:
     engine = runtime.engine
     coach_prompts.seed(engine)
-    _cited_by_the_seeds(runtime)
     _plan(runtime)
     _loop(runtime, "Regels TRI-1..8 en ICU-1..6 zijn leidend. Lees vibesynergy_thresholds.")
-    assert knowledge.lint(engine) == []  # the seeds and a correct method are clean
+    # The seeds and a correct method are clean; the plan article of before the plan builder
+    # only gets the hint to archive it once its content has moved (#331).
+    assert [w["check"] for w in knowledge.lint(engine)] == ["legacy_plan"]
 
     _loop(
         runtime,
@@ -186,6 +164,7 @@ def test_lint_reads_every_article_and_rule_in_use(runtime) -> None:
         ("fixed_threshold", "article", "ai-coach-loop", ["FTP 300 W", "LTHR 170", "5:00/km"]),
         ("rule_range", "article", "coach-prompt-weekly", ["TRI-1..5"]),
         ("unknown_tool", "article", "coach-prompt-weekly", ["SendUserMessage"]),
+        ("legacy_plan", "article", "example-plan", ["example-plan"]),
     ]
     ranges = [w for w in found if w["check"] == "rule_range"]
     assert [w["expected"] for w in ranges] == [["ICU-1..6"], ["TRI-1..8"]]
@@ -197,9 +176,9 @@ def test_lint_reads_every_article_and_rule_in_use(runtime) -> None:
     assert [w["message"] for w in found] == [w for w in warnings if "scopes" not in w]
 
 
-def test_fixed_thresholds_only_in_instructions_and_the_working_method(runtime) -> None:
+def test_fixed_thresholds_only_in_instructions_method_and_plan(runtime) -> None:
     engine = runtime.engine
-    _loop(runtime, "Drempels tot de test: FTP **300 W**.")
+    _plan(runtime, "Drempels tot de test: FTP **300 W**.")
     knowledge.upsert_article(
         engine,
         slug="evidence-pacing",
@@ -211,18 +190,16 @@ def test_fixed_thresholds_only_in_instructions_and_the_working_method(runtime) -
     )
     knowledge.upsert_article(
         engine,
-        slug="ai-coach-loop",
+        slug="example-plan",
         author="user",
-        rules=[{"id": "ICU-6", "text": "Fiets Z2 onder LTHR 140.", "grade": "C"}],
+        rules=[{"id": "TRI-8", "text": "Fiets Z2 onder LTHR 140.", "grade": "C"}],
     )
-    # An article whose slug ends in -plan is no longer the plan (#331): no special scope.
-    _plan(runtime, "Drempels tot de test: FTP 280 W.")
     assert _checks(engine, "fixed_threshold") == [
-        ("ai-coach-loop", ["FTP 300 W"]),
-        ("ICU-6", ["LTHR 140"]),
+        ("example-plan", ["FTP 300 W"]),
+        ("TRI-8", ["LTHR 140"]),
     ]
-    rule = next(w for w in knowledge.lint(engine) if w["ref"] == "ICU-6")
-    assert rule["kind"] == "rule" and rule["article"] == "ai-coach-loop"
+    rule = next(w for w in knowledge.lint(engine) if w["ref"] == "TRI-8")
+    assert rule["kind"] == "rule" and rule["article"] == "example-plan"
 
 
 def test_rules_of_an_archived_article_and_inactive_rules_are_left_out(runtime) -> None:
@@ -244,7 +221,7 @@ def test_rules_of_an_archived_article_and_inactive_rules_are_left_out(runtime) -
         author="user",
         rules=[{"id": "TRI-7", "text": "Zie TRI-12.", "grade": "C", "active": False}],
     )
-    assert knowledge.lint(engine) == []
+    assert [w["check"] for w in knowledge.lint(engine)] == ["legacy_plan"]
 
 
 def test_unknown_rules_and_tools_in_a_rule(runtime) -> None:
@@ -284,7 +261,7 @@ def test_a_proposal_gets_the_new_warnings_before_it_is_approved(runtime) -> None
         kind="article", target="coach-prompt-weekly", body_md="Stuur met SendUserMessage."
     )
     assert len(weekly) == 1 and "SendUserMessage" in weekly[0]
-    assert len(propose(kind="rule", target="ICU-3", new_text="Werkregel 3, FTP 300 W.")) == 1
+    assert len(propose(kind="rule", target="TRI-3", new_text="Planregel 3, FTP 300 W.")) == 1
 
 
 def test_methods_and_rules_shows_the_warnings(runtime) -> None:
