@@ -102,15 +102,16 @@ def _activity(
                     "lap_index": i,
                     "start_utc": at,
                     "elapsed_s": lap["seconds"],
-                    "moving_s": lap["seconds"],
+                    "moving_s": lap.get("moving_s", lap["seconds"]),
                     "distance_m": lap.get("distance_m"),
                     "avg_power": lap.get("avg_power"),
-                    "extra": {},
+                    "avg_hr": lap.get("avg_hr"),
+                    "extra": {"intensityType": lap["kind"]} if lap.get("kind") else {},
                     "raw_item_id": raw,
                     "updated_at": start,
                 }
             )
-            at += timedelta(seconds=lap["seconds"])
+            at += timedelta(seconds=lap["seconds"] + lap.get("gap_after", 0))
         with rt.engine.begin() as conn:
             conn.execute(activity_lap.insert(), rows)
     return gid

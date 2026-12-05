@@ -45,7 +45,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES or REPLAN_RULES change. A
 # test pins the text to this number, so the rules cannot change without a new version (#88).
-RULES_VERSION = 17
+RULES_VERSION = 18
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -91,9 +91,24 @@ even appt:
   hartslagzones, z-scores, CTL/ATL/TSB, readiness of body battery, check-in-scores,
   regel-id's (PLAN-7, HRV-4), event-id's, toolnamen, bronnen of synctijden.
 - Hooguit één voorbehoud, en alleen als het advies ervan afhangt.
+{proposal_line}"""
+
+# How the report names a proposal. A plan change goes through on the athlete's 'akkoord'
+# reply; a threshold does not: the athlete takes it over on Zones & thresholds (#317).
+PROPOSAL_LINE = """\
 - Een voorstel is één regel: "Voorstel: … Antwoord 'akkoord' en ik voer het door." Geen
   voorstel, dan geen regel.
 """
+THRESHOLD_PROPOSAL_LINE = """\
+- Een drempelvoorstel neemt {name} zelf over onder Zones & drempels in VibeSynergy; een
+  antwoord 'akkoord' neemt geen drempel over. Schrijf dan "Voorstel: … staat klaar onder
+  Zones & drempels." en vraag nooit om 'akkoord'. Alleen een voorstel dat echt klaarstaat
+  (in test_result.proposals, of dat je net met vibesynergy_coach_threshold_propose maakte)
+  krijgt die regel; geen voorstel, dan geen regel en geen drempelwaarde die {name} niet kan
+  overnemen.
+"""
+# The tasks whose proposals are thresholds.
+THRESHOLD_JOBS = frozenset({"test", "thresholds"})
 
 # Steps 2 and 3, only for the daily advice (morning, evening, injury check, check-in).
 SAFETY_STEPS = """\
@@ -420,6 +435,9 @@ def harness_rules(job: str, name: str = DEFAULT_NAME) -> str:
         last_step=first + 2,
         fallback_level=(
             "\n   Neem dan het niveau van de regels over (floor.level)." if daily else ""
+        ),
+        proposal_line=(
+            THRESHOLD_PROPOSAL_LINE.format(name=name) if job in THRESHOLD_JOBS else PROPOSAL_LINE
         ),
     )
 

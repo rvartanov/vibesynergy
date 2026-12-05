@@ -762,20 +762,36 @@ def _plan_match(rt, day, cache):
 
 def _test_result(rt, day, cache):
     """What VibeSynergy computed from the test (#84): per threshold the value and how it was
-    found, or why there is none, and the proposals it already made. The task explains and
-    judges this; it does not compute again."""
+    found, or why there is none (in plain words), and its proposals. The task explains and
+    judges this; it does not compute again.
+
+    The proposals are made here when the sync has not made them yet (``propose`` is
+    idempotent, #317), so every value the AI coach reads is a proposal the athlete can take
+    over, and the coach never announces a proposal that does not exist."""
     from vibesynergy.query import threshold_tests
 
     out = []
     for activity_id in (cache.get("activity_ids") or [])[:MAX_ACTIVITIES]:
         try:
-            found = threshold_tests.evaluate(rt.engine, rt.parquet, str(activity_id))
+            found = threshold_tests.propose(
+                rt.engine, rt.parquet, str(activity_id), newer_than_current=True
+            )
         except LookupError:
             continue
         found.pop("protocol", None)
+        found.pop("proposed", None)
         found["proposals"] = threshold_tests.sources_of(rt.engine, str(activity_id))
+        if any(p["status"] == "proposed" for p in found["proposals"]):
+            found["take_over"] = TAKE_OVER
         out.append(found)
     return out or None
+
+
+# Where the athlete takes a threshold proposal over: never by a reply to the coach (#317).
+TAKE_OVER = (
+    "De atleet neemt een drempelvoorstel zelf over onder Training → Zones & drempels in "
+    "VibeSynergy (de mail linkt ernaar). Een antwoord 'akkoord' neemt geen drempel over."
+)
 
 
 REWRITE_CORRECTIONS = 3  # the newest corrections the rewrite gets
@@ -952,11 +968,16 @@ BLOCKS: dict[str, Block] = {
         Block(
             "test_result",
             "Testuitslag, berekend door VibeSynergy: per drempel de waarde en hoe die gevonden "
-            "is (values), of waarom er geen is (missing), en de voorstellen die al klaarstaan "
-            "voor de atleet (proposals). Reken niet opnieuw en stel deze drempels niet opnieuw "
-            "voor: leg de uitkomst uit en beoordeel of de test geldig was",
+            "is (values), of waarom er geen is (missing, met why in gewone woorden), en de "
+            "voorstellen die klaarstaan voor de atleet (proposals). Reken niet opnieuw en stel "
+            "deze drempels niet opnieuw voor: leg de uitkomst uit en beoordeel of de test "
+            "geldig was. Noem alleen waarden uit values. Staat een drempel in missing, noem er "
+            "dan geen getal voor (ook niet zelf berekend) en zeg in gewone woorden waarom. "
+            "Noem een voorstel alleen als proposals er een met status proposed heeft; de "
+            "atleet neemt het over onder Zones & drempels (take_over), niet met 'akkoord'",
             2500,
             _test_result,
+            version=2,
         ),
         # #114, phase 4: an insight written again after the texts changed or the athlete
         # corrected it. Self-describing, so the insight prompt needs no change.
