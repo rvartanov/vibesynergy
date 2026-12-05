@@ -308,8 +308,8 @@ input for the weekly audit.
 
 Every task is switchable and configurable. "Writes" is what the task may do on its own;
 "approval" is what waits for the athlete's yes. The times here are the defaults; the
-current ones are the settings, and the handbook's `tasks` (generated, #119) says them. This is a first proposal, to be worked out per
-task.
+current ones are the settings, and the handbook's `tasks` (generated, #119) says them. The table shows the tasks and their approvals as built
+("Now" says how each one runs).
 
 | # | Task | Trigger | Output | Writes on its own | Needs approval | Now |
 |---|---|---|---|---|---|---|

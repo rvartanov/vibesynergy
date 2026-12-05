@@ -2,7 +2,8 @@
 
 The AI coach can run inside VibeSynergy on your own API key, with the provider and model
 you choose ([AI_HARNESS.md](AI_HARNESS.md#any-provider)), instead of as routines in an AI
-app. It does the same four jobs as the routines, with the same
+app. It does the jobs the routines did, and more (see the task list in
+[AI_HARNESS.md](AI_HARNESS.md#task-list)), with the same
 prompts and the same VibeSynergy tools, and adds a mailed report with a reply box in the
 portal. It is **off by default**; nothing calls the API until it is switched on in
 Settings → AI coach with an API key.
@@ -684,7 +685,7 @@ still works: a run with "brick" in its name and that day's ride.
    the monthly limit, switch it on.
 3. Per task, choose the provider and model when you want another than the default.
 4. Turn off the routines in your AI app that do the same jobs ("Coach
-   ochtend", "Coach avond", "Coach weekreview", "Coach na training"). Otherwise both
+   ochtend", "Coach avond", "Coach weekreview"). Otherwise both
    run: the entries stay single (same idempotency keys) but you pay twice and get two
    messages.
 5. Watch the first day: Settings → AI coach shows the last run per job and this month's usage.

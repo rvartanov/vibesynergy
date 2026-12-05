@@ -10,7 +10,8 @@ revert. Routines and the API coach runner read them with the MCP tool
 `vibesynergy.query.coach_prompts.prompt(engine, job)`.
 
 The `*.md` files here are only the seed. Copy them into the knowledge base with
-`uv run vibesynergy kb seed-prompts` or the button on the empty Methods & rules section. Seeding
+`uv run vibesynergy kb seed-prompts` or the button on Coach → Working method while the routine
+instructions are missing. Seeding
 is safe to repeat: it adds a missing prompt, updates one that still holds an earlier seed,
 and leaves a prompt alone once it was edited in the portal or over MCP (the knowledge base
 wins). The leading `<!-- … -->` copy note is not copied. While an article is missing or

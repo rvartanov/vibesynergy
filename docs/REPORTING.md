@@ -14,10 +14,10 @@ Something doesn't work as it should. It's picked up when these are in it (the fo
 
 | Needed | Why | Example |
 |---|---|---|
-| What happened | To know what to look for | "Planning shows an empty week" |
+| What happened | To know what to look for | "Plan → Week shows an empty week" |
 | What you expected | Sometimes it works as designed | "My sessions for next week" |
 | Steps to make it happen again | Without them it can't be checked or fixed | "Open Plan → Week, go to next week" |
-| Version | Fixed already, or new? | `0.0.1a1 · cd25eae` (footer, or `vibesynergy version`) |
+| Version | Fixed already, or new? | `0.1.0-beta.0.44 · 1a2b3c4` (footer, or `vibesynergy version`) |
 | How it's installed | Container, uv or source behave differently | "Container on Docker Desktop" |
 | Computer and browser | Some bugs only show in one | "macOS 15, Safari 18" |
 
@@ -52,7 +52,7 @@ Optional: how you picture it (a sketch, an example from another app), and what y
 4. **Not doing it**: closed with the reason (for example out of scope, or it can't be done
    with a source's API).
 
-VibeSynergy is alpha and has one maintainer: a complete report is the fastest way to a fix.
+VibeSynergy is beta and has one maintainer: a complete report is the fastest way to a fix.
 
 ## Security problems
 

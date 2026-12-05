@@ -263,7 +263,7 @@ there are two routes, with an estimate and a recommendation:
   background, after the regular syncs. A restart continues where it stopped, a rate limit
   waits until it resets, months where some datasets failed are fetched once more at the end, and after 6 failed tries
   in a row the run stops as stuck and sends an alert. Pause, resume or cancel on the card.
-  After `vibesynergy auth <source>` the command line offers to start it too.
+  After `vibesynergy auth withings` the command line offers to start it too.
 
 Both can be combined: the export for the bulk, the regular syncs for everything after it.
 Importing twice, or an export after an API fill, is harmless: the same files and activities

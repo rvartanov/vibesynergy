@@ -62,7 +62,7 @@ CLI_NAMED_AS_GONE = {
 # `vibesynergy` as a command: not a path (`/vibesynergy`, `src/vibesynergy`), a unit name
 # (`vibesynergy.service`) or a container name followed by the command (`exec vibesynergy
 # vibesynergy status`: the second one is the command).
-CLI = re.compile(r"(?<![\w/.~-])vibesynergy(?:[ \t]+(?!vibesynergy\b)([a-z][\w-]*))+")
+COMMAND = re.compile(r"(?<![\w/.~-])vibesynergy\b(?!\.)")
 WORD = re.compile(r"[ \t]+([a-z][\w-]*)")
 
 
@@ -77,7 +77,7 @@ def _commands_named(text: str) -> list[list[str]]:
     found = []
     for part in _code_parts(text):
         for line in part.splitlines():
-            for m in re.finditer(r"(?<![\w/.~-])vibesynergy\b(?!\.)", line):
+            for m in COMMAND.finditer(line):
                 words = []
                 rest = line[m.end() :]
                 while (w := WORD.match(rest)) and len(words) < 3:
@@ -155,8 +155,11 @@ def test_cli_commands_in_the_docs_exist(doc: Path) -> None:
 
 
 def test_the_command_finder_finds_commands() -> None:
-    text = "```bash\nuv run vibesynergy db upgrade\ndocker exec -it vibesynergy vibesynergy status\n```\n"
-    text += "Run `vibesynergy plan audit --full`; see `src/vibesynergy/cli` and `vibesynergy.service`."
+    text = (
+        "```bash\nuv run vibesynergy db upgrade\n"
+        "docker exec -it vibesynergy vibesynergy status\n```\n"
+        "Run `vibesynergy plan audit --full`; see `src/vibesynergy/cli`, `vibesynergy.service`."
+    )
     assert _commands_named(text) == [["db", "upgrade"], ["status"], ["plan", "audit"]]
     assert _resolve(["plan", "nonsense"]) == ("plan nonsense", "no such command")
     assert _resolve(["sync", "demo"]) == ("sync", None)
@@ -173,7 +176,7 @@ def test_the_stated_tool_count_is_the_registry(runtime) -> None:
     registered = len(build_server(runtime).vibesynergy_tool_scopes)  # type: ignore[attr-defined]
     for doc in (ROOT / "docs" / "MCP.md", ROOT / "docs" / "FEATURES.md"):
         counts = {int(n) for n in COUNT.findall(doc.read_text())}
-        assert counts == {registered}, f"{_rel(doc)} says {sorted(counts)} tools; {registered} are registered"
+        assert counts == {registered}, f"{_rel(doc)}: {sorted(counts)} tools, not {registered}"
 
 
 # --- (c) portal menu paths -----------------------------------------------------------------
@@ -226,7 +229,7 @@ def _menu() -> tuple[dict[str, set[str]], set[str]]:
     tabs = (PORTAL / "js" / "settings_tabs.js").read_text()
     themes = tabs[tabs.index("export const THEMES") : tabs.index("export function")]
     top["Settings"] = set(_labels_of(themes))
-    top["Search"] = set()
+    top["Search"] = set()  # pages: anything they show may follow
     top["Waiting for you"] = set()
 
     keys = json.loads((PORTAL / "i18n" / "nl.json").read_text())
@@ -281,14 +284,19 @@ def _menu_path_errors(text: str) -> list[str]:
         if not any(w[:1].isupper() for w in clause):
             continue
         home = next(
-            (h for h in sorted(top, key=len, reverse=True)
-             if before.endswith(h) and not before[-len(h) - 1 : -len(h)].isalnum()),
+            (
+                h
+                for h in sorted(top, key=len, reverse=True)
+                if before.endswith(h) and not before[-len(h) - 1 : -len(h)].isalnum()
+            ),
             None,
         )
         if home is None:
             errors.append(f"not a menu: {window!r}")
             continue
-        path, options, at = [home], top[home] | (shown if home in ("Search", "Waiting for you") else set()), i
+        # Search and Waiting for you are pages, not menus: what follows is a section on them.
+        options = top[home] or shown
+        path, at = [home], i
         while True:
             rest = plain[at + len(ARROW) :]
             label = _longest_prefix(rest, options)
@@ -353,8 +361,6 @@ def test_relative_links_and_anchors_resolve(doc: Path) -> None:
             continue  # https:, mailto:
         file, _, anchor = target.partition("#")
         dest = (doc.parent / file).resolve() if file else doc
-        if not dest.exists():
-            broken.append(target)
-        elif anchor and dest.suffix == ".md" and anchor not in _anchors(dest):
+        if not dest.exists() or (anchor and dest.suffix == ".md" and anchor not in _anchors(dest)):
             broken.append(target)
     assert not broken, f"{_rel(doc)}: {broken}"

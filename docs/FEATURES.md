@@ -780,24 +780,26 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   is gone, nearby sessions that mention the changed one). The start page and the AI coach see
   what the checks find for the next two weeks. A rule proposal can't overwrite an unrelated
   rule by mistake.
-- **Coach page**: advice and the active profile, Knowledge, Methods & rules, Memory, Change log,
-  Settings. Changes to planned sessions, thresholds and the knowledge base wait for your
-  approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A
+- **Coach page**: Messages (advice and the active profile), Memory, Working method (with
+  Knowledge) and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
+  revision, and a change you ask for yourself, apply at once with an undo (Plan → Season).
+  New thresholds, an AI coach's own change to planned sessions outside a revision, and
+  knowledge-base changes without a basis wait for your approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A
   routine instruction or COACH rule that names a model or provider gives a warning, and
   an article's earlier slug keeps working (`claude-coach-loop` is now `ai-coach-loop`).
-  Methods & rules (and every AI coach, in the handbook) also gets a warning for a text with
+  Working method (and every AI coach, in the handbook) also gets a warning for a text with
   a retired name, a rule range that does not match the rules in use, a tool that does not
   exist, or a threshold written as a fixed number instead of read live. A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
-  from your own agent or primary AI coach, never from an advisory AI coach; Methods & rules
+  from your own agent or primary AI coach, never from an advisory AI coach; Working method
   lists each fix with an undo, and Notices has one line for them. A change that still waits
   for you shows only the changed lines, with the full text one click away.
   A coaching text also changes without your approval when you asked for it, or when your own
   agent or primary AI coach names what the change rests on: a source in the knowledge base,
   a pattern in your own data, or a setting you chose (never from an advisory AI coach). You
   get a notice "Kennisbank aangepast: …" and a coach feed entry with the changed lines, the
-  reason and its basis; Methods & rules marks the text as recently changed and lists the
+  reason and its basis; Working method marks the text as recently changed and lists the
   change with **Herstellen** (the previous version back) and **Commentaar geven** (a comment
   your AI coach reads at its next knowledge-base care run, and may answer or follow up). A
   plan revision on the coach feed has the same two buttons.
