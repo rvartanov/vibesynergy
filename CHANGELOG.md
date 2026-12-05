@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.45 – 6-12-2026
+
 - Archived knowledge-base articles are really out of use now (#331). They no longer show
   up in search, the AI coach's handbook, the coach booklet, the plan export, the
   knowledge-base care task or anything the AI coach starts a run with, and neither do
