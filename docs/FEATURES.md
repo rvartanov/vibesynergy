@@ -543,8 +543,8 @@ Details: [SOURCES.md](SOURCES.md).
   brick, test and open-water days, the days that stay easy and every time of day are gone
   from the builder. A value you stored for one of them stays in your settings but the
   builder ignores it; the builder page and the preview name them once ("Niet meer
-  gebruikt"), and your next Save in the builder removes them. An AI client that still sets
-  one gets a clear refusal; passing it as `[]` removes it.
+  gebruikt"), and your next Save in the builder removes them. An AI client that sends one
+  back unchanged is fine (it stays ignored), a new value is refused, and `[]` removes it.
 - **The plan builder in sections** (#270, #334): seven closed rows with a one-line summary,
   the first open: Doel en sport, Methode, Uren en ritme, Kracht mobiliteit en core, Vaste
   momenten, Voorkeuren, Wedstrijden. They are one accordion: opening a section closes the

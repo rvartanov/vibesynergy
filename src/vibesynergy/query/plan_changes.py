@@ -420,7 +420,7 @@ def _unused_preferences(
             "keys": keys,
             "removed": not left,
             "text": "Niet meer gebruikt in de schemabouwer: "
-            + ", ".join(keys)
+            + plan_preferences.unused_text(keys)
             + (
                 "; deze wijziging haalt ze weg."
                 if not left

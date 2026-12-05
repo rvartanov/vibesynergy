@@ -1131,8 +1131,9 @@ ITEMS: tuple[Item, ...] = (
         "ai",
         "vibesynergy_plan_settings_set takes fewer preferences: swim_days, long_run_days, "
         "long_ride_days and max_per_day. run_days, ride_days, the key, brick, test and "
-        "open-water days, easy_days, hard_days and every *_time are refused; [] removes a "
-        "stored one. The preview names stored ones in a preferences_unused warning.",
+        "open-water days, easy_days, hard_days and every *_time are ignored: sent back "
+        "unchanged they stay, a new value is refused, [] removes one. Replies list stored "
+        "ones in preferences_unused.",
     ),
 )
 

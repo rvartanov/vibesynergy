@@ -614,6 +614,29 @@ LABEL = {
     "long_ride_days": "lange rit",
     "max_per_day": "sessies per dag",
 }
+# The choices no longer used (#335) in words, for the preview's note; the times are one word.
+UNUSED_LABEL = {
+    "run_days": "loopdagen",
+    "ride_days": "fietsdagen",
+    "brick_days": "brick",
+    "key_run_days": "sleutelsessies lopen",
+    "key_ride_days": "sleutelsessies fietsen",
+    "key_swim_days": "sleutelsessies zwemmen",
+    "test_days": "testdag",
+    "open_water_days": "open water",
+    "easy_days": "dagen die rustig blijven",
+    "hard_days": "harde dagen",
+}
+
+
+def unused_text(keys: list[str]) -> str:
+    """The choices no longer used in words: "sleutelsessies lopen, dagdeel"."""
+    words = [UNUSED_LABEL[k] for k in keys if k in UNUSED_LABEL]
+    if any(k in UNUSED_TIME_KEYS for k in keys):
+        words.append("dagdeel")
+    return ", ".join(words)
+
+
 WHY = {
     "rest": "een rustdag",
     "blocked": "een wedstrijd of een dag dat je niet kunt",

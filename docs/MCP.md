@@ -1254,8 +1254,10 @@ preference (the brick goes with the long ride); `max_per_day` 1-4 (the builder's
 sessions: an easy or optional fixed moment takes no slot, #290); the method places every
 other session, and `vibesynergy_plan_session_move` moves one. The choices dropped in #335
 (`run_days`, `ride_days`, `brick_days`, `key_<sport>_days`, `test_days`, `open_water_days`,
-`easy_days`, `hard_days` and every `*_time`) are refused; passing one as `[]` or `null`
-removes a stored value, which the builder ignores until then and the preview names in a
+`easy_days`, `hard_days` and every `*_time`) are ignored: echoed back unchanged they stay
+stored, a new value is refused, and `[]` or `null` removes one. The builder ignores them
+until then; the settings in the preview and in this tool's reply show only the kept keys,
+with the stored old ones in `preferences_unused`, and the preview names them in a
 `preferences_unused` warning (`keys`, `removed`). The old `longest` is still read and moved
 to the long-session days (#290); the keys you pass replace those keys, the others stay; a
 preference not met is a `preference` flag with its text, and

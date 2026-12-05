@@ -343,6 +343,8 @@ def test_the_preview_names_choices_no_longer_used_and_whether_this_save_removes_
     form = {"subject": "settings", "settings": {"preferences": {"long_run_days": [6]}}}
     gone = warning([form])
     assert gone["removed"] is True and "haalt ze weg" in gone["text"]
+    assert "dagen die rustig blijven, dagdeel" in gone["text"], gone["text"]
+    assert "easy_days" not in gone["text"]
     assert "easy_days" in prefs.load(rt.settings.data_dir)["plan_builder"]["preferences"]
 
 
@@ -357,3 +359,75 @@ def test_the_builder_page_lists_the_unused_choices(rt) -> None:
         "long_run_days",
         "long_ride_days",
     ]
+
+
+def test_a_coach_that_echoes_the_stored_preferences_back_is_not_refused(rt) -> None:
+    """#335 review: the stored preferences still hold choices no longer used; a coach
+    reads the settings and sends the whole object back with the long run changed. The
+    echoed old choices stay as they were (ignored), the change goes through, and the reply
+    shows only the kept choices plus ``preferences_unused``. A new value for an old choice
+    is still refused."""
+    from vibesynergy.mcp import roles
+
+    _season(rt, preferences={"long_run_days": [6], "key_run_days": [1], "run_time": ["morning"]})
+    roles.set_role(rt.engine, "oa-coach", roles.PRIMARY)
+    read = _mcp(rt, "oa-coach", "vibesynergy_plan_preview", settings={"rest_days": [0]})["data"]
+    assert read["settings"]["preferences"] == {"long_run_days": [6]}
+    assert read["preferences_unused"] == ["key_run_days", "run_time"]
+    stored = prefs.load(rt.settings.data_dir)["plan_builder"]["preferences"]
+    echoed = {**stored, "long_run_days": [5], "run_time": "morning"}  # also in its old shape
+    out = _mcp(
+        rt,
+        "oa-coach",
+        "vibesynergy_plan_settings_set",
+        reason="Lange duurloop op zaterdag",
+        preferences=echoed,
+        requested_by_athlete=True,
+        request_ref="Liever de lange duurloop op zaterdag",
+    )["data"]
+    assert out["written"] is True
+    assert out["settings"]["preferences"] == {"long_run_days": [5]}
+    assert out["preferences_unused"] == ["key_run_days", "run_time"]
+    assert prefs.load(rt.settings.data_dir)["plan_builder"]["preferences"] == {
+        "long_run_days": [5],
+        "key_run_days": [1],
+        "run_time": ["morning"],
+    }
+    failed, text = _call(
+        rt,
+        "oa-coach",
+        "vibesynergy_plan_settings_set",
+        reason="Sleutelsessie op woensdag",
+        preferences={**echoed, "key_run_days": [2]},
+    )
+    assert failed and "key_run_days" in text and "run_time" not in text
+
+
+def test_every_shipped_method_puts_its_brick_on_the_long_ride_day() -> None:
+    """#335: the brick has no day of its own and goes with the long ride, so in every
+    method with bricks ([addons.bricks] day) the ride pattern's long ride is on that day."""
+    from pathlib import Path
+
+    from vibesynergy.query import plan_methods
+
+    docs = Path(__file__).resolve().parents[1] / "docs" / "plan-methods"
+    checked = 0
+    for path in sorted(docs.glob("method-*.md")):
+        found = plan_methods.definition(
+            {"slug": path.stem, "body_md": path.read_text(encoding="utf-8"), "version": 1}
+        )
+        bricks = (found.data.get("addons") or {}).get("bricks") or {}
+        if bricks.get("mode") in (None, "excludes"):
+            continue
+        day = bricks.get("day", 5)
+        ride = (found.data.get("pattern") or {}).get("ride") or {}
+        longs = {
+            row[0]
+            for rows in ride.values()
+            if isinstance(rows, list)
+            for row in rows
+            if isinstance(row, list) and len(row) >= 2 and row[1] == "long"
+        }
+        assert longs == {day}, (found.id, day, sorted(longs))
+        checked += 1
+    assert checked >= 5

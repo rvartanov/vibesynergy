@@ -27,9 +27,9 @@ The short "What changed" the portal shows after an update is in
   closes the others and scrolls it into view when its title was out of sight. A closed
   section keeps its one-line summary up to date while you edit.
 - For AI apps: `vibesynergy_plan_settings_set` takes only `swim_days`, `long_run_days`,
-  `long_ride_days` and `max_per_day` in `preferences` (#335). The dropped keys are refused;
-  passing one as `[]` removes a stored value. The preview names stored ones in a
-  `preferences_unused` warning.
+  `long_ride_days` and `max_per_day` in `preferences` (#335). A dropped key sent back unchanged is
+  ignored, a new value for one is refused, and `[]` removes a stored one. Replies show the
+  stored ones in `preferences_unused`.
 
 ## 0.1.0-beta.0.45 – 6-12-2026
 
