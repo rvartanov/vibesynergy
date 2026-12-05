@@ -1,9 +1,15 @@
 # VibeSynergy
 
-Your own health and training archive. VibeSynergy collects your data from Garmin, Withings,
-Strava, intervals.icu, CalDAV calendars and activity files into one local archive. You see
-it in a web portal, and any AI app can read it through a standard MCP server. An optional
-AI coach runs inside VibeSynergy on your own API key.
+Your own health and training archive, with an AI coach. VibeSynergy collects your data from
+Garmin, Withings, Strava, intervals.icu, CalDAV calendars, RunSynergy and activity files into
+one local archive. You see it in a web portal, where you also build your training plan and send the
+workouts to your watch.
+
+Coaching is a central part of VibeSynergy: an AI coach gives daily advice, reviews your
+training and keeps your plan in step with what happens. It runs inside VibeSynergy on your
+own API key, or you connect an AI app of your choice through the standard MCP server.
+VibeSynergy works without AI (archive, portal and plan builder), but using it with an AI
+coach is recommended.
 
 Everything runs on your own machine. Your data stays in your data folder and never leaves
 it unless you connect a service yourself.
