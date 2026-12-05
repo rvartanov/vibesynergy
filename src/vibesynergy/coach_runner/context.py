@@ -520,7 +520,8 @@ def _kb_due(rt, day, cache):
     """The articles longest without an update (five a month) and what is already pending."""
     from vibesynergy.query import knowledge
 
-    active = [a for a in knowledge.list_articles(rt.engine) if a["status"] == "active"]
+    # Only the articles in use: an archived or draft one is never due for a check (#331).
+    active = knowledge.active_articles(rt.engine)
     due = sorted(active, key=lambda a: a.get("updated_at") or "")[:KB_PER_MONTH]
     return {
         "check": due,

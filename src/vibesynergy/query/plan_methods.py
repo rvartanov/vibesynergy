@@ -895,18 +895,50 @@ def context(engine: Engine | None, current: dict[str, Any]) -> dict[str, Any] | 
     defn = get(engine, current.get("method") or BUILTIN)
     if defn is None or not defn.complete:
         return None
+    from vibesynergy.query import knowledge
+
     data = resolved(defn, current.get("sport"), current.get("distance"))
     adjust = _dict(data.get("adjust"))
+    # Only KB rules in use are cited: a rule of an archived article, or one that is not
+    # there, never reaches a coach context (#331); the lint names the dead reference.
+    used = knowledge.rules_in_use(engine) if engine is not None else set()
+    rules = [
+        {**r, "kb": [k for k in r["kb"] if k in used]} if isinstance(r.get("kb"), list) else r
+        for r in adjust.get("rules") or []
+        if isinstance(r, dict)
+    ]
     return {
         "id": defn.id,
         "name": defn.name(),
         "article": PREFIX + defn.id,
         "version": defn.version,
         "adjust": {
-            "rules": [r for r in adjust.get("rules") or [] if isinstance(r, dict)],
+            "rules": rules,
             "missed_key": adjust.get("missed_key"),
             "ease_to": adjust.get("ease_to"),
         },
         "intensity": _dict(data.get("intensity")),
         "hard_days": _dict(data.get("hard_days")),
     }
+
+
+def cited_rules(defn: Definition, sport: str | None, distance: str | None) -> list[str]:
+    """The KB rule ids the method cites (``kb`` of its adjust rules, ``kb_rules`` of its
+    templates and wherever else it names them), each once, in order of appearance."""
+    out: list[str] = []
+
+    def walk(value: Any, key: str | None = None) -> None:
+        if isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, k)
+        elif isinstance(value, list):
+            if key in ("kb", "kb_rules"):
+                for v in value:
+                    if isinstance(v, str) and v not in out:
+                        out.append(v)
+            else:
+                for v in value:
+                    walk(v)
+
+    walk(resolved(defn, sport, distance))
+    return out

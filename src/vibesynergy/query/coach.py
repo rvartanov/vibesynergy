@@ -39,11 +39,14 @@ BOUNDARIES = [
 # Where the AI coach finds what these settings no longer hold. Returned by vibesynergy_coach_state.
 COACH_STATE_NOTE = (
     "Only the athlete's communication preferences, notes for the AI coach and things to "
-    "remember (availability, fixed moments, equipment) live here. The training plan and its "
-    "rules are in the knowledge base (the plan article, intervals-icu-workout-authoring, "
-    "ai-coach-loop) and in VibeSynergy's plan (vibesynergy_plan_model). Race priorities are "
-    "the races listed here: VibeSynergy's own race list; the primary race is the next A race. "
-    "intervals.icu only holds a copy of the plan and is never read as the plan."
+    "remember (availability, fixed moments, equipment) live here. The training plan is "
+    "VibeSynergy's plan model (vibesynergy_plan_model: phases, weeks, week notes, sessions); "
+    "no knowledge-base article is the plan. Its rules come from the training method the "
+    "athlete chose (method: read its article with vibesynergy_kb_get) and the knowledge-base "
+    "articles in use (intervals-icu-workout-authoring, ai-coach-loop, the evidence articles). "
+    "Race priorities are the races listed here: VibeSynergy's own race list; the primary "
+    "race is the next A race. intervals.icu only holds a copy of the plan and is never read "
+    "as the plan."
 )
 # Keys older stored documents may still hold. They are dropped on read and on the next save;
 # nothing reads them any more. Any other unknown key is still an error.

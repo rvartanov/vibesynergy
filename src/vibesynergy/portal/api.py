@@ -63,7 +63,8 @@ class KnowledgeArticleEdit(BaseModel):
     expected_version: int
     title: str | None = None
     body_md: str | None = None
-    status: Literal["active", "retired"] | None = None
+    # "retired" is the name archived had before #331; still accepted, stored as archived.
+    status: Literal["active", "archived", "retired"] | None = None
 
 
 class KnowledgeRuleEdit(BaseModel):

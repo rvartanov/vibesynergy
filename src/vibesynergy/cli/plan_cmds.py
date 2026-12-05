@@ -175,7 +175,8 @@ def plan_booklet(
     from vibesynergy.query import booklet
 
     rt = _runtime(config)
-    page = booklet.render(booklet.data(rt.engine, today_in(rt.settings.timezone)), lang)
+    day = today_in(rt.settings.timezone)
+    page = booklet.render(booklet.data(rt.engine, day, rt.settings.data_dir, lang), lang)
     if out is None:
         typer.echo(page)
     else:

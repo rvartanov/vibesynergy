@@ -161,16 +161,27 @@ there, a week note, a target, a race) is advice input. There is no switch back. 
 `expected_version`) from the last `vibesynergy_icu_events` read.
 
 The KB articles that drive the loop today (the tool lists the current set):
-`ai-coach-loop` (the loop and COACH rules), `spring-race-2027-plan` (phases, weekly structure, TRI rules), `intervals-icu-workout-authoring`
-(workout syntax, ICU rules), `activity-insight-rules` (INS rules), `swim-data-quality`, and
-the `evidence-*` articles (HRV, LOAD, TID, ULTRA, SWIM, HEAT …).
+`ai-coach-loop` (the loop and COACH rules), the method the plan follows (`method-<id>`:
+`method` in `vibesynergy_coach_state` names it, with its adjust rules), `season-method` and
+`workout-method`, `intervals-icu-workout-authoring` (workout syntax, ICU rules),
+`activity-insight-rules` (INS rules), `swim-data-quality`, and the `evidence-*` articles
+(HRV, LOAD, TID, ULTRA, SWIM, HEAT …).
+
+No knowledge-base article is the plan (#331). The plan is VibeSynergy's plan model
+(`vibesynergy_plan_model`: phases, weeks, week notes, sessions); its rules are those of the
+chosen method and the evidence articles. Races and their priority are the race list, fixed
+days and group sessions are the plan builder's settings. An **archived** article is out of
+use: it is not in `vibesynergy_kb_search`, the handbook index, the article list of
+`vibesynergy_kb_get` or any context, and neither are its rules. `vibesynergy_kb_get` still
+reads it by slug, with `in_use: false`, for an audit or to bring it back; never follow or
+cite it.
 
 Each article in the handbook index says what it is and who keeps it:
 
 | `kind` | Which | `owner` | How it changes |
 | --- | --- | --- | --- |
 | `routine` | the run prompts (`coach-prompts`) and the coach loop (`coach-loop`) | `athlete` | The athlete edits them in the portal, or you change them when he asked |
-| `method` | plan, workout syntax, data quality | `coach` | you keep them up; plan rules change with the plan |
+| `method` | training methods, workout syntax, data quality | `coach` | you keep them up through proposals; the plan itself changes in the plan model, not in an article |
 | `workout` | `workout-method`: every value of the workout library (cadence bands, cues, % FTP and zones, warm-up and cool-down minutes, exercises, names) | `athlete` | you propose the whole new text with `vibesynergy_kb_propose_change` (target `workout-method`); the athlete approves the diff. `vibesynergy_kb_upsert` refuses it |
 | `evidence` | `evidence-*` | `coach` | you propose source and rule corrections (`vibesynergy_kb_propose_change`); the athlete approves |
 
@@ -334,8 +345,8 @@ key (`morning-YYYY-MM-DD`).
 
 Plan writes have no idempotency key: they carry a `reason` and are protected by
 `expected_version`. Before creating, read the plan and look for the `external_id` you are
-about to use (the plan article sets the scheme, now `race27:<date>:<slot>` and week notes
-`race27:week:NN`, tag `race27`). Found it: update instead of creating.
+about to use (the plan model's sessions show the scheme, for example `race27:<date>:<slot>`
+and week notes `race27:week:NN`, tag `race27`). Found it: update instead of creating.
 
 **Multisport.** A brick, duathlon or triathlon is one session per sport on the same day,
 linked by `slot` in order: `ms1-swim`, `ms2-ride`, `ms3-run` (a duathlon `ms1-run`,

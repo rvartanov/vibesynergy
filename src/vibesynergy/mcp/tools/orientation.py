@@ -52,6 +52,15 @@ def register(kit: ToolKit) -> None:
 
     # Orientation ------------------------------------------------------------------------
 
+    def _plan_method() -> dict[str, Any] | None:
+        from vibesynergy.query import plan_methods, plan_rules
+
+        try:
+            chosen = plan_rules.chosen(engine, today(), kit.settings.data_dir)
+            return plan_methods.context(engine, chosen)
+        except Exception:  # the state never fails on the method
+            return None
+
     @tool(READ, "read")
     def vibesynergy_coach_state() -> dict[str, Any]:
         """The athlete's coaching preferences: advice language, detail and tone, notes for
@@ -62,7 +71,9 @@ def register(kit: ToolKit) -> None:
         vibesynergy_race_update), and contact_window: when an AI coach may reach the athlete
         (start, end, time zone, open_now, opens_at) and the one urgent safety exception;
         outside it write entries as usual but send him nothing. The training plan is
-        VibeSynergy's own (vibesynergy_plan_model); its rules are in the knowledge base.
+        VibeSynergy's own (vibesynergy_plan_model); method is the training method it follows
+        (its article to read with vibesynergy_kb_get, its adjust rules with the KB rules in
+        use behind them, its intensity split and hard days), or null without one.
         """
         from vibesynergy.coach_runner import contact
 
@@ -76,6 +87,9 @@ def register(kit: ToolKit) -> None:
                 "events": race_events.upcoming_events(engine, today()),
                 # When an AI coach may reach the athlete (#119): keep to it.
                 "contact_window": contact.state(rt),
+                # The method the plan follows (#331): its rules, never an article found by
+                # the shape of its slug.
+                "method": _plan_method(),
                 "note": coach.COACH_STATE_NOTE,
             }
         )

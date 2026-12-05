@@ -12,6 +12,7 @@ import io
 import textwrap
 import zipfile
 from datetime import date
+from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -58,11 +59,14 @@ SECTION_TITLES = {
 }
 
 
-def extras(engine: Engine, today: date, lang: str = "nl") -> list[dict[str, Any]]:
+def extras(
+    engine: Engine, today: date, lang: str = "nl", data_dir: Path | None = None
+) -> list[dict[str, Any]]:
     """What else the plan needs to train without VibeSynergy: the races, the thresholds with
-    their zones, and the plan's own rules (the knowledge-base articles whose slug ends in
-    ``-plan``)."""
-    from vibesynergy.query import knowledge, plan, thresholds
+    their zones, and the rules of the method the plan follows (``plan_rules``, #331: the
+    knowledge-base rules in use that the chosen method cites; ``data_dir`` holds the builder's
+    settings)."""
+    from vibesynergy.query import plan, plan_rules, thresholds
 
     nl = lang == "nl"
     races = [
@@ -89,13 +93,8 @@ def extras(engine: Engine, today: date, lang: str = "nl") -> list[dict[str, Any]
                 else:
                     span = f"{z.get('low') or '...'} - {z.get('high') or '...'}"
                 rows.append([sport, f"{kind} zone {z['label']}", span, ""])
-    rules = []
-    for article in knowledge.list_articles(engine):
-        if article["status"] != "active" or not article["slug"].endswith("-plan"):
-            continue
-        for rule in knowledge.get_article(engine, article["slug"]).get("rules") or []:
-            if rule.get("active", True):
-                rules.append([rule.get("id") or "", rule.get("text") or "", "", ""])
+    found = plan_rules.rules(engine, today, plan_rules.chosen(engine, today, data_dir), lang)
+    rules = [[r["id"], r["text"], "", ""] for r in found["rules"]]
     head = {
         "races": ["Datum", "Prioriteit", "Wedstrijd", "Plaats"]
         if nl
