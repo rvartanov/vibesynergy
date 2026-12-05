@@ -364,3 +364,11 @@ def test_relative_links_and_anchors_resolve(doc: Path) -> None:
         if not dest.exists() or (anchor and dest.suffix == ".md" and anchor not in _anchors(dest)):
             broken.append(target)
     assert not broken, f"{_rel(doc)}: {broken}"
+
+
+def test_anchors_are_githubs() -> None:
+    assert _anchor("iCal / CalDAV calendars (`caldav`, opt-in, read-only)") == (
+        "ical--caldav-calendars-caldav-opt-in-read-only"
+    )
+    assert _anchor("Withings (`withings`)") == "withings-withings"
+    assert "versions-and-changelog" in _anchors(ROOT / "CONTRIBUTING.md")

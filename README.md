@@ -80,10 +80,15 @@ Personal access tokens are made on the same page and always expire (30, 90 or 36
 ## The AI coach
 
 The AI coach runs inside VibeSynergy on your own API key (Anthropic, OpenAI, xAI or a local
-server) and is off until you switch it on in **Settings → AI coach**. Each task (morning
+server). It is off until you switch it on in **Settings → AI coach**; switching it on is
+recommended, because the daily advice, the reviews and the plan adjustments come from it.
+Without it the archive, the portal and the plan builder keep working. Each task (morning
 advice, week review, race brief, and more) has its own switch, schedule and model. It
-fills in sessions within the plan you set up; changing planned sessions, thresholds or the
-knowledge base waits for your approval. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).
+fills in sessions within the plan you set up. A revision of your season plan, and a change
+you ask for yourself, apply at once and can be undone in one go (Plan → Season). Coaching-text
+changes that rest on a source, your own data or a setting you chose also apply at once, with
+an undo. New thresholds, and changes without a basis, wait for your approval. See
+[docs/AI_HARNESS.md](docs/AI_HARNESS.md).
 
 ## Dates and times
 
