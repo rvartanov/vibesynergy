@@ -7,7 +7,14 @@ a warning. A warning only: the athlete decides about the text, through a proposa
 - ``retired_names``: names that are gone (the old app name, the plan-source command, old
   article slugs). VibeSynergy is the app and the only plan source (#111).
 - ``rule_ranges`` and ``unknown_rules``: a reference such as ``ICU-1..4`` while ICU-6 is in
-  use, or ``TRI-9`` that does not exist.
+  use, or ``TRI-9`` that does not exist. A family whose rules are all out of use (an
+  archived article's), or a retired family (``PLAN-1``), is a dead reference too (#331).
+- ``dead_articles``: an article named in the text that is not in use: an archived or draft
+  article, or a slug of the knowledge base's own kinds (``evidence-*``, ``method-*``,
+  ``coach-prompt-*``) that is not there (#331).
+- ``private_markers``: a word from the install's own list of personal markers (names,
+  places, races; ``[knowledge] private_markers`` in config.toml) in a product article (#331).
+  The list lives only in the install, never in the repository.
 - ``unknown_tools``: a ``vibesynergy_*`` tool the MCP server does not register, or a tool of
   another app (``SendUserMessage``).
 - ``fixed_thresholds``: a threshold written down as a number (300 W, LTHR 170, 5:00/km).
@@ -116,18 +123,92 @@ def rule_ranges(text: str, families: Mapping[str, set[int]]) -> list[tuple[str, 
     return out
 
 
-def unknown_rules(text: str, families: Mapping[str, set[int]]) -> list[str]:
-    """Single rule ids of a family in use whose number is not in use (``TRI-9``)."""
+# Families that are gone for good: a reference to one is dead in every install. ``PLAN`` held
+# the rules of the plan article of before the plan builder (#331).
+RETIRED_FAMILIES = frozenset({"PLAN"})
+
+
+def unknown_rules(
+    text: str,
+    families: Mapping[str, set[int]],
+    known: Iterable[str] = (),
+) -> list[str]:
+    """Rule ids the text names that are not in use: one of a family in use whose number is
+    not (``TRI-9``), and any id or range of a family with no rule in use that this knowledge
+    base knows as out of use (``known``: it holds rules of that family, all archived or
+    inactive) or that is retired everywhere (``PLAN-1``, #331). A family the knowledge base
+    never held is not named: a fresh install has not got every evidence article yet."""
+    dead = set(known) | RETIRED_FAMILIES
     out: list[str] = []
     for match in _RULE_REF.finditer(text):
         prefix, number, end = match.group(1), int(match.group(2)), match.group(3)
         numbers = families.get(prefix)
-        if end is not None or not numbers or number in numbers:
+        if numbers:
+            if end is not None or number in numbers:
+                continue  # a range of a family in use is rule_ranges' to judge
+            ref = f"{prefix}-{number}"
+        elif prefix not in dead:
             continue
-        ref = f"{prefix}-{number}"
+        else:
+            ref = f"{prefix}-{number}" if end is None else f"{prefix}-{number}..{int(end)}"
         if ref not in out:
             out.append(ref)
     return out
+
+
+# --- article references --------------------------------------------------------------------
+
+_SLUG_WORD = re.compile(r"(?<![A-Za-z0-9_-])([a-z0-9]+(?:-[a-z0-9]+)+)(?![A-Za-z0-9_-])")
+# A slug written as one: in a code span or after ``slug=``.
+_SLUG_NAMED = re.compile(r"`([a-z0-9]+(?:-[a-z0-9]+)+)`|slug\s*=\s*[\"']([a-z0-9]+(?:-[a-z0-9]+)+)")
+# The prefixes of the knowledge base's own kinds of article: a slug written with one is meant
+# as an article, so it is dead when no article in use has it.
+ARTICLE_PREFIXES = ("evidence-", "method-", "coach-prompt-")
+
+
+def dead_articles(
+    text: str, in_use: frozenset[str] | set[str], out_of_use: frozenset[str] | set[str]
+) -> list[str]:
+    """Article slugs the text names that are not in use, in order of appearance: any slug of
+    an archived or draft article (``out_of_use``), and a slug written as one (in a code span
+    or after ``slug=``) with a prefix of the knowledge base's kinds that no article in use
+    has. Old slugs that still lead somewhere are ``retired_names``' to report."""
+    hits: list[tuple[int, str]] = []
+    for match in _SLUG_WORD.finditer(text):
+        if match.group(1) in out_of_use and match.group(1) not in in_use:
+            hits.append((match.start(), match.group(1)))
+    for match in _SLUG_NAMED.finditer(text):
+        slug = match.group(1) or match.group(2)
+        if slug not in in_use and slug.startswith(ARTICLE_PREFIXES):
+            hits.append((match.start(), slug))
+    out: list[str] = []
+    for _pos, slug in sorted(hits):
+        if slug not in out:
+            out.append(slug)
+    return out
+
+
+# --- personal markers ----------------------------------------------------------------------
+
+
+def clean_markers(markers: Iterable[object] | None) -> tuple[str, ...]:
+    """The usable markers: strings of two characters or more, each once, as given."""
+    out: list[str] = []
+    for marker in markers or ():
+        if isinstance(marker, str) and len(marker.strip()) >= 2 and marker.strip() not in out:
+            out.append(marker.strip())
+    return tuple(out)
+
+
+def private_markers(text: str, markers: Iterable[str]) -> list[str]:
+    """The personal markers in the text (whole words, case ignored), in order of appearance,
+    each written as in the list."""
+    hits: list[tuple[int, str]] = []
+    for marker in markers:
+        match = _word(marker).search(text)
+        if match:
+            hits.append((match.start(), marker))
+    return [marker for _pos, marker in sorted(hits)]
 
 
 # --- tool names ----------------------------------------------------------------------------

@@ -27,6 +27,7 @@ const GRADE = {
 const STATUS = {
   draft: N("Draft"),
   active: N("In use"),
+  archived: N("Archived"),
   retired: N("Archived"),
 };
 const ERRORS = {
@@ -425,7 +426,7 @@ async function renderArticle(view, tab, slug, { stale, share }) {
       const { data } = await post("knowledge/article/edit", {
         slug,
         expected_version: Number(card.dataset.version),
-        status: archived ? "active" : "retired",
+        status: archived ? "active" : "archived",
       });
       if (stale() || !view.isConnected) return;
       card.dataset.version = String(data.version);

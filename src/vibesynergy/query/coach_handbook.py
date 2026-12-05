@@ -267,7 +267,8 @@ def handbook(
     from vibesynergy.query import knowledge, release_news
 
     # An instruction or COACH rule that names a model (#96): said to every AI coach.
-    warnings.extend(item["message"] for item in knowledge.lint(engine))
+    markers = knowledge.private_markers(rt.settings) if rt is not None else ()
+    warnings.extend(item["message"] for item in knowledge.lint(engine, markers=markers))
     data: dict[str, Any] = {
         "protocol_version": (
             hashlib.sha256(text.encode("utf-8")).hexdigest()[:12] if text is not None else None

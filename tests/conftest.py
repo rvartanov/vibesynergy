@@ -77,3 +77,25 @@ def drop_workout_method(rt) -> None:
             )
             conn.execute(text("DELETE FROM kb_article WHERE id = :i"), {"i": article_id})
         conn.execute(text("DROP TABLE IF EXISTS kb_fts"))
+
+
+def method_with_rules(engine, rule_ids: list[str], method: str = "friel") -> None:
+    """A training-method article (``method-<id>``) whose adjust rule cites ``rule_ids``:
+    the smallest method the plan's rules (``plan_rules``, #331) read. Made-up content."""
+    from vibesynergy.query import knowledge
+
+    cited = ", ".join(f'"{r}"' for r in rule_ids)
+    knowledge.upsert_article(
+        engine,
+        slug=f"method-{method}",
+        author="user",
+        title=f"Methode {method}",
+        topic="plan-methods",
+        body_md=(
+            "## Kernprincipes\n\nVoorbeeld.\n\n```toml\n[method]\n"
+            f'id = "{method}"\nname = "Voorbeeldmethode"\n\n[adjust]\nrules = [\n'
+            '  { when = "pain", hard = "skip", moderate = "ease", easy = "ease", '
+            f"kb = [{cited}] }},\n"
+            "]\n```\n"
+        ),
+    )

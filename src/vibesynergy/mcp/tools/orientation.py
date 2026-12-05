@@ -52,6 +52,20 @@ def register(kit: ToolKit) -> None:
 
     # Orientation ------------------------------------------------------------------------
 
+    def _plan_method(warnings: list[str]) -> dict[str, Any] | None:
+        from vibesynergy.query import plan_methods, plan_rules
+
+        try:
+            chosen = plan_rules.chosen(engine, today(), kit.settings.data_dir)
+            return plan_methods.context(engine, chosen)
+        except Exception as exc:  # the state still answers, and says the method is missing
+            log.warning("coach state: the plan's method could not be read", exc_info=True)
+            warnings.append(
+                f"method could not be read ({type(exc).__name__}); read the plan with "
+                "vibesynergy_plan_model and the method article with vibesynergy_kb_get"
+            )
+            return None
+
     @tool(READ, "read")
     def vibesynergy_coach_state() -> dict[str, Any]:
         """The athlete's coaching preferences: advice language, detail and tone, notes for
@@ -62,11 +76,16 @@ def register(kit: ToolKit) -> None:
         vibesynergy_race_update), and contact_window: when an AI coach may reach the athlete
         (start, end, time zone, open_now, opens_at) and the one urgent safety exception;
         outside it write entries as usual but send him nothing. The training plan is
-        VibeSynergy's own (vibesynergy_plan_model); its rules are in the knowledge base.
+        VibeSynergy's own (vibesynergy_plan_model); method is the training method it follows
+        (its article to read with vibesynergy_kb_get, its adjust rules with the KB rules in
+        use behind them, its intensity split and hard days), or null without one.
         """
         from vibesynergy.coach_runner import contact
+        from vibesynergy.query import knowledge
 
         snap = coach.snapshot(engine)
+        warnings: list[str] = []
+        method = _plan_method(warnings)
         return envelope(
             {
                 **snap,
@@ -76,8 +95,15 @@ def register(kit: ToolKit) -> None:
                 "events": race_events.upcoming_events(engine, today()),
                 # When an AI coach may reach the athlete (#119): keep to it.
                 "contact_window": contact.state(rt),
+                # The method the plan follows (#331): its rules, never an article found by
+                # the shape of its slug.
+                "method": method,
+                # An active plan article of before the plan builder still counts until it
+                # is archived (#331): its slug and its rules in use, else null.
+                "legacy_plan": knowledge.legacy_plan(engine),
                 "note": coach.COACH_STATE_NOTE,
-            }
+            },
+            warnings=warnings,
         )
 
     @tool(READ, "read")

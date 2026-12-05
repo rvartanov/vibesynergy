@@ -1081,6 +1081,27 @@ ITEMS: tuple[Item, ...] = (
         "restricted_sessions and restrictions; pain_scoped and pain_worsening are hard rules, and "
         "a session in restricted_sessions can never be kept by an AI coach acting on its own.",
     ),
+    Item(
+        "331-kb-archived",
+        "you",
+        "Archived knowledge-base articles are now really out of use: they no longer show up "
+        "in search, the AI coach's handbook, the coach booklet or the plan export, and "
+        "their rules are never used. You can still open one and bring it back. The booklet "
+        "and the export now print the rules of the training method you chose. Coach → "
+        "Working method warns about texts that refer to a rule or article that is no longer "
+        "in use.",
+    ),
+    Item(
+        "331-ai-kb-archived",
+        "ai",
+        "An archived knowledge-base article is out of use: vibesynergy_kb_search, the "
+        "handbook's articles and rule_ids, and every context leave it and its rules out; "
+        "vibesynergy_kb_get still reads it by slug with in_use false (never follow or cite "
+        "it), and without slug or rule_id lists the articles in use. No article is the "
+        "plan: the plan is vibesynergy_plan_model and its rules come from the chosen method "
+        "(method in vibesynergy_coach_state). The lint also names dead rule and article "
+        "references and personal markers in product articles.",
+    ),
 )
 
 VERSION = RELEASES[0].version

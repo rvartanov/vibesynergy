@@ -63,6 +63,9 @@ class Settings:
     # [coach_runner]: defaults for the API coach (docs/COACH_RUNNER.md); the portal's
     # switch and cap override them. Off unless switched on in the portal.
     coach_runner: dict[str, Any] = field(default_factory=dict)
+    # [knowledge]: private_markers, the install's own personal words (names, places, races)
+    # the knowledge-base lint flags in product articles (#331). Never kept in the repository.
+    knowledge: dict[str, Any] = field(default_factory=dict)
 
     @property
     def public_url(self) -> str | None:
@@ -172,6 +175,7 @@ def load_settings(config_path: Path | None = None) -> Settings:
         calendar=raw.get("calendar") or {},
         bugs=raw.get("bugs") or {},
         coach_runner=raw.get("coach_runner") or {},
+        knowledge=raw.get("knowledge") or {},
     )
     _validate(settings)
     return settings
@@ -393,6 +397,11 @@ def _validate(settings: Settings) -> None:
     if per_day is not None and (isinstance(per_day, bool) or not isinstance(per_day, int)):
         raise ConfigError("[coach_runner] replans_per_day must be a whole number")
     calendar_lookahead_months(settings)
+    if not isinstance(settings.knowledge, dict):
+        raise ConfigError("[knowledge] must be a table")
+    markers = settings.knowledge.get("private_markers", [])
+    if not isinstance(markers, list) or not all(isinstance(m, str) for m in markers):
+        raise ConfigError("[knowledge] private_markers must be a list of words")
 
 
 def calendar_lookahead_months(settings: Settings) -> int:

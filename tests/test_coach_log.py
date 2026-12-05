@@ -40,7 +40,7 @@ def test_methods_groups_prompts_method_and_evidence_and_hides_retired(runtime) -
     _article(runtime)
     _article(runtime, slug="ai-coach-loop", topic="coach-loop", rules=[], sources=[])
     _article(runtime, slug="swim-data-quality", topic="swim", rules=[], sources=[])
-    # The athlete's plan article counts as method by its slug, whatever the plan is called.
+    # A plan article of before the plan builder still counts as method while active (#331).
     _article(runtime, slug="example-2027-plan", topic="example-2027", rules=[], sources=[])
     _article(runtime, slug="old-loop", topic="old-loop", status="retired", rules=[], sources=[])
     coach_prompts.seed(runtime.engine)
@@ -135,7 +135,7 @@ def test_diff_shows_changed_lines_and_values(runtime) -> None:
     assert ops[0] == ("gap", "7")
     assert ops[-1] == ("gap", "8")
     status = next(c for c in result["changes"] if c["field"] == "status")
-    assert (status["before"], status["after"]) == ("active", "retired")
+    assert (status["before"], status["after"]) == ("active", "archived")
     assert not any(c["field"] == "title" for c in result["changes"])
 
     created = coach_log.diff(runtime.engine, "rule", "HRV-4", 1)

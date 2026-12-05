@@ -34,7 +34,13 @@ def register(kit: ToolKit) -> None:
     @tool(READ, "read")
     def vibesynergy_kb_get(slug: str | None = None, rule_id: str | None = None) -> dict[str, Any]:
         """One article by slug, or one rule by id (for example HRV-2), with every older version.
-        A slug an article had before still works (the answer carries the slug it has now)."""
+        A slug an article had before still works (the answer carries the slug it has now).
+        Without either: the list of articles in use.
+
+        An archived article is still read by its slug, with its history, for an audit or to
+        bring it back; ``in_use`` is then false and nothing else (search, the handbook, the
+        list, any context) carries it. Do not follow or cite it. A rule says ``in_use``
+        the same way."""
         try:
             if rule_id:
                 return envelope(knowledge.get_rule(engine, rule_id))
@@ -42,7 +48,7 @@ def register(kit: ToolKit) -> None:
                 return envelope(knowledge.get_article(engine, slug))
         except LookupError as exc:
             raise ToolError(str(exc)) from exc
-        raise ToolError("pass slug or rule_id")
+        return envelope({"articles": knowledge.active_articles(engine)})
 
     @tool(READ, "read")
     def vibesynergy_coach_prompt(
@@ -321,7 +327,9 @@ def register(kit: ToolKit) -> None:
             )
         except (LookupError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
-        warnings = knowledge.change_warnings(engine, kind, target, changes)
+        warnings = knowledge.change_warnings(
+            engine, kind, target, changes, markers=knowledge.private_markers(kit.settings)
+        )
         grounds = proposal.get("grounds") or {}
         if grounds and not grounds.get("applied") and grounds.get("reason") != "editorial":
             warnings.append(

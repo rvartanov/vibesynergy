@@ -84,6 +84,19 @@ def test_a_single_rule_that_is_not_in_use_is_found() -> None:
     assert kb_lint.unknown_rules(text, FAMILIES) == ["TRI-9"]
 
 
+def test_a_family_out_of_use_or_retired_is_dead_and_one_never_held_is_not() -> None:
+    text = "Zie PLAN-1 en PLAN-7, OLD-1..8 en OLD-2; Z2-3 rustig, NEW-4 uit een ander artikel."
+    # OLD's rules are all archived here, PLAN is retired everywhere (#331); NEW and Z2 were
+    # never rules of this knowledge base, as in a fresh install.
+    assert kb_lint.unknown_rules(text, FAMILIES, known={"OLD"}) == [
+        "PLAN-1",
+        "PLAN-7",
+        "OLD-1..8",
+        "OLD-2",
+    ]
+    assert kb_lint.unknown_rules("TRI-1..9", FAMILIES) == []  # rule_ranges' to judge
+
+
 def test_tool_names_come_from_the_real_registry() -> None:
     known = tool_names()
     assert {"vibesynergy_coach_write", "vibesynergy_thresholds", "vibesynergy_kb_get"} <= known
@@ -129,7 +142,9 @@ def test_lint_reads_every_article_and_rule_in_use(runtime) -> None:
     coach_prompts.seed(engine)
     _plan(runtime)
     _loop(runtime, "Regels TRI-1..8 en ICU-1..6 zijn leidend. Lees vibesynergy_thresholds.")
-    assert knowledge.lint(engine) == []  # the seeds and a correct method are clean
+    # The seeds and a correct method are clean; the plan article of before the plan builder
+    # only gets the hint to archive it once its content has moved (#331).
+    assert [w["check"] for w in knowledge.lint(engine)] == ["legacy_plan"]
 
     _loop(
         runtime,
@@ -149,6 +164,7 @@ def test_lint_reads_every_article_and_rule_in_use(runtime) -> None:
         ("fixed_threshold", "article", "ai-coach-loop", ["FTP 300 W", "LTHR 170", "5:00/km"]),
         ("rule_range", "article", "coach-prompt-weekly", ["TRI-1..5"]),
         ("unknown_tool", "article", "coach-prompt-weekly", ["SendUserMessage"]),
+        ("legacy_plan", "article", "example-plan", ["example-plan"]),
     ]
     ranges = [w for w in found if w["check"] == "rule_range"]
     assert [w["expected"] for w in ranges] == [["ICU-1..6"], ["TRI-1..8"]]
@@ -205,7 +221,7 @@ def test_rules_of_an_archived_article_and_inactive_rules_are_left_out(runtime) -
         author="user",
         rules=[{"id": "TRI-7", "text": "Zie TRI-12.", "grade": "C", "active": False}],
     )
-    assert knowledge.lint(engine) == []
+    assert [w["check"] for w in knowledge.lint(engine)] == ["legacy_plan"]
 
 
 def test_unknown_rules_and_tools_in_a_rule(runtime) -> None:
