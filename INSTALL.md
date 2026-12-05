@@ -184,7 +184,7 @@ vibesynergy init --email PERSON@EXAMPLE.COM      # prints the login link
 ```
 
 Start it: on Linux with systemd, as a user service (`deploy/vibesynergy.service`, see
-[deploy/README.md](deploy/README.md)): copy it to `~/.config/systemd/user/`, then
+[deploy/README.md](deploy/README.md)): copy it to `~/.config/systemd/user/` (`mkdir -p ~/.config/systemd/user` first), then
 `systemctl --user daemon-reload && systemctl --user enable --now vibesynergy`. Otherwise run
 `vibesynergy serve` in a terminal that stays open. The check:
 

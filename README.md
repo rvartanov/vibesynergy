@@ -48,24 +48,24 @@ Updating: `vibesynergy update` or **Update now** in Settings → System (contain
 
 ## Connect your accounts
 
-Enable a source in the config file and log in once. VibeSynergy only stores tokens, and
-stores them encrypted:
+Connect Garmin, Strava, intervals.icu, CalDAV calendars and RunSynergy in the portal under
+**Settings → Sources**. Garmin asks for your email, password and, if Garmin wants one, the
+sign-in code; the password is not saved. VibeSynergy only stores tokens, and stores them
+encrypted. Withings is connected from the command line: `vibesynergy auth withings` (see
+[docs/SOURCES.md](docs/SOURCES.md#withings-withings)).
 
-```toml
-[sources.garmin]
-enabled = true
-```
+History and files:
 
 ```bash
-vibesynergy auth garmin                           # once
-vibesynergy backfill garmin --start 2015-01-01    # history, month by month
+vibesynergy backfill garmin --start 2015-01-01    # Garmin history, month by month
 vibesynergy import garmin-export <export.zip>     # a Garmin account export
 vibesynergy import strava-export <export.zip>     # a Strava account archive
 vibesynergy import files <folder>                 # FIT, GPX or TCX files
 ```
 
-Withings, Strava, intervals.icu and CalDAV are set up the same way or in the portal under
-Settings. See [docs/SOURCES.md](docs/SOURCES.md) for each source.
+The Garmin and Strava exports can also be uploaded under Settings → Sources → Garmin →
+Garmin history and Settings → Sources → Strava → Strava history. See
+[docs/SOURCES.md](docs/SOURCES.md) for each source.
 
 ## Connect an AI app
 
