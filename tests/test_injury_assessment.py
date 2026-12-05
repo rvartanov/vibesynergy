@@ -52,6 +52,7 @@ SCOPED = {
     "pain_movement": 8,
     "frequency": "intermittent",
     "duration": "seconds",
+    "pain_night": False,
     "provoking": ["push-off"],
 }
 
@@ -131,6 +132,10 @@ def test_worsening_is_hard_and_never_scoped():
         {"character": ["radiating"]},
         {"character": ["electric"]},
         {"pain_movement": 5},  # the high score is not the movement's
+        # Values that are not what the registration stores are never read as narrower.
+        {"pain_night": 1},
+        {"pain_night": "true"},
+        {"character": "radiating"},
     ],
 )
 def test_continuous_rest_exercise_and_other_patterns_rest_the_whole_day(change):
@@ -141,7 +146,31 @@ def test_continuous_rest_exercise_and_other_patterns_rest_the_whole_day(change):
     assert reason["key"] == "Pain {n}/10 {why}, so rest today." and reason["why"]
 
 
-@pytest.mark.parametrize("missing", ["frequency", "duration", "pain_rest", "pain_movement"])
+@pytest.mark.parametrize(
+    "bad",
+    [{"pain_rest": -1}, {"pain_exercise": True}, {"pain_after": "8"}, {"pain_movement": 11}],
+)
+def test_a_value_that_is_not_a_score_stays_strict(bad):
+    floor = _floor(_item(pattern={**SCOPED, **bad}))
+    assert floor["level"] == "refuse" and "pain_scoped" not in floor["rules"]
+
+
+def test_a_kb_region_without_a_list_of_sports_is_no_rule():
+    item = _item(pattern=SCOPED)
+    for broken in ({"sports": [], "exercises": []}, {"sports": "run", "exercises": []}):
+        item["injury_method"] = {**item["injury_method"], "region": broken}
+        floor = _floor(item)
+        assert floor["level"] == "refuse" and floor["sports"] == {}
+
+
+def test_movement_pain_in_the_entry_rests_the_day_even_without_its_flag():
+    item = _item(pain=3, pattern=SCOPED | {"pain_movement": 3}, affects=True)
+    assert _floor(item)["level"] == "refuse"
+
+
+@pytest.mark.parametrize(
+    "missing", ["frequency", "duration", "pain_rest", "pain_movement", "pain_night"]
+)
 def test_an_unknown_pattern_stays_strict(missing):
     pattern = {k: v for k, v in SCOPED.items() if k != missing}
     floor = _floor(_item(pattern=pattern))
@@ -292,10 +321,11 @@ def test_a_pattern_is_stored_and_unknown_stays_null(engine):
     latest = out["latest"]
     assert latest["pain_rest"] == 0  # a real 0 stays 0
     assert latest["timing"] == "during"
-    assert "pain_exercise" not in latest and "pain_night" not in latest  # unknown: left out
+    assert latest["pain_night"] is False  # an explicit "no" stays a no
+    assert "pain_exercise" not in latest and "course" not in latest  # unknown: left out
     with engine.connect() as conn:
         row = conn.execute(select(injury_log)).mappings().one()
-    assert row["pain_exercise"] is None and row["pain_night"] is None and row["course"] is None
+    assert row["pain_exercise"] is None and row["pain_after"] is None and row["course"] is None
     assert row["pain_rest"] == 0 and row["character"] == ["sharp"]
 
 

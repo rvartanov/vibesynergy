@@ -9,7 +9,8 @@ whole day rest, for every sport. This module looks at the pattern of the latest 
   pattern is not fully known. The whole day rests, as before #328. An old entry (one score
   and a timing) is always this: its pattern is unknown.
 - ``scoped``: high pain that is explicitly short (seconds or minutes), intermittent and comes
-  with specific movements, while the score at rest is known and lower. Only the sports that
+  with specific movements, while the score at rest is known and lower and the athlete said
+  there is no pain at night. Only the sports that
   load the region rest (and the exercises the knowledge base names); the rest of the day is
   kept free of hard work, and the advice recommends having it assessed. Which sports load a
   region and up to which score this applies come from the knowledge base
@@ -80,10 +81,17 @@ def strict_reasons(entry: dict[str, Any], high: int) -> list[str]:
     """Why high pain in ``entry`` must rest the whole day; empty when it is short,
     intermittent and movement-specific. Unknown fields count against a narrower outcome."""
     why: set[str] = set()
+    invalid = False
 
     def score(name: str) -> int | None:
+        nonlocal invalid
         value = entry.get(name)
-        return value if isinstance(value, int) and not isinstance(value, bool) else None
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 10:
+            invalid = True  # a value that is not a score: never narrower
+            return None
+        return value
 
     rest, movement = score("pain_rest"), score("pain_movement")
     exercise, after = score("pain_exercise"), score("pain_after")
@@ -93,8 +101,9 @@ def strict_reasons(entry: dict[str, Any], high: int) -> list[str]:
         why.add("exercise_high")
     if after is not None and after >= high:
         why.add("after_high")
-    if entry.get("pain_night") is True:
-        why.add("night")
+    night = entry.get("pain_night")
+    if night is not None and night is not False:
+        why.add("night")  # anything but an explicit "no" counts as pain at night
     frequency, duration = entry.get("frequency"), entry.get("duration")
     if frequency == "continuous":
         why.add("continuous")
@@ -104,12 +113,23 @@ def strict_reasons(entry: dict[str, Any], high: int) -> list[str]:
         why.add("long")
     if entry.get("course") == "worse":
         why.add("worse")
-    if set(entry.get("character") or []) & NERVE_CHARACTERS:
+    character = entry.get("character") or []
+    if isinstance(character, str):
+        character = [character]
+    if {str(c).strip().lower() for c in character} & NERVE_CHARACTERS:
         why.add("nerve")
     if movement is not None and movement < high and not why:
         why.add("not_movement")  # the high score is not the movement's: where is it from?
-    # Each part of "short, intermittent, movement-specific, quiet at rest" must be known.
-    if frequency is None or duration is None or rest is None or movement is None:
+    # Each part of "short, intermittent, movement-specific, quiet at rest, not at night" must
+    # be known: an unknown one keeps the whole-day rest.
+    if (
+        invalid
+        or frequency is None
+        or duration is None
+        or rest is None
+        or movement is None
+        or night is None
+    ):
         why.add("unknown")
     elif not why and (frequency != "intermittent" or duration not in SHORT_DURATIONS):
         why.add("unknown")  # a value outside the known ones: never narrower
@@ -147,9 +167,10 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
         missing = []
         if limit is None:
             missing.append("[scoped] max_pain")
-        if region is None:
+        if not isinstance(region, dict) or not _sport_list(region.get("sports")):
+            region = None
             missing.append(f"[regions.{item.get('body_part')}]")
-        if missing:
+        if missing or region is None or limit is None:
             return {
                 **base,
                 "outcome": "whole_day",
@@ -168,7 +189,7 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
         return {
             **base,
             "outcome": "scoped",
-            "sports": list(region["sports"]),
+            "sports": _sport_list(region["sports"]),
             "exercises": list(region.get("exercises") or []),
             "provoking": [str(p) for p in entry.get("provoking") or []],
             "resume": method.get("resume") or None,
@@ -178,3 +199,10 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
     if (pain is not None and pain >= flag) or "pain_above_3" in names or worse:
         return {**base, "outcome": "warning", "worse": worse}
     return None
+
+
+def _sport_list(value: Any) -> list[str]:
+    """Sports from a region table: a non-empty list of strings, else nothing."""
+    if not isinstance(value, list):
+        return []
+    return [v for v in value if isinstance(v, str) and v]

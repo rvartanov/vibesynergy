@@ -1063,6 +1063,24 @@ ITEMS: tuple[Item, ...] = (
         "counts as removed from Garmin only when a complete read of Garmin's calendar and a "
         "fresh one agree; VibeSynergy replacing its own workouts never counts.",
     ),
+    Item(
+        "328-injury-per-sport",
+        "you",
+        "Pain is now judged per complaint and per sport. Short pain that comes and goes with one "
+        "movement rests only the sports that load that spot (from the knowledge base), with easy "
+        "training otherwise and advice to have it checked; constant pain, pain at rest or during "
+        "exercise, and anything unclear still mean rest for the whole day. When you log pain, "
+        "'More about the pain' lets you say how it behaves.",
+    ),
+    Item(
+        "328-ai-injury-per-sport",
+        "ai",
+        "vibesynergy_log_injury takes the pattern of the pain (pain_rest, pain_movement, "
+        "pain_exercise, pain_after, pain_night, frequency, duration, character, provoking, "
+        "course); leave out what is not known. The safety floor carries sports, "
+        "restricted_sessions and restrictions; pain_scoped and pain_worsening are hard rules, and "
+        "a session in restricted_sessions can never be kept by an AI coach acting on its own.",
+    ),
 )
 
 VERSION = RELEASES[0].version

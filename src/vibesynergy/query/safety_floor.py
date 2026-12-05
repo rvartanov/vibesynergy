@@ -194,7 +194,14 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
     for item in signals.get("injuries") or []:
         flags = item.get("flags") or []
         flag_names = {f.get("rule") for f in flags}
-        if "affects_movement" in flag_names or any(f.get("level") == "stop" for f in flags):
+        moves = item.get("status") != "resolved" and bool(
+            (item.get("latest") or {}).get("affects_movement")
+        )
+        if (
+            moves
+            or "affects_movement" in flag_names
+            or any(f.get("level") == "stop" for f in flags)
+        ):
             hit("affects_movement", "refuse", "an injury changes how you move")
         found = injury_assessment.assess(
             item, high=THRESHOLDS["pain_refuse"], flag=THRESHOLDS["pain_flag"]

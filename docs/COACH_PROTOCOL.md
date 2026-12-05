@@ -283,14 +283,27 @@ Read the error, fix exactly that, write again:
 This check is about form and validity, not approval. What needs the athlete's approval
 follows from your role (§1): only the athlete's own agent acts on his request and needs no
 extra yes. An AI coach that acts on its own (the primary, an advisory AI coach) can never
-soften illness, a red-flag note, pain 7 or more or an injury that changes how the athlete
-moves. Entries show which path and role wrote them (`meta.harness.via`: `runner` or `mcp`;
+soften illness, a red-flag note, pain 7 or more, an injury that changes how the athlete
+moves, a complaint getting worse (`pain_worsening`) or the scoped refusal (`pain_scoped`,
+#328), and never gives `keep` to a session in `safety.floor.restricted_sessions`. Entries show which path and role wrote them (`meta.harness.via`: `runner` or `mcp`;
 `meta.harness.role`: `own`, `primary` or `advisory`).
 
 Where judgement is asked: the check-in against the measurements, measurement gaps (a night
 updated later, a readiness from after training or from a partial night: a number out of a
 gap is not a signal), what was already done today and how, and complaints or pain even when
 the injury log is empty.
+
+Per complaint and per sport (#328): high pain rests the whole day unless its latest entry
+says it is short (seconds or minutes), intermittent and comes with specific movements while
+the pain at rest is known and lower and there is no pain at night. Then `pain_scoped` rests only the sports in
+`safety.floor.sports` (the knowledge-base article `injury-method` says which sports load the
+region), the rest of the day has no hard work, and `safety.floor.restrictions` says what
+triggered it, what stays fine and what must be true to resume. An adapted session that
+spares the region is not cancelled for that complaint. Free text is weighed but never
+overrules a red flag or a hard rule; a field that is not there is unknown, never "no
+symptoms". `safety.skips_to_reconsider` lists sessions an AI coach skipped on an older
+reading whose sport the latest reading no longer rests: propose putting them back where
+that is responsible, or say why they stay skipped; nothing goes back on its own.
 
 The sleep check (`safety.sleep_check`): VibeSynergy checks every night and marks it `ok`,
 `suspect`, `incomplete` or `bad`, with the reasons. When it is `bad` or `incomplete`, the

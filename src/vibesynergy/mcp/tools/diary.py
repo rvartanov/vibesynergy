@@ -220,7 +220,8 @@ def register(kit: ToolKit) -> None:
         movements or activities that bring it on (free text); course: better, stable or
         worse. With a pattern, pain may be left out (the highest score is the maximum) and
         timing follows from it. Only high pain that is explicitly intermittent, short
-        (seconds or minutes), with pain_movement high and pain_rest known and lower, rests
+        (seconds or minutes), with pain_movement high, pain_rest known and lower and
+        pain_night false, rests
         just the sports that load the region (from the knowledge base) instead of the whole
         day. Ask for side and pain when missing. Returns the injury with its warning flags;
         relay them. Never diagnose."""

@@ -66,7 +66,8 @@ What every view shows as today's advice is `query/daily_advice.resolve`: the new
 that passes the contract decides colour, safety level and reasons; otherwise the fixed rules,
 with a reason from a fixed list. The setting "Daily advice" is AI (default), rules only or
 off. The runner-only hard-rule floor (illness, red-flag note, pain 7+, injury that changes
-movement) is the one fixed exception. Details: [COACH_RUNNER.md](COACH_RUNNER.md#daily-advice-ai-first-the-rules-as-the-fallback-89).
+movement, a complaint getting worse, and since #328 the scoped refusal: no sport that loads
+the region of short, movement-specific high pain, no hard work) is the one fixed exception. Details: [COACH_RUNNER.md](COACH_RUNNER.md#daily-advice-ai-first-the-rules-as-the-fallback-89).
 
 ## Continuous advice (#90)
 
@@ -205,8 +206,9 @@ channels, and the delivery code enforces it for what VibeSynergy sends
   the morning run: it runs at its time, the advice is on the page, and its notice waits.
 - **Urgent safety exception** (decision #119): today's daily advice (the athlete's local
   date) at safety level `refuse` because of a hard rule his own report set off (illness, a
-  red-flag note, pain 7/10 or more, an injury that changes how he moves;
-  `safety_floor.HARD_RULES` in `meta.harness.rules_floor`) goes out at once. He logged it
+  red-flag note, high pain that rests the whole day, an injury that changes how he moves;
+  `safety_floor.HARD_RULES` in `meta.harness.rules_floor`) goes out at once. A complaint
+  that rests only some sports (`pain_scoped`, #328) is no red day and waits. He logged it
   himself, so he is awake, and an early session must not wait. A red day from measurements
   alone (HRV and resting heart rate, deep fatigue), an advice for tomorrow and every other
   message wait.

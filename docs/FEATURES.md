@@ -175,7 +175,20 @@ Details: [SOURCES.md](SOURCES.md).
   **Update advice** syncs every source, then asks the AI coach for new advice, with its
   progress. The start page, the Coach page, `vibesynergy_today` and the mail show the same
   advice. On its own, the AI coach can never make illness, a red-flag complaint, pain of 7
-  or more, or an injury that changes how you move milder than the rules.
+  or more, an injury that changes how you move, or a complaint getting worse milder than
+  the rules.
+- **Pain per complaint and per sport** (#328): each open complaint is judged on its own.
+  High pain that is short, comes and goes and only with some movements, while rest is
+  quieter and nights are free of it, rests only the sports that load that spot (from the knowledge-base article
+  `injury-method`); other training stays easy, and the advice recommends having it assessed
+  by a physiotherapist or doctor. Constant pain, pain at rest, during or after exercise or
+  at night, pain that radiates or gets worse, and anything not known still rest the whole
+  day. The advice lists per complaint what triggered it, which sessions rest and why, what
+  stays fine and what must be true to resume; a planned session in a resting sport is named
+  to skip. Without the knowledge-base rule the whole day rests and the advice names the
+  missing rule. The AI coach can never keep a session in a resting sport, does not cancel an
+  adapted session that spares the spot, and reconsiders sessions it skipped on an older
+  reading by proposing them, never on its own.
 - **Any day** (`#/dashboard/<date>`): past days with what happened; days ahead with what is
   planned and the weather forecast.
 - **Quick add** and **Search** (`/`) over activities, notes, coach messages, the knowledge
@@ -702,7 +715,10 @@ Details: [SOURCES.md](SOURCES.md).
   complaint is a closed row (latest pain, since when, how it goes), one open at a time, with
   fixed warning rules (not a diagnosis), the pain per day next to your training, today's pain
   with its own Save button, how it goes (improving, worse again, resolved) and notes (physio
-  advice, return-to-run step); what healed folds away. Unsaved input is offered back after a
+  advice, return-to-run step); what healed folds away. "More about the pain (optional)" says
+  how the pain behaves (#328): at rest, during specific movements, during and after exercise
+  (with the sport), at night, how often, how long, what it feels like, what brings it on and
+  the course. What is left open stays unknown, never zero. Unsaved input is offered back after a
   reload. A link that shares the diary also shows the complaints.
 - **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and day by
   day your notes, morning check-ins (stay in VibeSynergy) and workouts; optional private copy
