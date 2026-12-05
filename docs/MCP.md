@@ -167,9 +167,11 @@ provider or model, and the server enforces them for every write tool
   back and logged in `audit_log` (`threshold.push.garmin`, `threshold.push.intervals`).
   Garmin takes per-sport LTHR, max HR, HR zone floors, cycling FTP (power zones) and CSS
   (saved as a manual critical swim speed in mm/s, 333-2000 = 0:50-5:00 /100 m; synced back
-  as Garmin's `css` for swim); not run threshold pace, which Garmin detects itself and has
-  no setting for in the Connect API. intervals.icu takes FTP, LTHR, max HR, HR zones and threshold
-  pace. Zwift has no API: the page shows a reminder.
+  as Garmin's `css` for swim) and, for running, the profile's lactate threshold (heart rate
+  and pace, in Garmin's unit m/s divided by ten, #320) with auto-detection off. After a push
+  the Garmin settings it touched are read once more and stored as Garmin's current snapshot,
+  so `vibesynergy_thresholds` compares the plan with what Garmin holds right after it.
+  intervals.icu takes FTP, LTHR, max HR, HR zones and threshold pace. Zwift has no API: the page shows a reminder.
 - Race and test marks (#84): the purpose `test` (next to `race`) says a workout was a test.
   An activity on the day of a planned test (a session named test, FTP or CSS, not skipped)
   or one of VibeSynergy's races of the same sport is marked by itself after a sync; the

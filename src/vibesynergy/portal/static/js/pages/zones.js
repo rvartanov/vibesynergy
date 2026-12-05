@@ -32,19 +32,18 @@ import { N, t } from "../i18n.js";
 import { isoToday } from "../period_picker.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
 import { athleteProfile } from "../athlete_profile.js";
+import {
+  METRIC_NAMES,
+  PLATFORMS,
+  clockText,
+  mismatchLine,
+  resultsText,
+  valueText,
+} from "../zones_notice.js";
+
+export { valueText };
 
 const SPORT_NAMES = { bike: N("Cycling"), run: N("Running"), swim: N("Swimming") };
-const METRIC_NAMES = {
-  ftp: N("FTP"),
-  threshold_power: N("Threshold power"),
-  lthr: N("Threshold heart rate (LTHR)"),
-  max_hr: N("Maximum heart rate"),
-  threshold_pace: N("Threshold pace"),
-  css: N("CSS (swim threshold pace)"),
-  resting_hr_baseline: N("Resting heart rate"),
-  hrv_baseline: N("HRV baseline"),
-  hr_zones: N("Heart rate zones"),
-};
 const METHODS = [
   ["manual", N("Entered yourself")],
   ["test", N("Test")],
@@ -54,17 +53,9 @@ const METHODS = [
   ["estimate", N("Estimate")],
 ];
 const METHOD_NAMES = Object.fromEntries(METHODS);
-const PLATFORMS = { garmin: "Garmin", intervals: "intervals.icu" };
 // What VibeSynergy cannot set on a platform (the page says so instead of offering it).
 // Empty since Garmin takes the running threshold pace (profile lactate threshold).
 const UNSUPPORTED = { garmin: {} };
-const PUSH_ERRORS = {
-  not_connected: N("not connected. Connect it in Settings → Sources."),
-  refused: N("it refused the change. Try again later."),
-  not_applied: N("it kept its own value. Change it there yourself."),
-  nothing_to_send: N("there was nothing to set for this sport yet."),
-  no_sport_settings: N("there are no settings for this sport there yet."),
-};
 
 // The page head: the tab's name as the title (the tabs are the shell's) and one line.
 function headHtml(title, hint) {
@@ -349,25 +340,18 @@ function platformCell(sport, m, platform) {
 }
 
 function mismatchNotice(sport) {
-  const list = sport.mismatches || [];
+  const seen = new Set();
+  const list = (sport.mismatches || []).filter((x) => {
+    const key = `${x.platform}:${x.metric}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   if (!list.length) return "";
-  const lines = list.map((x) => {
-    const metric = t(METRIC_NAMES[x.metric] || x.metric);
-    const text = x.metric === "hr_zones"
-      ? t("{platform} has other heart rate zones than your plan", { platform: PLATFORMS[x.platform] })
-      : x.metric === "hr_default"
-      ? t("{platform}'s general heart rate zones differ from running", { platform: PLATFORMS[x.platform] })
-      : x.metric === "auto_detect"
-      ? t("{platform} still detects your thresholds automatically; turn it off", { platform: PLATFORMS[x.platform] })
-      : x.metric === "profile_lthr" || x.metric === "profile_pace"
-      ? t("The lactate threshold in your {platform} profile differs from your plan", { platform: PLATFORMS[x.platform] })
-      : t("{platform} has {metric} {have}, your plan {want}", {
-        platform: PLATFORMS[x.platform], metric, have: valueText(x.metric, x.platform_value), want: valueText(x.metric, x.plan_value),
-      });
-    return `<li>${esc(text)}</li>`;
-  }).join("");
+  const lines = list.map((x) => `<li>${esc(mismatchLine(x))}</li>`).join("");
   const platforms = [...new Set(list.map((x) => x.platform))];
   return `<div class="notice warning zones-mismatch"><p><strong>${esc(t("Not the same everywhere"))}</strong></p><ul>${lines}</ul>
+    <p class="sub">${esc(t("The button sends the values of your plan and checks that they were kept."))}</p>
     <div class="zones-actions">${platforms.map((p) => `<button class="btn" type="button" data-push-now="${esc(p)}" data-sport="${esc(sport.sport)}">${esc(t("Set your plan in {platform}", { platform: PLATFORMS[p] }))}</button>`).join("")}</div></div>`;
 }
 
@@ -465,21 +449,6 @@ function statusName(status) {
   return { current: t("in use"), proposed: t("suggested"), dismissed: t("ignored"), superseded: "" }[status] ?? "";
 }
 
-function clockText(seconds) {
-  const s = Math.round(seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-export function valueText(metric, value) {
-  if (value === null || value === undefined) return "–";
-  if (Array.isArray(value)) return value.map((v) => number(v)).join(" / ");
-  if (metric === "threshold_pace") return `${clockText(value)} ${t("/km")}`;
-  if (metric === "css") return `${clockText(value)} ${t("/100 m")}`;
-  if (["ftp", "threshold_power"].includes(metric)) return `${number(value)} W`;
-  if (metric === "hrv_baseline") return `${number(value)} ms`;
-  return `${number(value)} bpm`;
-}
-
 function rangeText(low, high, unit) {
   if (low === null || low === undefined) return t("up to {high} {unit}", { high: number(high), unit });
   if (high === null || high === undefined) return t("{low} {unit} and up", { low: number(low), unit });
@@ -507,15 +476,6 @@ function sourceLink(row) {
 function activityLink(id, text) {
   if (!id) return "";
   return ` <a href="#/activity/${encodeURIComponent(id)}">${esc(text || t("activity"))}</a>`;
-}
-
-function resultsText(results) {
-  if (!results.length) return "";
-  return esc(results.map((r) => {
-    const name = PLATFORMS[r.platform] || r.platform;
-    if (r.ok) return t("{platform}: done.", { platform: name });
-    return t("{platform}: not changed, {reason}", { platform: name, reason: t(PUSH_ERRORS[r.error] || PUSH_ERRORS.refused) });
-  }).join(" "));
 }
 
 // Parsing the edit form: pace and CSS as m:ss, the rest as a number.

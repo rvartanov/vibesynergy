@@ -11,10 +11,12 @@ row per platform with what was there before, what was sent and the outcome.
 What each platform can take:
 
 - Garmin: per sport HR profile (LTHR, max HR, zone floors 2-5), power profile (cycling
-  FTP and its seven floors; running power threshold with the floors scaled) and critical
-  swim speed (saved as a manual measurement in mm/s, 333-2000, which is 0:50-5:00 /100 m).
-  Not running threshold pace: Garmin sets that itself (lactate threshold detection) and
-  the Connect API has no setting for it.
+  FTP and its seven floors; running power threshold with the floors scaled), critical
+  swim speed (saved as a manual measurement in mm/s, 333-2000, which is 0:50-5:00 /100 m)
+  and, for running, the profile's lactate threshold (heart rate and pace, in Garmin's
+  speed unit: see ``sources/garmin/lactate_speed``) with auto-detection off.
+  After the push the settings it touched are read once more and stored as Garmin's
+  current snapshot (#320), so the page compares the plan with what Garmin holds now.
 - intervals.icu: sport settings FTP, LTHR, max HR, HR zones (as given, not recalculated)
   and threshold pace (m/s).
 - Zwift: no public API; the page shows a reminder instead.
@@ -87,6 +89,17 @@ def push_garmin(rt, sport: str, *, api_factory: Callable[[], Any] | None = None)
         return _fail(rt, result, NOT_CONNECTED)
     profile = GARMIN_PROFILE[sport]
     problems: list[str] = []
+    # The Garmin settings this push may change, as their sync datasets.
+    touched = [
+        name
+        for name, wanted in (
+            ("heart_rate_zones", wants_hr),
+            ("power_zones", wants_power),
+            ("critical_swim_speed", wants_css),
+            ("profile", wants_lt),
+        )
+        if wanted
+    ]
     try:
         if wants_hr:
             before = gz.hr_profile(api, profile) or {}
@@ -165,11 +178,41 @@ def push_garmin(rt, sport: str, *, api_factory: Callable[[], Any] | None = None)
     except Exception as exc:
         log.info("Garmin push for %s refused: %s", sport, type(exc).__name__)
         result["detail"] = _short(exc)
+        result["refreshed"] = refresh_garmin_snapshots(rt, api, touched)
         return _fail(rt, result, REFUSED)
+    result["refreshed"] = refresh_garmin_snapshots(rt, api, touched)
     if problems:
         result["not_applied"] = problems
         return _fail(rt, result, NOT_APPLIED)
     return _ok(rt, result)
+
+
+def refresh_garmin_snapshots(rt, api, names: list[str]) -> list[str]:
+    """Store what Garmin holds now for the given snapshot datasets, through the sync's own
+    ingest (same item, same mapper), so the comparison on the page is current at once
+    instead of waiting for the next sync. Returns the datasets stored; a read that fails
+    is logged and leaves the last snapshot in place."""
+    from vibesynergy.sources.base import FetchedItem
+    from vibesynergy.sources.garmin.datasets import BY_NAME
+    from vibesynergy.sync.engine import DatasetResult
+
+    done: list[str] = []
+    for name in names:
+        try:
+            call = BY_NAME[name].call
+            payload = call(api) if call else None
+            if not payload:
+                continue
+            result = DatasetResult("garmin", name, None)
+            item = FetchedItem("current", payload, request={"dataset": name})
+            rt.sync.ingest("garmin", name, item, result)
+            if result.normalise_errors:
+                log.info("Garmin snapshot %s after a push: not mapped", name)
+                continue
+            done.append(name)
+        except Exception as exc:
+            log.info("Garmin snapshot %s after a push failed: %s", name, type(exc).__name__)
+    return done
 
 
 def _css_view(entry: dict[str, Any] | None) -> dict[str, Any]:

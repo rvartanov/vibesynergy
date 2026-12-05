@@ -661,7 +661,8 @@ def test_intervals_client_writes_only_sport_settings_fields() -> None:
 class FakeRunGarmin:
     """Garmin for a run push: HR profiles incl. DEFAULT, and the profile's user settings."""
 
-    def __init__(self, auto=True):
+    def __init__(self, auto=True, keep_pace=False):
+        self.keep_pace = keep_pace
         self.hr = [
             {
                 "sport": "DEFAULT",
@@ -688,7 +689,7 @@ class FakeRunGarmin:
         ]
         self.user = {
             "lactateThresholdHeartRate": 167,
-            "lactateThresholdSpeed": 0.305,
+            "lactateThresholdSpeed": 0.3125,  # 5:20 /km
             "thresholdHeartRateAutoDetected": auto,
             "ftpAutoDetected": auto,
         }
@@ -699,19 +700,37 @@ class FakeRunGarmin:
                 if path.endswith("heartRateZones"):
                     api.hr = json
                 else:
-                    api.user.update(json["userData"])
+                    data = dict(json["userData"])
+                    if api.keep_pace:
+                        data.pop("lactateThresholdSpeed", None)
+                    api.user.update(data)
                 return FakeResponse()
 
             def connectapi(self, path):
                 return {"userData": dict(api.user)}
 
         self.client = Http()
+        self.profile_id = 1234567
+        self.display_name = "athlete"
 
     def get_heart_rate_zones(self):
         return json.loads(json.dumps(self.hr))
 
     def get_power_zones(self):
         return []
+
+    # What the profile snapshot (sync dataset "profile") reads.
+    def get_user_profile(self):
+        return {"userData": dict(self.user)}
+
+    def get_userprofile_settings(self):
+        return {}
+
+    def get_full_name(self):
+        return "Athlete"
+
+    def get_unit_system(self):
+        return "metric"
 
 
 def test_run_push_writes_running_default_and_the_profile_lactate_threshold(runtime) -> None:
@@ -732,7 +751,7 @@ def test_run_push_writes_running_default_and_the_profile_lactate_threshold(runti
     assert run["lactateThresholdHeartRateUsed"] == 170
     assert {k: default[k] for k in keys} == {k: run[k] for k in keys}
     assert fake.user["lactateThresholdHeartRate"] == 170
-    assert fake.user["lactateThresholdSpeed"] == 0.3
+    assert fake.user["lactateThresholdSpeed"] == 0.33333  # 12.0 km/h: m/s / 10 (#320)
     assert fake.user["thresholdHeartRateAutoDetected"] is False
     assert result["after"]["lactate"] == {"lthr": 170, "pace_s_per_km": 300.0, "auto_detect": False}
 
@@ -760,7 +779,7 @@ def test_garmin_profile_lactate_threshold_and_auto_detect_are_compared(runtime) 
                 "user_profile": {
                     "userData": {
                         "lactateThresholdHeartRate": 167,
-                        "lactateThresholdSpeed": 0.305,
+                        "lactateThresholdSpeed": 0.3125,
                         "thresholdHeartRateAutoDetected": True,
                     }
                 }
@@ -771,9 +790,101 @@ def test_garmin_profile_lactate_threshold_and_auto_detect_are_compared(runtime) 
     raw = runtime.raw.load(stored.id)
     (zone,) = list(mappers.map_profile_threshold(raw, "Europe/Amsterdam"))
     assert (zone.kind, zone.sport, zone.threshold) == ("lt", "running", 167)
-    assert zone.extra["pace_s_per_km"] == 305.0 and zone.extra["auto_detect"] is True
-    garmin = {"profile_lt": {"lthr": 167, "pace_s_per_km": 305.0, "auto_detect": True}}
+    assert zone.extra["pace_s_per_km"] == 320.0 and zone.extra["auto_detect"] is True
+    garmin = {"profile_lt": {"lthr": 167, "pace_s_per_km": 320.0, "auto_detect": True}}
     found = thresholds.mismatches(
         "run", {"lthr": 170, "threshold_pace": 300}, {}, {"garmin": garmin}
     )
     assert [m["metric"] for m in found] == ["profile_lthr", "profile_pace", "auto_detect"]
+
+
+def _run_plan(runtime, pace=300) -> None:
+    thresholds.set_value(runtime.engine, sport="run", metric="lthr", value=170, today=TODAY)
+    thresholds.set_value(runtime.engine, sport="run", metric="max_hr", value=190, today=TODAY)
+    thresholds.set_value(
+        runtime.engine, sport="run", metric="threshold_pace", value=pace, today=TODAY
+    )
+
+
+def _run_card(runtime) -> dict:
+    data = thresholds.overview(runtime.engine, today=TODAY, icu_settings=lambda: [])
+    return next(s for s in data["sports"] if s["sport"] == "run")
+
+
+def test_a_successful_push_stores_what_garmin_holds_now(runtime) -> None:
+    """#320: the comparison right after "Garmin: done" uses the push's own read-back, not
+    the last synced snapshot, so it shows no difference."""
+    _run_plan(runtime)
+    # An old snapshot from before the push: Garmin's values of days ago.
+    _garmin_zone(runtime, "hr", "running", [105, 140, 150, 160, 168, 190], 168, 190)
+    assert _run_card(runtime)["mismatches"]
+    fake = FakeRunGarmin()
+    result = threshold_push.push_garmin(runtime, "run", api_factory=lambda: fake)
+    assert result["ok"] is True, result
+    assert result["refreshed"] == ["heart_rate_zones", "profile"]
+    run = _run_card(runtime)
+    assert run["mismatches"] == []
+    garmin = thresholds.garmin_values(runtime.engine)["run"]
+    assert garmin["lthr"] == 170
+    assert garmin["profile_lt"] == {"lthr": 170, "pace_s_per_km": 300.0, "auto_detect": False}
+
+
+def test_a_part_garmin_kept_is_the_only_difference_named(runtime) -> None:
+    _run_plan(runtime)
+    fake = FakeRunGarmin(keep_pace=True)
+    result = threshold_push.push_garmin(runtime, "run", api_factory=lambda: fake)
+    assert result["error"] == "not_applied" and result["not_applied"] == ["lactate_pace"]
+    assert [
+        (m["metric"], m["platform_value"], m["plan_value"])
+        for m in _run_card(runtime)["mismatches"]
+    ] == [("profile_pace", 320.0, 300)]
+
+
+def test_a_profile_written_with_the_old_unit_shows_as_a_pace_difference(runtime) -> None:
+    """Before #320 a plan pace of 5:00 /km was written as 0.300; read right, that is
+    5:33 /km, so the page asks to set the plan in Garmin again."""
+    _run_plan(runtime)
+    stored = runtime.raw.put(
+        source="garmin",
+        dataset="profile",
+        item_key="current",
+        payload=json.dumps(
+            {
+                "user_profile": {
+                    "userData": {
+                        "lactateThresholdHeartRate": 170,
+                        "lactateThresholdSpeed": 0.3,
+                        "thresholdHeartRateAutoDetected": False,
+                    }
+                }
+            }
+        ).encode(),
+        content_type="application/json",
+    )
+    runtime.normaliser.normalise(stored.id)
+    found = [m for m in _run_card(runtime)["mismatches"] if m["platform"] == "garmin"]
+    assert found == [
+        {"platform": "garmin", "metric": "profile_pace", "platform_value": 333.3, "plan_value": 300}
+    ]
+
+
+def test_a_bike_push_refreshes_the_zone_snapshots(runtime) -> None:
+    _bike_plan(runtime)
+    result = threshold_push.push_garmin(runtime, "bike", api_factory=FakeGarmin)
+    assert result["ok"] is True
+    assert result["refreshed"] == ["heart_rate_zones", "power_zones"]
+    bike = thresholds.garmin_values(runtime.engine)["bike"]
+    assert (bike["lthr"], bike["ftp"]) == (140, 300)
+
+
+def test_a_failing_snapshot_read_keeps_the_push_result(runtime) -> None:
+    """A snapshot read that fails leaves the last snapshot; the push's own check stands."""
+
+    class NoProfile(FakeRunGarmin):
+        def get_user_profile(self):
+            raise RuntimeError("profile read failed")
+
+    _run_plan(runtime)
+    result = threshold_push.push_garmin(runtime, "run", api_factory=NoProfile)
+    assert result["ok"] is True
+    assert result["refreshed"] == ["heart_rate_zones"]
