@@ -14,7 +14,7 @@ from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.query import garmin_strength as gs
 from vibesynergy.query import horizon, icu_plan
 from vibesynergy.sources.intervals_icu.mappers import map_events
-from vibesynergy.store.schema import garmin_strength_delivery, planned_item
+from vibesynergy.store.schema import garmin_strength_delivery
 
 TODAY = date(2026, 11, 2)
 DAY = date(2026, 11, 3)
@@ -230,21 +230,13 @@ def _delivery(runtime) -> dict:
         return dict(conn.execute(select(garmin_strength_delivery)).mappings().one())
 
 
-def test_delivers_once_and_removes_intervals_copy(runtime) -> None:
+def test_delivers_once_and_replaces_only_its_own_workout(runtime) -> None:
     _event(runtime, EVENT)
-    _garmin_copy(runtime, 900, "Kracht AA 40'", 77)  # intervals.icu's earlier push
     _garmin_copy(runtime, 901, "Eigen sessie", 78)  # the athlete's own: stays
     api = Garmin()
     first = gs.reconcile(runtime.engine, lambda: api, TODAY)
-    assert first == {"delivered": 1, "withdrawn": 0, "errors": 0, "copies_removed": 1}
-    assert api.calls == [
-        ("upload", "⚡ Kracht AA 40'"),
-        ("schedule", 501, "2026-11-03"),
-        ("unschedule", 900),
-        ("delete", 77),
-    ]
-    with runtime.engine.begin() as conn:  # the next calendar sync: the copy is gone
-        conn.execute(planned_item.delete().where(planned_item.c.source_id == "workout:900"))
+    assert first == {"delivered": 1, "withdrawn": 0, "errors": 0}
+    assert api.calls == [("upload", "⚡ Kracht AA 40'"), ("schedule", 501, "2026-11-03")]
     _garmin_copy(runtime, 10501, "Kracht AA 40'", 501)  # ours, as the calendar sync sees it
     row = _delivery(runtime)
     assert (row["state"], row["workout_id"], row["scheduled_id"]) == ("delivered", 501, 10501)
@@ -269,6 +261,71 @@ def test_delivers_once_and_removes_intervals_copy(runtime) -> None:
     assert result["withdrawn"] == 1
     assert api.calls == [("unschedule", 10502), ("delete", 502)]
     assert _delivery(runtime)["state"] == "withdrawn"
+
+
+def _synced(runtime, at) -> None:
+    from vibesynergy.store.schema import dataset_state
+
+    with runtime.engine.begin() as conn:
+        conn.execute(dataset_state.delete())
+        conn.execute(
+            dataset_state.insert().values(
+                source="garmin", dataset="scheduled_workouts", last_success_at=at
+            )
+        )
+
+
+def test_an_athletes_own_workout_with_the_same_name_is_never_touched(runtime) -> None:
+    """#302: a name and a day are no proof of origin. Only ledger items change."""
+    from datetime import UTC, datetime, timedelta
+
+    _event(runtime, EVENT)
+    # The athlete's own workout (or an older copy from elsewhere): same name, same day.
+    _garmin_copy(runtime, 900, "Kracht AA 40'", 77)
+    api = Garmin()
+
+    def touched_theirs() -> list[tuple]:
+        return [c for c in api.calls if c[0] in ("unschedule", "delete") and c[1] in (900, 77)]
+
+    # Delivery: ours goes out next to it; theirs is named, not removed.
+    first = gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert first["delivered"] == 1
+    assert first["possible_copies"] == [{"date": "2026-11-03", "title": "Kracht AA 40'"}]
+    assert touched_theirs() == []
+    _garmin_copy(runtime, 10501, "⚡ Kracht AA 40'", 501)  # ours, as the calendar sync sees it
+
+    # Before a calendar sync has seen our delivery the guard waits; after it, it names theirs.
+    assert horizon.status(runtime.engine, TODAY, 9, ())["duplicates"] == []
+    _synced(runtime, datetime.now(UTC) + timedelta(hours=1))
+    guard = horizon.status(runtime.engine, TODAY, 9, ())
+    assert [d["date"] for d in guard["duplicates"]] == ["2026-11-03"]
+
+    # Re-delivery after a plan change: ours is replaced (ledger ids), theirs stays.
+    _event(runtime, {**EVENT, "description": BLOCK.replace("reps=15", "reps=20")})
+    api.calls.clear()
+    gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert api.calls[:2] == [("unschedule", 10501), ("delete", 501)]
+    assert touched_theirs() == []
+
+    # The session leaves the plan: ours is withdrawn, theirs stays.
+    _event(runtime, {**EVENT, "description": "Anatomische adaptatie.\n\n- 40m free"})
+    api.calls.clear()
+    result = gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert result["withdrawn"] == 1
+    assert api.calls == [("unschedule", 10502), ("delete", 502)]
+    assert touched_theirs() == []
+    assert "possible_copies" not in result  # nothing of ours on that day any more
+
+
+def test_without_a_same_name_workout_the_guard_names_no_duplicate(runtime) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    _event(runtime, EVENT)
+    api = Garmin()
+    gs.reconcile(runtime.engine, lambda: api, TODAY)
+    _garmin_copy(runtime, 10501, "⚡ Kracht AA 40'", 501)
+    _synced(runtime, datetime.now(UTC) + timedelta(hours=1))
+    assert horizon.status(runtime.engine, TODAY, 9, ())["duplicates"] == []
 
 
 def test_a_failed_upload_is_recorded_and_retried(runtime) -> None:
@@ -463,13 +520,14 @@ def test_the_mark_goes_in_front_once_and_names_compare_without_it() -> None:
     assert gs.name_key("⚡ Kracht AA 40'") == gs.name_key("Kracht  AA 40'")
 
 
-def test_a_chosen_mark_renames_and_still_finds_intervals_copies(runtime) -> None:
+def test_a_chosen_mark_renames_and_still_names_a_same_name_workout(runtime) -> None:
     _event(runtime, EVENT)
-    _garmin_copy(runtime, 900, "Kracht AA 40'", 77)  # intervals.icu's earlier push
+    _garmin_copy(runtime, 900, "Kracht AA 40'", 77)  # not in the ledger
     api = Garmin()
-    gs.reconcile(runtime.engine, lambda: api, TODAY, mark="\U0001f3cb️")
+    result = gs.reconcile(runtime.engine, lambda: api, TODAY, mark="\U0001f3cb️")
     assert api.calls[0] == ("upload", "\U0001f3cb️ Kracht AA 40'")
-    assert ("delete", 77) in api.calls
+    assert result["possible_copies"] == [{"date": "2026-11-03", "title": "Kracht AA 40'"}]
+    assert not [c for c in api.calls if c[0] in ("unschedule", "delete")]
     # The ledger knows the chosen name: the guard sees nothing outdated with that mark.
     out = horizon.status(runtime.engine, TODAY, 9, (), mark="\U0001f3cb️")
     assert out["outdated"] == []

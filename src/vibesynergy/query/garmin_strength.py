@@ -27,16 +27,17 @@ own step syntax (``- 10m``, ``4x``), so its parser leaves them as text.
 writes refuse an invalid one. ``run`` (a scheduler service) builds the Garmin workout for
 each upcoming session with a block and schedules it on that day under the session's name.
 Its name starts with ``MARK`` (#64), so the athlete sees on the watch which workouts are
-VibeSynergy's. intervals.icu's Garmin push is off since 7-11-2026; the copies it had already
-pushed stay on Garmin under the plain name, so ``_drop_copies`` takes a same-day workout with
-that name (marks aside) that is not ours off the calendar. The planned load stays on the
+VibeSynergy's. intervals.icu's Garmin push is off since 7-11-2026. VibeSynergy changes and
+deletes on Garmin only the workouts its delivery ledger says it created (#302): a same-day
+workout with the same name that is not in the ledger may be a copy intervals.icu pushed
+earlier, or the athlete's own, so ``possible_copies`` only names it and the plan horizon
+guard shows it for the athlete to remove by hand. The planned load stays on the
 intervals.icu event, which still matches the activity.
 Delivery reads VibeSynergy's plan itself (#232): ``garmin_strength_delivery`` remembers what
 was delivered by plan session id, so a session reaches Garmin whether or not intervals.icu
 took its copy. A change to the session replaces ours, a removed block or session (or one
-that left the horizon) takes ours off the calendar, and a re-push by intervals.icu is taken
-off again. Running, cycling and swimming stay with intervals.icu until they are switched on
-(``garmin_endurance``).
+that left the horizon) takes ours off the calendar. Running, cycling and swimming stay with
+intervals.icu until they are switched on (``garmin_endurance``).
 """
 
 from __future__ import annotations
@@ -728,20 +729,23 @@ def _delete(api, workout_id: int) -> None:
 
 
 def _withdraw(api, row: dict[str, Any]) -> None:
-    """Take a delivered workout off the calendar and out of the library (both are ours)."""
+    """Take a delivered workout off the calendar and out of the library. ``row`` is a ledger
+    row: only the ids VibeSynergy recorded when it created them are touched (#302)."""
     if row.get("scheduled_id"):
         _unschedule(api, int(row["scheduled_id"]))
     if row.get("workout_id"):
         _delete(api, int(row["workout_id"]))
 
 
-def _drop_copies(engine, api, wanted: dict[str, dict]) -> int:
-    """intervals.icu's earlier Garmin pushes of sessions VibeSynergy now delivers itself.
+def possible_copies(engine, wanted: dict[str, dict]) -> list[dict[str, Any]]:
+    """Garmin workouts that may be a second copy of a session VibeSynergy delivers (#302).
 
-    With its push off they stay on Garmin under the same name as ours. On a day with a
-    delivered session, a scheduled workout with that name that the ledger does not know as ours
-    is such a copy: off the calendar and out of the library. Days without a delivery, and
-    workouts with any other name (the athlete's own), are left alone.
+    On a day with a delivered session, a scheduled workout with the same name (marks aside)
+    that the delivery ledger does not know as ours could be intervals.icu's earlier push
+    (before 7-11-2026), but just as well the athlete's own workout, Garmin Coach's or another
+    app's: a name and a day prove nothing. VibeSynergy changes and deletes on Garmin only
+    what its ledger says it created, so these are left alone and only named: the plan
+    horizon guard shows them as "twice on your Garmin" for the athlete to remove by hand.
     """
     names: dict[date, set[str]] = {}
     for want in wanted.values():
@@ -754,21 +758,16 @@ def _drop_copies(engine, api, wanted: dict[str, dict]) -> int:
             ours_scheduled.add(int(row["scheduled_id"]))
         if row.get("workout_id"):
             ours_workouts.add(int(row["workout_id"]))
-    removed = 0
+    found: list[dict[str, Any]] = []
     for day, wanted_names in sorted(names.items()):
         for item in _garmin_day(engine, day):
-            if item["scheduled_id"] in ours_scheduled:
+            if item["scheduled_id"] in ours_scheduled or item["workout_id"] in ours_workouts:
                 continue
             if name_key(item["title"]) not in wanted_names:
                 continue
-            if item["workout_id"] in ours_workouts:
-                continue
-            log.info("Garmin: removing intervals.icu's copy %s (%s)", item["title"], day)
-            _unschedule(api, item["scheduled_id"])
-            if item["workout_id"]:
-                _delete(api, item["workout_id"])
-            removed += 1
-    return removed
+            log.info("Garmin: %s (%s) is not VibeSynergy's; left alone", item["title"], day)
+            found.append({"date": day.isoformat(), "title": item["title"]})
+    return found
 
 
 def _id(payload: Any, *keys: str) -> int | None:
@@ -864,10 +863,11 @@ def reconcile(
     if put_back:
         plan_conflict.record(engine, plan_conflict.GARMIN, put_back, rules=rules)
     try:
-        result["copies_removed"] = _drop_copies(engine, api, wanted)
+        # Only named, never removed: VibeSynergy touches only what its ledger holds (#302).
+        if copies := possible_copies(engine, wanted):
+            result["possible_copies"] = copies
     except Exception as exc:
-        log.warning("Garmin strength: intervals.icu copies not removed (%s)", exc)
-        result["errors"] += 1
+        log.warning("Garmin strength: possible copies not checked (%s)", exc)
     for key, row in known.items():
         if key in wanted or row.get("state") not in ("delivered", "uploaded"):
             continue
