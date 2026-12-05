@@ -13,6 +13,15 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- No more false "Another app or device keeps changing your plan in Garmin" alert (#323).
+  Garmin sometimes answers a month of its calendar without the scheduled workouts in it;
+  VibeSynergy then took all its delivered workouts as removed, put every one back and
+  counted that as another app at work. Now a workout counts as removed only when a complete
+  read of Garmin's calendar, started after the delivery and covering that day, no longer
+  lists it and a fresh read of that month agrees. Several sessions gone at once with an
+  empty fresh read is doubt: nothing goes back that round. VibeSynergy replacing its own
+  workouts (new thresholds, a replan) never counts. The update starts the Garmin count anew,
+  so the earlier false put-backs no longer keep the alert going.
 - The threshold pace VibeSynergy sets in your Garmin profile is right now (#320). Garmin
   keeps it as a speed (m/s divided by ten); VibeSynergy wrote and read it as seconds per
   metre, so Garmin got a slower pace than your plan's, and the lactate threshold pace

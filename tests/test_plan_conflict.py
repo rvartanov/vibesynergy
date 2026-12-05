@@ -26,6 +26,7 @@ from vibesynergy.query import garmin_strength as gs
 from vibesynergy.query import inbox, plan_conflict, plan_model, race_events, race_mirror
 from vibesynergy.query.calendar_mirror import Desired
 from vibesynergy.sources.caldav.ics import href_for
+from vibesynergy.sources.garmin import calendar_read
 from vibesynergy.store.schema import dataset_state, icu_event, mirror_putback
 
 HEADERS = {"x-vibesynergy": "portal"}
@@ -273,12 +274,17 @@ def test_a_workout_removed_from_garmin_again_and_again_is_held(runtime, monkeypa
 
     def removed_on_garmin() -> None:
         # The next calendar sync no longer lists ours.
+        # A complete read, started after the delivery, and a fresh read agree (#323).
         sync[0] += timedelta(hours=1)
+        api.on_calendar.clear()
         with runtime.engine.begin() as conn:
             conn.execute(dataset_state.delete())
             conn.execute(
                 dataset_state.insert().values(
-                    source="garmin", dataset="scheduled_workouts", last_success_at=sync[0]
+                    source="garmin",
+                    dataset="scheduled_workouts",
+                    last_success_at=sync[0],
+                    cursor=calendar_read.stamp(sync[0], TODAY, TODAY + timedelta(days=30), []),
                 )
             )
 

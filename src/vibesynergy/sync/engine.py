@@ -188,7 +188,9 @@ class SyncEngine:
             window = self.plan_window(source.id, spec)
         result = DatasetResult(source.id, spec.name, window)
         started = utc_now()
-        if (source.id, spec.name) == ("garmin", "scheduled_workouts"):
+        calendar = (source.id, spec.name) == ("garmin", "scheduled_workouts")
+        doubtful: list[str] = []  # months whose reply left out every scheduled workout (#323)
+        if calendar:
             # An interrupted/ongoing fetch must not leave the previous read writable.
             with self._engine.begin() as conn:
                 conn.execute(
@@ -204,6 +206,8 @@ class SyncEngine:
                 _check_sync_deadline(deadline)
                 if source.id in {"garmin", "strava"} and spec.name == "activities":
                     latency.stamp(self._engine, source.id, item.item_key, fetch_started_at=started)
+                if calendar and self._calendar_doubtful(source.id, spec.name, item):
+                    doubtful.append(item.item_key)
                 self.ingest(source.id, spec.name, item, result)
         except SyncTimeout:
             log.warning("sync %s.%s timed out", source.id, spec.name)
@@ -212,7 +216,37 @@ class SyncEngine:
             log.exception("sync %s.%s failed", source.id, spec.name)
             _failed(result, exc)
         self.record_state(result, started)
+        if calendar and result.error is None and window is not None:
+            from vibesynergy.sources.garmin import calendar_read
+
+            # What this read covered and when it started: only a complete read that started
+            # after a delivery may say the workout was removed from Garmin (#323).
+            with self._engine.begin() as conn:
+                calendar_read.record(conn, started, window.start, window.end, doubtful)
         return result
+
+    def _calendar_doubtful(self, source_id: str, dataset: str, item: FetchedItem) -> bool:
+        """Garmin answered a month with every scheduled workout left out (#323)."""
+        from vibesynergy.sources.garmin import calendar_read
+
+        try:
+            reply = item.resolve()
+            if calendar_read.workout_items(reply):
+                return False
+            known = self._raw.current_id(source_id, dataset, item.item_key)
+            previous = self._raw.load(known).json() if known else None
+            today = today_in(self._settings.timezone)
+            if calendar_read.lacks_workouts(reply, previous, today):
+                log.warning(
+                    "Garmin calendar %s came back without its scheduled workouts; "
+                    "not trusted until a next read agrees",
+                    item.item_key,
+                )
+                return True
+        except Exception:
+            log.warning("Garmin calendar %s not checked", item.item_key, exc_info=True)
+            return True
+        return False
 
     def _fresh(self, source_id: str, spec: DatasetSpec) -> bool:
         if not spec.min_age_minutes:
