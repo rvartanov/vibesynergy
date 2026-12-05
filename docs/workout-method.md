@@ -131,7 +131,7 @@ work = { hr_zone = [2], min_minutes = 10 }
 
 [run_brick]
 name = { nl = "Brickloop Z2 {minutes}'", en = "Brick run Z2 {minutes}'" }
-purpose = { nl = "Lopen op vermoeide benen direct na de rit (PLAN-7).", en = "Running off the bike (PLAN-7)." }
+purpose = { nl = "Lopen op vermoeide benen direct na de rit.", en = "Running off the bike." }
 cue = { nl = "Direct na de rit, snel omkleden. Soepel, korte passen.", en = "Straight off the bike. Short, light steps." }
 phases = ["build", "peak"]
 load = "moderate"
@@ -150,7 +150,7 @@ phases = ["build", "peak"]
 load = "hard"
 params = { reps = 4, work_min = 4, rest_min = 2, low = 95, high = 100 }
 easier = "run_easy"
-kb_rules = ["TID-4", "PLAN-1"]
+kb_rules = ["TID-4"]
 
 [run_intervals.steps]
 warmup = { minutes = 15, hr_zone = [1, 2] }
@@ -220,7 +220,7 @@ phases = ["build", "peak"]
 load = "hard"
 params = { reps = 3, work_min = 12 }
 easier = "ride_endurance"
-kb_rules = ["TID-4", "PLAN-1"]
+kb_rules = ["TID-4"]
 
 [ride_sweetspot.steps]
 warmup = { minutes = 15, ftp_pct = [50, 65], cadence = [90, 90] }

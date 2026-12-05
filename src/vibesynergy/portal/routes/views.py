@@ -249,7 +249,8 @@ def register(kit: PortalKit) -> None:
         """The coach booklet: the plan on paper, readable without VibeSynergy."""
         from vibesynergy.query import booklet
 
-        page = booklet.render(booklet.data(engine, today()), "nl" if lang == "nl" else "en")
+        lang = "nl" if lang == "nl" else "en"
+        page = booklet.render(booklet.data(engine, today(), settings.data_dir, lang), lang)
         return Response(page, media_type="text/html; charset=utf-8")
 
     @router.get("/plan/export.csv")
@@ -272,7 +273,9 @@ def register(kit: PortalKit) -> None:
             plan_export.xlsx(
                 plan_export.rows(engine),
                 "en" if lang == "en" else "nl",
-                plan_export.extras(engine, today(), "en" if lang == "en" else "nl"),
+                plan_export.extras(
+                    engine, today(), "en" if lang == "en" else "nl", settings.data_dir
+                ),
             ),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             headers={"Content-Disposition": f'attachment; filename="plan-{today()}.xlsx"'},
@@ -287,7 +290,9 @@ def register(kit: PortalKit) -> None:
             plan_export.pdf(
                 plan_export.rows(engine),
                 "en" if lang == "en" else "nl",
-                sections=plan_export.extras(engine, today(), "en" if lang == "en" else "nl"),
+                sections=plan_export.extras(
+                    engine, today(), "en" if lang == "en" else "nl", settings.data_dir
+                ),
             ),
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="plan-{today()}.pdf"'},

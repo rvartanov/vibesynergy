@@ -139,7 +139,9 @@ def register(kit: PortalKit) -> None:
     @router.get("/knowledge/methods")
     def knowledge_methods() -> dict[str, Any]:
         """Coach → Methods & rules: routine prompts, working method and evidence."""
-        return envelope(knowledge.methods_index(engine))
+        return envelope(
+            knowledge.methods_index(engine, markers=knowledge.private_markers(rt.settings))
+        )
 
     @router.get("/knowledge/archive")
     def knowledge_archive() -> dict[str, Any]:

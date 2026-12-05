@@ -46,7 +46,13 @@ from vibesynergy.store.schema import (
 )
 
 GRADES = frozenset({"A", "B", "C", "D"})
-STATUSES = frozenset({"draft", "active", "retired"})
+ACTIVE = "active"
+# Out of use for good (#331): never in search, the handbook, the booklet, the export, the lint
+# or any coach context; still readable by slug with every version, and can be brought back.
+ARCHIVED = "archived"
+STATUSES = frozenset({"draft", ACTIVE, ARCHIVED})
+# The name the archived status had before #331; still accepted, stored as ``archived``.
+STATUS_ALIASES = {"retired": ARCHIVED}
 KINDS = frozenset({"article", "rule", "source"})
 # Coach → Methods & rules: the routine prompts, the working method and the evidence.
 PROMPT_TOPIC = "coach-prompts"
@@ -54,7 +60,6 @@ PROMPT_TOPIC = "coach-prompts"
 # workout is built. Changed only through a proposal the athlete approves.
 WORKOUT_METHOD_TOPIC = "workout-method"
 METHOD_TOPICS = frozenset({"coach-loop", "intervals-icu", WORKOUT_METHOD_TOPIC})
-PLAN_SUFFIX = "-plan"  # the athlete's plan article (phases, weekly structure), whatever its name
 EVIDENCE_PREFIX = "evidence-"
 # Old slug -> the slug an article has now (#96). An old slug keeps working wherever a slug is
 # read: kb_get, kb_search, proposals, the portal. It can no longer be taken by a new article.
@@ -169,7 +174,10 @@ def upsert_article(
 def search(
     engine: Engine, query: str, *, topic: str | None = None, limit: int = 20
 ) -> list[dict[str, Any]]:
-    """Full-text search over current articles, rules and sources."""
+    """Full-text search over the articles in use, their active rules and their sources.
+
+    Archived and draft articles, their rules and sources, and inactive rules are not in the
+    index (#331); ``get_article`` still reads them by slug, with every version."""
     match = _match(query)
     topic_filter = topic.strip() if topic and topic.strip() else None
     if topic_filter and len(topic_filter) > 80:
@@ -203,7 +211,11 @@ def get_article(engine: Engine, slug: str) -> dict[str, Any]:
         article = _one(conn, kb_article, kb_article.c.slug == slug)
         if article is None:
             raise LookupError(f"no article {slug}")
-        return _article_view(conn, article)
+        view = _article_view(conn, article)
+        # An archived or draft article is still read here, with every version (for an audit
+        # or to bring it back), but nothing else uses it (#331).
+        view["in_use"] = in_use(article["status"])
+        return view
 
 
 def get_rule(engine: Engine, rule_id: str) -> dict[str, Any]:
@@ -214,8 +226,13 @@ def get_rule(engine: Engine, rule_id: str) -> dict[str, Any]:
         if rule is None:
             raise LookupError(f"no rule {rule_id}")
         article = _one(conn, kb_article, kb_article.c.id == rule["article_id"])
+        if article is None:
+            raise LookupError(f"no article for rule {rule_id}")
         return {
             "rule": _rule_view(conn, rule),
+            # Only an active rule of an article in use is cited; one of an archived article
+            # is out of use with it (#331).
+            "in_use": bool(rule["active"]) and in_use(article["status"]),
             "article": {
                 "slug": article["slug"],
                 "title": article["title"],
@@ -226,13 +243,13 @@ def get_rule(engine: Engine, rule_id: str) -> dict[str, Any]:
         }
 
 
-def list_articles(engine: Engine) -> list[dict[str, Any]]:
+def list_articles(engine: Engine, *, status: str | None = None) -> list[dict[str, Any]]:
+    """Every article (``status`` keeps one status only), by topic and title."""
+    query = select(kb_article).order_by(kb_article.c.topic, kb_article.c.title)
+    if status is not None:
+        query = query.where(kb_article.c.status == _status(status))
     with engine.connect() as conn:
-        rows = (
-            conn.execute(select(kb_article).order_by(kb_article.c.topic, kb_article.c.title))
-            .mappings()
-            .all()
-        )
+        rows = conn.execute(query).mappings().all()
         return [
             {
                 "slug": row["slug"],
@@ -245,6 +262,68 @@ def list_articles(engine: Engine) -> list[dict[str, Any]]:
             }
             for row in rows
         ]
+
+
+# A plan article of before the plan builder (#331): its slug ends in ``-plan``. While one is
+# active its rules still count (booklet, export, Methods & rules, coach context) and the
+# lint says to archive it once what is unique in it has moved; archived, nothing reads it.
+LEGACY_PLAN_SUFFIX = "-plan"
+
+
+def is_legacy_plan(slug: str | None) -> bool:
+    return str(slug or "").endswith(LEGACY_PLAN_SUFFIX)
+
+
+def legacy_plan(engine: Engine) -> dict[str, Any] | None:
+    """The active plan articles of before the plan builder and their rules in use:
+    ``{"articles": [slug, ...], "rules": [{"id", "text", "article"}, ...]}``, or None."""
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(kb_article.c.id, kb_article.c.slug)
+            .where(kb_article.c.status == ACTIVE, kb_article.c.slug.like("%" + LEGACY_PLAN_SUFFIX))
+            .order_by(kb_article.c.slug)
+        ).all()
+        if not rows:
+            return None
+        slug_of = {r.id: r.slug for r in rows}
+        rules = conn.execute(
+            select(kb_rule.c.id, kb_rule.c.text, kb_rule.c.article_id)
+            .where(kb_rule.c.active.is_(True), kb_rule.c.article_id.in_(list(slug_of)))
+            .order_by(kb_rule.c.id)
+        ).all()
+    return {
+        "articles": [r.slug for r in rows],
+        "rules": [{"id": r.id, "text": r.text, "article": slug_of[r.article_id]} for r in rules],
+    }
+
+
+def active_articles(engine: Engine) -> list[dict[str, Any]]:
+    """The articles in use: what the coach, the handbook, the booklet and the lint read."""
+    return list_articles(engine, status=ACTIVE)
+
+
+def in_use(status: str | None) -> bool:
+    """Is an article with this status in use? Only ``active`` is; an archived or draft
+    article is out of every list, index and context, readable only by its slug."""
+    return status == ACTIVE
+
+
+def _rules_in_use(conn: Connection) -> list[str]:
+    return list(
+        conn.execute(
+            select(kb_rule.c.id)
+            .join(kb_article, kb_article.c.id == kb_rule.c.article_id)
+            .where(kb_rule.c.active.is_(True), kb_article.c.status == ACTIVE)
+            .order_by(kb_rule.c.id)
+        ).scalars()
+    )
+
+
+def rules_in_use(engine: Engine) -> set[str]:
+    """The ids of the active rules of the articles in use (#331). A rule of an archived or
+    draft article is out of use with it: never in a context, the handbook or the lint."""
+    with engine.connect() as conn:
+        return set(_rules_in_use(conn))
 
 
 def propose_change(
@@ -390,7 +469,7 @@ def pending_proposals(engine: Engine) -> list[dict[str, Any]]:
 
 
 def portal_index(engine: Engine) -> dict[str, Any]:
-    """Pending changes and the articles in use. Drafts and retired ones live in the archive."""
+    """Pending changes and the articles in use. Drafts and archived ones live in the archive."""
     articles = list_articles(engine)
     return {
         "proposals": pending_proposals(engine),
@@ -426,6 +505,14 @@ _MESSAGES = {
     "rule_range": "{kind} {ref} refers to {found}, but the rules in use are {expected}. "
     "Write the real range.",
     "unknown_rule": "{kind} {ref} refers to {found}, which is not a rule in use.",
+    "dead_article": "{kind} {ref} refers to {found}, which is not an article in use. Name an "
+    "article in use, or remove the reference.",
+    "legacy_plan": "{kind} {ref} is a plan article from before the plan builder; its rules "
+    "still count until it is archived. Move what is unique in it to the plan builder's "
+    "settings, the races or the coach memory, then archive it.",
+    "private_marker": "{kind} {ref} is product text but holds personal markers ({found}). "
+    "Personal agreements, races and places belong in the athlete's own data (settings, "
+    "races, coach memory), not in a product article.",
     "unknown_tool": "{kind} {ref} names a tool that does not exist: {found}. Name a "
     "VibeSynergy tool, or remove it.",
     "fixed_threshold": "{kind} {ref} writes thresholds as fixed numbers ({found}). Thresholds "
@@ -473,14 +560,36 @@ def in_threshold_scope(slug: str | None, topic: str | None) -> bool:
     return method_group({"topic": topic, "slug": slug or ""}) in {"prompts", "method"}
 
 
-def _lint_context(conn: Connection) -> dict[str, Any]:
+def is_product(slug: str | None, topic: str | None) -> bool:
+    """Is this article product text (the same for every install, in the repository) rather
+    than the athlete's own? Every article is, until the private layer of #331 has its own
+    field; that layer's articles will be the ones this returns False for."""
+    return True
+
+
+def private_markers(settings: Any) -> tuple[str, ...]:
+    """The install's own personal markers (``[knowledge] private_markers`` in config.toml):
+    names, places and races that never belong in a product article. Kept in the install
+    only; the repository holds no list."""
+    table = getattr(settings, "knowledge", None) or {}
+    return kb_lint.clean_markers(table.get("private_markers") if isinstance(table, dict) else ())
+
+
+def _lint_context(conn: Connection, markers: tuple[str, ...] = ()) -> dict[str, Any]:
     from vibesynergy.mcp.server import tool_names  # the real registry; mcp imports query
 
-    rule_ids = conn.execute(select(kb_rule.c.id).where(kb_rule.c.active.is_(True))).scalars()
+    statuses = dict(conn.execute(select(kb_article.c.slug, kb_article.c.status)).all())
+    in_use_slugs = {slug for slug, status in statuses.items() if in_use(status)}
     return {
-        "families": kb_lint.rule_families(rule_ids),
+        # Only the rules in use count (#331): the rules of an archived article are dead.
+        "families": kb_lint.rule_families(_rules_in_use(conn)),
+        # Every family the knowledge base holds rules of, in use or not.
+        "known": frozenset(kb_lint.rule_families(conn.execute(select(kb_rule.c.id)).scalars())),
         "tools": tool_names(),
         "retired": kb_lint.retired_list(SLUG_ALIASES),
+        "in_use": frozenset(in_use_slugs | set(SLUG_ALIASES)),
+        "out_of_use": frozenset(set(statuses) - in_use_slugs),
+        "markers": markers,
     }
 
 
@@ -493,6 +602,7 @@ def _text_warnings(
     *,
     prompt: bool,
     thresholds: bool,
+    product: bool = True,
 ) -> list[dict[str, Any]]:
     """Every check on one article or rule, in a fixed order."""
     text = "\n".join(t for t in texts if t)
@@ -516,12 +626,19 @@ def _text_warnings(
         )
     for found_range, expected in kb_lint.rule_ranges(text, ctx["families"]):
         out.append(_warning(kind, ref, article, "rule_range", [found_range], expected=[expected]))
-    unknown = kb_lint.unknown_rules(text, ctx["families"])
+    unknown = kb_lint.unknown_rules(text, ctx["families"], ctx["known"])
     if unknown:
         out.append(_warning(kind, ref, article, "unknown_rule", unknown))
+    dead = kb_lint.dead_articles(text, ctx["in_use"], ctx["out_of_use"])
+    if dead:
+        out.append(_warning(kind, ref, article, "dead_article", dead))
     tools = kb_lint.unknown_tools(text, ctx["tools"])
     if tools:
         out.append(_warning(kind, ref, article, "unknown_tool", tools))
+    if product and ctx["markers"]:
+        markers = kb_lint.private_markers(text, ctx["markers"])
+        if markers:
+            out.append(_warning(kind, ref, article, "private_marker", markers))
     if thresholds:
         values = kb_lint.fixed_thresholds(text)
         if values:
@@ -540,12 +657,19 @@ def _workout_warnings(kind: str, slug: str, body_md: str | None) -> list[dict[st
     return [_warning(kind, slug, slug, "workout_value", found)] if found else []
 
 
-def lint(engine: Engine) -> list[dict[str, Any]]:
+def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any]]:
     """Warnings about the knowledge base's own text, for every article and rule in use.
 
     - ``model_name`` (#96): an instruction article (topic ``coach-prompts``) or a COACH rule
       names a model or provider;
     - ``retired_name``, ``rule_range``, ``unknown_rule``, ``unknown_tool`` (#120): any text;
+      ``unknown_rule`` also for a family with no rule in use (#331);
+    - ``dead_article`` (#331): any text names an archived or draft article, or a slug of the
+      knowledge base's kinds that is not there;
+    - ``legacy_plan`` (#331): an active plan article of before the plan builder (``*-plan``),
+      whose rules still count until it is archived;
+    - ``private_marker`` (#331): a product article or its rule holds one of the install's
+      personal ``markers`` (``private_markers(settings)``);
     - ``fixed_threshold`` (#120): an instruction, working-method or plan article, or a rule
       of one, or a COACH rule, writes a threshold as a number;
     - ``workout_value`` (#142): the workout method lacks a value, or holds it in the wrong
@@ -555,7 +679,7 @@ def lint(engine: Engine) -> list[dict[str, Any]]:
     the text."""
     out: list[dict[str, Any]] = []
     with engine.connect() as conn:
-        ctx = _lint_context(conn)
+        ctx = _lint_context(conn, markers)
         articles = conn.execute(
             select(
                 kb_article.c.id,
@@ -578,9 +702,12 @@ def lint(engine: Engine) -> list[dict[str, Any]]:
                     (row.title, row.body_md),
                     prompt=row.topic == PROMPT_TOPIC,
                     thresholds=in_threshold_scope(row.slug, row.topic),
+                    product=is_product(row.slug, row.topic),
                 )
             )
             out.extend(_workout_warnings("article", row.slug, row.body_md))
+            if is_legacy_plan(row.slug):
+                out.append(_warning("article", row.slug, row.slug, "legacy_plan", [row.slug]))
         rules = conn.execute(
             select(kb_rule.c.id, kb_rule.c.text, kb_rule.c.article_id)
             .where(kb_rule.c.active.is_(True))
@@ -600,17 +727,23 @@ def lint(engine: Engine) -> list[dict[str, Any]]:
                     (row.text,),
                     prompt=coach,
                     thresholds=coach or in_threshold_scope(article.slug, article.topic),
+                    product=is_product(article.slug, article.topic),
                 )
             )
     return out
 
 
 def change_warnings(
-    engine: Engine, kind: str, target: str, changes: Mapping[str, Any]
+    engine: Engine,
+    kind: str,
+    target: str,
+    changes: Mapping[str, Any],
+    *,
+    markers: tuple[str, ...] = (),
 ) -> list[str]:
     """Lint messages for one write or proposal, before it is the current text."""
     with engine.connect() as conn:
-        ctx = _lint_context(conn)
+        ctx = _lint_context(conn, markers)
         if kind == "article":
             slug = canonical_slug(str(target).strip())
             current = _one(conn, kb_article, kb_article.c.slug == slug)
@@ -623,6 +756,7 @@ def change_warnings(
                 (changes.get("title"), changes.get("body_md")),
                 prompt=topic == PROMPT_TOPIC,
                 thresholds=in_threshold_scope(slug, topic),
+                product=is_product(slug, topic),
             )
             if changes.get("body_md") is not None:
                 found += _workout_warnings("article", slug, changes["body_md"])
@@ -648,6 +782,7 @@ def change_warnings(
                 prompt=coach,
                 thresholds=coach
                 or (article is not None and in_threshold_scope(article["slug"], article["topic"])),
+                product=article is None or is_product(article["slug"], article["topic"]),
             )
         else:
             return []
@@ -1259,7 +1394,7 @@ def revert_change(engine: Engine, change_id: int, *, author: str) -> dict[str, A
                     body_md=None,
                     topic=None,
                     evidence_grade=None,
-                    status="retired",
+                    status=ARCHIVED,
                     revert_to=None,
                 )
             else:
@@ -1307,7 +1442,7 @@ def recent_marks(engine: Engine, *, days: int = CHANGE_DAYS) -> dict[str, dict[s
 
 
 def archived_articles(engine: Engine) -> list[dict[str, Any]]:
-    """Articles out of use (draft or retired): hidden from the normal views, never deleted."""
+    """Articles out of use (draft or archived): hidden from the normal views, never deleted."""
     return [row for row in list_articles(engine) if row["status"] != "active"]
 
 
@@ -1336,14 +1471,16 @@ def method_group(article: Mapping[Any, Any]) -> str | None:
     """Which part of Coach → Methods & rules an article belongs to, if any."""
     if article["topic"] == PROMPT_TOPIC:
         return "prompts"
-    if article["topic"] in METHOD_TOPICS or str(article["slug"]).endswith(PLAN_SUFFIX):
+    # The plan is the plan model, its rules the chosen method's (#331). A plan article of
+    # before the plan builder (slug ``*-plan``) still counts while it is active.
+    if article["topic"] in METHOD_TOPICS or is_legacy_plan(article["slug"]):
         return "method"
     if str(article["slug"]).startswith(EVIDENCE_PREFIX):
         return "evidence"
     return None
 
 
-def methods_index(engine: Engine) -> dict[str, Any]:
+def methods_index(engine: Engine, *, markers: tuple[str, ...] = ()) -> dict[str, Any]:
     """The coach's prompts, working method and evidence articles in use, with their rules,
     and the lint warnings about the knowledge base's text."""
     groups: dict[str, list[dict[str, Any]]] = {"prompts": [], "method": [], "evidence": []}
@@ -1413,7 +1550,7 @@ def methods_index(engine: Engine) -> dict[str, Any]:
     ]
     return {
         "groups": groups,
-        "warnings": lint(engine),
+        "warnings": lint(engine, markers=markers),
         "editorial": editorial_changes(engine),
         "proposals": waiting,
         # Grounded changes applied without approval (#236), each with undo and comments.
@@ -2189,7 +2326,7 @@ def _hit(conn: Connection, row) -> dict[str, Any] | None:
     kind, ref, snippet = row["kind"], row["ref"], row["snippet"] or ""
     if kind == "article":
         article = _one(conn, kb_article, kb_article.c.slug == ref)
-        if article is None:
+        if article is None or not in_use(article["status"]):
             return None
         return {
             "kind": "article",
@@ -2203,9 +2340,11 @@ def _hit(conn: Connection, row) -> dict[str, Any] | None:
         }
     if kind == "rule":
         rule = _one(conn, kb_rule, kb_rule.c.id == ref)
-        if rule is None:
+        if rule is None or not rule["active"]:
             return None
         article = _one(conn, kb_article, kb_article.c.id == rule["article_id"])
+        if article is None or not in_use(article["status"]):
+            return None
         return {
             "kind": "rule",
             "ref": ref,
@@ -2220,6 +2359,8 @@ def _hit(conn: Connection, row) -> dict[str, Any] | None:
     if source is None:
         return None
     article = _one(conn, kb_article, kb_article.c.id == source["article_id"])
+    if article is None or not in_use(article["status"]):
+        return None
     return {
         "kind": "source",
         "ref": ref,
@@ -2238,10 +2379,30 @@ def _ensure_index(conn: Connection) -> None:
         _rebuild(conn)
 
 
+def _indexed(conn: Connection):
+    """What the search index holds (#331): the articles in use, their active rules and their
+    sources. Archived and draft text is never found by a search."""
+    articles = (
+        conn.execute(select(kb_article).where(kb_article.c.status == ACTIVE)).mappings().all()
+    )
+    ids = [row["id"] for row in articles]
+    rules = (
+        conn.execute(
+            select(kb_rule).where(kb_rule.c.active.is_(True), kb_rule.c.article_id.in_(ids))
+        )
+        .mappings()
+        .all()
+    )
+    sources = (
+        conn.execute(select(kb_source).where(kb_source.c.article_id.in_(ids))).mappings().all()
+    )
+    return articles, rules, sources
+
+
 def _rebuild(conn: Connection) -> None:
     conn.execute(text(_FTS_DDL))
     conn.execute(text("DELETE FROM kb_fts"))
-    articles = conn.execute(select(kb_article)).mappings().all()
+    articles, rules, sources = _indexed(conn)
     by_id = {row["id"]: row for row in articles}
     for article in articles:
         _put_fts(
@@ -2260,7 +2421,7 @@ def _rebuild(conn: Connection) -> None:
             ),
             article["body_md"],
         )
-    for rule in conn.execute(select(kb_rule)).mappings():
+    for rule in rules:
         article = by_id[rule["article_id"]]
         _put_fts(
             conn,
@@ -2270,7 +2431,7 @@ def _rebuild(conn: Connection) -> None:
             f"{article['topic']} {rule['id']}",
             rule["text"],
         )
-    for source in conn.execute(select(kb_source)).mappings():
+    for source in sources:
         article = by_id[source["article_id"]]
         body = " ".join(part for part in (source["citation"], source["doi"], source["url"]) if part)
         _put_fts(
@@ -2294,10 +2455,16 @@ def _put_fts(conn: Connection, kind: str, ref: str, topic: str, title: str, body
 
 
 def _live_count(conn: Connection) -> int:
-    total = 0
-    for table in (kb_article, kb_rule, kb_source):
-        total += conn.execute(select(func.count()).select_from(table)).scalar() or 0
-    return total
+    active = select(kb_article.c.id).where(kb_article.c.status == ACTIVE)
+    counts = (
+        select(func.count()).select_from(kb_article).where(kb_article.c.status == ACTIVE),
+        select(func.count())
+        .select_from(kb_rule)
+        .where(kb_rule.c.active.is_(True), kb_rule.c.article_id.in_(active)),
+        select(func.count()).select_from(kb_source).where(kb_source.c.article_id.in_(active)),
+    )
+    total = sum(conn.execute(query).scalar() or 0 for query in counts)
+    return int(total or 0)
 
 
 def _one(conn: Connection, table, where):
@@ -2454,8 +2621,9 @@ def _grade(value: str | None) -> str:
 
 def _status(value: str | None) -> str:
     status = (value or "").strip().lower()
+    status = STATUS_ALIASES.get(status, status)
     if status not in STATUSES:
-        raise ValueError("status must be draft, active or retired")
+        raise ValueError("status must be draft, active or archived")
     return status
 
 

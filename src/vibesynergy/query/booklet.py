@@ -1,21 +1,22 @@
 """The coach booklet ( part 4): the plan on paper, readable without VibeSynergy or a coach.
 
 One printable HTML page in the athlete's language: the races, the phases, every week with
-its focus and hours, the thresholds the workouts use, and the plan's decision rules (the
-active rules of the plan article in the knowledge base). It is built from what VibeSynergy
-already holds; nothing is written.
+its focus and hours, the thresholds the workouts use, and the rules of the method the plan
+follows (``plan_rules``: the knowledge-base rules in use that the chosen method cites; no
+article is read by the shape of its slug, #331). It is built from what VibeSynergy already
+holds; nothing is written.
 """
 
 from __future__ import annotations
 
 import html
 from datetime import date
+from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine
 
 from vibesynergy.i18n import translator
-from vibesynergy.store.schema import kb_article, kb_rule
 
 _UNITS = {"W": "W", "bpm": "bpm"}
 _METRICS = {
@@ -41,27 +42,16 @@ def _value(value: float, unit: str | None) -> str:
     return f"{value:.0f} {_UNITS.get(unit or '', unit or '')}".strip()
 
 
-def _plan_rules(engine: Engine) -> list[dict[str, str]]:
-    """Active rules of the plan article (slug ending in -plan)."""
-    with engine.connect() as conn:
-        rows = conn.execute(
-            select(kb_rule.c.id, kb_rule.c.text)
-            .join(kb_article, kb_article.c.id == kb_rule.c.article_id)
-            .where(
-                kb_article.c.status == "active",
-                kb_article.c.slug.like("%-plan"),
-                kb_rule.c.active.is_(True),
-            )
-            .order_by(kb_rule.c.id)
-        ).all()
-    return [{"id": r.id, "text": r.text} for r in rows]
-
-
-def data(engine: Engine, today: date) -> dict[str, Any]:
-    from vibesynergy.query import plan_model, thresholds, training_plan
+def data(
+    engine: Engine, today: date, data_dir: Path | None = None, lang: str = "nl"
+) -> dict[str, Any]:
+    """What the booklet prints. ``data_dir`` holds the plan builder's settings (the chosen
+    method); without it the plan model's method counts."""
+    from vibesynergy.query import plan_model, plan_rules, thresholds, training_plan
 
     overview = training_plan.overview(engine, today)
     model = plan_model.summary(engine) or {}
+    found = plan_rules.rules(engine, today, plan_rules.chosen(engine, today, data_dir), lang)
     return {
         "name": model.get("name") or "",
         "today": today.isoformat(),
@@ -69,7 +59,8 @@ def data(engine: Engine, today: date) -> dict[str, Any]:
         "phases": overview["phases"],
         "weeks": overview["weeks"],
         "thresholds": thresholds.current_values(engine),
-        "rules": _plan_rules(engine),
+        "method": found["method"],
+        "rules": found["rules"],
     }
 
 
@@ -125,7 +116,14 @@ def render(info: dict[str, Any], lang: str = "nl") -> str:
             out.append(f"<li><b>{e(name)}</b>: {e(' · '.join(parts))}</li>")
         out.append("</ul>")
     if info["rules"]:
-        out.append(f"<h2>{e(t('Rules of the plan'))}</h2><ul>")
+        method = info.get("method") or {}
+        heading = (
+            t("Rules of your method: {method}", method=method["name"])
+            if method.get("name")
+            # Only the rules of a plan article of before the plan builder (#331).
+            else t("Rules of the plan")
+        )
+        out.append(f"<h2>{e(heading)}</h2><ul>")
         for rule in info["rules"]:
             out.append(f"<li><b>{e(rule['id'])}</b> {e(rule['text'])}</li>")
         out.append("</ul>")

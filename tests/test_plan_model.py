@@ -8,6 +8,7 @@ from datetime import date
 from typing import Any
 
 import pytest
+from conftest import method_with_rules
 
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.query import plan_model
@@ -392,7 +393,7 @@ def test_portal_plan_export_as_excel_and_pdf(runtime) -> None:
 
 
 def test_plan_export_carries_what_you_need_without_a_coach(runtime) -> None:
-    """Races, thresholds with their zones and the plan's own rules, as in the old Sheet."""
+    """Races, thresholds with their zones and the rules of the plan's method (#331)."""
     import io
     import zipfile
     from datetime import date
@@ -410,17 +411,31 @@ def test_plan_export_carries_what_you_need_without_a_coach(runtime) -> None:
     athlete_threshold.confirm_threshold(runtime.engine, row["id"])
     knowledge.upsert_article(
         runtime.engine,
+        slug="evidence-example",
+        author="user",
+        title="Voorbeeld",
+        body_md="Bewijs.",
+        topic="example",
+        rules=[{"id": "TST-1", "text": "Maximaal 2 harde dagen per week."}],
+    )
+    method_with_rules(runtime.engine, ["TST-1"])
+    # A plan article of before the plan builder still counts until it is archived (#331).
+    knowledge.upsert_article(
+        runtime.engine,
         slug="test-2027-plan",
-        author="Claude",
+        author="user",
         title="Plan",
         body_md="Het plan.",
         topic="test-2027",
-        rules=[{"id": "TST-1", "text": "Maximaal 2 harde dagen per week."}],
+        rules=[{"id": "RACE-1", "text": "Een racespecifieke regel."}],
     )
     sections = {s["key"]: s for s in plan_export.extras(runtime.engine, date(2026, 11, 10))}
     assert ["run", "threshold_pace", "5:00/km", ""] in sections["thresholds"]["rows"]
     assert any("pace zone" in r[1] for r in sections["thresholds"]["rows"])
-    assert sections["rules"]["rows"] == [["TST-1", "Maximaal 2 harde dagen per week.", "", ""]]
+    assert sections["rules"]["rows"] == [
+        ["TST-1", "Maximaal 2 harde dagen per week.", "", ""],
+        ["RACE-1", "Een racespecifieke regel.", "", ""],
+    ]
     book = zipfile.ZipFile(io.BytesIO(plan_export.xlsx([], "nl", list(sections.values()))))
     assert "xl/worksheets/sheet3.xml" in book.namelist()
     assert b"TST-1" in plan_export.pdf([], "nl", sections=list(sections.values()))

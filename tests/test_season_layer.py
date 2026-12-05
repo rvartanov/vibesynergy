@@ -562,7 +562,8 @@ def _real_today_revision(rt) -> tuple[date, int]:
     from vibesynergy.core.timeutil import today_in
 
     today = today_in(rt.settings.timezone)
-    _plan(rt, today - timedelta(days=today.weekday()))
+    monday = today - timedelta(days=today.weekday())
+    _plan(rt, monday)
     out = plan_revision.apply(
         rt.engine,
         reason="Race added: Hometown 10K (B)",
@@ -570,15 +571,8 @@ def _real_today_revision(rt) -> tuple[date, int]:
         cause={"kind": "race"},
         today=today,
         horizon_end=today + timedelta(days=8),
-        # A real Monday well past the horizon (today + 8), whatever weekday today is: with
-        # today + 14 the test failed on a Sunday.
-        weeks=[
-            {
-                "monday": today - timedelta(days=today.weekday()) + timedelta(days=21),
-                "phase": "build",
-                "hours": {"run": 4},
-            }
-        ],
+        # A real Monday well past the horizon, whatever weekday today is.
+        weeks=[{"monday": monday + timedelta(days=21), "phase": "build", "hours": {"run": 4}}],
     )
     return today, out["revision"]
 

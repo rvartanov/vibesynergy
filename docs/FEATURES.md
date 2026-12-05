@@ -832,8 +832,17 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   routine instruction or COACH rule that names a model or provider gives a warning, and
   an article's earlier slug keeps working (`claude-coach-loop` is now `ai-coach-loop`).
   Working method (and every AI coach, in the handbook) also gets a warning for a text with
-  a retired name, a rule range that does not match the rules in use, a tool that does not
-  exist, or a threshold written as a fixed number instead of read live. A fix of such a
+  a retired name, a rule range that does not match the rules in use, a rule or article that
+  is not in use (also a whole family of rules that is gone, or an archived article, #331),
+  a tool that does not exist, a threshold written as a fixed number instead of read live,
+  or one of your own personal words (`[knowledge] private_markers` in config.toml: names,
+  places, races) in a product article.
+  An **archived** article is out of use everywhere (#331): not in search, the AI coach's
+  handbook, the coach booklet, the plan export, the knowledge-base care task or any coach
+  context, and neither are its rules. It stays readable with its history in the archive
+  under Coach → Working method → Knowledge, and you can bring it back. No article is the plan:
+  the plan is VibeSynergy's own, and the booklet and the export print the rules of the
+  training method you chose (only rules in use). A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
   from your own agent or primary AI coach, never from an advisory AI coach; Working method
