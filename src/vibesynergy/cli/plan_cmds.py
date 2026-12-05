@@ -170,7 +170,7 @@ def plan_booklet(
     lang: Annotated[str, typer.Option(help="nl or en")] = "nl",
     config: ConfigOpt = None,
 ) -> None:
-    """The coach booklet: races, phases, weeks, thresholds and plan rules on paper."""
+    """The coach booklet: races, phases, weeks, thresholds and the method's rules on paper."""
     from vibesynergy.core.timeutil import today_in
     from vibesynergy.query import booklet
 

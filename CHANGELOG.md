@@ -13,6 +13,22 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Archived knowledge-base articles are really out of use now (#331). They no longer show
+  up in search, the AI coach's handbook, the coach booklet, the plan export, the
+  knowledge-base care task or anything the AI coach starts a run with, and neither do
+  their rules. You can still open one (with its history) and bring it back. No
+  knowledge-base article counts as "the plan" any more because of its name: the plan is
+  VibeSynergy's own, and the booklet and the export print the rules of the training method
+  you chose. The routine instructions VibeSynergy ships send the AI coach to the plan and
+  the method instead of to a plan article.
+- Coach → Working method (and every AI coach, in the handbook) warns about a text that
+  refers to a rule or article that is not in use, also when a whole family of rules is
+  gone, and about your own personal words in a product article: list them yourself under
+  `[knowledge] private_markers` in config.toml (#331).
+- For AI apps: `vibesynergy_kb_get` without `slug` or `rule_id` lists the articles in use,
+  and says `in_use: false` for an archived article or rule; `vibesynergy_coach_state` has
+  `method`, the training method the plan follows (#331).
+
 - Pain is judged per complaint and per sport now (#328). Before, any complaint at 7/10 or
   more made the whole day a rest day for every sport, even when the pain was a short peak
   during one movement. When you log pain, "More about the pain (optional)" lets you say how

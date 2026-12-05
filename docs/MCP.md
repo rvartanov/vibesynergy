@@ -207,7 +207,17 @@ provider or model, and the server enforces them for every write tool
   model API with these tools in-process; see [COACH_RUNNER.md](COACH_RUNNER.md) and §6.
   Its entries are ordinary `vibesynergy_coach_write` rows (author `client:coach-runner`).
 - Knowledge base: `vibesynergy_kb_search` and `vibesynergy_kb_get` (`read`) search and read
-  articles, rules and sources. A slug an article had before keeps working in both (#96:
+  articles, rules and sources. Only what is in use is searched and listed (#331): an
+  article's status is `active`, `draft` or `archived` (`retired`, its old name, is still
+  accepted and stored as `archived`; migration 0082 moved the old rows). An archived or draft
+  article, its rules and its sources are not in `vibesynergy_kb_search`, the handbook's
+  `knowledge` (`articles`, `rule_ids`), the article list `vibesynergy_kb_get` returns without
+  `slug` or `rule_id`, the coach booklet, the plan export, the lint, the knowledge-base care
+  task's `kb_due` or any context (a method's `adjust` rules cite only rules in use).
+  `vibesynergy_kb_get` still reads it by slug, with every version and `in_use: false`, for
+  an audit or to bring it back; a rule says `in_use` the same way. No article is the plan:
+  an article whose slug ends in `-plan` is no longer read as the plan's rules anywhere.
+  A slug an article had before keeps working in both (#96:
   `claude-coach-loop` is now `ai-coach-loop`; `knowledge.SLUG_ALIASES`), and in proposals
   and writes, which land on the article under its current slug. A proposal for a routine
   instruction (topic `coach-prompts`) or a COACH rule that names a model or provider comes
@@ -216,9 +226,16 @@ provider or model, and the server enforces them for every write tool
   (Vitality, the `plan source` command, an old slug), a rule range that does not match the
   rules in use (`ICU-1..4` while ICU-6 exists), a rule that does not exist, or a tool the MCP
   server does not register (`SendUserMessage`; checked against the real tool list,
-  `mcp.server.tool_names`), and on an instruction, working-method or plan article (or one of
+  `mcp.server.tool_names`), and on an instruction or working-method article (or one of
   its rules, or a COACH rule) that writes a threshold as a number (`300 W`, `LTHR 170`,
-  `5:00/km`) instead of reading it with `vibesynergy_thresholds`. `vibesynergy_kb_upsert` (`coach.write`) writes a new version
+  `5:00/km`) instead of reading it with `vibesynergy_thresholds`. Since #331 it also names
+  (`unknown_rule`) a reference to a rule family with no rule in use at all (`PLAN-1`, or the
+  rules of an archived article; zones such as `Z2-3` are no rules), a dead article reference
+  (`dead_article`: an archived or draft article's slug, or an `evidence-*`, `method-*` or
+  `coach-prompt-*` slug in a code span or after `slug=` that is not in use), and personal
+  markers in a product article (`private_marker`): the words in `[knowledge]
+  private_markers` of the install's config.toml (names, places, races; the list stays in
+  the install, never in the repository). `vibesynergy_kb_upsert` (`coach.write`) writes a new version
   and keeps every older one; `revert_to` copies an older article version forward.
   `vibesynergy_kb_propose_change` (`plan.propose`) stores a suggestion. The athlete approves
   or rejects it on the portal (Coach → Working method → Knowledge, and Coach → Working method for the texts
@@ -382,8 +399,12 @@ provider or model, and the server enforces them for every write tool
   `policy_version` (`"3"`) and `boundaries`; `documents.context.effective.constraints` are
   the things to remember (availability, fixed moments, preferences, commitments, equipment,
   with optional weekdays and origin; retired notes are omitted). Plus `version` (combined
-  fingerprint), `active_profile`, plan-calendar `races` and a `note` saying where the rest
-  lives (the workout planner status went with the proposal pipeline). The method, goal priority, athlete profile, phase,
+  fingerprint), `active_profile`, plan-calendar `races`, `method` (#331: the training method
+  the plan follows, from the plan builder's settings or the plan model: `id`, `name`, its
+  `article` to read with `vibesynergy_kb_get`, its `adjust` rules with only the KB rules in
+  use behind them, `intensity` and `hard_days`; null without a complete method article) and
+  a `note` saying where the rest lives (the workout planner status went with the proposal
+  pipeline). The method, goal priority, athlete profile, phase,
   sport order and per-sport methods, weekly time, usage budget, Garmin goal/event/Garmin
   Coach sources, manual races, source priorities and the internal coach's assessment
   schedule are gone, and so are `garmin_context` and `coaching_events`: the plan and its
