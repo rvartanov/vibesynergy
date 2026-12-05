@@ -226,6 +226,8 @@ def get_rule(engine: Engine, rule_id: str) -> dict[str, Any]:
         if rule is None:
             raise LookupError(f"no rule {rule_id}")
         article = _one(conn, kb_article, kb_article.c.id == rule["article_id"])
+        if article is None:
+            raise LookupError(f"no article for rule {rule_id}")
         return {
             "rule": _rule_view(conn, rule),
             # Only an active rule of an article in use is cited; one of an archived article
@@ -2412,17 +2414,14 @@ def _put_fts(conn: Connection, kind: str, ref: str, topic: str, title: str, body
 
 def _live_count(conn: Connection) -> int:
     active = select(kb_article.c.id).where(kb_article.c.status == ACTIVE)
-    total = conn.execute(
-        select(func.count()).select_from(kb_article).where(kb_article.c.status == ACTIVE)
-    ).scalar()
-    total += conn.execute(
+    counts = (
+        select(func.count()).select_from(kb_article).where(kb_article.c.status == ACTIVE),
         select(func.count())
         .select_from(kb_rule)
-        .where(kb_rule.c.active.is_(True), kb_rule.c.article_id.in_(active))
-    ).scalar()
-    total += conn.execute(
-        select(func.count()).select_from(kb_source).where(kb_source.c.article_id.in_(active))
-    ).scalar()
+        .where(kb_rule.c.active.is_(True), kb_rule.c.article_id.in_(active)),
+        select(func.count()).select_from(kb_source).where(kb_source.c.article_id.in_(active)),
+    )
+    total = sum(conn.execute(query).scalar() or 0 for query in counts)
     return int(total or 0)
 
 
