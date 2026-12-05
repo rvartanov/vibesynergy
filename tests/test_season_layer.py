@@ -570,7 +570,15 @@ def _real_today_revision(rt) -> tuple[date, int]:
         cause={"kind": "race"},
         today=today,
         horizon_end=today + timedelta(days=8),
-        weeks=[{"monday": today + timedelta(days=14), "phase": "build", "hours": {"run": 4}}],
+        # A real Monday well past the horizon (today + 8), whatever weekday today is: with
+        # today + 14 the test failed on a Sunday.
+        weeks=[
+            {
+                "monday": today - timedelta(days=today.weekday()) + timedelta(days=21),
+                "phase": "build",
+                "hours": {"run": 4},
+            }
+        ],
     )
     return today, out["revision"]
 
