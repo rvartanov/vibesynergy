@@ -57,6 +57,7 @@ from typing import Any
 from sqlalchemy import func, or_, select
 
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query.journal import PATTERN_FIELDS
 
 log = logging.getLogger(__name__)
 
@@ -99,6 +100,17 @@ def _round(value: Any, step: float) -> float | None:
 
 
 # --- the inputs -------------------------------------------------------------------------------
+
+
+def _pain_row(row) -> tuple:
+    """One pain entry for the fingerprint. The pattern (#328) counts only when it is there,
+    so an entry without one keeps the hash it had: a changed pattern is a new signal, the
+    new columns alone are not."""
+    base = tuple(row)[:5]
+    pattern = tuple(row)[5:]
+    if any(v is not None for v in pattern):
+        return (*base, json.dumps(pattern, sort_keys=True, default=str))
+    return base
 
 
 def fingerprint(rt, target: date) -> dict[str, str]:
@@ -154,6 +166,7 @@ def fingerprint(rt, target: date) -> dict[str, str]:
                 injury_log.c.pain,
                 injury_log.c.timing,
                 injury_log.c.affects_movement,
+                *(injury_log.c[name] for name in PATTERN_FIELDS),
             )
             .where(injury_log.c.date.between(before, target))
             .order_by(injury_log.c.injury_id, injury_log.c.date)
@@ -208,7 +221,7 @@ def fingerprint(rt, target: date) -> dict[str, str]:
         "sleep_check": _digest(_sleep_mark(rt, target)),
         "checkin": _digest(checked),
         "note": _digest([tuple(r) for r in notes]),
-        "injury": _digest([[tuple(r) for r in injuries], [tuple(r) for r in pains]]),
+        "injury": _digest([[tuple(r) for r in injuries], [_pain_row(r) for r in pains]]),
         "activity": _digest(
             [
                 (g, s, _round(e, 60), _round(d, 100), p, k, _round(load, 1))

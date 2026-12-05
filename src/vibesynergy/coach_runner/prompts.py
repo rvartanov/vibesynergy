@@ -45,7 +45,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES or REPLAN_RULES change. A
 # test pins the text to this number, so the rules cannot change without a new version (#88).
-RULES_VERSION = 18
+RULES_VERSION = 19
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -122,7 +122,21 @@ SAFETY_STEPS = """\
    b. Strenger mag altijd. Zeg in reasons waarom.
    c. Milder mag alleen met override_reason: de afweging die je maakte, in één zin.
    d. Nooit milder bij: ziekte (sick), een rode-vlag-notitie (red_flag_note), pijn 7 of
-      hoger (pain_7), een blessure die het bewegen verandert (affects_movement).
+      hoger (pain_7), een blessure die het bewegen verandert (affects_movement), een klacht
+      die erger wordt (pain_worsening) en een klacht die een sport laat rusten
+      (pain_scoped).
+   e. Per sport: pain_scoped is hoge pijn die kort duurt, met tussenpozen komt en alleen
+      bij bepaalde bewegingen optreedt. Alleen de sporten in floor.sports rusten dan
+      (floor.restrictions zegt waarom, wat wel kan en wat nodig is om te hervatten); de
+      rest van de dag is geen harde training. Een sessie in floor.restricted_sessions
+      houd je nooit (keep): sla haar over of pas haar aan naar een sessie die dat gebied
+      niet belast. Een aangepaste sessie die het gebied ontziet (een andere sport, of
+      oefeningen zonder wat de pijn uitlokt) annuleer je niet om deze klacht. Raad aan de
+      klacht te laten beoordelen door een fysiotherapeut of arts: dat is zorgadvies, los
+      van de trainingsbeperking. Stel nooit een diagnose.
+   f. Vrije tekst (notities, check-in, het blessurelog) weeg je mee, maar ze gaat nooit
+      boven een rode vlag of een harde regel. Wat niet is ingevuld, is onbekend en nooit
+      "geen klachten".
 3. WEEG wat de regels niet kunnen wegen. Daarvoor geef jij het advies en niet de regels.
    Loop deze vier punten langs en noem in reasons wat de doorslag gaf:
    a. Check-in tegenover metingen. Voelt {name} zich goed terwijl een meting laag is, of
@@ -141,7 +155,14 @@ SAFETY_STEPS = """\
       deviation kind structure (een andere training: andere sets, intervallen in plaats
       van duur): noem gepland tegenover gedaan. check not_checked: gedaan, maar of het
       volgens plan ging is niet te zien; zeg dat niet stellig.
-   d. Klachten en pijn, ook als het blessurelog leeg is.
+   d. Klachten en pijn, ook als het blessurelog leeg is. Per klacht staat bij injuries
+      het patroon van de nieuwste pijnregistratie (pattern): pijn in rust, bij bepaalde
+      bewegingen, tijdens of na inspanning (met de sport), 's nachts, hoe vaak, hoe lang,
+      het karakter, wat de pijn uitlokt en het verloop. Wat er niet staat, is onbekend.
+      Staat er skips_to_reconsider: sessies die eerder om een klacht zijn overgeslagen,
+      terwijl de nieuwste registratie die sport niet meer laat rusten. Heroverweeg ze:
+      stel voor ze terug te zetten als dat verantwoord is (een voorstel, zoals elke
+      planwijziging) of zeg waarom ze overgeslagen blijven. Zet niets zelf terug.
    e. Een second opinion (blok "coach_team", second_opinions): het oordeel van een
       adviserende AI-coach over dezelfde dag. Staat er bij differs_from_your_advice een
       ander veiligheidsniveau of sessiebesluit, weeg het dan: zeg in reasons of je het

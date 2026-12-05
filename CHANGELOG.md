@@ -13,6 +13,27 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Pain is judged per complaint and per sport now (#328). Before, any complaint at 7/10 or
+  more made the whole day a rest day for every sport, even when the pain was a short peak
+  during one movement. When you log pain, "More about the pain (optional)" lets you say how
+  it behaves: the pain at rest, during specific movements, during and after exercise, at
+  night, how often and how long, what it feels like, which movements bring it on and whether
+  it gets better or worse. What you leave open stays unknown, never zero. High pain that is
+  short, comes and goes and only with some movements, while rest is quieter and nights are
+  free of it, now rests only
+  the sports that load that spot; other training stays easy, and the advice says to have it
+  assessed by a physiotherapist or doctor. Which sports load which spot comes from the
+  knowledge-base article `injury-method`; until it is there, the whole day rests as before
+  and the advice names the missing rule. Constant pain, pain at rest, during or after
+  exercise or at night, pain that radiates, gets worse or changes how you move, illness and
+  a red-flag note still mean rest for the whole day, and the AI coach can never soften them.
+  The advice lists, per complaint, what triggered it, what rests, what stays fine and what
+  must be true to resume. Entries you logged before keep their meaning.
+- The AI coach gets the pattern of your pain and the restrictions per sport. It never keeps
+  a session in a sport a complaint rests, does not cancel an adapted session that spares the
+  spot, and reconsiders sessions it skipped on an older reading (it proposes, nothing goes
+  back on its own) (#328).
+
 - No more false "Another app or device keeps changing your plan in Garmin" alert (#323).
   Garmin sometimes answers a month of its calendar without the scheduled workouts in it;
   VibeSynergy then took all its delivered workouts as removed, put every one back and

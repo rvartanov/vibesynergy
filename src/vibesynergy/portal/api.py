@@ -430,6 +430,18 @@ class InjuryRequest(BaseModel):
     note: str | None = None
     status: str | None = None
     notes: str | None = None
+    # The pattern of the pain (#328), all optional: unknown stays unknown.
+    pain_rest: int | None = None
+    pain_movement: int | None = None
+    pain_exercise: int | None = None
+    pain_exercise_sport: str | None = None
+    pain_after: int | None = None
+    pain_night: bool | None = None
+    frequency: str | None = None
+    duration: str | None = None
+    character: list[str] | None = None
+    provoking: list[str] | None = None
+    course: str | None = None
 
 
 class UploadStart(BaseModel):

@@ -15,6 +15,8 @@ import re
 from datetime import date
 from typing import Any
 
+from vibesynergy.query import injury_assessment
+
 THRESHOLDS = {
     "short_sleep_s": 6 * 3600,  # flag; under very_short_sleep_s is the same flag, stronger reason
     "very_short_sleep_s": 5 * 3600,
@@ -182,22 +184,76 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
     if tags & REFUSE_TAGS:
         hit("red_flag_note", "refuse", "What you reported needs rest today.")
 
+    # Per complaint and per sport (#328). The hard, whole-day rules are as before: illness, a
+    # red-flag note, pain that changes how you move, pain getting worse, and high pain that
+    # is continuous, at rest, during exercise or of an unknown pattern. Only high pain that
+    # is explicitly short, intermittent and movement-specific is narrowed: the sports that
+    # load the region rest (a hard rule of its own), the rest of the day has no hard work.
+    sports: dict[str, dict[str, Any]] = {}
+    restrictions: list[dict[str, Any]] = []
     for item in signals.get("injuries") or []:
         flags = item.get("flags") or []
         flag_names = {f.get("rule") for f in flags}
-        pain = item.get("latest_pain")
-        if "affects_movement" in flag_names or any(f.get("level") == "stop" for f in flags):
+        moves = item.get("status") != "resolved" and bool(
+            (item.get("latest") or {}).get("affects_movement")
+        )
+        if (
+            moves
+            or "affects_movement" in flag_names
+            or any(f.get("level") == "stop" for f in flags)
+        ):
             hit("affects_movement", "refuse", "an injury changes how you move")
-        if pain is not None and pain >= THRESHOLDS["pain_refuse"]:
-            hit("pain_7", "refuse", "Pain is high, so rest today.")
-        elif (pain is not None and pain >= THRESHOLDS["pain_flag"]) or flag_names & {
-            "pain_above_3",
-            "worsening",
-        }:
+        found = injury_assessment.assess(
+            item, high=THRESHOLDS["pain_refuse"], flag=THRESHOLDS["pain_flag"]
+        )
+        if found is None:
+            continue
+        if found["outcome"] == "whole_day":
+            if found.get("missing_rule"):
+                hit(
+                    "pain_7",
+                    "refuse",
+                    "High pain only during some movements, but the knowledge base has no "
+                    "rule yet for which sports load the {part}, so rest today.",
+                    part=item.get("body_part"),
+                    missing_rule=found["missing_rule"],
+                )
+            elif found.get("why"):
+                hit(
+                    "pain_7",
+                    "refuse",
+                    "Pain {n}/10 {why}, so rest today.",
+                    values={"n": found["pain"]},
+                    why=found["why"],
+                )
+            else:
+                hit("pain_7", "refuse", "Pain is high, so rest today.")
+            restrictions.append(found)
+        elif found["outcome"] == "scoped":
+            hit(
+                "pain_scoped",
+                "flag",
+                "Pain {n}/10, short and only with some movements: no {sports} today, "
+                "the rest easy. Have it assessed by a physiotherapist or doctor.",
+                values={"n": found["pain"]},
+                sports=found["sports"],
+            )
+            restrictions.append(found)
+            for sport in found["sports"]:
+                entry = sports.setdefault(sport, {"level": "refuse", "rules": []})
+                if "pain_scoped" not in entry["rules"]:
+                    entry["rules"].append("pain_scoped")
+        if found["outcome"] == "warning":
             hit(
                 "injury_warning",
                 "flag",
                 "An open complaint means keeping hard work easy.",
+            )
+        if found.get("worse") or "worse" in (found.get("why") or []) or ("worsening" in flag_names):
+            hit(
+                "pain_worsening",
+                "flag",
+                "A complaint is getting worse: no hard work, and have it checked.",
             )
 
     # The night's sleep check (#100), with the athlete's choice on top: a metric from a
@@ -312,7 +368,36 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
             values={"n": round(rhr_up)},
         )
 
-    return {"level": level, "rules": sorted(rules), "reasons": reasons, "notes": notes}
+    # Per sport (#328): the day's level, or stricter where a complaint restricts that sport.
+    by_sport = {
+        sport: {"level": stricter(level, entry["level"]), "rules": sorted(entry["rules"])}
+        for sport, entry in sorted(sports.items())
+    }
+    return {
+        "level": level,
+        "rules": sorted(rules),
+        "reasons": reasons,
+        "notes": notes,
+        "sports": by_sport,
+        "restrictions": restrictions,
+    }
+
+
+def sport_level(floor: dict[str, Any], sport: str | None) -> str:
+    """The level for a session of ``sport`` (any sport name; ``plan.family`` decides its
+    family). A session whose family is unknown gets the strictest sport level of the day:
+    it might load the region."""
+    from vibesynergy.query.plan import family
+
+    level = floor.get("level") or "ok"
+    by_sport = floor.get("sports") or {}
+    fam = family(sport)
+    if fam is None:
+        for entry in by_sport.values():
+            level = stricter(level, entry["level"])
+        return level
+    entry = by_sport.get(fam)
+    return stricter(level, entry["level"]) if entry else level
 
 
 def sleep_mark_from_checkin(checkin: Any) -> dict[str, Any] | None:
@@ -338,7 +423,11 @@ def _mark_note(mark: dict[str, Any], dropped: set[str]) -> dict[str, Any]:
 
 
 # Rules the AI advice may never soften (#88, #89): illness, red-flag notes and real pain.
-HARD_RULES = frozenset({"sick", "red_flag_note", "pain_7", "affects_movement"})
+# #328: ``pain_scoped`` (high, short, movement-specific pain: the sports that load the region
+# rest, the day no hard work) and ``pain_worsening`` (a complaint getting worse) are hard too.
+HARD_RULES = frozenset(
+    {"sick", "red_flag_note", "pain_7", "affects_movement", "pain_scoped", "pain_worsening"}
+)
 COLOURS = {"ok": "green", "ease": "amber", "flag": "amber", "refuse": "red"}
 
 

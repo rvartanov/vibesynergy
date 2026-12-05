@@ -119,3 +119,11 @@ test("tomorrow's card: the view's label, colour, first line, stamp and the notic
   assert.match(html, /href="#\/coach\/report\/1069"/);
   assert.equal(tomorrowAdviceHtml(null), "");
 });
+
+test("what a complaint restricts is listed beside the advice, the AI coach's too (#328)", () => {
+  const lines = ["Left calf: pain 8/10, short and intermittent, with push-off. Runs load this region and rest today.", "Leave out: jumps."];
+  const html = adviceHtml({ mode: "ai", level: "amber", advice: "Swim easy.", restrictions: [{ outcome: "scoped", lines }] });
+  assert.match(html, /data-advice-restrictions/);
+  assert.match(html, /<li>Leave out: jumps\.<\/li>/);
+  assert.doesNotMatch(adviceHtml({ mode: "rules", level: "green", advice: "Go." }), /data-advice-restrictions/);
+});

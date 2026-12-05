@@ -146,7 +146,7 @@ within the same run. Nothing invalid is stored, mailed or shown.
 | Target day | `for_date` is today for `morning`, `injury`, `checkin`; today or tomorrow for `evening`. In a run, "today" is the run's day. |
 | Length | the summary is within the task's word limit × 1.5 (70 for the daily advice, 100 for test and kb, 150 for the reviews). |
 | Safety (daily advice) | `safety = {level, colour, reasons, override_reason?}`: a known level, the colour of that level, 1-5 reasons. |
-| Against the rules | a level milder than the rules' floor needs `override_reason`. The runner can never soften `sick`, `red_flag_note`, `pain_7` or `affects_movement`. |
+| Against the rules | a level milder than the rules' floor needs `override_reason`. The runner can never soften `sick`, `red_flag_note`, `pain_7`, `affects_movement`, `pain_worsening` or `pain_scoped` (#328), and never keeps a session in `floor.restricted_sessions`. |
 | Task | `task` must be a registry task and write that task's entry type. |
 
 **Validity, not approval.** The contract checks form and validity: the schema, a consistent
@@ -201,7 +201,15 @@ The base block `safety` (version 4) is in every task's context and carries:
   reading counts;
 - `checkin`, `complaints`, `pain_today`; in a run with block `recent_words` (#170) the
   check-in's note is only there, in full, and `checkin.note` points to it;
-- `injuries`: the injury log of the last 14 days.
+- `injuries`: the injury log of the last 14 days; a complaint whose latest pain entry has a
+  pattern (#328) also carries `body_part`, `side`, `latest_date` and `pattern` (only the
+  fields that were filled in: what is not there is unknown, not 0);
+- per sport (#328), only when a complaint restricts a sport: `floor.sports` (per sport
+  family the level, stricter than the day), `floor.restricted_sessions` (today's sessions in
+  those sports: never `keep`), `floor.restrictions` (per complaint what triggered what, which
+  sports rest and why, what stays fine and what must be true to resume) and
+  `skips_to_reconsider` (sessions an AI coach skipped on an older reading whose sport the
+  latest reading no longer rests: reconsider, never put back without approval).
 
 Each part is built on its own: an empty injury log does not hide a floor that fired, and a
 part that fails says so and leaves the rest. The insight task writes a public line, so its
@@ -361,7 +369,8 @@ misses the contract never counts.
 
 **One fixed exception** to "everything from the AI": the autonomous runner can never
 soften the hard rules (illness, a red-flag note, pain 7/10 or more, an injury that changes
-how you move; `safety_floor.HARD_RULES`). That is checked where the runner writes; a write
+how you move, a complaint getting worse, and the scoped refusal of #328: no sport that loads
+the region of short, movement-specific high pain and no hard work; `safety_floor.HARD_RULES`). That is checked where the runner writes; a write
 over MCP is the athlete's own request and is exempt. It is not a setting; the setting's help
 text says so.
 

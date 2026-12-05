@@ -155,10 +155,31 @@ def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
             "reasons": verdict.get("signals") or [],
             "notes": verdict.get("notes") or [],
             "text": safety_text,
+            # Per sport and per complaint (#328): the sports a complaint rests (stricter
+            # than the day), today's sessions in them, and why, what stays fine and what
+            # must be true to resume.
+            "sports": board["safety"].get("sports") or {},
+            "restricted_sessions": _restricted_sessions(board["safety"], today_items),
+            "restrictions": board["safety"].get("restrictions") or [],
         },
         "coach_entries": _coach_entries(rt),
         "warnings": warnings,
     }
+
+
+def _restricted_sessions(floor: dict[str, Any], items: list[dict[str, Any]]) -> list[str]:
+    """Titles of today's sessions whose sport a complaint rests (#328)."""
+    from vibesynergy.query import safety_floor
+
+    if not floor.get("sports"):
+        return []
+    return [
+        str(item["title"])
+        for item in items
+        if item.get("title")
+        and item.get("status") not in ("done", "changed")
+        and safety_floor.sport_level(floor, item.get("sport")) == "refuse"
+    ]
 
 
 def _verdict(advice: dict[str, Any] | None) -> dict[str, Any] | None:

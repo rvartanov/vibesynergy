@@ -104,6 +104,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
         <label>${t("When it hurts")} <select class="btn" name="timing"><option value="">–</option>${choices.timings.map((w) => `<option value="${esc(w)}">${esc(t(w))}</option>`).join("")}</select></label>
       </div>
       <label class="check"><input type="checkbox" name="affects_movement"> ${t("It changes how I move")}</label>
+      ${patternFieldsHtml(choices)}
       <input class="btn wide" name="note" maxlength="2000" placeholder="${esc(t("Optional: what happened, what makes it worse"))}">
       <div class="settings-save"><button class="btn primary" type="submit">${t("Log niggle")}</button><span class="sub" data-status></span></div>
     </form>
@@ -184,6 +185,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
         timing: field("timing").value || null,
         affects_movement: field("affects_movement").checked,
         note: field("note").value || null,
+        ...patternValues(form),
       });
       refresh(t("Logged: pain {n}/10.", { n: number(Number(field("pain").value)) }));
     } catch (error) {
@@ -206,7 +208,65 @@ function painFieldsHtml(choices, key) {
         <label>${t("When it hurts")} <select class="btn" id="${id("timing")}" name="timing"><option value="">–</option>${choices.timings.map((w) => `<option value="${esc(w)}">${esc(t(w))}</option>`).join("")}</select></label>
       </div>
       <label class="check"><input type="checkbox" name="affects_movement"> ${t("It changes how I move")}</label>
+      ${patternFieldsHtml(choices)}
     </fieldset>`;
+}
+
+// The pattern of the pain (#328), all optional: what is left at "–" stays unknown, never 0.
+// Short pain that comes and goes with one movement can then be told apart from constant pain.
+const PATTERN_SCORES = [
+  ["pain_rest", N("At rest")],
+  ["pain_movement", N("During specific movements")],
+  ["pain_exercise", N("During exercise")],
+  ["pain_after", N("After exercise")],
+];
+
+function scoreSelect(name) {
+  return `<select class="btn" name="${name}"><option value="">–</option>${Array.from({ length: 11 }, (_, n) => `<option>${n}</option>`).join("")}</select>`;
+}
+
+function choiceSelect(name, values) {
+  return `<select class="btn" name="${name}"><option value="">–</option>${(values || []).map((v) => `<option value="${esc(v)}">${esc(t(v))}</option>`).join("")}</select>`;
+}
+
+export function patternFieldsHtml(choices) {
+  return `<details class="ql-pattern" data-pattern>
+      <summary>${t("More about the pain (optional)")}</summary>
+      <p class="sub">${t("Fill in only what you know; what you leave open stays unknown.")}</p>
+      <div class="settings-grid">
+        ${PATTERN_SCORES.map(([name, label]) => `<label>${t(label)} (0–10) ${scoreSelect(name)}</label>`).join("")}
+        <label>${t("Sport during exercise")} <input class="btn" name="pain_exercise_sport" maxlength="40"></label>
+        <label>${t("At night")} <select class="btn" name="pain_night"><option value="">–</option><option value="yes">${t("yes")}</option><option value="no">${t("no")}</option></select></label>
+        <label>${t("How often")} ${choiceSelect("frequency", choices.frequencies)}</label>
+        <label>${t("How long each time")} ${choiceSelect("duration", choices.durations)}</label>
+        <label>${t("Course")} ${choiceSelect("course", choices.courses)}</label>
+      </div>
+      <fieldset class="share-pages"><legend class="sub">${t("What it feels like")}</legend>${(choices.characters || [])
+        .map((c) => `<label class="check"><input type="checkbox" name="character" value="${esc(c)}"> ${esc(t(c))}</label>`)
+        .join("")}</fieldset>
+      <input class="btn wide" name="provoking" maxlength="400" placeholder="${esc(t("Movements that bring it on, separated by commas"))}">
+    </details>`;
+}
+
+/** The pattern fields that were filled in, for diary/injury; unknown ones are left out. */
+export function patternValues(form) {
+  const box = form.querySelector("[data-pattern]");
+  if (!box) return {};
+  const out = {};
+  const value = (name) => box.querySelector(`[name=${name}]`)?.value ?? "";
+  for (const [name] of PATTERN_SCORES) {
+    if (value(name) !== "") out[name] = Number(value(name));
+  }
+  if (value("pain_exercise_sport").trim()) out.pain_exercise_sport = value("pain_exercise_sport").trim();
+  if (value("pain_night") !== "") out.pain_night = value("pain_night") === "yes";
+  for (const name of ["frequency", "duration", "course"]) {
+    if (value(name) !== "") out[name] = value(name);
+  }
+  const character = [...box.querySelectorAll("[name=character]:checked")].map((c) => c.value);
+  if (character.length) out.character = character;
+  const provoking = value("provoking").split(",").map((w) => w.trim()).filter(Boolean);
+  if (provoking.length) out.provoking = provoking;
+  return out;
 }
 
 function activityName(event) {
@@ -271,6 +331,7 @@ export function bindNoteForm(form, { onSaved } = {}) {
           timing: field("timing").value || null,
           affects_movement: field("affects_movement").checked,
           note: text,
+          ...patternValues(form),
         });
       }
       const message = pain
