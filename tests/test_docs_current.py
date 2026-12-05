@@ -3,7 +3,8 @@
 - Every ``vibesynergy <command> [subcommand]`` the docs name exists in the Typer app, and a
   source whose login the code refuses outright (it is connected in the portal) is not
   advertised as ``vibesynergy auth <source>``.
-- The tool count in docs/MCP.md and docs/FEATURES.md is the number of registered tools.
+- The tool count in docs/MCP.md, docs/FEATURES.md and README.md is the number of registered
+  tools.
 - Portal menu paths written as "A → B → C" name a menu home and its tabs (nav.js), a Settings
   tab (settings_tabs.js) and, deeper down, a label the portal really shows (i18n keys).
 - Relative links and their #anchors resolve.
@@ -174,7 +175,7 @@ def test_the_stated_tool_count_is_the_registry(runtime) -> None:
     from vibesynergy.mcp.server import build_server
 
     registered = len(build_server(runtime).vibesynergy_tool_scopes)  # type: ignore[attr-defined]
-    for doc in (ROOT / "docs" / "MCP.md", ROOT / "docs" / "FEATURES.md"):
+    for doc in (ROOT / "docs" / "MCP.md", ROOT / "docs" / "FEATURES.md", ROOT / "README.md"):
         counts = {int(n) for n in COUNT.findall(doc.read_text())}
         assert counts == {registered}, f"{_rel(doc)}: {sorted(counts)} tools, not {registered}"
 

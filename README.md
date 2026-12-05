@@ -1,18 +1,97 @@
 # VibeSynergy
 
-Your own health and training archive, with an AI coach. VibeSynergy collects your data from
-Garmin, Withings, Strava, intervals.icu, CalDAV calendars, RunSynergy and activity files into
-one local archive. You see it in a web portal, where you also build your training plan and send the
-workouts to your watch.
+**Your data, your health, your potential.**
 
-Coaching is a central part of VibeSynergy: an AI coach gives daily advice, reviews your
-training and keeps your plan in step with what happens. It runs inside VibeSynergy on your
-own API key, or you connect an AI app of your choice through the standard MCP server.
-VibeSynergy works without AI (archive, portal and plan builder), but using it with an AI
-coach is recommended.
+A MegaVibe product, designed by Robert Vartanov.
 
-Everything runs on your own machine. Your data stays in your data folder and never leaves
-it unless you connect a service yourself.
+VibeSynergy is your own health and training archive with an AI coach, on your own machine.
+It brings your workouts, sleep, recovery and body measurements together in one place, builds
+your season plan and puts every workout on your watch. Coaching is a central part: an AI
+coach gives daily advice, reviews your training and keeps your plan in step with what
+happens. It runs inside VibeSynergy on your own API key, or you connect an AI app of your
+choice through the standard MCP server. VibeSynergy works without AI (archive, portal and
+plan builder), but using it with an AI coach is recommended.
+
+## What you get
+
+- **One archive from all your sources.** Garmin, Withings, Strava, intervals.icu, CalDAV
+  calendars, RunSynergy and FIT, GPX and TCX files, with years of history from a Garmin or
+  Strava account export. Every session shows once, with the best source per measurement.
+- **A portal for every day.** Five homes: Today, Plan, Training, Health and Coach. Today has
+  your advice, recovery, form and the days ahead. Health has HRV against your own normal
+  band, sleep with an automatic check for badly recorded nights, body, complaints and a
+  diary. Training has fitness, fatigue and form zones, race predictions from 5 km to 50 km,
+  best efforts and time in zones. On a phone the homes sit in a bar at the bottom.
+- **A plan builder for your whole season.** Give it your races (A, B or C), your hours,
+  rhythm, rest days and preferred days. It builds every week up to your goal race: phases,
+  recovery weeks, taper, tests, strength, mobility, core and your fixed moments, such as a
+  weekly group run. It starts from what you actually trained lately, handles triathlon and
+  mixed-sport seasons, and shows a preview before any change of yours is carried out.
+- **Training methods to choose from.** Friel, polarised, pyramidal, 80/20, the Norwegian
+  method, MAF (low heart rate), block and reverse periodisation, Daniels, Lydiard,
+  Pfitzinger, Hansons, Coggan for cycling and CSS for swimming. The builder offers the ones
+  that fit your sport and distance; each has a card with how it is applied, its pros and
+  cons, who it suits and its sources. The method shapes the phases, hard days and workouts.
+- **A workout library from your method.** Run, ride, swim, strength, Pilates, mobility and
+  core workouts. Every coaching value (zones, % FTP, cadence, cues, drills, exercises) comes
+  from the knowledge base, not from code. Every workout is complete on its own: each drill
+  and step written out with its cue, and the gear it needs on the first line.
+- **On your watch, complete.** Plan workouts go to Garmin with all their steps: a pool swim
+  as Garmin's own swim workout, strength, core and mobility as exercise steps, a triathlon
+  as one multisport workout. The Week page shows whether everything arrived. intervals.icu
+  gets a mirror of the plan (so indoor rides reach Zwift), and your calendar gets a copy by
+  CalDAV or an iCal subscription.
+- **Thresholds and zones from your tests.** A planned test or a race proposes FTP, CSS,
+  threshold heart rate, threshold pace or max heart rate. Take them over on Zones &
+  thresholds and set them in Garmin and intervals.icu in one go, with the history of each
+  value and the test it came from.
+- **An AI coach that follows your day.** Advice every morning, updated when new sleep, a
+  check-in, a workout or pain comes in; evening and week reviews, race briefs and a test
+  evaluation. A season revision applies at once, with its cause, one undo and room for your
+  comment. It can never make illness or serious pain milder than the fixed safety rules.
+- **A knowledge base you can read and correct.** The methods, workout values and coaching
+  rules are articles under Coach → Working method. Every change shows what changed and why,
+  with an undo; changes without a basis wait for your approval.
+- **Any AI app over MCP.** 120 tools to read your data, write notes and coach entries and
+  work on your plan. You choose per app what it may do (scopes) and its role: your own
+  agent, the primary AI coach or an advisory one for a second opinion.
+- **Workouts worth sharing.** The AI coach writes each workout's insight and a short name. One
+  tick publishes a block with the figures, the weather and an optional quote to Strava and
+  Garmin, below your own text. Names, texts and gear can stay the same everywhere; your
+  private text is never published. Photos and videos stay with the workout.
+- **Your machine, your data.** It runs on your own computer, as a container or with `uv`.
+  Your data stays in your data folder and never leaves it unless you connect a service
+  yourself. Tokens are stored encrypted; sign-in has an optional second step. The portal is
+  in Dutch and English.
+
+## Planned
+
+What is being worked on or considered next. These are plans, not promises: none of it is
+live yet, and there are no dates.
+
+- **Training:** an exercise library that explains every strength, core and mobility exercise
+  with pictures ([#300](https://github.com/rvartanov/vibesynergy/issues/300)); route planning
+  from planned workouts with GPX export ([#315](https://github.com/rvartanov/vibesynergy/issues/315));
+  a "stay fit" method without a goal race ([#287](https://github.com/rvartanov/vibesynergy/issues/287));
+  more methods, such as time-crunched long distance and ultra running ([#286](https://github.com/rvartanov/vibesynergy/issues/286));
+  workouts built around the gear you have ([#256](https://github.com/rvartanov/vibesynergy/issues/256)).
+- **Health:** VibeSynergy's own analysis of sleep and recovery from the raw data
+  ([#322](https://github.com/rvartanov/vibesynergy/issues/322)); lab results and other body
+  measurements ([#219](https://github.com/rvartanov/vibesynergy/issues/219)).
+- **AI coach and apps:** a chat window with the AI coach ([#124](https://github.com/rvartanov/vibesynergy/issues/124));
+  AI apps carrying out plan changes you agreed to ([#319](https://github.com/rvartanov/vibesynergy/issues/319));
+  connecting an AI app with your normal portal sign-in, without a separate passphrase ([#298](https://github.com/rvartanov/vibesynergy/issues/298));
+  choosing the model and reasoning level per task ([#295](https://github.com/rvartanov/vibesynergy/issues/295), [#291](https://github.com/rvartanov/vibesynergy/issues/291)).
+- **Portal:** a new layout from the UI review ([#247](https://github.com/rvartanov/vibesynergy/issues/247));
+  one period picker for all charts ([#296](https://github.com/rvartanov/vibesynergy/issues/296));
+  clearer alerts that say when something is resolved ([#224](https://github.com/rvartanov/vibesynergy/issues/224));
+  written help ([#226](https://github.com/rvartanov/vibesynergy/issues/226)); everything in
+  the language you chose ([#273](https://github.com/rvartanov/vibesynergy/issues/273));
+  published texts that end with a link to VibeSynergy and its slogan ([#325](https://github.com/rvartanov/vibesynergy/issues/325)).
+
+All open plans and known problems: [the issue list](https://github.com/rvartanov/vibesynergy/issues).
+
+## More
 
 - Sources and what each one collects: [docs/SOURCES.md](docs/SOURCES.md)
 - The MCP interface for AI apps: [docs/MCP.md](docs/MCP.md)
@@ -88,13 +167,10 @@ Personal access tokens are made on the same page and always expire (30, 90 or 36
 The AI coach runs inside VibeSynergy on your own API key (Anthropic, OpenAI, xAI or a local
 server). It is off until you switch it on in **Settings → AI coach**; switching it on is
 recommended, because the daily advice, the reviews and the plan adjustments come from it.
-Without it the archive, the portal and the plan builder keep working. Each task (morning
-advice, week review, race brief, and more) has its own switch, schedule and model. It
-fills in sessions within the plan you set up. A revision of your season plan, and a change
-you ask for yourself, apply at once and can be undone in one go (Plan → Season). Coaching-text
-changes that rest on a source, your own data or a setting you chose also apply at once, with
-an undo. New thresholds, and changes without a basis, wait for your approval. See
-[docs/AI_HARNESS.md](docs/AI_HARNESS.md).
+Each task (morning advice, week review, race brief, and more) has its own switch, schedule
+and model. A revision of your season plan, and a change you ask for yourself, apply at once
+and can be undone in one go (Plan → Season). New thresholds, and changes without a basis,
+wait for your approval. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).
 
 ## Dates and times
 
@@ -115,6 +191,8 @@ uv run pytest -n 4
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the conventions. Tests use synthetic data only;
 never commit real exports, FIT files or tokens.
 
-## Licence
+## About and licence
+
+VibeSynergy is a MegaVibe product, designed by Robert Vartanov.
 
 MIT, see [LICENSE](LICENSE). Third-party code and assets: [THIRD_PARTY.md](THIRD_PARTY.md).
