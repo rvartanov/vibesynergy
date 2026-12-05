@@ -1039,6 +1039,23 @@ ITEMS: tuple[Item, ...] = (
         "evaluation and threshold check never ask for 'akkoord': a threshold proposal is taken "
         "over under Zones & thresholds.",
     ),
+    Item(
+        "320-garmin-lt-pace",
+        "you",
+        "The threshold pace VibeSynergy sets in your Garmin profile is right now; before, "
+        "Garmin got a slower pace than your plan's. If you set your thresholds in Garmin "
+        "before, press 'Set your plan in Garmin' once under Zones & thresholds. Right after "
+        "that the page compares with what Garmin holds then, and names each difference once "
+        "with both values.",
+    ),
+    Item(
+        "320-ai-garmin-lt-pace",
+        "ai",
+        "Garmin's lactate threshold pace (the profile in vibesynergy_thresholds and "
+        "fitness.lactate_threshold.pace) is read in Garmin's own unit now, so it is the "
+        "pace Garmin really holds. After a push vibesynergy_thresholds compares with "
+        "Garmin's settings as they were right after it.",
+    ),
 )
 
 VERSION = RELEASES[0].version

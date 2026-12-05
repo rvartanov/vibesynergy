@@ -257,7 +257,13 @@ Details: [SOURCES.md](SOURCES.md).
 - **Zones & thresholds**: FTP, LTHR, max heart rate, threshold pace and CSS per sport, their
   zones, the history of each value with the test or race it came from (date and link),
   what Garmin and intervals.icu hold, the proposals from your tests and races and from the
-  AI coach. A change saves at once; Garmin and intervals.icu only change when you tick them.
+  AI coach. A change saves at once; Garmin and intervals.icu only change when you tick them
+  or press "Set your plan in …". Garmin gets per sport LTHR, max HR and heart rate zones,
+  FTP, CSS and, for running, the lactate threshold in your profile (heart rate and pace).
+  Right after a push VibeSynergy stores what Garmin then holds, so the comparison is
+  current at once. Where a platform differs, "Not the same everywhere" names each
+  difference once with both values (the platform's and your plan's); a push that a
+  platform partly kept names the part it kept (#320).
 - **Calendar** (Plan → Calendar, `#/schedule`): month or week grid, sessions in their sport's
   colour with their title (week: also time and distance; on a phone the week is a list of
   days); without a view in the address a phone opens on the week and a laptop on the month

@@ -13,6 +13,19 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The threshold pace VibeSynergy sets in your Garmin profile is right now (#320). Garmin
+  keeps it as a speed (m/s divided by ten); VibeSynergy wrote and read it as seconds per
+  metre, so Garmin got a slower pace than your plan's, and the lactate threshold pace
+  history from Garmin showed the wrong pace as well. Paces already stored are converted by
+  the update. If you set your thresholds in Garmin before, Zones & thresholds now shows the
+  pace in your Garmin profile as different from your plan: press "Set your plan in Garmin"
+  once to correct it.
+- Right after "Set your plan in Garmin" (or a ticked "also in Garmin") the page compares
+  your plan with what Garmin holds then, not with the last sync, so a successful push no
+  longer shows "Not the same everywhere". The warning names each difference once with both
+  values, and the threshold heart rate and pace in your Garmin profile each have their own
+  line. When Garmin keeps part of its own values, the message says which part.
+
 - A test the plan splits into parts now gives its thresholds (#317). The run test is
   delivered as its first 10 and last 20 minutes, so the watch records two laps; the
   evaluation looked for one lap of 30 minutes and found none. Laps in a row with no break

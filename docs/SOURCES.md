@@ -108,7 +108,7 @@ checks that every method VibeSynergy calls exists on that version.
 | `endurance_score` | `fitness.endurance_score` on the day of the month's latest score |
 | `hill_score` | `fitness.hill_score`, `fitness.hill_score.endurance/strength` per day |
 | `running_tolerance` | `training.running_tolerance`, `training.running_impact_load` per week, dated to its first day |
-| `lactate_threshold` | `fitness.lactate_threshold.hr` (bpm), `.pace` (s/km, from Garmin's threshold speed like the profile's) and `.power` (W) per day, running series |
+| `lactate_threshold` | `fitness.lactate_threshold.hr` (bpm), `.pace` (s/km) and `.power` (W) per day, running series. Garmin's threshold speed, here and in the profile's `lactateThresholdSpeed`, is m/s divided by ten (12.0 km/h = 0.33333; its own values move in steps of 0.1 km/h): pace = 100 / speed (`sources/garmin/lactate_speed.py`, #320) |
 | `cycling_ftp` | `fitness.cycling_ftp` (W) on the day Garmin set it (history dataset) |
 | `max_metrics`, `fitness_age` | `fitness.vo2max.run/ride`, `fitness.fitness_age` |
 | `hydration` | `nutrition.hydration` |
@@ -116,6 +116,7 @@ checks that every method VibeSynergy calls exists on that version.
 | `blood_pressure` | `body_measurement`; `bp.systolic/diastolic/pulse` |
 | `race_predictions` | `fitness.race_pred.5k/10k/half/marathon` (seconds) |
 | `heart_rate_zones`, `power_zones` | `zone_set` (boundaries are zone floors; HR adds max HR) |
+| `profile` | `zone_set` kind `lt`, sport `running`: the profile's lactate threshold (heart rate as threshold, pace in s/km and auto-detection in `extra`), valid from the day fetched |
 | `critical_swim_speed` | `zone_set` kind `css`, sport `swimming`: threshold in mm/s, valid from the measurement day |
 | `activities` | `activity`, `activity_lap`, `activity_zone_time` |
 | `activity_files` | `fit_file`; stream Parquet; `zone_set` from the file (what the device used) |
