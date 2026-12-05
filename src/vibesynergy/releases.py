@@ -999,6 +999,13 @@ ITEMS: tuple[Item, ...] = (
         "days contradict each other, and a key session stays on its sport's own days.",
     ),
     Item(
+        "302-garmin-own-only",
+        "you",
+        "VibeSynergy no longer removes a Garmin workout it did not create. A workout of yours "
+        "with the same name as a planned session stays; the Planning page names it as twice "
+        "on your Garmin, so you can remove it yourself.",
+    ),
+    Item(
         "303-app-permissions",
         "you",
         "Taking a permission away from a connected app now only ever narrows what its tokens "

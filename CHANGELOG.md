@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- VibeSynergy no longer removes a Garmin workout it did not create (#302). A workout of
+  yours with the same name as a planned session on that day stays on your calendar and in
+  your workout library; the Planning page names it as twice on your Garmin, so you can
+  remove it yourself if it is a leftover copy.
 - Taking a permission away from a connected app (`vibesynergy mcp scopes --remove`) now
   only narrows what each of its tokens already holds (#303). Before, it could hand the app
   a permission you had declined when you approved it. Adding a permission no longer widens
