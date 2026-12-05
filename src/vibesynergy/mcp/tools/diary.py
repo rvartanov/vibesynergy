@@ -192,14 +192,51 @@ def register(kit: ToolKit) -> None:
         status: str | None = None,
         notes: str | None = None,
         date: str | None = None,
+        pain_rest: int | None = None,
+        pain_movement: int | None = None,
+        pain_exercise: int | None = None,
+        pain_exercise_sport: str | None = None,
+        pain_after: int | None = None,
+        pain_night: bool | None = None,
+        frequency: str | None = None,
+        duration: str | None = None,
+        character: list[str] | None = None,
+        provoking: list[str] | None = None,
+        course: str | None = None,
     ) -> dict[str, Any]:
         """Log pain or an injury the way the user says it ("left calf tight after the run,
         3/10"). Identify it by injury_id, or by body_part + side (left, right, both, none):
         the open injury there is used, or a new one starts. pain 0-10 is that day's worst
-        pain; timing: during, after, morning or rest; affects_movement if it changes how
-        they move. status: active, improving, resolved. notes: diagnosis, physio advice or
-        return-to-run steps (appended). kind: niggle, pain or injury. Ask for side and pain
-        when missing. Returns the injury with its warning flags; relay them."""
+        (maximum) pain; timing (optional): during, after, morning or rest. affects_movement
+        if it changes how they move. status: active, improving, resolved. notes: diagnosis,
+        physio advice or return-to-run steps (appended). kind: niggle, pain or injury.
+
+        The pattern, all optional; leave out what the user did not say (unknown is never
+        0, and unknown keeps the strict safety rules): pain_rest, pain_movement (during the
+        movements in provoking), pain_exercise (with pain_exercise_sport), pain_after
+        (after exercise), each 0-10; pain_night true/false; frequency: intermittent,
+        frequent or continuous; duration: seconds, minutes, hours or persistent;
+        character: any of sharp, dull, burning, radiating, electric; provoking: the
+        movements or activities that bring it on (free text); course: better, stable or
+        worse. With a pattern, pain may be left out (the highest score is the maximum) and
+        timing follows from it. Only high pain that is explicitly intermittent, short
+        (seconds or minutes), with pain_movement high and pain_rest known and lower, rests
+        just the sports that load the region (from the knowledge base) instead of the whole
+        day. Ask for side and pain when missing. Returns the injury with its warning flags;
+        relay them. Never diagnose."""
+        pattern = {
+            "pain_rest": pain_rest,
+            "pain_movement": pain_movement,
+            "pain_exercise": pain_exercise,
+            "pain_exercise_sport": pain_exercise_sport,
+            "pain_after": pain_after,
+            "pain_night": pain_night,
+            "frequency": frequency,
+            "duration": duration,
+            "character": character,
+            "provoking": provoking,
+            "course": course,
+        }
         out = journal.log_injury(
             engine,
             today=today(),
@@ -215,6 +252,7 @@ def register(kit: ToolKit) -> None:
             note_text=note,
             status=status,
             notes_text=notes,
+            pattern={k: v for k, v in pattern.items() if v is not None} or None,
         )
         warnings = [f["message"] for f in out["flags"] if f["level"] in ("stop", "warn")]
         return diary_changed(out, warnings=warnings)

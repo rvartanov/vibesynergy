@@ -28,6 +28,7 @@ from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import (
     analysis,
     daily_advice,
+    injury_assessment,
     journal,
     latency,
     measurement,
@@ -218,6 +219,8 @@ def dashboard(
         result["safety"] = {
             "level": verdict["safety_level"],
             "rules": verdict["rules"],
+            "sports": verdict.get("sports") or {},
+            "restrictions": verdict.get("restrictions") or [],
         }
     if not _failed(completed):
         latency.dashboard_visible(engine, completed["activities"])
@@ -777,6 +780,14 @@ def _floor_reason(item: dict, tr: Translator) -> str:
     values = dict(item.get("values") or {})
     if "metrics" in item:
         values["metrics"] = sleep_quality.join([tr(m) for m in item["metrics"]], tr)
+    if "sports" in item:
+        values["sports"] = sport_names(item["sports"], tr)
+    if "why" in item:
+        values["why"] = sleep_quality.join(
+            [tr(injury_assessment.WHY_TEXT[w]) for w in item["why"]], tr
+        )
+    if "part" in item:
+        values["part"] = tr(str(item["part"] or "other").replace("_", " "))
     if "seconds" in item:
         values["time"] = _hm(item["seconds"], tr)
     for name, seconds in (item.get("times") or {}).items():
@@ -844,7 +855,7 @@ def _verdict(
         "amber": tr("Take it a bit easier"),
         "red": tr("Rest or keep it very easy"),
     }[color]
-    advice = _advice(color, plan, tr, completed_count=completed_count)
+    advice = _advice(color, plan, tr, completed_count=completed_count, floor=floor)
     return {
         # The night's sleep check (#53, #100): the mark, why, and what does not count. The
         # portal shows it with "yes, incomplete" / "no, it's right"; null when there is
@@ -858,6 +869,9 @@ def _verdict(
         "level": color,
         "safety_level": floor["level"],
         "rules": floor["rules"],
+        # Per sport and per complaint (#328): where a complaint is stricter than the day.
+        "sports": floor["sports"],
+        "restrictions": restriction_view(floor["restrictions"], tr),
         "headline": headline,
         "reasons": shown,
         "signals": [
@@ -868,6 +882,109 @@ def _verdict(
         "advice": advice,
         "text": f"{headline}: {', '.join(shown)}. {advice}" if shown else f"{headline}. {advice}",
     }
+
+
+def sport_names(sports: list[str], tr: Translator) -> str:
+    """Sport families (``plan.family``) as words in a sentence: "running and walking"."""
+    names = [tr(injury_assessment.SPORT_NAMES.get(s, s)).lower() for s in sports]
+    return sleep_quality.join(names, tr)
+
+
+def restriction_view(restrictions: list[dict[str, Any]], tr: Translator) -> list[dict]:
+    """Per complaint (#328): what triggered what, which sports rest and why, what stays
+    fine, and what must be true to resume. Lines for the advice, in the reader's language."""
+    out = []
+    for found in restrictions or []:
+        lines: list[str] = []
+        title = found.get("title") or tr("A complaint")
+        if found["outcome"] == "scoped":
+            sports = sport_names(found["sports"], tr)
+            moves = ", ".join(found.get("provoking") or []) or tr("some movements")
+            lines.append(
+                tr(
+                    "{title}: pain {n}/10, short and intermittent, with {moves}. {sports} "
+                    "load this region and rest today.",
+                    title=title,
+                    n=found["pain"],
+                    moves=moves,
+                    sports=sports[:1].upper() + sports[1:],
+                )
+            )
+            if found.get("exercises"):
+                lines.append(tr("Leave out: {exercises}.", exercises=", ".join(found["exercises"])))
+            fine = [s for s in injury_assessment.SPORT_NAMES if s not in found["sports"]]
+            lines.append(
+                tr(
+                    "Still fine, at an easy effort and without what provokes it: {sports}.",
+                    sports=sport_names(fine, tr),
+                )
+            )
+            lines.append(
+                tr(
+                    "Have it assessed by a physiotherapist or doctor. That is advice about "
+                    "care, apart from the training restriction."
+                )
+            )
+            resume = (found.get("resume") or {}).get(tr.lang) or (found.get("resume") or {}).get(
+                "en"
+            )
+            lines.append(
+                tr("Before {sports} return: {resume}", sports=sports, resume=resume)
+                if resume
+                else tr(
+                    "Before {sports} return: the knowledge base has no rule for this yet; ask "
+                    "a physiotherapist or doctor.",
+                    sports=sports,
+                )
+            )
+        elif found.get("missing_rule"):
+            lines.append(
+                tr(
+                    "{title}: pain {n}/10 only with some movements. The whole day rests "
+                    "until the knowledge base says which sports load this region "
+                    "(missing: {rule}).",
+                    title=title,
+                    n=found["pain"],
+                    rule=found["missing_rule"],
+                )
+            )
+        elif found.get("above_scoped_max") is not None:
+            lines.append(
+                tr(
+                    "{title}: pain {n}/10 is above {limit}/10, so the whole day rests.",
+                    title=title,
+                    n=found["pain"],
+                    limit=found["above_scoped_max"],
+                )
+            )
+        elif found.get("why"):
+            why = sleep_quality.join([tr(injury_assessment.WHY_TEXT[w]) for w in found["why"]], tr)
+            lines.append(
+                tr(
+                    "{title}: pain {n}/10 {why}, so the whole day rests.",
+                    title=title,
+                    n=found["pain"],
+                    why=why,
+                )
+            )
+        else:
+            lines.append(
+                tr(
+                    "{title}: pain {n}/10. How it behaves is not known, so the whole day rests.",
+                    title=title,
+                    n=found["pain"],
+                )
+            )
+        out.append(
+            {
+                "injury_id": found.get("injury_id"),
+                "title": found.get("title"),
+                "outcome": found["outcome"],
+                "sports": list(found.get("sports") or []),
+                "lines": lines,
+            }
+        )
+    return out
 
 
 def _todo_line(level: str, session: dict[str, Any], tr: Translator) -> str:
@@ -912,6 +1029,7 @@ def _advice(
     tr: Translator = ENGLISH,
     *,
     completed_count: int = 0,
+    floor: dict[str, Any] | None = None,
 ) -> str:
     """The advice sentence. Branches, in order (#88: each has a regression test):
 
@@ -933,6 +1051,19 @@ def _advice(
     # A session that could not be matched is not "to do": on a red day there is nothing to
     # swap when another session is certain, and it never leads the advice.
     todo = [s for s in sessions if s["status"] not in ("done", "changed", "uncertain")]
+    # A session in a sport a complaint restricts (#328) is not "to do" on a day that is not
+    # red: it is said apart, and the advice goes on with what remains.
+    restricted = [s for s in todo if level != "red" and _restricted(s, floor)]
+    todo = [s for s in todo if s not in restricted]
+    skip = (
+        " "
+        + tr(
+            "Skip {titles} today: it loads a complaint.",
+            titles=", ".join(str(s["title"]) for s in restricted),
+        )
+        if restricted
+        else ""
+    )
     unsure = [s for s in sessions if s["status"] == "uncertain"]
     if unsure and level != "red":
         tail = tr(
@@ -967,6 +1098,9 @@ def _advice(
             tail += " " + tr("Keep anything more easy.")
     elif todo or unsure:
         tail = _todo_line(level, (todo or unsure)[0], tr)
+    elif restricted:
+        tail = skip.strip() + " " + tr("Other training stays easy.")
+        skip = ""
     else:
         tail = {
             "green": tr("Nothing planned: a good day for quality if you feel like it."),
@@ -981,7 +1115,14 @@ def _advice(
         )
         if any(_intensity(s) == "hard" for s in todo):
             tail += " " + tr("Warning: this hard session may conflict with the taper.")
-    return tail
+    return tail + skip
+
+
+def _restricted(session: dict[str, Any], floor: dict[str, Any] | None) -> bool:
+    """Whether a complaint rests this session's sport today (#328)."""
+    if not floor or not floor.get("sports"):
+        return False
+    return safety_floor.sport_level(floor, session.get("sport")) == "refuse"
 
 
 # Needs attention -----------------------------------------------------------------------

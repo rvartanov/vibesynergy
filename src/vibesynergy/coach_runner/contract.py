@@ -217,6 +217,29 @@ def check_safety(
     return out
 
 
+def check_restricted_sessions(sessions: Any, floor: dict[str, Any]) -> list[str]:
+    """A session the rules rest for a complaint (#328, ``pain_scoped``: its sport loads the
+    region) cannot be kept by an AI coach acting on its own: the scoped refusal is a hard
+    rule. ``adjust`` stays allowed (an adapted session in another sport, or a swap)."""
+    restricted = {str(t).strip().lower() for t in floor.get("restricted_sessions") or []}
+    if not restricted or not isinstance(sessions, list):
+        return []
+    kept = [
+        str(item.get("title")).strip()
+        for item in sessions
+        if isinstance(item, dict)
+        and str(item.get("title") or "").strip().lower() in restricted
+        and str(item.get("decision") or "").strip().lower() == "keep"
+    ]
+    if not kept:
+        return []
+    return [
+        f"sessions: {', '.join(kept)} rest(s) today for a complaint (pain_scoped: its sport "
+        "loads the region) and can never be kept; use skip, or adjust to a session that "
+        "does not load the region"
+    ]
+
+
 def check_changed_because(value: Any, previous: dict[str, Any] | None) -> dict[str, Any] | None:
     """The validated ``changed_because`` of a new version, or ``None`` for a first version
     (``previous`` is ``None``: whatever was sent is not stored). Raises ``ContractError``
@@ -268,6 +291,7 @@ def check_write(
     autonomous: bool = False,
     previous: dict[str, Any] | None = None,
     changed_because: Any = None,
+    sessions: Any = None,
 ) -> dict[str, Any]:
     """Validate one entry before it is stored. This is a check of form and validity
     (schema, a consistent safety outcome, the target day), never of approval: what needs
@@ -313,6 +337,8 @@ def check_write(
             cleaned = check_safety(safety, floor, autonomous=autonomous)
         except ContractError as exc:
             problems.append(str(exc))
+    if autonomous and floor:
+        problems.extend(check_restricted_sessions(sessions, floor))
     because = None
     if previous is not None and (cleaned is not None or (found and found.contract.safety)):
         try:

@@ -24,7 +24,9 @@ the athlete chooses; it gets the second opinions in its next run (context block
 
 One exception to "everything from the AI" stays fixed: the autonomous coach runner can
 never soften the hard rules (illness, a red-flag note, pain 7/10 or more, an injury that
-changes how you move; ``safety_floor.HARD_RULES``). That is enforced where the runner
+changes how you move, a complaint getting worse, and since #328 the scoped refusal of high,
+short, movement-specific pain: no sport that loads the region and no hard work;
+``safety_floor.HARD_RULES``). That is enforced where the runner
 writes (``contract.check_safety``); a write over MCP is the athlete's own and exempt.
 
 A hard rule that fires after the AI wrote its advice is a new signal: a new AI run is
@@ -439,6 +441,7 @@ def _rules_view(rules: dict[str, Any] | None) -> dict[str, Any] | None:
         "headline": rules.get("headline"),
         "advice": rules.get("advice"),
         "reasons": list(rules.get("reasons") or []),
+        "sports": dict(rules.get("sports") or {}),
     }
 
 
@@ -879,6 +882,9 @@ def _resolve(
         "differences": [],
         "override_reason": None,
         "versions": [],
+        # Per complaint (#328): what a complaint restricts and why, from the rules. Shown
+        # beside any advice, the AI coach's too: the AI may not soften a scoped refusal.
+        "restrictions": list((rules or {}).get("restrictions") or []),
     }
     if chosen == "off":
         base["off_text"] = tr("Daily advice is off. Turn it on in Settings → System.")

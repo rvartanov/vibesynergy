@@ -86,6 +86,11 @@ def test_diary_choices_have_a_dutch_translation() -> None:
     nl = dutch()
     words = [*journal.SUGGESTED_TAGS, *journal.BODY_PARTS, *journal.SIDES, *journal.KINDS]
     words += [*journal.STATUSES, *journal.TIMINGS]
+    # The pattern of a pain entry and the injury rules' words (#328).
+    from vibesynergy.query import injury_assessment
+
+    words += [*journal.FREQUENCIES, *journal.DURATIONS, *journal.CHARACTERS, *journal.COURSES]
+    words += [*injury_assessment.WHY_TEXT.values(), *injury_assessment.SPORT_NAMES.values()]
     missing = sorted({w.replace("_", " ") for w in words} - set(nl))
     assert not missing, f"add to static/i18n/nl.json: {missing}"
 

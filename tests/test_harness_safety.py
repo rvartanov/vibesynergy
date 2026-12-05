@@ -220,7 +220,7 @@ def test_the_rules_are_versioned():
         )
     )
     digest = hashlib.sha256(text.encode()).hexdigest()[:12]
-    assert (prompts.RULES_VERSION, digest) == (18, RULES_DIGEST), digest
+    assert (prompts.RULES_VERSION, digest) == (19, RULES_DIGEST), digest
     assert contract.parse_stamp(contract.stamp(14, 2, 2)) == {
         "harness": contract.HARNESS_VERSION,
         "rules": 2,
@@ -230,7 +230,7 @@ def test_the_rules_are_versioned():
     assert contract.parse_stamp("latest") is None
 
 
-RULES_DIGEST = "a1bca8f2c952"
+RULES_DIGEST = "5040bebf5df8"
 
 
 # The insight and the replan (#229) write no report: their own rules, tested with them.

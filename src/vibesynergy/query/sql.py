@@ -35,8 +35,10 @@ TABLES: dict[str, str] = {
     "checkin": "Morning check-ins: date, sleep_quality, soreness, mood, stress, motivation "
     "(1-5; soreness and stress 1 = none), note.",
     "injury": "Injuries: id, body_part, side, kind, title, onset, status, resolved_on, notes.",
-    "injury_log": "Worst pain per injury and day: injury_id, date, pain (0-10), timing, "
-    "affects_movement, note.",
+    "injury_log": "Worst pain per injury and day: injury_id, date, pain (0-10, the maximum), "
+    "timing, affects_movement, note; the pattern (#328, NULL = unknown): pain_rest, "
+    "pain_movement, pain_exercise, pain_exercise_sport, pain_after, pain_night, frequency, "
+    "duration, character (JSON list), provoking (JSON list), course.",
 }
 MAX_VALUE_BYTES = 1_000_000  # one value (a string or blob SQLite builds)
 MAX_RESULT_BYTES = 20_000_000  # all values of the result together, roughly

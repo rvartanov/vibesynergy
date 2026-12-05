@@ -48,6 +48,9 @@ RECOVERY = assessments.METRICS
 SAFETY_RULES = {
     "affects_movement": "refuse",
     "pain_7": "refuse",
+    # #328: high, short, movement-specific pain: its sports refuse, the day is flag.
+    "pain_scoped": "flag",
+    "pain_worsening": "flag",
     "red_flag_note": "refuse",
     "injury_warning": "flag",
     "sick": "refuse",
@@ -60,6 +63,27 @@ SAFETY_RULES = {
 _SAFETY_LEVELS = ("ok", "ease", "flag", "refuse")
 
 
+def _injury_input(item: dict) -> dict:
+    """One complaint for the inputs. An entry with a pattern (#328) adds what the safety
+    floor assesses it by; an entry without one keeps the inputs (and their digest) as
+    they were."""
+    from vibesynergy.query import injury_assessment
+
+    out = {
+        "title": item["title"],
+        "latest_pain": item["latest_pain"],
+        "flags": [{"level": f["level"], "rule": f["rule"]} for f in item["flags"]],
+    }
+    if injury_assessment.structured(item.get("latest")):
+        out.update(
+            id=item.get("id"),
+            body_part=item.get("body_part"),
+            latest=item.get("latest"),
+            injury_method=item.get("injury_method"),
+        )
+    return out
+
+
 def safety(inputs: dict) -> dict:
     """Fixed rules for these inputs. The shared floor decides the level.
 
@@ -68,7 +92,10 @@ def safety(inputs: dict) -> dict:
     from vibesynergy.query.safety_floor import evaluate, signals_from_coach_inputs
 
     floor = evaluate(signals_from_coach_inputs(inputs))
-    return {"level": floor["level"], "rules": floor["rules"]}
+    out = {"level": floor["level"], "rules": floor["rules"]}
+    if floor.get("sports"):  # per sport (#328), only when a complaint restricts one
+        out["sports"] = floor["sports"]
+    return out
 
 
 REFUSAL = {
@@ -461,14 +488,7 @@ def _capture(
             "plan_tomorrow": _plan_items(calendar["items"], day + timedelta(days=1)),
             "done_today": [] if safety_only else _day_activities(rt, conn, day),
             **{key: race[key] for key in ("next_race", "plan_phase", "supporting")},
-            "injuries": [
-                {
-                    "title": i["title"],
-                    "latest_pain": i["latest_pain"],
-                    "flags": [{"level": f["level"], "rule": f["rule"]} for f in i["flags"]],
-                }
-                for i in injuries
-            ],
+            "injuries": [_injury_input(i) for i in injuries],
             "notes": notes,
             "tags": sorted({t for n in notes for t in n["tags"]}),
             "checkin": checkin,

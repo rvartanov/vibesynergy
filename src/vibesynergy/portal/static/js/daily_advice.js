@@ -290,7 +290,13 @@ export function adviceHtml(advice, { keyPrefix = "dashboard", refresh = false } 
   const status = verdict || updated || updating || fallback || refresh
     ? `<p class="sub advice-status${fallback ? " advice-fallback" : ""}">${verdict ? `${verdict} · ` : ""}${updated}${updating}${fallback}${refresh ? refreshButtonHtml() : ""}</p>`
     : "";
-  return `${noColour}<p class="verdict-advice dash-keep-line" data-dash-main>${esc(advice.advice || "")}</p>${status}${details}${secondOpinionsHtml(advice, { keyPrefix })}`;
+  // Per complaint (#328): what a complaint restricts and why, what stays fine, what must be
+  // true to resume. From the rules, beside any advice: the AI coach cannot soften it.
+  const lines = (advice.restrictions || []).flatMap((r) => r.lines || []);
+  const restrictions = lines.length
+    ? `<ul class="sub advice-restrictions" data-advice-restrictions>${lines.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`
+    : "";
+  return `${noColour}<p class="verdict-advice dash-keep-line" data-dash-main>${esc(advice.advice || "")}</p>${restrictions}${status}${details}${secondOpinionsHtml(advice, { keyPrefix })}`;
 }
 
 export function refreshButtonHtml() {

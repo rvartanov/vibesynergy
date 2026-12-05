@@ -1048,6 +1048,7 @@ def register(kit: ToolKit) -> None:
                 autonomous=under is not None or role != roles.OWN,
                 previous=previous,
                 changed_because=changed_because,
+                sessions=sessions,
             )
             # A runner's daily advice is written on the run's own day; the evening's counts
             # for tomorrow (#90), which the harness records as its target.
@@ -1163,7 +1164,13 @@ def register(kit: ToolKit) -> None:
             found = coach_brief.today_brief(rt, day)["safety"]
         except Exception:
             return None
-        return {"level": found.get("level"), "rules": found.get("rules") or []}
+        return {
+            "level": found.get("level"),
+            "rules": found.get("rules") or [],
+            # Per sport (#328): the sports a complaint rests, and today's sessions in them.
+            "sports": found.get("sports") or {},
+            "restricted_sessions": found.get("restricted_sessions") or [],
+        }
 
     @tool(READ, "read")
     def vibesynergy_activity_insights(days: int = 2) -> dict[str, Any]:
