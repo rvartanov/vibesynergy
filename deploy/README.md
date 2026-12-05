@@ -42,7 +42,7 @@ enabled = true
 [sources.strava]
 enabled = true
 
-[schedule]            # minutes between automatic syncs (0 = off); also on Data -> Sources
+[schedule]            # minutes between automatic syncs (0 = off); also on Settings → Sources
 garmin = 15
 withings = 60
 strava = 60
@@ -54,7 +54,7 @@ alerts = 15           # the alert check
 ## 3. Run the service
 
 ```bash
-cp deploy/vibesynergy.service ~/.config/systemd/user/
+mkdir -p ~/.config/systemd/user && cp deploy/vibesynergy.service ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now vibesynergy
 loginctl enable-linger "$USER"
 curl -s http://127.0.0.1:8448/vibesynergy/health
@@ -67,7 +67,7 @@ and the scheduler.
 starts a transient user unit, `vibesynergy-update` (`systemd-run --user`), that runs
 `vibesynergy update --yes --restart`. That backs up the database, runs
 `uv tool upgrade vibesynergy`, applies the migrations and restarts the service; because it
-runs outside the service it survives that restart. It asks for the coach passphrase, is
+runs outside the service it survives that restart. It asks for the coach passphrase only when the portal login is off, is
 audited (`portal.update.start`), and is refused while an update or a job runs or when there
 is nothing new. A container or a git checkout cannot update itself this way; the page says
 what to do instead (pull the new image; `git pull`, `uv sync`, `vibesynergy db upgrade` and a
@@ -101,10 +101,11 @@ The developer apps must point at this machine:
 - Strava app, Authorization Callback Domain: `server.your-tailnet.ts.net`
 
 
+Connect Garmin and Strava in the portal under **Settings → Sources** (Strava needs the
+callback domain above first). Withings is connected from the command line:
+
 ```bash
-uv run vibesynergy auth garmin
 uv run vibesynergy auth withings
-uv run vibesynergy auth strava
 uv run vibesynergy webhooks subscribe withings    # needs step 4 working
 uv run vibesynergy webhooks subscribe strava
 ```
@@ -226,7 +227,8 @@ a password, or a link by mail (needs `[mail]`), plus an optional second step (a 
 mail, or an authenticator app with ten backup codes). Forgot the password: "Forgot your
 password?" on the login page mails a reset link; without mail, run `vibesynergy login-link`
 on the server. Links work once and expire (15 minutes; the first one 24 hours). After five
-wrong attempts for the address, or twenty from one address, logging in pauses for 15 minutes.
+wrong attempts for the address every further try is delayed (2 seconds, doubling up to a
+minute); after twenty from one address, logging in from it pauses for 15 minutes.
 Settings → Account changes the password and the second step (both ask for the password
 again) and shows the devices you are logged in on.
 
@@ -256,12 +258,12 @@ there are two routes, with an estimate and a recommendation:
   `imported/`.
   - Garmin: garmin.com → Account → Data Management → Export Your Data (a zip by email).
   - Strava: Settings → My Account → Download or delete your account → Request your archive.
-- **Over the API** (fine for a year or two, or a source without an export such as Withings):
-  the service fetches month by month in the background, after the regular syncs. A restart
-  continues where it stopped, a rate limit (Strava's daily budget) waits until it resets,
-  months where some datasets failed are fetched once more at the end, and after 6 failed tries
+- **Over the API** (Garmin: fine for a year or two; Withings, which has no export; Strava is
+  not available this way, use its archive): the service fetches month by month in the
+  background, after the regular syncs. A restart continues where it stopped, a rate limit
+  waits until it resets, months where some datasets failed are fetched once more at the end, and after 6 failed tries
   in a row the run stops as stuck and sends an alert. Pause, resume or cancel on the card.
-  After `vibesynergy auth <source>` the command line offers to start it too.
+  After `vibesynergy auth withings` the command line offers to start it too.
 
 Both can be combined: the export for the bulk, the regular syncs for everything after it.
 Importing twice, or an export after an API fill, is harmless: the same files and activities
@@ -280,8 +282,8 @@ uv run vibesynergy import strava-export ~/Downloads/export_<id>.zip
 
 ## 9. Alerts by email (optional)
 
-Calendar (iCal / CalDAV, any provider incl. iCloud and Google): in the portal, **Settings →
-Calendar**: sign in, choose calendars, save. Nothing is entered in the shell; see
+Calendar (iCal / CalDAV, any provider incl. iCloud and Google): in the portal, **Settings → Sources → iCal /
+CalDAV calendar**: sign in, choose calendars, save. Nothing is entered in the shell; see
 [docs/SOURCES.md](../docs/SOURCES.md#ical--caldav-calendars-caldav-opt-in-read-only). Deploying this
 adds the `cryptography` dependency (`uv sync`); credentials are stored encrypted with a key in
 `<config dir>/keys/` (back it up together with `secrets/`, or sign in again after a restore).
@@ -310,7 +312,7 @@ devices that are gone are removed automatically.
 
 ## Coach
 
-Advice comes from a coach connected in the portal (Settings → Sharing → Coach apps). VibeSynergy does not
-run an internal model. `serve` starts the sync, webhook and archive lanes. There is no
-assessment lane and no `/api/ai/running` check. An old `[ai]` block in config is ignored;
-the service still starts.
+Advice comes from the AI coach inside VibeSynergy (off until you switch it on in Settings →
+AI coach, with your own API key; see [docs/COACH_RUNNER.md](../docs/COACH_RUNNER.md)), or from
+an AI app connected under Settings → Sharing → Coach apps. `serve` starts the sync, webhook,
+archive and coach lanes. An old `[ai]` block in config is ignored; the service still starts.

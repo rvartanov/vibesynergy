@@ -125,8 +125,7 @@ gear stay in the header as well.
 The open home's tabs are one row under the header (a `nav` named after the home), drawn by
 the shell, never by the page: at most five, one row that scrolls sideways on a phone with the
 open tab kept in view, `aria-current="page"` on the open tab. A tab that still spans two pages
-has a second, smaller row (Training → Form: Form · Training analysis; Coach → Working method:
-Working method · Knowledge) until a later step of #247 makes them one page. Each home opens
+has a second, smaller row (Coach → Working method: Working method · Knowledge) until a later step of #247 makes them one page. Each home opens
 on the tab you were last on, remembered on this device (`localStorage`, never needed for the
 page to work). The menu name is the page title: the tab's name is the `h1` and the first part
 of `document.title`. Saved order and visibility preferences (Settings → System → Menu) apply

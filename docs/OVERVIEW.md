@@ -15,7 +15,7 @@ A short map of the code. Details: [MCP.md](MCP.md) (MCP contract), [EVENTS.md](E
 | `src/vibesynergy/mcp/` | MCP server (`server.py`, tools in `tools/`), permission scopes (`scopes.py`) |
 | `src/vibesynergy/portal/` | Web portal; plain ES modules in `static/`, no build step |
 | `src/vibesynergy/query/` | All reads and writes for the portal and MCP go through here |
-| `src/vibesynergy/sources/` | One package per source: `garmin`, `intervals_icu`, `strava`, `withings`, `caldav`, `files`, `demo` |
+| `src/vibesynergy/sources/` | One package per source: `garmin`, `intervals_icu`, `strava`, `withings`, `caldav`, `runsynergy`, `files`, `demo` |
 | `src/vibesynergy/sync/` | Job queue, worker and scheduler |
 | `src/vibesynergy/coach_runner/` | The AI coach: task registry, context, runner, schedule (off by default) |
 | `src/vibesynergy/store/` | SQLite schema (`schema.py`), Alembic migrations, raw archive and blobs |
@@ -43,7 +43,8 @@ A short map of the code. Details: [MCP.md](MCP.md) (MCP contract), [EVENTS.md](E
 - **Garmin:** a sync source in `sources/garmin/`. VibeSynergy delivers planned workouts to
   the Garmin calendar itself (`query/garmin_strength.py`, `query/garmin_endurance.py`).
 - **Knowledge base:** `query/knowledge.py` (versioned articles, rules and sources, full-text
-  search). A proposal changes an article only once the athlete approves it.
+  search). A proposal waits for the athlete unless it is a mechanical lint fix, names its
+  basis or was asked for by the athlete; those apply at once and can be undone.
 
 ## App permissions
 

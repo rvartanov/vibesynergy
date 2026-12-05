@@ -5,6 +5,7 @@
 ```bash
 uv run ruff check . && uv run ruff format --check .
 uv run basedpyright          # query/ and mcp/, against .basedpyright/baseline.json
+uv run --with vulture==2.16 vulture   # dead code; known names in tools/vulture_whitelist.py
 uv run pytest -n 4
 ```
 
@@ -117,6 +118,12 @@ In a pull request:
   (`what_changed`) and the MCP server information. Small fixes get no items.
 - **Features**: a feature that is added, changed or removed is updated in FEATURES.md, in its
   area.
+- **Docs**: a pull request that changes behaviour, commands, settings, install steps, menu
+  paths, scopes or providers also updates README.md, INSTALL.md, deploy/README.md and the
+  docs/ files that describe it, in the same pull request. `tests/test_docs_current.py` guards
+  part of this: the `vibesynergy` commands the docs name, the tool count, menu paths written
+  as "Settings → Sources" and relative links (also for docs-only pull requests, in
+  `.github/workflows/docs.yml`). The rest needs a reader.
 - **Internal only** (refactor, tests, CI, docs for developers): add the label `no-changelog`.
 
 **A release** is made by `vibesynergy update` (and **Update now**) when it installs new

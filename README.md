@@ -1,8 +1,8 @@
 # VibeSynergy
 
 Your own health and training archive, with an AI coach. VibeSynergy collects your data from
-Garmin, Withings, Strava, intervals.icu, CalDAV calendars and activity files into one local
-archive. You see it in a web portal, where you also build your training plan and send the
+Garmin, Withings, Strava, intervals.icu, CalDAV calendars, RunSynergy and activity files into
+one local archive. You see it in a web portal, where you also build your training plan and send the
 workouts to your watch.
 
 Coaching is a central part of VibeSynergy: an AI coach gives daily advice, reviews your
@@ -54,24 +54,24 @@ Updating: `vibesynergy update` or **Update now** in Settings → System (contain
 
 ## Connect your accounts
 
-Enable a source in the config file and log in once. VibeSynergy only stores tokens, and
-stores them encrypted:
+Connect Garmin, Strava, intervals.icu, CalDAV calendars and RunSynergy in the portal under
+**Settings → Sources**. Garmin asks for your email, password and, if Garmin wants one, the
+sign-in code; the password is not saved. VibeSynergy only stores tokens, and stores them
+encrypted. Withings is connected from the command line: `vibesynergy auth withings` (see
+[docs/SOURCES.md](docs/SOURCES.md#withings-withings)).
 
-```toml
-[sources.garmin]
-enabled = true
-```
+History and files:
 
 ```bash
-vibesynergy auth garmin                           # once
-vibesynergy backfill garmin --start 2015-01-01    # history, month by month
+vibesynergy backfill garmin --start 2015-01-01    # Garmin history, month by month
 vibesynergy import garmin-export <export.zip>     # a Garmin account export
 vibesynergy import strava-export <export.zip>     # a Strava account archive
 vibesynergy import files <folder>                 # FIT, GPX or TCX files
 ```
 
-Withings, Strava, intervals.icu and CalDAV are set up the same way or in the portal under
-Settings. See [docs/SOURCES.md](docs/SOURCES.md) for each source.
+The Garmin and Strava exports can also be uploaded under Settings → Sources → Garmin →
+Garmin history and Settings → Sources → Strava → Strava history. See
+[docs/SOURCES.md](docs/SOURCES.md) for each source.
 
 ## Connect an AI app
 
@@ -86,12 +86,15 @@ Personal access tokens are made on the same page and always expire (30, 90 or 36
 ## The AI coach
 
 The AI coach runs inside VibeSynergy on your own API key (Anthropic, OpenAI, xAI or a local
-server). It is off until you switch it on in **Coach → Settings**; switching it on is
+server). It is off until you switch it on in **Settings → AI coach**; switching it on is
 recommended, because the daily advice, the reviews and the plan adjustments come from it.
 Without it the archive, the portal and the plan builder keep working. Each task (morning
 advice, week review, race brief, and more) has its own switch, schedule and model. It
-fills in sessions within the plan you set up; changing planned sessions, thresholds or the
-knowledge base waits for your approval. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).
+fills in sessions within the plan you set up. A revision of your season plan, and a change
+you ask for yourself, apply at once and can be undone in one go (Plan → Season). Coaching-text
+changes that rest on a source, your own data or a setting you chose also apply at once, with
+an undo. New thresholds, and changes without a basis, wait for your approval. See
+[docs/AI_HARNESS.md](docs/AI_HARNESS.md).
 
 ## Dates and times
 

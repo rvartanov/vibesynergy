@@ -1,0 +1,28 @@
+name: Docs
+
+# CI skips pull requests that only change Markdown, so the docs test runs here for them:
+# commands, the tool count, menu paths and links in the docs (tests/test_docs_current.py).
+# A pull request that also changes code runs the same test inside CI's full suite.
+on:
+  pull_request:
+    paths: ["**.md"]
+
+# Read-only token by default; a job that needs more says so itself.
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run pytest tests/test_docs_current.py tests/test_mcp_docs.py -q

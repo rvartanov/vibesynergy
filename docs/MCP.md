@@ -84,7 +84,7 @@ provider or model, and the server enforces them for every write tool
   never written by hand: `tasks` lists every harness task (14, registry order) with
   `title`, `status`, `runs`, `on`, `triggers` (each `kind` and `detail`; a schedule's also
   `when` and `time`), `trigger` (one line), `schedule` (`daily`, `weekly`, `days`,
-  `monthly`, `event`, `per_activity`), `due` (the scheduled local time of Coach → Settings,
+  `monthly`, `event`, `per_activity`), `due` (the scheduled local time of Settings → AI coach,
   `null` for an event task), `days`, `monthday`, `missing_after` (when a tracked run counts
   as missing: `due` plus three hours, at the latest 23:59), `entry_type`, `key_prefix`,
   `prompt`, `inputs`, `context` (the context chain), `contract` (`entry_type`, `required`,
@@ -208,7 +208,7 @@ provider or model, and the server enforces them for every write tool
   `5:00/km`) instead of reading it with `vibesynergy_thresholds`. `vibesynergy_kb_upsert` (`coach.write`) writes a new version
   and keeps every older one; `revert_to` copies an older article version forward.
   `vibesynergy_kb_propose_change` (`plan.propose`) stores a suggestion. The athlete approves
-  or rejects it on the portal (Coach → Knowledge, and Coach → Methods & rules for the texts
+  or rejects it on the portal (Coach → Working method → Knowledge, and Coach → Working method for the texts
   there), where it shows as a diff: the changed lines with two lines of context
   (`diff`, from `query/text_diff.py`), the full text one click away. Nothing in the current
   text changes until then, except for an **editorial fix** (#137): when every changed part
@@ -222,7 +222,7 @@ provider or model, and the server enforces them for every write tool
   works per hunk: one change that is not such a fix, a proposal from an advisory AI coach, a
   source, a new article or rule, a fix the athlete undid before, or another proposal waiting
   for the same text sends it to the athlete as usual. The optional `editorial=true` is a
-  request only; when it is not applied, `meta.warnings` says why. Coach → Methods & rules
+  request only; when it is not applied, `meta.warnings` says why. Coach → Working method
   lists the fixes of the last 30 days, each with an undo (the change log's revert), and
   Waiting for you → Notices has one line for those of the last week; nothing is pushed or
   mailed. Proposals made before #137 keep their rows (`editorial` null). **A grounded
@@ -238,8 +238,7 @@ provider or model, and the server enforces them for every write tool
   with the changed lines only, the reason, the basis and the author, and the athlete can
   undo it or comment on it. A new proposal for the same target replaces the same author's proposal that
   is still waiting (status `superseded`), so the athlete only decides on the latest
-  wording. The athlete can also edit articles and rules directly (Coach → Methods &
-  rules); those versions have author `user` and show in Coach → Change log with a diff and
+  wording. The athlete can also edit articles and rules directly (Coach → Working method); those versions have author `user` and show in Coach → Log with a diff and
   a revert. Articles with status `retired` are hidden from the portal views but stay
   readable and searchable here.
 - AI harness ([AI_HARNESS.md](AI_HARNESS.md)): `vibesynergy_harness_tasks` (`read`) lists
@@ -362,7 +361,7 @@ provider or model, and the server enforces them for every write tool
   priority and `priority_origin` (`saved` or `unset`). `next_race.is_primary` marks the
   primary race: the next A race (#120).
 - Coach preferences: `vibesynergy_coach_state` is read-only. Since (31-10-2026) it returns
-  only what the athlete sets on Coach → Settings: `documents.policy.effective` has
+  only what the athlete sets on Settings → AI coach: `documents.policy.effective` has
   `language` (`auto`/`en`/`nl`), `detail` (`concise`/`standard`/`detailed`), `tone`
   (`direct`/`supportive`), `instructions` (the athlete's notes for the coach),
   `policy_version` (`"3"`) and `boundaries`; `documents.context.effective.constraints` are
@@ -1337,7 +1336,7 @@ Monday to Sunday, planned against what was done.
 
 #### `vibesynergy_plan_vs_done`
 Plan against done per Monday-to-Sunday week and per training phase, the numbers the
-Planning & progress page shows (`query/planning.py`, built on `week_progress`).
+Plan → Week page shows (`query/planning.py`, built on `week_progress`).
 - Params: `start`, `end` (dates; their Mondays count) or `weeks` (default 12, at most 52,
   ending with this week).
 - Returns: `weeks` (per week `goal_s`, `done_s`, `done_pct`, `planned_load` (from the
@@ -1578,7 +1577,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 118 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 120 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
@@ -1636,7 +1635,7 @@ Prompts only orchestrate the tools; they add no hidden logic.
   `vibesynergy_activity_publish` and `vibesynergy_activity_unpublish`; `destructiveHint` on
   `vibesynergy_edit_note`.
 - **Audit**: every call logged with client id, author, tool, scope, target, outcome and
-  duration. Coach apps → Activity shows that log and can revoke the app.
+  duration. Settings → Sharing → Coach apps → Activity shows that log and can revoke the app.
 - **In-process caller** (1 Nov 2026): the API coach runner ([COACH_RUNNER.md](COACH_RUNNER.md))
   builds this same server and calls its tools directly (`MCPServer.call_tool`), not over
   HTTP. It runs as client `coach-runner` (author `client:coach-runner`, label "AI coach

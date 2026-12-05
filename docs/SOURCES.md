@@ -274,9 +274,9 @@ next window. When the daily budget is used, the sync stops with a clear error an
 on the next run. The last few calls of each budget stay available for a webhook fetch of
 one new activity. A hard stop (Strava returns 429, or the budget is actually used up)
 pauses those fetches too, until the reset. With
-about 3 calls per activity for details plus 1 for streams, a history of 7,000 activities
-takes about two weeks of daily runs at the default 2,000 requests a day. Set
-`activity_details = false` for a faster first pass that fetches summaries and streams only.
+about 3 calls per activity for details plus 1 for streams, a day's budget covers several
+hundred new activities; set `activity_details = false` to fetch summaries and streams only.
+The history does not come over the API but from the account archive below.
 
 ### Account archive (`strava_export`): the history, without the API
 
@@ -493,7 +493,7 @@ Read-only ingestion plus the guarded mirror (ledger, conditional writes, read-ba
 calendar read never deletes. Garmin
 workouts are only copied onto the calendar; this source never writes them back to Garmin.
 
-Migration 0019 adds the nullable `pending_write` checkpoint to the existing mirror ledger.
+Migration 0020 adds the nullable `pending_write` checkpoint to the existing mirror ledger.
 Before each provider mutation the operation, intended fingerprint, date and sequence are
 committed while preserving the previous owned fingerprint. A process interruption, timeout,
 changed ETag or failed read-back leaves the checkpoint available for recovery. The next complete calendar read settles it without
@@ -517,6 +517,15 @@ writes in memory and does not mutate the ledger or provider.
 References: [CalDAV RFC 4791](https://www.rfc-editor.org/rfc/rfc4791),
 [icalendar](https://icalendar.readthedocs.io/en/latest/how-to/usage.html),
 [recurrence handling](https://recurring-ical-events.readthedocs.io/en/latest/user-guide/examples.html).
+
+## RunSynergy (`runsynergy`)
+
+The group trainings you give, from the running-group app RunSynergy. Set up in the portal
+only: paste your personal calendar link from RunSynergy under **Settings → Sources →
+RunSynergy**. Read only: nothing goes back to RunSynergy. The link is checked every 60 minutes (`[schedule] runsynergy`), from two weeks
+back to a year ahead. Each training becomes a `group_training` planned item, never counted as
+planned training itself; one you coach becomes a workout proposal for that day's session
+(see [FEATURES.md](FEATURES.md)).
 
 ## intervals.icu (`intervals_icu`)
 

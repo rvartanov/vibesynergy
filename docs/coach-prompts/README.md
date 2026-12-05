@@ -4,13 +4,14 @@ The live prompts are in the VibeSynergy knowledge base, one article per routine 
 topic `coach-prompts`: `coach-prompt-morning`, `coach-prompt-evening`,
 `coach-prompt-weekly`, `coach-prompt-insight`, `coach-prompt-replan` (#229) and one per other
 harness task. The athlete edits them in the portal under
-Coach → Methods & rules; every edit is a version in Coach → Change log, with a diff and a
+Coach → Working method; every edit is a version in Coach → Log, with a diff and a
 revert. Routines and the API coach runner read them with the MCP tool
 `vibesynergy_coach_prompt(job)` (or `vibesynergy_kb_get(slug=…)`), or in code with
 `vibesynergy.query.coach_prompts.prompt(engine, job)`.
 
 The `*.md` files here are only the seed. Copy them into the knowledge base with
-`uv run vibesynergy kb seed-prompts` or the button on the empty Methods & rules section. Seeding
+`uv run vibesynergy kb seed-prompts` or the button on Coach → Working method while the routine
+instructions are missing. Seeding
 is safe to repeat: it adds a missing prompt, updates one that still holds an earlier seed,
 and leaves a prompt alone once it was edited in the portal or over MCP (the knowledge base
 wins). The leading `<!-- … -->` copy note is not copied. While an article is missing or

@@ -76,7 +76,7 @@ Details: [SOURCES.md](SOURCES.md).
   nothing in the advice, the reports or the AI coach (#111). Read: the workout library, which
   plan workout an activity was paired with, and its calendar to check the copy. Not read:
   fitness, load, zones, RPE/Feel, compliance. The copies are kept in the audit log, not on
-  the Coach page: Settings → Connections → intervals.icu shows when the last copy changed
+  the Coach page: Settings → Sources → intervals.icu shows when the last copy changed
   something and how many changes it made, with what was copied under Details (#141).
 - **RunSynergy** (the running-group app): the group trainings you give, read from your personal
   calendar link (Settings → Sources → RunSynergy). Each becomes a workout proposal for the
@@ -287,7 +287,7 @@ Details: [SOURCES.md](SOURCES.md).
   types (`running` is stored as `Run`, an unknown sport is refused); the Planning page's
   "Are your workouts on your watch?" says per missing workout why (intervals.icu or Garmin did
   not accept it, not sent yet), shows one changed minutes ago as on its way, and has **Try
-  again**; Settings → Connections → intervals.icu lists the sessions it did not accept, with
+  again**; Settings → Sources → intervals.icu lists the sessions it did not accept, with
   the reason;
   a pool swim reaches the watch like one made in Garmin's own swim editor (#244): each step's
   intensity as Garmin's swim intensity (Easy, Moderate, Hard; which word is which comes from
@@ -324,7 +324,7 @@ Details: [SOURCES.md](SOURCES.md).
   edits (a session not from a template). Season sessions beyond the plan horizon are not
   copied to intervals.icu or delivered to Garmin until the horizon reaches them. Portal API:
   `GET /api/plan/revisions`, `GET /api/plan/revisions/{id}`, `POST …/{id}/revert`,
-  `POST …/{id}/comments`; the season view (Planning & progress → Season) shows them with
+  `POST …/{id}/comments`; the season view (Plan → Season) shows them with
   undo and comment buttons. The intervals.icu mirror copies the week notes and weekly targets
   of the whole season and waits while a replan run writes its revision, which queues one
   mirror when it ends. A week note or target another app changed there is put back and
@@ -379,7 +379,7 @@ Details: [SOURCES.md](SOURCES.md).
   changes, then the AI coach fine-tunes within the knowledge base's rules in the same
   revision and answers your comments. Applied at once, with the cause in the entry and the
   notice ("Wedstrijd toegevoegd: Hometown 10K (B)"); a chosen setting that did not fit is
-  named with what was done instead. Coach → Settings has its switch and model. **Off** until
+  named with what was done instead. Settings → AI coach has its switch and model. **Off** until
   the install sets `[coach_runner] replan = true`; until then the trigger only logs.
   Garmin and intervals.icu events are no races; the races they held moved into VibeSynergy
   once, and `vibesynergy plan import-races` copies new ones on request.
@@ -399,7 +399,7 @@ Details: [SOURCES.md](SOURCES.md).
   occurrence gives at most one revision, through the usual debounce and daily limit, and
   the audit row and the revision entry name the trigger and its data. A trigger without its
   rule stays off and is named (`replan.triggers_off`).
-- **Races and events, added, changed and deleted** (#91): Planning & progress → "Races and
+- **Races and events, added, changed and deleted** (#91): Plan → Season → "Races and
   events" lists your races (countdown, priority, projected race-day form) and your other
   events (group training, training camp, holiday, not available, other, over one or more
   days), with an "Add race or event" form and Edit and Delete per row; a delete can be undone
@@ -416,7 +416,7 @@ Details: [SOURCES.md](SOURCES.md).
 - **Workout library from the method**: run, ride, swim and strength templates whose every
   coaching value (cadence band, cues, % FTP and zones, warm-up and cool-down minutes,
   distances, exercises, names) is the knowledge-base article `workout-method` (Coach →
-  Methods & rules), not code. An AI coach proposes a change, you approve it as a diff, and
+  Working method), not code. An AI coach proposes a change, you approve it as a diff, and
   the next workout uses it; sessions planned from a template are rebuilt on request
   (`vibesynergy_workout_rerender`, `vibesynergy plan rerender`), done sessions never change.
 - **Gear in the workout's notes** (#112): a planned session that needs gear starts its notes
@@ -705,14 +705,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule and model, a
   monthly cost cap with warnings.
-- **Cache and cost** (Coach → Settings, #260): every AI coach run starts with the same text
+- **Cache and cost** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,
   from how close your runs follow each other) and kept warm in your active hours only when a
   next run is expected and that costs less than writing it again (Anthropic). OpenAI, xAI
   and a local server cache the same stable start on their own. A report per task shows the
   runs, input, cache written and read, the cost, the share from the cache and what keeping
   it warm cost and saved; AI apps read it with `vibesynergy_model_runs` (`ai_coach`).
-- **Contact window** (Coach → Settings, default 07:00–23:00): when any AI coach may reach
+- **Contact window** (Settings → AI coach, default 07:00–23:00): when any AI coach may reach
   you. Outside it your AI coach still makes its advice and you see it in the portal, but
   its notice, push and mail wait until the window opens (for a day's advice only the
   newest version); AI coaches over MCP read the window and keep to it too. Only today's
@@ -720,8 +720,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **One handbook for every AI coach**: the handbook an AI app reads over MCP is generated
   from the same task list, schedule, contract and approval steps the AI coach inside
   VibeSynergy runs on, and an installed app serves the full protocol text.
-- **Continuous advice**: your AI coach gives the day's advice at 07:00 (time in Coach →
-  Settings) and makes a new version when new data comes in: sleep or HRV, your check-in, a
+- **Continuous advice**: your AI coach gives the day's advice at 07:00 (time in Settings →
+  AI coach) and makes a new version when new data comes in: sleep or HRV, your check-in, a
   note, pain or an injury (at once), a workout, a plan change for today or tomorrow, or your
   reply. It waits until the data has been quiet for a few minutes (you set how long), so
   several syncs give one update, up to a daily maximum you set, with its cost shown; at the maximum the fixed rules give the advice. The evening
@@ -780,31 +780,33 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   is gone, nearby sessions that mention the changed one). The start page and the AI coach see
   what the checks find for the next two weeks. A rule proposal can't overwrite an unrelated
   rule by mistake.
-- **Coach page**: advice and the active profile, Knowledge, Methods & rules, Memory, Change log,
-  Settings. Changes to planned sessions, thresholds and the knowledge base wait for your
-  approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A
+- **Coach page**: Messages (advice and the active profile), Memory, Working method (with
+  Knowledge) and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
+  revision, and a change you ask for yourself, apply at once with an undo (Plan → Season).
+  New thresholds, an AI coach's own change to planned sessions outside a revision, and
+  knowledge-base changes without a basis wait for your approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A
   routine instruction or COACH rule that names a model or provider gives a warning, and
   an article's earlier slug keeps working (`claude-coach-loop` is now `ai-coach-loop`).
-  Methods & rules (and every AI coach, in the handbook) also gets a warning for a text with
+  Working method (and every AI coach, in the handbook) also gets a warning for a text with
   a retired name, a rule range that does not match the rules in use, a tool that does not
   exist, or a threshold written as a fixed number instead of read live. A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
-  from your own agent or primary AI coach, never from an advisory AI coach; Methods & rules
+  from your own agent or primary AI coach, never from an advisory AI coach; Working method
   lists each fix with an undo, and Notices has one line for them. A change that still waits
   for you shows only the changed lines, with the full text one click away.
   A coaching text also changes without your approval when you asked for it, or when your own
   agent or primary AI coach names what the change rests on: a source in the knowledge base,
   a pattern in your own data, or a setting you chose (never from an advisory AI coach). You
   get a notice "Kennisbank aangepast: …" and a coach feed entry with the changed lines, the
-  reason and its basis; Methods & rules marks the text as recently changed and lists the
+  reason and its basis; Working method marks the text as recently changed and lists the
   change with **Herstellen** (the previous version back) and **Commentaar geven** (a comment
   your AI coach reads at its next knowledge-base care run, and may answer or follow up). A
   plan revision on the coach feed has the same two buttons.
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 118 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 120 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth with your passphrase, or personal access tokens that expire.
@@ -812,8 +814,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
   VibeSynergy writes its insight as soon as a workout goes public; AI apps read the same
   events over MCP (`vibesynergy_events`). VibeSynergy sends them nowhere: the outgoing coach
-  links (webhooks to routines in an AI app, "AI coach after a workout" under Coach → Settings)
-  were removed (#182); their stored secrets are deleted on the update, their history stays.
+  links (webhooks to routines in an AI app, "AI coach after a workout" in the AI coach
+  settings) were removed (#182); their stored secrets are deleted on the update, their history stays.
 - **Coach apps** (Settings → Sharing): the connected apps, their scopes and activity, revoke.
 - **More than one AI coach, with roles** (Settings → Sharing → Coach apps): each app and
   token is your own agent (writes count as approved), the primary AI coach (exactly one;

@@ -2,10 +2,11 @@
 
 The AI coach can run inside VibeSynergy on your own API key, with the provider and model
 you choose ([AI_HARNESS.md](AI_HARNESS.md#any-provider)), instead of as routines in an AI
-app. It does the same four jobs as the routines, with the same
+app. It does the jobs the routines did, and more (see the task list in
+[AI_HARNESS.md](AI_HARNESS.md#task-list)), with the same
 prompts and the same VibeSynergy tools, and adds a mailed report with a reply box in the
 portal. It is **off by default**; nothing calls the API until it is switched on in
-Coach → Settings with an API key.
+Settings → AI coach with an API key.
 
 Code: `src/vibesynergy/coach_runner/` (runner, schedule, tools, prompts, settings, pricing,
 report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
@@ -56,7 +57,7 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    refused back to the model (INS-2).
 5. **Model loop.** One request per turn with tool use, through the adapter of the task's
    provider (the Messages format or the OpenAI format; `coach_runner/model.py`), with the
-   provider and model chosen per task in Coach → Settings (the defaults are in
+   provider and model chosen per task in Settings → AI coach (the defaults are in
    `coach_runner/__init__.py`; #88 and #96 changed none of them). Where the provider has
    them: adaptive thinking with effort `high` (`[coach_runner] effort`) and prompt caching;
    elsewhere they are left out and the run is the same otherwise. Prompt caching: see
@@ -428,7 +429,7 @@ herzien", task 20 in [AI_HARNESS.md](AI_HARNESS.md)) is queued once nothing chan
 minutes (at most 30 minutes after the first change), so several race edits give one replan
 (`replan.queued`, run key `replan-<hash>`). Never two at once: while one is queued or running,
 new changes wait for the next. Like every run nothing is queued with the runner off, over its
-monthly cap, or with the task switched off in Coach → Settings; the notice of a revision the
+monthly cap, or with the task switched off in Settings → AI coach; the notice of a revision the
 AI coach made waits for the contact window.
 
 The run: `replan.prepare` takes the pending changes, works out the cause ("Race added:
@@ -481,7 +482,7 @@ Decided by the athlete on 17-11-2026: the advice is revised all the time, and ev
 shows the newest state. Code: `coach_runner/triggers.py`; tests:
 `tests/test_continuous_advice.py`.
 
-**The fixed advice run is the morning task, moved to 07:00** (Coach → Settings → Tasks →
+**The fixed advice run is the morning task, moved to 07:00** (Settings → AI coach → Tasks →
 Morning advice, time and days adjustable). The issue left two choices: a separate advice run
 next to the morning review, or the morning review moving to it. It moved: one run, one cost
 and one mail at the start of the day, and a check-in or sleep that comes in later makes a new
@@ -579,7 +580,7 @@ changes for today wait for it (it reads them), except a note or an injury.
 
 **Which task**: for tomorrow (after the evening run) `evening`; for today `injury` when pain
 or an injury came in, `checkin` when the check-in did, else `morning`. Each keeps its own
-model from Coach → Settings. A task switched off falls back to `morning`. The run key is
+model from Settings → AI coach. A task switched off falls back to `morning`. The run key is
 `event-<target day>-<hash of the inputs>` (trigger `event`): one run per state of the data.
 Nothing is queued while another advice run for that day is queued or running; it reads the
 new data, and what comes in after its start is the next change. The start message tells the
@@ -593,7 +594,7 @@ and had no low check-in, so it never qualified. The injury check needed pain of 
 more, and the last logged pains were 0. Now the fixed run is at 07:00, any check-in after it
 starts the check-in task, and any pain or injury for today starts the injury task.
 
-**Limit**: at most 4 automatic runs per local day by default (Coach → Settings → "Updates of
+**Limit**: at most 4 automatic runs per local day by default (Settings → AI coach → "Updates of
 the advice per day", 0-24; 0 switches them off). Runs with trigger `event` and #89's
 new-signal re-runs (`signal`) count; the scheduled runs and "Update advice" do not. The page
 shows the average cost per advice run over 30 days and what the maximum costs a day and a
@@ -642,7 +643,7 @@ provider is an adapter and tests run on a scripted fake with no network.
 
 ## Contact window (#119)
 
-Coach → Settings → **Contact window** (default 07:00–23:00, local time; stored as
+Settings → AI coach → **Contact window** (default 07:00–23:00, local time; stored as
 `contact` in the runner's settings) says when any AI coach may reach the athlete. The
 runner always runs at its scheduled time and writes its entry; outside the window
 `report.send` keeps the report in the outbox (`coach_runner/contact.py`, store document
@@ -679,15 +680,15 @@ still works: a run with "brick" in its name and that day's ride.
 1. With your AI provider: make an API key for VibeSynergy, in its own workspace or project
    with a monthly spend limit when the provider offers one. A local server needs only its
    address.
-2. VibeSynergy → Coach → Settings → Coach via API → AI providers: paste the key under its
+2. In VibeSynergy, Settings → AI coach → Coach via API → AI providers: paste the key under its
    provider (it is never shown again; a key in another provider's form is refused), check
    the monthly limit, switch it on.
 3. Per task, choose the provider and model when you want another than the default.
 4. Turn off the routines in your AI app that do the same jobs ("Coach
-   ochtend", "Coach avond", "Coach weekreview", "Coach na training"). Otherwise both
+   ochtend", "Coach avond", "Coach weekreview"). Otherwise both
    run: the entries stay single (same idempotency keys) but you pay twice and get two
    messages.
-5. Watch the first day: Coach → Settings shows the last run per job and this month's usage.
+5. Watch the first day: Settings → AI coach shows the last run per job and this month's usage.
 
 Switching back: switch it off in VibeSynergy and turn the routines on again.
 
@@ -721,7 +722,7 @@ thread, recent reports and recent words after it). That reads like one ongoing c
 at a fraction of the cost of one growing transcript, which every call would read again in
 full.
 
-**TTL** (Coach → Settings → Cache and cost): "automatic" (default) chooses per prefix from
+**TTL** (Settings → AI coach → Cache and cost): "automatic" (default) chooses per prefix from
 the start-to-start gaps of the last 14 days of runs on the same model: a 1-hour write costs
 2x the input, a 5-minute write 1.25x, a read 0.05x to 0.1x (`pricing.py`); the 1-hour cache
 wins when enough runs follow within the hour but not within five minutes. With fewer than
@@ -747,13 +748,13 @@ memory, another guide or tool set (a release). Every run stores a fingerprint pe
 parts changed.
 
 **Re-run collapsing.** New data for the advice waits until it has been quiet for the
-collapse window (Coach → Settings, `advice.collapse_minutes`, default 5 minutes as before,
+collapse window (Settings → AI coach, `advice.collapse_minutes`, default 5 minutes as before,
 1 to 60) and at most three windows (at least 30 minutes) after the first change; sleep, HRV
 and a check-in that come in close together make one update after the last data. A wider
 window collapses more re-runs at the cost of a later update. The daily maximum of
 updates still holds (#90, #169).
 
-**Model per task.** Each task has its own provider and model in Coach → Settings → Tasks
+**Model per task.** Each task has its own provider and model in Settings → AI coach → Tasks
 (the defaults did not change). A smaller model (Sonnet 5.5, Haiku 5.5) for a light task
 such as the check-in reaction or the insight is cheaper; the report shows the cost per task.
 A cache never crosses models, so tasks on another model do not share the prefix.
@@ -770,7 +771,7 @@ A cache never crosses models, so tasks on another model do not share the prefix.
 OpenAI-format usage reports `prompt_tokens_details.cached_tokens`; the runner books those as
 cache reads, so the hit rate shows for those providers too as far as they report it.
 
-**Report.** Coach → Settings → Cache and cost, and `vibesynergy_model_runs` with
+**Report.** Settings → AI coach → Cache and cost, and `vibesynergy_model_runs` with
 `model_id="ai_coach"` (default the last 30 days): per task and provider the runs, input,
 cache write and read tokens, cost and hit rate (the share of the prompt read from the
 cache), the keep-warm calls with their cost and estimated saving, and the prefix rebuilds.
@@ -784,9 +785,9 @@ keep warm (#260), written far less often than once per run, each turn adds a few
 thousand tokens of tool results and one to two thousand tokens of output. That comes to
 roughly $0.40–1.00 per daily run, a little more for the weekly review and $0.10–0.30 per
 insight: around $40–80 a month at two daily runs, a weekly review and one insight a day.
-Updates of the advice during the day (#90) cost like a daily run each; Coach → Settings
+Updates of the advice during the day (#90) cost like a daily run each; Settings → AI coach
 shows what the daily maximum costs at most.
-Coach → Settings shows the real figures for the month. Lowering `[coach_runner] effort` to
+Settings → AI coach shows the real figures for the month. Lowering `[coach_runner] effort` to
 `medium` is the first lever if it runs close to the cap.
 
 ## Deploy
