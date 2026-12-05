@@ -80,8 +80,7 @@ live yet, and there are no dates.
   measurements ([#219](https://github.com/rvartanov/vibesynergy/issues/219)).
 - **AI coach and apps:** a chat window with the AI coach ([#124](https://github.com/rvartanov/vibesynergy/issues/124));
   AI apps carrying out plan changes you agreed to ([#319](https://github.com/rvartanov/vibesynergy/issues/319));
-  bug reports and feature requests through MCP ([#316](https://github.com/rvartanov/vibesynergy/issues/316));
-  approving an app with your portal account ([#298](https://github.com/rvartanov/vibesynergy/issues/298));
+  connecting an AI app with your normal portal sign-in, without a separate passphrase ([#298](https://github.com/rvartanov/vibesynergy/issues/298));
   choosing the model and reasoning level per task ([#295](https://github.com/rvartanov/vibesynergy/issues/295), [#291](https://github.com/rvartanov/vibesynergy/issues/291)).
 - **Portal:** a new layout from the UI review ([#247](https://github.com/rvartanov/vibesynergy/issues/247));
   one period picker for all charts ([#296](https://github.com/rvartanov/vibesynergy/issues/296));
