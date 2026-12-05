@@ -707,6 +707,18 @@ injury_log = Table(
     Column("affects_movement", Boolean, nullable=False),
     Column("note", Text),
     Column("updated_at", UTCDateTime, nullable=False),
+    # The pattern (#328), all optional: NULL is unknown, never 0. ``pain`` is the maximum.
+    Column("pain_rest", Integer),  # 0-10 at rest
+    Column("pain_movement", Integer),  # 0-10 during specific movements (see provoking)
+    Column("pain_exercise", Integer),  # 0-10 during exercise
+    Column("pain_exercise_sport", String),  # the sport of pain_exercise, when one
+    Column("pain_after", Integer),  # 0-10 after exercise
+    Column("pain_night", Boolean),  # pain at night
+    Column("frequency", String),  # intermittent | frequent | continuous
+    Column("duration", String),  # seconds | minutes | hours | persistent
+    Column("character", JSON),  # list: sharp, dull, burning, radiating, electric
+    Column("provoking", JSON),  # list of movements or activities, free text
+    Column("course", String),  # better | stable | worse
     PrimaryKeyConstraint("injury_id", "date"),
 )
 
