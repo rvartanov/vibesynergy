@@ -14,7 +14,9 @@ from (``coach_runner.schedule.tests_done``). A race is one of VibeSynergy's own 
 
 After a derive (``Runtime.derive``) the last ``LOOKBACK_DAYS`` are looked at, so an activity
 that arrives a day late is still marked. A new mark computes its thresholds at once
-(``threshold_tests.propose``): proposals the athlete approves.
+(``threshold_tests.propose``): proposals the athlete approves. The newest test of each sport
+that never gave a proposal is evaluated again after every sync
+(``threshold_tests.reevaluate``, #317), so a better evaluation reaches a test already done.
 """
 
 from __future__ import annotations
@@ -157,6 +159,11 @@ def run(engine: Engine, parquet, today: date, *, days: int = LOOKBACK_DAYS) -> d
             log.exception("threshold calculation for %s failed", item["activity_id"])
             continue
         proposals.extend(result.get("proposed") or [])
+    try:
+        # A test marked before the evaluation could read it gets its proposal now (#317).
+        proposals.extend(threshold_tests.reevaluate(engine, parquet))
+    except Exception:
+        log.exception("re-evaluating the latest tests failed")
     return {"marked": marked, "proposals": proposals}
 
 

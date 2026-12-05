@@ -102,15 +102,16 @@ def _activity(
                     "lap_index": i,
                     "start_utc": at,
                     "elapsed_s": lap["seconds"],
-                    "moving_s": lap["seconds"],
+                    "moving_s": lap.get("moving_s", lap["seconds"]),
                     "distance_m": lap.get("distance_m"),
                     "avg_power": lap.get("avg_power"),
-                    "extra": {},
+                    "avg_hr": lap.get("avg_hr"),
+                    "extra": {"intensityType": lap["kind"]} if lap.get("kind") else {},
                     "raw_item_id": raw,
                     "updated_at": start,
                 }
             )
-            at += timedelta(seconds=lap["seconds"])
+            at += timedelta(seconds=lap["seconds"] + lap.get("gap_after", 0))
         with rt.engine.begin() as conn:
             conn.execute(activity_lap.insert(), rows)
     return gid
@@ -581,3 +582,300 @@ def test_the_method_evaluation_values_win_over_the_fallbacks(runtime):
     _mark(runtime, gid)
     values, _ = _by_metric(threshold_tests.evaluate(runtime.engine, runtime.parquet, gid))
     assert values["ftp"]["value"] == round(260 * 0.9)
+
+
+# --- a test recorded as several laps (#317) -------------------------------------------------
+
+# A made-up 30' run test: 15' warm-up, the test as 10' + 20' (the heart-rate part last), a
+# 10' cool-down. Heart rate per second: 120 warm-up, 150 first part, 165 last part, 130 after.
+SPLIT_HR = [120.0] * 900 + [150.0] * 600 + [165.0] * 1200 + [130.0] * 600
+
+
+def _split_run(rt, gid: str, test_laps: list[dict], *, hr: list | None = SPLIT_HR) -> str:
+    return _activity(
+        rt,
+        gid,
+        "running",
+        elapsed=3300,
+        stream={"hr": hr} if hr else None,
+        laps=[
+            {"seconds": 900, "distance_m": 2500, "kind": "WARMUP"},
+            *test_laps,
+            {"seconds": 600, "distance_m": 1500, "kind": "COOLDOWN"},
+        ],
+    )
+
+
+def test_a_run_test_of_one_lap_still_reads_the_lap(runtime):
+    gid = _split_run(
+        runtime, "garmin:60", [{"seconds": 1800, "distance_m": 6000, "kind": "ACTIVE"}]
+    )
+    _mark(runtime, gid)
+    values, _ = _by_metric(threshold_tests.evaluate(runtime.engine, runtime.parquet, gid))
+    assert values["threshold_pace"]["basis"]["from"] == "lap"
+    assert values["lthr"]["value"] == 165
+    assert values["lthr"]["basis"]["hr_from"] == "stream"
+
+
+def test_a_run_test_of_two_laps_ten_and_twenty_minutes(runtime):
+    gid = _split_run(
+        runtime,
+        "garmin:61",
+        [
+            {"seconds": 600, "distance_m": 1950, "avg_hr": 150, "kind": "ACTIVE"},
+            {"seconds": 1200, "distance_m": 4050, "avg_hr": 164, "kind": "ACTIVE"},
+        ],
+    )
+    _mark(runtime, gid)
+    values, missing = _by_metric(threshold_tests.evaluate(runtime.engine, runtime.parquet, gid))
+    assert "lthr" not in missing and "threshold_pace" not in missing
+    pace = values["threshold_pace"]
+    assert pace["value"] == 300.0  # 6 km in 30': the whole test, both laps
+    assert pace["basis"]["from"] == "laps" and pace["basis"]["laps"] == [2, 3]
+    assert pace["basis"]["seconds"] == 1800
+    # The last lap is exactly the last 20': the heart rate of that lap.
+    assert values["lthr"]["value"] == 164
+    assert values["lthr"]["basis"]["hr_from"] == "laps"
+
+
+def test_a_run_test_of_three_laps_reads_the_last_part_from_the_stream(runtime):
+    gid = _split_run(
+        runtime,
+        "garmin:62",
+        [
+            {"seconds": 600, "distance_m": 2000},
+            {"seconds": 600, "distance_m": 2000},
+            {"seconds": 600, "distance_m": 2000},
+        ],
+    )
+    _mark(runtime, gid)
+    values, _ = _by_metric(threshold_tests.evaluate(runtime.engine, runtime.parquet, gid))
+    assert values["threshold_pace"]["value"] == 300.0
+    assert values["threshold_pace"]["basis"]["laps"] == [2, 3, 4]
+    # No lap boundary at the last 20' with heart rate in the laps: the stream, as for one lap.
+    assert values["lthr"]["basis"]["hr_from"] == "stream"
+    assert values["lthr"]["value"] == 165  # the last 20' of the stream, not the first 10'
+
+
+@pytest.mark.parametrize(
+    "between",
+    [
+        {"seconds": 120, "distance_m": 300, "kind": "RECOVERY"},  # a recovery lap
+        {"seconds": 120, "distance_m": 300, "kind": "REST"},
+    ],
+)
+def test_a_recovery_lap_between_the_laps_is_no_test(runtime, between):
+    gid = _split_run(
+        runtime,
+        "garmin:63",
+        [
+            {"seconds": 600, "distance_m": 2000, "kind": "ACTIVE"},
+            between,
+            {"seconds": 1080, "distance_m": 3600, "kind": "ACTIVE"},
+        ],
+    )
+    _mark(runtime, gid)
+    result = threshold_tests.evaluate(runtime.engine, runtime.parquet, gid)
+    values, missing = _by_metric(result)
+    assert "lthr" not in values and "threshold_pace" not in values
+    assert missing["threshold_pace"]["reason"] == "no_test_lap"
+    assert "break" in missing["threshold_pace"]["why"]
+
+
+def test_a_pause_between_the_laps_is_no_test(runtime):
+    hold = threshold_tests.PROTOCOL.hold_s
+    gid = _split_run(
+        runtime,
+        "garmin:64",
+        [
+            {"seconds": 600, "distance_m": 2000, "gap_after": hold + 50},
+            {"seconds": 1200, "distance_m": 4000},
+        ],
+        hr=None,
+    )
+    _mark(runtime, gid)
+    _, missing = _by_metric(threshold_tests.evaluate(runtime.engine, runtime.parquet, gid))
+    assert missing["threshold_pace"]["reason"] == "no_test_lap"
+
+
+def test_a_pause_inside_a_lap_of_the_run_is_no_test(runtime):
+    gid = _split_run(
+        runtime,
+        "garmin:65",
+        [
+            {"seconds": 600, "distance_m": 2000, "moving_s": 480},  # two minutes stood still
+            {"seconds": 1200, "distance_m": 4000},
+        ],
+        hr=None,
+    )
+    _mark(runtime, gid)
+    _, missing = _by_metric(threshold_tests.evaluate(runtime.engine, runtime.parquet, gid))
+    assert missing["threshold_pace"]["reason"] == "no_test_lap"
+
+
+def test_laps_too_short_together_are_no_test(runtime):
+    gid = _split_run(
+        runtime,
+        "garmin:66",
+        [{"seconds": 600, "distance_m": 2000}, {"seconds": 900, "distance_m": 3000}],  # 25'
+        hr=None,
+    )
+    _mark(runtime, gid)
+    _, missing = _by_metric(threshold_tests.evaluate(runtime.engine, runtime.parquet, gid))
+    assert missing["lthr"]["reason"] == "no_test_lap"
+    assert missing["threshold_pace"]["reason"] == "no_test_lap"
+
+
+def test_the_css_swims_split_into_laps(runtime):
+    gid = _activity(
+        runtime,
+        "garmin:67",
+        "lap_swimming",
+        laps=[
+            {"seconds": 200, "distance_m": 200},
+            {"seconds": 200, "distance_m": 200},  # the 400 as two laps
+            {"seconds": 300, "distance_m": 0},  # the rest: no distance, a break
+            {"seconds": 180, "distance_m": 200},
+        ],
+    )
+    _mark(runtime, gid)
+    values, _ = _by_metric(threshold_tests.evaluate(runtime.engine, runtime.parquet, gid))
+    # The single 200 laps of the 400 are not the short swim: they are slower than the 200.
+    assert values["css"]["value"] == 110.0
+    assert values["css"]["basis"]["long"]["laps"] == [1, 2]
+    assert values["css"]["basis"]["short"]["lap"] == 4
+
+
+def test_an_ftp_test_split_into_laps_without_a_power_stream(runtime):
+    gid = _activity(
+        runtime,
+        "garmin:68",
+        "cycling",
+        laps=[
+            {"seconds": 1200, "avg_power": 150, "kind": "WARMUP"},
+            {"seconds": 600, "avg_power": 240},
+            {"seconds": 600, "avg_power": 260},
+            {"seconds": 900, "avg_power": 120, "kind": "COOLDOWN"},
+        ],
+    )
+    _mark(runtime, gid)
+    values, _ = _by_metric(threshold_tests.evaluate(runtime.engine, runtime.parquet, gid))
+    assert values["ftp"]["basis"]["laps"] == [2, 3]
+    assert values["ftp"]["value"] == round(250 * 0.95)
+
+
+def test_the_latest_test_is_evaluated_again_once(runtime):
+    gid = _split_run(
+        runtime,
+        "garmin:69",
+        [
+            {"seconds": 600, "distance_m": 1950, "avg_hr": 150, "kind": "ACTIVE"},
+            {"seconds": 1200, "distance_m": 4050, "avg_hr": 164, "kind": "ACTIVE"},
+        ],
+    )
+    _mark(runtime, gid)  # marked before: no proposal was made then
+    first = threshold_tests.reevaluate(runtime.engine, runtime.parquet)
+    again = threshold_tests.reevaluate(runtime.engine, runtime.parquet)
+    assert len(first) == 2 and again == []
+    proposals = thresholds.overview(runtime.engine, today=DAY)["proposals"]
+    assert {p["metric"] for p in proposals} == {"lthr", "threshold_pace"}
+    # Dismissed, the proposals never come back.
+    with runtime.engine.begin() as conn:
+        conn.execute(threshold_table.update().values(status="dismissed"))
+    assert threshold_tests.reevaluate(runtime.engine, runtime.parquet) == []
+    assert threshold_tests.propose(runtime.engine, runtime.parquet, gid)["proposed"] == []
+
+
+def test_the_sweep_skips_older_tests_and_newer_values(runtime):
+    laps = [
+        {"seconds": 600, "distance_m": 1950, "avg_hr": 150, "kind": "ACTIVE"},
+        {"seconds": 1200, "distance_m": 4050, "avg_hr": 164, "kind": "ACTIVE"},
+    ]
+    old = _activity(
+        runtime,
+        "garmin:70",
+        "running",
+        day=DAY - timedelta(days=30),
+        laps=[{"seconds": 1800, "distance_m": 6000}],
+    )
+    _mark(runtime, old)
+    gid = _split_run(runtime, "garmin:71", laps)
+    _mark(runtime, gid)
+    # The athlete set a pace after the test: no proposal over it; LTHR still comes.
+    thresholds.set_value(runtime.engine, sport="run", metric="threshold_pace", value=290, today=DAY)
+    threshold_tests.reevaluate(runtime.engine, runtime.parquet)
+    proposals = thresholds.overview(runtime.engine, today=DAY)["proposals"]
+    assert [(p["metric"], p["activity_id"]) for p in proposals] == [("lthr", gid)]
+
+
+def test_the_sweep_runs_after_the_marking(runtime, monkeypatch):
+    calls = []
+    monkeypatch.setattr(threshold_tests, "reevaluate", lambda *a: calls.append(a) or [7])
+    result = race_test_marks.run(runtime.engine, runtime.parquet, DAY)
+    assert calls and result["proposals"] == [7]
+
+
+def test_the_coach_context_makes_the_proposal_it_names(runtime):
+    from vibesynergy.coach_runner import context
+
+    gid = _split_run(
+        runtime,
+        "garmin:72",
+        [
+            {"seconds": 600, "distance_m": 1950, "avg_hr": 150, "kind": "ACTIVE"},
+            {"seconds": 1200, "distance_m": 4050, "avg_hr": 164, "kind": "ACTIVE"},
+        ],
+    )
+    _mark(runtime, gid)
+    (found,) = context._test_result(runtime, DAY, {"activity_ids": [gid]})
+    assert {p["metric"] for p in found["proposals"]} == {"lthr", "threshold_pace"}
+    assert {v["metric"] for v in found["values"]} == {"lthr", "threshold_pace"}
+    assert "Zones & drempels" in found["take_over"]
+    # Read again: the same proposals, none added.
+    (again,) = context._test_result(runtime, DAY, {"activity_ids": [gid]})
+    assert len(again["proposals"]) == 2
+
+
+def test_the_mail_after_a_test_links_to_the_proposals(runtime):
+    from vibesynergy import i18n
+    from vibesynergy.coach_runner import report
+
+    gid = _split_run(
+        runtime,
+        "garmin:73",
+        [
+            {"seconds": 600, "distance_m": 1950, "avg_hr": 150, "kind": "ACTIVE"},
+            {"seconds": 1200, "distance_m": 4050, "avg_hr": 164, "kind": "ACTIVE"},
+        ],
+    )
+    _mark(runtime, gid)
+    tr = i18n.translator("en")
+    assert report.test_line(runtime, {"for_date": DAY}, tr) == ""  # nothing proposed yet: no
+    threshold_tests.propose(runtime.engine, runtime.parquet, gid)
+    line = report.test_line(runtime, {"for_date": DAY}, tr)
+    assert line.startswith("New thresholds from this test wait for you to take over")
+    assert "Zones & thresholds" in line or "#/zones" in line
+    text = report.body(runtime, {"id": 1, "text": "Testevaluatie looptest."}, None, line)
+    assert line in text
+
+
+def test_the_mail_after_a_test_without_values_says_why_in_plain_words(runtime):
+    from vibesynergy import i18n
+    from vibesynergy.coach_runner import report
+
+    gid = _split_run(
+        runtime,
+        "garmin:74",
+        [
+            {"seconds": 600, "distance_m": 2000, "kind": "ACTIVE"},
+            {"seconds": 120, "distance_m": 300, "kind": "RECOVERY"},
+            {"seconds": 1080, "distance_m": 3600, "kind": "ACTIVE"},
+        ],
+    )
+    _mark(runtime, gid)
+    line = report.test_line(runtime, {"for_date": DAY}, i18n.translator("nl"))
+    assert line == (
+        "VibeSynergy heeft uit deze test geen drempelvoorstel gemaakt: geen ronde, of reeks "
+        "rondes zonder pauze, heeft de lengte van de test."
+    )
+    assert not any(ch.isdigit() for ch in line)  # no value the athlete cannot take over

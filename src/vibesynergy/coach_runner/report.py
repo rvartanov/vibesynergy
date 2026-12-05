@@ -79,9 +79,61 @@ def _verdict_lines(view: dict[str, Any] | None) -> list[str]:
     return [line for line in (view["verdict"], view["recovery"], view["stamp"]) if line]
 
 
-def body(rt, entry: dict[str, Any], view: dict[str, Any] | None = None) -> str:
+# The thresholds each test gives (the max HR of any hard session is no test result).
+TEST_METRICS = frozenset({"ftp", "css", "lthr", "threshold_pace", "*"})
+
+
+def test_line(rt, entry: dict[str, Any], tr) -> str:
+    """The line under a test evaluation (#317), from VibeSynergy's own calculation, never
+    from the AI coach's text: where the proposals from the test wait to be taken over, or
+    in plain words why the test gave none. Empty when the day has no marked test or its
+    proposals were already dealt with."""
+    from sqlalchemy import select
+
+    from vibesynergy.query import threshold_tests
+    from vibesynergy.store.schema import activity_unified
+
+    day = entry.get("for_date")
+    if not isinstance(day, date):
+        return ""
+    with rt.engine.connect() as conn:
+        ids = [
+            r[0]
+            for r in conn.execute(
+                select(activity_unified.c.group_id).where(
+                    activity_unified.c.local_date == day, activity_unified.c.purpose == "test"
+                )
+            )
+        ]
+    if not ids:
+        return ""
+    sources = [s for gid in ids for s in threshold_tests.sources_of(rt.engine, gid)]
+    if any(s["status"] == "proposed" for s in sources):
+        link = alerts.portal_url(rt, "#/zones")
+        where = link or tr("Training → Zones & thresholds")
+        return tr("New thresholds from this test wait for you to take over: {link}", link=where)
+    if sources:
+        return ""
+    why: list[str] = []
+    for gid in ids:
+        try:
+            found = threshold_tests.evaluate(rt.engine, rt.parquet, gid)
+        except LookupError:
+            continue
+        for item in found["missing"]:
+            text = tr(item.get("why") or item["reason"])
+            if item["metric"] in TEST_METRICS and text not in why:
+                why.append(text)
+    if not why:
+        return ""
+    return tr("VibeSynergy made no threshold proposal from this test: {why}.", why="; ".join(why))
+
+
+def body(rt, entry: dict[str, Any], view: dict[str, Any] | None = None, extra: str = "") -> str:
     tr = i18n.translator(language(rt.settings))
     text = (entry.get("text") or "").strip()
+    if extra:
+        text = f"{text}\n\n{extra}"
     if lines := _verdict_lines(view):
         text = "\n".join(lines) + f"\n\n{text}"
     link = alerts.portal_url(rt, f"#/coach/report/{entry['id']}")
@@ -89,7 +141,9 @@ def body(rt, entry: dict[str, Any], view: dict[str, Any] | None = None) -> str:
     return f"{text}\n\n{footer}\n\n— VibeSynergy" if footer else f"{text}\n\n— VibeSynergy"
 
 
-def html(rt, title: str, entry: dict[str, Any], view: dict[str, Any] | None = None) -> str:
+def html(
+    rt, title: str, entry: dict[str, Any], view: dict[str, Any] | None = None, extra: str = ""
+) -> str:
     """The same layout as the morning mail: the note, a chip per session and a button
     to the report. The coach's details (evidence, rule ids, figures) stay out of the mail:
     the athlete found them unreadable there (7-11); the report page keeps them collapsed."""
@@ -105,10 +159,11 @@ def html(rt, title: str, entry: dict[str, Any], view: dict[str, Any] | None = No
             "recovery": view["recovery"],
             "stamp": view["stamp"],
         }
+    text = (entry.get("text") or "").strip()
     record = {
         "kind": "daily_coach",
         "rich": {
-            "text": (entry.get("text") or "").strip(),
+            "text": f"{text}\n\n{extra}" if extra else text,
             "sessions": meta.get("sessions") or [],
             "verdict": verdict,
         },
@@ -231,12 +286,18 @@ def send(
         )
     if quiet:
         return []
+    extra = ""
+    if job == "test":
+        try:
+            extra = test_line(rt, entry, tr)
+        except Exception:  # the line never stops the report
+            log.exception("the test line for coach report %s failed", entry["id"])
     return alerts.deliver(
         rt,
         title,
-        body(rt, entry, view),
+        body(rt, entry, view, extra),
         only=["email"],
-        html=html(rt, title, entry, view),
+        html=html(rt, title, entry, view, extra),
     )
 
 

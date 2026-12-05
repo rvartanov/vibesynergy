@@ -32,6 +32,8 @@ athlete's own agent, the primary AI coach or an advisory AI coach. The entry rec
    refused; ``reason`` says what changes against it and why (the new data, a reply, or
    the judgement), so a new version never contradicts the earlier one without a reason.
    An advisory AI coach's entry is a second opinion beside the thread, not a version.
+5. The test evaluation and the threshold check never ask for an 'akkoord' reply (#317): a
+   threshold proposal is taken over under Zones & thresholds, not by a reply.
 
 Every stored entry also gets ``meta.harness``: the harness, rules, prompt and context
 versions it was written under, how it came in (runner or MCP) and the rules' outcome at
@@ -55,6 +57,11 @@ HARNESS_VERSION = 3
 LEVELS = safety_floor.LEVELS
 
 WORD_SLACK = 1.5
+# 5. A task whose proposals are thresholds (the test evaluation, the threshold check) never
+# asks for an 'akkoord' reply: no reply takes a threshold over; the athlete does that under
+# Zones & thresholds (#317). Its mail links there.
+THRESHOLD_TASKS = frozenset({"test", "thresholds"})
+ASKS_AKKOORD = re.compile(r"\bakkoord\b", re.IGNORECASE)
 MAX_REASONS = 5
 REASON_CHARS = 200
 SAFETY_FIELDS = ("level", "colour", "reasons", "override_reason")
@@ -283,6 +290,12 @@ def check_write(
         problems.append(
             f"the summary has {_words(text)} words; the contract is {limit}. Shorten it to the "
             "advice and at most four short lines, and move the rest to details"
+        )
+    if found is not None and found.id in THRESHOLD_TASKS and ASKS_AKKOORD.search(text):
+        problems.append(
+            "a threshold is not taken over by an 'akkoord' reply: the athlete takes a "
+            "proposal over under Zones & thresholds in VibeSynergy. Say that, without asking "
+            "for 'akkoord', and only for a proposal that really exists"
         )
     if found is not None and "for_date" in found.contract.required and for_date is None:
         problems.append("for_date is required")

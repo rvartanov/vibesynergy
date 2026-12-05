@@ -200,10 +200,18 @@ Details: [SOURCES.md](SOURCES.md).
   ride test (a share of the mean power over the test length; the 20' step, else the best
   20 minutes), CSS from the 400 and 200 m swims, LTHR (the last 20' of the 30' run test)
   and threshold pace (the whole 30'), and a higher max heart rate from a run or ride. Test
-  lengths and distances come from the training method in the knowledge base. Without the
-  data (no power meter, no laps of the test) there is no proposal, and the page says why.
-  The activity page lists what the test or race gave; another purpose withdraws its open
-  proposals.
+  lengths and distances come from the training method in the knowledge base. A test the plan
+  splits into parts (the run test's first 10' and last 20') counts when it is recorded as
+  laps in a row with no break between them (#317): no warm-up, cool-down, rest or recovery
+  lap and no pause in between; the LTHR then comes from the last laps when they are exactly
+  the last 20'. Without the data (no power meter, no laps of the test, a break in the test)
+  there is no proposal, and the page says why in plain words. The newest test of each sport
+  that gave no proposal is read again after every sync, so a better reading reaches a test
+  already done; a proposal you took over or dismissed never comes back, and a value you set
+  after the test is not proposed over. The activity page lists what the test or race gave;
+  another purpose withdraws its open proposals. The AI coach's test evaluation uses only these
+  values: its mail links to Zones & thresholds when a proposal waits there, or says why the
+  test gave none. A threshold is taken over there, never by an 'akkoord' reply.
 - **Photos of a workout** (#114): *Add photos* on the workout page (JPEG, PNG, WebP or GIF),
   and the photos on its Strava and Garmin copies come in by themselves. One photo is kept
   once, also when it comes from several places or in another size. Strava and Garmin take

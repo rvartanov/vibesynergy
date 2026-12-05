@@ -180,7 +180,13 @@ provider or model, and the server enforces them for every write tool
   the test length (the lap of that length, else the best rolling mean in the power stream);
   **CSS** = (long − short) / (t_long − t_short) from the laps of the long and the short swim,
   in s/100m; **LTHR** = the mean HR over the last part of the run-test lap and **threshold
-  pace** = that lap's mean pace; **max HR** = the activity's highest heart rate in a run or
+  pace** = that lap's mean pace. A test the plan split into steps and the watch recorded as
+  consecutive laps counts as one (#317): laps in a row with no warm-up, cool-down, rest or
+  recovery lap (Garmin's lap kind) and no gap or pause longer than `hold_s`, that together
+  make the test length within `step_match` (a swim: `distance_match`); `basis.from` is then
+  `laps` with the lap numbers, and the LTHR comes from the last laps when they are exactly the
+  last part (`basis.hr_from` `laps`), else from the stream. The FTP test joins laps only
+  without a power stream (the stream's best mean covers a split test already); **max HR** = the activity's highest heart rate in a run or
   ride, when reliable and above the current value. Test lengths and distances come from the
   KB method (`workout-method`: `ride_ftp_test`, `run_test`, `swim_css_test`); the FTP share
   and the part of the run test the method states only in words are fixed parameters
@@ -188,8 +194,13 @@ provider or model, and the server enforces them for every write tool
   missing data (no power meter, no laps of the test): the reason is in `missing`. Another
   purpose withdraws (dismisses) the open proposals the activity gave.
   `vibesynergy_threshold_test(id)` (`read`) returns the computation without writing; the
-  Test evaluation task gets it in its context (`test_result`) and explains and judges it
-  instead of computing again.
+  Test evaluation task gets it in its context (`test_result`, which makes the proposals when
+  the sync has not yet) and explains and judges it instead of computing again. After every
+  sync the newest test of each sport that never gave a proposal is evaluated again, once
+  (`threshold_tests.reevaluate`): no second proposal for a metric of the same activity, and
+  none over a value set on or after the test's day (`older_than_current`). The test
+  evaluation and threshold check never ask for an 'akkoord' reply (the output contract refuses
+  it): a threshold is taken over on Zones & thresholds, and the mail after a test says so.
 - API coach runner (1 Nov 2026, off by default): VibeSynergy can run the AI coach itself on a
   model API with these tools in-process; see [COACH_RUNNER.md](COACH_RUNNER.md) and §6.
   Its entries are ordinary `vibesynergy_coach_write` rows (author `client:coach-runner`).
@@ -982,8 +993,9 @@ Find and summarise work intervals.
 - Params: `id` (a marked test or race).
 - Returns: what VibeSynergy computes from it, without writing: `test` (`ftp`,
   `run_threshold`, `css`), `values` (metric, value, unit, `basis`: which lap or stream window,
-  the current value), `missing` (metric and reason: `no_power`, `no_laps`, `no_test_lap`,
-  `no_heart_rate`, `same_as_current`, `not_higher`, …), `protocol` (the lengths from the KB
+  the current value; `from` `lap`, `laps` or `stream`), `missing` (metric, reason —
+  `no_power`, `no_laps`, `no_test_lap`, `no_heart_rate`, `same_as_current`, `not_higher`, … —
+  and `why`, the reason in plain words), `protocol` (the lengths from the KB
   method and the fixed rules) and `proposals` (the ledger rows the activity gave). `vibesynergy_activity_set_coaching(id, is_coaching)` is the same switch for that
   one case: true = `coached_by_me`, false = `training`, null = automatic from the title.
 

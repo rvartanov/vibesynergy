@@ -183,6 +183,27 @@ def test_the_task_decides_the_contract():
     assert registry.daily() == ("morning", "evening", "injury", "checkin")
 
 
+@pytest.mark.parametrize("task", ["test", "thresholds"])
+def test_a_threshold_task_never_asks_for_akkoord(task):
+    """No reply takes a threshold over (#317): the athlete does that on Zones & thresholds."""
+    asks = "Testevaluatie looptest: drempel gemeten.\nVoorstel: nieuwe drempel. Antwoord 'akkoord'."
+    with pytest.raises(contract.ContractError, match="not taken over by an 'akkoord' reply"):
+        _check(entry_type="note", task=task, summary=asks, safety=None, floor=None)
+    fine = "Testevaluatie looptest: drempel gemeten.\nVoorstel: staat klaar onder Zones & drempels."
+    assert (
+        _check(entry_type="note", task=task, summary=fine, safety=None, floor=None)["task"] == task
+    )
+    # A plan proposal still goes through on 'akkoord'.
+    assert _check(entry_type="note", task="weekly", summary=asks, safety=None, floor=None)
+
+
+def test_the_threshold_tasks_say_where_a_proposal_is_taken_over():
+    for job in ("test", "thresholds"):
+        rules = prompts.harness_rules(job)
+        assert "Zones & drempels" in rules and "Antwoord 'akkoord' en ik voer" not in rules
+    assert "Antwoord 'akkoord' en ik voer het door." in prompts.harness_rules("weekly")
+
+
 def test_the_rules_are_versioned():
     """The harness rules cannot change without a new RULES_VERSION: update both together."""
     text = "\n".join(
@@ -194,10 +215,12 @@ def test_the_rules_are_versioned():
             prompts.MCP_RULES,
             prompts.INSIGHT_RULES,
             prompts.REPLAN_RULES,
+            prompts.PROPOSAL_LINE,
+            prompts.THRESHOLD_PROPOSAL_LINE,
         )
     )
     digest = hashlib.sha256(text.encode()).hexdigest()[:12]
-    assert (prompts.RULES_VERSION, digest) == (17, RULES_DIGEST), digest
+    assert (prompts.RULES_VERSION, digest) == (18, RULES_DIGEST), digest
     assert contract.parse_stamp(contract.stamp(14, 2, 2)) == {
         "harness": contract.HARNESS_VERSION,
         "rules": 2,
@@ -207,7 +230,7 @@ def test_the_rules_are_versioned():
     assert contract.parse_stamp("latest") is None
 
 
-RULES_DIGEST = "649560e51361"
+RULES_DIGEST = "a1bca8f2c952"
 
 
 # The insight and the replan (#229) write no report: their own rules, tested with them.
