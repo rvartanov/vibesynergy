@@ -1,7 +1,7 @@
 [project]
 name = "vibesynergy"
 version = "0.1.0b0"
-description = "VibeSynergy: Personal Health & Fitness Store (self-hosted data archive, MCP server and portal)"
+description = "VibeSynergy: self-hosted health and training archive with a portal, a plan builder, an AI coach and an MCP server"
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [{ name = "VibeSynergy", email = "info@vibesynergy.nl" }]

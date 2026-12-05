@@ -1,9 +1,15 @@
 # VibeSynergy
 
-Your own health and training archive. VibeSynergy collects your data from Garmin, Withings,
-Strava, intervals.icu, CalDAV calendars and activity files into one local archive. You see
-it in a web portal, and any AI app can read it through a standard MCP server. An optional
-AI coach runs inside VibeSynergy on your own API key.
+Your own health and training archive, with an AI coach. VibeSynergy collects your data from
+Garmin, Withings, Strava, intervals.icu, CalDAV calendars and activity files into one local
+archive. You see it in a web portal, where you also build your training plan and send the
+workouts to your watch.
+
+Coaching is a central part of VibeSynergy: an AI coach gives daily advice, reviews your
+training and keeps your plan in step with what happens. It runs inside VibeSynergy on your
+own API key, or you connect an AI app of your choice through the standard MCP server.
+VibeSynergy works without AI (archive, portal and plan builder), but using it with an AI
+coach is recommended.
 
 Everything runs on your own machine. Your data stays in your data folder and never leaves
 it unless you connect a service yourself.
@@ -80,7 +86,9 @@ Personal access tokens are made on the same page and always expire (30, 90 or 36
 ## The AI coach
 
 The AI coach runs inside VibeSynergy on your own API key (Anthropic, OpenAI, xAI or a local
-server) and is off until you switch it on in **Coach → Settings**. Each task (morning
+server). It is off until you switch it on in **Coach → Settings**; switching it on is
+recommended, because the daily advice, the reviews and the plan adjustments come from it.
+Without it the archive, the portal and the plan builder keep working. Each task (morning
 advice, week review, race brief, and more) has its own switch, schedule and model. It
 fills in sessions within the plan you set up; changing planned sessions, thresholds or the
 knowledge base waits for your approval. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).
