@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The documentation is up to date again with how VibeSynergy works now: where things are
+  in the menu, how sources are connected, what the AI coach changes at once and what waits
+  for your approval. A test now checks that the commands, menu paths, tool count and links
+  in the docs match the app.
+
 ## 0.1.0-beta.0.44 – 5-12-2026
 
 - VibeSynergy no longer removes a Garmin workout it did not create (#302). A workout of
