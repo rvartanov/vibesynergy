@@ -31,6 +31,7 @@ from vibesynergy.model import (
     ZoneSet,
 )
 from vibesynergy.sources.base import Mapper
+from vibesynergy.sources.garmin import lactate_speed
 from vibesynergy.sources.garmin.calendar_identity import native_calendar_key
 from vibesynergy.store.raw import RawRecord
 
@@ -443,8 +444,8 @@ def map_running_tolerance(raw: RawRecord) -> Iterable[Record]:
 def map_lactate_threshold(raw: RawRecord) -> Iterable[Record]:
     """Garmin's running lactate threshold per day it was valid: heart rate, pace and power.
 
-    The speed is in Garmin's threshold unit (seconds per metre, like the profile's
-    ``lactateThresholdSpeed``) and is stored as s/km."""
+    The speed is in Garmin's threshold unit (m/s divided by ten, like the profile's
+    ``lactateThresholdSpeed``; see ``lactate_speed``) and is stored as s/km."""
     data = raw.json()
     if not isinstance(data, dict):
         return
@@ -459,11 +460,11 @@ def map_lactate_threshold(raw: RawRecord) -> Iterable[Record]:
                 continue
             day = _in_month(entry.get("from"), month)
             value = num(entry.get("value"))
+            if key == "speed":
+                value = lactate_speed.to_pace(value)
             if day is None or not value:
                 continue
-            yield DailyMetric(
-                day, metric, round(value * 1000, 1) if key == "speed" else value, unit
-            )
+            yield DailyMetric(day, metric, value, unit)
 
 
 def map_cycling_ftp(raw: RawRecord) -> Iterable[Record]:
@@ -716,7 +717,8 @@ def map_zone_snapshot(raw: RawRecord, timezone: str) -> Iterable[Record]:
 def map_profile_threshold(raw: RawRecord, timezone: str) -> Iterable[Record]:
     """The profile's lactate threshold (Performance stats) and auto-detection.
 
-    Garmin keeps the threshold speed as seconds per metre; stored here as s/km."""
+    Garmin keeps the threshold speed as m/s divided by ten (``lactate_speed``); stored
+    here as s/km."""
     payload = raw.json()
     profile = payload.get("user_profile") if isinstance(payload, dict) else None
     data = (profile or {}).get("userData") if isinstance(profile, dict) else None
@@ -735,7 +737,7 @@ def map_profile_threshold(raw: RawRecord, timezone: str) -> Iterable[Record]:
         max_value=None,
         extra={
             "from": "garmin_profile",
-            "pace_s_per_km": round(speed * 1000, 1) if speed else None,
+            "pace_s_per_km": lactate_speed.to_pace(speed),
             "auto_detect": bool(data.get("thresholdHeartRateAutoDetected"))
             or bool(data.get("ftpAutoDetected")),
         },

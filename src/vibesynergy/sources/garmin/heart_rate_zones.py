@@ -12,6 +12,7 @@ import logging
 from typing import Any
 
 from vibesynergy.core.secrets import SecretStore
+from vibesynergy.sources.garmin import lactate_speed
 from vibesynergy.sources.garmin.client import connect
 
 log = logging.getLogger(__name__)
@@ -159,12 +160,13 @@ def set_lactate_threshold(
 ) -> dict[str, Any]:
     """The profile's lactate threshold (Performance stats), and auto-detection off.
 
-    Garmin keeps the threshold speed as seconds per metre (5:00/km = 0.30)."""
+    Garmin keeps the threshold speed as m/s divided by ten (5:00/km = 0.33333); see
+    ``lactate_speed``."""
     data: dict[str, Any] = {"thresholdHeartRateAutoDetected": False, "ftpAutoDetected": False}
     if lthr is not None:
         data["lactateThresholdHeartRate"] = round(lthr)
     if pace_s_per_km is not None:
-        data["lactateThresholdSpeed"] = round(pace_s_per_km / 1000, 5)
+        data["lactateThresholdSpeed"] = lactate_speed.to_garmin(pace_s_per_km)
     api.client.put("connectapi", _USER_SETTINGS_URL, json={"userData": data})
     return lactate_threshold(api)
 
@@ -174,7 +176,7 @@ def lactate_threshold(api: Any) -> dict[str, Any]:
     speed = data.get("lactateThresholdSpeed")
     return {
         "lthr": data.get("lactateThresholdHeartRate"),
-        "pace_s_per_km": round(speed * 1000, 1) if isinstance(speed, (int, float)) else None,
+        "pace_s_per_km": lactate_speed.to_pace(speed),
         "auto_detect": bool(data.get("thresholdHeartRateAutoDetected"))
         or bool(data.get("ftpAutoDetected")),
     }
