@@ -13,6 +13,18 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- A test the plan splits into parts now gives its thresholds (#317). The run test is
+  delivered as its first 10 and last 20 minutes, so the watch records two laps; the
+  evaluation looked for one lap of 30 minutes and found none. Laps in a row with no break
+  between them (no warm-up, cool-down, rest or recovery lap, no pause) that together make
+  the test length now count as the test, for the CSS swims too. Threshold pace comes from
+  the whole test, LTHR from the last 20 minutes. A test already done is read again after
+  the next sync, so its proposal appears under Zones & thresholds; a proposal you took over
+  or dismissed never comes back.
+- The mail after a test links to Zones & thresholds when new thresholds wait there, or says
+  in plain words why the test gave none. The AI coach's test evaluation names only values
+  you can take over, and never asks for an 'akkoord' reply for a threshold: no reply takes a
+  threshold over.
 - The documentation is up to date again with how VibeSynergy works now: where things are
   in the menu, how sources are connected, what the AI coach changes at once and what waits
   for your approval. A test now checks that the commands, menu paths, tool count and links

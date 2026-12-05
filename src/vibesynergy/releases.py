@@ -1023,6 +1023,22 @@ ITEMS: tuple[Item, ...] = (
         "already hold. A permission you declined when you approved the app stays declined; to "
         "give an app more, approve it again.",
     ),
+    Item(
+        "317-test-laps",
+        "you",
+        "A test the plan splits into parts, like the run test's first 10 and last 20 minutes, "
+        "now counts when it is recorded as laps in a row without a break. Its new thresholds "
+        "wait for you under Zones & thresholds, and the mail after a test links there or says "
+        "why there is no proposal.",
+    ),
+    Item(
+        "317-ai-test-laps",
+        "ai",
+        "vibesynergy_threshold_test reads a test recorded as consecutive laps (basis.from "
+        "'laps') and gives every missing value a reason in plain words (why). The test "
+        "evaluation and threshold check never ask for 'akkoord': a threshold proposal is taken "
+        "over under Zones & thresholds.",
+    ),
 )
 
 VERSION = RELEASES[0].version

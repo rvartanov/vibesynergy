@@ -261,8 +261,14 @@ def mean_between(
 
 
 def _matching(laps: list[dict], seconds: float, share: float) -> list[dict]:
+    """The laps of the test length (a warm-up, cool-down, rest or recovery lap is never the
+    test, whatever its length)."""
     return [
-        lap for lap in laps if lap["seconds"] and abs(lap["seconds"] - seconds) <= share * seconds
+        lap
+        for lap in laps
+        if lap["seconds"]
+        and lap.get("intensity") not in NOT_EFFORT
+        and abs(lap["seconds"] - seconds) <= share * seconds
     ]
 
 
@@ -272,6 +278,7 @@ def _distance_laps(laps: list[dict], metres: float, share: float) -> list[dict]:
         for lap in laps
         if lap["distance_m"]
         and lap["seconds"]
+        and lap.get("intensity") not in NOT_EFFORT
         and abs(lap["distance_m"] - metres) <= share * metres
     ]
 
@@ -654,8 +661,8 @@ def propose(
             item["already_proposed"] = True
             keep.append(item)
             continue
-        set_on = (current.get(item["metric"]) or {}).get("date_set")
-        if newer_than_current and when and isinstance(set_on, date) and set_on >= when:
+        set_on = _day((current.get(item["metric"]) or {}).get("date_set"))
+        if newer_than_current and when and set_on and set_on >= when:
             result["missing"].append(
                 _missing(item["metric"], "older_than_current", value=item["value"])
             )
@@ -683,6 +690,17 @@ def propose(
     result["values"] = keep
     result["proposed"] = proposed
     return result
+
+
+def _day(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value)[:10]) if value else None
+    except ValueError:
+        return None
 
 
 def reevaluate(engine: Engine, parquet: ParquetStore | None) -> list[int]:
