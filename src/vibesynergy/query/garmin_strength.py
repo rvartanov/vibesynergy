@@ -696,15 +696,53 @@ def _calendar_synced_at(engine):
         ).scalar()
 
 
-def _went_missing(engine, row: dict[str, Any], day: date, calendar_at) -> bool:
-    """A delivered workout that a later Garmin calendar sync no longer lists."""
-    if row.get("state") != "delivered" or not row.get("scheduled_id") or calendar_at is None:
+def _went_missing(engine, row: dict[str, Any], read) -> bool:
+    """A delivered workout that a complete Garmin calendar read no longer lists (#323): the
+    read started at least ``SEEN_AFTER`` after the delivery, covered the day it was
+    delivered on, finished without an error and was not doubtful. A windowed, failed,
+    running or doubtful read never counts."""
+    if row.get("state") != "delivered" or not row.get("scheduled_id"):
         return False
-    updated = row.get("updated_at")
-    if updated is None or calendar_at < updated + SEEN_AFTER:
+    if read is None or not read.complete:
+        return False
+    updated, day = row.get("updated_at"), row.get("event_date")
+    if updated is None or day is None:
+        return False
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=read.started_at.tzinfo)
+    if read.started_at < updated + SEEN_AFTER or not read.covers(day):
         return False
     listed = {item["scheduled_id"] for item in _garmin_day(engine, day)}
     return int(row["scheduled_id"]) not in listed
+
+
+def _confirm_gone(api, rows: dict[str, dict[str, Any]]) -> tuple[set[str], set[str]]:
+    """Ask Garmin again before putting anything back (#323): the sessions a fresh read of
+    their months confirms gone, and the ones in doubt. A month whose fresh reply holds no
+    scheduled workout at all, or that cannot be read, is doubt: nothing of it is put back
+    in this round."""
+    from vibesynergy.sources.garmin import calendar_read
+
+    months: dict[tuple[int, int], list[str]] = {}
+    for key, row in rows.items():
+        day = row["event_date"]
+        months.setdefault((day.year, day.month), []).append(key)
+    gone: set[str] = set()
+    doubted: set[str] = set()
+    for (year, month), keys in sorted(months.items()):
+        try:
+            reply = api.get_scheduled_workouts(year, month)
+        except Exception as exc:
+            log.warning("Garmin: calendar %d-%02d not read again (%s)", year, month, exc)
+            doubted.update(keys)
+            continue
+        if not calendar_read.workout_items(reply):
+            log.warning("Garmin: calendar %d-%02d again without scheduled workouts", year, month)
+            doubted.update(keys)
+            continue
+        listed = calendar_read.listed_ids(reply)
+        gone.update(k for k in keys if int(rows[k]["scheduled_id"]) not in listed)
+    return gone, doubted
 
 
 def _gone(exc: Exception) -> bool:
@@ -796,6 +834,45 @@ class _Lazy:
         return getattr(self._api, name)
 
 
+def _gone_from_garmin(
+    engine, api, wanted: dict[str, dict], known: dict[str, dict], stopped: bool, result: dict
+) -> set[str]:
+    """The unchanged delivered sessions that were really removed from Garmin (#110, #323).
+
+    The stored calendar must judge them missing in a complete read (``_went_missing``), and
+    a fresh read of their months must agree. While the mirror is held they wait for the
+    athlete (``held``); in doubt they wait for a calendar read that starts later
+    (``doubted``)."""
+    from vibesynergy.sources.garmin import calendar_read
+
+    read = calendar_read.latest(engine)
+    candidates: dict[str, dict[str, Any]] = {}
+    for key, want in wanted.items():
+        row = known.get(key) or {}
+        if row.get("fingerprint") != want["fingerprint"]:
+            continue  # VibeSynergy replaces it anyway: its own doing, never a put-back
+        if not _went_missing(engine, row, read):
+            continue
+        if stopped:
+            # Another app keeps removing it (#110): wait for the athlete. A change
+            # VibeSynergy made to the session itself still goes out.
+            result.setdefault("held", []).append(key)
+            continue
+        candidates[key] = row
+    if not candidates:
+        return set()
+    gone, doubted = _confirm_gone(api, candidates)
+    for key in sorted(doubted):
+        # Wait for a calendar read that starts after now before judging it again.
+        _save(engine, key)
+        result.setdefault("doubted", []).append(key)
+    still_there = set(candidates) - gone - doubted
+    for key in sorted(still_there):
+        log.info("Garmin: session %s is still on Garmin; the stored calendar missed it", key)
+        _save(engine, key)
+    return gone
+
+
 def reconcile(
     engine,
     api_factory,
@@ -813,24 +890,21 @@ def reconcile(
     wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark))
     known = _deliveries(engine)
     result: dict[str, Any] = {"delivered": 0, "withdrawn": 0, "errors": 0}
-    calendar_at = _calendar_synced_at(engine)
     stopped = plan_conflict.held(engine, plan_conflict.GARMIN)
+    gone = _gone_from_garmin(engine, api, wanted, known, stopped, result)
     put_back: list[dict[str, Any]] = []
     for key, want in wanted.items():
         row = known.get(key) or {}
+        if key in result.get("held", ()) or key in result.get("doubted", ()):
+            continue
         try:
-            if _went_missing(engine, row, want["date"], calendar_at):
-                if stopped and row.get("fingerprint") == want["fingerprint"]:
-                    # Another app keeps removing it (#110): wait for the athlete. A change
-                    # VibeSynergy made to the session itself still goes out.
-                    result.setdefault("held", []).append(key)
-                    continue
-                # Gone from Garmin's calendar (removed there by hand): put it back.
+            # Only an unchanged workout that Garmin confirms gone is a put-back. A workout
+            # VibeSynergy changed itself (new thresholds, a replan, a moved day) is replaced
+            # below and never counts as one (#323).
+            missing = key in gone
+            if missing:
                 log.info("Garmin: session %s is no longer on Garmin, redelivering", key)
                 row = {**row, "state": "missing"}
-                missing = row.get("fingerprint") == want["fingerprint"]
-            else:
-                missing = False
             if row.get("fingerprint") != want["fingerprint"] or row.get("state") != "delivered":
                 if row.get("state") in ("delivered", "uploaded", "missing"):
                     _withdraw(api, row)
