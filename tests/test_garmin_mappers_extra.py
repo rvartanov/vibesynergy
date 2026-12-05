@@ -239,14 +239,14 @@ def test_lactate_threshold_history() -> None:
             {"from": "2026-09-05", "until": "2026-09-05", "series": "cycling", "value": 150.0},
         ],
         "speed": [{"from": "2026-09-03", "until": "2026-09-03", "series": "running",
-                   "value": 0.3}],
+                   "value": 0.33333}],
         "power": [{"from": "2026-09-04", "until": "2026-09-04", "series": "running",
                    "value": 400.0}],
     }  # fmt: skip
     got = metrics(mappers.map_lactate_threshold(raw("lactate_threshold", "2026-09", payload)))
     assert got == {
         ("2026-09-03", "fitness.lactate_threshold.hr"): 160,
-        ("2026-09-03", "fitness.lactate_threshold.pace"): 300,  # s/km, as the profile's
+        ("2026-09-03", "fitness.lactate_threshold.pace"): 300,  # 12.0 km/h (#320)
         ("2026-09-04", "fitness.lactate_threshold.power"): 400,
     }
 
