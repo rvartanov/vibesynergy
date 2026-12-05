@@ -4,7 +4,7 @@ The live prompts are in the VibeSynergy knowledge base, one article per routine 
 topic `coach-prompts`: `coach-prompt-morning`, `coach-prompt-evening`,
 `coach-prompt-weekly`, `coach-prompt-insight`, `coach-prompt-replan` (#229) and one per other
 harness task. The athlete edits them in the portal under
-Coach → Methods & rules; every edit is a version in Coach → Change log, with a diff and a
+Coach → Working method; every edit is a version in Coach → Log, with a diff and a
 revert. Routines and the API coach runner read them with the MCP tool
 `vibesynergy_coach_prompt(job)` (or `vibesynergy_kb_get(slug=…)`), or in code with
 `vibesynergy.query.coach_prompts.prompt(engine, job)`.

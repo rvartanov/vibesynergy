@@ -115,7 +115,7 @@ derive.
 ## Outgoing links (removed)
 
 Until #182 (24-11-2026) VibeSynergy could also push events to webhooks: routines in an AI app,
-set up under Coach → Settings ("AI coach after a workout"), signed, with quiet hours and a
+set up on the Coach page's settings at the time ("AI coach after a workout"), signed, with quiet hours and a
 daily limit per link. Nothing used them any more (the last delivery was on 6-11-2026); the AI
 coach inside VibeSynergy reacts to `activity.published` itself, and AI apps pull.
 

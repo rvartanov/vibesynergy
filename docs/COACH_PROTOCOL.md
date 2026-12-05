@@ -83,7 +83,7 @@ The server checks only the shape (present, not empty, the source or comment exis
 the coaching content: that is yours, so never invent a basis. A grounded change gets the same
 entry as a plan revision (`vibesynergy_changes`): a feed entry and a notice ("Kennisbank
 aangepast: …") with the changed lines, your reason, its basis and you as author; Coach →
-Methods & rules marks the text as recently changed. The athlete can restore the previous
+Working method marks the text as recently changed. The athlete can restore the previous
 version ("Herstellen") or comment on it ("Commentaar geven"). Read the comments before you
 change the same text again and answer them with `vibesynergy_change_comment` (`answer_to`);
 a follow-up change is a new grounded change (`request_ref` `comment:<id>`) with its own
@@ -143,14 +143,14 @@ puts it in the stats block (no `publish` scope needed).
 | The plan (workouts, week notes, weekly targets) | VibeSynergy's plan model; VibeSynergy leads since 7-11-2026 and mirrors every change to intervals.icu within minutes, which pushes to Zwift | `vibesynergy_plan_model` (sessions with steps, weeks with note and targets) | `vibesynergy_plan_session_set`, `_session_move`, `_session_skip`, `vibesynergy_plan_week_set`, `vibesynergy_plan_target_set` (`plan.write`), always with a reason |
 | Workout values: cadence bands, cues, % FTP and zones, warm-up and cool-down minutes, exercises, names of the library's templates | Knowledge base, article `workout-method` (one `toml` block, one table per template); the code holds only each template's structure | `vibesynergy_workout_library` (with `method.version`), `vibesynergy_kb_get(slug="workout-method")`, `vibesynergy_explain(metric="workout:<template>")` | `vibesynergy_kb_propose_change` (`kind` `article`, `target` `workout-method`, the whole new text); the athlete approves, no code change or deploy. Then, on request, `vibesynergy_workout_rerender` for planned sessions |
 | Method, plan rules, workout syntax, insight rules, evidence | Knowledge base (versioned) | `vibesynergy_coach_handbook` (index), `vibesynergy_kb_get`, `vibesynergy_kb_search` | `vibesynergy_kb_propose_change` (`plan.propose`); `vibesynergy_kb_upsert` (`coach.write`) only for your own working notes or when the athlete asked for the change |
-| The athlete's style and notes for the AI coach | Coach → Settings | `vibesynergy_coach_state` | The athlete only |
+| The athlete's style and notes for the AI coach | Settings → AI coach | `vibesynergy_coach_state` | The athlete only |
 | Things to remember (availability, fixed moments, preferences, equipment) | Coach → Memory | `vibesynergy_coach_state` | The athlete, and you with `vibesynergy_coach_memory_write` for your own items |
 | Your memory of decisions | The coach feed (`coach_decision_log`) | `vibesynergy_coach_entries` | `vibesynergy_coach_write` (`coach.write`) |
 | Thresholds and zones | VibeSynergy (confirmed values) | `vibesynergy_thresholds` | `vibesynergy_coach_threshold_propose` |
 | Data: recovery, activities, diary | VibeSynergy | `vibesynergy_today`, `vibesynergy_recovery`, `vibesynergy_activity`, `vibesynergy_notes`, `vibesynergy_injuries`, … | — |
 | Races and their A/B/C priority | VibeSynergy's own race list (#111); the primary race is the next A race. Garmin and intervals.icu events are copies at most and are never read as races | `vibesynergy_coach_state` (`races`), `vibesynergy_plan` (`races`, `next_race`) | `vibesynergy_race_set_priority` (`plan.write`; a race change like `vibesynergy_race_update`: audited, a proposal unless approved, #229) |
 | The intervals.icu copy | intervals.icu, a one-way copy of the plan for other services; never read as the plan, the week notes, the targets or the races | `vibesynergy_icu_events` (only to check the copy) | `vibesynergy_icu_*` only for what is outside the plan and on the athlete's request; it never becomes part of the plan, and a change to a plan session there is put back by the mirror |
-| Workouts on Garmin | VibeSynergy's own copies, built from the plan itself and not from its intervals.icu copy (#232): a session reaches Garmin also when intervals.icu refuses or is not set up (strength, pilates, mobility and core always; run, ride and swim when switched on under Settings → Garmin, else intervals.icu still delivers them). Switch intervals.icu's own Garmin push off, so there is one copy. Other workouts on the Garmin calendar (Garmin Coach, added by hand) are not VibeSynergy's: no tool shows them and they are no part of the plan or the advice (#153) | `vibesynergy_today.horizon` (are the coming days on Garmin; each `missing` session has a `cause`: `garmin_refused` or `mirror_refused` with the `error`, `sent` or `not_sent`; `pending` lists sessions changed minutes ago, no problem) | VibeSynergy builds them from the plan; you only write the plan. `sport` is intervals.icu's type (`Run`, `Ride`, `Swim`, `WeightTraining`, `Workout`, ...); `running`, `strength` or `mobility` (→ `Yoga`) is stored as that type, anything else is refused. Strength: `[garmin]` block with `weight=` per exercise. Mobility (#126): a `mobility_*` template from `vibesynergy_workout_library` (Garmin's mobility workout); light load: add, move or skip it like any session, never on a hard day. Core and stability (#250): a `core_*` template, `WeightTraining` in slot `core` (Garmin's strength workout without lap pauses); light to moderate load, the same rules |
+| Workouts on Garmin | VibeSynergy's own copies, built from the plan itself and not from its intervals.icu copy (#232): a session reaches Garmin also when intervals.icu refuses or is not set up (strength, pilates, mobility and core always; run, ride and swim when switched on under Settings → Sources → Garmin, else intervals.icu still delivers them). Switch intervals.icu's own Garmin push off, so there is one copy. Other workouts on the Garmin calendar (Garmin Coach, added by hand) are not VibeSynergy's: no tool shows them and they are no part of the plan or the advice (#153) | `vibesynergy_today.horizon` (are the coming days on Garmin; each `missing` session has a `cause`: `garmin_refused` or `mirror_refused` with the `error`, `sent` or `not_sent`; `pending` lists sessions changed minutes ago, no problem) | VibeSynergy builds them from the plan; you only write the plan. `sport` is intervals.icu's type (`Run`, `Ride`, `Swim`, `WeightTraining`, `Workout`, ...); `running`, `strength` or `mobility` (→ `Yoga`) is stored as that type, anything else is refused. Strength: `[garmin]` block with `weight=` per exercise. Mobility (#126): a `mobility_*` template from `vibesynergy_workout_library` (Garmin's mobility workout); light load: add, move or skip it like any session, never on a hard day. Core and stability (#250): a `core_*` template, `WeightTraining` in slot `core` (Garmin's strength workout without lap pauses); light to moderate load, the same rules |
 
 `vibesynergy_plan` and `vibesynergy_week` show planned against done. VibeSynergy is the only
 source of the plan (#111): the sync is one way, from VibeSynergy, and a change made in
@@ -205,8 +205,7 @@ choice (the removed plan-source command, a tool of another app such as `SendUser
 rule that does not exist). One such change anywhere sends the whole proposal to him, so send
 a lint fix on its own, never mixed with a content change. A proposal from an **advisory AI
 coach always waits**. `editorial=true` only asks; the reply's `editorial` says whether it was
-applied and why not (`reason`). The athlete sees every fix afterwards on Coach → Methods &
-rules and can undo it; an undone fix is not applied again without him. VibeSynergy makes the
+applied and why not (`reason`). The athlete sees every fix afterwards on Coach → Working method and can undo it; an undone fix is not applied again without him. VibeSynergy makes the
 same fixes itself once a day, so you rarely need to.
 
 `sources` gives `total` and `verified` per article. An evidence rule from an article with
@@ -232,7 +231,7 @@ Every run starts the same way:
 4. `vibesynergy_kb_get` for the articles the run needs; `vibesynergy_kb_search` for evidence rules.
 
 Then, per run. The time of each is its `due` in `tasks` (local time, `timezone` in the
-handbook); the athlete changes it in Coach → Settings, so read it, never assume it:
+handbook); the athlete changes it in Settings → AI coach, so read it, never assume it:
 
 | Run | When | Reads (in this order) | Writes | Report |
 | --- | --- | --- | --- | --- |
@@ -348,7 +347,7 @@ Report through your own private channel with the athlete (the chat or notificati
 offers); VibeSynergy has no outgoing coach message of its own. The coach feed entry is the
 durable record, the report is the reminder.
 
-**Contact window.** The athlete sets when any AI coach may reach him (Coach → Settings;
+**Contact window.** The athlete sets when any AI coach may reach him (Settings → AI coach;
 `contact_window` in `vibesynergy_coach_state` and the handbook: `start`, `end`, `timezone`,
 `open_now`, `opens_at`). Outside it, run and write your entries as usual, but send him
 nothing: no chat message, notification, push, mail, Garmin or Strava message. Hold your

@@ -13,18 +13,18 @@ One word per thing, in every text: the portal, the docs, the prompts and what a 
 | **AI coach** | AI-coach | The AI that coaches the athlete: it gives the advice, writes the reports and proposes plan changes. It is a role, not a product: whichever model does the work is the AI coach. Never "Claude", "the coach" or "the AI" where this role is meant. |
 | **AI app** | AI-app | A program that connects to VibeSynergy over MCP (the MCP client): a chat assistant, a coding agent, a routine. A different thing from the AI coach: an AI app can be the AI coach, or only read. Docs may name apps as examples ("an AI app such as …"). |
 | **AI harness** | AI-harnas | VibeSynergy's AI module: the task registry, the prompts and rules, the context chains, the output contract and the runner. |
-| **Provider**, **model** | aanbieder, model | Who runs the model and which one. A setting per task (Coach → Settings), never part of a prompt, a rule, a tool description or an id. |
+| **Provider**, **model** | aanbieder, model | Who runs the model and which one. A setting per task (Settings → AI coach), never part of a prompt, a rule, a tool description or an id. |
 | **Fixed rules** | vaste regels | The safety rules in code that compute a level without any model; the AI coach's advice is held against them. |
 
 A model or provider name appears only where one is chosen or talked to: the provider
 adapters (`coach_runner/model.py`), the model list and prices, and the provider settings in
-Coach → Settings.
+Settings → AI coach.
 `tests/test_model_neutral.py` fails when one shows up anywhere else a model or the athlete
 reads, and when the role is called anything but AI coach; the knowledge base warns
 (`knowledge.lint`, in the handbook's warnings and at a proposal) when a routine instruction
 (topic `coach-prompts`) or a COACH rule names a model. The same lint (#120) warns on retired
 names, rule ranges that do not match the rules in use, tools that do not exist and thresholds
-written as numbers; Coach → Methods & rules shows the warnings too. The warnings with a
+written as numbers; Coach → Working method shows the warnings too. The warnings with a
 mechanical fix are fixed without approval (#137, see the KB rule under Principles). See
 [Any provider](#any-provider).
 
@@ -75,7 +75,7 @@ One current advice per target day. The fixed advice run is the morning task at 0
 the check-in, a note, pain or an injury, a workout, the plan for that day or the next, a
 reply) makes a new version: compared by value against the inputs the newest run started
 from, after a wait of 5 minutes without changes (a note or pain at once), within a daily
-maximum (default 4, with its cost in Coach → Settings; at the maximum the rules give the
+maximum (default 4, with its cost in Settings → AI coach; at the maximum the rules give the
 advice with the reason `limit`). The injury check and check-in reaction run from these
 triggers. Every version stays; only a change of colour, safety level or a session decision
 is mailed. Details: [COACH_RUNNER.md](COACH_RUNNER.md#continuous-advice-90).
@@ -171,7 +171,7 @@ times is written by hand.
   time or setting of its own (a test refuses a clock time in it).
 - **The rest is generated.** `tasks` is the task register (`query/coach_tasks.py`), built
   from the registry (`coach_runner/registry.py`: triggers, contract, context chain, what a
-  task writes alone and what needs approval) and the settings (Coach → Settings: time,
+  task writes alone and what needs approval) and the settings (Settings → AI coach: time,
   days and switch per scheduled task). A schedule trigger in the registry carries no time
   (`daily`, `weekly`, …); `registry.when` puts it together with the settings. The missed-run
   check reads the same schedule: a run counts as missing three hours after its time (the
@@ -181,7 +181,7 @@ times is written by hand.
 
 ## Contact window (#119)
 
-When any AI coach may reach the athlete: Coach → Settings → Contact window, default
+When any AI coach may reach the athlete: Settings → AI coach → Contact window, default
 **07:00–23:00** in the install's time zone (Europe/Amsterdam), switchable, and an end before
 the start spans midnight. It holds for every AI coach; it is in `vibesynergy_coach_state`
 and the handbook (`contact_window`), so an external AI coach keeps to it on its own
@@ -268,7 +268,7 @@ layers (#60, #61, #62):
      (`query/kb_fix.py`); anything more, and every proposal from an advisory AI coach, waits
      for the athlete, who sees it as a diff. Coaching facts (content, rule meaning, plan
      facts, new rules) always need approval, unless grounded (below). Applied fixes are
-     listed on Coach → Methods & rules with an undo.
+     listed on Coach → Working method with an undo.
    - **Grounded KB changes** (#236, the athlete's decision of 01-12-2026): a proposal from
      the athlete's own agent or the primary AI coach applies at once as a version by its
      author when it is asked for by the athlete (`requested_by_athlete` with `request_ref`)
@@ -277,7 +277,7 @@ layers (#60, #61, #62):
      the coaching content is the AI coach's responsibility. Each one is a `kb_change` row,
      an entry of the shared change model (`query/change_entry.py`, the same shape as a plan
      revision): a feed entry (`kb_change`) and a notice "Kennisbank aangepast: …" with the
-     changed lines only, the reason, its basis and the author; Coach → Methods & rules marks
+     changed lines only, the reason, its basis and the author; Coach → Working method marks
      the text as recently changed and lists it with "Herstellen" (`knowledge.revert_change`,
      the #137 undo through `coach_log.revert`) and "Commentaar geven". Comments of plan
      revisions and KB changes live in one table (`change_comment`, subject and id). The
@@ -329,7 +329,7 @@ task.
 | 14 | Monthly report | schedule, monthly (day 1–28) | report: trend, fitness, goals | the report | – | API runner (since 10-11) |
 | 15 | Prediction scoring | after every sync | scored predictions | scores | – | code (`predictions.score_due`); not switchable: bookkeeping, no model, no cost |
 | 16 | Missed-run watch | event: coach.run_missed | alert; today's report caught up once | the alert, the catch-up | – | code, in the registry (since 10-11) |
-| 17 | Plan fallback | on demand | Excel and PDF of the plan (Planning → Download) | – | – | portal download (since 10-11; the Google Sheet routine is retired) |
+| 17 | Plan fallback | on demand | Excel and PDF of the plan (Plan → Season → Download) | – | – | portal download (since 10-11; the Google Sheet routine is retired) |
 | 18 | Knowledge-base care | schedule: 15th of the month (default 10:34) | five oldest articles checked, change proposals, answers to the athlete's comments on KB changes | the report; grounded KB changes (applied at once with an entry, #236); answers to comments (context `kb_comments`) | KB changes without grounds (approved in VibeSynergy; direct writes refused) | API runner (since 10-11) |
 | 19 | Plan draft | manual | draft plan; `plan_builder.apply` stores it as the season layer through one plan revision (#229 phase 2) | the revision (applied at once, with undo and comments) | – | new |
 | 20 | Replan, "Schema herzien" (#229) | event: a race or event, the plan builder settings, a new injury or a missed week changed, the athlete commented on a revision, or a KB trigger fired (#259: partial week, missed key session, extra load, injury cleared, low readiness, new threshold, fitness drift, race result, season end, a method's own; `[triggers]` in `season-method` and the method articles, action tune, rerender or replan) (`coach_runner/replan.py`, a fingerprint like the advice triggers; after five quiet minutes, one at a time, at most `[coach_runner] replans_per_day`); a change carried out on purpose (the athlete's Doorvoeren after the preview, or a setting, race or event he asked an AI coach to change, #245) has already applied the builder's revision and queues the task at once, without the quiet wait, to fine-tune that revision (`replan.queue_now`); a draft is never read | revised season plan: one plan revision with feed entry, notice, undo and comments | the builder's revision from the first affected week (`plan_builder.apply`); the AI coach's fine-tuning inside that revision (`vibesynergy_revision_tune` → `plan_revision.amend`); answers to comments; when the run ends, however it ends, one intervals.icu mirror of the whole revision (the mirror waits while the run writes) and, when the revision touches today or tomorrow, a new version of the daily advice (change kind `revision`) | – (the athlete's decision of 01-12-2026: applied at once) | API runner since phase 3, **off** unless `[coach_runner] replan = true` (then it only logs, `replan.would_run`); prompt `coach-prompt-replan`, rules `REPLAN_RULES`, context `revision`, `revision_comments`, `races`, `plan_horizon`, `fitness`, `recent_words` |

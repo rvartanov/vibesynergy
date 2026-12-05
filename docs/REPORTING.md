@@ -16,7 +16,7 @@ Something doesn't work as it should. It's picked up when these are in it (the fo
 |---|---|---|
 | What happened | To know what to look for | "Planning shows an empty week" |
 | What you expected | Sometimes it works as designed | "My sessions for next week" |
-| Steps to make it happen again | Without them it can't be checked or fixed | "Open Planning → Next week" |
+| Steps to make it happen again | Without them it can't be checked or fixed | "Open Plan → Week, go to next week" |
 | Version | Fixed already, or new? | `0.0.1a1 · cd25eae` (footer, or `vibesynergy version`) |
 | How it's installed | Container, uv or source behave differently | "Container on Docker Desktop" |
 | Computer and browser | Some bugs only show in one | "macOS 15, Safari 18" |
