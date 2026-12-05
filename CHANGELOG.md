@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.44 – 5-12-2026
+
 - VibeSynergy no longer removes a Garmin workout it did not create (#302). A workout of
   yours with the same name as a planned session on that day stays on your calendar and in
   your workout library; the Planning page names it as twice on your Garmin, so you can

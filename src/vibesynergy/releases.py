@@ -51,6 +51,17 @@ class Release:
 RELEASES: tuple[Release, ...] = (
     # The next release goes below this line.
     Release(
+        "0.1.0-beta.0.44",
+        date(2026, 12, 5),
+        (
+            "290-tests-race-weeks",
+            "290-race-load",
+            "290-day-choices",
+            "302-garmin-own-only",
+            "303-app-permissions",
+        ),
+    ),
+    Release(
         "0.1.0-beta.0.43",
         date(2026, 12, 4),
         (
