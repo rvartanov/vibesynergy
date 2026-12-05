@@ -13,6 +13,7 @@ from vibesynergy.model import PlannedItem
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.query import garmin_strength as gs
 from vibesynergy.query import horizon, icu_plan
+from vibesynergy.sources.garmin import calendar_read
 from vibesynergy.sources.intervals_icu.mappers import map_events
 from vibesynergy.store.schema import garmin_strength_delivery
 
@@ -164,6 +165,7 @@ class Garmin:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
         self.next = 500
+        self.on_calendar: dict[int, str] = {}  # scheduled id -> day, as Garmin holds it
 
     def upload_workout(self, workout):
         self.calls.append(("upload", workout["workoutName"]))
@@ -172,10 +174,24 @@ class Garmin:
 
     def schedule_workout(self, workout_id, day):
         self.calls.append(("schedule", workout_id, day))
+        self.on_calendar[workout_id + 10_000] = day
         return {"workoutScheduleId": workout_id + 10_000}
 
     def unschedule_workout(self, scheduled_id):
         self.calls.append(("unschedule", scheduled_id))
+        self.on_calendar.pop(scheduled_id, None)
+
+    def get_scheduled_workouts(self, year, month):
+        """A fresh read of one month: what is scheduled, next to an activity."""
+        self.calls.append(("read", year, month))
+        prefix = f"{year:04d}-{month:02d}"
+        items = [{"itemType": "activity", "id": 1, "date": f"{prefix}-01"}]
+        items += [
+            {"itemType": "workout", "id": ident, "date": day}
+            for ident, day in self.on_calendar.items()
+            if day.startswith(prefix)
+        ]
+        return {"calendarItems": items}
 
     def delete_workout(self, workout_id):
         self.calls.append(("delete", workout_id))
@@ -270,7 +286,10 @@ def _synced(runtime, at) -> None:
         conn.execute(dataset_state.delete())
         conn.execute(
             dataset_state.insert().values(
-                source="garmin", dataset="scheduled_workouts", last_success_at=at
+                source="garmin",
+                dataset="scheduled_workouts",
+                last_success_at=at,
+                cursor=calendar_read.stamp(at, TODAY, DAY, []),
             )
         )
 
@@ -357,7 +376,10 @@ def test_a_session_removed_in_garmin_is_put_back_after_the_next_calendar_sync(ru
             conn.execute(dataset_state.delete())
             conn.execute(
                 dataset_state.insert().values(
-                    source="garmin", dataset="scheduled_workouts", last_success_at=at
+                    source="garmin",
+                    dataset="scheduled_workouts",
+                    last_success_at=at,
+                    cursor=calendar_read.stamp(at, TODAY, DAY, []),
                 )
             )
 
@@ -367,7 +389,9 @@ def test_a_session_removed_in_garmin_is_put_back_after_the_next_calendar_sync(ru
     gs.reconcile(runtime.engine, lambda: api, TODAY)
     assert api.calls == []
 
-    # A later sync without it: delivered again.
+    # The athlete removed it in Garmin; a later sync without it: delivered again, once a
+    # fresh read of the month agrees (#323).
+    api.on_calendar.clear()
     synced(datetime.now(UTC) + timedelta(hours=1))
     gs.reconcile(runtime.engine, lambda: api, TODAY)
     assert ("upload", "⚡ Kracht AA 40'") in api.calls
@@ -589,3 +613,266 @@ def test_per_type_marks_rename_strength_and_keep_the_guard_quiet(runtime) -> Non
     gs.reconcile(runtime.engine, lambda: api, TODAY, mark=marks)
     assert api.calls[0] == ("upload", "\U0001f3cb️ Kracht AA 40'")
     assert horizon.status(runtime.engine, TODAY, 9, (), mark=marks)["outdated"] == []
+
+
+# #323: only a complete calendar read that started after the delivery can say a workout was
+# removed from Garmin, and Garmin is asked again before anything is put back.
+
+LATER = date(2026, 11, 4)
+
+
+def _events(runtime, events: list[dict]) -> None:
+    stored = runtime.raw.put(
+        source="intervals_icu",
+        dataset="events",
+        item_key="calendar",
+        payload=json.dumps(events).encode(),
+        content_type="application/json",
+    )
+    with runtime.engine.begin() as conn:
+        write_records(
+            conn,
+            list(map_events(runtime.raw.load(stored.id))),
+            source="intervals_icu",
+            raw_item_id=stored.id,
+        )
+    adopt_icu_plan(runtime.engine)
+
+
+TWO = [
+    EVENT,
+    {**EVENT, "id": 3002, "start_date_local": "2026-11-04T00:00:00", "name": "Kracht B"},
+]
+
+
+def _read(runtime, *, hours: float = 1, first=TODAY, last=date(2026, 11, 30), doubtful=()):
+    """The stored calendar's last finished read, ``hours`` from now."""
+    from datetime import UTC, datetime, timedelta
+
+    from vibesynergy.store.schema import dataset_state
+
+    at = datetime.now(UTC) + timedelta(hours=hours)
+    with runtime.engine.begin() as conn:
+        conn.execute(dataset_state.delete())
+        conn.execute(
+            dataset_state.insert().values(
+                source="garmin",
+                dataset="scheduled_workouts",
+                last_success_at=at,
+                cursor=calendar_read.stamp(at, first, last, list(doubtful)),
+            )
+        )
+
+
+def _putbacks(runtime) -> int:
+    from sqlalchemy import func
+
+    from vibesynergy.store.schema import mirror_putback
+
+    with runtime.engine.connect() as conn:
+        return conn.execute(select(func.count()).select_from(mirror_putback)).scalar()
+
+
+def _writes(api) -> list[tuple]:
+    return [c for c in api.calls if c[0] != "read"]
+
+
+def _delivered_two(runtime) -> Garmin:
+    """Two sessions delivered; the stored calendar (no copies written) lists neither."""
+    _events(runtime, TWO)
+    api = Garmin()
+    assert gs.reconcile(runtime.engine, lambda: api, TODAY)["delivered"] == 2
+    api.calls.clear()
+    return api
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        None,  # a read that is still running, failed or was cut off leaves none
+        {"hours": 0},  # started before the delivery had time to show
+        {"first": TODAY, "last": TODAY},  # a windowed read ("today") that misses the days
+        {"doubtful": ["2026-11"]},  # Garmin left the scheduled workouts out of a reply
+    ],
+)
+def test_an_incomplete_calendar_read_never_puts_back(runtime, read) -> None:
+    api = _delivered_two(runtime)
+    if read is not None:
+        _read(runtime, **read)
+    result = gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert api.calls == [] and result["delivered"] == 0
+    assert _putbacks(runtime) == 0
+
+
+def test_a_stored_calendar_that_missed_them_is_checked_with_garmin_first(runtime) -> None:
+    """The incident: the stored calendar lists none of the delivered workouts, but Garmin
+    still has them. A fresh read says so: nothing is withdrawn, nothing put back."""
+    api = _delivered_two(runtime)
+    _read(runtime)
+    result = gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert api.calls == [("read", 2026, 11)]
+    assert result["delivered"] == 0 and _putbacks(runtime) == 0
+    # Judged again only by a calendar read that starts well after this check.
+    _read(runtime, hours=5 / 60)
+    api.calls.clear()
+    gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert api.calls == []
+
+
+def test_many_gone_and_garmin_answers_without_workouts_is_doubt(runtime) -> None:
+    api = _delivered_two(runtime)
+    api.on_calendar.clear()  # the fresh reply too has no scheduled workout at all
+    _read(runtime)
+    result = gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert _writes(api) == [] and _putbacks(runtime) == 0
+    assert len(result["doubted"]) == 2
+
+
+def test_no_fresh_read_skips_the_round(runtime) -> None:
+    _delivered_two(runtime)
+    _read(runtime)
+
+    class Unreachable(Garmin):
+        def get_scheduled_workouts(self, year, month):
+            raise RuntimeError("Garmin Connect unreachable")
+
+    down = Unreachable()
+    result = gs.reconcile(runtime.engine, lambda: down, TODAY)
+    assert down.calls == [] and len(result["doubted"]) == 2
+    assert _putbacks(runtime) == 0
+
+
+def test_one_removed_while_the_other_stays_is_put_back(runtime) -> None:
+    api = _delivered_two(runtime)
+    removed = next(i for i, day in api.on_calendar.items() if day == DAY.isoformat())
+    del api.on_calendar[removed]  # the athlete removed one in Garmin
+    _read(runtime)
+    result = gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert result["delivered"] == 1
+    assert ("unschedule", removed) in api.calls
+    assert _putbacks(runtime) == 1
+
+
+def test_vibesynergys_own_redelivery_is_never_a_put_back(runtime) -> None:
+    """New thresholds, a replan or a moved day change the workout: VibeSynergy replaces it
+    itself, even when the stored calendar does not list the old one."""
+    api = _delivered_two(runtime)
+    _read(runtime)
+    changed = [{**e, "description": BLOCK.replace("reps=15", "reps=12")} for e in TWO]
+    _events(runtime, changed)
+    result = gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert result["delivered"] == 2
+    assert ("read", 2026, 11) not in api.calls  # no doubt to settle: it is ours to replace
+    assert _putbacks(runtime) == 0
+
+
+def test_a_moved_session_is_judged_on_the_day_it_was_delivered(runtime) -> None:
+    from vibesynergy.store.schema import garmin_strength_delivery as d
+
+    api = _delivered_two(runtime)
+    # The ledger says it went out on a day the read does not cover.
+    with runtime.engine.begin() as conn:
+        conn.execute(d.update().values(event_date=date(2026, 12, 20)))
+    _read(runtime)
+    gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert ("read", 2026, 11) not in api.calls
+
+
+def _calendar_source(runtime, replies: list[dict], fail: bool = False):
+    from vibesynergy.sources.base import FetchedItem
+
+    source = runtime.registry.get("garmin", require_enabled=False)
+    spec = next(s for s in source.datasets() if s.name == "scheduled_workouts")
+
+    def fetch(dataset, window):
+        reply = replies.pop(0)
+        yield FetchedItem("2026-11", reply, request={"dataset": dataset.name}, window=window)
+        if fail:
+            raise RuntimeError("Garmin Connect unreachable")
+
+    source.fetch = fetch  # type: ignore[method-assign]
+    return source, spec
+
+
+def _reply(*ids: int) -> dict:
+    items = [{"itemType": "activity", "id": 1, "date": "2026-11-01"}]
+    items += [{"itemType": "workout", "id": i, "date": "2026-11-20", "title": "x"} for i in ids]
+    return {"calendarItems": items}
+
+
+def test_the_calendar_sync_notes_what_a_read_covered_and_doubts_a_glitch(
+    runtime, monkeypatch
+) -> None:
+    from vibesynergy.core.timeutil import Window
+    from vibesynergy.sync import engine as sync_engine
+
+    monkeypatch.setattr(sync_engine, "today_in", lambda tz: date(2026, 11, 10))
+    window = Window(date(2026, 11, 10), date(2026, 11, 30))
+    source, spec = _calendar_source(runtime, [_reply(71, 72), _reply(), _reply(), _reply(73)])
+
+    runtime.sync.sync_dataset(source, spec, window)
+    read = calendar_read.latest(runtime.engine)
+    assert read is not None and read.complete
+    assert (read.first, read.last) == (window.start, window.end)
+    # Garmin leaves the scheduled workouts out: this read judges nothing.
+    runtime.sync.sync_dataset(source, spec, window)
+    assert calendar_read.latest(runtime.engine).doubtful == ("2026-11",)
+    # A next read agrees: the month is believed.
+    runtime.sync.sync_dataset(source, spec, window)
+    assert calendar_read.latest(runtime.engine).complete
+    runtime.sync.sync_dataset(source, spec, window)
+    assert calendar_read.latest(runtime.engine).complete
+
+
+def test_a_failed_calendar_read_leaves_no_read(runtime) -> None:
+    from vibesynergy.core.timeutil import Window
+
+    window = Window(date(2026, 11, 10), date(2026, 11, 30))
+    source, spec = _calendar_source(runtime, [_reply(71), _reply(71)])
+    runtime.sync.sync_dataset(source, spec, window)
+    assert calendar_read.latest(runtime.engine) is not None
+    source, spec = _calendar_source(runtime, [_reply(71)], fail=True)
+    assert runtime.sync.sync_dataset(source, spec, window).error
+    assert calendar_read.latest(runtime.engine) is None
+
+
+def test_garmin_put_backs_count_anew_after_migration_0080(tmp_path) -> None:
+    """The false put-backs before #323 neither keep the alert alive nor count to a hold."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import create_engine, text
+
+    from vibesynergy.query import plan_conflict
+    from vibesynergy.store import db
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'before.sqlite'}")
+    try:
+        db.upgrade(engine, "0079")
+        now = datetime.now(UTC)
+        with engine.begin() as conn:
+            for minutes in (90, 40):
+                at = (now - timedelta(minutes=minutes)).isoformat(timespec="microseconds")
+                for item in ("plan:a", "plan:b", "plan:c"):
+                    conn.execute(
+                        text(
+                            "INSERT INTO mirror_putback (mirror, item, name, run, at, put_back) "
+                            "VALUES ('garmin', :item, 'Session', :at, :at, 1)"
+                        ),
+                        {"item": item, "at": at},
+                    )
+            conn.execute(
+                text(
+                    "INSERT INTO mirror_putback (mirror, item, name, run, at, put_back) "
+                    "VALUES ('intervals', 'plan:z', 'Ride', :at, :at, 1)"
+                ),
+                {"at": now.isoformat(timespec="microseconds")},
+            )
+        assert [s["mirror"] for s in plan_conflict.status(engine)] == ["garmin"]
+        db.upgrade(engine)
+        assert plan_conflict.status(engine) == []
+        assert not plan_conflict.held(engine, plan_conflict.GARMIN)
+        with engine.connect() as conn:
+            kept = conn.execute(text("SELECT count(*) FROM mirror_putback")).scalar()
+        assert kept == 7  # history stays; only the count starts again
+    finally:
+        engine.dispose()

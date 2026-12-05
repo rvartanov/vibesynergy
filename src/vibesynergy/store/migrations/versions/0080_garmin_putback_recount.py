@@ -6,15 +6,15 @@ app changing the plan. Those put-backs were VibeSynergy's own doing, so they mus
 the plan-conflict alert alive or count toward a hold.
 
 The mirror's own reset does that, as when the athlete confirms under Waiting for you
-(``plan_conflict.resume``): ``mirror_hold.reset_at`` for Garmin becomes now and a hold is
-lifted. Put-backs before it are ignored; the rows stay as history and expire after 30 days.
-intervals.icu and the calendar are left as they are.
+(``plan_conflict.resume``): ``mirror_hold.reset_at`` for Garmin becomes the time of the
+latest Garmin put-back and a hold is lifted. The count only takes put-backs after the reset,
+so every earlier one is ignored; the rows stay as history and expire after 30 days. A
+database without Garmin put-backs is left as it is, and so are intervals.icu and the
+calendar.
 
 Revision ID: 0080
 Revises: 0079
 """
-
-from datetime import UTC, datetime
 
 import sqlalchemy as sa
 from alembic import op
@@ -30,11 +30,15 @@ BY = "update #323"
 
 def upgrade() -> None:
     conn = op.get_bind()
-    now = datetime.now(UTC).isoformat(timespec="microseconds")
+    latest = conn.execute(
+        sa.text("SELECT max(at) FROM mirror_putback WHERE mirror = :mirror"), {"mirror": MIRROR}
+    ).scalar()
+    if latest is None:
+        return
     found = conn.execute(
         sa.text("SELECT mirror FROM mirror_hold WHERE mirror = :mirror"), {"mirror": MIRROR}
     ).first()
-    values = {"mirror": MIRROR, "now": now, "by": BY}
+    values = {"mirror": MIRROR, "now": latest, "by": BY}
     if found is None:
         conn.execute(
             sa.text(

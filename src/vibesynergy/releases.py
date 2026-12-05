@@ -1056,6 +1056,13 @@ ITEMS: tuple[Item, ...] = (
         "pace Garmin really holds. After a push vibesynergy_thresholds compares with "
         "Garmin's settings as they were right after it.",
     ),
+    Item(
+        "323-garmin-false-putback",
+        "you",
+        "No more false 'another app keeps changing your plan in Garmin' alert. A workout "
+        "counts as removed from Garmin only when a complete read of Garmin's calendar and a "
+        "fresh one agree; VibeSynergy replacing its own workouts never counts.",
+    ),
 )
 
 VERSION = RELEASES[0].version

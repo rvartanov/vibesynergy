@@ -75,6 +75,15 @@ separately, so an ended or replaced plan may need the next calendar refresh befo
 old workouts are removed. Assessment plan inputs use stable item fields in date, kind,
 source and source-ID order; raw receipt metadata is excluded.
 
+The same reply can also leave out every scheduled workout (`itemType` `workout`) while the
+rest of the month is there (#323). Each finished `scheduled_workouts` read notes in its
+`dataset_state.cursor` when it started, which days its window covered, and which months
+were doubtful: a month that came back without any scheduled workout while its stored reply
+had one dated today or later. The sync clears the cursor when it starts, so a running,
+failed or cut-off read leaves none. A doubtful month is believed when the next read agrees.
+Garmin delivery judges a delivered workout removed only from a complete read (see
+[FEATURES.md](FEATURES.md), Plan).
+
 \* History datasets: every version stays mapped, so zones and thresholds are known as they
 were on each date (`zone_set.valid_from`).
 

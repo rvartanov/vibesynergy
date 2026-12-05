@@ -317,7 +317,15 @@ Details: [SOURCES.md](SOURCES.md).
   changes and deletes only the workouts its delivery ledger says it created (#302): a
   same-name workout on the same day that it did not create (an earlier intervals.icu copy,
   or your own) stays, and "Are your workouts on your watch?" names it as twice on your
-  Garmin, so you can remove it by hand.
+  Garmin, so you can remove it by hand. A delivered workout you remove in Garmin is put back,
+  but only when a complete read of Garmin's calendar says it is gone (#323): the read
+  started at least 10 minutes after the delivery, covered that day, finished without an
+  error and was not doubtful (Garmin sometimes answers a month without its scheduled
+  workouts), and a fresh read of that month agrees. A one-day or failed read never counts.
+  When two or more sessions of a month are gone and the fresh read shows no scheduled
+  workout at all, or Garmin cannot be read, nothing is put back and the sessions wait for
+  the next calendar read. VibeSynergy replacing its own workout (new thresholds, a replan,
+  a moved day) is never a put-back.
 - **Races**: VibeSynergy's own race list with an A/B/C priority per race (Plan → Season,
   `vibesynergy_race_set_priority`). On Season the races and events are an accordion (#247):
   each a closed row with its countdown, name, priority and a one-line summary; opening one
@@ -952,7 +960,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   other app is stopped, and your plan goes back. Your own changes keep going out meanwhile.
   The calendar is never put back, so its alert only names what changed. The numbers are
   settings: `[alerts] plan_conflict_repeats`, `plan_conflict_hours`,
-  `plan_conflict_stop_after`.
+  `plan_conflict_stop_after`. A Garmin put-back counts only when Garmin confirms the workout
+  gone (#323); the update with #323 starts the Garmin count anew, so earlier false
+  put-backs neither keep this alert going nor stop the delivery.
 
 ## Settings
 

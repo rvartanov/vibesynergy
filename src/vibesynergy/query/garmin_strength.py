@@ -67,6 +67,9 @@ MARKER = "[garmin]"
 LOOKAHEAD_DAYS = 21
 # A calendar sync this long after a delivery has had time to normalise it.
 SEEN_AFTER = timedelta(minutes=10)
+# This many sessions of one month gone at once, with no other scheduled workout left in a
+# fresh read of it, is doubt about the reading rather than a removal (#323).
+DOUBT_MANY = 2
 DESCRIPTION_MAX = 1000
 CLASSES = {
     "pilates": (8, "pilates"),
@@ -718,9 +721,9 @@ def _went_missing(engine, row: dict[str, Any], read) -> bool:
 
 def _confirm_gone(api, rows: dict[str, dict[str, Any]]) -> tuple[set[str], set[str]]:
     """Ask Garmin again before putting anything back (#323): the sessions a fresh read of
-    their months confirms gone, and the ones in doubt. A month whose fresh reply holds no
-    scheduled workout at all, or that cannot be read, is doubt: nothing of it is put back
-    in this round."""
+    their months confirms gone, and the ones in doubt. A month that cannot be read, or whose
+    fresh reply holds no scheduled workout at all while ``DOUBT_MANY`` or more sessions
+    would go back, is doubt: nothing of it is put back in this round."""
     from vibesynergy.sources.garmin import calendar_read
 
     months: dict[tuple[int, int], list[str]] = {}
@@ -736,7 +739,9 @@ def _confirm_gone(api, rows: dict[str, dict[str, Any]]) -> tuple[set[str], set[s
             log.warning("Garmin: calendar %d-%02d not read again (%s)", year, month, exc)
             doubted.update(keys)
             continue
-        if not calendar_read.workout_items(reply):
+        if len(keys) >= DOUBT_MANY and not calendar_read.workout_items(reply):
+            # Several sessions and every other scheduled workout gone at once: more likely
+            # a reply that left them out than an athlete clearing the month.
             log.warning("Garmin: calendar %d-%02d again without scheduled workouts", year, month)
             doubted.update(keys)
             continue
