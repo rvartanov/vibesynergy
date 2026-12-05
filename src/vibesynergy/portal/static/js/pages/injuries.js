@@ -13,6 +13,7 @@ import { alpha, mount, series, token, tooltipBase } from "../charts.js";
 import { dropForm, keepForms, markClean } from "../dirty_forms.js";
 import { complaintTitle, esc, isNum, longDate, number, shortDate } from "../format.js";
 import { N, language, t } from "../i18n.js";
+import { patternFieldsHtml, patternValues } from "../quicklog.js";
 
 const KEEP = "complaints";
 const KINDS = { niggle: N("Niggle"), injury: N("Injury"), illness: N("Illness") };
@@ -119,6 +120,7 @@ function addHtml(data, today) {
           <label>${esc(t("Kind"))} ${select("kind", c.kinds.map((k) => [k, cap(t(k))]), "niggle", "complaint-add-kind")}</label>
           <label>${esc(t("Date"))} <input class="btn" type="date" name="date" value="${esc(today)}" max="${esc(today)}"></label>
           <label class="check"><input type="checkbox" name="affects_movement"> ${esc(t("It changes how I move"))}</label>
+          ${patternFieldsHtml(c)}
           <label class="diary-text">${esc(t("Note"))} <input class="btn wide" name="note" maxlength="500" placeholder="${esc(t("e.g. tight after the long run"))}"></label>
           <p class="actions"><button class="btn primary" type="submit">${esc(t("Log pain"))}</button>
             <button class="btn" type="button" data-complaint-add-cancel>${esc(t("Cancel"))}</button></p>
@@ -128,11 +130,18 @@ function addHtml(data, today) {
     </form>`;
 }
 
+// The pattern of an entry (#328) in a few words; only what was filled in.
+function patternText(e) {
+  const parts = [e.frequency, e.duration].filter(Boolean).map((w) => t(w));
+  if (e.provoking?.length) parts.push(e.provoking.join(", "));
+  return parts.join(", ");
+}
+
 function painLogHtml(log) {
   if (!log?.length) return `<p class="sub">${esc(t("No pain logged yet."))}</p>`;
   const rows = [...log].reverse().slice(0, 21).map((e) => `<tr><th scope="row">${esc(shortDate(e.date))}</th>
     <td class="num">${isNum(e.pain) ? `${esc(number(e.pain))}/10` : "—"}</td>
-    <td>${e.affects_movement ? esc(t("changes how you move")) : ""}</td><td>${esc(e.note || "")}</td></tr>`).join("");
+    <td>${e.affects_movement ? esc(t("changes how you move")) : ""}</td><td>${esc([patternText(e), e.note].filter(Boolean).join(" · "))}</td></tr>`).join("");
   return `<div class="table-wrap"><table aria-label="${esc(t("Pain log"))}"><thead><tr><th scope="col">${esc(t("Day"))}</th><th scope="col" class="num">${esc(t("Pain"))}</th><th scope="col"><span class="visually-hidden">${esc(t("Movement"))}</span></th><th scope="col">${esc(t("Note"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
@@ -155,6 +164,7 @@ function itemHtml(item, { canWrite, open = false, choices }) {
         <label for="${id}-timing">${esc(t("When"))}</label>
         ${select("timing", choices.timings.map((w) => [w, t(TIMING_LABELS[w])]), "after", `${id}-timing`)}
         <label class="check"><input type="checkbox" name="affects_movement"> ${esc(t("It changes how I move"))}</label>
+        ${patternFieldsHtml(choices)}
         <label for="${id}-note">${esc(t("Note"))}</label>
         <input class="btn" id="${id}-note" name="note" maxlength="500">
         <p class="actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button>
@@ -295,6 +305,7 @@ function bindItem(li, view, ctx, state) {
         timing: f.get("timing"),
         affects_movement: f.get("affects_movement") === "on",
         note: String(f.get("note") || "").trim() || null,
+        ...patternValues(painForm),
       });
       dropForm(KEEP, painForm.dataset.dirtyKey);
       const fresh = await redrawItem(li, view, ctx, state, "[data-complaint-pain] [type=submit]");
@@ -419,6 +430,7 @@ function bindAdd(view, ctx, state) {
         date: f.get("date"),
         affects_movement: f.get("affects_movement") === "on",
         note: String(f.get("note") || "").trim() || null,
+        ...patternValues(form),
       });
       dropForm(KEEP, "complaint-add");
       markClean("complaint-add");

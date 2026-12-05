@@ -41,6 +41,11 @@ def injury_choices() -> dict[str, Any]:
         "kinds": journal.KINDS,
         "statuses": journal.STATUSES,
         "timings": journal.TIMINGS,
+        # The pattern of the pain (#328).
+        "frequencies": journal.FREQUENCIES,
+        "durations": journal.DURATIONS,
+        "characters": journal.CHARACTERS,
+        "courses": journal.COURSES,
     }
 
 
@@ -251,5 +256,11 @@ def register(kit: PortalKit) -> None:
                 note_text=request.note,
                 status=request.status,
                 notes_text=request.notes,
+                pattern={
+                    name: value
+                    for name in journal.PATTERN_FIELDS
+                    if (value := getattr(request, name)) is not None
+                }
+                or None,
             )
         )

@@ -290,9 +290,11 @@ provider or model, and the server enforces them for every write tool
   level, at least one reason; a level milder than the rules' needs `override_reason`).
   It is a check of form and validity, never of approval: what needs approval follows from
   the connection's role (see "Roles per connection"). The rule that `sick`,
-  `red_flag_note`, `pain_7` and `affects_movement` can never be softened applies to every
-  AI coach that acts on its own (the runner, the primary and an advisory AI coach), not
-  to the athlete's own agent. The
+  `red_flag_note`, `pain_7`, `affects_movement`, `pain_worsening` and `pain_scoped` (#328)
+  can never be softened applies to every AI coach that acts on its own (the runner, the
+  primary and an advisory AI coach), not to the athlete's own agent; such a coach can also
+  never give `keep` to a session in the floor's `restricted_sessions` (its sport loads the
+  region of a scoped complaint). The
   stored entry has `meta.safety` and `meta.harness` (`version`, `via` runner or mcp, `task`,
   `stamp`, `current`, `follows_current`, `rules_floor`); a write under an old or missing
   stamp is stored with a warning in `meta.warnings`. `vibesynergy_coach_handbook` has the
@@ -476,6 +478,30 @@ provider or model, and the server enforces them for every write tool
   with fixed warning rules (pain above 3/10, worse 3 days running, pain that changes
   movement, a returning complaint, no update for a week). `vibesynergy_day` includes the
   day's notes, check-in and open injuries.  The diary tables are also available to `vibesynergy_sql`.
+- The pattern of a pain entry (#328): `vibesynergy_log_injury` takes, all optional,
+  `pain_rest`, `pain_movement` (during the movements in `provoking`), `pain_exercise` (with
+  `pain_exercise_sport`) and `pain_after` (each 0-10), `pain_night` (true/false),
+  `frequency` (`intermittent`, `frequent`, `continuous`), `duration` (`seconds`, `minutes`,
+  `hours`, `persistent`), `character` (any of `sharp`, `dull`, `burning`, `radiating`,
+  `electric`), `provoking` (movements or activities, free text) and `course` (`better`,
+  `stable`, `worse`). Leave out what the athlete did not say: unknown is stored as NULL,
+  never 0, and keeps the strict rule. `pain` is the day's maximum; with a pattern it may be
+  left out (the highest score is the maximum) and `timing` follows from it. An entry with
+  only a score keeps its old meaning. `vibesynergy_injuries` returns per injury `latest` (the
+  latest entry with its pattern) and `injury_method` (what the knowledge base says about the
+  region: `max_pain`, `region.sports`, `region.exercises`, `resume`).
+- The safety rules per complaint and per sport (#328): high pain (7/10 or more) rests the
+  whole day, as before, unless the latest entry says it is `intermittent`, lasts `seconds` or
+  `minutes`, comes with movements (`pain_movement` is the high score) and `pain_rest` is
+  known and lower, `pain_night` is `false` (unknown is strict too), no radiating or
+  electric character and not getting worse. Then only the sports the knowledge-base article `injury-method` lists for that body
+  part rest (rule `pain_scoped`, hard), the rest of the day has no hard work (`flag`), and the
+  advice recommends having it assessed. Without that article, its `[scoped] max_pain` or a
+  table for the body part, the whole day rests and the advice names the missing rule. The
+  rules' outcome (`vibesynergy_today`, `safety` and the brief) carries `sports` (per sport
+  family the level where it is stricter than the day), `restricted_sessions` and
+  `restrictions` (per complaint what triggered what, what rests, what stays fine and what
+  must be true to resume).
 - The diary in analyses: `checkin.*` (1-5) and `pain.max` (worst pain of the day, 0-10)
   are metrics like any other (series, stats, correlate, …). Baselines and anomaly
   detection leave days tagged `sick` out of the personal norm by default (the day itself

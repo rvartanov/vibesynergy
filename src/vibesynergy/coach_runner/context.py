@@ -29,8 +29,10 @@ log = logging.getLogger(__name__)
 # replan task's ``revision`` and ``revision_comments``, #229 phase 3; 9: the knowledge-base
 # care task's ``kb_comments``, the athlete's comments on grounded KB changes, #236; 10: the
 # stable base blocks move into the shared cached prefix and the races leave ``athlete`` for
-# ``race_calendar``, #260).
-VERSION = 10
+# ``race_calendar``, #260; 11: the safety block's floor has ``sports``,
+# ``restricted_sessions``, ``restrictions`` and ``skips_to_reconsider``, and each injury its
+# body part and latest pattern, #328).
+VERSION = 11
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
@@ -120,15 +122,26 @@ def _communication(rt, day, cache):
 def _injury_log(rt, day) -> list[dict[str, Any]]:
     from vibesynergy.query import journal
 
-    return [
-        {
+    out = []
+    for row in journal.injuries(rt.engine, day, days=14):
+        item = {
             "title": row.get("title"),
             "status": row.get("status"),
             "latest_pain": row.get("latest_pain"),
             "warnings": row.get("warnings"),
         }
-        for row in journal.injuries(rt.engine, day, days=14)
-    ]
+        latest = row.get("latest") or {}
+        # The pattern of the latest pain entry (#328): what is not there is unknown, not 0.
+        pattern = {k: latest[k] for k in journal.PATTERN_FIELDS if latest.get(k) is not None}
+        if pattern:
+            item.update(
+                body_part=row.get("body_part"),
+                side=row.get("side"),
+                latest_date=latest.get("date"),
+                pattern=pattern,
+            )
+        out.append(item)
+    return out
 
 
 def _safety(rt, day, cache):
@@ -161,7 +174,20 @@ def _safety(rt, day, cache):
             "rules": safety.get("rules") or [],
             "reasons": safety.get("reasons") or [],
             "notes": safety.get("notes") or [],
+            # Per sport and per complaint (#328), only when a complaint restricts a sport.
+            **(
+                {
+                    "sports": safety["sports"],
+                    "restricted_sessions": safety.get("restricted_sessions") or [],
+                }
+                if safety.get("sports")
+                else {}
+            ),
+            **({"restrictions": safety["restrictions"]} if safety.get("restrictions") else {}),
         },
+        # Plan skips that a newer pain entry may no longer call for (#328): reconsider them;
+        # nothing is put back on its own.
+        **_reconsider(rt, day, safety),
         # The night's sleep check (#100): the mark, the reasons, the metrics that do not
         # count and the athlete's own choice (override), which beats the check.
         "sleep_check": _sleep_check(brief.get("sleep_check")),
@@ -171,6 +197,17 @@ def _safety(rt, day, cache):
         "pain_today": brief.get("pain_today") or [],
         "injuries": injuries,
     }
+
+
+def _reconsider(rt, day, safety) -> dict[str, Any]:
+    from vibesynergy.query import injury_reassess
+
+    try:
+        found = injury_reassess.skips_to_reconsider(rt.engine, day, safety)
+    except Exception as exc:
+        log.warning("skips to reconsider failed: %s", exc)
+        return {}
+    return {"skips_to_reconsider": found} if found else {}
 
 
 NOTE_IN_RECENT_WORDS = "volledig in blok recent_words"

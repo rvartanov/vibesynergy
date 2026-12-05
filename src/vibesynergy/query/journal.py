@@ -22,6 +22,7 @@ from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.i18n import ENGLISH, Translator
+from vibesynergy.query import injury_method
 from vibesynergy.store.schema import (
     activity,
     activity_link,
@@ -97,6 +98,23 @@ SIDES = ["left", "right", "both", "none"]
 KINDS = ["niggle", "pain", "injury"]
 STATUSES = ["active", "improving", "resolved"]
 TIMINGS = ["during", "after", "morning", "rest"]
+# The pattern of a pain entry (#328), all optional: unknown stays None, never 0.
+FREQUENCIES = ["intermittent", "frequent", "continuous"]
+DURATIONS = ["seconds", "minutes", "hours", "persistent"]
+CHARACTERS = ["sharp", "dull", "burning", "radiating", "electric"]
+COURSES = ["better", "stable", "worse"]
+PATTERN_SCORES = ("pain_rest", "pain_movement", "pain_exercise", "pain_after")
+PATTERN_FIELDS = (
+    *PATTERN_SCORES,
+    "pain_exercise_sport",
+    "pain_night",
+    "frequency",
+    "duration",
+    "character",
+    "provoking",
+    "course",
+)
+MAX_PROVOKING = 10
 
 # Warning rules (see injury_flags).
 PAIN_FLAG_ABOVE = 3
@@ -376,15 +394,34 @@ def log_injury(
     note_text: str | None = None,
     status: str | None = None,
     notes_text: str | None = None,
+    pattern: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """One call for everything about an injury, the way you would say it:
 
     - identify it by ``injury_id``, or by ``body_part`` + ``side``: the open (active or
       improving) injury there is used, otherwise a new one is started;
     - ``pain`` (0-10) with ``timing`` logs that day's worst pain (``when``, default today);
+    - ``pattern`` (#328, optional, ``PATTERN_FIELDS``) says what the pain is like: the score
+      at rest, during movements, during exercise (with its sport), after exercise, at night,
+      how often, how long, its character, what provokes it and its course. ``pain`` is the
+      day's maximum: without it, the highest pattern score is; it cannot be lower than one.
+      Without ``timing`` it follows from the pattern. Unknown stays unknown, never 0;
     - ``status`` moves it along (``resolved`` sets the resolved date);
     - ``notes_text`` is added to its notes (diagnosis, physio advice, return-to-run steps).
     """
+    found_pattern = _pattern(pattern)
+    if found_pattern:
+        scores = [found_pattern[k] for k in PATTERN_SCORES if found_pattern.get(k) is not None]
+        if pain is None and scores:
+            pain = max(scores)
+        elif pain is None:
+            raise ValueError("give pain (0-10, the day's maximum) with the pattern")
+        if scores and isinstance(pain, int) and pain < max(scores):
+            raise ValueError(
+                f"pain is the day's maximum; it cannot be lower than a pattern score "
+                f"({max(scores)})"
+            )
+        timing = timing or _timing_from(found_pattern)
     when = when or today
     if when > today:
         raise ValueError("date is in the future")
@@ -458,6 +495,8 @@ def log_injury(
                 "affects_movement": bool(affects_movement),
                 "note": _text(note_text) if note_text and note_text.strip() else None,
                 "updated_at": now,
+                # A new entry for the day replaces the old one, pattern and all.
+                **{name: found_pattern.get(name) for name in PATTERN_FIELDS},
             }
             conn.execute(
                 insert(injury_log)
@@ -484,7 +523,8 @@ def injuries(
         query = query.where(injury.c.status != "resolved")
     with engine.connect() as conn:
         ids = list(conn.execute(query).scalars())
-    out = [_injury_out(engine, i, today, days=days, tr=tr) for i in ids]
+    method = injury_method.load(engine) if ids else None
+    out = [_injury_out(engine, i, today, days=days, tr=tr, method=method) for i in ids]
     out.sort(key=lambda i: i["onset"], reverse=True)  # newest first,
     out.sort(key=lambda i: i["status"] == "resolved")  # open ones before resolved ones
     return out
@@ -780,7 +820,12 @@ def import_activity_notes(engine: Engine) -> int:
 
 
 def _injury_out(
-    engine: Engine, injury_id: str, today: date, days: int = 42, tr: Translator = ENGLISH
+    engine: Engine,
+    injury_id: str,
+    today: date,
+    days: int = 42,
+    tr: Translator = ENGLISH,
+    method: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     item = _rows(engine, select(injury).where(injury.c.id == injury_id))[0]
     item.pop("subject_id", None)
@@ -791,6 +836,9 @@ def _injury_out(
     for e in log:
         e.pop("injury_id", None)
         e.pop("updated_at", None)
+        for name in PATTERN_FIELDS:  # unknown is left out, never shown as 0 (#328)
+            if e.get(name) is None:
+                e.pop(name, None)
     earlier = _rows(
         engine,
         select(injury.c.title, injury.c.resolved_on).where(
@@ -804,7 +852,98 @@ def _injury_out(
     item["pain_log"] = [e for e in log if date.fromisoformat(e["date"]) >= cutoff]
     item["worst_pain"] = max((e["pain"] for e in log), default=None)
     item["latest_pain"] = log[-1]["pain"] if log else None
+    # The latest entry with its pattern, and what the knowledge base says about this region
+    # (#328): the safety floor assesses the complaint from these two.
+    item["latest"] = dict(log[-1]) if log else None
+    if method is None:
+        method = injury_method.load(engine)
+    item["injury_method"] = {
+        "version": method.get("_version"),
+        "max_pain": injury_method.max_pain(method),
+        "region": injury_method.region(method, item["body_part"]),
+        "resume": {
+            lang: text
+            for lang in ("en", "nl")
+            if (text := injury_method.resume(method, lang)) is not None
+        }
+        or None,
+    }
     return item
+
+
+def _pattern(pattern: dict[str, Any] | None) -> dict[str, Any]:
+    """The checked pattern fields (#328); only the ones given. Unknown stays out."""
+    if not pattern:
+        return {}
+    if not isinstance(pattern, dict):
+        raise ValueError("the pattern is an object of named fields")
+    unknown = sorted(set(pattern) - set(PATTERN_FIELDS))
+    if unknown:
+        raise ValueError(f"unknown pain field(s): {', '.join(unknown)}")
+    out: dict[str, Any] = {}
+    for name in PATTERN_SCORES:
+        value = pattern.get(name)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 10:
+            raise ValueError(f"{name} must be a whole number from 0 (none) to 10 (worst)")
+        out[name] = value
+    sport = pattern.get("pain_exercise_sport")
+    if sport is not None:
+        text = str(sport).strip()[:40]
+        if text:
+            out["pain_exercise_sport"] = text
+    night = pattern.get("pain_night")
+    if night is not None:
+        if not isinstance(night, bool):
+            raise ValueError("pain_night is true or false (leave it out when unknown)")
+        out["pain_night"] = night
+    for name, allowed in (
+        ("frequency", FREQUENCIES),
+        ("duration", DURATIONS),
+        ("course", COURSES),
+    ):
+        value = pattern.get(name)
+        if value is not None and str(value).strip():
+            out[name] = _choice(str(value).strip().lower(), allowed, name)
+    character = pattern.get("character")
+    if character is not None:
+        items = [character] if isinstance(character, str) else list(character)
+        chosen = []
+        for value in items:
+            found = _choice(str(value).strip().lower(), CHARACTERS, "character")
+            if found not in chosen:
+                chosen.append(found)
+        if chosen:
+            out["character"] = chosen
+    provoking = pattern.get("provoking")
+    if provoking is not None:
+        items = [provoking] if isinstance(provoking, str) else list(provoking)
+        words = []
+        for value in items:
+            text = " ".join(str(value).split())[:80]
+            if text and text not in words:
+                words.append(text)
+        if len(words) > MAX_PROVOKING:
+            raise ValueError(f"provoking has at most {MAX_PROVOKING} movements")
+        if words:
+            out["provoking"] = words
+    return out
+
+
+def _timing_from(pattern: dict[str, Any]) -> str:
+    """The old one-word timing for an entry with a pattern: where its highest score is."""
+    places = (
+        ("pain_rest", "rest"),
+        ("pain_exercise", "during"),
+        ("pain_movement", "during"),
+        ("pain_after", "after"),
+    )
+    known = [(pattern[name], when) for name, when in places if pattern.get(name) is not None]
+    if not known:
+        return "rest"
+    top = max(score for score, _ in known)
+    return next(when for score, when in known if score == top)
 
 
 def _note_out(row: dict[str, Any]) -> dict[str, Any]:
