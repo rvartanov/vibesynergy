@@ -344,9 +344,62 @@ def short(text: str, limit: int = SAID_MAX) -> str:
 
 
 def _said(clause: str) -> str:
-    """The athlete's instruction as a workout can quote it: no quote marks, at most
-    ``SAID_MAX`` characters, cut at a word."""
-    return short(re.sub(r"[\"“”\\]", "", clause).strip(" ."))
+    """The athlete's instruction as a workout can quote it: no quote marks, whole (a
+    clause is never cut; only an absurdly long one is, at a word)."""
+    return short(re.sub(r"[\"“”\\]", "", clause).strip(" ."), 2 * SAID_MAX)
+
+
+def _asks(part: str) -> bool:
+    """Whether words ask something (a "no", "only", "light", "X is fine"), unlike a
+    sentence that describes the complaint ("my back gets stiff after heavy deadlifts")."""
+    low = _BENIGN.sub(" ", part.casefold())
+    return bool(_NO.search(low) or _CARE.search(low) or _ALLOW.search(low))
+
+
+def instructions(said: str) -> list[str]:
+    """The instructions in a stored ``said``, whole: per clause that names an exercise and
+    asks something, that clause with the rest of its sentence up to the next exercise
+    ("RDL only to knee height, back neutral"). A descriptive sentence (the complaint) is
+    left out, also when it names an exercise. Words that name no exercise at all (an AI
+    coach's own short reading, "keep the back neutral") are its instruction as written."""
+    out: list[str] = []
+    named = False
+    for clause, instruction in _clauses(said):
+        if not _names_exercise(clause):
+            continue
+        named = True
+        if _asks(instruction) and instruction not in out:
+            out.append(instruction)
+    if not named:
+        out = [p.strip() for p in said.split(";") if p.strip()]
+    return out
+
+
+def fit(parts: list[str], limit: int = SAID_MAX, first: list[str] | None = None) -> str:
+    """Whole instructions joined with "; " within ``limit`` characters: those in ``first``
+    (the ones naming this exercise) go first, a later one that does not fit is left out
+    whole. Never cut in a clause: the first one always stays, also when it is long."""
+    first = first or []
+    ordered = [p for p in parts if p in first] + [p for p in parts if p not in first]
+    out: list[str] = []
+    for part in ordered:
+        if part in out:
+            continue
+        if out and len("; ".join([*out, part])) > limit:
+            continue
+        out.append(part)
+    return "; ".join(out)
+
+
+def _naming(parts: list[str], code: str) -> list[str]:
+    """The instructions that name the exercise with this Garmin code (or its category)."""
+    words = [w for w, c, _label in _EXERCISES if c == code or code.startswith(c + "/")]
+    exact = [w for w, c, _label in _EXERCISES if c == code]
+    for pattern in (exact, words):
+        found = [p for p in parts if any(re.search(w, p.casefold()) for w in pattern)]
+        if found:
+            return found
+    return []
 
 
 def _sport_pause(folded: str, today: date) -> tuple[list[str], date | None]:
@@ -412,10 +465,12 @@ def parse(text: str, today: date) -> dict[str, Any]:
                     action = ALLOW
                 elif no and not care and not _QUALIFIER.search(low) and not _CONDITION.search(tail):
                     action = EXCLUDE
-                elif no or care or _QUALIFIER.search(low):
+                elif no or care:
                     action = ADJUST
                 else:
-                    continue  # named without a request: nothing to do
+                    # Named without a request: nothing to do. A qualifier alone ("stiff
+                    # after heavy deadlifts") describes the complaint; it asks nothing.
+                    continue
                 known = exercises.get(code)
                 said = _said(instruction)
                 # The stricter reading wins when an exercise is named twice; with the same
@@ -423,7 +478,7 @@ def parse(text: str, today: date) -> dict[str, Any]:
                 if known is None or strength[action] > strength[known["action"]]:
                     exercises[code] = {"code": code, "label": label, "action": action, "said": said}
                 elif strength[action] == strength[known["action"]] and said not in known["said"]:
-                    known["said"] = _said(f"{known['said']}; {said}")
+                    known["said"] = fit([*instructions(known["said"]), said], 2 * SAID_MAX)
                 break
         if named:
             continue
@@ -1111,14 +1166,17 @@ def filter_exercises(
                 },
             )
             info["dropped" if excluded else "adjusted"].append(label)
-            said = rule.get("said")
-            if said and said not in info["said"]:
-                info["said"].append(said)
-            if said and said not in cues:
-                cues.append(said)
+            for said in instructions(str(rule.get("said") or "")):
+                if said not in info["said"]:
+                    info["said"].append(said)
+                if said not in cues:
+                    cues.append(said)
         if not excluded:
-            # The athlete's own words on that exercise's step, so the watch shows them.
-            step = f"{label}: {short('; '.join(cues))}" if cues else f"{label} (!)"
+            # The athlete's own instruction on that exercise's step, so the watch shows it:
+            # whole clauses, the one naming this exercise first, never the complaint.
+            code = str(exercise.get("code") or "")
+            cue = fit(cues, SAID_MAX, first=_naming(cues, code))
+            step = f"{label}: {cue}" if cue else f"{label} (!)"
             kept.append({**exercise, "label": step})
     return kept, list(touched.values())
 
@@ -1135,8 +1193,7 @@ def workout_lines(changed: list[dict[str, Any]], lang: str) -> list[str]:
             parts.append(tr("without {what}", what=", ".join(item["dropped"])))
         if item["adjusted"]:
             parts.append(tr("take care with {what}", what=", ".join(item["adjusted"])))
-        said = "; ".join(item.get("said") or [])
-        said = short(said, 2 * SAID_MAX)
+        said = fit(list(item.get("said") or []), 2 * SAID_MAX)
         what = "; ".join(parts) + (f" (“{said}”)" if said else "")
         out.append(tr("Adjusted for your limit: {what}.", what=what))
     return out
