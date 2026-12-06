@@ -25,6 +25,18 @@ The short "What changed" the portal shows after an update is in
   last: an eased key session counts as an easy one, and a key or long session takes the
   place of an easier session on another day before it is left out. A week that ends far
   below its target hours this way says so in the notes.
+- A strength step for an exercise your limit names now carries only your instruction for it
+  ("RDL only to knee height, back neutral"), never the sentence describing the complaint,
+  and is never cut off mid-instruction: when it is too long, whole instructions are left out
+  and the one naming that exercise stays (#332).
+- Coach feed (#80): a message on the Coach page can be retracted, with a reason. It leaves
+  the feed, your AI coach's brief and context and the alerts, and does not count as a run
+  of its task, but it stays in the history (switch on Show retracted messages), struck
+  through with who retracted it, when and why, and you can undo it. Nothing is deleted. An
+  AI app retracts its own entries with `vibesynergy_coach_retract(entry_id, reason)`;
+  `vibesynergy_coach_entries(include_retracted=true)` lists them too. One message that
+  never belonged on the feed (an app-development note from 17 November) is removed for
+  good by this update, once.
 - An AI-coach insight written seconds after a workout was published now reaches Strava and
   Garmin (#228): the publish reads the description again instead of stopping for review.
   When the VibeSynergy section was removed or changed on Strava itself, the other platform
