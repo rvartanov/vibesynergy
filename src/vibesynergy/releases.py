@@ -1205,6 +1205,8 @@ ITEMS: tuple[Item, ...] = (
         "ai",
         "vibesynergy_harness_tasks shows each task's reasoning level next to its provider and "
         "model; vibesynergy_model_runs and the cost report group runs by level.",
+    ),
+    Item(
         "332-limits",
         "you",
         "Health → Complaints has Limits: things you train around for longer, such as exercises "
