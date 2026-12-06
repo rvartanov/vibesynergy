@@ -396,9 +396,10 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     @router.post("/sources/{source_id}/disconnect")
     def source_disconnect(source_id: str) -> dict[str, Any]:
         if source_id == "runsynergy":
-            from vibesynergy.sources.runsynergy import feed
+            from vibesynergy.sources.runsynergy import feed, mcp_link
 
             feed.clear(settings.secrets_dir)
+            mcp_link.disconnect(mcp_link.store_for(settings.secrets_dir))
             config_edit.apply_changes(
                 settings.config_path, {"sources": {"runsynergy": {"enabled": False}}}
             )
@@ -588,13 +589,16 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 "setup": "#/settings/calendar",
             }
         if sid == "runsynergy":
-            from vibesynergy.sources.runsynergy import feed
+            from vibesynergy.sources.runsynergy import feed, mcp_link
 
             link = feed.status(settings.secrets_dir)
+            mcp = mcp_link.status(mcp_link.store_for(settings.secrets_dir))
             problems = views.sync_status(rt.engine, sid)["problems"]
             return {
-                "state": "logged in" if link["set"] else "not logged in",
-                "account": link["host"],
+                "state": "logged in" if link["set"] or mcp["linked"] else "not logged in",
+                "account": link["host"] or mcp["host"],
+                "calendar_link": link["set"],
+                "mcp": mcp,
                 "error": (problems[0]["last_error"] or "")[:200] or None if problems else None,
                 "write_access": None,
                 "app_set": None,

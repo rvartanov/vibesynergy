@@ -958,6 +958,11 @@ Everything about one day, unified.
   workouts, weigh-in and BP, notes. With `intraday`: downsampled HR, stress and body battery
   curves.
 - Also compares each key value with the personal baseline (`+0.8 σ above your 60-day norm`).
+- `runsynergy` (#166, only when there is any): that day's RunSynergy trainings
+  (`group_trainings`: `club`, `role` coach or runner, `kind`, `start`, `cancelled`, `via`
+  `calendar_link` or `mcp`), own `results` (Cooper test, race; `source` RunSynergy) and
+  `messages` with the coach (`private: true`: never for public texts). RunSynergy's own tools
+  are not proxied; an AI app can link RunSynergy's MCP itself.
 
 #### `vibesynergy_period`
 A digest of a period, for "how was my week/month".
@@ -972,6 +977,8 @@ Compact grid for scanning longer periods.
 - Params: `period` (default `last_28d`), `metrics` (default: load, sleep score, HRV, RHR,
   activities).
 - Returns: one row per day, one column per metric. Good for "show me the last month".
+  With RunSynergy data in the span: `runsynergy` with its `group_trainings` and `results`
+  (#166).
 
 ### 3.3 Time series (the backbone of analysis)
 
