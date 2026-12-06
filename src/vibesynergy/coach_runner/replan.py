@@ -22,6 +22,11 @@ needs a hook (the portal, the MCP, an approved proposal, an import).
   which triggers exist, their thresholds and their action (tune, rerender, replan) come
   only from the KB. A trigger without its rule stays off and is named (``triggers_off``,
   audit ``replan.triggers_off``).
+- ``limits`` (#332): the athlete's limits in force today, one hash per limit of its text and
+  reading (``limit_sports``: of the sports it pauses and its end). A new, changed or ended
+  limit is a change, and so is one whose end date passed; a change of the sports rebuilds
+  the season from next Monday, a change of exercises only rebuilds the sessions it touches
+  (``limits.plan_sessions``).
 - ``moment`` (#275): an optional fixed moment ("soms") happens after all. The builder never
   plans it and holds nothing for it; when the athlete adopts its RunSynergy group training,
   the portal adds that day here (``queue_moment``) and queues the run at once, action
@@ -84,7 +89,16 @@ PENDING = "replan.pending"  # a change the task will follow
 QUEUED = "replan.queued"  # the task was queued
 TASK = "replan"
 TRIGGER = "replan"
-KINDS = ("races", "settings", "injury", "missed_week", "comments", "triggers", "moment")
+KINDS = (
+    "races",
+    "settings",
+    "injury",
+    "limits",
+    "missed_week",
+    "comments",
+    "triggers",
+    "moment",
+)
 OFF = "replan.triggers_off"  # the KB triggers that are off changed (named, #259)
 # The race fields a revision depends on (#229); notes, links and the like are not.
 RACE_FIELDS = ("date", "end_date", "priority", "distance_m", "sport", "kind")
@@ -183,6 +197,14 @@ def _injuries(rt) -> list[str]:
     return [f"{ident}@{onset.isoformat()}" for ident, onset in rows]
 
 
+def _limits(rt, today: date) -> dict[str, dict[str, str]]:
+    """The athlete's limits in force today (#332): a hash per limit, and per limit that
+    pauses a sport a hash of its sports and end."""
+    from vibesynergy.query import limits
+
+    return limits.fingerprint(rt.engine, today)
+
+
 def _missed_week(rt, today: date) -> str | None:
     """Last week's Monday when that week had planned sessions and no activity at all."""
     from vibesynergy.query import plan_model
@@ -237,6 +259,7 @@ def fingerprint(
         "race_info": _race_info(rows),
         "settings": _settings(rt),
         "injury": _injuries(rt),
+        "limits": _limits(rt, today),
         "missed_week": _missed_week(rt, today),
         "comments": _comments(rt),
         "signals": _signals(rt, today, (previous or {}).get("signals"), now),
@@ -266,6 +289,9 @@ def changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     started = sorted(set(after["injury"]) - set(before.get("injury") or []))
     if started:
         out["injury"] = {"started": started}
+    found_limits = limit_changes(before.get("limits"), after.get("limits"))
+    if found_limits:
+        out["limits"] = found_limits
     missed = after["missed_week"]
     if missed is not None and missed != before.get("missed_week"):
         out["missed_week"] = {"monday": missed}
@@ -276,6 +302,30 @@ def changes(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     fired = _fired(before, after)
     if fired:
         out["triggers"] = {"fired": sorted(fired)}
+    return out
+
+
+def limit_changes(before: Any, after: Any) -> dict[str, list[str]]:
+    """The limits added, changed or ended (or past their end date) between two fingerprints
+    (#332), and ``sports``: those whose paused sports or end changed. A fingerprint from
+    before limits existed has none: every limit then is new."""
+    if after is None:
+        return {}
+    before = before if isinstance(before, dict) else {}
+    found = _keyed(before.get("all") or {}, after.get("all") or {})
+    out = {
+        k: v
+        for k, v in (
+            ("added", found.get("added")),
+            ("changed", found.get("changed")),
+            ("ended", found.get("removed")),
+        )
+        if v
+    }
+    sports = _keyed(before.get("sports") or {}, after.get("sports") or {})
+    moved = sorted({i for v in sports.values() for i in v})
+    if moved:
+        out["sports"] = moved
     return out
 
 
@@ -671,6 +721,10 @@ def cause_of(
             )
     if found.get("injury"):
         items.append({"kind": "injury", "text": tr("Injury started")})
+    if found.get("limits"):
+        from vibesynergy.query import limits as athlete_limits
+
+        items += athlete_limits.cause_items(rt.engine, found["limits"], tr)
     if found.get("settings"):
         keys = sorted({k for v in found["settings"].values() for k in v})
         items.append({"kind": "settings", "settings": keys, "text": tr("Plan settings changed")})
@@ -720,7 +774,17 @@ def cause_of(
                 "text": tr("Your comment on a plan revision"),
             }
         )
-    order = ("race", "event", "injury", "settings", "disruption", "trigger", "moment", "comment")
+    order = (
+        "race",
+        "event",
+        "injury",
+        "limit",
+        "settings",
+        "disruption",
+        "trigger",
+        "moment",
+        "comment",
+    )
     kinds = [k for k in order if any(i["kind"] == k for i in items)]
     text = "; ".join(i["text"] for i in items) or tr("Plan inputs changed")
     return {
@@ -753,6 +817,8 @@ def first_affected(
     from vibesynergy.query import plan_changes
 
     rebuild = "replan" in _trigger_actions(found, trigger_info or {})
+    # A limit that pauses a sport, or stops pausing one, reshapes the season (#332).
+    rebuild = rebuild or bool((found.get("limits") or {}).get("sports"))
     if not BUILDER_KINDS & set(found) and not rebuild:
         return None
     current = _race_info(_race_rows(rt, today))
@@ -841,6 +907,22 @@ def prepare(rt, row: dict[str, Any], payload: dict[str, Any] | None, today: date
         out["revision"] = _adopted(rt, payload)
     if actions:
         out["actions"] = sorted(set(actions))
+    if found.get("limits") and plan_model.current_plan_id(rt.engine):
+        # The sessions a limit changes (#332): this week's too, and the exercises in every
+        # strength, mobility and core session; into the run's revision when it has one.
+        from vibesynergy.query import plan_changes
+
+        out["limits"] = plan_changes.limit_sessions(
+            rt.engine,
+            today,
+            reason=cause["text"],
+            author=RUNNER_AUTHOR,
+            cause=out["cause"],
+            horizon_end=horizon_end,
+            revision=out["revision"],
+            rebuilt_from=first if out["builder"] and "error" not in out["builder"] else None,
+        )
+        out["revision"] = out["revision"] or out["limits"].get("revision")
     if "rerender" in actions and first is None and plan_model.current_plan_id(rt.engine):
         # New values, same structure (#259): the planned sessions built again from their
         # templates; hand edits and agreements stay. The builder's replan would do it too.
@@ -1261,8 +1343,9 @@ def hold(rt, item: dict[str, Any], now: datetime | None = None) -> dict[str, Any
 
     - ``{"kind": "commit", "edits", "author", "builder_author", "reason"}``: the athlete's
       Doorvoeren, not saved yet;
-    - ``{"kind": "follow", "races", "settings", "author", "request"}``: an AI coach's saved
-      race or setting change that the builder still follows;
+    - ``{"kind": "follow", "races", "settings", "limits"?, "author", "request"}``: an AI
+      coach's saved race or setting change, or a limit change (#332), that the builder
+      still follows;
     - ``{"kind": "tool", "name", "arguments", "author", "reason"}``: an AI coach's direct
       plan change, carried out as ``plan_proposals.execute``.
 
@@ -1382,10 +1465,15 @@ def release(rt, now: datetime | None = None) -> dict[str, Any]:
                 races.setdefault(str(ident), before)
         keys = sorted({str(k) for item in follows for k in item.get("settings") or []})
         words = [str(i["request"]) for i in follows if i.get("request")]
+        held_limits: dict[str, Any] = {}
+        for item in follows:
+            for how, ids in (item.get("limits") or {}).items():
+                held_limits[how] = sorted({*(held_limits.get(how) or []), *ids})
         out["follow"] = plan_changes.follow(
             rt,
             races=list(races.items()),
             settings=keys,
+            limits=held_limits or None,
             author=str(follows[-1].get("author") or "athlete"),
             today=now.astimezone(runner.zone(rt)).date(),
             request=" / ".join(words)[: plan_changes.REQUEST_LIMIT] or None,
