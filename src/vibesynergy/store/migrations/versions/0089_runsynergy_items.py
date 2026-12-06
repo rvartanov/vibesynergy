@@ -4,8 +4,8 @@
 snapshot from RunSynergy's MCP listed it. Rows point to their raw item, so a newer snapshot
 replaces them.
 
-Revision ID: 0086
-Revises: 0085
+Revision ID: 0089
+Revises: 0086 (becomes 0088 once 0087 and 0088 are merged)
 """
 
 import sqlalchemy as sa
@@ -13,8 +13,9 @@ from alembic import op
 
 from vibesynergy.store.types import UTCDateTime
 
-revision = "0086"
-down_revision = "0085"
+revision = "0089"
+# TODO(#166): set to "0088" once 0087 and 0088 are on main.
+down_revision = "0086"
 branch_labels = None
 depends_on = None
 

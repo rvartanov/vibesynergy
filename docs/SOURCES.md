@@ -565,7 +565,7 @@ event and the parts of the training. A training from the MCP is added only when 
 calendar has nothing for that group on that day (same training number in the UID, or same
 kind), so the same training never shows twice; it gets `rol` `loper` and `via` `mcp`. When
 the MCP fails the calendar link still syncs (and the reverse), with a warning in the log.
-`results` and `messages` become `runsynergy_item` rows (migration 0086), replaced with every
+`results` and `messages` become `runsynergy_item` rows (migration 0089), replaced with every
 snapshot. The role per running group is read again on every sync and shown on the card; a
 role that ends takes its trainings, results and messages along on the next sync.
 

@@ -21,6 +21,24 @@ The short "What changed" the portal shows after an update is in
   for the trainings you give; no training shows twice. **Unlink RunSynergy** revokes the
   link at RunSynergy. AI apps see the trainings (with your role) and results in
   `vibesynergy_day`, `vibesynergy_plan` and `vibesynergy_calendar`.
+- A strength step for an exercise your limit names now carries only your instruction for it
+  ("RDL only to knee height, back neutral"), never the sentence describing the complaint,
+  and is never cut off mid-instruction: when it is too long, whole instructions are left out
+  and the one naming that exercise stays (#332).
+- Coach feed (#80): a message on the Coach page can be retracted, with a reason. It leaves
+  the feed, your AI coach's brief and context and the alerts, and does not count as a run
+  of its task, but it stays in the history (switch on Show retracted messages), struck
+  through with who retracted it, when and why, and you can undo it. Nothing is deleted. An
+  AI app retracts its own entries with `vibesynergy_coach_retract(entry_id, reason)`;
+  `vibesynergy_coach_entries(include_retracted=true)` lists them too. One message that
+  never belonged on the feed (an app-development note from 17 November) is removed for
+  good by this update, once.
+- An AI-coach insight written seconds after a workout was published now reaches Strava and
+  Garmin (#228): the publish reads the description again instead of stopping for review.
+  When the VibeSynergy section was removed or changed on Strava itself, the other platform
+  still gets the insight; the workout page says so and offers **Put the section back**,
+  which adds the section below the text that is there now. An edited section is never
+  overwritten.
 - Alerts that end are clearer (#224). The "resolved" message is one short sentence about what
   is fine again (for example that your plan is copied to intervals.icu again), never the old
   alert with its instruction. When you end an alert yourself, for instance by confirming a held

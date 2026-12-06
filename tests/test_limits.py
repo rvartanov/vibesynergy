@@ -322,6 +322,98 @@ def test_the_cue_is_the_instruction_that_names_the_exercise_never_the_complaint(
     assert len(long) <= limits.SAID_MAX and long.endswith("word…")
 
 
+# The complaint names the exercise too (the shape that slipped through, #332): made up.
+COMPLAINT_SHAPES = (
+    (
+        "en",
+        "My lower back gets stiff after heavy deadlifts and long days at the desk.",
+        "No deadlift from the floor.",
+        "RDL only to knee height, back neutral and slow on the way down.",
+    ),
+    (
+        "nl",
+        "Mijn onderrug wordt stijf na zware deadlifts en lange dagen achter het bureau.",
+        "Geen deadlift vanaf de vloer.",
+        "RDL alleen tot kniehoogte, rug neutraal en rustig naar beneden.",
+    ),
+)
+METHOD_DEADLIFTS = [
+    {"code": "DEADLIFT/ROMANIAN_DEADLIFT", "label": "Romanian deadlift"},
+    {"code": "DEADLIFT/BARBELL_DEADLIFT", "label": "Deadlift"},
+]
+
+
+@pytest.mark.parametrize(("lang", "complaint", "floor", "rdl"), COMPLAINT_SHAPES)
+def test_a_complaint_naming_the_exercise_is_never_its_cue(lang, complaint, floor, rdl) -> None:
+    words = f"{complaint} {floor} {rdl}"
+    reading = limits.parse(words, TODAY)
+    said = {e["code"]: e["said"] for e in reading["exercises"]}
+    assert said == {
+        "DEADLIFT": floor.rstrip("."),
+        "DEADLIFT/ROMANIAN_DEADLIFT": rdl.rstrip("."),
+    }
+    rule = {"id": "lim_x", "text": words, "exercises": reading["exercises"]}
+    kept, changed = limits.filter_exercises(METHOD_DEADLIFTS, [rule])
+    steps = {e["code"]: e["label"] for e in kept}
+    assert steps["DEADLIFT/ROMANIAN_DEADLIFT"] == f"Romanian deadlift: {rdl.rstrip('.')}"
+    assert steps["DEADLIFT/BARBELL_DEADLIFT"] == f"Deadlift: {floor.rstrip('.')}"
+    (line,) = limits.workout_lines(changed, lang)
+    assert complaint.rstrip(".") not in line and "…" not in line
+    assert rdl.rstrip(".") in line and floor.rstrip(".") in line
+
+
+@pytest.mark.parametrize(("lang", "complaint", "floor", "rdl"), COMPLAINT_SHAPES)
+def test_a_stored_reading_with_the_complaint_glued_on_renders_clean(
+    lang, complaint, floor, rdl
+) -> None:
+    """A reading stored before the fix ("<complaint>; <instruction>") renders without the
+    complaint, so a re-render cleans the sessions without reading the words again."""
+    glued = [
+        {
+            "code": "DEADLIFT/ROMANIAN_DEADLIFT",
+            "action": "adjust",
+            "said": f"{complaint.rstrip('.')}; {rdl.rstrip('.')}",
+        },
+        {
+            "code": "DEADLIFT",
+            "action": "adjust",
+            "said": f"{complaint.rstrip('.')}; {floor.rstrip('.')}",
+        },
+    ]
+    kept, changed = limits.filter_exercises(
+        METHOD_DEADLIFTS, [{"id": "lim_x", "text": "t", "exercises": glued}]
+    )
+    steps = {e["code"]: e["label"] for e in kept}
+    assert steps["DEADLIFT/ROMANIAN_DEADLIFT"] == f"Romanian deadlift: {rdl.rstrip('.')}"
+    assert steps["DEADLIFT/BARBELL_DEADLIFT"] == f"Deadlift: {floor.rstrip('.')}"
+    assert not any(complaint.rstrip(".") in x for x in limits.workout_lines(changed, lang))
+
+
+def test_a_cue_too_long_drops_whole_clauses_and_keeps_the_one_naming_the_exercise() -> None:
+    other = "No deadlift from the floor, not even with a light bar or a trap bar or kettlebells"
+    rdl = "RDL only to knee height, back neutral and slow on the way down, three seconds"
+    rules = [
+        {
+            "id": "lim_a",
+            "text": "a",
+            "exercises": [{"code": "DEADLIFT", "action": "adjust", "said": other}],
+        },
+        {
+            "id": "lim_b",
+            "text": "b",
+            "exercises": [{"code": "DEADLIFT/ROMANIAN_DEADLIFT", "action": "adjust", "said": rdl}],
+        },
+    ]
+    assert len(f"{other}; {rdl}") > limits.SAID_MAX
+    kept, _changed = limits.filter_exercises(METHOD_DEADLIFTS[:1], rules)
+    assert kept[0]["label"] == f"Romanian deadlift: {rdl}"  # whole, and only the RDL one
+    # An AI coach's short reading that names no exercise stays as it is.
+    assert limits.instructions("keep the back neutral, slow") == ["keep the back neutral, slow"]
+    assert limits.instructions("My back is stiff after heavy deadlifts; RDL only light") == [
+        "RDL only light"
+    ]
+
+
 def test_a_long_limit_shows_its_instruction_not_its_start() -> None:
     method = workout_method.seed_method()
     template, params = _strength_template(method)
