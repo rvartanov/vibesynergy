@@ -198,14 +198,21 @@ def build_auth_router(rt) -> APIRouter:
         auth.audit(engine, action, _client(request), outcome)
 
     def finish(
-        request: Request, account_id: int, *, pending_token: str | None = None
+        request: Request,
+        account_id: int,
+        *,
+        pending_token: str | None = None,
+        reset_hash: str | None = None,
     ) -> JSONResponse:
-        """A password, link or code passed: a full session, or a wait for the second factor."""
+        """A password, link or code passed: a full session, or a wait for the second factor.
+        ``reset_hash``: a reset's new password, stored once the second factor passed."""
         acc = auth.account(engine)
         assert acc is not None
         client, agent = _client(request), request.headers.get("user-agent", "")
         if pending_token is None and acc["mfa"] != "none":
             token = auth.new_session(engine, account_id, mfa_ok=False, client=client, agent=agent)
+            if reset_hash is not None:
+                auth.hold_reset(rt.settings, token, reset_hash)
             if acc["mfa"] == "mail":
                 code = auth.issue_token(engine, account_id, "mfa_mail", auth.CODE_TTL)
                 _send(rt, request, "code", acc["email"], code=code)
@@ -268,6 +275,7 @@ def build_auth_router(rt) -> APIRouter:
         if not ok:
             audit("auth.mfa", request, "refused")
             return JSONResponse({"error": "That code is not right."}, 401)
+        auth.finish_reset(engine, rt.settings, token)  # a reset waiting for this factor
         return finish(request, acc["id"], pending_token=token)
 
     @router.post("/auth/link")
@@ -334,8 +342,11 @@ def build_auth_router(rt) -> APIRouter:
             return JSONResponse(
                 {"error": "This link has expired or was used. Ask for a new one."}, 401
             )
-        auth.set_password(engine, account_id, body.password)  # ends every session
         audit("auth.reset.used", request)
+        if acc["mfa"] != "none":
+            # The second factor first (#310): the new password is stored when it passes.
+            return finish(request, account_id, reset_hash=auth.hash_password(body.password))
+        auth.set_password(engine, account_id, body.password)  # ends every session and link
         return finish(request, account_id)
 
     # --- logged in (the gate lets /auth through, so each route checks the session) ---------

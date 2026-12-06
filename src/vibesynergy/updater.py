@@ -5,7 +5,7 @@ How VibeSynergy was installed decides both:
 - ``tool``: ``uv tool install git+https://github.com/…`` (the README's way). The installed
   commit is in the package's ``direct_url.json``; the newest one comes from ``git ls-remote``,
   which uses the same git access as the install (so a private repository works too).
-  ``vibesynergy update`` backs up the database, runs ``uv tool upgrade vibesynergy``, applies
+  ``vibesynergy update`` runs ``uv tool upgrade vibesynergy``, backs up the database, applies
   the migrations with the new code and restarts the user service.
 - ``checkout``: a git checkout (a developer's, or a server run from one): ``query.about``
   fetches ``main`` there; updating is ``git pull`` plus ``uv sync`` by hand.
@@ -209,14 +209,88 @@ def restore_database(backup: Path, db_path: Path) -> None:
         source.close()
 
 
+class RestoreRefused(RuntimeError):
+    """The database was written to after the backup: putting the backup back would lose that."""
+
+    def __init__(self, tables: list[str]) -> None:
+        self.tables = tables
+        super().__init__(
+            "The database changed after the backup was made (in: "
+            + ", ".join(tables)
+            + "), so the backup is not put back: that would lose those changes. The migration"
+            " stopped halfway; restore the backup by hand once nothing writes any more."
+        )
+
+
+def _quote(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _tables(conn: sqlite3.Connection) -> dict[str, str]:
+    """Ordinary tables and how they are defined; SQLite's own, alembic's revision and
+    virtual tables (their content lives in shadow tables, which are listed) left out."""
+    rows = conn.execute("select name, coalesce(sql, '') from sqlite_master where type = 'table'")
+    return {
+        name: sql
+        for name, sql in rows
+        if not name.startswith("sqlite_")
+        and name != "alembic_version"
+        and not sql.upper().startswith("CREATE VIRTUAL")
+    }
+
+
+def _content(conn: sqlite3.Connection, table: str) -> str:
+    digest = hashlib.sha256()
+    try:
+        rows = conn.execute(f"select * from {_quote(table)} order by rowid")
+    except sqlite3.OperationalError:  # WITHOUT ROWID: a scan goes in key order
+        rows = conn.execute(f"select * from {_quote(table)}")
+    for row in rows:
+        digest.update(repr(row).encode())
+    return digest.hexdigest()
+
+
+def changed_since_backup(backup: Path, live: sqlite3.Connection) -> list[str]:
+    """Tables with the same structure in the backup and the live database whose rows differ:
+    writes made after the backup. Tables the migration created, dropped or altered are not
+    compared (their difference is the migration's own)."""
+    old = sqlite3.connect(f"file:{backup}?mode=ro", uri=True)
+    try:
+        before, now = _tables(old), _tables(live)
+        return sorted(
+            name
+            for name, sql in before.items()
+            if now.get(name) == sql and _content(old, name) != _content(live, name)
+        )
+    finally:
+        old.close()
+
+
 def restore_after_failed_migration(backup: Path | None, db_path: Path) -> bool:
     """A migration that stops halfway leaves tables changed without the revision moving, and
     it cannot run again. When the structure differs from the backup made just before, put
-    that backup back. Returns whether it did."""
+    that backup back. Returns whether it did.
+
+    The service may keep writing during an update (#305). When any table the migration did
+    not touch differs from the backup, the restore would drop those writes: it raises
+    ``RestoreRefused`` instead and leaves the database (and the backup) as they are."""
     if backup is None or not backup.exists():
         return False
     if schema_fingerprint(backup) == schema_fingerprint(db_path):
         return False
+    live = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        live.execute("begin")  # one snapshot for the whole comparison
+        version = live.execute("pragma data_version").fetchone()[0]
+        changed = changed_since_backup(backup, live)
+        live.execute("commit")
+        if changed:
+            raise RestoreRefused(changed)
+        # A commit by anyone else while the tables were compared moves data_version.
+        if live.execute("pragma data_version").fetchone()[0] != version:
+            raise RestoreRefused(["a write made while the database was being checked"])
+    finally:
+        live.close()
     restore_database(backup, db_path)
     return True
 
@@ -258,23 +332,35 @@ def run(
             release = cut(info["url"], today=today_in(settings.timezone), say=note)
             if release is not None:
                 record["release"] = release
-        backup = backup_database(settings.db_path, settings.data_dir / "backups")
-        record["backup"] = str(backup)
-        note(f"Database backed up to {backup}")
         upgrade = _run([uv, "tool", "upgrade", "vibesynergy"], timeout=900)
         if upgrade is None or upgrade.returncode != 0:
             raise RuntimeError(
                 f"uv tool upgrade failed: {(upgrade.stderr if upgrade else '')[-500:]}"
             )
         note((upgrade.stderr or upgrade.stdout or "upgraded").strip().splitlines()[-1])
+        # The backup right before the migration, not before the (minutes long) upgrade: the
+        # service keeps writing meanwhile, and every write after the backup is one a restore
+        # would have to give up (#305).
+        try:
+            backup = backup_database(settings.db_path, settings.data_dir / "backups")
+        except (OSError, sqlite3.Error) as exc:
+            record["rolled_back"] = _reinstall(uv, info, note)
+            raise RuntimeError(f"the database could not be backed up: {exc}") from exc
+        record["backup"] = str(backup)
+        note(f"Database backed up to {backup}")
         command = Path(sys.prefix) / "bin" / "vibesynergy"
         migrate = _run([str(command), "db", "upgrade"], timeout=900)
         if migrate is None or migrate.returncode != 0:
             output = (migrate.stdout if migrate else "")[-500:]
             # Back to where it was: the database as it was before, and the version that ran.
-            # The service was not restarted, so it keeps working on what it had.
-            if restore_after_failed_migration(backup, settings.db_path):
-                note("The database is back as it was before the update")
+            # The service was not restarted, so it keeps working on what it had. A restore
+            # that would drop writes made since the backup is refused and left to the owner.
+            try:
+                if restore_after_failed_migration(backup, settings.db_path):
+                    note("The database is back as it was before the update")
+            except RestoreRefused as exc:
+                record["restore_refused"] = exc.tables
+                note(str(exc))
             record["rolled_back"] = _reinstall(uv, info, note)
             raise RuntimeError(f"db upgrade failed (the backup is {backup}): {output}")
         record["migrated"] = True

@@ -18,6 +18,7 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Collection
 from datetime import date, timedelta
 from typing import Any
 
@@ -1494,9 +1495,19 @@ def _mirror_weeks(
 
 
 def _mirror_skipped(
-    engine: Engine, client: Any, plan_id: str, *, dry_run: bool, author: str, run: str
+    engine: Engine,
+    client: Any,
+    plan_id: str,
+    *,
+    dry_run: bool,
+    author: str,
+    run: str,
+    beyond: Collection[str] = (),
 ) -> list[str]:
-    """Delete the intervals.icu copy of each skipped session that still has one."""
+    """Delete the intervals.icu copy of each skipped session that still has one, and of each
+    session in ``beyond``: published once, then moved past the plan horizon (#311). Its copy
+    would stay on its old date (and reach the watch); it is made again when the horizon
+    reaches the session."""
     from vibesynergy.query import icu_plan
     from vibesynergy.query.icu_plan import version_token
 
@@ -1507,7 +1518,7 @@ def _mirror_skipped(
             .join(icu_event, icu_event.c.id == plan_link.c.remote_id, isouter=True)
             .where(
                 plan_session.c.plan_id == plan_id,
-                plan_session.c.status == SKIPPED,
+                or_(plan_session.c.status == SKIPPED, plan_session.c.id.in_(list(beyond))),
                 plan_link.c.target == "intervals",
             )
         ).all()
@@ -1516,12 +1527,13 @@ def _mirror_skipped(
         if dry_run:
             removed.append(session_id)
             continue
+        why = "beyond the plan horizon" if session_id in beyond else "skipped"
         if raw is not None:  # still in the cache: delete it there
             try:
                 icu_plan.delete_event(
                     engine,
                     client,
-                    reason=f"plan mirror: {session_id} skipped",
+                    reason=f"plan mirror: {session_id} {why}",
                     expected_version=version_token(updated, raw or {}),
                     event_id=remote_id,
                     author=author,
@@ -1684,9 +1696,15 @@ def mirror(
             r.session_id: r
             for r in conn.execute(select(plan_link).where(plan_link.c.target == "intervals"))
         }
+    beyond: list[str] = []
     for s in sessions:
         if season_beyond(s, horizon_end):
+            # Only a session without a copy waits; one published before it moved past the
+            # horizon has its copy removed below (#311).
             result["later"] += 1
+            link = links.get(s["id"])
+            if link is not None and link.remote_id:
+                beyond.append(s["id"])
             continue
         text = session_text(s)
         fp = fingerprint(s["date"], s["name"], s["sport"], text)
@@ -1781,7 +1799,7 @@ def mirror(
                 )
             )
     result["removed"] = _mirror_skipped(
-        engine, client, plan_id, dry_run=dry_run, author=author, run=run
+        engine, client, plan_id, dry_run=dry_run, author=author, run=run, beyond=beyond
     )
     weekly = _mirror_weeks(
         engine, client, plan_id, dry_run=dry_run, author=author, run=run, stopped=stopped

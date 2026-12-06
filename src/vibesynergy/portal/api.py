@@ -451,6 +451,15 @@ class InjuryRequest(BaseModel):
     course: str | None = None
 
 
+class LimitRequest(BaseModel):
+    """A limit in the athlete's own words (#332): add one, change its wording, or end it."""
+
+    text: str | None = None
+    injury_id: str | None = None
+    action: str | None = None  # change | confirm | end (for an existing limit)
+    reason: str | None = None
+
+
 class UploadStart(BaseModel):
     name: str
     size: int
