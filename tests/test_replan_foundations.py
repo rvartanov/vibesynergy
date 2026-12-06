@@ -210,7 +210,7 @@ def test_the_replan_fingerprint_logs_what_changed_and_queues_nothing(runtime) ->
     assert replan.check(runtime, NOW) == {"races": {"changed": [ident]}}
     # The plan settings.
     prefs.save(runtime.settings.data_dir, {"plan_builder": {"hours_min": 5.0, "rest_days": [0]}})
-    assert replan.check(runtime, NOW) == {"settings": {"added": ["hours_min", "rest_days"]}}
+    assert replan.check(runtime, NOW) == {"settings": {"added": ["hours_min", "training_days"]}}
     # A new injury starts.
     with runtime.engine.begin() as conn:
         conn.execute(
