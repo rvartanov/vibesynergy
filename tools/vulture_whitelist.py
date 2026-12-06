@@ -39,6 +39,10 @@ _.show_version
 _.arg2
 # sqlite3 reads a connection's row_factory (query/plan_audit.py).
 _.row_factory
+# The fresh-install KB of the plan audit tests, and the gate's raising form for the product
+# seed sync (#290 phase C; tests/test_plan_audit.py, tests/test_plan_gate.py).
+_.fresh_install
+_.refuse_if_worse
 # Source plugins, loaded through the entry points in pyproject.toml.
 _.CalDAVSource
 _.DemoSource
