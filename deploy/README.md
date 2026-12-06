@@ -279,8 +279,8 @@ are recognised.
 The same from the command line:
 
 ```bash
-uv run vibesynergy backfill garmin --start 2016-01-01 --background   # the service fills it
-uv run vibesynergy backfill garmin --start 2016-01-01                # or here, in the terminal
+uv run vibesynergy backfill garmin --start 2020-01-01 --background   # the service fills it
+uv run vibesynergy backfill garmin --start 2020-01-01                # or here, in the terminal
 uv run vibesynergy import garmin-export ~/Downloads/<export>.zip
 uv run vibesynergy import strava-export ~/Downloads/export_<id>.zip
 ```
