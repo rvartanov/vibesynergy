@@ -681,7 +681,12 @@ def conflict_notes(
 
 def _moved_why(s: dict[str, Any]) -> str:
     why = s.get("moved_for") or s.get("eased_for")
-    return {"fixed": "fixed", "hard_days": "hard_days", "race": "blocked"}.get(str(why), "other")
+    return {
+        "fixed": "fixed",
+        "fixed_single": "fixed",
+        "hard_days": "hard_days",
+        "race": "blocked",
+    }.get(str(why), "other")
 
 
 def _key_order(key: str) -> int:

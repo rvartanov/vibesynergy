@@ -538,8 +538,11 @@ Details: [SOURCES.md](SOURCES.md).
 - **Training days** (#339): you pick the days you train (at least two) instead of the rest
   days; the others are rest days, and stored rest days are read as the other days. Your
   method places the sessions; two on one day only when the method allows it
-  (`[addons.doubles]`) and no other day has room. A fixed moment that is not hard moves the
-  plan's session of the same sport to another day first.
+  (`[addons.doubles]`) and no other day has room. Next to an easy or fortnightly fixed
+  moment the plan's session of that sport keeps its day (the moment counts in the load);
+  a moderate moment moves it to a day with room first, else it stays unchanged as the
+  day's second session; with a method that plans one a day it is eased or dropped there,
+  and the notes name the method's rule. A hard moment's day is light, as before.
 - **Day preferences** (#270, trimmed in #335): a "Voorkeuren" section in the plan builder
   and `preferences` in `vibesynergy_plan_settings_set`, all optional and few: the swim days
   (also the days the pool is open), the day of the long session per sport that has one (the

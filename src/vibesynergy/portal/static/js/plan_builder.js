@@ -727,6 +727,22 @@ function draftsCardHtml(drafts) {
 
 const UNSAVED = "plan-builder";
 
+// The saved settings the kept input was typed over (#340): key order does not count.
+function fingerprint(value) {
+  const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === "object"
+    ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
+  return JSON.stringify(sorted(value ?? null));
+}
+
+// Input kept before #339 had rest days: they become the other days, and the form asks.
+function keptInput(kept) {
+  const s = kept?.settings;
+  if (!s || !Array.isArray(s.rest_days) || Array.isArray(s.training_days)) return kept;
+  const rest = s.rest_days.map(Number);
+  const { rest_days: _, ...settings } = s;
+  return { ...kept, settings: { ...settings, training_days: ALL_DAYS.filter((d) => !rest.includes(d)) }, converted: true };
+}
+
 // What the choices are checked against (#339): the main race, what each race sport allows,
 // the sports and the methods.
 function choiceContext(s, data) {
@@ -823,7 +839,7 @@ export async function mountBuilder(host, stale) {
     const form = host.querySelector("[data-builder]");
     if (!form) return;
     try {
-      keepUnsaved(UNSAVED, { settings: collect(form, current.choices.sports, current), picks: picksOf(form), editing });
+      keepUnsaved(UNSAVED, { settings: collect(form, current.choices.sports, current), picks: picksOf(form), editing, base: fingerprint(data.settings) });
     } catch {
       return; // a form between two draws
     }
@@ -863,7 +879,7 @@ export async function mountBuilder(host, stale) {
   };
   draw(data);
   // Input from before a reload: offer it back, unless it is what the form shows already.
-  const kept = storedUnsaved(UNSAVED);
+  const kept = keptInput(storedUnsaved(UNSAVED));
   const fresh = host.querySelector("[data-builder]");
   if (kept?.settings && JSON.stringify({ s: kept.settings, p: kept.picks || {} }) !== JSON.stringify({ s: collect(fresh, data.choices.sports, data), p: picksOf(fresh) })) {
     const restore = (focus = true) => {
@@ -874,8 +890,10 @@ export async function mountBuilder(host, stale) {
       if (focus) firstField()?.focus();
     };
     // Back from another app after the browser threw the tab away (#340): the input simply
-    // stays, as if nothing happened; a reload by hand still asks first (#266).
-    if (returning()) restore(false);
+    // stays, as if nothing happened, when the saved settings are still the ones it was
+    // typed over. Otherwise (a reload by hand, the page opened again, settings changed
+    // meanwhile, input kept before #339) it asks first (#266).
+    if (returning() && !kept.converted && kept.base === fingerprint(data.settings)) restore(false);
     else offerRestore(host, UNSAVED, { onRestore: restore, onDiscard: () => firstField()?.focus() });
   } else if (kept) dropUnsaved(UNSAVED);
   host.addEventListener("input", (event) => {

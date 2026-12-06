@@ -11,7 +11,8 @@ table; the settings are made up."""
 
 from __future__ import annotations
 
-from datetime import date
+import json
+from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
 
@@ -20,6 +21,7 @@ from test_plan_methods import _method_kb, _workout_kb
 
 from vibesynergy.portal import prefs
 from vibesynergy.query import knowledge, plan_builder
+from vibesynergy.query.plan_builder import _family  # pyright: ignore[reportPrivateUsage]
 
 TODAY = date(2026, 11, 9)  # a Monday
 RACE = date(2027, 5, 23)  # a Sunday
@@ -121,11 +123,14 @@ def _hard_days(week: dict[str, Any]) -> list[date]:
     )
 
 
+MODERATE = {**COACHING, "load": "moderate"}
+
+
 def test_a_build_week_keeps_its_run_key_on_another_day_with_the_spacing(friel) -> None:
-    """The live shape: a fixed easy group run on the key day (Tuesday), heavy strength the day
-    before: the run key goes to another free day (two runs on one day only when no other day
-    has room, #339), hard days 48 h apart."""
-    _settings(friel)
+    """A fixed moderate group run on the key day (Tuesday), heavy strength the day before:
+    the run key goes to another free day (two runs on one day only when no other day has
+    room, #339), hard days 48 h apart."""
+    _settings(friel, fixed=[MODERATE])
     season = _draft(friel)
     weeks = _build_weeks(season)
     assert weeks
@@ -149,10 +154,10 @@ def test_a_build_week_keeps_its_run_key_on_another_day_with_the_spacing(friel) -
 
 def test_the_stored_doubles_choice_is_no_longer_used(friel) -> None:
     """#339: two sessions on one day belong to the method; a stored "doubles" is ignored,
-    so the key run still leaves the fixed moment's day while another day has room."""
-    _settings(friel, doubles=True)
+    so the key run still leaves a moderate moment's day while another day has room."""
+    _settings(friel, doubles=True, fixed=[MODERATE])
     with_doubles = _draft(friel)
-    _settings(friel, doubles=False)
+    _settings(friel, doubles=False, fixed=[MODERATE])
     without = _draft(friel)
     assert [w["sessions"] for w in with_doubles["weeks"]] == [
         w["sessions"] for w in without["weeks"]
@@ -376,3 +381,185 @@ def test_chosen_strength_days_are_no_longer_used(friel) -> None:
     _settings(friel, strength_place={"days": [3], "placement": ["hard_day"]})
     chosen = [_weekday(s) for w in _build_weeks(_draft(friel)) for s in _of(w, "strength")]
     assert plain and chosen == plain
+
+
+# --- a fixed moment and the plan's session of its sport (#339 §5) ----------------------------
+
+
+def _tuesday_keys(week: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        s
+        for s in week["sessions"]
+        if _weekday(s) == 1 and s.get("role") == "key1" and s["sport"] == "run"
+    ]
+
+
+def test_an_easy_moment_counts_but_does_not_take_the_key_sessions_day(friel) -> None:
+    """An easy group run on the key day: with a method that allows two a day (Friel) the
+    run key stays on its day, unchanged, at the other time of day."""
+    _settings(friel)  # COACHING: easy, Tuesday evening
+    weeks = _build_weeks(_draft(friel))
+    assert weeks
+    for w in weeks:
+        (key,) = _tuesday_keys(w)
+        assert key["template"] == "run_intervals" and not key.get("eased_for")
+        assert key["time"] == "morning" and not key.get("moved_from")
+
+
+def _four_days(rt, method: str, fixed: list[dict[str, Any]]) -> None:
+    prefs.save(
+        rt.settings.data_dir,
+        {
+            "plan_builder": {
+                "goal": {"new": {"name": "Hometown marathon", "date": RACE.isoformat()}},
+                "sport": "run",
+                "distance": "marathon",
+                "type": "road",
+                "method": method,
+                "hours_min": 4,
+                "hours_max": 6,
+                "rhythm": "3:1",
+                "taper_weeks": 2,
+                "strength": False,
+                "tests": False,
+                "recent": False,
+                "training_days": [1, 3, 5, 6],
+                "fixed": fixed,
+            }
+        },
+    )
+
+
+def _key_runs(season: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        s
+        for w in season["weeks"]
+        if w["kind"] == "load"
+        for s in w["sessions"]
+        if s["sport"] == "run" and s.get("role") in ("key1", "key2")
+    ]
+
+
+def test_a_moderate_moment_keeps_the_key_as_a_double_when_no_day_has_room(runtime) -> None:
+    """Four training days and a moderate group run on the key day: the key goes to another
+    day where one has room, else it stays on its day, unchanged, as a second session; it is
+    never eased for the moment while the method allows two a day (Friel)."""
+    _workout_kb(runtime)
+    _method_kb(runtime, "friel")
+    _season_kb(runtime)
+    _four_days(runtime, "friel", [{**MODERATE, "kind": "run"}])
+    season = _draft(runtime)
+    keys = _key_runs(season)
+    assert keys
+    assert not [k for k in keys if k.get("eased_for")], [
+        (k["date"], k["template"]) for k in keys if k.get("eased_for")
+    ]
+    eased = [
+        c
+        for w in season["weeks"]
+        for c in w["checks"]
+        if c["kind"] in ("eased", "dropped") and c.get("role") in ("key1", "key2")
+    ]
+    assert not eased, eased
+
+
+def test_without_two_a_day_the_key_is_eased_and_the_note_says_why(runtime) -> None:
+    """The same week with a method that plans one session a day (Hansons): a key the moment
+    keeps off its day goes elsewhere or is eased, and the note names the method's rule."""
+    _workout_kb(runtime)
+    _method_kb(runtime, "hansons")
+    _season_kb(runtime)
+    _four_days(runtime, "hansons", [{**MODERATE, "kind": "run"}])
+    season = _draft(runtime)
+    for w in season["weeks"]:
+        if w["kind"] != "load":
+            continue
+        tuesday = [
+            s
+            for s in w["sessions"]
+            if _weekday(s) == 1
+            and _family(s) == "run"
+            and not s.get("fixed")
+            and not s.get("moved")  # off a rest day: placed after the moments
+        ]
+        # Only the easier version stays next to the moment, marked with the method's rule.
+        assert all(s.get("eased_for") == "fixed_single" for s in tuesday), (
+            w["start"],
+            [{k: v for k, v in s.items() if k not in ("description", "steps")} for s in tuesday],
+        )
+    eased = [
+        s for w in season["weeks"] for s in w["sessions"] if s.get("eased_for") == "fixed_single"
+    ]
+    dropped = [c for w in season["weeks"] for c in w["checks"] if c["kind"] in ("eased", "dropped")]
+    if eased or dropped:
+        assert "geen twee trainingen op één dag" in json.dumps(season, ensure_ascii=False)
+
+
+def _week_of_runs() -> tuple[date, list[dict[str, Any]]]:
+    """A made-up week of runs on Tuesday (the key), Thursday, Saturday and Sunday (long)."""
+    from vibesynergy.query import workout_method
+
+    method = workout_method.from_body(workout_method.seed_body(), version=1)
+    monday = date(2026, 11, 16)
+
+    def run(day: int, role: str, load: str, name: str) -> dict[str, Any]:
+        return {
+            "date": (monday + timedelta(days=day)).isoformat(),
+            "sport": "run",
+            "role": role,
+            "load": load,
+            "template": f"t_{role}",
+            "name": name,
+            "minutes": 60,
+            "time": "evening",
+        }
+
+    return (
+        monday,
+        [
+            run(1, "key1", "hard", "Intervals"),
+            run(3, "key2", "hard", "Tempo"),
+            run(5, "easy", "easy", "Easy run"),
+            run(6, "long", "easy", "Long run"),
+        ],
+        method,
+    )
+
+
+@pytest.mark.parametrize(
+    ("load", "doubles", "outcome"),
+    [
+        ("easy", True, "double"),  # an easy moment counts, it does not take the day
+        ("moderate", True, "double"),  # no other day has room: kept as the second session
+        ("moderate", False, "gone"),  # one a day: eased or dropped, with the method's rule
+    ],
+)
+def test_a_moment_on_the_key_day_with_no_other_day_free(load, doubles, outcome) -> None:
+    """Four training days, each with a run; a weekly run moment on the key day (Tuesday)."""
+    monday, sessions, method = _week_of_runs()
+    moment = {**COACHING, "kind": "run", "load": load, "time": "evening"}
+    current = {"training_days": [1, 3, 5, 6], "fixed": [moment]}
+    placed, _ = plan_builder._place(  # pyright: ignore[reportPrivateUsage]
+        monday, "load", sessions, current, method, doubles
+    )
+    out, problems = plan_builder._relocate(  # pyright: ignore[reportPrivateUsage]
+        monday,
+        placed,
+        {"method_phase": "base", "phase": "base", "kind": "load"},
+        None,
+        current,
+        set(),
+        doubles,
+        set(),
+    )
+    tuesday = [s for s in out if _weekday(s) == 1 and not s.get("fixed")]
+    if outcome == "double":
+        assert [(s["name"], s["template"], s["time"]) for s in tuesday] == [
+            ("Intervals", "t_key1", "morning")
+        ]
+        assert not problems
+    else:
+        assert not [s for s in out if s["name"] == "Intervals" and _weekday(s) == 1]
+        assert [p["why"] for p in problems] == ["fixed_single"], problems
+        text = plan_builder.WHY_TEXT[problems[0]["why"]]
+        assert "geen twee trainingen op één dag" in text

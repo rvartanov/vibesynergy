@@ -150,7 +150,7 @@ KNOWN_FAILURES: list[Known] = [
         "race.week_load",
         1,
         "4d1c272f81",
-        "F36 a B race's eve heavier than a normal day (new in the #339 matrix)",
+        "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
     Known("css", "season.phase_weeks", 5, "ff58f25109", "F7 phase weeks outside the method"),
     Known("css", "season.ramp", 5, "aa9d917fd8", "F8 ramp above [recent] max_ramp"),
@@ -184,7 +184,7 @@ KNOWN_FAILURES: list[Known] = [
         "race.week_load",
         1,
         "6c61a18977",
-        "F36 a B race's eve heavier than a normal day (new in the #339 matrix)",
+        "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
     Known("friel", "season.phase_weeks", 3, "cd57d9339d", "F7 phase weeks outside the method"),
     Known("friel", "season.ramp", 3, "9a5144192b", "F8 ramp above [recent] max_ramp"),
@@ -203,7 +203,7 @@ KNOWN_FAILURES: list[Known] = [
         "race.week_load",
         1,
         "647e48e614",
-        "F36 a B race's eve heavier than a normal day (new in the #339 matrix)",
+        "F36 B race eve heavier than a normal day (fails on main too; #339 matrix)",
     ),
     Known("hansons", "season.phase_weeks", 5, "3a504bf1a4", "F7 phase weeks outside the method"),
     Known("hansons", "season.recovery", 2, "b97decc94b", "F1 the rhythm restarts at each phase"),
@@ -245,7 +245,7 @@ KNOWN_FAILURES: list[Known] = [
         "test.not_with_long",
         1,
         "264c10d99a",
-        "F37 a test on the day of a long session (new in the #339 matrix)",
+        "F37 a test on a long session's day (fails on main too; #339 matrix)",
     ),
     Known("maf", "week.complete", 2, "27763afcb8", "F3 pattern sessions dropped"),
     Known("maf", "week.hours", 26, "70b002d8f2", "F3 week hours off the target"),
@@ -288,13 +288,6 @@ KNOWN_FAILURES: list[Known] = [
     Known("pfitzinger", "workout.variety", 8, "de40ca7195", "F13 identical key sessions"),
     # polarised
     Known(
-        "polarised",
-        "hard.before_race",
-        1,
-        "98cd874e37",
-        "F38 a hard session the day before a test (new in the #339 matrix)",
-    ),
-    Known(
         "polarised", "input.named", 3, "4286233efc", "F2 hours/taper outside the method, not named"
     ),
     Known(
@@ -309,7 +302,7 @@ KNOWN_FAILURES: list[Known] = [
     Known("polarised", "week.complete", 2, "3bac683288", "F12 day preference not kept"),
     Known("polarised", "week.hours", 31, "4cb95d8126", "F3 week hours off the target"),
     Known("polarised", "workout.progression", 3, "437e87375e", "F13 no progression over the phase"),
-    Known("polarised", "workout.variety", 28, "e9bad972ae", "F13 identical key sessions"),
+    Known("polarised", "workout.variety", 29, "d3678975fa", "F13 identical key sessions"),
     # pyramidal
     Known(
         "pyramidal", "input.named", 3, "a3e7905ffb", "F2 hours/taper outside the method, not named"

@@ -207,8 +207,10 @@ def register(kit: ToolKit) -> None:
         AI coach adjusts that week, #275); a sport moment
         replaces that day's easy session of its sport, a class replaces nothing, and the
         workout method's [fixed_kinds] says which kinds count as mobility, core or
-        strength; an easy moment does not take its day from a session of its sport where
-        the method allows two sessions a day, a moderate or hard one does), mobility
+        strength; an easy or fortnightly moment does not take its day from a session of
+        its sport where the method allows two sessions a day, a moderate one moves it to a
+        day with room or else keeps it as the day's second session, a hard one as before),
+        mobility
         ({"on": true|false}: how often, how long and when come from the workout method's
         [mobility], #339), core (core and stability, {"on"}, from its [core]; a fixed core or
         pilates moment, and when the method says so a strength session, counts as one of

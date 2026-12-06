@@ -1297,7 +1297,9 @@ def _fixed(ctx, case, season, plan, kb) -> list[Failure]:
                         _fail("fixed.optional_empty", case, w["start"], f"{m['name']} planned")
                     )
                     break
-                moved = [s for s in w["sessions"] if s.get("eased_for") == "fixed"]
+                moved = [
+                    s for s in w["sessions"] if s.get("eased_for") in ("fixed", "fixed_single")
+                ]
                 if moved and not any(f["frequency"] != "optional" for f in case.fixed):
                     out.append(
                         _fail("fixed.optional_empty", case, w["start"], "a session eased for it")

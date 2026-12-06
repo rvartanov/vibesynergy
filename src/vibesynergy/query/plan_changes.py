@@ -467,7 +467,12 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 {
                     "kind": kind,
                     "setting": flag.get("setting"),
-                    "chosen": flag.get("chosen"),
+                    # A value you chose, or (mobility and core, #339) the method's.
+                    **(
+                        {"from_method": flag["from_method"]}
+                        if "from_method" in flag
+                        else {"chosen": flag.get("chosen")}
+                    ),
                     "used": flag.get("used"),
                     "text": flag.get("text") or plan_revision.setting_text(flag),
                 }
@@ -650,15 +655,37 @@ def preview(
 # --- saving and carrying out --------------------------------------------------------------------
 
 
-def save_settings(data_dir: Any, settings: dict[str, Any]) -> dict[str, Any]:
+def save_settings(
+    data_dir: Any,
+    settings: dict[str, Any],
+    *,
+    engine: Engine | None = None,
+    today: date | None = None,
+) -> dict[str, Any]:
     """Merge checked builder settings over the stored ones; returns the keys that changed
-    value (an AI coach's change, or an approved proposal)."""
+    value (an AI coach's change, or an approved proposal). With ``engine`` the main race,
+    sport and method are checked again against what is stored now (#339): a proposal held
+    for approval is applied later, over settings that may have changed meanwhile. Removing
+    a choice no longer used (#335, #339) changes nothing in the plan, so it is not
+    ``changed``."""
     from vibesynergy.portal import prefs
     from vibesynergy.query import plan_builder
 
     checked = plan_builder.validate(settings, removals=True)
     stored = plan_builder.chosen_settings(data_dir)
-    changed = sorted(k for k, v in checked.items() if stored.get(k) != v)
+    if engine is not None:
+        when = today or date.today()
+        plain = {k: v for k, v in checked.items() if v is not None}
+        plan_builder.check_choices(
+            engine,
+            {**plan_builder.defaults(engine, when), **stored, **plain},
+            plan_builder.goal_races(engine, when),
+            plain,
+        )
+    unused = set(plan_builder.UNUSED_SETTINGS) | {"rest_days"}
+    changed = sorted(
+        k for k, v in checked.items() if stored.get(k) != v and not (v is None and k in unused)
+    )
     prefs.save(data_dir, {"plan_builder": plan_builder.merge_settings(stored, checked)})
     return {"settings": checked, "changed": changed, "written": True}
 

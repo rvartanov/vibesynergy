@@ -734,13 +734,20 @@ def _family(session: dict[str, Any]) -> str | None:
 OTHER_TIME = {"morning": "evening", "afternoon": "morning", "evening": "morning"}
 
 
-def _displaced(session: dict[str, Any], eased: dict[str, Any] | None, why: str) -> dict[str, Any]:
+def _displaced(
+    session: dict[str, Any],
+    eased: dict[str, Any] | None,
+    why: str,
+    double_at: str | None = None,
+) -> dict[str, Any]:
     """A session that cannot stay as it is on its day (#268): its fallback there (the easier
     template, or nothing: ``drop``), with the session itself in ``was`` so ``_relocate`` can
-    put it on another day first."""
+    put it on another day first. With ``double_at`` (a time of day) the fallback is the
+    session itself, unchanged, at that time of day: two sessions on one day (#339)."""
+    extra = {"double_at": double_at} if double_at else {}
     if eased is None:
-        return {**session, "was": session, "eased_for": why, "drop": True}
-    return {**eased, "was": session, "eased_for": why}
+        return {**session, "was": session, "eased_for": why, "drop": True, **extra}
+    return {**eased, "was": session, "eased_for": why, **extra}
 
 
 def _place(
@@ -761,9 +768,13 @@ def _place(
     A sport moment takes the place of that day's easy session of its family (any session of
     it when the moment is hard); a moment the method counts as strength takes the place of
     that day's strength session; nothing else is replaced. Another session of the moment's
-    family that day must go to another day first (#268, #339: two sessions on one day only
-    when no other day has room); where none has, ``_relocate`` leaves its easier template
-    there. Without a workout method it stays at the other time of day when ``doubles``.
+    family that day (#268, #339): next to an easy or a fortnightly moment it stays, at the
+    other time of day, when the method allows two sessions on one day (``doubles``; the
+    moment counts in the load, it does not take the day); next to a moderate one it goes to
+    another day first, and where none has room it stays unchanged as the day's second
+    session (``doubles``) or, when the method allows one a day, ``_relocate`` leaves its
+    easier template there (or drops it) and says why (``fixed_single``). Without a workout
+    method it stays at the other time of day when ``doubles``.
     Strength moves off the day before, of and
     after a hard moment; on the day of a hard moment the other hard sessions must go too.
     What must go is marked (``_displaced``) for ``_relocate``, which tries another day before
@@ -818,15 +829,22 @@ def _place(
         placed = _moment_session(moment, day, method)
         out.append(placed)
         if family in ("run", "ride", "swim") and moment["load"] != "hard":
-            # The family's other sessions that day go to another day first (#268, #339). A
-            # hard moment's day is light anyway.
+            # The family's other sessions that day (#268, #339). A hard moment's day is light
+            # anyway.
+            other = OTHER_TIME[moment["time"]]
+            light_moment = moment["load"] == "easy" or moment["frequency"] == "biweekly"
             for i, s in enumerate(out):
                 if s["date"] != day or s.get("fixed") or _family(s) != family or s.get("was"):
                     continue
-                if method is not None:
-                    out[i] = _displaced(s, _ease(s, method), "fixed")
-                elif doubles:
-                    out[i] = {**s, "time": OTHER_TIME[moment["time"]]}
+                if doubles and (light_moment or method is None):
+                    out[i] = {**s, "time": other}  # it counts in the load, it keeps its day
+                elif method is not None:
+                    out[i] = _displaced(
+                        s,
+                        _ease(s, method),
+                        "fixed" if doubles else "fixed_single",
+                        double_at=other if doubles else None,
+                    )
         if moment["counts_toward_hours"] and family:
             gone = replaced["minutes"] if replaced else 0
             effect["extra"][family] = effect["extra"].get(family, 0) + placed["minutes"] - gone
@@ -943,6 +961,12 @@ def choice_problems(
     goal = chosen.get("goal") or {}
     sport, distance = chosen.get("sport"), chosen.get("distance")
     race = next((r for r in races if goal.get("race") and r.get("id") == goal["race"]), None)
+    if race is None and goal.get("new"):
+        # A main race made in this same edit: its sport as the race list will read it.
+        from vibesynergy.query import races as own_races
+
+        new = goal["new"]
+        race = {"sport": new.get("sport") or own_races.guess_sport(new.get("name"))}
     if race is not None:
         kind = str(race.get("sport") or "").lower()
         allowed = RACE_PLAN_SPORTS.get(kind)
@@ -3033,6 +3057,10 @@ def _relocate(
                 if any(abs((day - h).days) < gap for h in hard_days):
                     continue
             options.append((d, bool(same), joins))
+        if s.get("double_at") and doubles:
+            # It may stay on its own day as the second session (#339): better than a double
+            # on another day, so only a day without a session of its sport counts.
+            options = [o for o in options if not o[1] and not o[2]]
         if options:
             alts = plan.alternatives(was["sport"], was.get("role")) if plan is not None else []
             # The athlete's preferred days for it (#270), set by ``plan_preferences.arrange``.
@@ -3091,6 +3119,11 @@ def _relocate(
             "why": s["eased_for"],
             "name": was["name"],
         }
+        if s.get("double_at") and doubles:
+            # No other day has room: it stays on its day, unchanged, as the day's second
+            # session (#339).
+            out.append({**was, "time": s["double_at"]})
+            continue
         # In a B race's week (#290 F30) it did not try another day: the week gets lighter.
         race_week = "race_" if s.get("race_week") else ""
         if s.get("drop"):
@@ -3242,6 +3275,7 @@ ROLE_TEXT = {
 SPORT_TEXT = {"run": "lopen", "ride": "fietsen", "swim": "zwemmen", "strength": "kracht"}
 WHY_TEXT = {
     "fixed": "een vast moment of een lichte dag",
+    "fixed_single": "een vast moment, en je methode plant geen twee trainingen op één dag",
     "hard_days": "de regel voor harde dagen",
     "race": "de rustige dagen rond een wedstrijd",
     "recovery": "het herstel na een wedstrijd",
@@ -4542,17 +4576,18 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         if prefs:
             tally.week(monday.isoformat(), kept, prefs)
     if mobility and short:
-        # The chosen frequency did not fit every week: the closest fit, named (#229).
+        # The method's frequency (#339: not a choice) did not fit every week: the closest
+        # fit, named (#229).
         notes.append(
             {
                 "kind": "setting",
                 "setting": "mobility.per_week",
-                "chosen": mobility["per_week"],
+                "from_method": mobility["per_week"],
                 "used": min(short),
                 "weeks": len(short),
                 "text": (
-                    f"Mobiliteit {mobility['per_week']} keer per week "
-                    f"({place_text(mobility, PLACEMENT_TEXT)}) "
+                    f"Mobiliteit {mobility['per_week']} keer per week, zoals je methode zegt "
+                    f"({place_text(mobility, PLACEMENT_TEXT)}), "
                     f"paste in {len(short)} weken niet: daar minder, minstens {min(short)} keer."
                 ),
             }
@@ -4563,13 +4598,13 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             {
                 "kind": "setting",
                 "setting": "core.per_week",
-                "chosen": core["per_week"],
+                "from_method": core["per_week"],
                 "used": min(core_short),
                 "weeks": len(core_short),
                 "text": (
-                    f"Core en stabiliteit {core['per_week']} keer per week ({placement}) "
-                    f"paste in {len(core_short)} weken niet: daar minder, minstens "
-                    f"{min(core_short)} keer."
+                    f"Core en stabiliteit {core['per_week']} keer per week, zoals je methode "
+                    f"zegt ({placement}), paste in {len(core_short)} weken niet: daar minder, "
+                    f"minstens {min(core_short)} keer."
                 ),
             }
         )

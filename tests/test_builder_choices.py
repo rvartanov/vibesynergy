@@ -192,3 +192,31 @@ def test_choices_no_longer_used_are_listed_and_removed_by_a_save() -> None:
     assert "doubles" not in after and "strength_place" not in after
     # Stored as such (no None): the plain check leaves the removals out.
     assert plan_builder.validate({"doubles": None}) == {}
+
+
+def test_a_main_race_made_in_the_same_edit_is_checked_too(kb) -> None:
+    """goal.new has no sport field: its sport is read from its name, as the race list does."""
+    base = {"sport": "run", "distance": "10k", "method": "friel"}
+    tri = {"goal": {"new": {"name": "Lakeside triathlon", "date": "2027-05-23"}}, **base}
+    assert [p["kind"] for p in plan_builder.choice_problems(kb.engine, tri, [])] == ["sport"]
+    plain = {"goal": {"new": {"name": "Hometown race", "date": "2027-05-23"}}, **base}
+    assert plan_builder.choice_problems(kb.engine, plain, []) == []
+
+
+def test_an_approved_proposal_is_checked_again_when_applied(kb) -> None:
+    """A held settings change is applied later (plan_proposals): checked against what is
+    stored then; removing a choice no longer used is not a change for the plan."""
+    rt = kb
+    add_race(rt.engine, "Lakeside triathlon", RACE_DAY, "A", sport="triathlon", id="tri-a")
+    data_dir = rt.settings.data_dir
+    prefs.save(data_dir, {"plan_builder": {"goal": {"race": "tri-a"}, "sport": "triathlon"}})
+    with pytest.raises(ValueError, match="main race is triathlon"):
+        plan_changes.save_settings(
+            data_dir, {"sport": "run", "distance": "10k"}, engine=rt.engine, today=TODAY
+        )
+    prefs.save(data_dir, {"plan_builder": {"doubles": False, "hours_min": 5}})
+    saved = plan_changes.save_settings(
+        data_dir, {"doubles": None, "hours_min": 6}, engine=rt.engine, today=TODAY
+    )
+    assert saved["changed"] == ["hours_min"]
+    assert "doubles" not in prefs.load(data_dir)["plan_builder"]

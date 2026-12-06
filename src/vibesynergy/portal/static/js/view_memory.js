@@ -6,8 +6,9 @@
 //   background tab or the home-screen app; the next visit loads it anew) gets it back: when
 //   the page goes out of view, `rememberView` keeps the route, the open sections and the
 //   scroll position in this tab's sessionStorage; the next load of the same route puts them
-//   back (`takeView`), also after a reload by hand. Unsaved input is kept by dirty_forms.js
-//   (#266); a form can ask `returning()` to put it back without asking.
+//   back (`takeView`): after a discard, a reload by hand and back/forward, not when you
+//   simply open the page again. Unsaved input is kept by dirty_forms.js (#266); a form may
+//   put it back without asking only after a real discard (`returning()`).
 //
 // A collapsible is known by its `data-refresh-key`, `data-open-key` or id, else by its title
 // and how many before it have the same title.
@@ -70,30 +71,33 @@ function stored(storage) {
   }
 }
 
-// How this document was loaded: "reload" when you reloaded it yourself. When the browser
-// cannot say (no navigation timing), count it as a reload by hand, so the form asks.
-function reloadedByHand() {
-  if (globalThis.document?.wasDiscarded) return false; // the browser threw the tab away
+// Whether the browser threw this tab away and loads it anew (Chrome's document.wasDiscarded).
+const discarded = () => Boolean(globalThis.document?.wasDiscarded);
+
+// How this document was loaded ("navigate", "reload", "back_forward"); "" when the browser
+// cannot say.
+function loadType() {
   try {
-    const entry = globalThis.performance?.getEntriesByType?.("navigation")?.[0];
-    return !entry || entry.type === "reload";
+    return globalThis.performance?.getEntriesByType?.("navigation")?.[0]?.type || "";
   } catch {
-    return true;
+    return "";
   }
 }
 
-/** Whether this load comes back to the page you left (the same route, kept by
- * `rememberView`) without you reloading it: a form may then put its kept input back without
- * asking. After a reload by hand the form still asks (#266). */
+/** Whether this load comes back to the page you left after the browser threw it away (the
+ * same route, kept by `rememberView`): a form may then put its kept input back without
+ * asking. Any other load (a reload by hand, opening the page again, a duplicated tab) asks
+ * first (#266). */
 export function returning(storage = globalThis.sessionStorage) {
-  return stored(storage) !== null && !reloadedByHand();
+  return discarded() && stored(storage) !== null;
 }
 
-/** The kept place for this route ({ y, open }), once; null when there is none. */
+/** The kept place for this route ({ y, open }), once; null when there is none or when you
+ * simply opened the page again. */
 export function takeView(storage = globalThis.sessionStorage) {
   const found = stored(storage);
   forgetView(storage);
-  return found;
+  return found && (discarded() || ["reload", "back_forward"].includes(loadType())) ? found : null;
 }
 
 export function forgetView(storage = globalThis.sessionStorage) {

@@ -18,6 +18,17 @@ from vibesynergy.portal.app import create_portal_app
 
 pytestmark = pytest.mark.integration
 
+# Stands in for Chrome's document.wasDiscarded on the next load only (a test cannot make the
+# browser discard a tab).
+DISCARDED = """
+try {
+  if (sessionStorage.getItem('test-discarded')) {
+    sessionStorage.removeItem('test-discarded');
+    Object.defineProperty(Document.prototype, 'wasDiscarded', { get: () => true });
+  }
+} catch {}
+"""
+
 
 def _status(page) -> str:
     return page.locator("[data-builder-status]").inner_text()
@@ -115,7 +126,10 @@ def test_coming_back_keeps_the_open_section_the_scroll_and_the_input(runtime):
         page.evaluate("window.scrollTo(0, 300)")
         page.wait_for_function("() => Math.abs(window.scrollY - 300) < 2")
 
-        # Another app, and the browser drops the page; coming back loads it anew.
+        # Another app, and the browser drops the page; coming back loads it anew. Chrome
+        # says so with document.wasDiscarded, which a test can only stand in for.
+        page.add_init_script(DISCARDED)
+        page.evaluate("sessionStorage.setItem('test-discarded', '1')")
         page.goto("about:blank")
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
@@ -136,6 +150,61 @@ def test_coming_back_keeps_the_open_section_the_scroll_and_the_input(runtime):
         )
         assert chip.get_attribute("aria-pressed") == "false"
         assert not page.locator("[data-unsaved-restore]").count()
+
+        # Opening the page again without a discard asks first, and the sections start
+        # as drawn.
+        page.locator("[data-chips='training_days'] [data-chip-value='3']").click()
+        page.goto("about:blank")
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-unsaved-restore='plan-builder']").wait_for(timeout=5000)
+        opened = page.evaluate(
+            "() => [...document.querySelectorAll('details.builder-section[open]')]"
+            ".map(d => d.dataset.section)"
+        )
+        assert opened == ["goal"], opened
         assert not errors, errors
+        context.close()
+        browser.close()
+
+
+def test_input_kept_over_other_settings_or_from_before_339_asks_first(runtime):
+    """#340: a discard brings input back without asking only when the saved settings are
+    still the ones it was typed over; input kept before #339 (rest days) comes back as
+    training days, after asking."""
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    _season(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = context.new_page()
+        page.add_init_script(DISCARDED)
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-builder]").wait_for()
+        open_section(page, "hours")
+        page.locator("[data-chips='training_days'] [data-chip-value='5']").click()
+        page.evaluate(
+            """() => {
+              const key = 'vibesynergy-unsaved:plan-builder';
+              const kept = JSON.parse(sessionStorage.getItem(key));
+              const { training_days, ...settings } = kept.value.settings;
+              kept.value.settings = { ...settings, rest_days: [0, 5] };
+              delete kept.value.base;  // kept before #339/#340
+              sessionStorage.setItem(key, JSON.stringify(kept));
+              sessionStorage.setItem('test-discarded', '1');
+            }"""
+        )
+        page.goto("about:blank")
+        page.goto(f"{base}/#/planning/builder")
+        prompt = page.locator("[data-unsaved-restore='plan-builder']")
+        prompt.wait_for(timeout=5000)
+        prompt.locator("[data-unsaved-yes]").click()
+        days = page.evaluate(
+            "() => [...document.querySelectorAll(\"[data-chips='training_days'] "
+            "[aria-pressed='true']\")].map(b => b.dataset.chipValue)"
+        )
+        assert days == ["1", "2", "3", "4", "6"], days
         context.close()
         browser.close()

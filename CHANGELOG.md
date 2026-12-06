@@ -21,8 +21,11 @@ The short "What changed" the portal shows after an update is in
   needs a method that works without a race; none does yet (#287), so the builder says so.
 - You now choose the days you train instead of your rest days (#339); at least two. Rest
   days you chose before become the other days. The method places the sessions; two on one
-  day only when it allows that and no other day has room. A fixed moment that is not hard
-  moves the plan's session of the same sport to another day first.
+  day only when it allows that and no other day has room. Next to an easy (or fortnightly)
+  fixed moment the plan's session of that sport stays on its day when the method allows two
+  a day; a moderate moment moves it to a day with room first, else it stays as the day's
+  second session; only a method that plans one a day makes it lighter there, and the notes
+  say so.
 - Strength, mobility and core are a tick each next to the training method (#339), always
   there unless the method excludes one (then greyed out with the reason). How often and on
   which days follows the method. The choices that are gone: two sessions on one day, the
