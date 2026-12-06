@@ -1242,6 +1242,14 @@ ITEMS: tuple[Item, ...] = (
         "a coach-memory item into a limit word for word.",
     ),
     Item(
+        "218-chart-limits",
+        "you",
+        "Charts colour what crosses a limit: resting heart rate well above your usual, a short "
+        "night, low readiness, pain and high blood pressure show in red (or orange for the "
+        "milder step) with a triangle or stripes, the limit as a dashed line and its meaning in "
+        "the key.",
+    ),
+    Item(
         "298-portal-signin",
         "you",
         "Approving an AI app now uses your portal login: the same password, link by mail and "

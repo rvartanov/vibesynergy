@@ -24,6 +24,7 @@ from vibesynergy.portal.api import (
     _date,
 )
 from vibesynergy.query import (
+    chart_ranges,
     journal,
     limits,
     periods,
@@ -126,6 +127,8 @@ def register(kit: PortalKit) -> None:
                 # Limits (#332): lasting conditions to train around, with their history.
                 "limits": limits.listing(engine, tdy, tr=translator(lang)),
                 "load": {"columns": load["columns"], "rows": load["rows"]},
+                # Where pain crosses the safety floor's limits, for the pain chart (#218).
+                "pain_range": chart_ranges.pain(),
                 "choices": injury_choices(),
                 "note": journal.NOT_A_DIAGNOSIS,
             },

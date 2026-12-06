@@ -23,6 +23,7 @@ from vibesynergy.portal.api import (
 )
 from vibesynergy.query import (
     activity_effort,
+    chart_ranges,
     coach,
     dashboard,
     periods,
@@ -438,6 +439,8 @@ def register(kit: PortalKit) -> None:
             {
                 "series": views.recovery(engine, span),
                 "markers": recovery_markers(engine, today()),
+                # Where resting heart rate and readiness cross a limit, for the charts (#218).
+                "ranges": chart_ranges.daily(engine, span.end),
                 "checkins": checkins,
             },
             period={"start": str(span.start), "end": str(span.end)},
@@ -473,4 +476,6 @@ def register(kit: PortalKit) -> None:
             granularity="day" if len(span) <= 120 else "week",
             max_points=400,
         )
+        # Where a night is short, for the chart (#218).
+        data["ranges"] = chart_ranges.daily(engine, span.end)
         return envelope(data, period={"start": str(span.start), "end": str(span.end)})
