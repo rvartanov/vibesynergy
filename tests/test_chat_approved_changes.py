@@ -204,6 +204,13 @@ def test_a_replay_applies_once_and_a_reused_key_for_another_change_is_refused(rt
     assert again["status"] == "applied" and again["replay"] is True
     assert again["change_id"] == first["change_id"]
     assert _versions(rt) == count
+    # Also after the athlete switched the setting off: still that one change, no proposal.
+    chat_approval.set_enabled(rt.engine, ADVISOR, False)
+    late = _data(
+        _move(rt, session, athlete_confirmed=True, confirmation=YES, idempotency_key="chat-1")
+    )
+    assert late["status"] == "applied" and late["replay"] is True
+    chat_approval.set_enabled(rt.engine, ADVISOR, True)
     other = _move(
         rt, session, days=4, athlete_confirmed=True, confirmation=YES, idempotency_key="chat-1"
     )
@@ -300,10 +307,33 @@ def test_an_unsafe_or_large_change_stays_a_proposal_with_the_reason(rt, monkeypa
     assert down["status"] == "applied"
     with rt.engine.connect() as conn:
         assert conn.execute(select(plan_target.c.time_s)).scalar_one() == 9000
-    # And undo puts the old target back.
+    # Undo is refused once the target changed again; else it puts the old one back.
+    plan_model.set_target(
+        rt.engine, week=1, sport="run", time_s=9500, reason="hand edit", author="athlete"
+    )
+    with pytest.raises(ValueError, match="changed again"):
+        chat_approval.undo(rt, down["change_id"])
+    plan_model.set_target(
+        rt.engine, week=1, sport="run", time_s=9900, reason="plan", author="athlete"
+    )
+    down = _data(
+        _call(
+            rt,
+            "vibesynergy_plan_target_set",
+            reason="Minder",
+            week=1,
+            sport="run",
+            time_s=9000,
+            athlete_confirmed=True,
+            confirmation="ja, prima",
+            idempotency_key="lower-2",
+        )
+    )
     chat_approval.undo(rt, down["change_id"])
+    with pytest.raises(ValueError, match="already undone"):
+        chat_approval.undo(rt, down["change_id"])
     with rt.engine.connect() as conn:
-        assert conn.execute(select(plan_target.c.time_s)).scalar_one() == 10800
+        assert conn.execute(select(plan_target.c.time_s)).scalar_one() == 9900
 
 
 def test_a_hard_session_on_a_day_without_hard_training_waits(rt, monkeypatch) -> None:

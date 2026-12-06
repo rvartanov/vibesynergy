@@ -158,7 +158,7 @@ def approval_index() -> dict[str, Any]:
     (``mcp.roles``), the plan approval check (``plan_proposals``) and the registry."""
     from vibesynergy.coach_runner import registry
     from vibesynergy.mcp import roles
-    from vibesynergy.query import plan_proposals
+    from vibesynergy.query import chat_approval, plan_proposals
 
     policies: dict[str, list[str]] = {}
     for name, policy in roles.WRITE_POLICY.items():
@@ -170,6 +170,8 @@ def approval_index() -> dict[str, Any]:
         },
         "default_role": roles.DEFAULT_ROLE,
         "approval_id": plan_proposals.APPROVAL_HELP,
+        # #319: a change the athlete agreed to in the chat, for an app he allowed.
+        "chat_agreement": chat_approval.HANDBOOK,
         "approval_hours": plan_proposals.APPROVAL_HOURS,
         "write_policy": {policy: sorted(names) for policy, names in sorted(policies.items())},
         "write_policy_help": {

@@ -320,16 +320,16 @@ def register(kit: ToolKit) -> None:
         except chat_approval.ChatError as exc:
             raise ToolError(str(exc)) from exc
         client = identity.current_connection().client
-        if not chat_approval.enabled(engine, client):
-            return None, ["setting_off"]
         cleaned = {k: v for k, v in arguments.items() if v is not None}
         author = current_author() or "mcp"
         day = today()
-        try:
+        try:  # a replay first: what was applied stays applied once, setting or not
             key = chat_approval.key_for(name, cleaned, chat.get("idempotency_key"), day)
             found = chat_approval.replay(engine, author, key, name, cleaned)
         except chat_approval.ChatError as exc:
             raise ToolError(str(exc)) from exc
+        if found is None and not chat_approval.enabled(engine, client):
+            return None, ["setting_off"]
         if found is None:
             why = chat_approval.blockers(
                 rt,

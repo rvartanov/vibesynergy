@@ -49,6 +49,7 @@ from vibesynergy.store.schema import (
     plan_week,
 )
 
+TARGET_KEYS = ("time_s", "distance_m", "load")
 CHAT_TOOLS = (
     "vibesynergy_plan_session_set",
     "vibesynergy_plan_session_move",
@@ -59,7 +60,7 @@ CHAT_TOOLS = (
 CONFIRMATION_LIMIT = 200
 KEY_LIMIT = 120
 NOTICE_DAYS = 7  # applied changes listed under Waiting for you (with Undo)
-APPLYING, APPLIED, UNDONE = "applying", "applied", "undone"
+APPLYING, APPLIED, UNDOING, UNDONE = "applying", "applied", "undoing", "undone"
 SETTING_LABEL = "May apply plan changes I agreed to in the chat"
 
 # Why a change stays a proposal: one line each, written for the model (and the athlete).
@@ -78,6 +79,21 @@ HELD = {
     "safety_unknown": "the safety rules for that day could not be checked",
     "revision": "a plan revision is running",
 }
+
+
+# For the coach handbook (``approval.chat_agreement``): how an AI app uses this.
+HANDBOOK = (
+    "When the athlete allowed your app in Settings ('May apply plan changes I agreed to in "
+    "the chat'), a session set, moved, skipped or put back, a week note and a weekly target "
+    "he explicitly agreed to in the chat apply at once. Ask him first about this one change; "
+    "after his explicit yes send the plan tool with athlete_confirmed=true, confirmation "
+    f"(his own words of agreement, at most {CONFIRMATION_LIMIT} characters) and your own "
+    "idempotency_key. One yes covers one change, once. The answer is status applied "
+    "(change_id, undo: tell him he can undo it) or status waiting (proposal_id, link, "
+    "held_because: the setting is off, no clear yes, season planning, a past day, a higher "
+    "target, the day's safety rules or a running revision). Races, builder settings, "
+    "thresholds, the knowledge base and undoing a revision are never applied from a chat."
+)
 
 
 class ChatError(ValueError):
@@ -449,6 +465,8 @@ def _undo_check(conn: Any, row: dict[str, Any], plan_id: str | None) -> str | No
     tool = undo.get("tool")
     if not tool:
         return "This change has no undo."
+    if undo.get("plan_id") and undo["plan_id"] != plan_id:
+        return "The plan was replaced since; this change cannot be undone any more."
     if tool.startswith("vibesynergy_plan_session_"):
         found = _session(conn, str(args.get("session_id") or ""))
         if found is None or found["version"] != row["version"]:
@@ -462,6 +480,17 @@ def _undo_check(conn: Any, row: dict[str, Any], plan_id: str | None) -> str | No
         ).scalar()
         if tool == "vibesynergy_plan_week_set" and version not in (None, row["version"]):
             return "The week changed again since; change it back in the plan instead."
+        if tool == "vibesynergy_plan_target_set":
+            found = conn.execute(
+                select(plan_target.c.version).where(
+                    plan_target.c.plan_id == plan_id,
+                    plan_target.c.week == int(args.get("week") or 0),
+                    plan_target.c.sport == str(args.get("sport") or ""),
+                )
+            ).scalar()
+            removed = all((row.get("arguments") or {}).get(k) is None for k in TARGET_KEYS)
+            if (found is None) != removed or (found is not None and found != row["version"]):
+                return "The target changed again since; change it back in the plan instead."
     return None
 
 
@@ -533,14 +562,31 @@ def undo(rt: Any, change_id: int, *, author: str = "user") -> dict[str, Any]:
         why = _undo_check(conn, dict(row), plan_id)
     if why:
         raise ValueError(why)
+    with engine.begin() as conn:  # claim it: a second undo at the same time finds it taken
+        claimed = conn.execute(
+            update(plan_chat_change)
+            .where(plan_chat_change.c.id == change_id, plan_chat_change.c.status == APPLIED)
+            .values(status=UNDOING)
+        ).rowcount
+    if claimed != 1:
+        raise ValueError("This change is already undone.")
     undo_call = row["undo"]
-    out = plan_proposals.execute(
-        engine,
-        undo_call["tool"],
-        undo_call["arguments"],
-        author=author,
-        reason=f"Undo of the change agreed in chat with {row['author_name'] or row['author']}",
-    )
+    try:
+        out = plan_proposals.execute(
+            engine,
+            undo_call["tool"],
+            undo_call["arguments"],
+            author=author,
+            reason=f"Undo of the change agreed in chat with {row['author_name'] or row['author']}",
+        )
+    except Exception:
+        with engine.begin() as conn:
+            conn.execute(
+                update(plan_chat_change)
+                .where(plan_chat_change.c.id == change_id)
+                .values(status=APPLIED)
+            )
+        raise
     with engine.begin() as conn:
         conn.execute(
             update(plan_chat_change)
@@ -655,6 +701,8 @@ def apply(
         and not arguments.get("session_id")
     ):
         back = {**back, "arguments": {"session_id": out.get("session_id")}}
+    if back is not None:
+        back = {**back, "plan_id": plan_model.current_plan_id(engine)}
     chat = {"app": app, "confirmation": confirmation, "change_id": ident}
     with engine.begin() as conn:
         conn.execute(

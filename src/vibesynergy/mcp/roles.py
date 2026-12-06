@@ -72,7 +72,9 @@ ROLE_MAY: dict[str, str] = {
         "advice, never as the daily advice. Your plan changes (vibesynergy_plan_session_set, "
         "_move, _skip, vibesynergy_plan_week_set, vibesynergy_plan_target_set) and race or "
         "event changes, and your knowledge-base changes even with a basis, are stored as "
-        "proposals the athlete approves. You cannot write to "
+        "proposals the athlete approves; only a plan change he explicitly agreed to in the "
+        "chat applies at once, when he allowed your app to (athlete_confirmed with his words, "
+        "see approval.chat_agreement). You cannot write to "
         "intervals.icu, publish, change the knowledge base directly, or write the AI coach's "
         "memory."
     ),

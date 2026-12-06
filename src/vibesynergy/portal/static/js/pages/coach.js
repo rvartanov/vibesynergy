@@ -455,6 +455,11 @@ function coachDetailsHtml(entry, names) {
     const line = planChangeLine(meta.plan);
     if (line) bits.push(esc(line));
     if (meta.version) bits.push(esc(t("Plan version {n}", { n: meta.version })));
+    // Applied because you agreed in the chat with an AI app (#319); undo under Waiting for you.
+    if (meta.chat) {
+      bits.push(esc(t("Agreed in the chat with {name}: “{words}”", { name: meta.chat.app || "", words: meta.chat.confirmation || "" })));
+      bits.push(`<a href="#/inbox?change=${esc(String(meta.chat.change_id))}">${esc(t("Undo under Waiting for you"))}</a>`);
+    }
   }
   const author = authorLabel(entry, names);
   if (author) bits.push(`${t("Written by")}: ${esc(author)}`);
