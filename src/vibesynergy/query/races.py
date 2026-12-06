@@ -82,18 +82,6 @@ _SPORT_WORDS = (
 _TRIATHLON_NAME = re.compile(r"\b(?:halve\s+)?tria(?:th|t)lon\b|\bironman\b", re.IGNORECASE)
 
 
-def sport_from_name(name: str | None) -> str | None:
-    """The sport a race's name suggests (the words of ``guess_sport``), or None when it
-    suggests none of the list (#339: only a hint for a new main race, never a refusal)."""
-    found = next((sport for sport, word in _SPORT_WORDS if word.search(name or "")), None)
-    return None if found == "other" else found
-
-
-def triathlon_by_name(name: str | None) -> bool:
-    """Whether a race's name says triathlon in whole words ("halve triathlon", "Ironman")."""
-    return bool(_TRIATHLON_NAME.search(name or ""))
-
-
 def sport_words() -> dict[str, Any]:
     """The words for the plan builder form (case-insensitive): ``hints`` ``[[sport,
     pattern]]`` for the line "the name suggests …", ``triathlon`` the whole-word pattern

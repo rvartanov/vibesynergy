@@ -218,19 +218,36 @@ def test_a_main_race_known_only_by_its_name_is_never_refused(kb) -> None:
     ],
 )
 def test_a_race_name_suggests_a_sport_by_whole_words(name, sport) -> None:
+    """The words the form reads (``sport_words``), as plan_choices.js applies them."""
+    assert _suggested(name) == sport
+
+
+def _suggested(name: str) -> str | None:
+    import re
+
     from vibesynergy.query import races
 
-    assert races.sport_from_name(name) == sport
+    hints = races.sport_words()["hints"]
+    found = next((s for s, p in hints if re.search(p, name, re.IGNORECASE)), None)
+    return None if found == "other" else found
+
+
+def _triathlon(name: str) -> bool:
+    import re
+
+    from vibesynergy.query import races
+
+    return bool(re.search(races.sport_words()["triathlon"], name, re.IGNORECASE))
 
 
 def test_only_a_whole_word_triathlon_name_may_preselect() -> None:
     from vibesynergy.query import races
 
-    assert races.triathlon_by_name("Halve triathlon Lakeside")
-    assert races.triathlon_by_name("Ironman Hometown")
-    assert races.triathlon_by_name("Cross triatlon XXL")
-    assert not races.triathlon_by_name("Triathlondag Hometown")
-    assert not races.triathlon_by_name("Swimrun")
+    assert _triathlon("Halve triathlon Lakeside")
+    assert _triathlon("Ironman Hometown")
+    assert _triathlon("Cross triatlon XXL")
+    assert not _triathlon("Triathlondag Hometown")
+    assert not _triathlon("Swimrun")
     # The race list keeps its reading; swimrun and aquathlon are no swim or run there.
     assert races.guess_sport("Swimrun Lakeside", "Swim") == "other"
     assert races.guess_sport("Rondje Pride Run") == "run"
