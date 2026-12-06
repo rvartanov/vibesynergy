@@ -121,7 +121,7 @@ INVARIANTS: dict[str, Invariant] = dict(
              "No day has two endurance sessions (easy, long) of one sport."),
         _inv("day.load", ERROR, "week",
              "No day holds more sessions than the method's [day_load] sessions, nor (with two "
-             "or more) more than its week_share of the week's minutes (#290 R1)."),
+             "or more of the plan's own) more than its week_share of the week's minutes."),
         _inv("hard.per_day", ERROR, "week",
              "No day holds more hard sessions than the method's [day_load] hard (#290 R2)."),
         _inv("intensity.split", WARNING, "season",
@@ -1239,8 +1239,9 @@ def _by_day(w: dict[str, Any]) -> dict[date, list[dict[str, Any]]]:
 
 
 def _day_load(ctx, case, season, plan, kb) -> list[Failure]:
-    """#290 R1: a day holds at most the method's sessions and, with two or more, its share
-    of the week's minutes. A day of the athlete's own fixed moments only is theirs."""
+    """#290 R1: a day holds at most the method's sessions and, with two or more of the
+    plan's own sessions, its share of the week's minutes (a fixed moment counts in the
+    sessions, not in the minutes). A day of the athlete's own fixed moments only is theirs."""
     rules = _day_rules(plan)
     out = []
     for w in season["weeks"]:
@@ -1248,11 +1249,12 @@ def _day_load(ctx, case, season, plan, kb) -> list[Failure]:
         for day, found in sorted(_by_day(w).items()):
             if all(s.get("fixed") for s in found):
                 continue
-            minutes = sum(s["minutes"] for s in found)
+            own = [s for s in found if not s.get("fixed")]
+            minutes = sum(s["minutes"] for s in own)
             if len(found) > rules["sessions"]:
                 seen = f"{day}: {len(found)} sessions, method {rules['sessions']}"
                 out.append(_fail("day.load", case, w["start"], seen))
-            elif len(found) > 1 and minutes > cap + ROUND_MIN:
+            elif len(own) > 1 and minutes > cap + ROUND_MIN:
                 seen = f"{day}: {minutes} min, method {cap:.0f} ({rules['week_share']:.0%})"
                 out.append(_fail("day.load", case, w["start"], seen))
     return out

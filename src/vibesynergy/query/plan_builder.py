@@ -3046,14 +3046,16 @@ def _day_load(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """(the week, problems) with no day over what the method lets one day hold (#290 R1):
     ``[day_load] sessions`` training sessions (mobility and core not counted), ``hard`` hard
-    sessions, and, with two or more sessions, ``week_share`` of the week's minutes (one
-    session alone may be longer: its own limits hold it). A full day gives up its session
+    sessions, and, with two or more of the plan's own sessions, ``week_share`` of the week's
+    minutes (one session alone may be longer: its own limits hold it; a fixed moment counts
+    in the sessions, not in the minutes). A full day gives up its session
     the method keeps last (``keep``; a fixed moment is the athlete's and stays): to another
     day with room by the rules of ``_relocate``, else shorter when only the minutes are over
     (not below the KB's minimum for it), else it goes. Each is named (``day_load``,
     ``day_hard``, ``day_minutes``). Days within these limits stay as the pattern has them;
     only a full day gives a session away. ``place``: ``_relocate``'s arguments for the week
-    (``blocked``, ``doubles``, ``tests``, ``races``, ``calm``)."""
+    (``blocked``, ``doubles``, ``tests``, ``races``, ``calm``) and ``stay`` (a B race's week:
+    nothing moves to another day)."""
     rules = day_load_rules(plan)[0]
     most, most_hard = int(rules["sessions"]), int(rules["hard"])
     cap = float(rules["week_share"]) * week_minutes
@@ -3076,7 +3078,10 @@ def _day_load(
             return "day_hard"
         if len(found) > most:
             return "day_load"
-        if len(found) > 1 and sum(o["minutes"] for o in found) > cap + ROUND_DAY:
+        # The share of the week's hours: the plan's own sessions (a fixed moment is the
+        # athlete's and counts in the sessions and hard sessions above, not here).
+        own = [o for o in found if not o.get("fixed")]
+        if len(own) > 1 and sum(o["minutes"] for o in own) > cap + ROUND_DAY:
             return "day_minutes"
         return None
 
@@ -3097,8 +3102,11 @@ def _day_load(
         )
 
     def full(s: dict[str, Any]) -> set[date]:
-        """The days that would be over their limits with ``s`` on them."""
-        days = (monday + timedelta(days=d) for d in range(7))
+        """The days that would be over their limits with ``s`` on them; in a B race's week
+        every day (#290 F30: the week gets lighter, the other days do not get fuller)."""
+        days = [monday + timedelta(days=d) for d in range(7)]
+        if place.get("stay"):
+            return set(days)
         return {day for day in days if over(day.isoformat(), s) is not None}
 
     stuck: set[str] = set()
@@ -3112,7 +3120,7 @@ def _day_load(
         if why == "day_hard":
             mine = [o for o in mine if _hard_on_day(o, strength, tests)]
         elif why == "day_minutes":
-            longest = max(here(day), key=lambda o: o["minutes"])
+            longest = max(mine, key=lambda o: o["minutes"])
             mine = [o for o in mine if o is not longest]
         if not mine:
             stuck.add(day)  # only the athlete's own moments: theirs to keep
@@ -4779,6 +4787,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 "tests": tests | TEST_TEMPLATES,
                 "races": week_races,
                 "calm": recovering & week_days,
+                "stay": b_week,
             },
             limit,
             method,
