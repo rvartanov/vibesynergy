@@ -566,6 +566,40 @@ plan_proposal = Table(
     Index("ix_plan_proposal_status", "status"),
 )
 
+# Per coach app (#319): may it apply plan changes the athlete agreed to in the chat?
+# Off by default; only the athlete switches it, in Settings → Sharing → Coach apps.
+coach_app_setting = Table(
+    "coach_app_setting",
+    metadata,
+    Column("client_id", String, primary_key=True),
+    Column("chat_apply", Boolean, nullable=False, server_default=text("0")),
+    Column("updated_at", UTCDateTime, nullable=False),
+)
+
+# A plan change an AI coach applied because the athlete agreed to it in the chat (#319):
+# one tool call, applied once (``idempotency_key`` per author), with his words and the
+# inverse call that undoes it.
+plan_chat_change = Table(
+    "plan_chat_change",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("author", String, nullable=False),
+    Column("author_name", String),
+    Column("tool", String, nullable=False),
+    Column("arguments", JSON, nullable=False),
+    Column("reason", Text, nullable=False),
+    Column("confirmation", Text, nullable=False),
+    Column("idempotency_key", String, nullable=False),
+    Column("status", String, nullable=False),  # applying | applied | undone
+    Column("version", Integer),
+    Column("summary", JSON),
+    Column("undo", JSON),
+    Column("undone_at", UTCDateTime),
+    Column("undo_version", Integer),
+    UniqueConstraint("author", "idempotency_key", name="uq_plan_chat_change_author_key"),
+)
+
 audit_log = Table(
     "audit_log",
     metadata,

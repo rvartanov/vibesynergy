@@ -362,6 +362,18 @@ def register(kit: PortalKit) -> None:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         return envelope({"proposal": found, "inbox": inbox.inbox(rt, today())})
 
+    @router.post("/plan_chat_changes/{change_id}/undo")
+    def plan_chat_change_undo(change_id: int):
+        """Undo a plan change an AI app applied because the athlete agreed in the chat
+        (#319): its stored inverse, carried out as the athlete."""
+        from vibesynergy.query import chat_approval, inbox
+
+        try:
+            found = chat_approval.undo(rt, change_id)
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+        return envelope({"change": found, "inbox": inbox.inbox(rt, today())})
+
     @router.get("/plan/revisions")
     def plan_revisions_route(limit: int = 10) -> dict[str, Any]:
         """The plan's latest revisions (#229): cause, reason, what the entry must say, the
