@@ -221,7 +221,8 @@ Details: [SOURCES.md](SOURCES.md).
   A marked test or race gives its thresholds as proposals for you to take over: FTP from a
   ride test (a share of the mean power over the test length; the 20' step, else the best
   20 minutes), CSS from the 400 and 200 m swims, LTHR (the last 20' of the 30' run test)
-  and threshold pace (the whole 30'), and a higher max heart rate from a run or ride. Test
+  and threshold pace (the whole 30'), the running power threshold over the same 30' when the
+  run has power (#327), and a higher max heart rate from a run or ride. Test
   lengths and distances come from the training method in the knowledge base. A test the plan
   splits into parts (the run test's first 10' and last 20') counts when it is recorded as
   laps in a row with no break between them (#317): no warm-up, cool-down, rest or recovery
@@ -272,6 +273,19 @@ Details: [SOURCES.md](SOURCES.md).
   in transition or high risk, and the zone's name in the tooltip and the key; the same on
   the Vorm tile. `charts.js` has the shared range colours (`rangeColour`,
   `rangeVisualMap`) for the next charts.
+- **Charts by range** (#218): a value past a limit takes the limit's colour (danger for the
+  strictest step, warning for a milder one) and a triangle (lines) or stripes (bars); the
+  limit is a dashed line and the key and tooltip name it. The limits come with the data
+  from `query/chart_ranges.py`, never from chart code: the safety floor's rules (resting
+  heart rate `rhr_up_bpm` above the athlete's own 60-day norm, short sleep, low readiness,
+  pain flag and refuse) and the blood-pressure stages of each reading's category. On Health
+  → Recovery (resting heart rate, readiness), Sleep (short nights, per day only), Body
+  (blood pressure), Complaints (pain) and the start page's readiness tile. Left one colour,
+  for want of a known limit: weight, body composition, sleep score, bedtimes, Body
+  Battery, stress, VO2max, volume, the planned-and-done trend, the metric explorer,
+  correlations, SQL charts, the day timeline and the pain chart's load line. Already by
+  range: HRV against the device's normal band, form by form zone, activity streams by the
+  athlete's zones.
 - **Training → Performance** (#247): best efforts per sport, the race predictions, the
   fitness markers (VO2max running and cycling, fitness age, `/api/fitness-markers`) and the
   power curve, closed until you open it because it reads every power file. One period
@@ -292,6 +306,15 @@ Details: [SOURCES.md](SOURCES.md).
   current at once. Where a platform differs, "Not the same everywhere" names each
   difference once with both values (the platform's and your plan's); a push that a
   platform partly kept names the part it kept (#320).
+- **Running power** (#327): a run test with running power also proposes a running power
+  threshold, from the same part of the test as the threshold pace, with the share and the
+  power zones the training method in the knowledge base gives (none without them). Running
+  power zones show next to the heart rate and pace zones, and go to Garmin and intervals.icu
+  with the same "Also in …" boxes. Every power threshold says what it was measured with
+  (the watch, a foot pod, a chest strap; for cycling the power meter or trainer), with the
+  value, in the proposal and in the history; you can type it when you change a value.
+  Running power differs between devices, so a run whose power comes from another source
+  than your threshold says your power zones may not fit it.
 - **Calendar** (Plan → Calendar, `#/schedule`): month or week grid, sessions in their sport's
   colour with their title (week: also time and distance; on a phone the week is a list of
   days); without a view in the address a phone opens on the week and a laptop on the month

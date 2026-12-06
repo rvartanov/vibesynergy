@@ -49,6 +49,7 @@ export function mismatchLine(x) {
   if (x.metric === "hr_zones") {
     return t("{platform} has heart rate zones {have} bpm, your plan {want} bpm", { platform, have, want });
   }
+  if (x.metric === "power_zones") return t("{platform} has other running power zones than your plan", { platform });
   if (x.metric === "hr_default") return t("{platform}'s general heart rate zones differ from running", { platform });
   if (x.metric === "auto_detect") return t("{platform} still detects your thresholds automatically; turn it off", { platform });
   if (x.metric === "profile_lthr") {
@@ -69,6 +70,7 @@ const PUSH_PARTS = {
   hr_default: N("general heart rate zones"),
   ftp: N("FTP"),
   threshold_power: N("threshold power"),
+  power_zones: N("running power zones"),
   css: N("CSS"),
   threshold_pace: N("threshold pace"),
   lactate_lthr: N("lactate threshold heart rate in the profile"),

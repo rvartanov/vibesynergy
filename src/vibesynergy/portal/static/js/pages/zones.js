@@ -295,7 +295,7 @@ function proposalsCard(proposals) {
     <h2 id="zones-proposals-title">${esc(t("Suggested new values"))}</h2>
     <ul class="zones-proposal-list">${proposals.map((p) => `<li>
       <p><strong>${withSportIcon(p.sport, esc(sportLabel(p.sport)))} · ${esc(t(METRIC_NAMES[p.metric] || p.metric))}: ${esc(valueText(p.metric, p.value))}</strong>
-        <span class="sub">${esc(methodLine(p))}</span>${sourceLink(p)}</p>
+        <span class="sub">${esc(methodLine(p))}</span>${powerSourceText(p)}${sourceLink(p)}</p>
       ${p.summary ? `<details><summary>${esc(t("Why"))}</summary><p>${esc(p.summary)}</p></details>` : ""}
       <div class="zones-actions">
         <button class="btn primary" type="button" data-accept="${esc(String(p.id))}" data-sport="${esc(p.sport)}">${esc(t("Take over"))}</button>
@@ -350,7 +350,7 @@ function metricRow(sport, m) {
   const plan = m.plan;
   const label = t(METRIC_NAMES[m.metric] || m.metric);
   const planCell = plan
-    ? `<strong>${esc(valueText(m.metric, plan.value))}</strong><span class="sub zones-source">${esc(methodLine(plan))}</span>${sourceLink(plan)}`
+    ? `<strong>${esc(valueText(m.metric, plan.value))}</strong><span class="sub zones-source">${esc(methodLine(plan))}</span>${powerSourceText(plan)}${sourceLink(plan)}`
     : `<span class="sub">${esc(t("Not set"))}</span>`;
   return `<tr><th scope="row">${esc(label)}</th><td data-label="${esc(t("In your plan"))}">${planCell}</td>
     ${platformCell(sport, m, "garmin")}${platformCell(sport, m, "intervals")}
@@ -395,6 +395,9 @@ function editForm(sport) {
         <input class="btn" id="${id}-value" name="value" inputmode="decimal" autocomplete="off" required aria-describedby="${id}-hint">
         <p class="sub" id="${id}-hint" data-hint></p></div>
       <div class="settings-field"><label for="${id}-date">${esc(t("Date"))}</label><input class="btn" type="date" id="${id}-date" name="date_set" value="${today}" max="${today}"></div>
+      <div class="settings-field" data-power-source-field hidden><label for="${id}-power-source">${esc(t("Measured with"))}</label>
+        <input class="btn" id="${id}-power-source" name="power_source" autocomplete="off" maxlength="80" aria-describedby="${id}-power-source-hint">
+        <p class="sub" id="${id}-power-source-hint">${esc(t(sport.sport === "run" ? "The device or power source, for example wrist power or a foot pod. Running power from another source does not fit these zones." : "The power meter or trainer."))}</p></div>
       <div class="settings-field"><label for="${id}-method">${esc(t("Where it comes from"))}</label><select class="btn" id="${id}-method" name="method">
         ${METHODS.map(([key, label]) => `<option value="${key}">${esc(t(label))}</option>`).join("")}</select></div>
     </div>
@@ -410,7 +413,7 @@ function zonesBlock(sport) {
   const blocks = [];
   const z = sport.zones || {};
   if (z.hr) blocks.push(zoneTable(t("Heart rate zones"), z.hr.zones, (row) => rangeText(row.low, row.high, "bpm")));
-  if (z.power) blocks.push(zoneTable(t("Power zones"), z.power.zones, (row) => rangeText(row.low, row.high, "W")));
+  if (z.power) blocks.push(zoneTable(t(sport.sport === "run" ? "Running power zones" : "Power zones"), z.power.zones, (row) => rangeText(row.low, row.high, "W")));
   if (z.pace) {
     const unit = sport.sport === "swim" ? t("/100 m") : t("/km");
     blocks.push(zoneTable(t("Pace zones"), z.pace.zones, (row) => paceRange(row.slow, row.fast, unit)));
@@ -447,7 +450,7 @@ function historyBlock(sport) {
   if (!rows.length) return "";
   return `<details class="collapsible zones-history"><summary>${esc(t("History"))}</summary>
     <ul>${rows.map((h) => `<li><strong>${esc(t(METRIC_NAMES[h.metric] || h.metric))}</strong>: ${esc(h.previous != null ? `${valueText(h.metric, h.previous)} → ` : "")}${esc(valueText(h.metric, h.value))}
-      <span class="sub">${esc([h.date_set ? userDate(h.date_set) : "", t(METHOD_NAMES[h.method] || h.method), statusName(h.status)].filter(Boolean).join(" · "))}</span>${sourceLink(h)}
+      <span class="sub">${esc([h.date_set ? userDate(h.date_set) : "", t(METHOD_NAMES[h.method] || h.method), statusName(h.status)].filter(Boolean).join(" · "))}</span>${powerSourceText(h)}${sourceLink(h)}
       ${h.pushes.length ? `<span class="sub"> · ${esc(h.pushes.map((p) => `${PLATFORMS[p.platform] || p.platform} ${p.outcome === "ok" ? t("done") : t("failed")} (${userDateTime(p.at)})`).join(", "))}</span>` : ""}</li>`).join("")}</ul></details>`;
 }
 
@@ -493,6 +496,12 @@ function methodLine(row) {
   const parts = [t(METHOD_NAMES[row.method] || row.method)];
   if (row.date_set) parts.push(userDate(row.date_set));
   return parts.join(" · ");
+}
+
+// The device or power source a power threshold was measured with (#327).
+export function powerSourceText(row) {
+  if (!row || !row.power_source) return "";
+  return ` <span class="sub zones-power-source">${esc(t("measured with {source}", { source: row.power_source }))}</span>`;
 }
 
 // The test or race a value came from (#84), else the activity.
@@ -553,6 +562,7 @@ function bind(view, data, stale, profile) {
       const metric = metricSelect.value;
       form.querySelector("[data-unit]").textContent = UNITS[metric] ? `(${t(UNITS[metric])})` : "";
       form.querySelector("[data-hint]").textContent = HINTS[metric] ? t(HINTS[metric]) : "";
+      form.querySelector("[data-power-source-field]").hidden = !["ftp", "threshold_power"].includes(metric);
       const garmin = form.querySelector("[name=push-garmin]");
       const blocked = (UNSUPPORTED.garmin[sport] || []).includes(metric);
       garmin.disabled = blocked;
@@ -590,6 +600,7 @@ function bind(view, data, stale, profile) {
           sport, metric, value,
           method: form.querySelector("[name=method]").value,
           date_set: form.querySelector("[name=date_set]").value || null,
+          power_source: ["ftp", "threshold_power"].includes(metric) ? (form.querySelector("[name=power_source]").value.trim() || null) : null,
           push: pushChoice(form),
         }));
       } catch (problem) {

@@ -208,6 +208,22 @@ provider or model, and the server enforces them for every write tool
   the Garmin settings it touched are read once more and stored as Garmin's current snapshot,
   so `vibesynergy_thresholds` compares the plan with what Garmin holds right after it.
   intervals.icu takes FTP, LTHR, max HR, HR zones and threshold pace. Zwift has no API: the page shows a reminder.
+- Running power (#327): the run test also gives `threshold_power` (run) = the method's share
+  (`run_test.evaluation.power_pct`) of the mean power over the same lap as the pace (the
+  power stream over that lap, else the lap's mean power). Its zones come from the method's
+  `[run_power]` table (`model`, `upper_pct`: the top of each zone in % of the threshold, the
+  last zone open, optional `names`); both are read from the knowledge base only, so without
+  them the test names `no_power_method` and there are no running power zones. A power
+  threshold (`ftp`, `threshold_power`) carries `power_source`, the device it was measured
+  with (from the activity's FIT file or Strava device name; on a manual edit or a coach
+  proposal the `power_source` argument), in `vibesynergy_thresholds` values, proposals and the
+  page's history. Running power differs between devices: `vibesynergy_activity` has
+  `activity.power_source` for a run with power (`threshold_source`, `activity_source`,
+  `differs`); the cycling FTP only records its source. A push sends the running power
+  threshold with the method's zones: intervals.icu `power_zones` (% bounds, 999 for the open
+  zone) and `power_zone_names`; Garmin the seven floors when the method has seven zones, else
+  Garmin's own floors scaled (`skipped`: `power_zones`). `mismatches` names `power_zones`
+  when a platform holds others. Workouts get no running power targets (the method names none).
 - Race and test marks (#84): the purpose `test` (next to `race`) says a workout was a test.
   An activity on the day of a planned test (a session named test, FTP or CSS, not skipped)
   or one of VibeSynergy's races of the same sport is marked by itself after a sync; the
@@ -307,7 +323,17 @@ provider or model, and the server enforces them for every write tool
   with the changed lines only, the reason, the basis and the author, and the athlete can
   undo it or comment on it. A new proposal for the same target replaces the same author's proposal that
   is still waiting (status `superseded`), so the athlete only decides on the latest
-  wording. The athlete can also edit articles and rules directly (Coach → Working method); those versions have author `user` and show in Coach → Log with a diff and
+  wording. **The plan check** (#290): a new text for `method-*`, `season-method` or
+  `workout-method` that changes the values in its ```` ```toml ```` block (a wording change
+  is not checked) is first built into test seasons of made-up athletes
+  (`query/plan_gate.py`): the audit's fast cases of that method, or for the season and
+  workout method one case per method, with the current and the new text, in scratch
+  databases, within 180 s. A change that brings invariant failures the current text does
+  not have, a method that no longer reads, or a check that runs out of time is not applied:
+  `vibesynergy_kb_upsert` refuses it with the list, and a grounded or editorial proposal
+  waits for the athlete (`grounds.reason` / `editorial.reason` `plan_audit`; the result is
+  in `editorial.plan_audit` and in `meta.warnings`). The athlete's own approval and edits are
+  not checked. The athlete can also edit articles and rules directly (Coach → Working method); those versions have author `user` and show in Coach → Log with a diff and
   a revert. Articles with status `retired` are hidden from the portal views but stay
   readable and searchable here.
 - AI harness ([AI_HARNESS.md](AI_HARNESS.md)): `vibesynergy_harness_tasks` (`read`) lists

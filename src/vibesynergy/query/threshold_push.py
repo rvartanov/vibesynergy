@@ -11,14 +11,16 @@ row per platform with what was there before, what was sent and the outcome.
 What each platform can take:
 
 - Garmin: per sport HR profile (LTHR, max HR, zone floors 2-5), power profile (cycling
-  FTP and its seven floors; running power threshold with the floors scaled), critical
+  FTP and its seven floors; running power threshold with the seven floors of the method's
+  running power zones when it has seven, else Garmin's own floors scaled, #327), critical
   swim speed (saved as a manual measurement in mm/s, 333-2000, which is 0:50-5:00 /100 m)
   and, for running, the profile's lactate threshold (heart rate and pace, in Garmin's
   speed unit: see ``sources/garmin/lactate_speed``) with auto-detection off.
   After the push the settings it touched are read once more and stored as Garmin's
   current snapshot (#320), so the page compares the plan with what Garmin holds now.
 - intervals.icu: sport settings FTP, LTHR, max HR, HR zones (as given, not recalculated)
-  and threshold pace (m/s).
+  and threshold pace (m/s); for running also the power zones of the method (% of the
+  running power threshold, #327).
 - Zwift: no public API; the page shows a reminder instead.
 """
 
@@ -54,7 +56,8 @@ def plan_for(engine, sport: str) -> tuple[dict[str, float], dict[str, int], dict
     current = thresholds.current_values(engine).get(sport) or {}
     values = {metric: row["value"] for metric, row in current.items()}
     ids = {metric: row["id"] for metric, row in current.items()}
-    return values, ids, thresholds.derived_zones(sport, values)
+    run_power = thresholds.run_power_model(engine) if sport == "run" else None
+    return values, ids, thresholds.derived_zones(sport, values, run_power)
 
 
 # Garmin -----------------------------------------------------------------------------------
@@ -124,17 +127,27 @@ def push_garmin(rt, sport: str, *, api_factory: Callable[[], Any] | None = None)
             ftp = float(values[power_metric])
             before = gz.power_profile(api, profile) or {}
             result["before"]["power"] = {"ftp": before.get("functionalThresholdPower")}
-            gz.set_power_zones(
-                api,
-                sport=profile,
-                ftp=ftp,
-                floors=thresholds.garmin_power_floors(ftp) if sport == "bike" else None,
-            )
+            if sport == "bike":
+                power_floors = thresholds.garmin_power_floors(ftp)
+            else:  # running (#327): the method's zones, when Garmin can hold them (seven)
+                power_floors = thresholds.garmin_run_power_floors(
+                    (zones.get("power") or {}).get("zones") or []
+                )
+                if power_floors is None and (zones.get("power") or {}).get("zones"):
+                    result["skipped"].append("power_zones")
+            gz.set_power_zones(api, sport=profile, ftp=ftp, floors=power_floors)
             result["sent"]["power"] = {"ftp": round(ftp)}
+            if sport == "run" and power_floors:
+                result["sent"]["power"]["floors"] = power_floors
             after = gz.power_profile(api, profile) or {}
             result["after"]["power"] = {"ftp": after.get("functionalThresholdPower")}
             if round(float(after.get("functionalThresholdPower") or 0)) != round(ftp):
                 problems.append(power_metric)
+            if sport == "run" and power_floors:
+                got = [after.get(f"zone{n}Floor") for n in range(1, 8)]
+                result["after"]["power"]["floors"] = got
+                if [round(float(v or 0)) for v in got] != power_floors:
+                    problems.append("power_zones")
         if wants_css:
             speed = swim_speed.mm_per_s(values["css"])
             before = _css_view(swim_speed.latest(api))
@@ -241,7 +254,13 @@ def _icu_client():
     return IntervalsIcuClient.from_env()
 
 
-def icu_body(sport: str, values: dict[str, float], zones: dict[str, Any], item: dict[str, Any]):
+def icu_body(
+    sport: str,
+    values: dict[str, float],
+    zones: dict[str, Any],
+    item: dict[str, Any],
+    run_power: dict[str, Any] | None = None,
+):
     body: dict[str, Any] = {}
     if values.get("lthr"):
         body["lthr"] = round(values["lthr"])
@@ -257,6 +276,13 @@ def icu_body(sport: str, values: dict[str, float], zones: dict[str, Any], item: 
         body["ftp"] = round(values["ftp"])
     if sport == "run" and values.get("threshold_power"):
         body["ftp"] = round(values["threshold_power"])
+        # The method's running power zones (#327), with a name per zone so intervals.icu
+        # keeps the same number of zones.
+        power = thresholds.icu_power_zones(run_power)
+        if power:
+            body["power_zones"] = power
+            names = (run_power or {}).get("names") or [f"Z{i}" for i in range(1, len(power) + 1)]
+            body["power_zone_names"] = list(names)
     if sport == "run" and values.get("threshold_pace"):
         body["threshold_pace"] = round(1000 / values["threshold_pace"], 4)
     if sport == "swim" and values.get("css"):
@@ -283,7 +309,8 @@ def push_intervals(rt, sport: str, *, client_factory: Callable[[], Any] | None =
         return _fail(rt, result, code)
     if not item:
         return _fail(rt, result, NO_SETTINGS)
-    body = icu_body(sport, values, zones, item)
+    run_power = thresholds.run_power_model(rt.engine) if sport == "run" else None
+    body = icu_body(sport, values, zones, item, run_power)
     if not body:
         return _fail(rt, result, NOTHING)
     result["before"] = {key: item.get(key) for key in body}
@@ -310,6 +337,10 @@ def _icu_same(key: str, have: Any, wanted: Any) -> bool:
         return False
     if key == "hr_zones":
         return [round(v) for v in have] == list(wanted)
+    if key == "power_zones":
+        return [round(float(v), 1) for v in have] == [round(float(v), 1) for v in wanted]
+    if key == "power_zone_names":
+        return list(have) == list(wanted)
     if key == "threshold_pace":
         return abs(float(have) - float(wanted)) < 0.002
     return round(float(have)) == round(float(wanted))

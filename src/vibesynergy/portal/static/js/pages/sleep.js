@@ -2,7 +2,7 @@
 // wake time per night, and how regular that is), a hypnogram per night for periods up to a
 // month, and the other nightly measurements. Nights come from the best sleep source.
 import { get } from "../api.js";
-import { alpha, mount, series, token, tooltipBase } from "../charts.js";
+import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { esc, hoursMinutes, isNum, number, shortDate, value } from "../format.js";
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod } from "../period_picker.js";
@@ -46,7 +46,7 @@ export async function render(view, { query, meta, stale }) {
     ${checksHtml(nights)}
     <section class="card">
       <h2>${t("Sleep per night")}</h2>
-      ${perNightHtml(hasStages, hasScore)}
+      ${perNightHtml(hasStages, hasScore)}${hasStages && data.series.granularity === "day" ? limitKeyHtml(data.ranges?.["sleep.duration"], hoursMinutes) : ""}
     </section>
     <section class="card">
       <h2>${t("When you sleep")}</h2>
@@ -59,7 +59,7 @@ export async function render(view, { query, meta, stale }) {
   period.bind(view);
   if (nights.length) {
     const perNight = view.querySelector(".sleep-stages");
-    if (perNight) stagesChart(perNight, data.series, hasStages);
+    if (perNight) stagesChart(perNight, data.series, hasStages, data.ranges?.["sleep.duration"]);
     timesChart(view.querySelector(".sleep-times"), nights, tz);
   }
 }
@@ -149,7 +149,9 @@ function column(seriesData, metric) {
   return seriesData.rows.map((row) => (i < 0 ? null : row[i]));
 }
 
-function stagesChart(el, seriesData, hasStages = true) {
+// A night under the short-sleep limit (#218) gets a triangle over its bar in the range's
+// colour, the limit is a dashed line, and the tooltip says so; per week no night is judged.
+function stagesChart(el, seriesData, hasStages = true, shortRange = null) {
   const periods = seriesData.rows.map((row) => row[0]);
   const muted = token("muted");
   const perWeek = seriesData.granularity !== "day";
@@ -184,6 +186,8 @@ function stagesChart(el, seriesData, hasStages = true) {
     });
     return;
   }
+  const range = perWeek ? null : shortRange;
+  const asleepAll = column(seriesData, "sleep.duration");
   mount(el, {
     grid: [
       { left: 44, right: 16, top: 16, height: "58%" },
@@ -215,18 +219,21 @@ function stagesChart(el, seriesData, hasStages = true) {
         const score = column(seriesData, "sleep.score")[i];
         const asleep = column(seriesData, "sleep.duration")[i];
         const day = shortDate(periods[i]);
-        return `<b>${esc(perWeek ? t("Week of {date}", { date: day }) : day)}</b><br>${esc(t("Asleep"))} ${esc(hoursMinutes(asleep))}${isNum(score) ? ` · ${esc(t("score {n}", { n: number(score) }))}` : ""}<br>${lines.join(" · ")}`;
+        const words = range ? limitWords(crossedLimit(asleep, range)) : "";
+        return `<b>${esc(perWeek ? t("Week of {date}", { date: day }) : day)}</b><br>${esc(t("Asleep"))} ${esc(hoursMinutes(asleep))}${isNum(score) ? ` · ${esc(t("score {n}", { n: number(score) }))}` : ""}${words ? `<br>${esc(words)}` : ""}<br>${lines.join(" · ")}`;
       },
     },
     series: [
-      ...STAGES.map(([, metric, label, color]) => ({
+      ...STAGES.map(([, metric, label, color], index) => ({
         name: t(label),
         type: "bar",
         stack: "night",
         barMaxWidth: 22,
         data: column(seriesData, metric).map((v) => (isNum(v) ? Math.round((v / 3600) * 100) / 100 : null)),
         itemStyle: { color: token(color) },
+        markLine: index === 0 && range ? limitLines(hourRange(range)) : undefined,
       })),
+      ...(range ? [shortNights(seriesData, asleepAll, range)] : []),
       {
         name: t("Sleep score"),
         type: "line",
@@ -240,6 +247,30 @@ function stagesChart(el, seriesData, hasStages = true) {
       },
     ],
   });
+}
+
+// The range in hours, as the stage bars are drawn.
+function hourRange(range) {
+  return { ...range, limits: range.limits.map((limit) => ({ ...limit, at: limit.at / 3600 })) };
+}
+
+// A triangle just over each short night's bar (asleep and awake), in the colour of the
+// limit it crossed.
+function shortNights(seriesData, asleep, range) {
+  const stages = STAGES.map(([, metric]) => column(seriesData, metric));
+  const top = (i) => stages.reduce((sum, values) => sum + (isNum(values[i]) ? values[i] : 0), 0) / 3600;
+  return {
+    name: t("Short night"),
+    type: "scatter",
+    symbol: "triangle",
+    symbolSize: 10,
+    data: asleep.map((v, i) => {
+      const hit = crossedLimit(v, range);
+      return hit ? { value: Math.round((Math.max(top(i), v / 3600) + 0.4) * 100) / 100, itemStyle: { color: rangeColour(hit.tone) } } : null;
+    }),
+    tooltip: { show: false },
+    z: 3,
+  };
 }
 
 function timesChart(el, nights, tz) {

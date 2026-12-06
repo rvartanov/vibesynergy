@@ -10,7 +10,7 @@
 // you train around for longer.
 import { oneOpenPerGroup } from "../accordion.js";
 import { get, post } from "../api.js";
-import { alpha, mount, series, token, tooltipBase } from "../charts.js";
+import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { dropForm, keepForms, markClean } from "../dirty_forms.js";
 import { complaintTitle, esc, isNum, longDate, number, shortDate } from "../format.js";
 import { N, language, t } from "../i18n.js";
@@ -147,7 +147,7 @@ function painLogHtml(log) {
   return `<div class="table-wrap"><table aria-label="${esc(t("Pain log"))}"><thead><tr><th scope="col">${esc(t("Day"))}</th><th scope="col" class="num">${esc(t("Pain"))}</th><th scope="col"><span class="visually-hidden">${esc(t("Movement"))}</span></th><th scope="col">${esc(t("Note"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-function itemHtml(item, { canWrite, open = false, choices }) {
+function itemHtml(item, { canWrite, open = false, choices, painRange = null }) {
   const id = formId(item);
   const resolved = item.status === "resolved";
   const kind = t(KINDS[item.kind] || item.kind || "");
@@ -187,7 +187,7 @@ function itemHtml(item, { canWrite, open = false, choices }) {
     : "";
   const chart = item.pain_log?.length
     ? `<div class="legend"><span><i style="background:var(--s2)"></i>${esc(t("Pain (0–10)"))}</span><span><i style="background:var(--s1)"></i><span class="load-name">${esc(t("Training load"))}</span></span></div>
-       <div class="chart injury-chart" data-complaint-chart role="img" aria-label="${esc(t("Daily pain next to training"))}"></div>`
+       <div class="chart injury-chart" data-complaint-chart role="img" aria-label="${esc(t("Daily pain next to training"))}"></div>${limitKeyHtml(painRange, (v) => `${v}/10`)}`
     : `<p class="sub">${esc(t("No pain logged yet."))}</p>`;
   return `<li class="complaint-item" data-id="${esc(item.id)}">
     <details class="collapsible gear-row complaint-row" name="${resolved ? "complaints-healed" : "complaints"}" data-complaint-row${open ? " open" : ""}>
@@ -216,7 +216,7 @@ export async function render(view, ctx) {
   const state = { data, period: reply.meta.period, canWrite };
   const open = data.injuries.filter((i) => i.status !== "resolved");
   const healed = data.injuries.filter((i) => i.status === "resolved");
-  const list = (items) => `<ul class="plain gear-list complaint-list">${items.map((i) => itemHtml(i, { canWrite, open: i.id === ctx.openId, choices: data.choices })).join("")}</ul>`;
+  const list = (items) => `<ul class="plain gear-list complaint-list">${items.map((i) => itemHtml(i, { canWrite, open: i.id === ctx.openId, choices: data.choices, painRange: data.pain_range })).join("")}</ul>`;
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Complaints"))}</h1>
       <p class="sub">${esc(t("What hurts now and how it goes. Open a complaint to log today's pain or change how it goes."))}</p></div></div>
     ${canWrite ? addHtml(data, today) : ""}
@@ -276,7 +276,7 @@ function drawChart(li, state) {
   const item = state.data.injuries.find((i) => i.id === li.dataset.id);
   if (!item) return;
   el.dataset.drawn = "1";
-  painChart(el, item, state.data.load, state.period);
+  painChart(el, item, state.data.load, state.period, state.data.pain_range);
 }
 
 // Draw one complaint again from the server, open, without touching the others. One that
@@ -294,7 +294,7 @@ async function redrawItem(li, view, ctx, state, focus) {
     return itemFor(view, id);
   }
   const holder = document.createElement("ul");
-  holder.innerHTML = itemHtml(item, { canWrite: state.canWrite, open: true, choices: reply.data.choices });
+  holder.innerHTML = itemHtml(item, { canWrite: state.canWrite, open: true, choices: reply.data.choices, painRange: reply.data.pain_range });
   const fresh = holder.firstElementChild;
   li.replaceWith(fresh);
   bindItem(fresh, view, ctx, state);
@@ -470,9 +470,20 @@ function bindAdd(view, ctx, state) {
   });
 }
 
+// One day's pain bar: past a limit in its colour with stripes (never colour alone).
+function painBar(entry, range, plain) {
+  const hit = crossedLimit(entry.pain, range);
+  const tone = entry.affects_movement ? "danger" : hit?.tone;
+  if (!tone) return { value: entry.pain, itemStyle: { color: plain } };
+  const colour = rangeColour(tone);
+  return { value: entry.pain, itemStyle: { color: colour, decal: { symbol: "rect", symbolSize: 0.6, rotation: Math.PI / 4, dashArrayX: [1, 0], dashArrayY: [2, 3], color: alpha(token("surface"), 0.55) } } };
+}
+
 // Pain bars next to the daily training load, since the complaint started (at most the
-// period the page has: the last 120 days), until it healed.
-function painChart(el, injury, load, period) {
+// period the page has: the last 120 days), until it healed. A day at or over a pain limit
+// of the safety floor (#218) takes the limit's colour and a striped pattern, the limits are
+// dashed lines and the tooltip names them; pain that changes how you move is danger.
+function painChart(el, injury, load, period, painRange = null) {
   const start = [injury.onset, period.start].sort()[1];
   const end = injury.resolved_on && injury.resolved_on < period.end ? injury.resolved_on : period.end;
   const days = [];
@@ -505,7 +516,8 @@ function painChart(el, injury, load, period) {
         const d = items[0].axisValue;
         const e = pain[d];
         const lines = [`<b>${esc(shortDate(d))}</b>`];
-        if (e) lines.push(`${esc(t("Pain {n}/10", { n: e.pain }))} · ${esc(TIMING_LABELS[e.timing] ? t(TIMING_LABELS[e.timing]) : e.timing)}${e.affects_movement ? ` · ${esc(t("changes movement"))}` : ""}${e.note ? `<br>${esc(e.note)}` : ""}`);
+        const words = e ? limitWords(crossedLimit(e.pain, painRange)) : "";
+        if (e) lines.push(`${esc(t("Pain {n}/10", { n: e.pain }))} · ${esc(TIMING_LABELS[e.timing] ? t(TIMING_LABELS[e.timing]) : e.timing)}${e.affects_movement ? ` · ${esc(t("changes movement"))}` : ""}${words ? `<br>${esc(words)}` : ""}${e.note ? `<br>${esc(e.note)}` : ""}`);
         lines.push(`${esc(loadName)} ${esc(number(loadValue(d)))}`);
         return lines.join("<br>");
       },
@@ -529,8 +541,9 @@ function painChart(el, injury, load, period) {
       {
         name: t("Pain"),
         type: "bar",
-        data: days.map((d) => (pain[d] ? { value: pain[d].pain, itemStyle: { color: pain[d].affects_movement ? token("msg-danger") : orange } } : null)),
+        data: days.map((d) => (pain[d] ? painBar(pain[d], painRange, orange) : null)),
         barMaxWidth: 12,
+        markLine: limitLines(painRange),
         z: 2,
       },
     ],
