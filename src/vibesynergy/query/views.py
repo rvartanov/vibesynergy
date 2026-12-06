@@ -1208,14 +1208,24 @@ def blood_pressure(engine: Engine, window: Window, timezone: str) -> dict[str, A
     }
 
 
+# ACC/AHA 2017, from mild to strict: (category, systolic from, diastolic from). A reading
+# takes the strictest one it reaches on either number; "elevated" is systolic only. The
+# Body page's blood-pressure chart draws its limits from this table too (#218).
+BP_CATEGORIES: tuple[tuple[str, int, int | None], ...] = (
+    ("elevated", 120, None),
+    ("stage 1", 130, 80),
+    ("stage 2", 140, 90),
+)
+
+
 def _bp_category(systolic: float, diastolic: float) -> str:
-    if systolic >= 140 or diastolic >= 90:
-        return "stage 2"
-    if systolic >= 130 or diastolic >= 80:
-        return "stage 1"
-    if systolic >= 120:
-        return "elevated"
-    return "normal"
+    found = "normal"
+    for name, systolic_from, diastolic_from in BP_CATEGORIES:
+        if systolic >= systolic_from or (
+            diastolic_from is not None and diastolic >= diastolic_from
+        ):
+            found = name
+    return found
 
 
 def intensity_distribution(
