@@ -1198,7 +1198,7 @@ ITEMS: tuple[Item, ...] = (
         "334-accordion-everywhere",
         "you",
         "On every page, opening a collapsible row closes the others in its set (settings "
-        "cards, gear cards, workout details, history lists, the coach's log and more), "
+        "cards, gear cards, workout details, history lists, the AI coach's log and more), "
         "and a row you open scrolls to the top when its title is out of sight. A closed "
         "row shows a one-line summary after its title.",
     ),
