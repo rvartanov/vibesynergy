@@ -17,6 +17,7 @@ The short "What changed" the portal shows after an update is in
   on by default with 10 (a number you saved before stays, ticked). Unticked there is no daily
   limit: only your monthly budget stops updates, and quick changes still join one update.
   `vibesynergy_coach_state` shows the limit as `update_limit`.
+
 ## 0.1.0-beta.0.46 – 7-12-2026
 
 - Plan builder guard (#290): an AI app that changes a training method, the season method or
