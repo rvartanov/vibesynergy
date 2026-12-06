@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- An AI-coach insight written seconds after a workout was published now reaches Strava and
+  Garmin (#228): the publish reads the description again instead of stopping for review.
+  When the VibeSynergy section was removed or changed on Strava itself, the other platform
+  still gets the insight; the workout page says so and offers **Put the section back**,
+  which adds the section below the text that is there now. An edited section is never
+  overwritten.
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer
