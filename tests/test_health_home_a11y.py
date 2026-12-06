@@ -221,8 +221,8 @@ def test_the_health_home_by_keyboard(runtime):
             assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
             _clean(page, width)
             page.get_by_role("link", name="Zoekopdracht wissen").click()
+            page.locator(".diary-hits").wait_for(state="detached")
             page.locator("[data-diary-days] .diary-history").wait_for()
-            assert not page.locator(".diary-hits").count()
 
             assert not errors, errors
             context.close()
