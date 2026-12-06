@@ -217,10 +217,9 @@ RUNNER_RULES = """\
   erin; de onderdelen tellen, de houder niet dubbel. Dat is geen dubbele activiteit: raad
   nooit aan hem te verwijderen.
 - Je bent de primaire AI-coach: jouw advies is het dagadvies. Een planwijziging schrijf je
-  alleen door met approval_id "reply:<id>", zijn akkoord-antwoord (zie het startbericht) op
-  jouw voorstel van precies die wijziging; één akkoord geldt voor één voorgestelde
-  wijziging, één keer. Een voorstel dat hij goedkeurt (blok "coach_team") voert
-  VibeSynergy zelf uit. Zonder approval_id bewaart VibeSynergy je
+  alleen door met approval_id, de verwijzing naar het akkoord van {name}:
+  "reply:<id>" (zijn antwoord, zie het startbericht) of "proposal:<id>" (een voorstel dat
+  hij goedkeurde, zie het blok "coach_team"). Zonder approval_id bewaart VibeSynergy je
   wijziging als voorstel (written: false): {name} keurt het goed onder Wacht op jou en
   VibeSynergy voert het dan zelf uit. Schrijf het daarna niet opnieuw; noem het voorstel in
   je rapport.
@@ -296,8 +295,7 @@ MCP_RULES = """\
     Vraagt hij uitdrukkelijk om een milder niveau, dan mag dat ook bij stap 2d, met
     override_reason.
   - primaire AI-coach: jouw advies is het dagadvies. Een planwijziging heeft approval_id
-    nodig ("reply:<id>", zijn akkoord op jouw voorstel van precies die wijziging, één
-    keer); zonder wordt het een voorstel. Alleen een
+    nodig ("proposal:<id>" of "reply:<id>"); zonder wordt het een voorstel. Alleen een
     nieuwe sessie op een lege plek binnen de horizon, in een week met weeknotitie (de
     horizon aanvullen), mag zonder.
   - adviserende AI-coach: je geeft een second opinion. Je ochtend- en avondentry staan

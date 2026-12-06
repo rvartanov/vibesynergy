@@ -32,6 +32,9 @@ from vibesynergy.mcp import roles
 from vibesynergy.store.schema import audit_log, coach_reply, plan_proposal
 
 APPROVAL_HOURS = 48
+# An AI coach over MCP (no run inside VibeSynergy): how long after its first write an
+# approval still covers that change's follow-up writes (#304).
+USE_WINDOW = timedelta(hours=1)
 OPEN, APPROVED, REJECTED = "open", "approved", "rejected"
 PLAN_TOOLS = tuple(tool for tool, policy in roles.WRITE_POLICY.items() if policy == roles.PLAN)
 
@@ -44,13 +47,13 @@ _YES = re.compile(
 _NO = re.compile(r"\b(niet|geen|not|no|nee|don't|do not|never|nooit)\b", re.IGNORECASE)
 
 APPROVAL_HELP = (
-    "approval_id is 'reply:<id>': the athlete's 'akkoord' reply to a coach entry, not older "
-    f"than {APPROVAL_HOURS} hours. It approves your open proposal of exactly this change, "
-    "made before the reply, once: one approval covers one proposed change (#304). A "
-    "proposal the athlete approves under Waiting for you ('proposal:<id>') is carried out by "
-    "VibeSynergy itself; do not write it again. Without approval_id the change is stored as "
-    "a proposal; only adding a new session in a free slot inside the plan horizon, in a week "
-    "that has its note, needs none."
+    "approval_id is 'proposal:<id>' (a proposal the athlete approved under Waiting for "
+    "you) or 'reply:<id>' (the athlete's 'akkoord' reply to a coach entry), not older than "
+    f"{APPROVAL_HOURS} hours. One approval is for one change and its follow-up writes in the "
+    "same run (week note, targets, linked workouts); it is not used again later. Without "
+    "approval_id the change is stored as a proposal; only "
+    "adding a new session in a free slot inside the plan horizon, in a week that has its "
+    "note, needs none."
 )
 
 
@@ -63,27 +66,58 @@ def is_yes(text: str) -> bool:
     return bool(_YES.search(text or "")) and not _NO.search(text or "")
 
 
-def _same(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    """The same arguments, as a proposal stores them (without ``None`` values)."""
-    import json
+def _run_key() -> str | None:
+    """The AI coach run this call belongs to, when it runs inside VibeSynergy."""
+    from vibesynergy.coach_runner import contract
 
-    def norm(d: dict[str, Any]) -> str:
-        return json.dumps({k: v for k, v in d.items() if v is not None}, sort_keys=True)
-
-    return norm(a) == norm(b)
+    run = contract.current_run() or {}
+    return f"run:{run['run_id']}" if run.get("run_id") is not None else None
 
 
-def check_approval(
-    engine: Engine, approval_id: str, *, tool: str, arguments: dict[str, Any], author: str
-) -> int:
-    """The one proposal an approval reference covers for exactly this change (#304), or an
-    ``ApprovalError`` saying what is wrong. Returns that proposal's id, still open: ``claim``
-    takes it.
+def _use(engine: Engine, reference: str, author: str) -> None:
+    """One approval is used by one change (#304): its first write takes it, and the same
+    change's COACH-5 follow-up writes (its week note, targets, linked workouts) in the same
+    run go with it. A later run, or an AI coach over MCP after ``USE_WINDOW``, may not use
+    it again for another change."""
+    run = _run_key()
+    now = utc_now()
+    with engine.begin() as conn:
+        first = (
+            conn.execute(
+                select(audit_log.c.at, audit_log.c.author, audit_log.c.detail)
+                .where(audit_log.c.action == "plan.approval.used", audit_log.c.target == reference)
+                .order_by(audit_log.c.id)
+            )
+            .mappings()
+            .first()
+        )
+        if first is None:
+            conn.execute(
+                audit_log.insert().values(
+                    at=now,
+                    actor="mcp",
+                    action="plan.approval.used",
+                    author=author,
+                    target=reference,
+                    detail={"reference": reference, "run": run},
+                )
+            )
+            return
+        same = first["author"] == author and (
+            (first["detail"] or {}).get("run") == run
+            if run is not None
+            else (first["detail"] or {}).get("run") is None and now - first["at"] <= USE_WINDOW
+        )
+        if not same:
+            raise ApprovalError(
+                f"Refused: the approval in {reference} was already used for another change. "
+                "Without approval_id this change is stored as a proposal. Nothing was changed."
+            )
 
-    - ``proposal:<id>``: approving a proposal carries it out, which is its one use; a
-      reference to it covers no other change and no second write.
-    - ``reply:<id>``: the athlete's yes approves this AI coach's open proposal of exactly
-      this change, made before the reply, once."""
+
+def check_approval(engine: Engine, approval_id: str, *, author: str = "mcp") -> dict[str, Any]:
+    """The approval a reference points at, or an ``ApprovalError`` saying what is wrong.
+    Using it takes it (``_use``): it cannot be used again later for another change."""
     text = (approval_id or "").strip()
     kind, _, ident = text.partition(":")
     if kind not in ("proposal", "reply") or not ident.strip().isdigit():
@@ -106,128 +140,52 @@ def check_approval(
                     f"Refused: proposal {number} is {row['status']}, not approved by the athlete. "
                     "Nothing was changed."
                 )
-            if row["tool"] != tool or not _same(row["arguments"], arguments):
+            at = row["decided_at"]
+        else:
+            row = (
+                conn.execute(select(coach_reply).where(coach_reply.c.id == number))
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise ApprovalError(f"Refused: there is no reply {number}. " + APPROVAL_HELP)
+            if row["author"] != "user" or not is_yes(row["text"]):
                 raise ApprovalError(
-                    f"Refused: proposal {number} approved another change. An approval covers "
-                    "only the change it was given for: leave approval_id out and this change "
-                    "is stored as a new proposal. Nothing was changed."
+                    f"Refused: reply {number} is not an explicit 'akkoord' from the athlete. "
+                    "Nothing was changed. Without approval_id the change is stored as a "
+                    "proposal."
                 )
-            raise ApprovalError(
-                f"Refused: proposal {number} was carried out when the athlete approved it; "
-                "that was its one use. Do not write it again. Nothing was changed."
-            )
-        row = conn.execute(select(coach_reply).where(coach_reply.c.id == number)).mappings().first()
-        if row is None:
-            raise ApprovalError(f"Refused: there is no reply {number}. " + APPROVAL_HELP)
-        if row["author"] != "user" or not is_yes(row["text"]):
-            raise ApprovalError(
-                f"Refused: reply {number} is not an explicit 'akkoord' from the athlete. "
-                "Nothing was changed. Without approval_id the change is stored as a "
-                "proposal."
-            )
-        at = row["updated_at"] or row["at"]
-        if at is None or at < oldest:
-            raise ApprovalError(
-                f"Refused: the approval in {text} is older than {APPROVAL_HOURS} hours. An old "
-                "approval is no approval: leave approval_id out and the change is stored as a "
-                "new proposal."
-            )
-        reference = f"reply:{number}"
-        candidates = conn.execute(
-            select(plan_proposal).where(
-                plan_proposal.c.author == author,
-                plan_proposal.c.tool == tool,
-                plan_proposal.c.created_at >= oldest,
-            )
-        ).mappings()
-        match = None
-        for found in candidates:
-            if (found["result"] or {}).get("approval") == reference:
-                raise ApprovalError(
-                    f"Refused: the approval in {reference} was already used for proposal "
-                    f"{found['id']}. One approval covers one change, once. Nothing was changed."
-                )
-            if (
-                found["status"] == OPEN
-                and found["created_at"] <= row["at"]
-                and _same(found["arguments"], arguments)
-            ):
-                match = found["id"]
-    if match is None:
+            at = row["updated_at"] or row["at"]
+    if at is None or at < oldest:
         raise ApprovalError(
-            f"Refused: reply {number} does not approve this change: it is none of your open "
-            "proposals made before that reply, exactly as proposed. A yes covers the one "
-            "change it was given for. Leave approval_id out and this change is stored as a "
-            "proposal. Nothing was changed."
+            f"Refused: the approval in {text} is older than {APPROVAL_HOURS} hours. An old "
+            "approval is no approval: leave approval_id out and the change is stored as a "
+            "new proposal."
         )
-    return match
+    _use(engine, f"{kind}:{number}", author)
+    return {"kind": kind, "id": number, "at": at.isoformat()}
 
 
-def claim(engine: Engine, proposal_id: int, approval_id: str) -> None:
-    """Take the proposal a reply approves (#304): it is approved now, with the reply as its
-    approval, so neither counts again (also not at the same moment). ``release`` puts it
-    back when the write then fails."""
-    reference = (approval_id or "").strip()
-    now = utc_now()
-    with engine.begin() as conn:
-        taken = conn.execute(
-            update(plan_proposal)
-            .where(plan_proposal.c.id == proposal_id, plan_proposal.c.status == OPEN)
-            .values(status=APPROVED, decided_at=now, result={"approval": reference})
-        ).rowcount
-        if taken != 1:
-            raise ApprovalError(
-                f"Refused: proposal {proposal_id} was just handled. Nothing was changed."
-            )
-        conn.execute(
-            audit_log.insert().values(
-                at=now,
-                actor="mcp",
-                action=f"plan.proposal.{APPROVED}",
-                target=f"plan_proposal:{proposal_id}",
-                detail={"id": proposal_id, "approval": reference},
-            )
-        )
-
-
-def release(engine: Engine, approval_id: str | None) -> None:
-    """Put a reply's proposal back (open) after the write it was claimed for failed."""
-    reference = (approval_id or "").strip()
-    if not reference.startswith("reply:") or roles.current(engine) != roles.PRIMARY:
-        return  # only the primary AI coach's write claims a reply (``gate``)
-    with engine.begin() as conn:
-        for row in conn.execute(
-            select(plan_proposal.c.id, plan_proposal.c.result).where(
-                plan_proposal.c.status == APPROVED
-            )
-        ):
-            if (row.result or {}).get("approval") == reference:
-                conn.execute(
-                    update(plan_proposal)
-                    .where(plan_proposal.c.id == row.id)
-                    .values(status=OPEN, decided_at=None, result=None)
-                )
-
-
-def require_approval(engine: Engine, tool: str, approval_id: str | None) -> None:
-    """For a write without a proposal form (intervals.icu): only the athlete's own agent.
-    An approval covers one proposed plan change, exactly as proposed (#304); no proposal is
-    an intervals.icu write, so no approval reference covers one."""
+def require_approval(
+    engine: Engine, tool: str, approval_id: str | None, *, author: str = "mcp"
+) -> None:
+    """For a write without a proposal form (intervals.icu): the athlete's own agent, or the
+    primary AI coach with an approval reference."""
     role = roles.current(engine)
     if role == roles.OWN:
         return
     roles.check_tool(tool, role)
-    raise roles.RoleError(
-        roles.refusal(
-            tool,
-            role,
-            "has no proposal form, and an approval covers only the one plan change it was "
-            "given for, so approval_id does not cover it. Make the change in VibeSynergy's "
-            "plan (vibesynergy_plan_session_set, _move, _skip): without approval_id it is "
-            "stored as a proposal the athlete approves, and VibeSynergy copies the plan to "
-            "intervals.icu itself. " + APPROVAL_HELP,
+    if not (approval_id or "").strip():
+        raise roles.RoleError(
+            roles.refusal(
+                tool,
+                role,
+                "needs the athlete's approval and has no proposal form. Make the change in "
+                "VibeSynergy's plan (vibesynergy_plan_session_set, _move, _skip): without "
+                "approval_id it is stored as a proposal the athlete approves. " + APPROVAL_HELP,
+            )
         )
-    )
+    check_approval(engine, approval_id or "", author=author)
 
 
 # --- carrying a plan change out -----------------------------------------------------------------
@@ -716,12 +674,7 @@ def gate(
     if role == roles.PRIMARY and requested and (tool in RACE_TOOLS or tool == SETTINGS_TOOL):
         return None
     if role == roles.PRIMARY and (approval_id or "").strip():
-        # One approval, one change, once (#304): the caller ``release``s it when the
-        # write then fails.
-        found = check_approval(
-            engine, approval_id or "", tool=tool, arguments=arguments, author=author
-        )
-        claim(engine, found, approval_id or "")
+        check_approval(engine, approval_id or "", author=author)
         return None
     if role == roles.PRIMARY and is_horizon_fill(engine, tool, arguments, horizon):
         return None  # the standing approval: a new session in a free slot of an approved week

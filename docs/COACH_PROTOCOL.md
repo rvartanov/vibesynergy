@@ -43,10 +43,11 @@ instead ("Refused by this connection's role (advisory AI coach): …"); nothing 
 `_move`, `_skip`, `vibesynergy_plan_week_set`, `vibesynergy_plan_target_set`) called without
 approval answers `written: false` and a `proposal`: the call is kept as it came in and the
 athlete approves or rejects it under Waiting for you. Approving carries it out; do not
-write it again. The primary AI coach writes directly only with `approval_id`
-`reply:<id>` (his 'akkoord' reply to a coach entry), not older than 48 hours. One approval
-covers one change, once (#304): the reply approves your open proposal of exactly that
-change, made before the reply. A reference that does not hold is refused.
+write it again. The primary AI coach writes directly only with `approval_id`:
+`proposal:<id>` (a proposal the athlete approved) or `reply:<id>` (his 'akkoord' reply to a
+coach entry), not older than 48 hours. A reference that does not hold is refused. One
+approval covers one change and its COACH-5 follow-up writes in the same run; it is not used
+again later for another change (#304).
 
 Every proposal answers `status: "waiting"`, its `proposal_id` and `link`, the portal path to
 that one proposal (`#/inbox?proposal=<id>` after `meta.portal_url`). Tell the athlete it waits

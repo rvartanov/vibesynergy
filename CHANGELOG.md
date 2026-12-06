@@ -13,10 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
-- An approval covers one change, once (#304). When you answer "akkoord" to the AI coach,
-  your yes approves the one change it proposed, exactly as proposed, and only once; it no
-  longer lets the AI coach make other plan changes. Approving a proposal under Waiting for
-  you works as before.
+- An approval is used once (#304): your "akkoord" covers the change it was given for,
+  with its week note, targets and linked workouts in the same run, and can no longer be
+  used later by the AI coach for another change.
+- Fixed (#82): after a change to the plan, a session on the first or last day next to it no
+  longer gets a false "the text refers to a session, but the day before (or after) has none"
+  warning when that session exists. A real missing reference is still reported.
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer

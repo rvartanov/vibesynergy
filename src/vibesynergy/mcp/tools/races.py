@@ -74,16 +74,11 @@ def register(kit: ToolKit) -> None:
         )
         if held is not None:
             return envelope(held)
+        if "plan.write" not in current_scopes():
+            raise ToolError(scope_denied("plan.write"))
         ident = str(arguments.get("race_id") or "")
-        try:
-            if "plan.write" not in current_scopes():
-                raise ToolError(scope_denied("plan.write"))
-            before = plan_changes.race_state(engine, ident) if ident else None
-            out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason)
-        except BaseException:
-            # Nothing was written: the approval is not used up (#304).
-            plan_proposals.release(engine, approval_id)
-            raise
+        before = plan_changes.race_state(engine, ident) if ident else None
+        out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason)
         plan_model.mirror_soon(rt.jobs)
         ident = ident or str((out.get("race") or {}).get("id") or "")
         followed = (
