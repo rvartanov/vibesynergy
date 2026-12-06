@@ -44,6 +44,7 @@ from vibesynergy.portal.api import (
 from vibesynergy.query import (
     activity_effort,
     catalog,
+    chart_ranges,
     coach_workouts,
     periods,
     training,
@@ -119,6 +120,8 @@ def register(kit: PortalKit) -> None:
                 "day": day,
                 "baselines": baselines,
                 "trend": trend,
+                # Where a number crosses a limit, for the tiles' trend lines (#218).
+                "ranges": chart_ranges.daily(engine, when),
                 "units": {m: catalog.KNOWN[m].unit for m in TODAY_METRICS},
                 "plan": calendar["items"],
                 "plan_source": calendar["plan_source"],
