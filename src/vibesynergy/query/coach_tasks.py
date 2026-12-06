@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import Engine, func, or_, select
 
+from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.store.schema import coach_decision_log
 
 # How many past due moments are checked: recent misses alert, old history does not.
@@ -191,6 +192,8 @@ def _runs(
     where = [
         coach_decision_log.c.entry_type == entry_type,
         or_(role.is_(None), role != "advisory"),
+        # A retracted entry is no run: a missed run stays visible (#80).
+        not_retracted(),
     ]
     if entry_type == "note":
         # The API runner keys its week review "weekly-<date>" (runner.entry_key); the old
@@ -213,7 +216,9 @@ def _last_by_task(engine: Engine) -> dict[str, datetime]:
     task = func.json_extract(coach_decision_log.c.meta, "$.harness.task")
     with engine.connect() as conn:
         rows = conn.execute(
-            select(task, func.max(coach_decision_log.c.at)).where(task.is_not(None)).group_by(task)
+            select(task, func.max(coach_decision_log.c.at))
+            .where(task.is_not(None), not_retracted())
+            .group_by(task)
         ).all()
     return {str(name): at for name, at in rows if name}
 

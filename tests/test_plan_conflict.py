@@ -386,7 +386,7 @@ def test_the_alert_is_sent_once_and_again_when_it_stops(runtime, monkeypatch) ->
     assert len(sent) == 2 and "has now stopped" in sent[1][1]
     plan_conflict.resume(runtime.engine, "garmin")
     alerts.check(runtime, send=send)
-    assert len(sent) == 3 and "Resolved" in sent[2][1]
+    assert len(sent) == 3 and "copies your plan to Garmin again" in sent[2][1]
 
 
 def test_the_texts_are_dutch_and_english() -> None:

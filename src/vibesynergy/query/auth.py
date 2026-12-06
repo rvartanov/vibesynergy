@@ -680,6 +680,18 @@ def backup_codes_left(settings: Any) -> int:
     return len(totp_secret(settings).get("backup") or [])
 
 
+def confirm_method(engine: Engine, login_on: bool) -> str:
+    """How the portal confirms a step that lets an app in (a new access token, an update
+    without a login): ``password`` (the account's, again), ``none`` (being logged in is the
+    check), or ``passphrase`` (the coach passphrase, only while there is no account; #298)."""
+    acc = account(engine)
+    if acc is None:
+        return "passphrase"
+    if acc["password_hash"]:
+        return "password"
+    return "none" if login_on else "passphrase"
+
+
 def clean(engine: Engine, now: datetime | None = None) -> None:
     """Spent and expired tokens and sessions out (called now and then)."""
     now = now or utc_now()
