@@ -29,9 +29,11 @@ seeds (`vibesynergy/_docs`).
 
 Product text holds nothing personal: no names, places, races, groups, dates, account or
 activity ids. `vibesynergy kb check-seeds` checks the seeds with the install's own words
-(`[knowledge] private_markers` in config.toml) and generic checks (e-mail addresses, IP
-addresses, private host names, activity ids, phone numbers, full dates); the tests run the
-generic checks.
+(`[knowledge] private_markers` in config.toml) and generic checks (e-mail addresses, IPv4
+and IPv6 addresses, private host names, host:port and ports in URLs, activity ids,
+intervals.icu ids, phone numbers, full dates in digits or words). It reads each seed's
+title, text, leading comment, rules and sources, the manifest's comments and every other
+file under `docs/kb`; the tests run the generic checks.
 
 ## The sync
 
@@ -45,16 +47,19 @@ writes only the articles that are missing, so a new install gets the whole produ
 | `adopted` | the article is the seed (or `--adopt`), now recorded as its base | base only |
 | `updated` | the install did not edit it since the last sync; the seed changed | yes |
 | `merged` | both changed, in different parts | yes |
-| `conflict` | both changed the same part | no |
+| `conflict` | both changed the same part; a private article has the slug; a rule or source id the write would add belongs to another article; an update would add a new source | no |
 | `kept` | the install edited it; the seed did not change | no |
 | `diverged` | it differs from the seed and was never synced | no |
-| `private` | a private article has the slug | never |
+| `failed` | the article raised an error (the reason is shown); the others go on | no |
 
 The merge is three-way: the seed the article was last synced with (`kb_article.seed_base`),
 the article now and the new seed. It compares the title, topic, grade and status as values,
 the rules and sources by id, and the text per part: a Markdown heading, or a table
-(`[name]`, `[[name]]`) in the TOML block. A rule the seed drops is turned off unless the
+(`[name]`, `[[name]]`) in the TOML block. Parts under a heading that repeats are matched by
+content, not position; when both sides changed such a group and one of them added or
+edited a part, the group is a conflict. A rule the seed drops is turned off unless the
 install changed it; a source stays. Every write is a knowledge-base change with its entry
-and undo ("Herstellen"). An edit of the install is never overwritten: a conflict or a
+and undo ("Herstellen"); undo also puts back the seed base from before, so the next sync
+shows the difference again. A new source has no undo, so only `--take` adds one. An edit of the install is never overwritten: a conflict or a
 diverged article waits until the owner runs `--take <slug>` (the seed, as a new version) or
 `--adopt <slug>` (keep the article; the seed becomes the base of later merges).

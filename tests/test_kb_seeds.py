@@ -123,6 +123,30 @@ def test_the_privacy_lint_names_markers_and_generic_finds(tmp_path: Path) -> Non
     assert ("EXA-1", "date") in checks
     assert ("EXA-1", "activity_id") in checks
 
+    root = _seed_dir(
+        tmp_path,
+        body=(
+            "<!-- Geschreven op 3 maart 2025. -->\nBel 06-12345678. Zie box.example.org:8443,"
+            " http://example.org:8080/x en fd7a:115c:a1e0::1. Atleet i123456, 12/05/2025."
+        ),
+    )
+    (root / "kb" / "notes.md").write_text("Mail iemand@example.org", encoding="utf-8")
+    found = kb_seeds.privacy_findings(root=root)
+    checks = {(f["slug"], f["where"], f["check"]) for f in found}
+    assert checks >= {
+        ("example-article", "comment", "date"),
+        ("example-article", "body", "phone"),
+        ("example-article", "body", "port"),
+        ("example-article", "body", "ipv6"),
+        ("example-article", "body", "intervals_id"),
+        ("example-article", "body", "date"),
+        ("kb/notes.md", "file", "email"),
+    }
+    # Times, paces and splits are no finds.
+    (root / "kb" / "notes.md").unlink()
+    clean = _seed_dir(tmp_path, body="Tempo 4:30/km, verdeling 60:40, start 10:30:00.")
+    assert kb_seeds.privacy_findings(root=clean) == []
+
 
 # --- a fresh install -------------------------------------------------------------------------
 
@@ -326,6 +350,19 @@ def test_a_dry_run_writes_nothing(runtime, tmp_path: Path) -> None:
         knowledge.get_article(runtime.engine, "example-article")
 
 
+def test_repeated_headings_merge_by_content_not_position() -> None:
+    base = "Intro\n## Ex\none\n## Ex\ntwo\n## Ex\nthree"
+    install = "Intro\n## Ex\none\n## Ex\ntwo"  # deleted the third
+    seed = "Intro\n## Ex\ntwo\n## Ex\nthree"  # deleted the first
+    assert kb_seeds.merge_text(base, install, seed) == ("Intro\n## Ex\ntwo", [])
+    # Both sides changed the group and one edited a part: a named conflict.
+    edited = "Intro\n## Ex\none\n## Ex\nTWO\n## Ex\nthree"
+    assert kb_seeds.merge_text(base, edited, seed) == (None, ["## Ex"])
+    # Only one side changed: that side wins.
+    assert kb_seeds.merge_text(base, base, seed) == (seed, [])
+    assert kb_seeds.merge_text(base, edited, base) == (edited, [])
+
+
 def test_merge_text_by_parts() -> None:
     base = "intro\n## A\none\n## B\ntwo"
     merged, conflicts = kb_seeds.merge_text(base, base.replace("one", "uno"), base + "\nthree")
@@ -416,11 +453,123 @@ def test_a_private_article_never_replaces_a_product_article(runtime) -> None:
 
 
 def test_the_sync_never_writes_a_private_article(runtime, tmp_path: Path) -> None:
+    """A private article holding a (future) seed slug is a named conflict."""
     root = _seed_dir(tmp_path)
     _product(runtime)
     _private(runtime, slug="example-article")
-    assert kb_seeds.sync(runtime.engine, root=root)["results"][0]["action"] == "private"
+    result = kb_seeds.sync(runtime.engine, root=root)["results"][0]
+    assert result["action"] == "conflict"
+    assert result["parts"] == ["slug: example-article is a private article of this install"]
     assert _body(runtime) == "Verzonnen aanvulling."
+
+
+def test_a_seed_never_takes_a_rule_another_article_holds(runtime, tmp_path: Path) -> None:
+    kb_seeds.sync(runtime.engine, root=_seed_dir(tmp_path))
+    _private(
+        runtime,
+        supplements="example-article",
+        rules=[{"id": "MYX-1", "text": "Verzonnen eigen afspraak."}],
+    )
+    rules = '[[article.rules]]\nid = "MYX-1"\ntext = "Verzonnen productregel."\n'
+    for take in ((), ("example-article",)):
+        report = kb_seeds.sync(
+            runtime.engine,
+            root=_seed_dir(tmp_path, body=BODY.replace("a = 1", "a = 4"), rules=rules),
+            take=take,
+        )
+        result = report["results"][0]
+        assert result["action"] == "conflict"
+        assert "rules: MYX-1 belongs to my-swim-notes" in result["parts"]
+    rule = knowledge.get_rule(runtime.engine, "MYX-1")["rule"]
+    assert rule["text"] == "Verzonnen eigen afspraak."
+    assert "a = 1" in _body(runtime)
+
+
+def test_a_new_source_needs_take(runtime, tmp_path: Path) -> None:
+    """A source has no undo, so an automatic update never adds one; ``take`` does."""
+    kb_seeds.sync(runtime.engine, root=_seed_dir(tmp_path))
+    rules = (
+        '[[article.rules]]\nid = "EXA-1"\ntext = "Na drie weken een rustige week."\n'
+        'grade = "B"\n\n[[article.sources]]\nid = "exa-source"\n'
+        'citation = "Voorbeeld et al. 2020"\n\n[[article.sources]]\nid = "exa-new"\n'
+        'citation = "Nieuw et al. 2024"\n'
+    )
+    root = _seed_dir(tmp_path, rules=rules)
+    result = kb_seeds.sync(runtime.engine, root=root)["results"][0]
+    assert result["action"] == "conflict"
+    assert result["parts"][0].startswith("sources: exa-new is new")
+    taken = kb_seeds.sync(runtime.engine, root=root, take=["example-article"])["results"][0]
+    assert taken["action"] == "taken"
+    sources = knowledge.get_article(runtime.engine, "example-article")["sources"]
+    assert {s["id"] for s in sources} == {"exa-source", "exa-new"}
+
+
+def test_undo_of_a_sync_write_brings_the_seed_base_back(runtime, tmp_path: Path) -> None:
+    kb_seeds.sync(runtime.engine, root=_seed_dir(tmp_path))
+    first = _seed_base(runtime)
+    rules = (
+        '[[article.rules]]\nid = "EXA-1"\ntext = "Na twee weken een rustige week."\n'
+        'grade = "B"\n\n[[article.sources]]\nid = "exa-source"\n'
+        'citation = "Voorbeeld et al. 2020"\n'
+    )
+    root = _seed_dir(tmp_path, rules=rules)
+    assert kb_seeds.sync(runtime.engine, root=root)["results"][0]["action"] == "updated"
+    assert _seed_base(runtime) != first
+    with runtime.engine.connect() as conn:
+        change = conn.execute(select(kb_change.c.id)).scalar_one()
+    entry = knowledge.kb_change_entry(runtime.engine, change)
+    assert "base_before" not in entry["cause"]["seed"]
+    knowledge.revert_change(runtime.engine, change, author="athlete")
+    assert _seed_base(runtime) == first
+    # The next sync sees the difference again.
+    report = kb_seeds.sync(runtime.engine, root=root, apply=False)
+    assert report["results"][0]["action"] == "updated"
+
+
+def _seed_base(runtime) -> dict:
+    with runtime.engine.connect() as conn:
+        return conn.execute(
+            select(kb_article.c.seed_base).where(kb_article.c.slug == "example-article")
+        ).scalar_one()
+
+
+def test_one_failing_article_does_not_stop_the_others(runtime, monkeypatch) -> None:
+    drop_workout_method(runtime)
+    original = kb_seeds._sync_one
+
+    def broken(conn, seed, **kwargs):
+        if seed.slug == "season-method":
+            raise RuntimeError("made-up failure")
+        return original(conn, seed, **kwargs)
+
+    monkeypatch.setattr(kb_seeds, "_sync_one", broken)
+    report = kb_seeds.sync(runtime.engine)
+    failed = [r for r in report["results"] if r["action"] == "failed"]
+    assert failed == [
+        {
+            "slug": "season-method",
+            "file": failed[0]["file"],
+            "action": "failed",
+            "reason": "RuntimeError: made-up failure",
+        }
+    ]
+    assert report["counts"]["created"] == len(kb_seeds.load()) - 1
+    # The search index was rebuilt for what was written.
+    assert knowledge.search(runtime.engine, "taper")
+
+
+def test_a_private_plan_article_is_not_a_legacy_plan(runtime) -> None:
+    _product(runtime)
+    _private(
+        runtime,
+        slug="my-old-plan",
+        rules=[{"id": "MINE-2", "text": "Verzonnen eigen afspraak."}],
+    )
+    assert knowledge.legacy_plan(runtime.engine) is None
+    found = knowledge.lint(runtime.engine)
+    assert not [w for w in found if w["check"] == "legacy_plan"]
+    ids = [r["id"] for r in plan_rules.rules(runtime.engine, TODAY)["rules"]]
+    assert ids.count("MINE-2") == 1
 
 
 def test_personal_markers_are_checked_in_product_text_only(runtime) -> None:

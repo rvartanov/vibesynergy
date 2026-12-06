@@ -105,5 +105,8 @@ def rules(
         if rule["id"] not in seen:
             out.append({"id": rule["id"], "text": rule["text"], "source": "legacy_plan"})
             seen.add(rule["id"])
-    out += [{**r, "source": "private"} for r in private_supplements(engine, today)]
+    for rule in private_supplements(engine, today):
+        if rule["id"] not in seen:
+            out.append({**rule, "source": "private"})
+            seen.add(rule["id"])
     return {"method": method, "rules": out}

@@ -369,7 +369,7 @@ def kb_sync(
     except kb_seeds.SeedError as exc:
         raise typer.BadParameter(str(exc)) from exc
     for row in report["results"]:
-        parts = "; ".join(row.get("parts") or [])
+        parts = "; ".join(row.get("parts") or ([row["reason"]] if row.get("reason") else []))
         console.print(f"{row['slug']}: {row['action']}" + (f" ({parts})" if parts else ""))
     counts = ", ".join(f"{k} {v}" for k, v in sorted(report["counts"].items()))
     console.print(("Applied: " if apply else "Dry run (use --apply to write): ") + counts)

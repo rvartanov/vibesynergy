@@ -292,7 +292,11 @@ def legacy_plan(engine: Engine) -> dict[str, Any] | None:
     with engine.connect() as conn:
         rows = conn.execute(
             select(kb_article.c.id, kb_article.c.slug)
-            .where(kb_article.c.status == ACTIVE, kb_article.c.slug.like("%" + LEGACY_PLAN_SUFFIX))
+            .where(
+                kb_article.c.status == ACTIVE,
+                kb_article.c.slug.like("%" + LEGACY_PLAN_SUFFIX),
+                kb_article.c.layer != PRIVATE,
+            )
             .order_by(kb_article.c.slug)
         ).all()
         if not rows:
@@ -719,7 +723,7 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
                 )
             )
             out.extend(_workout_warnings("article", row.slug, row.body_md))
-            if is_legacy_plan(row.slug):
+            if is_legacy_plan(row.slug) and is_product(row.layer):
                 out.append(_warning("article", row.slug, row.slug, "legacy_plan", [row.slug]))
         rules = conn.execute(
             select(kb_rule.c.id, kb_rule.c.text, kb_rule.c.article_id)
@@ -1316,6 +1320,14 @@ def _change_undo(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
     return {"available": True}
 
 
+def _cause(grounds: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The grounds of a change as shown: without a sync's stored seed base (#331)."""
+    out = dict(grounds or {})
+    if isinstance(out.get("seed"), Mapping):
+        out["seed"] = {k: v for k, v in out["seed"].items() if k != "base_before"}
+    return out
+
+
 def _kb_entry(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
     from vibesynergy.query import change_entry
 
@@ -1327,7 +1339,7 @@ def _kb_entry(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
         author=row["author"],
         status=row["status"],
         reason=row["reason"],
-        cause=dict(row["grounds"] or {}),
+        cause=_cause(row["grounds"]),
         diff={"kind": "lines", "fields": list(row["diff"] or [])},
         undo=_change_undo(conn, row),
         comments=change_entry.comments_of(conn, change_entry.KB_CHANGE, row["id"]),
@@ -1418,6 +1430,7 @@ def revert_change(engine: Engine, change_id: int, *, author: str) -> dict[str, A
     now = utc_now()
     with engine.begin() as conn:
         version = _version_of(conn, kind, target)
+        kb_seeds.restore_seed_base(conn, row["article"], dict(row["grounds"] or {}))
         conn.execute(
             kb_change.update()
             .where(kb_change.c.id == int(change_id))
