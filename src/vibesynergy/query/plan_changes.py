@@ -761,11 +761,74 @@ def request_text(engine: Engine, requested_by_athlete: bool, request_ref: str | 
     return ref[:REQUEST_LIMIT]
 
 
+def limit_sessions(
+    engine: Engine,
+    today: date,
+    *,
+    reason: str,
+    author: str,
+    cause: dict[str, Any],
+    horizon_end: date,
+    revision: int | None = None,
+    rebuilt_from: date | None = None,
+) -> dict[str, Any]:
+    """The sessions the athlete's limits change now (#332, ``limits.plan_sessions``), from
+    tomorrow: into ``revision`` when there is one (the builder's, or a replan run's: one
+    entry, one undo), else as a revision of their own with ``cause``. Returns
+    ``{"revision", "rebuilt", "taken_out", "emptied"}``, with ``error`` when it could not be
+    written."""
+    from vibesynergy.query import limits, plan_revision
+
+    found = limits.plan_sessions(engine, today, rebuilt_from=rebuilt_from)
+    out: dict[str, Any] = {
+        "revision": None,
+        "rebuilt": found["rebuilt"],
+        "taken_out": found["taken_out"],
+        "emptied": found.get("emptied", 0),
+    }
+    if found.get("emptied"):
+        # Said in the revision: a session went because no exercise of it was left.
+        reason = (
+            f"{reason} ({found['emptied']} session(s) dropped: the limits leave none of "
+            "their exercises)"
+        )
+    if not found["sessions"]:
+        out["revision"] = revision
+        return out
+    try:
+        if revision:
+            plan_revision.amend(
+                engine,
+                int(revision),
+                reason=reason,
+                author=author,
+                today=today,
+                horizon_end=horizon_end,
+                sessions=found["sessions"],
+            )
+            out["revision"] = int(revision)
+        else:
+            done = plan_revision.apply(
+                engine,
+                reason=reason,
+                author=author,
+                cause=cause,
+                today=today,
+                horizon_end=horizon_end,
+                sessions=found["sessions"],
+            )
+            out["revision"] = done.get("revision")
+    except (LookupError, ValueError) as exc:
+        out["error"] = str(exc)
+    return out
+
+
 def follow(
     rt: Any,
     *,
     races: list[tuple[str, dict[str, Any] | None]] | None = None,
     settings: list[str] | None = None,
+    limits: dict[str, list[str]] | None = None,
     author: str,
     today: date,
     request: str | None = None,
@@ -775,7 +838,10 @@ def follow(
     affected week (one revision with its notice), then the replan is queued without the
     quiet wait so the AI coach fine-tunes that revision. ``races``: each changed race or
     event's id with its state before (``{"date", "priority", "kind"}``, None for a new
-    one); ``settings``: the builder setting keys that changed; ``request``: the athlete's
+    one); ``settings``: the builder setting keys that changed; ``limits`` (#332): the
+    athlete's limits ``added``, ``changed`` or ``ended``, with ``sports`` the ones whose
+    paused sports changed (only those rebuild the season; the others change only the
+    sessions they touch, ``limit_sessions``); ``request``: the athlete's
     words when he asked the AI coach for it (quoted in the reason); ``interrupted``: the
     revision this change interrupted (#267), for the AI coach.
 
@@ -803,6 +869,9 @@ def follow(
         found["races"] = {k: v for k, v in (("added", added), ("changed", changed)) if v}
     if settings:
         found["settings"] = {"changed": sorted(settings)}
+    limits = {k: list(v) for k, v in (limits or {}).items() if v}
+    if limits:
+        found["limits"] = limits
     out: dict[str, Any] = {"revision": None, "queued": None, "error": None}
     if not found:
         return out
@@ -824,17 +893,26 @@ def follow(
                 "kind": "follow",
                 "races": [[ident, before] for ident, before in races or []],
                 "settings": sorted(settings or []),
+                "limits": limits,
                 "author": author,
                 "request": request,
             },
         )
         out["queued"] = {"queued": False, "why": "behind"}
         return out
+    reshape = bool(limits.get("sports"))
     first = first_day(
-        engine, today, settings=bool(settings), states=states, last=_last_race(engine, today)
+        engine,
+        today,
+        settings=bool(settings) or reshape,
+        states=states,
+        last=_last_race(engine, today),
     )
     horizon_end = horizon.window(data_dir, today)[1]
-    if plan_model.current_plan_id(engine):
+    # A limit that changes only exercises leaves the season as it is (#332).
+    build = bool(races or settings) or reshape
+    rebuilt_from = None
+    if plan_model.current_plan_id(engine) and build:
         try:
             done = plan_builder.apply(
                 engine,
@@ -853,8 +931,29 @@ def follow(
             out["revision"] = done.get("revision")
             out["counts"] = done.get("counts")
             out["flags"] = done.get("flags")
+            rebuilt_from = first
             if in_replan and out["revision"] and not run.get("revision"):
                 run["revision"] = out["revision"]
+    if limits and plan_model.current_plan_id(engine):
+        into = out["revision"] or (
+            int(run["revision"]) if in_replan and run.get("revision") else None
+        )
+        out["limits"] = limit_sessions(
+            engine,
+            today,
+            reason=reason,
+            author=author,
+            cause=cause,
+            horizon_end=horizon_end,
+            revision=into,
+            rebuilt_from=rebuilt_from,
+        )
+        out["revision"] = out["limits"]["revision"] or out["revision"]
+        if in_replan and out["revision"] and not run.get("revision"):
+            run["revision"] = out["revision"]
+    jobs = getattr(rt, "jobs", None)
+    if limits and out["revision"] and jobs is not None:
+        plan_model.mirror_soon(jobs)  # the changed sessions to intervals.icu and Garmin
     if in_replan:
         return out
     out["queued"] = replan.queue_now(
