@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer

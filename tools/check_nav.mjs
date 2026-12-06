@@ -13,10 +13,10 @@ const { HOMES, INSIGHT, REDIRECTS, START_PAGES, formQuery, layout, limitTo, loca
 // Five homes, in the approved order, at most five tabs each.
 assert.deepEqual(HOMES.map((h) => h.id), ["today", "plan", "training", "health", "coach"]);
 const tabs = (id) => HOMES.find((h) => h.id === id).tabs.map((x) => x.label);
-assert.deepEqual(tabs("today"), ["Today"]);
+assert.deepEqual(tabs("today"), ["Today", "Diary"]);
 assert.deepEqual(tabs("plan"), ["Week", "Calendar", "Season", "Build a plan"]);
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
-assert.deepEqual(tabs("health"), ["Recovery", "Sleep", "Body", "Complaints", "Diary"]);
+assert.deepEqual(tabs("health"), ["Recovery", "Sleep", "Body", "Complaints"]);
 assert.deepEqual(tabs("coach"), ["Messages", "Memory", "Working method", "Log"]);
 for (const home of [...HOMES, INSIGHT]) assert.ok(home.tabs.length <= 5, home.id);
 assert.deepEqual(INSIGHT.tabs.map((x) => x.href), ["metrics", "correlations", "sql"]);
@@ -41,7 +41,7 @@ assert.equal(spot("zones"), "training/zones");
 assert.equal(spot("zones", ["form"]), "training/form");
 assert.equal(spot("zones", ["bests"]), "training/bests");
 assert.equal(spot("gear"), "training/gear");
-assert.equal(spot("diary"), "health/diary");
+assert.equal(spot("diary"), "today/diary");
 assert.equal(spot("injuries"), "health/injuries");
 assert.equal(spot("coach"), "coach/coach");
 assert.equal(spot("coach", ["report", "7"]), "coach/coach");
@@ -84,9 +84,9 @@ assert.ok(START_PAGES.includes("diary") && START_PAGES.includes("calendar"));
 const old = layout({ sections: ["insight", "health", "today"], pages: { health: ["sleep", "recovery"] }, hidden: ["sql"] });
 assert.deepEqual(old.map((g) => g.id), ["today", "plan", "training", "health", "coach", "insight"]);
 assert.ok(old.find((g) => g.id === "insight").tabs.find((x) => x.id === "sql").hidden);
-const moved = layout({ homes: ["coach", "today"], tabs: { health: ["diary", "unknown", "sleep"] } });
+const moved = layout({ homes: ["coach", "today"], tabs: { health: ["injuries", "unknown", "sleep"] } });
 assert.deepEqual(moved.map((g) => g.id), ["coach", "today", "plan", "training", "health", "insight"]);
-assert.deepEqual(moved.find((g) => g.id === "health").tabs.map((x) => x.id), ["diary", "sleep", "recovery", "body", "injuries"]);
+assert.deepEqual(moved.find((g) => g.id === "health").tabs.map((x) => x.id), ["injuries", "sleep", "recovery", "body"]);
 
 // The bar: the current home is marked, and each home opens on its last tab.
 function link(home) {
@@ -102,7 +102,7 @@ const links = HOMES.map((h) => link(h.id));
 const nav = { querySelectorAll: () => links };
 const current = () => links.filter((l) => l.getAttribute("aria-current")).map((l) => `${l.dataset.home}:${l.getAttribute("aria-current")}`);
 markCurrent(nav, "dashboard");
-assert.deepEqual(current(), ["today:page"]);
+assert.deepEqual(current(), ["today:true"]);
 markCurrent(nav, "zones", ["form"]);
 assert.deepEqual(current(), ["training:true"]);
 rememberTab("plan", "season");

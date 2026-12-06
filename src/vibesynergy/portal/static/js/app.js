@@ -251,7 +251,7 @@ function shareAllows(name, args = []) {
   if (page === "planning") return PLANNING_SHARES.some((id) => sharedPages.has(id));
   // Training → Form took in the plan's former Training analysis (#247).
   if (page === "zones" && args[0] === "form") return sharedPages.has("zones") || PLANNING_SHARES.some((id) => sharedPages.has(id));
-  // Health → Diary (#247) was a section of the start page; a link that shares it opens both.
+  // Today → Diary (#247) was a section of the start page; a link that shares it opens both.
   if (page === "diary") return sharedPages.has("diary");
   // Health → Complaints took in the diary's complaints (#247).
   if (page === "injuries") return sharedPages.has("injuries") || sharedPages.has("diary");

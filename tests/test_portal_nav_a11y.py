@@ -124,6 +124,7 @@ def test_homes_tabs_and_more(runtime) -> None:
             assert _h1(page) == "Klachten" and _current_home(page) == "Gezondheid", where
             _open(page, base, "#/diary")
             assert _h1(page) == "Dagboek" and _current_tab(page) == "Dagboek", where
+            assert _current_home(page) == "Vandaag", where
             _open(page, base, "#/coach/methods")
             assert _h1(page) == "Werkwijze" and _current_home(page) == "Coach", where
             # The AI coach's settings sit under Settings → AI coach, outside the homes.

@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import Engine, func, select
 
 from vibesynergy.query import coach_workouts
-from vibesynergy.store.schema import activity_unified, coach_decision_log, note
+from vibesynergy.store.schema import activity_unified, checkin, coach_decision_log, note
 
 PER_KIND = 8
 MIN_LENGTH = 2
@@ -75,19 +75,31 @@ def search(rt: Any, query: str) -> dict[str, Any]:
             .order_by(note.c.start_date.desc())
             .limit(PER_KIND)
         ).all()
-        groups.append(
+        hits = [
             {
-                "kind": "notes",
-                "hits": [
-                    {
-                        "title": _snippet(r.text, q),
-                        "date": str(r.start_date),
-                        "link": f"#/dashboard/{r.start_date}?section=diary",
-                    }
-                    for r in rows
-                ],
+                "title": _snippet(r.text, q),
+                "date": str(r.start_date),
+                "link": f"#/dashboard/{r.start_date}?section=diary",
             }
-        )
+            for r in rows
+        ]
+        # Check-in notes belong to the diary too (#336).
+        check_rows = conn.execute(
+            select(checkin.c.date, checkin.c.note)
+            .where(func.lower(checkin.c.note).like(pattern, escape="\\"))
+            .order_by(checkin.c.date.desc())
+            .limit(PER_KIND)
+        ).all()
+        hits += [
+            {
+                "title": _snippet(r.note, q),
+                "date": str(r.date),
+                "link": f"#/dashboard/{r.date}?section=diary",
+            }
+            for r in check_rows
+        ]
+        hits.sort(key=lambda h: h["date"], reverse=True)
+        groups.append({"kind": "notes", "hits": hits[:PER_KIND]})
         rows = conn.execute(
             select(
                 coach_decision_log.c.id,
