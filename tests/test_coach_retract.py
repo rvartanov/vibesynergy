@@ -244,7 +244,7 @@ def test_the_athlete_retracts_and_undoes_from_the_portal(runtime) -> None:
     assert client.post(f"/api/coach/retract/{ident}/undo", headers=PORTAL).status_code == 400
 
 
-# The one-off removal of entry 779 (migration 0088).
+# The one-off removal of entry 779 (migration 0086).
 OPENING = "Voor de bouwsessie (17-11)"
 
 
@@ -275,7 +275,7 @@ def _migrate(tmp_path, rows: list[dict]) -> list[int]:
         with engine.begin() as conn:
             for over in rows:
                 _insert(conn, **over)
-        db.upgrade(engine, "0088")
+        db.upgrade(engine, "0086")
         with engine.connect() as conn:
             return [
                 r[0] for r in conn.execute(text("SELECT id FROM coach_decision_log ORDER BY id"))

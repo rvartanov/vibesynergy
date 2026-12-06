@@ -354,7 +354,7 @@ def test_migration_0070_keeps_a_used_equipment_register(tmp_path, caplog):
         assert "equipment_location still has rows" in caplog.text
         with engine.connect() as conn:
             assert conn.execute(text("SELECT count(*) FROM equipment_location")).scalar() == 1
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0088"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0086"
     finally:
         engine.dispose()
 
