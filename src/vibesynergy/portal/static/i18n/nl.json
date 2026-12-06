@@ -2781,7 +2781,6 @@
  "Adopt": "Overnemen",
  "Adopted. It reaches your watch within a few minutes.": "Overgenomen. Hij staat binnen een paar minuten op je horloge.",
  "Change the RunSynergy calendar link": "RunSynergy-agendalink wijzigen",
- "Connect RunSynergy": "RunSynergy koppelen",
  "The group trainings you give come from RunSynergy. Each one becomes a workout proposal for your Training geven session, with the times of the group schedule.": "De groepstrainingen die je geeft komen uit RunSynergy. Elke training wordt een workoutvoorstel voor je sessie Training geven, met de tijden uit het groepsschema.",
  "Calendar link": "Agendalink",
  "Find it in RunSynergy under My details → Calendar link. Anyone with the link can read your schedule, so it is kept encrypted.": "Je vindt hem in RunSynergy onder Mijn gegevens → Agendalink. Iedereen met de link kan je schema lezen, dus hij wordt versleuteld bewaard.",
@@ -2793,7 +2792,6 @@
  "Paste the calendar link without a user name or password in it": "Plak de agendalink zonder gebruikersnaam of wachtwoord erin",
  "no RunSynergy group training matches this session": "geen groepstraining uit RunSynergy past bij deze sessie",
  "RunSynergy cancelled this group training": "RunSynergy heeft deze groepstraining afgelast",
- "Group trainings from your RunSynergy calendar link": "Groepstrainingen uit je RunSynergy-agendalink",
  "Warm-up": "Warming-up",
  "Cool-down": "Cooling-down",
  "Core": "Kern",
@@ -4287,5 +4285,8 @@
  "RunSynergy's MCP is not linked": "De MCP van RunSynergy is niet gekoppeld",
  "The sign-in came back from another server": "De aanmelding kwam terug van een andere server",
  "Settings → Sources → RunSynergy has Connect with RunSynergy: sign in with your own login and two-factor step, and the trainings you join, your Cooper tests and race results and your messages with the coach come in. Messages show under Waiting for you and stay private. The calendar link stays as the fallback, and no training shows twice.": "Instellingen → Bronnen → RunSynergy heeft Koppelen met RunSynergy: log in met je eigen login en tweestapsverificatie, en de trainingen waar je aan meedoet, je Coopertests en wedstrijduitslagen en je berichten met de coach komen binnen. Berichten staan onder Wacht op jou en blijven privé. De agendalink blijft als reserve, en geen training staat er twee keer.",
- "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) and vibesynergy_calendar carry the RunSynergy trainings with the athlete's role in each (coach or runner) and his own results; vibesynergy_day also his messages with the coach, marked private: never for public texts.": "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) en vibesynergy_calendar geven de RunSynergy-trainingen met de rol van de sporter in elk (coach of loper) en zijn eigen resultaten; vibesynergy_day ook zijn berichten met de coach, gemarkeerd als privé: nooit voor openbare teksten."
+ "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) and vibesynergy_calendar carry the RunSynergy trainings with the athlete's role in each (coach or runner) and his own results; vibesynergy_day also his messages with the coach, marked private: never for public texts.": "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) en vibesynergy_calendar geven de RunSynergy-trainingen met de rol van de sporter in elk (coach of loper) en zijn eigen resultaten; vibesynergy_day ook zijn berichten met de coach, gemarkeerd als privé: nooit voor openbare teksten.",
+ "Group trainings from your RunSynergy calendar link and MCP link": "Groepstrainingen uit je RunSynergy-agendalink en MCP-koppeling",
+ "Your Cooper tests and race results from RunSynergy (MCP link)": "Je Coopertests en wedstrijduitslagen uit RunSynergy (MCP-koppeling)",
+ "Your messages with the coach from RunSynergy (MCP link)": "Je berichten met de coach uit RunSynergy (MCP-koppeling)"
 }
