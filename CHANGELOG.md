@@ -124,6 +124,13 @@ The short "What changed" the portal shows after an update is in
   `long_ride_days` in `preferences` (#335, #339). A dropped key sent back unchanged is
   ignored, a new value for one is refused, and `[]` removes a stored one. Replies show the
   stored ones in `preferences_unused`.
+- The service port is one setting (#130): `[server] port` (default as before) decides where
+  `vibesynergy serve` listens and the address `vibesynergy mcp` falls back to when no public
+  address is set; no number is hard-coded in the code any more. `--port` still overrides it.
+  The shipped service file and container start without a fixed `--port`.
+- AI apps and browsers show the VibeSynergy logo (#299): the MCP server announces its icons
+  and website when `[server] public_url` is set, and the service serves the icons and a
+  `/favicon.ico` without login, cached for 30 days.
 
 ## 0.1.0-beta.0.45 – 6-12-2026
 

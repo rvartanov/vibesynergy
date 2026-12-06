@@ -18,10 +18,11 @@ from typing import Any, cast
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.types import Icon, ToolAnnotations
 from pydantic_core import to_jsonable_python
 
 from vibesynergy import __version__
+from vibesynergy.core.app_icons import icon_entries
 from vibesynergy.core.timeutil import Window, today_in, utc_now
 from vibesynergy.mcp import roles
 from vibesynergy.mcp.identity import current_connection, current_scopes
@@ -174,12 +175,16 @@ How to use it well:
 def build_server(rt: Runtime) -> MCPServer:
     from vibesynergy.query import release_news
 
+    public_url = rt.settings.public_url
     server = MCPServer(
         name="vibesynergy",
         title="VibeSynergy",
         description="Personal health and training data: sleep, recovery, body, activities.",
         instructions=f"{GUIDE}\n{release_news.for_ai_text()}\n",
         version=__version__,
+        # The logo next to the connector (#299); left out when there is no public address.
+        website_url=public_url,
+        icons=[Icon(**entry) for entry in icon_entries(public_url)] or None,
     )
     engine, settings = rt.engine, rt.settings
     # Tool name -> required scope, for in-process callers (the API coach runner) that offer

@@ -34,6 +34,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from vibesynergy import alerts
+from vibesynergy.core import app_icons
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import Window, today_in, utc_now
 from vibesynergy.runtime import Runtime
@@ -177,6 +178,26 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
         if request.headers.get("if-none-match") == headers["ETag"]:
             return Response(status_code=304, headers=headers)
         return Response(content=body, media_type="text/calendar; charset=utf-8", headers=headers)
+
+    @router.get("/icons/{name}")
+    def app_icon(name: str) -> Response:
+        """The app icons the MCP server announces; public, like the favicon."""
+        found = app_icons.icon_path(name)
+        if found is None:
+            raise HTTPException(404)
+        return Response(
+            found[0].read_bytes(),
+            media_type=found[1],
+            headers={"Cache-Control": app_icons.CACHE_CONTROL},
+        )
+
+    @router.get("/favicon.ico")
+    def favicon() -> Response:
+        return Response(
+            (app_icons.ICON_DIR / app_icons.FAVICON_ICO).read_bytes(),
+            media_type="image/x-icon",
+            headers={"Cache-Control": app_icons.CACHE_CONTROL},
+        )
 
     @router.get("/health")
     def health() -> dict:
