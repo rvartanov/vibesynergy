@@ -762,7 +762,8 @@ def _place(
     that day's strength session; nothing else is replaced. Another session of the moment's
     family that day must go to another day first (#268, #339: two sessions on one day only
     when no other day has room); where none has, ``_relocate`` leaves its easier template
-    there. Without a workout method it stays at the other time of day when ``doubles``. Strength moves off the day before, of and
+    there. Without a workout method it stays at the other time of day when ``doubles``.
+    Strength moves off the day before, of and
     after a hard moment; on the day of a hard moment the other hard sessions must go too.
     What must go is marked (``_displaced``) for ``_relocate``, which tries another day before
     the easier template. An optional moment ("soms") is not planned and holds nothing (#275):

@@ -406,7 +406,7 @@ def test_the_ai_coach_changes_mobility_at_once_with_a_notice(rt) -> None:
     from vibesynergy.mcp.tools.races import _without_echoed_settings
 
     stored = {"mobility": {"on": True, "per_week": 2}, "doubles": True}
-    with pytest.raises(ToolError, match="mobility.per_week"):
+    with pytest.raises(ToolError, match=r"mobility\.per_week"):
         _without_echoed_settings({"mobility": {"on": True, "per_week": 3}}, stored)
     with pytest.raises(ToolError, match="doubles"):
         _without_echoed_settings({"doubles": False}, stored)
