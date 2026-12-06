@@ -225,18 +225,27 @@ function scoreSelect(name) {
   return `<select class="btn" name="${name}"><option value="">–</option>${Array.from({ length: 11 }, (_, n) => `<option>${n}</option>`).join("")}</select>`;
 }
 
-function choiceSelect(name, values) {
-  return `<select class="btn" name="${name}"><option value="">–</option>${(values || []).map((v) => `<option value="${esc(v)}">${esc(t(v))}</option>`).join("")}</select>`;
+function choiceSelect(name, values, labels = {}) {
+  return `<select class="btn" name="${name}"><option value="">–</option>${(values || []).map((v) => `<option value="${esc(v)}">${esc(t(labels[v] || v))}</option>`).join("")}</select>`;
 }
 
-export function patternFieldsHtml(choices) {
-  return `<details class="ql-pattern" data-pattern>
+// What the night pain is like (#328): only positional night pain may still be scoped.
+const NIGHT_KINDS = {
+  positional: N("only when lying on it, eases when I move"),
+  wakes: N("wakes me, whatever position"),
+  constant: N("constant at night"),
+};
+
+// group: the one-open accordion group (#334) when the form has more such sections.
+export function patternFieldsHtml(choices, group = "") {
+  return `<details class="ql-pattern" data-pattern${group ? ` name="${esc(group)}"` : ""}>
       <summary>${t("More about the pain (optional)")}</summary>
       <p class="sub">${t("Fill in only what you know; what you leave open stays unknown.")}</p>
       <div class="settings-grid">
         ${PATTERN_SCORES.map(([name, label]) => `<label>${t(label)} (0–10) ${scoreSelect(name)}</label>`).join("")}
         <label>${t("Sport during exercise")} <input class="btn" name="pain_exercise_sport" maxlength="40"></label>
         <label>${t("At night")} <select class="btn" name="pain_night"><option value="">–</option><option value="yes">${t("yes")}</option><option value="no">${t("no")}</option></select></label>
+        <label>${t("Night pain")} ${choiceSelect("pain_night_kind", choices.night_kinds, NIGHT_KINDS)}</label>
         <label>${t("How often")} ${choiceSelect("frequency", choices.frequencies)}</label>
         <label>${t("How long each time")} ${choiceSelect("duration", choices.durations)}</label>
         <label>${t("Course")} ${choiceSelect("course", choices.courses)}</label>
@@ -244,7 +253,8 @@ export function patternFieldsHtml(choices) {
       <fieldset class="share-pages"><legend class="sub">${t("What it feels like")}</legend>${(choices.characters || [])
         .map((c) => `<label class="check"><input type="checkbox" name="character" value="${esc(c)}"> ${esc(t(c))}</label>`)
         .join("")}</fieldset>
-      <input class="btn wide" name="provoking" maxlength="400" placeholder="${esc(t("Movements that bring it on, separated by commas"))}">
+      <input class="btn wide" name="provoking" maxlength="400" aria-label="${esc(t("Movements that bring it on"))}" placeholder="${esc(t("Movements that bring it on, separated by commas"))}">
+      <input class="btn wide" name="functional" maxlength="400" aria-label="${esc(t("What it limits in daily life"))}" placeholder="${esc(t("What it limits in daily life, e.g. stairs, lifting the arm"))}">
     </details>`;
 }
 
@@ -259,13 +269,17 @@ export function patternValues(form) {
   }
   if (value("pain_exercise_sport").trim()) out.pain_exercise_sport = value("pain_exercise_sport").trim();
   if (value("pain_night") !== "") out.pain_night = value("pain_night") === "yes";
-  for (const name of ["frequency", "duration", "course"]) {
+  for (const name of ["frequency", "duration", "course", "pain_night_kind"]) {
     if (value(name) !== "") out[name] = value(name);
   }
+  // A kind of night pain is night pain; "no" with a kind is left to the server to refuse.
+  if (out.pain_night_kind && out.pain_night === undefined) out.pain_night = true;
   const character = [...box.querySelectorAll("[name=character]:checked")].map((c) => c.value);
   if (character.length) out.character = character;
-  const provoking = value("provoking").split(",").map((w) => w.trim()).filter(Boolean);
-  if (provoking.length) out.provoking = provoking;
+  for (const name of ["provoking", "functional"]) {
+    const words = value(name).split(",").map((w) => w.trim()).filter(Boolean);
+    if (words.length) out[name] = words;
+  }
   return out;
 }
 

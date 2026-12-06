@@ -23,12 +23,13 @@ from typing import Any
 from sqlalchemy import Engine, func, select
 
 from vibesynergy.core.timeutil import Window, utc_now
-from vibesynergy.core.user_datetime import format_user_date
+from vibesynergy.core.user_datetime import format_user_date, format_user_month_year
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import (
     analysis,
     daily_advice,
     injury_assessment,
+    injury_method,
     journal,
     latency,
     measurement,
@@ -898,43 +899,17 @@ def restriction_view(restrictions: list[dict[str, Any]], tr: Translator) -> list
         lines: list[str] = []
         title = found.get("title") or tr("A complaint")
         if found["outcome"] == "scoped":
-            sports = sport_names(found["sports"], tr)
-            moves = ", ".join(found.get("provoking") or []) or tr("some movements")
+            lines.extend(_scoped_lines(found, title, tr))
+        elif found.get("span") and not found.get("why"):
+            span = found["span"]
             lines.append(
                 tr(
-                    "{title}: pain {n}/10, short and intermittent, with {moves}. {sports} "
-                    "load this region and rest today.",
+                    "{title}: pain {range}/10 since {start}, and how it behaves today is not "
+                    "known, so the whole day rests. Log today's pain and what it is like to "
+                    "narrow it.",
                     title=title,
-                    n=found["pain"],
-                    moves=moves,
-                    sports=sports[:1].upper() + sports[1:],
-                )
-            )
-            if found.get("exercises"):
-                lines.append(tr("Leave out: {exercises}.", exercises=", ".join(found["exercises"])))
-            fine = [s for s in injury_assessment.SPORT_NAMES if s not in found["sports"]]
-            lines.append(
-                tr(
-                    "Still fine, at an easy effort and without what provokes it: {sports}.",
-                    sports=sport_names(fine, tr),
-                )
-            )
-            lines.append(
-                tr(
-                    "Have it assessed by a physiotherapist or doctor. That is advice about "
-                    "care, apart from the training restriction."
-                )
-            )
-            resume = (found.get("resume") or {}).get(tr.lang) or (found.get("resume") or {}).get(
-                "en"
-            )
-            lines.append(
-                tr("Before {sports} return: {resume}", sports=sports, resume=resume)
-                if resume
-                else tr(
-                    "Before {sports} return: the knowledge base has no rule for this yet; ask "
-                    "a physiotherapist or doctor.",
-                    sports=sports,
+                    range=_pain_range(span),
+                    start=_approx_date(span.get("start"), span.get("start_precision"), tr),
                 )
             )
         elif found.get("missing_rule"):
@@ -975,6 +950,8 @@ def restriction_view(restrictions: list[dict[str, Any]], tr: Translator) -> list
                     n=found["pain"],
                 )
             )
+        if found["outcome"] != "scoped" and found.get("assessment"):
+            lines.append(_assessment_line(found["assessment"], tr))
         out.append(
             {
                 "injury_id": found.get("injury_id"),
@@ -982,9 +959,156 @@ def restriction_view(restrictions: list[dict[str, Any]], tr: Translator) -> list
                 "outcome": found["outcome"],
                 "sports": list(found.get("sports") or []),
                 "lines": lines,
+                **({"cue": cue} if (cue := (found.get("cue") or {}).get(tr.lang)) else {}),
             }
         )
     return out
+
+
+def _scoped_lines(found: dict[str, Any], title: str, tr: Translator) -> list[str]:
+    """The lines of a scoped complaint: the trigger, what rests, what stays possible (also
+    adapted), rehab, the assessment advice (kept apart from the restriction) and the resume
+    rule. A part the knowledge base does not have is named as missing (#328)."""
+    from vibesynergy.query.limits import exercise_label
+
+    lines: list[str] = []
+    sports = sport_names(found["sports"], tr)
+    moves = ", ".join(found.get("provoking") or []) or tr("some movements")
+    lines.append(
+        tr(
+            "{title}: pain {n}/10, short and intermittent, with {moves}. {sports} "
+            "load this region and rest today.",
+            title=title,
+            n=found["pain"],
+            moves=moves,
+            sports=sports[:1].upper() + sports[1:],
+        )
+    )
+    if found.get("night_positional"):
+        lines.append(
+            tr(
+                "Night pain only when lying on it, easing when you change position, does "
+                "not rest the whole day."
+            )
+        )
+    if found.get("cleared") and found.get("assessment"):
+        lines.append(
+            tr(
+                "Assessed by a professional, so {what} no longer rests the whole day. Red "
+                "flags still do.",
+                what=sleep_quality.join(
+                    [tr(injury_assessment.WHY_TEXT[w]) for w in found["cleared"]], tr
+                ),
+            )
+        )
+    spare = found.get("spare") or {}
+    for sport in found["sports"]:
+        entry = spare.get(sport) or {}
+        name = entry.get(tr.lang) or entry.get("en")
+        if name:
+            lines.append(
+                tr(
+                    "{sports} stay possible as a session that spares the region: {what}.",
+                    sports=tr(injury_assessment.SPORT_NAMES[sport]).capitalize(),
+                    what=name,
+                )
+            )
+    unspared = [s for s in found["sports"] if not spare.get(s)]
+    if unspared:
+        lines.append(
+            tr(
+                "The knowledge base has no session yet that spares this region for "
+                "{sports}, so they rest.",
+                sports=sport_names(unspared, tr),
+            )
+        )
+    codes = found.get("leave_out") or []
+    if codes:
+        lines.append(
+            tr("Leave out: {exercises}.", exercises=", ".join(tr(exercise_label(c)) for c in codes))
+        )
+    elif found.get("exercises"):
+        lines.append(tr("Leave out: {exercises}.", exercises=", ".join(found["exercises"])))
+    fine = [s for s in injury_assessment.SPORT_NAMES if s not in found["sports"]]
+    lines.append(
+        tr(
+            "Still fine, at an easy effort and without what provokes it: {sports}.",
+            sports=sport_names(fine, tr),
+        )
+    )
+    rehab = found.get("rehab") or {}
+    rehab_text = rehab.get(tr.lang) or rehab.get("en")
+    lines.append(
+        tr("Rehab and mobility that fit: {what}", what=rehab_text)
+        if rehab_text
+        else tr(
+            "Rehab and mobility: the knowledge base has no rule for this region yet; ask a "
+            "physiotherapist."
+        )
+    )
+    if found.get("functional"):
+        lines.append(tr("In daily life it limits: {what}.", what=", ".join(found["functional"])))
+    if found.get("assessment"):
+        lines.append(_assessment_line(found["assessment"], tr))
+    else:
+        lines.append(
+            tr(
+                "Have it assessed by a physiotherapist or doctor. That is advice about "
+                "care, apart from the training restriction."
+            )
+        )
+    resume = (found.get("resume") or {}).get(tr.lang) or (found.get("resume") or {}).get("en")
+    lines.append(
+        tr("Before {sports} return: {resume}", sports=sports, resume=resume)
+        if resume
+        else tr(
+            "Before {sports} return: the knowledge base has no rule for this yet; ask "
+            "a physiotherapist or doctor.",
+            sports=sports,
+        )
+    )
+    return lines
+
+
+ASSESSORS = {"physiotherapist": "A physiotherapist", "doctor": "A doctor"}
+VERDICT_WORDS = {
+    "train": "keep training",
+    "avoid": "keep training and avoid the movements named",
+    "rest": "rest",
+}
+
+
+def _assessment_line(assessment: dict[str, Any], tr: Translator) -> str:
+    """ "A physiotherapist assessed it on 3 December: keep training. Advice: …"."""
+    who = tr(ASSESSORS.get(str(assessment.get("by")), "A professional"))
+    on = assessment.get("on")
+    when = format_user_date(date.fromisoformat(str(on)[:10])) if on else ""
+    line = tr(
+        "{who} assessed it on {date}: {verdict}.",
+        who=who,
+        date=when,
+        verdict=tr(VERDICT_WORDS.get(str(assessment.get("verdict")), "")),
+    )
+    if assessment.get("advice"):
+        line += " " + tr("Advice: {advice}", advice=assessment["advice"])
+    return line
+
+
+def _pain_range(span: dict[str, Any]) -> str:
+    low, high = span.get("pain_low"), span.get("pain_high")
+    return f"{low}-{high}" if low is not None and low != high else str(high)
+
+
+def _approx_date(value: Any, precision: Any, tr: Translator) -> str:
+    """A start date as exact as it was told: a day, "about the week of …", "about <month>"."""
+    if not value:
+        return ""
+    day = date.fromisoformat(str(value)[:10])
+    if precision == "month":
+        return tr("about {month}", month=format_user_month_year(day, tr.lang))
+    if precision == "week":
+        return tr("about the week of {date}", date=format_user_date(day))
+    return format_user_date(day)
 
 
 def _todo_line(level: str, session: dict[str, Any], tr: Translator) -> str:
@@ -1119,10 +1243,12 @@ def _advice(
 
 
 def _restricted(session: dict[str, Any], floor: dict[str, Any] | None) -> bool:
-    """Whether a complaint rests this session's sport today (#328)."""
+    """Whether a complaint rests this session's sport today (#328); a session that names a
+    region-sparing variant from the knowledge base stays (``safety_floor.session_level``)."""
     if not floor or not floor.get("sports"):
         return False
-    return safety_floor.sport_level(floor, session.get("sport")) == "refuse"
+    text = injury_method.sparing_text(session.get("title"), session.get("description"))
+    return safety_floor.session_level(floor, session.get("sport"), text) == "refuse"
 
 
 # Needs attention -----------------------------------------------------------------------

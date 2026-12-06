@@ -443,6 +443,22 @@ class InjuryRequest(BaseModel):
     character: list[str] | None = None
     provoking: list[str] | None = None
     course: str | None = None
+    # Part two (#328), all optional.
+    pain_night_kind: str | None = None  # positional | wakes | constant
+    functional: list[str] | None = None
+    onset_precision: str | None = None  # day | week | month
+    assessed_by: str | None = None  # physiotherapist | doctor
+    assessed_on: str | None = None
+    assessed_verdict: str | None = None  # train | avoid | rest
+    assessed_advice: str | None = None
+    # A retrospective period: start YYYY-MM-DD (or YYYY-MM: about that month), end empty
+    # while it goes on, the range of scores.
+    period_start: str | None = None
+    period_precision: str | None = None
+    period_end: str | None = None
+    period_pain_low: int | None = None
+    period_pain_high: int | None = None
+    period_note: str | None = None
 
 
 class LimitRequest(BaseModel):

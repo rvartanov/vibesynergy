@@ -195,6 +195,17 @@ Details: [SOURCES.md](SOURCES.md).
   missing rule. The AI coach can never keep a session in a resting sport, does not cancel an
   adapted session that spares the spot, and reconsiders sessions it skipped on an older
   reading by proposing them, never on its own.
+- **Injury rules, part two** (#328): night pain only when lying on the spot (easing when you
+  turn) no longer rests the whole day by itself; night pain that wakes you or is constant
+  still does. A complaint can carry a physiotherapist's or doctor's assessment (keep
+  training, avoid movements, or rest, with their advice): "keep training" lets radiating pain
+  or night pain be judged per sport, red flags always rest the whole day. A session that
+  spares the sore spot (legs-only swimming for a shoulder) stays possible while its sport
+  rests; those sessions, the exercises to leave out (named as in Limits) and rehab work come
+  from `injury-method`, and the advice says when the knowledge base has no such rule yet.
+  An adjusted workout carries only the instruction ("Adjusted for a complaint: …"), never the
+  complaint. An earlier period with a range of scores and an approximate start counts for
+  today, strictly, until you log today's pain.
 - **Any day** (`#/dashboard/<date>`): past days with what happened; days ahead with what is
   planned and the weather forecast.
 - **Quick add** and **Search** (`/`) over activities, notes, coach messages, the knowledge
@@ -749,7 +760,10 @@ Details: [SOURCES.md](SOURCES.md).
   advice, return-to-run step); what healed folds away. "More about the pain (optional)" says
   how the pain behaves (#328): at rest, during specific movements, during and after exercise
   (with the sport), at night, how often, how long, what it feels like, what brings it on and
-  the course. What is left open stays unknown, never zero. Unsaved input is offered back after a
+  the course, what kind of night pain, and what it limits in daily life. What is left open
+  stays unknown, never zero. An open complaint shows what today's rules make of it, its
+  professional assessment and earlier periods, with a form for each (#328); a new complaint
+  can start "about a month" with a range of scores. Unsaved input is offered back after a
   reload. A link that shares the diary also shows the complaints.
 - **Limits** (#332), under Complaints: a complaint starts, is followed and ends; a limit is
   something you train around for longer ("no jumping while my knee is sore", "no overhead

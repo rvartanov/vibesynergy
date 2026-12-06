@@ -19,6 +19,18 @@ The tables it reads:
 - ``[resume]``: ``en`` and ``nl``, what must be true before the restricted sports return.
   Without it the advice says the knowledge base has no rule yet and points to a
   physiotherapist or doctor.
+
+Part two (#328), all optional; without them the outcome is the strict one of part one and
+the advice names the missing rule (the labelled fallback):
+
+- ``[regions.<body_part>.spare.<sport>]``: a session of a resting sport that spares the
+  region (leg-only swimming for a shoulder) stays possible. ``words``: what a session's
+  title or description says when it is such a session ("kick", "legs only"); ``en`` and
+  ``nl``: how the advice names it.
+- ``[regions.<body_part>] leave_out``: the exercises to leave out as the workout method's
+  Garmin exercise codes (``SHOULDER_PRESS``, ``PUSH_UP``; the same names as Limits, #332).
+- ``[regions.<body_part>.rehab]``: ``en`` and ``nl``, rehab and mobility work that fits;
+  the general ``[rehab]`` when a region has none.
 """
 
 from __future__ import annotations
@@ -91,7 +103,107 @@ def region(method: dict[str, Any] | None, body_part: str | None) -> dict[str, An
     sports = [s for s in _strings(table.get("sports")) if s in FAMILIES]
     if not sports:
         return None
-    return {"sports": sports, "exercises": _strings(table.get("exercises"))}
+    out: dict[str, Any] = {"sports": sports, "exercises": _strings(table.get("exercises"))}
+    spare = _spare(table.get("spare"), sports)
+    if spare:
+        out["spare"] = spare
+    codes = [c for c in _strings(table.get("leave_out")) if _CODE.fullmatch(c)]
+    if codes:
+        out["leave_out"] = codes
+    rehab = _texts(table.get("rehab")) or _texts((method or {}).get("rehab"))
+    if rehab:
+        out["rehab"] = rehab
+    return out
+
+
+# A Garmin exercise code or category of the workout method: ``SQUAT``, ``SQUAT/GOBLET_SQUAT``.
+_CODE = re.compile(r"[A-Z][A-Z0-9_]*(/[A-Z][A-Z0-9_]*)?")
+
+
+def _texts(value: Any) -> dict[str, str]:
+    """``{"en": …, "nl": …}`` from a table, only the non-empty strings."""
+    if not isinstance(value, dict):
+        return {}
+    return {
+        lang: text.strip()
+        for lang in ("en", "nl")
+        if isinstance(text := value.get(lang), str) and text.strip()
+    }
+
+
+def _spare(value: Any, sports: list[str]) -> dict[str, dict[str, Any]]:
+    """Per resting sport, the session that spares the region: ``words`` that show it (lower
+    case) and its name per language. A sport without words is left out: no session can be
+    recognised as sparing, so the sport rests."""
+    if not isinstance(value, dict):
+        return {}
+    out = {}
+    for sport, table in value.items():
+        if sport not in sports or not isinstance(table, dict):
+            continue
+        words = [w.casefold() for w in _strings(table.get("words"))]
+        if words:
+            out[sport] = {"words": words, **_texts(table)}
+    return out
+
+
+# The line an adjusted workout carries for a complaint (``injury_assessment.cue``), in both
+# languages: a session explicitly adapted for a complaint says so on its own line.
+CUE_LINE = re.compile(r"^(Adjusted for a complaint|Aangepast voor een klacht)\b.*$", re.MULTILINE)
+
+
+def sparing_text(title: str | None, description: str | None) -> str:
+    """What may show that a session spares a region: its title and the complaint lines of
+    its description. Not the rest of the description: a drill in the warm-up ("4x50 kick")
+    does not make a whole swim spare the shoulder."""
+    found = [m.group(0) for m in CUE_LINE.finditer(description or "")]
+    return " ".join([str(title or ""), *found])
+
+
+def spares(spare: dict[str, Any] | None, text: str | None) -> bool:
+    """Whether a session's text (title and description) names a region-sparing session."""
+    folded = (text or "").casefold()
+    words = (spare or {}).get("words") or []
+    return bool(folded) and any(re.search(rf"\b{re.escape(w)}", folded) for w in words)
+
+
+def lint(method: dict[str, Any] | None) -> list[str]:
+    """What is wrong with the article's tables, as lines for the KB check (#328): unknown
+    body parts, sports outside the families, a spare table for a sport that does not rest,
+    codes that are not exercise codes, a ``max_pain`` outside 0-10."""
+    from vibesynergy.query.journal import BODY_PARTS
+
+    problems: list[str] = []
+    method = method or {}
+    scoped = method.get("scoped")
+    if isinstance(scoped, dict) and "max_pain" in scoped and max_pain(method) is None:
+        problems.append("[scoped] max_pain is not a score from 0 to 10")
+    regions = method.get("regions")
+    if regions is not None and not isinstance(regions, dict):
+        return [*problems, "[regions] is not a table"]
+    for part, table in (regions or {}).items():
+        where = f"[regions.{part}]"
+        if part not in BODY_PARTS:
+            problems.append(f"{where}: unknown body part")
+        if not isinstance(table, dict):
+            problems.append(f"{where}: not a table")
+            continue
+        sports = _strings(table.get("sports"))
+        for sport in sports:
+            if sport not in FAMILIES:
+                problems.append(f"{where}: sport {sport!r} is not one of {', '.join(FAMILIES)}")
+        if not sports:
+            problems.append(f"{where}: no sports")
+        for code in _strings(table.get("leave_out")):
+            if not _CODE.fullmatch(code):
+                problems.append(f"{where}: leave_out {code!r} is not an exercise code")
+        spare = table.get("spare")
+        for sport, entry in spare.items() if isinstance(spare, dict) else []:
+            if sport not in sports:
+                problems.append(f"{where}.spare.{sport}: the sport does not rest for this region")
+            if not isinstance(entry, dict) or not _strings(entry.get("words")):
+                problems.append(f"{where}.spare.{sport}: no words")
+    return problems
 
 
 def resume(method: dict[str, Any] | None, lang: str = "en") -> str | None:

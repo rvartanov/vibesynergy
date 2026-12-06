@@ -207,7 +207,7 @@ def test_intermittent_movement_pain_rests_only_the_sports_that_load_the_region()
     # A sport that fits no family might load the region: the strictest sport level.
     assert safety_floor.sport_level(floor, "Workout") == "refuse"
     found = floor["restrictions"][0]
-    assert found["outcome"] == "scoped" and found["assessment"] is True
+    assert found["outcome"] == "scoped" and found["assessment_advised"] is True
     assert found["exercises"] == ["calf raises", "jumps"]
 
 

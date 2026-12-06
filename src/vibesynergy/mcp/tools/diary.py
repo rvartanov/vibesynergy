@@ -207,6 +207,19 @@ def register(kit: ToolKit) -> None:
         character: list[str] | None = None,
         provoking: list[str] | None = None,
         course: str | None = None,
+        pain_night_kind: str | None = None,
+        functional: list[str] | None = None,
+        onset_precision: str | None = None,
+        assessed_by: str | None = None,
+        assessed_on: str | None = None,
+        assessed_verdict: str | None = None,
+        assessed_advice: str | None = None,
+        period_start: str | None = None,
+        period_precision: str | None = None,
+        period_end: str | None = None,
+        period_pain_low: int | None = None,
+        period_pain_high: int | None = None,
+        period_note: str | None = None,
     ) -> dict[str, Any]:
         """Log pain or an injury the way the user says it ("left calf tight after the run,
         3/10"). Identify it by injury_id, or by body_part + side (left, right, both, none):
@@ -227,7 +240,23 @@ def register(kit: ToolKit) -> None:
         (seconds or minutes), with pain_movement high, pain_rest known and lower and
         pain_night false, rests
         just the sports that load the region (from the knowledge base) instead of the whole
-        day. Ask for side and pain when missing. Returns the injury with its warning flags;
+        day. pain_night_kind (with pain_night): positional (only when lying on it, eases
+        when changing position: may still be scoped), wakes (wakes them whatever the
+        position) or constant. functional: what it limits in daily life (free text, e.g.
+        "stairs").
+
+        A professional's assessment, only when the user says one was made: assessed_by
+        (physiotherapist or doctor), assessed_on (date, default today), assessed_verdict
+        (train: keep training; avoid: keep training, avoid the movements named; rest) and
+        assessed_advice (their advice in the user's words). train or avoid lets radiating
+        or night pain be scoped instead of resting the whole day; red flags still win.
+
+        Retrospective entry ("it has been 3 to 6 since about October"): period_start
+        (YYYY-MM-DD, or YYYY-MM for about that month; period_precision day, week or month),
+        period_end (empty while it goes on), period_pain_high (needed) and period_pain_low.
+        Never invent exact dates or daily scores. A new complaint started this way takes
+        the period's start as its onset; onset_precision says how exact an onset is.
+        Ask for side and pain when missing. Returns the injury with its warning flags;
         relay them. Never diagnose."""
         pattern = {
             "pain_rest": pain_rest,
@@ -241,6 +270,8 @@ def register(kit: ToolKit) -> None:
             "character": character,
             "provoking": provoking,
             "course": course,
+            "pain_night_kind": pain_night_kind,
+            "functional": functional,
         }
         out = journal.log_injury(
             engine,
@@ -258,6 +289,21 @@ def register(kit: ToolKit) -> None:
             status=status,
             notes_text=notes,
             pattern={k: v for k, v in pattern.items() if v is not None} or None,
+            **journal.injury_extras(
+                {
+                    "onset_precision": onset_precision,
+                    "assessed_by": assessed_by,
+                    "assessed_on": assessed_on,
+                    "assessed_verdict": assessed_verdict,
+                    "assessed_advice": assessed_advice,
+                    "period_start": period_start,
+                    "period_precision": period_precision,
+                    "period_end": period_end,
+                    "period_pain_low": period_pain_low,
+                    "period_pain_high": period_pain_high,
+                    "period_note": period_note,
+                }
+            ),
         )
         warnings = [f["message"] for f in out["flags"] if f["level"] in ("stop", "warn")]
         return diary_changed(out, warnings=warnings)

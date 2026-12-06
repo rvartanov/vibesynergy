@@ -31,8 +31,9 @@ log = logging.getLogger(__name__)
 # stable base blocks move into the shared cached prefix and the races leave ``athlete`` for
 # ``race_calendar``, #260; 11: the safety block's floor has ``sports``,
 # ``restricted_sessions``, ``restrictions`` and ``skips_to_reconsider``, and each injury its
-# body part and latest pattern, #328).
-VERSION = 11
+# body part and latest pattern, #328; 12: each injury its professional assessment and
+# retrospective spans, and the restrictions their region-sparing sessions and cue, #328).
+VERSION = 12
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
@@ -140,6 +141,14 @@ def _injury_log(rt, day) -> list[dict[str, Any]]:
                 latest_date=latest.get("date"),
                 pattern=pattern,
             )
+        # Part two (#328): a professional's assessment and retrospective periods.
+        if row.get("assessment"):
+            item["assessment"] = row["assessment"]
+        if row.get("spans"):
+            item["spans"] = [
+                {k: v for k, v in s.items() if k not in ("id", "created_at") and v is not None}
+                for s in row["spans"]
+            ]
         out.append(item)
     return out
 

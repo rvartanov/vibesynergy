@@ -330,7 +330,14 @@ the pain at rest is known and lower and there is no pain at night. Then `pain_sc
 `safety.floor.sports` (the knowledge-base article `injury-method` says which sports load the
 region), the rest of the day has no hard work, and `safety.floor.restrictions` says what
 triggered it, what stays fine and what must be true to resume. An adapted session that
-spares the region is not cancelled for that complaint. Free text is weighed but never
+spares the region is not cancelled for that complaint. Night pain only when lying on the
+spot (`pain_night_kind` `positional`) may still be scoped; a professional's assessment with
+verdict `train` or `avoid` lets radiating or night pain be scoped, `rest` keeps the whole
+day, and red flags are never cleared. A session of a resting sport that spares the region
+as `restrictions[].spare` names it (legs-only swimming for a shoulder) is allowed; when you
+adjust a session for a complaint, put `restrictions[].cue` in the workout: only the
+instruction, never the complaint's title, body part or notes. Retrospective `spans` hold a
+range of scores and an approximate start; never invent exact dates or daily scores. Free text is weighed but never
 overrules a red flag or a hard rule; a field that is not there is unknown, never "no
 symptoms". `safety.skips_to_reconsider` lists sessions an AI coach skipped on an older
 reading whose sport the latest reading no longer rests: propose putting them back where

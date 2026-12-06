@@ -218,6 +218,14 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
                     part=item.get("body_part"),
                     missing_rule=found["missing_rule"],
                 )
+            elif found.get("span") and not found.get("why"):
+                hit(
+                    "pain_7",
+                    "refuse",
+                    "Pain up to {n}/10 over a period, and how it behaves today is not "
+                    "known, so rest today. Log today's pain to narrow it.",
+                    values={"n": found["pain"]},
+                )
             elif found.get("why"):
                 hit(
                     "pain_7",
@@ -240,9 +248,13 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
             )
             restrictions.append(found)
             for sport in found["sports"]:
-                entry = sports.setdefault(sport, {"level": "refuse", "rules": []})
+                entry = sports.setdefault(sport, {"level": "refuse", "rules": [], "spare": []})
                 if "pain_scoped" not in entry["rules"]:
                     entry["rules"].append("pain_scoped")
+                # A session of this sport that spares this complaint's region stays possible
+                # (#328); with several complaints it must spare every one of them. One
+                # without a sparing rule in the knowledge base cannot be spared.
+                entry["spare"].append((found.get("spare") or {}).get(sport))
         if found["outcome"] == "warning":
             hit(
                 "injury_warning",
@@ -370,7 +382,11 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
 
     # Per sport (#328): the day's level, or stricter where a complaint restricts that sport.
     by_sport = {
-        sport: {"level": stricter(level, entry["level"]), "rules": sorted(entry["rules"])}
+        sport: {
+            "level": stricter(level, entry["level"]),
+            "rules": sorted(entry["rules"]),
+            **({"spare": entry["spare"]} if all(entry["spare"]) else {}),
+        }
         for sport, entry in sorted(sports.items())
     }
     return {
@@ -398,6 +414,26 @@ def sport_level(floor: dict[str, Any], sport: str | None) -> str:
         return level
     entry = by_sport.get(fam)
     return stricter(level, entry["level"]) if entry else level
+
+
+def session_level(floor: dict[str, Any], sport: str | None, text: str | None) -> str:
+    """The level for one session (#328): ``sport_level``, but a session of a resting sport
+    whose title or description names a session that spares the region (from the knowledge
+    base, ``[regions.<part>.spare.<sport>]``: leg-only swimming for a shoulder) gets the
+    day's level instead, when it spares every complaint that rests that sport."""
+    from vibesynergy.query import injury_method
+    from vibesynergy.query.plan import family
+
+    level = sport_level(floor, sport)
+    if level != "refuse" or (floor.get("level") or "ok") == "refuse":
+        return level
+    entry = (floor.get("sports") or {}).get(family(sport) or "")
+    spare = (entry or {}).get("spare")
+    if not spare or set(entry.get("rules") or []) != {"pain_scoped"}:
+        return level
+    if all(injury_method.spares(item, text) for item in spare):
+        return floor.get("level") or "ok"
+    return level
 
 
 def sleep_mark_from_checkin(checkin: Any) -> dict[str, Any] | None:

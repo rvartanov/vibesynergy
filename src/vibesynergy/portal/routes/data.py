@@ -48,7 +48,29 @@ def injury_choices() -> dict[str, Any]:
         "durations": journal.DURATIONS,
         "characters": journal.CHARACTERS,
         "courses": journal.COURSES,
+        # Part two (#328).
+        "night_kinds": journal.NIGHT_KINDS,
+        "precisions": journal.PRECISIONS,
+        "assessors": journal.ASSESSORS,
+        "verdicts": journal.VERDICTS,
     }
+
+
+def complaint_restriction(item: dict[str, Any], tr: Any) -> dict[str, Any] | None:
+    """Today's assessment of one complaint (#328) as the advice shows it: the outcome and
+    its lines, or None when its pain says nothing for today's rules."""
+    from vibesynergy.query import dashboard, injury_assessment, safety_floor
+
+    if item.get("status") == "resolved":
+        return None
+    found = injury_assessment.assess(
+        item,
+        high=safety_floor.THRESHOLDS["pain_refuse"],
+        flag=safety_floor.THRESHOLDS["pain_flag"],
+    )
+    if found is None or found["outcome"] == "warning":
+        return None
+    return dashboard.restriction_view([found], tr)[0]
 
 
 def register(kit: PortalKit) -> None:
@@ -108,9 +130,11 @@ def register(kit: PortalKit) -> None:
         time of the pain log's days for the pain chart, and the choices of the form that adds
         a complaint."""
         tdy = today()
-        items = journal.injuries(
-            engine, tdy, include_resolved=True, days=INJURY_DAYS, tr=translator(lang)
-        )
+        tr = translator(lang)
+        items = journal.injuries(engine, tdy, include_resolved=True, days=INJURY_DAYS, tr=tr)
+        # What today's rules make of each open complaint (#328), in the advice's words.
+        for item in items:
+            item["restriction"] = complaint_restriction(item, tr)
         # The pain chart puts each day's pain next to the training of that day.
         span = Window(tdy - timedelta(days=INJURY_DAYS - 1), tdy)
         load = qs.series(
@@ -316,5 +340,6 @@ def register(kit: PortalKit) -> None:
                     if (value := getattr(request, name)) is not None
                 }
                 or None,
+                **journal.injury_extras(request.model_dump()),
             )
         )

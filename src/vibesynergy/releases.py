@@ -1212,6 +1212,26 @@ ITEMS: tuple[Item, ...] = (
         "vibesynergy_injuries and vibesynergy_coach_state; vibesynergy_limit_from_memory moves "
         "a coach-memory item into a limit word for word.",
     ),
+    Item(
+        "328-injury-part-two",
+        "you",
+        "Complaints are judged more precisely. Night pain that only comes when you lie on the "
+        "spot, and pain a physiotherapist or doctor assessed as fine to train with, no longer rest "
+        "the whole day; red flags still do. A swim or strength session that spares the sore spot "
+        "(legs-only swimming for a shoulder) stays possible. Each complaint shows what today's "
+        "rules make of it, and you can add a professional's assessment, what it limits in daily "
+        "life, and an earlier period with a range of scores without exact dates.",
+    ),
+    Item(
+        "328-ai-injury-part-two",
+        "ai",
+        "vibesynergy_log_injury also takes pain_night_kind (positional, wakes, constant), "
+        "functional, assessed_by, assessed_on, assessed_verdict, assessed_advice, a retrospective "
+        "period (period_start, period_end, period_pain_low, period_pain_high) and onset_precision. "
+        "restrictions carry spare (sessions that spare the region), leave_out (exercise codes as "
+        "in Limits) and cue, the instruction line for an adjusted workout; red flags stay hard "
+        "rules.",
+    ),
 )
 
 VERSION = RELEASES[0].version

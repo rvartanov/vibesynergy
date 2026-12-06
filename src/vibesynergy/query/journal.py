@@ -30,6 +30,7 @@ from vibesynergy.store.schema import (
     checkin,
     injury,
     injury_log,
+    injury_span,
     note,
 )
 
@@ -103,18 +104,33 @@ FREQUENCIES = ["intermittent", "frequent", "continuous"]
 DURATIONS = ["seconds", "minutes", "hours", "persistent"]
 CHARACTERS = ["sharp", "dull", "burning", "radiating", "electric"]
 COURSES = ["better", "stable", "worse"]
+# Part two (#328). Night pain: ``positional`` only when lying on the area and it eases when
+# changing position; ``wakes`` wakes you whatever the position; ``constant`` is there all
+# night. Only positional night pain may still be scoped.
+NIGHT_KINDS = ["positional", "wakes", "constant"]
 PATTERN_SCORES = ("pain_rest", "pain_movement", "pain_exercise", "pain_after")
 PATTERN_FIELDS = (
     *PATTERN_SCORES,
     "pain_exercise_sport",
     "pain_night",
+    "pain_night_kind",
     "frequency",
     "duration",
     "character",
     "provoking",
+    "functional",
     "course",
 )
 MAX_PROVOKING = 10
+# A professional's assessment of a complaint (#328): who, and the verdict. ``train``: keep
+# training; ``avoid``: keep training but avoid the movements named in the advice; ``rest``.
+ASSESSORS = ["physiotherapist", "doctor"]
+VERDICTS = ["train", "avoid", "rest"]
+ASSESSMENT_FIELDS = ("by", "on", "verdict", "advice")
+MAX_ADVICE = 1000
+# How exact a start date is (#328): a retrospective entry says "about that month".
+PRECISIONS = ["day", "week", "month"]
+SPAN_FIELDS = ("start", "precision", "end", "pain_low", "pain_high", "note")
 
 # Warning rules (see injury_flags).
 PAIN_FLAG_ABOVE = 3
@@ -395,6 +411,9 @@ def log_injury(
     status: str | None = None,
     notes_text: str | None = None,
     pattern: dict[str, Any] | None = None,
+    onset_precision: str | None = None,
+    assessment: dict[str, Any] | None = None,
+    span: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """One call for everything about an injury, the way you would say it:
 
@@ -407,9 +426,19 @@ def log_injury(
       day's maximum: without it, the highest pattern score is; it cannot be lower than one.
       Without ``timing`` it follows from the pattern. Unknown stays unknown, never 0;
     - ``status`` moves it along (``resolved`` sets the resolved date);
-    - ``notes_text`` is added to its notes (diagnosis, physio advice, return-to-run steps).
+    - ``notes_text`` is added to its notes (diagnosis, physio advice, return-to-run steps);
+    - ``onset_precision`` (#328): how exact the start is (``day``, ``week``, ``month``);
+    - ``assessment`` (#328, ``ASSESSMENT_FIELDS``): a physiotherapist or doctor assessed it,
+      on a date, with a verdict (``train``, ``avoid``, ``rest``) and the advice in words;
+    - ``span`` (#328, ``SPAN_FIELDS``): a retrospective period, a range of scores since an
+      approximate start ("between 3 and 6 since about October"), without exact dates or
+      daily scores. A new complaint started by a span takes its start as the onset.
     """
     found_pattern = _pattern(pattern)
+    found_span = _span(span, today)
+    found_assessment = _assessment(assessment, today)
+    if onset_precision is not None:
+        onset_precision = _choice(onset_precision, PRECISIONS, "onset_precision")
     if found_pattern:
         scores = [found_pattern[k] for k in PATTERN_SCORES if found_pattern.get(k) is not None]
         if pain is None and scores:
@@ -454,6 +483,10 @@ def log_injury(
             if row is None:
                 if status == "resolved":
                     raise ValueError(f"no open injury at {side} {body_part} to resolve")
+                onset, precision = when, onset_precision
+                if found_span and found_span["start"] <= when:
+                    # With a retrospective period: it began about then.
+                    onset, precision = found_span["start"], found_span["start_precision"]
                 row = {
                     "id": new_id("inj"),
                     "subject_id": SUBJECT,
@@ -461,14 +494,16 @@ def log_injury(
                     "side": side,
                     "kind": _choice(kind or "niggle", KINDS, "kind"),
                     "title": (title or _default_title(body_part, side)).strip()[:200],
-                    "onset": when,
+                    "onset": onset,
                     "status": "active",
                     "resolved_on": None,
                     "notes": "",
                     "created_at": now,
                     "updated_at": now,
+                    "onset_precision": None if precision == "day" else precision,
                 }
                 conn.execute(injury.insert().values(**row))
+                onset_precision = None  # used for the new complaint
 
         changes: dict[str, Any] = {}
         if kind and row["kind"] != kind:
@@ -482,6 +517,16 @@ def log_injury(
         if notes_text and notes_text.strip():
             entry = f"{when}: {_text(notes_text)}"
             changes["notes"] = f"{row['notes']}\n{entry}".strip()
+        if onset_precision is not None:
+            changes["onset_precision"] = None if onset_precision == "day" else onset_precision
+        if found_assessment is not None:
+            changes.update({f"assessed_{k}": v for k, v in found_assessment.items()})
+        if found_span:
+            conn.execute(
+                injury_span.insert().values(injury_id=row["id"], created_at=now, **found_span)
+            )
+            # A new period is new information: the injury's fingerprint moves (reassessment).
+            changes["updated_at"] = now
         if changes:
             changes["updated_at"] = now
             conn.execute(update(injury).where(injury.c.id == row["id"]).values(**changes))
@@ -504,7 +549,7 @@ def log_injury(
                 .on_conflict_do_update(index_elements=["injury_id", "date"], set_=values)
             )
         elif not changes and injury_id:
-            raise ValueError("nothing to change: give pain, status or notes_text")
+            raise ValueError("nothing to change: give pain, status, notes_text, assessment or span")
     return _injury_out(engine, row["id"], today)
 
 
@@ -819,6 +864,29 @@ def import_activity_notes(engine: Engine) -> int:
 # Helpers --------------------------------------------------------------------------------
 
 
+def injury_extras(values: dict[str, Any]) -> dict[str, Any]:
+    """The flat part-two fields (#328) of a portal or MCP call as ``log_injury`` arguments:
+    ``assessed_*`` → ``assessment``, ``period_*`` → ``span``, and ``onset_precision``. Only
+    what was given; an empty value is left out."""
+
+    def given(prefix: str) -> dict[str, Any]:
+        return {
+            k[len(prefix) :]: v
+            for k, v in values.items()
+            if k.startswith(prefix) and v is not None and v != ""
+        }
+
+    span = given("period_")
+    out: dict[str, Any] = {}
+    if values.get("onset_precision"):
+        out["onset_precision"] = values["onset_precision"]
+    if assessed := given("assessed_"):
+        out["assessment"] = assessed
+    if span:
+        out["span"] = span
+    return out
+
+
 def _injury_out(
     engine: Engine,
     injury_id: str,
@@ -833,6 +901,7 @@ def _injury_out(
         engine,
         select(injury_log).where(injury_log.c.injury_id == injury_id).order_by(injury_log.c.date),
     )
+    written = max((str(e["updated_at"]) for e in log), default=None)
     for e in log:
         e.pop("injury_id", None)
         e.pop("updated_at", None)
@@ -848,6 +917,21 @@ def _injury_out(
         ),
     )
     item["flags"] = injury_flags(item, log, earlier, today, tr)
+    # Part two (#328): the professional's assessment, the retrospective periods, and the
+    # open period that is today's newest information (no pain entry since it was told).
+    item["assessment"] = _assessment_out(item)
+    spans = _rows(
+        engine,
+        select(injury_span)
+        .where(injury_span.c.injury_id == injury_id)
+        .order_by(injury_span.c.start, injury_span.c.id),
+    )
+    for found in spans:
+        found.pop("injury_id", None)
+        if found.get("pain_low") is None:
+            found.pop("pain_low", None)
+    item["spans"] = spans
+    item["span_now"] = _span_now(spans, written, item["status"])
     cutoff = today - timedelta(days=days)
     item["pain_log"] = [e for e in log if date.fromisoformat(e["date"]) >= cutoff]
     item["worst_pain"] = max((e["pain"] for e in log), default=None)
@@ -898,6 +982,12 @@ def _pattern(pattern: dict[str, Any] | None) -> dict[str, Any]:
         if not isinstance(night, bool):
             raise ValueError("pain_night is true or false (leave it out when unknown)")
         out["pain_night"] = night
+    night_kind = pattern.get("pain_night_kind")
+    if night_kind is not None and str(night_kind).strip():
+        if night is False:
+            raise ValueError("pain_night_kind goes with pain at night (pain_night true)")
+        out["pain_night_kind"] = _choice(str(night_kind), NIGHT_KINDS, "pain_night_kind")
+        out["pain_night"] = True  # a kind of night pain is night pain
     for name, allowed in (
         ("frequency", FREQUENCIES),
         ("duration", DURATIONS),
@@ -928,7 +1018,125 @@ def _pattern(pattern: dict[str, Any] | None) -> dict[str, Any]:
             raise ValueError(f"provoking has at most {MAX_PROVOKING} movements")
         if words:
             out["provoking"] = words
+    functional = pattern.get("functional")
+    if functional is not None:
+        items = [functional] if isinstance(functional, str) else list(functional)
+        words = []
+        for value in items:
+            text = " ".join(str(value).split())[:80]
+            if text and text not in words:
+                words.append(text)
+        if len(words) > MAX_PROVOKING:
+            raise ValueError(f"functional has at most {MAX_PROVOKING} limits")
+        if words:
+            out["functional"] = words
     return out
+
+
+def _day(value: Any, name: str) -> date:
+    if isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(str(value).strip())
+    except ValueError as exc:
+        raise ValueError(f"{name} is a date (YYYY-MM-DD)") from exc
+
+
+def _score(value: Any, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 10:
+        raise ValueError(f"{name} must be a whole number from 0 (none) to 10 (worst)")
+    return value
+
+
+def _span(span: dict[str, Any] | None, today: date) -> dict[str, Any] | None:
+    """A checked retrospective period (#328), or None. ``start`` is a date (YYYY-MM-DD) or a
+    month (YYYY-MM, then its precision is a month); ``end`` empty means it still goes on;
+    ``pain_high`` is needed, ``pain_low`` optional. Nothing is spread over days."""
+    if not span:
+        return None
+    if not isinstance(span, dict):
+        raise ValueError("the period is an object of named fields")
+    unknown = sorted(set(span) - set(SPAN_FIELDS))
+    if unknown:
+        raise ValueError(f"unknown period field(s): {', '.join(unknown)}")
+    raw = str(span.get("start") or "").strip()
+    precision = span.get("precision")
+    if re.fullmatch(r"\d{4}-\d{2}", raw):
+        start, precision = _day(f"{raw}-01", "start"), precision or "month"
+    elif raw:
+        start = _day(raw, "start")
+    else:
+        raise ValueError("give the period's start (YYYY-MM-DD, or YYYY-MM for about a month)")
+    precision = _choice(str(precision or "day"), PRECISIONS, "precision")
+    end = _day(span["end"], "end") if span.get("end") else None
+    if start > today or (end is not None and end > today):
+        raise ValueError("a period is in the past: its dates cannot be in the future")
+    if end is not None and end < start:
+        raise ValueError("the period ends before it starts")
+    if span.get("pain_high") is None:
+        raise ValueError("give pain_high: the highest score in the period (0-10)")
+    high = _score(span["pain_high"], "pain_high")
+    low = None if span.get("pain_low") is None else _score(span["pain_low"], "pain_low")
+    if low is not None and low > high:
+        raise ValueError("pain_low cannot be higher than pain_high")
+    said = str(span.get("note") or "").strip()
+    note_text = _text(said)[:500] if said else None
+    return {
+        "start": start,
+        "start_precision": precision,
+        "end": end,
+        "pain_low": low,
+        "pain_high": high,
+        "note": note_text,
+    }
+
+
+def _assessment(assessment: dict[str, Any] | None, today: date) -> dict[str, Any] | None:
+    """A checked professional assessment (#328), or None. Needs who and the verdict."""
+    if not assessment:
+        return None
+    if not isinstance(assessment, dict):
+        raise ValueError("the assessment is an object of named fields")
+    unknown = sorted(set(assessment) - set(ASSESSMENT_FIELDS))
+    if unknown:
+        raise ValueError(f"unknown assessment field(s): {', '.join(unknown)}")
+    if not assessment.get("by") or not assessment.get("verdict"):
+        raise ValueError("an assessment needs by (physiotherapist or doctor) and verdict")
+    on = _day(assessment["on"], "on") if assessment.get("on") else today
+    if on > today:
+        raise ValueError("the assessment date is in the future")
+    advice = str(assessment.get("advice") or "").strip()
+    return {
+        "by": _choice(str(assessment["by"]), ASSESSORS, "by"),
+        "on": on,
+        "verdict": _choice(str(assessment["verdict"]), VERDICTS, "verdict"),
+        "advice": _text(advice)[:MAX_ADVICE] if advice else None,
+    }
+
+
+def _assessment_out(item: dict[str, Any]) -> dict[str, Any] | None:
+    """The assessment columns of an injury row as one object (popped from the row)."""
+    found = {k: item.pop(f"assessed_{k}", None) for k in ASSESSMENT_FIELDS}
+    if not found["by"] or not found["verdict"]:
+        return None
+    return {k: v for k, v in found.items() if v is not None}
+
+
+def _span_now(
+    spans: list[dict[str, Any]], written: str | None, status: str
+) -> dict[str, Any] | None:
+    """The open period (no end) when it is the newest information about today: no pain was
+    written since it was told (``written``: when the pain log last changed). Its highest
+    score then stands for today, its pattern unknown."""
+    if status == "resolved":
+        return None
+    open_spans = [s for s in spans if not s.get("end")]
+    if not open_spans:
+        return None
+    newest = max(open_spans, key=lambda s: (str(s["created_at"]), s["id"]))
+    if written is not None and written >= str(newest["created_at"]):
+        return None
+    return newest
 
 
 def _timing_from(pattern: dict[str, Any]) -> str:

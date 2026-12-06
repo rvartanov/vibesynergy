@@ -1147,6 +1147,15 @@ def touched(text: str | None) -> bool:
     return bool(MARKERS.search(text or ""))
 
 
+def exercise_label(code: str) -> str:
+    """The name Limits gives an exercise code or category (``PUSH_UP`` → "push-ups"), so a
+    complaint's restriction (#328) names exercises the same way; an unknown code in words."""
+    for _, known, label in _EXERCISES:
+        if known == code:
+            return label
+    return code.rsplit("/", 1)[-1].replace("_", " ").lower()
+
+
 # --- the plan --------------------------------------------------------------------------------
 
 

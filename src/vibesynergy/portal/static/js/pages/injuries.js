@@ -7,7 +7,10 @@
 // Nothing saves while you type; a save redraws only that complaint, so a field being typed
 // in elsewhere is never drawn again, and unsaved input survives a reload (dirty_forms.js).
 // The warnings are fixed rules, not a diagnosis. Below them: Limits (#332, limits.js), what
-// you train around for longer.
+// you train around for longer. #328 part two: an open complaint shows what today's rules make
+// of it (which sports rest, what stays possible, how to resume), its professional assessment
+// and earlier periods, each with a small form; the add form takes an approximate earlier
+// start with a range of scores, never invented daily scores.
 import { oneOpenPerGroup } from "../accordion.js";
 import { get, post } from "../api.js";
 import { alpha, mount, series, token, tooltipBase } from "../charts.js";
@@ -21,6 +24,10 @@ const KEEP = "complaints";
 const KINDS = { niggle: N("Niggle"), injury: N("Injury"), illness: N("Illness") };
 const TIMING_LABELS = { during: N("During training"), after: N("After training"), morning: N("In the morning"), rest: N("At rest") };
 const FLAG_CLASS = { stop: "danger", warn: "warning", info: "info" };
+// A professional's assessment (#328).
+const ASSESSORS = { physiotherapist: N("A physiotherapist"), doctor: N("A doctor") };
+const VERDICTS = { train: N("keep training"), avoid: N("keep training and avoid the movements named"), rest: N("rest") };
+const scoreOptions = (picked = "") => `<option value="">–</option>${Array.from({ length: 11 }, (_, n) => `<option value="${n}"${String(n) === String(picked) ? " selected" : ""}>${n}</option>`).join("")}`;
 
 // Body map: [x, y] per part on a 120 × 250 figure. Front view: the person's right is on the
 // viewer's left. Back view: the person's left is on the viewer's left. `null` side = centre.
@@ -66,9 +73,20 @@ function select(name, options, current, id) {
 /** The closed row's one line: the latest pain, since when, and how it goes. */
 function complaintSummary(item) {
   const parts = [isNum(item.latest_pain) ? t("pain {n}/10", { n: number(item.latest_pain) }) : t("no pain logged")];
-  parts.push(item.resolved_on ? t("healed on {date}", { date: shortDate(item.resolved_on) }) : t("since {date}", { date: shortDate(item.onset) }));
+  parts.push(item.resolved_on ? t("healed on {date}", { date: shortDate(item.resolved_on) }) : t("since {date}", { date: onsetText(item, shortDate) }));
   if (item.status && item.status !== "resolved") parts.push(t(item.status));
   return parts.join(" · ");
+}
+
+// The start as exact as it was told (#328): a day, or "about <month>".
+function onsetText(item, format = longDate) {
+  if (item.onset_precision === "month") return t("about {month}", { month: monthText(item.onset) });
+  if (item.onset_precision === "week") return t("about the week of {date}", { date: format(item.onset) });
+  return format(item.onset);
+}
+
+function monthText(day) {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(language(), { month: "short", year: "numeric", timeZone: "UTC" });
 }
 
 function painColor(pain) {
@@ -122,7 +140,16 @@ function addHtml(data, today) {
           <label>${esc(t("Kind"))} ${select("kind", c.kinds.map((k) => [k, cap(t(k))]), "niggle", "complaint-add-kind")}</label>
           <label>${esc(t("Date"))} <input class="btn" type="date" name="date" value="${esc(today)}" max="${esc(today)}"></label>
           <label class="check"><input type="checkbox" name="affects_movement"> ${esc(t("It changes how I move"))}</label>
-          ${patternFieldsHtml(c)}
+          ${patternFieldsHtml(c, "complaint-add-more")}
+          <details class="ql-pattern" name="complaint-add-more" data-complaint-add-earlier>
+            <summary>${esc(t("It started earlier (optional)"))}</summary>
+            <p class="sub">${esc(t("About when it started and how much it hurt in that time; no exact dates or daily scores needed."))}</p>
+            <div class="settings-grid">
+              <label>${esc(t("Started about"))} <input class="btn" type="month" name="period_start" max="${esc(today.slice(0, 7))}" placeholder="YYYY-MM"></label>
+              <label>${esc(t("Pain from"))} <select class="btn" name="period_pain_low">${scoreOptions()}</select></label>
+              <label>${esc(t("Pain up to"))} <select class="btn" name="period_pain_high">${scoreOptions()}</select></label>
+            </div>
+          </details>
           <label class="diary-text">${esc(t("Note"))} <input class="btn wide" name="note" maxlength="500" placeholder="${esc(t("e.g. tight after the long run"))}"></label>
           <p class="actions"><button class="btn primary" type="submit">${esc(t("Log pain"))}</button>
             <button class="btn" type="button" data-complaint-add-cancel>${esc(t("Cancel"))}</button></p>
@@ -151,7 +178,7 @@ function itemHtml(item, { canWrite, open = false, choices }) {
   const id = formId(item);
   const resolved = item.status === "resolved";
   const kind = t(KINDS[item.kind] || item.kind || "");
-  const facts = [kind, t("since {date}", { date: longDate(item.onset) })];
+  const facts = [kind, t("since {date}", { date: onsetText(item) })];
   if (item.resolved_on) facts.push(t("healed on {date}", { date: longDate(item.resolved_on) }));
   if (isNum(item.worst_pain)) facts.push(t("worst {n}/10", { n: number(item.worst_pain) }));
   const flags = (item.flags || [])
@@ -185,6 +212,8 @@ function itemHtml(item, { canWrite, open = false, choices }) {
         <input class="btn" id="${id}-notes" name="notes" maxlength="1000" placeholder="${esc(t("Add a note: physio advice, diagnosis, return-to-run step"))}" required>
         <button class="btn" type="submit">${esc(t("Add"))}</button></form>`
     : "";
+  const sections = `${id}-sections`;
+  const more = canWrite && !resolved ? `${assessmentFormHtml(item, id, sections)}${periodFormHtml(id, sections)}` : "";
   const chart = item.pain_log?.length
     ? `<div class="legend"><span><i style="background:var(--s2)"></i>${esc(t("Pain (0–10)"))}</span><span><i style="background:var(--s1)"></i><span class="load-name">${esc(t("Training load"))}</span></span></div>
        <div class="chart injury-chart" data-complaint-chart role="img" aria-label="${esc(t("Daily pain next to training"))}"></div>`
@@ -195,13 +224,77 @@ function itemHtml(item, { canWrite, open = false, choices }) {
         <span class="sub" data-complaint-summary>${attention ? `<span class="visually-hidden">${esc(t("Needs attention"))}: </span>` : ""}${esc(complaintSummary(item))}</span></span></summary>
       <div class="gear-panel">
         <p class="sub">${esc(facts.filter(Boolean).join(" · "))}</p>
-        ${flags}${chart}${painForm}
+        ${flags}${restrictionHtml(item)}${knownHtml(item)}${chart}${painForm}
         ${buttons || notes ? `<div class="injury-actions">${buttons}${notes}</div>` : ""}
         ${item.notes ? `<pre class="injury-notes-text">${esc(item.notes)}</pre>` : ""}
-        <details class="collapsible"><summary>${esc(t("Pain log ({n})", { n: (item.pain_log || []).length }))}</summary>${painLogHtml(item.pain_log)}</details>
+        <details class="collapsible" name="${esc(sections)}"><summary>${esc(t("Pain log ({n})", { n: (item.pain_log || []).length }))}</summary>${painLogHtml(item.pain_log)}</details>
+        ${more}
       </div>
     </details>
   </li>`;
+}
+
+// What today's rules make of this complaint (#328): the same lines as the advice.
+function restrictionHtml(item) {
+  const lines = item.restriction?.lines || [];
+  if (!lines.length) return "";
+  return `<div class="notice info" data-complaint-restriction><b>${esc(t("Today"))}</b><ul class="sub advice-restrictions">${lines.map((line) => `<li>${esc(line)}</li>`).join("")}</ul></div>`;
+}
+
+// The professional's assessment and the earlier periods, as they were told (#328).
+function knownHtml(item) {
+  const out = [];
+  const a = item.assessment;
+  if (a) {
+    const said = t("{who} assessed it on {date}: {verdict}.", { who: t(ASSESSORS[a.by] || a.by), date: longDate(a.on), verdict: t(VERDICTS[a.verdict] || a.verdict) });
+    out.push(`<p class="sub" data-complaint-assessment>${esc(said)}${a.advice ? ` ${esc(t("Advice: {advice}", { advice: a.advice }))}` : ""}</p>`);
+  }
+  for (const span of item.spans || []) {
+    const range = isNum(span.pain_low) && span.pain_low !== span.pain_high ? `${span.pain_low}–${span.pain_high}` : `${span.pain_high}`;
+    const since = span.start_precision === "month" ? t("about {month}", { month: monthText(span.start) }) : longDate(span.start);
+    const text = span.end
+      ? t("Earlier: pain {range}/10 from {start} to {end}.", { range, start: since, end: longDate(span.end) })
+      : t("Earlier: pain {range}/10 since {start}.", { range, start: since });
+    out.push(`<p class="sub" data-complaint-span>${esc(text)}</p>`);
+  }
+  return out.join("");
+}
+
+function assessmentFormHtml(item, id, group) {
+  const a = item.assessment || {};
+  return `<details class="collapsible" name="${esc(group)}" data-complaint-section="assessment"><summary>${esc(t("Assessed by a professional"))}</summary>
+    <form class="settings-grid" data-complaint-assessment-form data-keep data-dirty-key="${esc(id)}-assessment">
+      <label>${esc(t("By"))} ${select("assessed_by", [["", "–"], ["physiotherapist", t("physiotherapist")], ["doctor", t("doctor")]], a.by || "", `${id}-assessed-by`)}</label>
+      <label>${esc(t("Date"))} <input class="btn" type="date" name="assessed_on" value="${esc(a.on || "")}"></label>
+      <label>${esc(t("Verdict"))} ${select("assessed_verdict", [["", "–"], ...Object.entries(VERDICTS).map(([v, label]) => [v, t(label)])], a.verdict || "", `${id}-assessed-verdict`)}</label>
+      <label class="diary-text">${esc(t("Their advice"))} <input class="btn wide" name="assessed_advice" maxlength="1000" value="${esc(a.advice || "")}" placeholder="${esc(t("e.g. keep training, no overhead work for now"))}"></label>
+      <p class="sub">${esc(t("A verdict to keep training lets radiating pain or night pain stop resting the whole day; red flags always rest."))}</p>
+      <p class="actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button><span class="sub" role="status" aria-live="polite" data-section-status></span></p>
+    </form></details>`;
+}
+
+function periodFormHtml(id, group) {
+  return `<details class="collapsible" name="${esc(group)}" data-complaint-section="period"><summary>${esc(t("An earlier period"))}</summary>
+    <form class="settings-grid" data-complaint-period-form data-keep data-dirty-key="${esc(id)}-period">
+      <p class="sub">${esc(t("About when it started and how much it hurt in that time; no exact dates or daily scores needed."))}</p>
+      <label>${esc(t("Started about"))} <input class="btn" type="month" name="period_start" required placeholder="YYYY-MM"></label>
+      <label>${esc(t("Until (empty: still now)"))} <input class="btn" type="date" name="period_end"></label>
+      <label>${esc(t("Pain from"))} <select class="btn" name="period_pain_low">${scoreOptions()}</select></label>
+      <label>${esc(t("Pain up to"))} <select class="btn" name="period_pain_high" required>${scoreOptions()}</select></label>
+      <p class="actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button><span class="sub" role="status" aria-live="polite" data-section-status></span></p>
+    </form></details>`;
+}
+
+/** An earlier period from a form (#328): only what was filled in. */
+function periodValues(f) {
+  const out = {};
+  if (!f.get("period_start")) return out;
+  out.period_start = String(f.get("period_start"));
+  if (f.get("period_end")) out.period_end = String(f.get("period_end"));
+  for (const name of ["period_pain_low", "period_pain_high"]) {
+    if (f.get(name) !== null && f.get(name) !== "") out[name] = Number(f.get(name));
+  }
+  return out;
 }
 
 export async function render(view, ctx) {
@@ -353,6 +446,36 @@ function bindItem(li, view, ctx, state) {
       }
     });
   }
+  // The assessment and an earlier period (#328): each its own Save, a redraw of this row.
+  const sectionForms = [
+    ["[data-complaint-assessment-form]", (f) => {
+      const out = {};
+      for (const name of ["assessed_by", "assessed_on", "assessed_verdict", "assessed_advice"]) {
+        if (String(f.get(name) || "").trim()) out[name] = String(f.get(name)).trim();
+      }
+      return out;
+    }, "[data-complaint-section=assessment] > summary"],
+    ["[data-complaint-period-form]", periodValues, "[data-complaint-section=period] > summary"],
+  ];
+  for (const [selector, values, focus] of sectionForms) {
+    const form = li.querySelector(selector);
+    form?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = form.querySelector("[data-section-status]");
+      status.classList.remove("error-text");
+      status.textContent = t("Saving…");
+      try {
+        await post("diary/injury", { injury_id: id, ...values(new FormData(form)) });
+        dropForm(KEEP, form.dataset.dirtyKey);
+        const fresh = await redrawItem(li, view, ctx, state, focus);
+        const said = fresh?.querySelector("[data-complaint-status]");
+        if (said) said.textContent = t("Saved.");
+      } catch (error) {
+        status.classList.add("error-text");
+        status.textContent = t("Not saved: {error}", { error: error.message });
+      }
+    });
+  }
   const notes = li.querySelector("[data-complaint-notes]");
   notes?.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -443,6 +566,11 @@ function bindAdd(view, ctx, state) {
       partSelect.focus();
       return;
     }
+    if (f.get("period_start") && f.get("period_pain_high") === "") {
+      status.textContent = t("Give the highest pain of that time too.");
+      form.querySelector("[name=period_pain_high]").focus();
+      return;
+    }
     status.textContent = t("Saving…");
     try {
       const reply = await post("diary/injury", {
@@ -455,6 +583,7 @@ function bindAdd(view, ctx, state) {
         affects_movement: f.get("affects_movement") === "on",
         note: String(f.get("note") || "").trim() || null,
         ...patternValues(form),
+        ...periodValues(f),
       });
       dropForm(KEEP, "complaint-add");
       markClean("complaint-add");

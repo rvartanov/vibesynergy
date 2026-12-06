@@ -13,6 +13,21 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Injury rules, part two (#328): night pain that only comes when you lie on the spot (and eases
+  when you turn) no longer rests the whole day by itself; night pain that wakes you or is
+  constant still does. A physiotherapist's or doctor's assessment can be added to a complaint
+  (who, when, keep training / avoid movements / rest, and their advice): with "keep training",
+  radiating pain or night pain no longer rests the whole day, while red flags (illness,
+  red-flag notes, pain that changes how you move, a complaint getting worse) always do. A
+  session that spares the sore spot (legs-only swimming for a shoulder, an upper-body
+  strength session for a calf) stays possible on a day its sport rests; which sessions those
+  are, the exercises to leave out (named as in Limits) and fitting rehab come from the
+  knowledge-base article `injury-method`. Health → Complaints shows per complaint what
+  today's rules make of it, and lets you add the assessment, what it limits in daily life,
+  and an earlier period with a range of scores and an approximate start, without exact
+  dates or daily scores. AI apps: new fields on `vibesynergy_log_injury`; an adjusted workout
+  carries only the instruction ("Adjusted for a complaint: …"), never the complaint itself.
+
 - Limits (#332): Health → Complaints has a Limits section for things you train around for
   longer, apart from complaints that start and end. Write a limit in your own words;
   VibeSynergy shows how it understood it (exercises, until when) and you correct it by

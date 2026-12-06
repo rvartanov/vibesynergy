@@ -550,6 +550,24 @@ provider or model, and the server enforces them for every write tool
   family the level where it is stricter than the day), `restricted_sessions` and
   `restrictions` (per complaint what triggered what, what rests, what stays fine and what
   must be true to resume).
+- Injury rules, part two (#328): `vibesynergy_log_injury` also takes `pain_night_kind`
+  (`positional`: only when lying on it, easing when changing position; `wakes`;
+  `constant`), `functional` (what it limits in daily life, free text), a professional's
+  assessment (`assessed_by` `physiotherapist` or `doctor`, `assessed_on`,
+  `assessed_verdict` `train`, `avoid` or `rest`, `assessed_advice`), a retrospective period
+  (`period_start` YYYY-MM-DD or YYYY-MM for about a month, `period_precision`,
+  `period_end` empty while it goes on, `period_pain_low`, `period_pain_high`, `period_note`;
+  never invented daily scores) and `onset_precision` (`day`, `week`, `month`). Positional
+  night pain no longer rests the whole day by itself; `train` or `avoid` clears radiating or
+  electric pain and night pain for the per-sport rule, `rest` keeps the whole day; red flags
+  are never cleared. An open period with no newer pain entry stands for today with its
+  highest score and an unknown pattern. `vibesynergy_injuries` returns `assessment`,
+  `spans`, `span_now` and `onset_precision`; `injury_method.region` may carry `spare` (per
+  resting sport the session that spares the region: `words` and its name), `leave_out`
+  (exercise codes, named as in Limits) and `rehab`. A scoped restriction carries those and
+  `cue` (`en`/`nl`): the line an adjusted workout carries, only the instruction. A session
+  whose title, or a cue line in its description, names a sparing session is not in
+  `restricted_sessions`.
 - Limits (#332): `vibesynergy_limits` (read) lists the athlete's limits, active and ended,
   each with its text (the athlete's own words, the source), `reading` (what VibeSynergy
   understood: `sports` paused, `suggested_sports` (a pause read from the words that waits for

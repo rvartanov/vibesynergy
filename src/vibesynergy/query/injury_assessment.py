@@ -19,6 +19,20 @@ whole day rest, for every sport. This module looks at the pattern of the latest 
 - ``warning``: pain above the warning threshold but under the high one, or a complaint that
   is getting worse: no hard work (as before #328).
 
+Part two (#328):
+
+- night pain that is only **positional** (when lying on the area, easing when changing
+  position) no longer rests the whole day by itself; night pain that wakes you whatever the
+  position, is constant, or whose kind is unknown still does;
+- a **professional's assessment** with the verdict ``train`` or ``avoid`` clears radiating or
+  electric pain and night pain for the narrow case (``cleared``); the verdict ``rest`` keeps
+  the whole day. Red flags (illness, red-flag notes, pain that changes how you move, a
+  complaint getting worse) and continuous, frequent, long or resting pain are never cleared;
+- an open **retrospective period** that is the newest information stands for today with its
+  highest score and an unknown pattern (so: strict);
+- the scoped outcome carries what the knowledge base adds: region-sparing sessions per sport
+  (``spare``), exercise codes to leave out (``leave_out``) and rehab work (``rehab``).
+
 Missing data is never read as no symptoms: a NULL field is unknown, and unknown keeps the
 strict outcome. This is no diagnosis; the texts point to a physiotherapist or doctor.
 """
@@ -39,6 +53,7 @@ WHY_ORDER = (
     "worse",
     "nerve",
     "not_movement",
+    "assessed_rest",
     "unknown",
 )
 # The words for each reason, keys of the i18n catalogue: "Pain 8/10 at rest, so rest today".
@@ -53,8 +68,12 @@ WHY_TEXT = {
     "worse": "that is getting worse",
     "nerve": "that radiates or feels electric",
     "not_movement": "that is not only with some movements",
+    "assessed_rest": "with a professional's advice to rest",
     "unknown": "whose pattern is not fully known",
 }
+# What a professional's verdict ``train`` or ``avoid`` may clear for the narrow case.
+CLEARABLE = frozenset({"nerve", "night"})
+CLEARING_VERDICTS = frozenset({"train", "avoid"})
 # Sport families (``plan.family``) as words; keys of the i18n catalogue.
 SPORT_NAMES = {
     "run": "runs",
@@ -77,9 +96,13 @@ def structured(entry: dict[str, Any] | None) -> bool:
     return bool(entry) and any(entry.get(name) is not None for name in PATTERN_FIELDS)
 
 
-def strict_reasons(entry: dict[str, Any], high: int) -> list[str]:
+def strict_reasons(
+    entry: dict[str, Any], high: int, cleared: frozenset[str] = frozenset()
+) -> list[str]:
     """Why high pain in ``entry`` must rest the whole day; empty when it is short,
-    intermittent and movement-specific. Unknown fields count against a narrower outcome."""
+    intermittent and movement-specific. Unknown fields count against a narrower outcome.
+    ``cleared``: reasons a professional's assessment cleared (a part of ``CLEARABLE``)."""
+    cleared = cleared & CLEARABLE
     why: set[str] = set()
     invalid = False
 
@@ -102,8 +125,15 @@ def strict_reasons(entry: dict[str, Any], high: int) -> list[str]:
     if after is not None and after >= high:
         why.add("after_high")
     night = entry.get("pain_night")
-    if night is not None and night is not False:
-        why.add("night")  # anything but an explicit "no" counts as pain at night
+    # Anything but an explicit "no" counts as pain at night, unless it is explicitly
+    # positional (#328: only when lying on it, easing when changing position).
+    if (
+        night is not None
+        and night is not False
+        and entry.get("pain_night_kind") != "positional"
+        and "night" not in cleared
+    ):
+        why.add("night")
     frequency, duration = entry.get("frequency"), entry.get("duration")
     if frequency == "continuous":
         why.add("continuous")
@@ -116,7 +146,7 @@ def strict_reasons(entry: dict[str, Any], high: int) -> list[str]:
     character = entry.get("character") or []
     if isinstance(character, str):
         character = [character]
-    if {str(c).strip().lower() for c in character} & NERVE_CHARACTERS:
+    if {str(c).strip().lower() for c in character} & NERVE_CHARACTERS and "nerve" not in cleared:
         why.add("nerve")
     if movement is not None and movement < high and not why:
         why.add("not_movement")  # the high score is not the movement's: where is it from?
@@ -151,16 +181,32 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
         "body_part": item.get("body_part"),
         "pain": pain,
     }
+    span = item.get("span_now")
+    if isinstance(span, dict) and isinstance(span.get("pain_high"), int):
+        # An open retrospective period is the newest information: its highest score stands
+        # for today, its pattern unknown (#328). Never 0 for what was not said.
+        pain, entry = span["pain_high"], {}
+        base = {**base, "pain": pain, "span": _span_view(span)}
+    assessment = item.get("assessment") if isinstance(item.get("assessment"), dict) else None
+    verdict = (assessment or {}).get("verdict")
+    cleared = CLEARABLE if verdict in CLEARING_VERDICTS else frozenset()
+    if assessment:
+        base = {**base, "assessment": dict(assessment)}
     worse = "worsening" in names or entry.get("course") == "worse"
     if pain is not None and pain >= high:
         if not structured(entry):
             # An old entry, or a new one with only a score: its meaning is unchanged.
             return {**base, "outcome": "whole_day", "why": [], "pattern_known": False}
-        why = strict_reasons(entry, high)
+        why = strict_reasons(entry, high, cleared)
         if worse and "worse" not in why:
             why.append("worse")
+        if verdict == "rest":
+            why.append("assessed_rest")
         if why:
+            why = [w for w in WHY_ORDER if w in why]
             return {**base, "outcome": "whole_day", "why": why, "pattern_known": True}
+        # What the assessment cleared that would otherwise have rested the whole day.
+        used = sorted(set(strict_reasons(entry, high)) - set(strict_reasons(entry, high, cleared)))
         method = item.get("injury_method") or {}
         region = method.get("region")
         limit = method.get("max_pain")
@@ -186,19 +232,67 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
                 "pattern_known": True,
                 "above_scoped_max": limit,
             }
-        return {
+        out = {
             **base,
             "outcome": "scoped",
             "sports": _sport_list(region["sports"]),
             "exercises": list(region.get("exercises") or []),
             "provoking": [str(p) for p in entry.get("provoking") or []],
             "resume": method.get("resume") or None,
-            "assessment": True,
+            "assessment_advised": True,
             "kb_version": method.get("version"),
         }
+        # Part two (#328): what the knowledge base adds, and what made it scoped.
+        for key in ("spare", "leave_out", "rehab"):
+            if region.get(key):
+                out[key] = region[key]
+        if used:
+            out["cleared"] = used
+        if entry.get("pain_night") is True and entry.get("pain_night_kind") == "positional":
+            out["night_positional"] = True
+        if entry.get("functional"):
+            out["functional"] = [str(f) for f in entry["functional"]]
+        cues = {lang: text for lang in ("en", "nl") if (text := cue(out, lang))}
+        if cues:
+            out["cue"] = cues
+        return out
     if (pain is not None and pain >= flag) or "pain_above_3" in names or worse:
         return {**base, "outcome": "warning", "worse": worse}
     return None
+
+
+def cue(found: dict[str, Any], lang: str) -> str | None:
+    """The line an adjusted workout carries for a scoped complaint, in the style of Limits
+    (#332): the instruction only ("Adjusted for a complaint: swims only as kick sets with a
+    board; without push-ups."), never the complaint's title, notes or body part."""
+    from vibesynergy.i18n import Translator
+    from vibesynergy.query.limits import exercise_label
+
+    if found.get("outcome") != "scoped":
+        return None
+    tr = Translator(lang)
+    parts = []
+    for sport in found.get("sports") or []:
+        spare = (found.get("spare") or {}).get(sport) or {}
+        name = spare.get(lang) or spare.get("en")
+        if name:
+            parts.append(tr("{sports} only as {what}", sports=tr(SPORT_NAMES[sport]), what=name))
+    codes = found.get("leave_out") or []
+    if codes:
+        labels = [tr(exercise_label(c)) for c in codes]
+        parts.append(tr("without {what}", what=", ".join(labels)))
+    if not parts:
+        return None
+    return tr("Adjusted for a complaint: {what}.", what="; ".join(parts))
+
+
+def _span_view(span: dict[str, Any]) -> dict[str, Any]:
+    """The period's facts the advice names: since when (and how exact), the range."""
+    return {
+        k: span[k]
+        for k in ("start", "start_precision", "pain_low", "pain_high")
+        if span.get(k) is not None
+    }
 
 
 def _sport_list(value: Any) -> list[str]:

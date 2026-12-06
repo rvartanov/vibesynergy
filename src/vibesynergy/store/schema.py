@@ -730,6 +730,14 @@ injury = Table(
     Column("notes", Text, nullable=False),  # diagnosis, physio advice, return-to-run steps
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
+    # #328 part two, all optional (NULL = unknown). How exact ``onset`` is: day | week |
+    # month (NULL is a day). A professional's assessment: by physiotherapist | doctor, on a
+    # date, the verdict train | avoid | rest, and the advice in words.
+    Column("onset_precision", String),
+    Column("assessed_by", String),
+    Column("assessed_on", Date),
+    Column("assessed_verdict", String),
+    Column("assessed_advice", Text),
 )
 
 # One entry per injury and day: the worst pain of that day.
@@ -755,7 +763,26 @@ injury_log = Table(
     Column("character", JSON),  # list: sharp, dull, burning, radiating, electric
     Column("provoking", JSON),  # list of movements or activities, free text
     Column("course", String),  # better | stable | worse
+    # #328 part two: positional | wakes | constant (with pain_night true); functional limits.
+    Column("pain_night_kind", String),
+    Column("functional", JSON),  # list of free-text limits ("stairs", "lifting the arm")
     PrimaryKeyConstraint("injury_id", "date"),
+)
+
+# A retrospective period of a complaint (#328): a range of scores since an approximate
+# start, without inventing exact dates or daily scores. ``end`` NULL: it still goes on.
+injury_span = Table(
+    "injury_span",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("injury_id", String, ForeignKey("injury.id"), nullable=False, index=True),
+    Column("start", Date, nullable=False),
+    Column("start_precision", String, nullable=False),  # day | week | month
+    Column("end", Date),
+    Column("pain_low", Integer),
+    Column("pain_high", Integer, nullable=False),
+    Column("note", Text),
+    Column("created_at", UTCDateTime, nullable=False),
 )
 
 # Limits (#332): a lasting condition the athlete trains around (no jumping, no overhead

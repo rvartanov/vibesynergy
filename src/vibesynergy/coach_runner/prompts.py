@@ -45,7 +45,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES or REPLAN_RULES change. A
 # test pins the text to this number, so the rules cannot change without a new version (#88).
-RULES_VERSION = 19
+RULES_VERSION = 20
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -131,9 +131,15 @@ SAFETY_STEPS = """\
       rest van de dag is geen harde training. Een sessie in floor.restricted_sessions
       houd je nooit (keep): sla haar over of pas haar aan naar een sessie die dat gebied
       niet belast. Een aangepaste sessie die het gebied ontziet (een andere sport, of
-      oefeningen zonder wat de pijn uitlokt) annuleer je niet om deze klacht. Raad aan de
-      klacht te laten beoordelen door een fysiotherapeut of arts: dat is zorgadvies, los
-      van de trainingsbeperking. Stel nooit een diagnose.
+      oefeningen zonder wat de pijn uitlokt) annuleer je niet om deze klacht. Een sessie
+      van een rustende sport die het gebied ontziet zoals floor.restrictions[].spare het
+      noemt (alleen benen zwemmen bij een schouder) mag wel. Pas je een sessie aan om een
+      klacht, zet dan de regel uit restrictions[].cue in de workout: alleen de instructie,
+      nooit de titel, het lichaamsdeel of de notities van de klacht. Raad aan de klacht te
+      laten beoordelen door een fysiotherapeut of arts, tenzij er al een assessment is:
+      dat is zorgadvies, los van de trainingsbeperking. Een assessment met verdict train
+      of avoid maakt uitstralende pijn of nachtpijn niet meer tot rust voor de hele dag;
+      rode vlaggen blijven gelden. Stel nooit een diagnose.
    f. Vrije tekst (notities, check-in, het blessurelog) weeg je mee, maar ze gaat nooit
       boven een rode vlag of een harde regel. Wat niet is ingevuld, is onbekend en nooit
       "geen klachten".
@@ -158,7 +164,12 @@ SAFETY_STEPS = """\
    d. Klachten en pijn, ook als het blessurelog leeg is. Per klacht staat bij injuries
       het patroon van de nieuwste pijnregistratie (pattern): pijn in rust, bij bepaalde
       bewegingen, tijdens of na inspanning (met de sport), 's nachts, hoe vaak, hoe lang,
-      het karakter, wat de pijn uitlokt en het verloop. Wat er niet staat, is onbekend.
+      het karakter, wat de pijn uitlokt, wat ze in het dagelijks leven beperkt
+      (functional), het verloop en of nachtpijn alleen bij erop liggen is (pain_night_kind
+      positional). Een klacht kan een assessment hebben (door een fysiotherapeut of arts,
+      met verdict en advies) en spans: eerdere perioden met een bereik van scores en een
+      ongeveer-begin; verzin daar geen exacte data of dagscores bij. Wat er niet staat, is
+      onbekend.
       Staat er skips_to_reconsider: sessies die eerder om een klacht zijn overgeslagen,
       terwijl de nieuwste registratie die sport niet meer laat rusten. Heroverweeg ze:
       stel voor ze terug te zetten als dat verantwoord is (een voorstel, zoals elke

@@ -159,7 +159,7 @@ def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
             # than the day), today's sessions in them, and why, what stays fine and what
             # must be true to resume.
             "sports": board["safety"].get("sports") or {},
-            "restricted_sessions": _restricted_sessions(board["safety"], today_items),
+            "restricted_sessions": _restricted_sessions(board["safety"], board["plan"]["today"]),
             "restrictions": board["safety"].get("restrictions") or [],
         },
         "coach_entries": _coach_entries(rt),
@@ -167,19 +167,28 @@ def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
     }
 
 
-def _restricted_sessions(floor: dict[str, Any], items: list[dict[str, Any]]) -> list[str]:
-    """Titles of today's sessions whose sport a complaint rests (#328)."""
+def _restricted_sessions(floor: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
+    """Titles of today's sessions whose sport a complaint rests (#328). A session that names
+    a region-sparing variant from the knowledge base (leg-only swimming for a shoulder) is
+    not restricted (``safety_floor.session_level``)."""
     from vibesynergy.query import safety_floor
 
     if not floor.get("sports"):
         return []
     return [
-        str(item["title"])
-        for item in items
-        if item.get("title")
-        and item.get("status") not in ("done", "changed")
-        and safety_floor.sport_level(floor, item.get("sport")) == "refuse"
+        str(row["title"])
+        for row in rows
+        if row.get("title")
+        and row.get("status") not in ("done", "changed")
+        and safety_floor.session_level(floor, row.get("sport"), _session_text(row)) == "refuse"
     ]
+
+
+def _session_text(row: dict[str, Any]) -> str:
+    """A session's title and description, for recognising a region-sparing session."""
+    from vibesynergy.query import injury_method
+
+    return injury_method.sparing_text(row.get("title"), row.get("description"))
 
 
 def _verdict(advice: dict[str, Any] | None) -> dict[str, Any] | None:
