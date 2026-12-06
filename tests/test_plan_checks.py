@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from test_plan_audit import FAST, articles
+from test_plan_audit import FAST, SYNTHETIC
 
 from vibesynergy import i18n
 from vibesynergy.query import (
@@ -53,7 +53,7 @@ PARTIAL = {"block": _pick("block"), "daniels": _pick("daniels")}
 
 @pytest.fixture(scope="module")
 def kb(tmp_path_factory) -> Iterator[Any]:
-    with plan_audit.scratch(articles(), where=tmp_path_factory.mktemp("checks")) as rt:
+    with plan_audit.fresh_install(tmp_path_factory.mktemp("checks"), missing=SYNTHETIC) as rt:
         yield rt
 
 
