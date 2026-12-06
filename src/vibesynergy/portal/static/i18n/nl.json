@@ -4171,5 +4171,17 @@
  "When you come back to the portal after using another app, open sections, where you scrolled and what you typed in the plan builder stay as they were, also when your phone reloaded the page.": "Kom je na een andere app terug in het portaal, dan blijven open onderdelen, waar je was gescrold en wat je in de schemabouwer typte zoals ze waren, ook als je telefoon de pagina opnieuw laadde.",
  "The plan builder asks for fewer days: your swim days and the day of your long run and long ride. Your training method places the rest, and the brick goes with the long ride. Choices you made before for the other days are ignored now and named once; your next Save removes them. In the builder only one section is open at a time.": "De schemabouwer vraagt minder dagen: je zwemdagen, de dag van je lange duurloop en lange rit. Je trainingsmethode plant de rest, en de brick gaat mee met de lange rit. Keuzes die je eerder voor de andere dagen maakte, worden nu genegeerd en één keer genoemd; de volgende keer Opslaan haalt ze weg. In de schemabouwer staat steeds maar één onderdeel open.",
  "Sport is now {sport}: the name of your main race says so.": "Sport is nu {sport}: de naam van je hoofdwedstrijd zegt dat.",
- "The name of your main race suggests {sport}; the plan's sport stays your choice.": "De naam van je hoofdwedstrijd doet denken aan {sport}; de sport van het schema blijft jouw keuze."
+ "The name of your main race suggests {sport}; the plan's sport stays your choice.": "De naam van je hoofdwedstrijd doet denken aan {sport}; de sport van het schema blijft jouw keuze.",
+ "You resolved it": "Door jou opgelost",
+ "It ended by itself": "Vanzelf verdwenen",
+ "Started {when}": "Begonnen {when}",
+ "Ended {when}": "Geëindigd {when}",
+ "Resolved in the last 7 days ({n})": "Opgelost in de afgelopen 7 dagen ({n})",
+ "Nothing was resolved in the last 7 days.": "Er is de afgelopen 7 dagen niets opgelost.",
+ "VibeSynergy copies your plan to {mirror} again (confirmed by you).": "VibeSynergy zet je plan weer in {mirror} (door jou bevestigd).",
+ "VibeSynergy copies your plan to {mirror} again. The other app stopped changing it.": "VibeSynergy zet je plan weer in {mirror}. De andere app past het niet meer aan.",
+ "{source} is signed in again.": "{source} is weer ingelogd.",
+ "{source} syncs again.": "{source} synchroniseert weer.",
+ "{name} no longer expires soon.": "{name} verloopt niet meer binnenkort.",
+ "{what} moves again.": "{what} loopt weer door."
 }

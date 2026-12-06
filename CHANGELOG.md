@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Alerts that end are clearer (#224). The "resolved" message is one short sentence about what
+  is fine again (for example that your plan is copied to intervals.icu again), never the old
+  alert with its instruction. When you end an alert yourself, for instance by confirming a held
+  plan copy, you get no resolved message. Resolved alerts stay under "Waiting for you" for a
+  week, with when they started and how they ended.
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer

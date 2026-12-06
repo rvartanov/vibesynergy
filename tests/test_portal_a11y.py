@@ -466,6 +466,27 @@ def populate(rt: Runtime) -> dict:
         author="client:coach",
     )
     coach_prompts.seed(rt.engine)
+    # A resolved alert stays on "Waiting for you" for a week (#224).
+    from vibesynergy import alerts
+    from vibesynergy.core.secrets import SecretStore
+
+    ended = utc_now() - timedelta(days=1)
+    SecretStore(rt.settings.secrets_dir, alerts.SECRETS).set(
+        alerts.STATE,
+        {
+            alerts.RESOLVED: [
+                {
+                    "key": "plan_conflict:intervals",
+                    "kind": "plan_conflict",
+                    "level": "stop",
+                    "text": "Another app keeps changing your plan. Stop the other app first.",
+                    "since": (ended - timedelta(hours=5)).isoformat(),
+                    "ended": ended.isoformat(),
+                    "by": "athlete",
+                }
+            ]
+        },
+    )
     # A grounded change by the primary AI coach, applied at once (#236): on Methods & rules
     # and the coach feed with its changed lines, basis, undo and comment.
     knowledge.upsert_article(
