@@ -31,6 +31,11 @@ class Conflict(ValueError):
     pass
 
 
+class Stale(Conflict):
+    """The description or its section changed between the preview and the write (#228): a
+    new insight, figures or text arrived in between. Nothing was written; preview again."""
+
+
 class Gone(Conflict):
     """The source answered 404 for this copy twice in a row: it was removed there (#151).
 
@@ -213,7 +218,21 @@ def _located_block(text: str, previous: dict) -> tuple[int, int]:
     return span
 
 
-def _compose(current: str, owned: str, previous: dict | None) -> str:
+def removed_block(current: str, previous: dict | None) -> bool:
+    """The verified section is gone from the provider text: no block, no stray marker left
+    (#228: an app with the old text open saved over it). Only then can it be put back."""
+    return bool(
+        previous
+        and previous["state"] == "verified"
+        and not publication_format.find_blocks(current)
+        and not publication_format.orphan_markers(current)
+    )
+
+
+def _compose(current: str, owned: str, previous: dict | None, *, restore: bool = False) -> str:
+    if restore and removed_block(current, previous):
+        # Put back on the athlete's request: below the text that is there now.
+        return f"{current}\n\n{owned}" if current else owned
     if previous:
         _located_block(current, previous)
         old = previous["owned_block"]
@@ -226,8 +245,20 @@ def _compose(current: str, owned: str, previous: dict | None) -> str:
     return f"{current}\n\n{owned}" if current else owned
 
 
-def preview(rt, activity_id: str, destination: str, *, language: str = "en", client=None) -> dict:
-    """Read the target and return the exact description a publish would write."""
+def preview(
+    rt,
+    activity_id: str,
+    destination: str,
+    *,
+    language: str = "en",
+    client=None,
+    restore: bool = False,
+) -> dict:
+    """Read the target and return the exact description a publish would write.
+
+    ``restore``: the athlete asked to put a removed section back (``removed_block``); it then
+    goes below the provider's current text instead of being a conflict. A section that is
+    there but edited stays a conflict."""
     source_id = _source_id(rt, activity_id, destination)
     client = client or provider(rt, destination)
     detail = client.read(source_id)
@@ -258,7 +289,7 @@ def preview(rt, activity_id: str, destination: str, *, language: str = "en", cli
         {"activity": activity_id, "language": language, "stats": block.get("stats")}
     )
     if block["state"] != "preview":
-        if previous and previous["state"] == "verified":
+        if previous and previous["state"] == "verified" and not removed_block(current, previous):
             _compose(current, previous["owned_block"], previous)
             return {
                 "state": "ready",
@@ -319,7 +350,7 @@ def preview(rt, activity_id: str, destination: str, *, language: str = "en", cli
             else previous["description"]
         )
     else:
-        description = _compose(current, owned, previous)
+        description = _compose(current, owned, previous, restore=restore)
     if publication_format.same_text(description, current):
         description = current
     version = evidence.digest(
@@ -488,6 +519,7 @@ def publish(
     language: str = "en",
     client=None,
     others: bool = True,
+    restore: bool = False,
 ) -> dict:
     """User-triggered only. A retry verifies an interrupted write before writing again.
 
@@ -502,7 +534,13 @@ def publish(
     group = views.resolve_activity(rt.engine, activity_id)
     with group_lock(rt, group):
         result = _publish(
-            rt, activity_id, destination, expected_version, language=language, client=client
+            rt,
+            activity_id,
+            destination,
+            expected_version,
+            language=language,
+            client=client,
+            restore=restore,
         )
         if others and destination in targets(rt):
             done = _publish_others(rt, activity_id, destination, language)
@@ -584,17 +622,20 @@ def _publish(
     *,
     language: str = "en",
     client=None,
+    restore: bool = False,
 ) -> dict:
     source_id = _source_id(rt, activity_id, destination)
     lock = SecretStore(rt.settings.secrets_dir, "publication")
     with lock.lock(f"{destination}-{source_id}"):
         client = client or provider(rt, destination)
         previous = _ledger(rt, destination, source_id)
-        item = preview(rt, activity_id, destination, language=language, client=client)
+        item = preview(
+            rt, activity_id, destination, language=language, client=client, restore=restore
+        )
         if item["state"] != "ready":
             raise Conflict("Garmin statistics are required before publication")
         if item["preview_version"] != expected_version:
-            raise Conflict("The description changed; preview it again before publishing")
+            raise Stale("The description changed; preview it again before publishing")
         if item["already_published"]:
             if previous and previous["state"] == "pending":
                 _checkpoint(rt, item, "verified")

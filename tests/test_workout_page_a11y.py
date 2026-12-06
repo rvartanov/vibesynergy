@@ -146,3 +146,76 @@ def test_workout_texts_by_keyboard_and_axe(runtime, monkeypatch):
                 assert not errors
                 context.close()
             browser.close()
+
+
+def test_a_removed_section_can_be_put_back_by_keyboard(runtime, monkeypatch):
+    """#228: the section was removed on Strava itself. The page says so and puts it back
+    below the text that is there now; keyboard only, axe clean, phone width."""
+    chrome = require_browser()
+    from datetime import timedelta
+
+    from playwright.sync_api import sync_playwright
+    from test_publication_auto import NOW, switch_on
+
+    from vibesynergy.query import publication_auto
+
+    monkeypatch.setattr(publication_plugins, "_weather", lambda *_, **__: None)
+    monkeypatch.setattr(publication_plugins, "_quote", lambda *_, **__: None)
+    fake = FakeStrava()
+    monkeypatch.setattr(publication, "provider", lambda _rt, _dest: fake)
+    config_edit.apply_changes(
+        runtime.settings.config_path, {"publication": {"targets": ["strava"]}}
+    )
+    a = garmin_activity()
+    put(runtime, "garmin", a)
+    put(runtime, "strava", replace(a, source_id="2", name="Strava title", fit_id=None))
+    group = "garmin:1"
+    switch_on(runtime, language="nl")
+    assert publication_auto.run(runtime, now=NOW)["published"] == 1
+    fake.text = "Mijn eigen woorden"  # an app with the old text open saved over it
+    coach_workouts.coach_write(
+        runtime.engine,
+        summary="Prive.",
+        entry_type="activity_assessment",
+        for_date=a.start_utc.date(),
+        activity_id=group,
+        public_insight="Duurloop met de groep, netjes in Z2.",
+    )
+    assert publication_auto.run(runtime, now=NOW + timedelta(minutes=10))["review"] == 1
+
+    with portal_server(create_portal_app(runtime)) as base:
+        axe = axe_script()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+            context = browser.new_context(
+                viewport={"width": 375, "height": 900}, locale="nl-NL", color_scheme="dark"
+            )
+            context.add_init_script(axe)
+            page = context.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(f"{base}/#/activity/{group}")
+            page.locator("[data-wt-put-back=strava]").wait_for()
+            assert "veranderd of weggehaald" in page.locator(".wt-review").inner_text()
+            for summary in page.locator("[data-workout-texts] summary").all():
+                if not summary.evaluate("s => s.parentElement.open"):
+                    summary.focus()
+                    page.keyboard.press("Enter")
+            page.evaluate("window.scrollTo(0, 0)")
+            violations = run_axe(page)
+            assert not violations, json.dumps(violations, indent=2)
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert tab_until(
+                page, "() => document.activeElement?.hasAttribute('data-wt-put-back')", steps=200
+            )
+            page.keyboard.press("Enter")
+            page.locator("[data-wt-publish-status]").get_by_text(
+                "Het deel staat weer op Strava, onder je tekst.", exact=True
+            ).wait_for()
+            assert page.locator("[data-wt-put-back]").count() == 0
+            assert page.evaluate("document.activeElement?.hasAttribute('data-wt-publish')")
+            assert fake.text.startswith("Mijn eigen woorden\n\n")
+            assert "Duurloop met de groep, netjes in Z2." in fake.text
+            assert not errors
+            context.close()
+            browser.close()

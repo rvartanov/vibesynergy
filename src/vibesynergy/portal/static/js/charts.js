@@ -2,6 +2,7 @@
 // light/dark theme; pages re-render on theme change.
 import * as echarts from "../vendor/echarts/echarts.esm.min.mjs";
 import { esc, shortDate } from "./format.js";
+import { N, t } from "./i18n.js";
 
 const live = new Set();
 
@@ -106,9 +107,85 @@ export function rangeVisualMap(seriesIndex, tones, fallback) {
   };
 }
 
+// Limits of a kind of data (#218), as the server sends them (query/chart_ranges.py):
+// { worse: "higher" | "lower", limits: [{ at, op, tone, rule }, …] } from mild to strict.
+const OPS = {
+  ">=": (v, at) => v >= at,
+  ">": (v, at) => v > at,
+  "<=": (v, at) => v <= at,
+  "<": (v, at) => v < at,
+};
+
+// What each limit means, for the tooltip and the key.
+const LIMIT_WORDS = {
+  rhr_up: N("Resting heart rate well above your usual"),
+  short_sleep: N("Short night"),
+  low_readiness: N("Low readiness"),
+  pain_flag: N("Pain: keep hard work easy"),
+  pain_refuse: N("Pain: rest or very easy"),
+  bp_stage1: N("High blood pressure, stage 1"),
+  bp_stage2: N("High blood pressure, stage 2"),
+};
+
+// How a limit's value reads in the key.
+const OP_WORDS = { ">=": N("from {value}"), ">": N("above {value}"), "<=": N("{value} or lower"), "<": N("under {value}") };
+
+/** The strictest limit `value` crossed, or null (also for a missing value or range). */
+export function crossedLimit(value, range) {
+  if (typeof value !== "number" || !Number.isFinite(value) || !range?.limits) return null;
+  let hit = null;
+  for (const limit of range.limits) if (OPS[limit.op]?.(value, limit.at)) hit = limit;
+  return hit;
+}
+
+/** The words for a limit, e.g. "Short night"; "" for an unknown one. */
+export function limitWords(limit) {
+  return limit && LIMIT_WORDS[limit.rule] ? t(LIMIT_WORDS[limit.rule]) : "";
+}
+
+/**
+ * A line's data with each point past a limit in its range's colour and drawn as a triangle,
+ * so colour is never the only signal. `valueOf` reads the number from a data item (plain
+ * numbers by default; [x, y] pairs need `(d) => d[1]`).
+ */
+export function markLimits(data, range, valueOf = (d) => d) {
+  if (!range) return data;
+  return data.map((d) => {
+    const hit = crossedLimit(d === null ? null : valueOf(d), range);
+    return hit ? { value: d, symbol: "triangle", symbolSize: 10, itemStyle: { color: rangeColour(hit.tone) } } : d;
+  });
+}
+
+/** The limits as dashed lines in their range's colour; the key under the chart names them. */
+export function limitLines(range) {
+  if (!range?.limits?.length) return undefined;
+  return {
+    silent: true,
+    symbol: "none",
+    data: range.limits.map((limit) => ({
+      yAxis: limit.at,
+      lineStyle: { color: rangeColour(limit.tone), type: "dashed", width: 1.5, opacity: 0.8 },
+      label: { show: false },
+    })),
+  };
+}
+
+/**
+ * The key under a chart with limits: each limit's colour, the triangle and its meaning, e.g.
+ * "▲ Short night (under 6:00)". `formatValue` writes the limit's value. "" without limits.
+ */
+export function limitKeyHtml(range, formatValue = (v) => String(v)) {
+  if (!range?.limits?.length) return "";
+  return `<div class="legend key limit-key">${range.limits
+    .map((limit) => `<span><i style="background:var(--${RANGE_TOKENS[limit.tone] || RANGE_TOKENS.neutral})"></i>▲ ${esc(limitWords(limit))} (${esc(t(OP_WORDS[limit.op] || "{value}", { value: formatValue(limit.at) }))})</span>`)
+    .join("")}</div>`;
+}
+
 // A small trend line for a stat tile: points = [[isoDate, value|null], …].
-// Hover shows the date and the formatted value; the last value gets an end dot.
-export function sparkline(el, points, formatValue) {
+// Hover shows the date and the formatted value; the last value gets an end dot. With a
+// `range` (#218), a day past a limit gets its range's colour and a triangle, and the
+// tooltip names the limit.
+export function sparkline(el, points, formatValue, range = null) {
   const color = series(1);
   const last = [...points].reverse().find(([, v]) => v !== null);
   return mount(el, {
@@ -121,15 +198,20 @@ export function sparkline(el, points, formatValue) {
       axisPointer: { type: "line", lineStyle: { color: token("axis"), width: 1 } },
       formatter: (items) => {
         const item = items[0];
-        return `<span style="color:${token("ink-2")}">${esc(shortDate(item.axisValue))}</span><br><b>${esc(formatValue(item.value))}</b>`;
+        const v = points[item.dataIndex]?.[1];
+        const words = limitWords(crossedLimit(v, range));
+        return `<span style="color:${token("ink-2")}">${esc(shortDate(item.axisValue))}</span><br><b>${esc(formatValue(v))}</b>${words ? `<br>${esc(words)}` : ""}`;
       },
     },
     series: [
       {
         type: "line",
-        data: points.map(([, v]) => v),
+        data: markLimits(points.map(([, v]) => v), range),
         connectNulls: true,
-        showSymbol: false,
+        // Only the days past a limit get a symbol (and the last day its end dot).
+        showSymbol: Boolean(range),
+        showAllSymbol: Boolean(range),
+        symbol: range ? "none" : "emptyCircle",
         symbolSize: 8,
         lineStyle: { width: 2, color, cap: "round", join: "round" },
         itemStyle: { color, borderColor: token("surface"), borderWidth: 2 },

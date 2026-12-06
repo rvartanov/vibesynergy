@@ -22,6 +22,7 @@ from typing import Any
 from sqlalchemy import desc, select
 
 from vibesynergy.query import views
+from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.store.schema import activity, activity_unified, coach_decision_log
 
 ENTRY_TYPE = "activity_assessment"
@@ -154,6 +155,7 @@ def _entries(engine, group: str, subject_id: int):
                     coach_decision_log.c.subject_id == subject_id,
                     coach_decision_log.c.entry_type == ENTRY_TYPE,
                     coach_decision_log.c.for_date >= day - _EARLIEST,
+                    not_retracted(),
                 )
                 .order_by(desc(coach_decision_log.c.at), desc(coach_decision_log.c.id))
             )
@@ -207,6 +209,7 @@ def written_since(engine, since: datetime, *, subject_id: int = 1) -> set[str]:
                 coach_decision_log.c.subject_id == subject_id,
                 coach_decision_log.c.entry_type == ENTRY_TYPE,
                 coach_decision_log.c.at >= since,
+                not_retracted(),
             )
         ).scalars()
         ids = {

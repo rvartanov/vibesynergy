@@ -24,6 +24,7 @@ from vibesynergy.portal.api import (
     ActivityInsightCorrection,
     ActivityPublishTick,
     ActivityPurposeRequest,
+    ActivitySectionRestore,
     ActivityTextRestore,
     ActivityTextsRequest,
     GearDefaultRequest,
@@ -44,6 +45,7 @@ from vibesynergy.portal.api import (
 from vibesynergy.query import (
     activity_effort,
     catalog,
+    chart_ranges,
     coach_workouts,
     periods,
     training,
@@ -119,6 +121,8 @@ def register(kit: PortalKit) -> None:
                 "day": day,
                 "baselines": baselines,
                 "trend": trend,
+                # Where a number crosses a limit, for the tiles' trend lines (#218).
+                "ranges": chart_ranges.daily(engine, when),
                 "units": {m: catalog.KNOWN[m].unit for m in TODAY_METRICS},
                 "plan": calendar["items"],
                 "plan_source": calendar["plan_source"],
@@ -311,10 +315,24 @@ def register(kit: PortalKit) -> None:
     @router.post("/activity-publish")
     def activity_publish_tick(request: ActivityPublishTick):
         """The Publish tick: the guarded publish or unpublish of the VibeSynergy section."""
-        from vibesynergy.query import workout_page
+        from vibesynergy.query import publication, workout_page
 
         try:
             done = workout_page.set_published(rt, request.id, request.publish)
+        except workout_page.NotPublishable as exc:
+            return JSONResponse(status_code=409, content={"error": str(exc), "code": exc.code})
+        except publication.Conflict as exc:
+            # The section changed on the platform (#228): said on the page, not a crash.
+            return JSONResponse(status_code=409, content={"error": str(exc), "code": "conflict"})
+        return envelope(done)
+
+    @router.post("/activity-publish/restore")
+    def activity_section_restore(request: ActivitySectionRestore):
+        """Put the VibeSynergy section back below the platform's current text (#228)."""
+        from vibesynergy.query import workout_page
+
+        try:
+            done = workout_page.restore_section(rt, request.id, request.destination)
         except workout_page.NotPublishable as exc:
             return JSONResponse(status_code=409, content={"error": str(exc), "code": exc.code})
         return envelope(done)
@@ -603,12 +621,15 @@ def register(kit: PortalKit) -> None:
     def plan_conflict_resume(mirror: str):
         """The athlete confirms the other app is stopped (#110): the mirror puts the plan
         back again, now for intervals.icu, at its next run for Garmin."""
+        from vibesynergy import alerts
         from vibesynergy.query import garmin_strength, inbox, plan_conflict, plan_model
 
         try:
             done = plan_conflict.resume(engine, mirror, by="athlete")
         except ValueError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
+        # The alert ends by his own doing: no "resolved" message for it (#224).
+        alerts.note_athlete_resolved(settings, kind="plan_conflict", key=f"plan_conflict:{mirror}")
         if mirror == plan_conflict.INTERVALS:
             plan_model.mirror_soon(rt.jobs)
         elif mirror == plan_conflict.GARMIN:
@@ -912,11 +933,19 @@ def register(kit: PortalKit) -> None:
         return envelope(search.search(rt, q[:200]))
 
     @router.get("/coach/feed")
-    def coach_feed_route(lang: str | None = None) -> dict[str, Any]:
+    def coach_feed_route(
+        lang: str | None = None, include_retracted: bool = False
+    ) -> dict[str, Any]:
         from vibesynergy import i18n
         from vibesynergy.query import advice_view, coach_replies
 
-        entries = coach_workouts.coach_feed(rt)
+        entries = coach_workouts.coach_feed(rt, include_retracted=include_retracted)
+        if include_retracted:
+            # The history shows a retracted entry struck through, with who, when and why (#80).
+            from vibesynergy.query import coach_retract
+
+            with engine.connect() as conn:
+                coach_retract.attach(conn, entries)
         replies = coach_replies.for_entries(engine, [e["id"] for e in entries if e.get("id")])
         # A daily advice in its one view (#147): the same label, stamp and colour state as
         # its notice, the start page and the report page.
