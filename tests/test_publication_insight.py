@@ -204,18 +204,129 @@ def test_later_insight_updates_the_published_block_and_the_garmin_copy(runtime, 
 
 
 def test_hand_edited_block_is_left_for_review(runtime, fakes):
-    strava, _ = fakes
+    strava, garmin = fakes
     switch_on(runtime)
     publication_auto.run(runtime, now=NOW)
     strava.text = strava.text.replace("Training load", "Mijn eigen load")
     write(runtime, "a", activity_id="garmin:1", public_insight=PUBLIC)
     writes = len(strava.writes)
     summary = publication_auto.run(runtime, now=NOW + timedelta(hours=1))
-    assert summary["review"] == 1 and summary["insight_updated"] == 0
+    # Strava is left for review; Garmin, untouched there, still gets the insight (#228).
+    assert summary["review"] == 1 and summary["insight_updated"] == 1
     assert len(strava.writes) == writes and "Mijn eigen load" in strava.text
-    assert audits(runtime, "publication.insight")[0]["outcome"] == "needs_review"
+    assert PUBLIC in garmin.text
+    assert [a["outcome"] for a in audits(runtime, "publication.insight")] == ["needs_review", "ok"]
     # Not retried for the same insight.
     assert publication_auto.refresh_candidates(runtime, now=NOW + timedelta(days=1)) == []
+
+
+def _blocks(text):
+    return text.count(DEFAULT_OPENER)
+
+
+def test_insight_written_between_the_preview_and_the_write_is_published(runtime, fakes):
+    """#228: the coach writes the insight seconds after the run read the description. The
+    publish then sees a newer preview: it previews again instead of leaving it for review."""
+    strava, garmin = fakes
+    switch_on(runtime, language="nl")
+    read = strava.read
+
+    def read_then_insight(source_id):
+        found = read(source_id)
+        if strava.reads == 2:  # after the run's own preview, inside the guarded write
+            write(runtime, "a", activity_id="garmin:1", public_insight=PUBLIC)
+        return found
+
+    strava.read = read_then_insight
+    summary = publication_auto.run(runtime, now=NOW)
+    assert summary["published"] == 1 and summary["review"] == 0 and summary["failed"] == 0
+    assert f"-Persoonlijke AI inzicht: {PUBLIC}" in strava.text and _blocks(strava.text) == 1
+    assert PUBLIC in garmin.text and _blocks(garmin.text) == 1
+    assert len(strava.writes) == 1  # one write, with the insight
+    assert publication_auto.refresh_candidates(runtime, now=NOW) == []
+    assert publication_auto.run(runtime, now=NOW + timedelta(minutes=5))["insight_updated"] == 0
+    assert len(strava.writes) == 1
+
+
+def test_a_stale_preview_is_retried_not_left_for_review(runtime, fakes, monkeypatch):
+    """A preview that keeps changing fails this run and is tried again later (#228)."""
+    switch_on(runtime)
+    publish = publication.publish
+    changing = [True]
+
+    def stale(*args, **kwargs):
+        if changing[0]:
+            raise publication.Stale("The description changed; preview it again before publishing")
+        return publish(*args, **kwargs)
+
+    monkeypatch.setattr(publication, "publish", stale)
+    summary = publication_auto.run(runtime, now=NOW)
+    assert summary["failed"] == 1 and summary["review"] == 0
+    assert publication_auto.attempts(runtime)["2"]["state"] == "failed"
+    changing[0] = False
+    later = NOW + publication_auto.RETRY + timedelta(minutes=1)
+    assert publication_auto.run(runtime, now=later)["published"] == 1
+
+
+def test_removed_section_is_shown_and_can_be_put_back(runtime, fakes):
+    """#228: an app with the old text open saved over the section on Strava. The run never
+    overwrites that, Garmin still gets the insight, the workout page says so, and the
+    athlete can put the section back below the text that is there now."""
+    from vibesynergy.query import workout_page
+
+    strava, garmin = fakes
+    switch_on(runtime, language="nl")
+    assert publication_auto.run(runtime, now=NOW)["published"] == 1
+    strava.text = "Strava words"  # the section is gone; nothing else is left of it
+    write(runtime, "a", activity_id="garmin:1", public_insight=PUBLIC)
+    writes = len(strava.writes)
+    later = NOW + timedelta(minutes=10)
+    summary = publication_auto.run(runtime, now=later)
+    assert summary["review"] == 1 and summary["insight_updated"] == 1
+    assert strava.text == "Strava words" and len(strava.writes) == writes  # no silent overwrite
+    assert PUBLIC in garmin.text and _blocks(garmin.text) == 1
+    state = workout_page.publish_state(runtime, "garmin:1")
+    assert state["state"] == "published" and state["needs_review"] == ["strava"]
+    # Not retried by itself.
+    assert publication_auto.run(runtime, now=later + timedelta(hours=1))["review"] == 0
+    assert len(strava.writes) == writes
+    # The athlete wrote more in the meantime; putting the section back keeps all of it.
+    strava.text = "Strava words\n\nNog een regel van mij"
+    done = workout_page.restore_section(runtime, "garmin:1", "strava", language="nl")
+    assert done["publish"]["needs_review"] == []
+    assert strava.text.startswith(
+        f"Strava words\n\nNog een regel van mij\n\n{DEFAULT_OPENER}\n"
+        f"-Persoonlijke AI inzicht: {PUBLIC}\n"
+    )
+    assert _blocks(strava.text) == 1 and len(strava.writes) == writes + 1
+    assert publication.human_text(strava.text) == "Strava words\n\nNog een regel van mij"
+    # Idempotent: again, or the next run, writes nothing.
+    workout_page.restore_section(runtime, "garmin:1", "strava", language="nl")
+    assert publication_auto.run(runtime, now=later + timedelta(hours=2))["insight_updated"] == 0
+    assert len(strava.writes) == writes + 1 and _blocks(strava.text) == 1
+    # A later insight follows on Strava again.
+    write(runtime, "b", activity_id="garmin:1", public_insight="Rustige trail, in Z2.")
+    assert publication_auto.run(runtime, now=later + timedelta(hours=3))["insight_updated"] == 1
+    assert "Rustige trail, in Z2." in strava.text and PUBLIC not in strava.text
+    assert _blocks(strava.text) == 1 and "Nog een regel van mij" in strava.text
+
+
+def test_an_edited_section_is_never_put_back_over_the_edit(runtime, fakes):
+    from vibesynergy.query import workout_page
+
+    strava, _ = fakes
+    switch_on(runtime)
+    publication_auto.run(runtime, now=NOW)
+    strava.text = strava.text.replace("Training load", "Mijn eigen load")
+    writes = len(strava.writes)
+    with pytest.raises(workout_page.NotPublishable) as caught:
+        workout_page.restore_section(runtime, "garmin:1", "strava")
+    assert caught.value.code == "section_changed"
+    assert len(strava.writes) == writes and "Mijn eigen load" in strava.text
+    # Without the athlete's request a removed section is still a conflict, never re-added.
+    strava.text = "Strava words"
+    with pytest.raises(publication.Conflict, match="review"):
+        publication.preview(runtime, "garmin:1", "strava")
 
 
 def test_activity_list_shows_what_still_lacks_an_insight(runtime, fakes):

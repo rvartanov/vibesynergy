@@ -29,7 +29,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
 - **Settings → Account**: change the password and the second step (asks the password again),
   see and end your sessions.
 - **Updates**: Settings → System → About this version shows waiting updates with what they
-  bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks the coach passphrase). On the command line
+  bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks your password, or the coach passphrase when there is no account). On the command line
   `vibesynergy update` (`--check`). Each update backs up the database right before the migrations and logs what
   it did; a failed migration puts the backup back only when nothing else wrote to the database
   since (#305), otherwise it leaves the database as it is and says so. A container updates by pulling the new image.
@@ -883,6 +883,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   is gone, nearby sessions that mention the changed one). The start page and the AI coach see
   what the checks find for the next two weeks. A rule proposal can't overwrite an unrelated
   rule by mistake.
+- **Retract a message** (#80): any message on the Coach page can be retracted from its menu,
+  with a reason, and the retraction undone. It is append-only: a retraction (and its undo) is a
+  new row in the coach decision log, nothing is changed or deleted. A retracted message leaves
+  the feed, search, the alerts, the brief and context of your AI coach and does not count as
+  a run of its task (a missed run stays visible); **Show retracted messages** lists it struck
+  through with who, when and why. An AI app retracts only what it wrote itself, with
+  `vibesynergy_coach_retract`. One entry (779) was removed for good by a one-off data
+  migration, the only exception.
 - **Coach page**: Messages (advice and the active profile), Memory, Working method (with
   Knowledge) and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Season).
@@ -918,10 +926,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 125 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 126 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`). OAuth with your passphrase, or personal access tokens that expire.
+  `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
   VibeSynergy writes its insight as soon as a workout goes public; AI apps read the same

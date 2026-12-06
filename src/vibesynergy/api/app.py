@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
+from vibesynergy import alerts
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import Window, today_in, utc_now
 from vibesynergy.runtime import Runtime
@@ -115,7 +116,8 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
     )
     router = APIRouter()
     if mcp_app is not None and settings.public_url:
-        # MCP with OAuth 2.1 at <public_url>/vibesynergy/mcp; approval by passphrase.
+        # MCP with OAuth 2.1 at <public_url>/vibesynergy/mcp; approval with the portal account
+        # (#298), or the passphrase while no account exists.
         from starlette.routing import Route
 
         from vibesynergy.api import oauth
@@ -125,6 +127,7 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
             SecretStore(settings.secrets_dir, "mcp"),
             issuer=f"{settings.public_url}/vibesynergy",
             resource=f"{settings.public_url}/vibesynergy/mcp",
+            rt=rt,
         )
         app.state.oauth = provider
         app.router.routes.extend(oauth.routes(provider))
@@ -273,6 +276,7 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
                         )
                     else:
                         _log_outcome("connected")
+                        alerts.note_athlete_resolved(settings, kind="login")
                 else:
                     reason = {
                         "denied": "error_param",
