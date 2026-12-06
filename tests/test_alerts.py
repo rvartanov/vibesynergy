@@ -97,7 +97,8 @@ def test_alerts_send_once_and_resolve(mail_rt, monkeypatch) -> None:
     current.clear()
     assert alerts.check(mail_rt, send=record)["resolved"] == ["system:Garmin"]
     assert sent[-1][0] == "VibeSynergy: resolved"
-    assert "Resolved: Garmin: login needed." in sent[-1][1]
+    assert "Resolved: Garmin: login needed." not in sent[-1][1]  # never the old text
+    assert "Garmin is signed in again." in sent[-1][1]
     assert alerts.channels(mail_rt.settings) == {"email": True}
 
 
@@ -489,7 +490,8 @@ def test_login_recovery_is_still_mailed_in_dutch(mail_rt, monkeypatch) -> None:
     current.clear()
     alerts.check(mail_rt, send=lambda subject, body, channel: sent.append((subject, body)))
     assert sent[-1][0] == "VibeSynergy: opgelost"
-    assert "Opgelost: Garmin: opnieuw inloggen nodig." in sent[-1][1]
+    assert "Garmin is weer ingelogd." in sent[-1][1]
+    assert "opnieuw inloggen nodig" not in sent[-1][1]
 
 
 def test_a_red_day_from_a_logged_complaint_is_not_mailed(mail_rt, monkeypatch) -> None:
@@ -667,3 +669,116 @@ def test_a_job_event_keeps_its_source_and_dataset() -> None:
     alert = alerts.Alert("k", "warn", "t", event=True, kind="job", dedupe="caldav|calendar|http #")
     assert alerts._job_origin(alert) == {"source": "caldav", "dataset": "calendar"}
     assert alerts._job_origin(alerts.Alert("k", "warn", "t")) == {}
+
+
+def _plan_conflict_alert(held: bool = True) -> alerts.Alert:
+    return alerts.Alert(
+        "plan_conflict:intervals",
+        "stop" if held else "warn",
+        "Another app keeps changing your plan. Stop the other app first, then confirm.",
+        "#/inbox",
+        kind="plan_conflict",
+    )
+
+
+def _quiet_send(sent: list):
+    return lambda subject, body, channel: sent.append((subject, body))
+
+
+def test_resolved_text_is_short_and_never_repeats_the_instruction() -> None:
+    tr = alerts.i18n.translator("en")
+    old = {
+        "key": "plan_conflict:intervals",
+        "kind": "plan_conflict",
+        "text": "Stop the other app first, then confirm your plan again.",
+    }
+    for by in ("self", "athlete"):
+        text = alerts.resolved_text(old, tr, by=by)
+        assert "intervals.icu again" in text and "Stop the other app" not in text
+    assert "confirmed by you" in alerts.resolved_text(old, tr, by="athlete")
+    kinds = {
+        "login": ("system:Garmin", "Garmin: login needed. Sign in again.", "Garmin is signed in"),
+        "silent": ("system:Strava", "Strava: no data for 3 days.", "Strava syncs again"),
+        "token": (
+            "token:4",
+            "Coach app expires on 1 May. Make a new token.",
+            "Coach app no longer",
+        ),
+        "history": ("history:9:stuck", "Demo history run is stuck: none", "Demo history run moves"),
+    }
+    for kind, (key, text, expected) in kinds.items():
+        got = alerts.resolved_text({"key": key, "kind": kind, "text": text}, tr)
+        assert expected in got and "Sign in again" not in got and "Make a new token" not in got
+    # A kind without its own text falls back to the alert's title, not its full text.
+    fallback = alerts.resolved_text(
+        {"key": "x:y", "kind": "health", "text": "Rest today. Do not run; check back tomorrow."}, tr
+    )
+    assert fallback == "Resolved: Rest today"
+
+
+def test_nothing_is_sent_for_what_the_athlete_resolved(mail_rt, monkeypatch) -> None:
+    sent: list = []
+    current = [_plan_conflict_alert()]
+    monkeypatch.setattr(alerts, "collect", lambda rt, today, since=None: list(current))
+    alerts.check(mail_rt, send=_quiet_send(sent))
+    assert len(sent) == 1
+    alerts.note_athlete_resolved(
+        mail_rt.settings, kind="plan_conflict", key="plan_conflict:intervals"
+    )
+    current.clear()
+    out = alerts.check(mail_rt, send=_quiet_send(sent))
+    assert out["resolved"] == ["plan_conflict:intervals"]
+    assert len(sent) == 1  # no resolved mail or push
+    kept = alerts.for_portal(mail_rt.settings)["resolved"]
+    assert [(e["key"], e["by"]) for e in kept] == [("plan_conflict:intervals", "athlete")]
+    assert "(confirmed by you)" in kept[0]["text"] and "Stop the other app" not in kept[0]["text"]
+
+
+def test_a_mail_goes_out_when_it_resolved_itself(mail_rt, monkeypatch) -> None:
+    sent: list = []
+    current = [_plan_conflict_alert()]
+    monkeypatch.setattr(alerts, "collect", lambda rt, today, since=None: list(current))
+    alerts.check(mail_rt, send=_quiet_send(sent))
+    current.clear()
+    alerts.check(mail_rt, send=_quiet_send(sent))
+    assert len(sent) == 2 and sent[-1][0] == "VibeSynergy: resolved"
+    assert "The other app stopped changing it." in sent[-1][1]
+    assert "Stop the other app first" not in sent[-1][1]
+    entry = alerts.for_portal(mail_rt.settings)["resolved"][0]
+    assert entry["by"] == "self" and entry["since"] and entry["ended"]
+
+
+def test_an_older_athlete_action_does_not_silence_a_later_alert(mail_rt, monkeypatch) -> None:
+    sent: list = []
+    current = [_plan_conflict_alert()]
+    monkeypatch.setattr(alerts, "collect", lambda rt, today, since=None: list(current))
+    alerts.note_athlete_resolved(
+        mail_rt.settings, kind="plan_conflict", key="plan_conflict:intervals"
+    )
+    alerts.check(mail_rt, send=_quiet_send(sent))  # opened after his action
+    current.clear()
+    alerts.check(mail_rt, send=_quiet_send(sent))
+    assert len(sent) == 2
+
+
+def test_resolved_alerts_stay_for_seven_days(mail_rt, monkeypatch) -> None:
+    from vibesynergy.core.secrets import SecretStore
+
+    sent: list = []
+    current = [_plan_conflict_alert()]
+    monkeypatch.setattr(alerts, "collect", lambda rt, today, since=None: list(current))
+    alerts.check(mail_rt, send=_quiet_send(sent))
+    current.clear()
+    alerts.check(mail_rt, send=_quiet_send(sent))
+    assert len(alerts.for_portal(mail_rt.settings)["resolved"]) == 1
+    store = SecretStore(mail_rt.settings.secrets_dir, alerts.SECRETS)
+    state = store.get(alerts.STATE)
+    state[alerts.RESOLVED][0]["ended"] = (utc_now() - timedelta(days=6, hours=23)).isoformat()
+    store.set(alerts.STATE, state)
+    assert len(alerts.for_portal(mail_rt.settings)["resolved"]) == 1
+    state[alerts.RESOLVED][0]["ended"] = (utc_now() - timedelta(days=7, hours=1)).isoformat()
+    store.set(alerts.STATE, state)
+    assert alerts.for_portal(mail_rt.settings)["resolved"] == []
+    alerts.check(mail_rt, send=_quiet_send(sent))  # the next check drops it from the state too
+    assert store.get(alerts.STATE)[alerts.RESOLVED] == []
+    assert alerts.open_alerts(mail_rt.settings) == []
