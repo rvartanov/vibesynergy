@@ -92,7 +92,9 @@ def publish_state(rt, activity_id: str, *, now: datetime | None = None) -> dict[
     but new workouts are public and the automatic run will publish it), ``off`` (only you),
     ``busy`` (a write or removal was interrupted: the tick retries it) or ``unavailable`` (no
     single Strava or Garmin copy to publish to). ``default`` is the setting for new workouts:
-    ``public`` or ``only_me``."""
+    ``public`` or ``only_me``. ``needs_review``: the places where the published section was
+    changed or removed on the platform itself, so it is no longer updated there (#228);
+    ``restore_section`` puts it back."""
     group = views.resolve_activity(rt.engine, activity_id)
     found = _destinations(rt, group)
     destination, source_id = found[0] if found else (None, None)
@@ -107,6 +109,7 @@ def publish_state(rt, activity_id: str, *, now: datetime | None = None) -> dict[
         # The name and public text go to Strava and Garmin only with this sync on (phase 3).
         "texts_synced": text_sync.enabled(rt),
         "strava_private": _strava_private(rt, source_id) if destination == "strava" else False,
+        "needs_review": _needs_review(rt, found),
     }
     if destination is None or source_id is None:
         return {**out, "state": "unavailable", "checked": False}
@@ -121,6 +124,17 @@ def publish_state(rt, activity_id: str, *, now: datetime | None = None) -> dict[
     ):
         return {**out, "state": "automatic", "checked": True}
     return {**out, "state": "off", "checked": False}
+
+
+def _needs_review(rt, found: list[tuple[str, str]]) -> list[str]:
+    out = []
+    for destination, source_id in found:
+        ledger = publication._ledger(rt, destination, source_id)
+        if ledger is None or ledger["state"] != "verified":
+            continue
+        if publication_auto.needs_review(rt, destination, source_id, ledger["preview_version"]):
+            out.append(destination)
+    return out
 
 
 def _strava_private(rt, source_id: str | None) -> bool:
@@ -298,4 +312,47 @@ def set_published(
                 rt, group, platform, item["preview_version"], language=language, client=mine
             )
             break
+    return {"result": result, "publish": publish_state(rt, group)}
+
+
+def restore_section(
+    rt, activity_id: str, destination: str, *, language: str | None = None, client=None
+) -> dict[str, Any]:
+    """Put the VibeSynergy section back on ``destination`` below the text that is there now
+    (#228), after it was removed there (an app with the old text open saved over it). The
+    same guarded path as the tick; the athlete's text is never changed. A section that is
+    still there but edited is not overwritten (``section_changed``)."""
+    language = language or publication_auto.language(rt)
+    group = views.resolve_activity(rt.engine, activity_id)
+    found = dict(_destinations(rt, group))
+    source_id = found.get(destination)
+    if source_id is None:
+        raise NotPublishable(
+            "no_destination", "Connect a matching Garmin or Strava activity before publishing"
+        )
+    ledger = publication._ledger(rt, destination, source_id)
+    if not ledger or ledger["state"] != "verified":
+        raise NotPublishable("not_published", "This workout is not published there")
+    try:
+        item = publication.preview(
+            rt, group, destination, language=language, client=client, restore=True
+        )
+        if item["state"] != "ready":
+            raise NotPublishable("no_figures", "This activity has no figures to publish yet")
+        result: dict[str, Any] = {"state": "verified", "destination": destination}
+        if not item["already_published"]:
+            result = publication.publish(
+                rt,
+                group,
+                destination,
+                item["preview_version"],
+                language=language,
+                client=client,
+                restore=True,
+            )
+    except NotPublishable:
+        raise
+    except publication.Conflict as exc:
+        raise NotPublishable("section_changed", str(exc)) from exc
+    publication_auto.reviewed(rt, destination, source_id)
     return {"result": result, "publish": publish_state(rt, group)}

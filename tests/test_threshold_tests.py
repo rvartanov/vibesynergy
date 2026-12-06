@@ -562,7 +562,8 @@ def test_the_method_evaluation_values_win_over_the_fallbacks(runtime):
     body = knowledge.get_article(runtime.engine, workout_method.SLUG)["body_md"]
     changed = body.replace("evaluation = { ftp_pct = 95 }", "evaluation = { ftp_pct = 90 }")
     changed = changed.replace(
-        "evaluation = { lthr_last_minutes = 20 }", "evaluation = { lthr_last_minutes = 15 }"
+        "evaluation = { lthr_last_minutes = 20, power_pct = 100 }",
+        "evaluation = { lthr_last_minutes = 15, power_pct = 100 }",
     )
     assert changed != body
     proposal = knowledge.propose_change(
