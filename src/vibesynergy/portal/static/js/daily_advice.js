@@ -282,7 +282,7 @@ export function adviceHtml(advice, { keyPrefix = "dashboard", refresh = false } 
     ? `<p>${esc(reasons.map((r) => String(r).replace(/[.\s]+$/, "")).join(". "))}.</p>`
     : "";
   const because = advice.source === "ai" ? becauseText(advice.entry) : "";
-  const details = `<details name="${esc(keyPrefix)}-advice" data-refresh-key="${esc(keyPrefix)}-guidance-details" data-advice-details><summary>${t("Why this advice")} ${summarySpan(shortText(reasons[0] || sourceLine(advice)))}</summary>
+  const details = `<details class="collapsible" name="${esc(keyPrefix)}-advice" data-refresh-key="${esc(keyPrefix)}-guidance-details" data-advice-details><summary>${t("Why this advice")} ${summarySpan(shortText(reasons[0] || sourceLine(advice)))}</summary>
       ${why}${because ? `<p>${esc(because)}</p>` : ""}<p class="sub">${esc(sourceLine(advice))}</p>${differencesHtml(advice)}</details>`;
   // The AI coach's colour state first (#147): its colour and meaning, or "done for today".
   // It opens the status line, with when and why and the update button, so the card stays

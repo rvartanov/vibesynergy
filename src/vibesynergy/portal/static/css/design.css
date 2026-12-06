@@ -590,6 +590,8 @@ table.activities td { vertical-align: middle; }
 .collapsible > summary::after { content: "\25BE"; content: "\25BE" / ""; margin-left: auto; padding-left: var(--space-2); color: var(--focus); transition: transform 150ms ease; }
 .collapsible[open] > summary::after { transform: rotate(180deg); }
 .collapsible > summary .sub { font-weight: 400; }
+/* A one-line summary after the title (#334) stays on that line, cut with an ellipsis, so a closed row keeps its height. */
+.collapsible > summary > [data-summary] { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .collapsible > summary::after { transition: none; } }
 
 
