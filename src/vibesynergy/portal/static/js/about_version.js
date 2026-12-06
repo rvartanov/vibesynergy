@@ -1,7 +1,8 @@
 // About this version: the footer line and the Settings → System section.
 // Which version runs, since when, the database schema and the last deploy; with updates
 // waiting, "Update now" starts the server's update (without a portal login it asks the
-// coach passphrase); where the server can't update itself, how to do it.
+// account's password, or the coach passphrase without an account); where the server can't
+// update itself, how to do it.
 import { get, post } from "./api.js";
 import { ago, esc, userDateTime } from "./format.js";
 import { t } from "./i18n.js";
@@ -44,6 +45,7 @@ function updateHtml(info) {
   const form = info.updates?.behind
     ? `<form class="filters" data-update-form>
         ${info.confirm === "passphrase" ? `<label>${esc(t("Coach passphrase"))} <input class="btn" type="password" name="secret" autocomplete="off" required></label>` : ""}
+        ${info.confirm === "password" ? `<label>${esc(t("Your password"))} <input class="btn" type="password" name="secret" autocomplete="current-password" required></label>` : ""}
         <button class="btn primary" type="submit">${esc(t("Update now"))}</button>
       </form>
       <p class="sub">${esc(t("VibeSynergy makes a backup, updates, restarts and checks itself. It takes about a minute."))}</p>`

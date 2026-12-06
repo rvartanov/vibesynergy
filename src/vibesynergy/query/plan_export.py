@@ -78,6 +78,7 @@ def extras(
         for sport, metrics in thresholds.current_values(engine).items()
     }
     rows: list[list[Any]] = []
+    run_power = thresholds.run_power_model(engine)
     for sport, metrics in values.items():
         for metric, value in metrics.items():
             shown = {
@@ -85,7 +86,7 @@ def extras(
                 "css": _pace(value, "/100m"),
             }.get(metric, f"{value:g}")
             rows.append([sport, metric, shown, ""])
-        for kind, found in thresholds.derived_zones(sport, metrics).items():
+        for kind, found in thresholds.derived_zones(sport, metrics, run_power).items():
             for z in found.get("zones") or []:
                 if kind == "pace":
                     per = "/100m" if sport == "swim" else "/km"

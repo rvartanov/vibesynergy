@@ -52,7 +52,7 @@ plan builder), but using it with an AI coach is recommended.
 - **A knowledge base you can read and correct.** The methods, workout values and coaching
   rules are articles under Coach → Working method. Every change shows what changed and why,
   with an undo; changes without a basis wait for your approval.
-- **Any AI app over MCP.** 125 tools to read your data, write notes and coach entries and
+- **Any AI app over MCP.** 126 tools to read your data, write notes and coach entries and
   work on your plan. You choose per app what it may do (scopes) and its role: your own
   agent, the primary AI coach or an advisory one for a second opinion. Per app you can also
   let it carry out a plan change you agreed to in the chat, with an undo.
@@ -81,7 +81,6 @@ live yet, and there are no dates.
   measurements ([#219](https://github.com/rvartanov/vibesynergy/issues/219)).
 - **AI coach and apps:** a chat window with the AI coach ([#124](https://github.com/rvartanov/vibesynergy/issues/124));
   AI apps carrying out plan changes you agreed to ([#319](https://github.com/rvartanov/vibesynergy/issues/319));
-  connecting an AI app with your normal portal sign-in, without a separate passphrase ([#298](https://github.com/rvartanov/vibesynergy/issues/298));
   choosing the model and reasoning level per task ([#295](https://github.com/rvartanov/vibesynergy/issues/295), [#291](https://github.com/rvartanov/vibesynergy/issues/291)).
 - **Portal:** a new layout from the UI review ([#247](https://github.com/rvartanov/vibesynergy/issues/247));
   one period picker for all charts ([#296](https://github.com/rvartanov/vibesynergy/issues/296));
@@ -156,8 +155,9 @@ Garmin history and Settings → Sources → Strava → Strava history. See
 ## Connect an AI app
 
 Any MCP client (Claude, ChatGPT, a local model, …) connects in the portal under
-**Settings → Sharing → Coach apps**. Set a passphrase, give the app the MCP address, and approve it on
-the consent page. You choose per app what it may do: `read`, `read.expert`, `diary.write`,
+**Settings → Sharing → Coach apps**. Give the app the MCP address and approve it on the
+consent page by logging in with your portal account (already logged in to the portal in that
+browser: you only confirm). Without a portal account you set a passphrase there instead. You choose per app what it may do: `read`, `read.expert`, `diary.write`,
 `coach.write`, `plan.propose`, `plan.write`, `sync`, `publish` and `sql`. Writing to your
 plan, publishing and free-form queries stay off unless you turn them on.
 
