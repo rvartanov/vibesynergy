@@ -5,6 +5,7 @@
 // its cause, what it says (a large change beyond the horizon, a setting that did not fit),
 // the per-week before and after, and the shared actions of change_entry.js: undo the whole
 // revision ("Herstellen") or comment on it ("Commentaar geven"), with your AI coach's answers.
+import { summarySpan } from "./accordion.js";
 import { get } from "./api.js";
 import { holdsInput } from "./dirty_forms.js";
 import { dayMonth, esc, hoursMinutes, isNum, longDate, userDate, userDateTime } from "./format.js";
@@ -154,7 +155,7 @@ function revisionHtml(change, { canAct, focus, open }) {
     <p class="sub">${esc(userDateTime(change.at))} · ${esc(author)}</p>
     <p>${esc(change.title)}</p>
     ${flags.length ? `<ul class="season-flags">${flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
-    <details class="collapsible"${open ? " open" : ""}><summary>${esc(t("What changed, per week"))}</summary>${diffHtml(change.diff?.weeks)}</details>
+    <details class="collapsible" name="season-revisions"${open ? " open" : ""}><summary>${esc(t("What changed, per week"))} ${summarySpan(t("{n} weeks", { n: (change.diff?.weeks || []).length }))}</summary>${diffHtml(change.diff?.weeks)}</details>
     ${changeEntryHtml(change, { canAct, body: false, link: false })}
   </article>`;
 }

@@ -1194,6 +1194,14 @@ ITEMS: tuple[Item, ...] = (
         "(status applied, change_id, undo). Every proposal answers status waiting with its "
         "proposal_id and link.",
     ),
+    Item(
+        "334-accordion-everywhere",
+        "you",
+        "On every page, opening a collapsible row closes the others in its set (settings "
+        "cards, gear cards, workout details, history lists, the AI coach's log and more), "
+        "and a row you open scrolls to the top when its title is out of sight. A closed "
+        "row shows a one-line summary after its title.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -1,4 +1,5 @@
 // Settings → Sharing: share links, split from pages/settings.js.
+import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { bindAutosave } from "./settings_autosave.js";
 import { ago, esc, number, userDate } from "./format.js";
@@ -157,7 +158,7 @@ export async function loadShares(el, stale, created = null) {
 // Change an open link in place: same address, saved directly.
 function shareEditHtml(link, pages, all) {
   const id = esc(link.id);
-  return `<details class="collapsible" data-share-edit="${id}"><summary>${esc(t("Change the link for {name}", { name: link.title }))}</summary>
+  return `<details class="collapsible" name="share-edit" data-share-edit="${id}"><summary>${esc(t("Change the link for {name}", { name: link.title }))} ${summarySpan(t("{n} pages", { n: (link.pages || []).length }))}</summary>
     <label>${t("Title (who it's for)")} <input class="btn" name="title" maxlength="80" value="${esc(link.title)}"></label>
     <fieldset><legend>${esc(t("Pages"))}</legend>${sharePagesHtml(pages, all, link.pages, `pages-${id}`)}</fieldset>
     <label class="check"><input type="checkbox" name="can_write"${link.can_write ? " checked" : ""}> ${t("Allow changes (e.g. re-sync on Sync)")}</label>

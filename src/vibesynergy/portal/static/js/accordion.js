@@ -2,6 +2,23 @@
 // Browsers with exclusive `<details name>` do this themselves; this listener does the same
 // where they don't, for every named group inside `root`. Bound once per root.
 
+import { esc } from "./format.js";
+
+// The one-line summary of a closed row (#334): a muted line after its title.
+// The first words of a longer text, for a summary line.
+export function shortText(text, max = 60) {
+  const one = String(text ?? "").replace(/\s+/g, " ").trim();
+  return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
+}
+
+// A workout description in one line: its first lines, for the closed "Workout details".
+export function workoutLine(description) {
+  const lines = String(description ?? "").split("\n").map((l) => l.replace(/^[-*•\s]+/, "").trim()).filter(Boolean);
+  return shortText(lines.slice(0, 3).join(" · "));
+}
+
+export const summarySpan = (text, attr = "data-summary") => `<span class="sub" ${attr}>${esc(text)}</span>`;
+
 const bound = new WeakSet();
 
 export function oneOpenPerGroup(root = document) {

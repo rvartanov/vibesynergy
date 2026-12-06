@@ -5,6 +5,7 @@
 // opinion", flagged where it differs from the primary AI coach (#118). Under "Why this advice":
 // the reasons, where it came from and where the AI and the rules differ. The update button
 // syncs every source and then asks the AI coach for new advice, with its progress.
+import { shortText, summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, userTime } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -145,7 +146,7 @@ export function reportHeadHtml(view, versions = []) {
   const earlier = (versions || []).filter((v) => v.id !== view.entry_id);
   const list = earlier.length ? versionsListHtml(earlier) : "";
   const more = earlier.length
-    ? `<details class="advice-versions" data-advice-versions><summary>${esc(t("Earlier versions ({n})", { n: earlier.length }))}</summary><ol>${list}</ol></details>`
+    ? `<details class="advice-versions" name="report-advice" data-advice-versions><summary>${esc(t("Earlier versions ({n})", { n: earlier.length }))} ${summarySpan(t("{n} earlier", { n: earlier.length }))}</summary><ol>${list}</ol></details>`
     : "";
   const replaced = view.status && view.status !== "current"
     ? `<p class="notice warning" data-thread-status="${esc(view.status)}">${esc(t("Replaced by a newer version: this is not the current advice."))}${view.current_id ? ` <a href="#/coach/report/${esc(String(view.current_id))}">${esc(t("Open the current version"))}</a>` : ""}</p>`
@@ -181,7 +182,7 @@ export function versionsHtml(advice) {
   const shown = advice?.source === "ai" ? advice.entry?.id : null;
   const earlier = all.filter((v) => v.id !== shown);
   if (!earlier.length) return "";
-  return `<details class="advice-versions" data-refresh-key="coach-advice-versions" data-advice-versions><summary>${esc(t("Earlier versions ({n})", { n: earlier.length }))}</summary>
+  return `<details class="advice-versions" name="coach-advice" data-refresh-key="coach-advice-versions" data-advice-versions><summary>${esc(t("Earlier versions ({n})", { n: earlier.length }))} ${summarySpan(t("{n} earlier", { n: earlier.length }))}</summary>
     <ol>${versionsListHtml(earlier)}</ol></details>`;
 }
 
@@ -232,7 +233,7 @@ export function secondOpinionsHtml(advice, { keyPrefix = "dashboard" } = {}) {
   const last = flagged
     ? `<p class="sub">${esc(t("Your AI coach has the last word and weighs this in its next advice, unless you choose otherwise."))}</p>`
     : "";
-  return `<details class="advice-versions second-opinions" data-refresh-key="${esc(keyPrefix)}-second-opinions" data-second-opinions${flagged ? " open" : ""}><summary>${esc(t("Second opinion ({n})", { n: all.length }))}${flag}</summary>
+  return `<details class="advice-versions second-opinions" name="${esc(keyPrefix)}-advice" data-refresh-key="${esc(keyPrefix)}-second-opinions" data-second-opinions${flagged ? " open" : ""}><summary>${esc(t("Second opinion ({n})", { n: all.length }))}${flag} ${summarySpan(flagged ? t("Differs from your AI coach") : t("Agrees with your AI coach"))}</summary>
     <ol>${items}</ol>${last}</details>`;
 }
 
@@ -281,7 +282,7 @@ export function adviceHtml(advice, { keyPrefix = "dashboard", refresh = false } 
     ? `<p>${esc(reasons.map((r) => String(r).replace(/[.\s]+$/, "")).join(". "))}.</p>`
     : "";
   const because = advice.source === "ai" ? becauseText(advice.entry) : "";
-  const details = `<details data-refresh-key="${esc(keyPrefix)}-guidance-details" data-advice-details><summary>${t("Why this advice")}</summary>
+  const details = `<details name="${esc(keyPrefix)}-advice" data-refresh-key="${esc(keyPrefix)}-guidance-details" data-advice-details><summary>${t("Why this advice")} ${summarySpan(shortText(reasons[0] || sourceLine(advice)))}</summary>
       ${why}${because ? `<p>${esc(because)}</p>` : ""}<p class="sub">${esc(sourceLine(advice))}</p>${differencesHtml(advice)}</details>`;
   // The AI coach's colour state first (#147): its colour and meaning, or "done for today".
   // It opens the status line, with when and why and the update button, so the card stays

@@ -708,7 +708,7 @@ function draftHtml(d) {
     const now = w.current
       ? ` <span class="sub">· ${esc(t("now: {phase}, {hours}", { phase: w.current.phase || "–", hours: w.current.hours ? hoursMinutes(w.current.hours * 3600) : "–" }))}</span>`
       : "";
-    return `<li><details class="collapsible"><summary><b>${esc(shortDate(w.start))}</b> · ${esc(t(PHASES[w.phase] || w.phase))}, ${esc(t(KINDS[w.kind] || w.kind))} · ${esc(hoursMinutes(total * 60))}${now}</summary>
+    return `<li><details class="collapsible" name="draft-weeks"><summary><b>${esc(shortDate(w.start))}</b> · ${esc(t(PHASES[w.phase] || w.phase))}, ${esc(t(KINDS[w.kind] || w.kind))} · ${esc(hoursMinutes(total * 60))}${now}</summary>
       <p class="sub">${esc(split)}</p>${checks}<ul class="plain">${sessions}</ul></details></li>`;
   }).join("");
   const start = startPointText(d.start_point);

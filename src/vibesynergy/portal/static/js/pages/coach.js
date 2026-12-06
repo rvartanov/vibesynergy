@@ -1,5 +1,6 @@
 // The Coach page: Advice (coach notes, the active profile, daily and weekly reviews)
 // and the tabs Knowledge, Methods & rules, Memory, Change log and Settings.
+import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { esc, longDate, sportName, userDate, userDateTime } from "../format.js";
@@ -476,7 +477,7 @@ function coachDetailsHtml(entry, names) {
     bits.push(`${t(COACH_ADVICE_LABEL)}: ${esc((meta.coach_text || entry.entry_text).split("\n")[0])}`);
   }
   if (!bits.length) return "";
-  return `<details><summary>${t("Details")}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
+  return `<details name="coach-entry-details"><summary>${t("Details")} ${summarySpan(t("{n} facts", { n: bits.length }))}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
 }
 
 function authorLabel(entry, names) {
