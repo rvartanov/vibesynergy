@@ -25,6 +25,7 @@ export function purposeText(purpose, mark = {}) {
 
 const MISSING = {
   no_power: N("there is no power data"),
+  no_run_power: N("there is no running power data"),
   too_short: N("it is shorter than the test"),
   no_laps: N("it has no laps"),
   no_test_laps: N("no lap has the length of the test"),
@@ -49,6 +50,7 @@ const VALUE_NAMES = {
   lthr: N("Threshold heart rate"),
   threshold_pace: N("Threshold pace"),
   max_hr: N("Max heart rate"),
+  threshold_power: N("Running power threshold"),
 };
 const STATUS_NAMES = {
   proposed: N("waiting for you"),
@@ -66,6 +68,14 @@ export function markCardHtml(a) {
   return `<section class="card" aria-labelledby="activity-marks-title"><h2 id="activity-marks-title">${esc(title)}</h2>
     <ul>${items}</ul>
     <p><a href="#/zones">${esc(t("Zones & thresholds"))}</a></p></section>`;
+}
+
+// A run whose power comes from another source than the running power threshold (#327):
+// running power differs between devices, so the power zones may not fit this run.
+export function powerSourceHtml(a) {
+  const check = a.power_source;
+  if (!check || !check.differs) return "";
+  return `<p class="notice warning" data-power-source-warning>${esc(t("This run's power comes from {activity}, your running power threshold from {threshold}. Running power differs between devices, so your power zones may not fit this run.", { activity: check.activity_source, threshold: check.threshold_source }))}</p>`;
 }
 
 function thresholdValue(row) {

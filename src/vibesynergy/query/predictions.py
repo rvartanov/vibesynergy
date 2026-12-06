@@ -17,7 +17,8 @@ from sqlalchemy import and_, select, update
 from sqlalchemy.engine import Connection, Engine
 
 from vibesynergy.core.timeutil import Window, utc_now
-from vibesynergy.query import catalog
+from vibesynergy.query import catalog, coach_retract
+from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.query.coach_workouts import COACH_ENTRY_TYPES, coach_row
 from vibesynergy.store.schema import (
     activity_unified,
@@ -173,8 +174,12 @@ def coach_entries(
     entry_type: str | None = None,
     *,
     subject_id: int = 1,
+    include_retracted: bool = False,
 ) -> list[dict[str, Any]]:
-    """Typed coach entries in the period, newest first, with predictions attached."""
+    """Typed coach entries in the period, newest first, with predictions attached.
+
+    A retracted entry (#80) is left out unless ``include_retracted``; then every entry has
+    ``retracted`` (who, when and why) or None."""
     if entry_type is not None and entry_type not in COACH_ENTRY_TYPES:
         names = ", ".join(sorted(COACH_ENTRY_TYPES))
         raise ValueError(f"entry_type must be one of {names}")
@@ -189,9 +194,14 @@ def coach_entries(
     )
     if entry_type is not None:
         stmt = stmt.where(coach_decision_log.c.entry_type == entry_type)
+    if not include_retracted:
+        stmt = stmt.where(not_retracted())
     with engine.connect() as conn:
         rows = conn.execute(stmt).mappings().all()
-        return [_published_entry(conn, row) for row in rows]
+        out = [_published_entry(conn, row) for row in rows]
+        if include_retracted:
+            coach_retract.attach(conn, out)
+        return out
 
 
 def activity_assessments(
@@ -230,6 +240,7 @@ def activity_assessments(
                     coach_decision_log.c.subject_id == subject_id,
                     coach_decision_log.c.entry_type == "activity_assessment",
                     coach_decision_log.c.for_date >= day - timedelta(days=1),
+                    not_retracted(),
                 )
                 .order_by(coach_decision_log.c.at.desc(), coach_decision_log.c.id.desc())
             )
