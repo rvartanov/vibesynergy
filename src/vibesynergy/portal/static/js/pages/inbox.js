@@ -71,6 +71,22 @@ export function planChangeText(change) {
   }
 }
 
+// A plan change an AI app applied because you agreed in the chat (#319): what, which app,
+// your words, and Undo while it can be undone.
+function chatChangeHtml(item) {
+  const name = item.author_name || t("an AI app");
+  const undone = item.status === "undone";
+  const undo = undone
+    ? `<span class="sub">${esc(t("Undone."))}</span>`
+    : item.undo_available
+      ? `<button class="btn" type="button" data-chat-undo="${esc(String(item.id))}">${esc(t("Undo"))}</button>`
+      : `<span class="sub">${esc(t(item.undo_why || ""))}</span>`;
+  return `<li data-chat-change="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>
+    <span>${esc(planChangeText(item.change))}</span>
+    <p class="sub">${esc(t("Agreed in the chat with {name}: “{words}”", { name, words: item.confirmation || "" }))} ${esc(item.why || "")}</p>
+    <p class="actions">${undo} <span class="sub" data-chat-status role="status"></span></p></li>`;
+}
+
 function proposalHtml(item) {
   const who = item.role === "advisory"
     ? t("Proposed by {name}, advisory AI coach.", { name: item.author_name || t("an AI coach") })
@@ -185,6 +201,7 @@ function conflictHtml(item) {
 
 function noticeHtml(n) {
   if (n.kind === "plan_conflict") return conflictHtml(n);
+  if (n.kind === "plan_chat_change") return chatChangeHtml(n);
   return `<li${n.advice ? " data-advice-notice" : ""}><span class="chip ${n.advice ? "info" : "warning"}">${esc(n.advice ? t("Advice") : t("Notice"))}</span> <a href="${esc(n.link)}">${esc(noticeText(n))}</a></li>`;
 }
 
@@ -220,6 +237,36 @@ export async function render(view, { stale }) {
       }
     });
   };
+  // Undo a change an AI app applied from the chat (#319).
+  view.querySelectorAll("[data-chat-undo]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const row = button.closest("[data-chat-change]");
+      const status = row.querySelector("[data-chat-status]");
+      button.disabled = true;
+      try {
+        await post(`plan_chat_changes/${button.dataset.chatUndo}/undo`, {});
+        if (stale()) return;
+        await render(view, { stale });
+      } catch (error) {
+        if (stale() || !row.isConnected) return;
+        status.textContent = t(error.message);
+        button.disabled = false;
+      }
+    });
+  });
+  // A link from an AI app (#319) opens one proposal or change: show it first.
+  const asked = new URLSearchParams(location.hash.split("?")[1] || "");
+  const wanted = asked.get("proposal")
+    ? view.querySelector(`[data-plan-proposal="${CSS.escape(asked.get("proposal"))}"]`)
+    : asked.get("change")
+      ? view.querySelector(`[data-chat-change="${CSS.escape(asked.get("change"))}"]`)
+      : null;
+  if (wanted) {
+    wanted.classList.add("inbox-target");
+    wanted.setAttribute("tabindex", "-1");
+    wanted.scrollIntoView({ block: "center" });
+    wanted.focus({ preventScroll: true });
+  }
   view.querySelectorAll("[data-proposal-approve]").forEach((b) => decide(b, "approve"));
   view.querySelectorAll("[data-proposal-reject]").forEach((b) => decide(b, "reject"));
   bindGroupTrainings(view);

@@ -176,10 +176,35 @@ def _plan_conflicts(rt: Any) -> list[dict[str, Any]]:
     ]
 
 
+def _chat_changes(engine: Engine, today: date) -> list[dict[str, Any]]:
+    """Plan changes an AI app applied because the athlete agreed in the chat (#319): what,
+    which app, his words, and Undo while it can be undone."""
+    from vibesynergy.query import chat_approval
+
+    return [
+        {
+            "kind": "plan_chat_change",
+            "id": c["id"],
+            "author_name": c["author_name"],
+            "change": c["summary"],
+            "confirmation": c["confirmation"],
+            "why": c["reason"],
+            "at": c["created_at"],
+            "status": c["status"],
+            "undo_available": c["undo_available"],
+            "undo_why": c.get("undo_why"),
+            "link": c["link"],
+        }
+        for c in chat_approval.recent(engine, today)
+    ]
+
+
 def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
     from vibesynergy.query import coach_tasks, horizon
 
     out: list[dict[str, Any]] = []
+    with contextlib.suppress(Exception):  # a notice must never break the list
+        out.extend(_chat_changes(rt.engine, today))
     with contextlib.suppress(Exception):  # a notice must never break the list
         out.extend(_plan_conflicts(rt))
     with contextlib.suppress(Exception):

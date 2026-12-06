@@ -32,8 +32,8 @@ you yours under `connection` (`role`, `may`, `key_suffix`).
 | Role | What it is | Coach entries | Plan |
 | --- | --- | --- | --- |
 | **The athlete's own agent** (`own`) | An interactive session acting on the athlete's request | Its writes count as approved | Writes directly (with `plan.write`) |
-| **Primary AI coach** (`primary`) | The one AI coach that gives the daily advice; by default the AI coach inside VibeSynergy | Its morning and evening entry is *the* daily advice | Needs `approval_id`; without one the change is stored as a proposal |
-| **Advisory AI coach** (`advisory`) | A second opinion: notes, assessments and proposals | Its morning and evening entry is shown as a **second opinion** beside the advice, never as the advice | Always a proposal; no intervals.icu writes, no publishing, no direct KB or memory writes |
+| **Primary AI coach** (`primary`) | The one AI coach that gives the daily advice; by default the AI coach inside VibeSynergy | Its morning and evening entry is *the* daily advice | Needs `approval_id`; without one the change is stored as a proposal, unless the athlete agreed in the chat and allowed the app (below) |
+| **Advisory AI coach** (`advisory`) | A second opinion: notes, assessments and proposals | Its morning and evening entry is shown as a **second opinion** beside the advice, never as the advice | A proposal, unless the athlete agreed in the chat and allowed the app (below); no intervals.icu writes, no publishing, no direct KB or memory writes |
 
 There is **exactly one primary AI coach** at a time. A connection the athlete has not given a
 role is advisory. A write outside your role is refused with an error that says what to do
@@ -46,6 +46,25 @@ athlete approves or rejects it under Waiting for you. Approving carries it out; 
 write it again. The primary AI coach writes directly only with `approval_id`:
 `proposal:<id>` (a proposal the athlete approved) or `reply:<id>` (his 'akkoord' reply to a
 coach entry), not older than 48 hours. A reference that does not hold is refused.
+
+Every proposal answers `status: "waiting"`, its `proposal_id` and `link`, the portal path to
+that one proposal (`#/inbox?proposal=<id>` after `meta.portal_url`). Tell the athlete it waits
+there; he signs in as usual to approve it.
+
+**Agreed in the chat (#319).** When the athlete allowed your app in Settings ("May apply plan
+changes I agreed to in the chat"), a session change, move, skip or put-back, a week note and
+a weekly target he explicitly agreed to in the chat can be applied at once. Ask him first, in
+plain words, about this one change ("Zal ik de duurloop van donderdag naar zaterdag
+verplaatsen?"); only after his explicit yes send the plan tool with `athlete_confirmed: true`,
+`confirmation` with his own words of agreement (at most 200 characters, quoted, not your
+summary) and an `idempotency_key` of your own. One yes covers one change, once: ask again
+for the next one, and never reuse a key or a yes. The answer is `status: "applied"` with a
+`change_id` and how to undo it (tell him), or `status: "waiting"` with `held_because` when
+the setting is off, his words are no clear yes, or the checks hold it back (season planning,
+a past day, a higher weekly target, the day's safety rules, a running revision): then say it
+waits for him under Waiting for you. Races, builder settings, thresholds, the knowledge base
+and undoing a revision are never applied from a chat. The change log shows your app,
+"agreed in chat" and his words, and he can undo it.
 
 **Standing approval: filling the horizon.** The primary AI coach may add a new session
 (`vibesynergy_plan_session_set` without `session_id`) without `approval_id` when that slot

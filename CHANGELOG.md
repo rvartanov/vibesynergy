@@ -13,6 +13,18 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- An AI app can carry out a plan change you agreed to in the chat (#319). Under Settings →
+  Sharing → Coach apps each app and token (other than your own agent) has "May apply plan
+  changes I agreed to in the chat", off by default. With it on, a change you explicitly said
+  yes to in that chat (a session changed, moved, skipped or put back, a week note or a lower
+  weekly target) is carried out at once instead of waiting for you, once. The change log and
+  the Coach page say which app did it, "agreed in chat" and your words, and Waiting for you
+  lists it with **Undo**. A change the safety rules hold back, season planning beyond the plan
+  horizon, a higher target, races, builder settings, thresholds and the knowledge base still
+  wait for you. AI apps send `athlete_confirmed: true` with your words (`confirmation`) and an
+  `idempotency_key`; every proposal now answers `status: "waiting"` with its id and the link
+  to it under Waiting for you, and an applied change answers `status: "applied"` with how to
+  undo it.
 - A skipped session can be put back (#330). In the calendar's day and under Plan → Week a
   skipped session shows with **Put back**; it returns exactly as it was before the skip (same
   workout, same day), and intervals.icu and Garmin get it again within minutes. A skip by your

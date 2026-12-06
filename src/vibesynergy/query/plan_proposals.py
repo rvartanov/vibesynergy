@@ -626,7 +626,23 @@ def gate(
         author_name=author_name,
         role=role,
     )
+    return waiting(found, role)
+
+
+def proposal_link(proposal_id: int) -> str:
+    """The portal path to one proposal under Waiting for you (#319): the athlete signs in
+    as always and approves it there. Never a link that approves by itself."""
+    return f"#/inbox?proposal={proposal_id}"
+
+
+def waiting(found: dict[str, Any], role: str) -> dict[str, Any]:
+    """What a plan tool returns when its change is stored as a proposal (#319): ``status``
+    ``waiting``, the proposal id and the portal path to it, so the app can tell the athlete
+    where to approve it."""
     return {
+        "status": "waiting",
+        "proposal_id": found["id"],
+        "link": proposal_link(found["id"]),
         "proposal": found,
         "written": False,
         "note": (

@@ -881,6 +881,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   9 days by default, #229), in a week that has its note. An advisory AI coach's advice
   shows as "Second opinion" with the day's advice on the start page and the Coach page,
   flagged where it differs from your AI coach in safety level or a session decision.
+- **Plan changes you agreed to in the chat** (#319, Settings → Sharing → Coach apps, per app,
+  off by default): "May apply plan changes I agreed to in the chat". When you say yes in the
+  chat with that app to one change (a session changed, moved, skipped or put back, a week
+  note, a lower weekly target), it is carried out at once, once, instead of waiting for you.
+  The change log and the Coach page say which app did it, "agreed in chat" and your words;
+  Waiting for you lists it with Undo. A change the safety rules hold back (a day the floor
+  says rest or no hard training, a higher target, season planning beyond the plan horizon,
+  a past day) still waits for you, and races, builder settings, thresholds and the knowledge
+  base never apply from a chat. Every waiting proposal gives the app the link to it under
+  Waiting for you, so it can tell you where to approve it.
 
 ## Publishing
 

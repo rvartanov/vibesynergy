@@ -164,6 +164,11 @@ class RoleRequest(BaseModel):
     role: str
 
 
+class ChatApplyRequest(BaseModel):
+    client_id: str = Field(min_length=1, max_length=200)
+    on: bool
+
+
 class HostChange(BaseModel):
     action: str  # add | remove
     host: str
@@ -1040,10 +1045,16 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         from vibesynergy.mcp import roles
 
         found = roles.stored(rt.engine)
+        # May the app apply plan changes the athlete agreed to in the chat (#319)?
+        from vibesynergy.query import chat_approval
+
+        chat = chat_approval.all_enabled(rt.engine)
         for row in rows:
             row["role"] = roles.role_of(rt.engine, row["client_id"], found)
+            row["chat_apply"] = row["client_id"] in chat
         for row in tokens:
             row["role"] = roles.role_of(rt.engine, f"pat:{row['id']}", found)
+            row["chat_apply"] = f"pat:{row['id']}" in chat
         store = SecretStore(settings.secrets_dir, "mcp")
         return {
             "clients": rows,
@@ -1088,6 +1099,20 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         if request.client_id not in known:
             raise ValueError("No app or token with that id.")
         roles.set_role(rt.engine, request.client_id, request.role)
+        return {"data": _mcp_payload()}
+
+    @router.post("/mcp/chat_apply")
+    def set_chat_apply(request: ChatApplyRequest) -> dict[str, Any]:
+        """Per app (#319): may it apply plan changes the athlete agreed to in the chat? Off
+        by default. Only here, in the athlete's own portal: no MCP tool switches it. The
+        change is in the audit log (``coach.chat_apply.set``)."""
+        from vibesynergy.query import chat_approval
+
+        known = {row["client_id"] for row in mcp_oauth.list_clients(rt.engine)}
+        known |= {f"pat:{row['id']}" for row in mcp_oauth.list_personal_access_tokens(rt.engine)}
+        if request.client_id not in known:
+            raise ValueError("No app or token with that id.")
+        chat_approval.set_enabled(rt.engine, request.client_id, request.on)
         return {"data": _mcp_payload()}
 
     @router.get("/mcp/pats")

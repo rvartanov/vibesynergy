@@ -141,6 +141,11 @@ The harness is provider- and model-agnostic in operation too: rights and contrac
   reference in `query/plan_proposals.py`). A new write tool must be given a policy: a test
   fails otherwise.
 - **Proposals** wait under Waiting for you; approving carries the stored tool call out.
+  Every proposal answers `status: "waiting"` with its id and the portal path to it.
+- **Agreed in the chat** (#319, `query/chat_approval.py`): for an app the athlete allowed
+  (per app, off by default), a session, week-note or weekly-target change he agreed to in
+  the chat (`athlete_confirmed` with his words) applies once, visibly, with undo; the
+  safety floor, the plan horizon and a higher target still turn it into a proposal.
 - **Standing approval for horizon fills** (the athlete's decision of 19-11-2026): the
   primary AI coach may add a new session without a separate approval when the slot (that
   day and slot or sport) never held a session, the day is inside the plan horizon (the one
@@ -238,7 +243,8 @@ channels, and the delivery code enforces it for what VibeSynergy sends
    - what needs the athlete's approval (a proposal, then "akkoord", then execute), by the
      writer's role (#118): the athlete's own agent writes as approved; the primary AI coach
      needs an approval reference for a plan change, else it becomes a proposal; an advisory
-     AI coach writes notes, second opinions and proposals only. The server enforces it for
+     AI coach writes notes, second opinions and proposals only, except a plan change the
+     athlete agreed to in the chat for an app he allowed (#319). The server enforces it for
      every write tool (`mcp/roles.py`, `query/plan_proposals.py`);
    - the output checked against the contract.
 6. **Delivery**: mail, push, portal, Strava and Garmin, following the communication rule.
