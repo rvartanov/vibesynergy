@@ -450,7 +450,7 @@ class LimitRequest(BaseModel):
 
     text: str | None = None
     injury_id: str | None = None
-    action: str | None = None  # change | end (for an existing limit)
+    action: str | None = None  # change | confirm | end (for an existing limit)
     reason: str | None = None
 
 

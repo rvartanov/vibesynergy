@@ -113,10 +113,10 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_checkin": OPEN,
     "vibesynergy_sleep_check_set": OPEN,
     "vibesynergy_log_injury": OPEN,
-    # Limits (#332): the athlete's own words, like the injury log; the plan follows them.
-    "vibesynergy_limit_add": OPEN,
-    "vibesynergy_limit_change": OPEN,
-    "vibesynergy_limit_end": OPEN,
+    # A limit changes the plan (#332): the plan's rules, never the chat agreement (#319).
+    "vibesynergy_limit_add": PLAN,
+    "vibesynergy_limit_change": PLAN,
+    "vibesynergy_limit_end": PLAN,
     "vibesynergy_activity_set_effort": OPEN,
     "vibesynergy_activity_set_coaching": OPEN,
     "vibesynergy_activity_set_purpose": OPEN,

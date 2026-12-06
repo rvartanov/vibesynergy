@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from vibesynergy.core.timeutil import Window
-from vibesynergy.mcp.identity import note_source
+from vibesynergy.mcp.identity import current_author, current_label, current_scopes, note_source
 from vibesynergy.mcp.server import (
     DESTRUCTIVE,
     READ,
@@ -263,83 +263,165 @@ def register(kit: ToolKit) -> None:
         return diary_changed(out, warnings=warnings)
 
     # Limits (#332): lasting conditions to train around, next to the complaints -----------
+    # A limit changes the plan, so it follows the plan's rules (plan_proposals.gate): the
+    # athlete's own agent writes at once; an AI coach's change is a proposal under Waiting
+    # for you (the primary AI coach's with approval_id at once). The one exception: the
+    # primary AI coach may narrow its reading at once (a false positive dropped).
 
-    def _limit_changed(saved: dict[str, Any]) -> dict[str, Any]:
-        followed = limits.follow(rt, saved, author=note_source(), today=today())
-        return diary_changed({**saved["limit"], "plan": followed})
+    def _limit_write(
+        tool_name: str,
+        arguments: dict[str, Any],
+        *,
+        reason: str | None,
+        approval_id: str | None,
+        narrowing: bool = False,
+    ) -> dict[str, Any]:
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        from vibesynergy.mcp import roles
+        from vibesynergy.mcp.scopes import scope_denied
+        from vibesynergy.query import plan_proposals
+
+        arguments = {k: v for k, v in arguments.items() if v is not None and v is not False}
+        role = roles.current(engine)
+        if not (role == roles.PRIMARY and narrowing and not approval_id):
+            held = plan_proposals.gate(
+                engine,
+                tool_name,
+                arguments,
+                reason=(reason or "").strip() or "the athlete's limit",
+                approval_id=approval_id,
+                author=current_author() or note_source() or "mcp",
+                author_name=current_label(),
+            )
+            if held is not None:
+                return envelope(held)
+        if "diary.write" not in current_scopes():
+            raise ToolError(scope_denied("diary.write"))
+        out = limits.execute(
+            rt, tool_name, arguments, author=note_source(), today=today(), reason=reason or ""
+        )
+        warnings = out.pop("warnings", [])
+        return diary_changed(out, warnings=warnings) if warnings else diary_changed(out)
 
     @tool(READ, "read")
     def vibesynergy_limits(include_ended: bool = True) -> dict[str, Any]:
         """The athlete's limits (Health → Complaints → Limits): lasting conditions he trains
         around ("no jumping while the knee is sore", "no overhead pressing for now"), unlike
         a complaint, which starts, is followed and ends. Per limit: text (his own words, the
-        source), reading (what VibeSynergy understood: sports paused, exercises with code or
-        label_contains and action exclude or adjust, until, review_on, kind advised or
-        preference, note), read_by (parser or ai), understood (the reading in words),
-        status (active or ended, never deleted), past_until and review_due, and history
-        (old and new text and reading, author, when, the plan revision it caused). A limit
-        narrows what a method offers; it never loosens a safety rule."""
+        source), reading (what VibeSynergy understood: sports paused, suggested_sports (a
+        pause read from his words that waits for his confirmation and does nothing yet),
+        exercises with code or label_contains, action exclude, adjust (take care: his words
+        go on that exercise's step) or allow, and said (his instruction), until, review_on,
+        kind advised or preference, note), read_by (parser or ai), understood (the reading
+        in words), status (active or ended, never deleted), past_until and review_due, and
+        history (old and new text and reading, author, when, the plan revision it caused).
+        A limit narrows what a method offers; it never loosens a safety rule."""
         return envelope({"limits": limits.listing(engine, today(), include_ended=include_ended)})
 
     @tool(WRITE, "diary.write")
-    def vibesynergy_limit_add(text: str, injury_id: str | None = None) -> dict[str, Any]:
+    def vibesynergy_limit_add(
+        text: str,
+        injury_id: str | None = None,
+        confirm_sports: bool = False,
+        reason: str | None = None,
+        approval_id: str | None = None,
+    ) -> dict[str, Any]:
         """Add a limit in the athlete's own words, as one text: a request or a question
         ("no overhead pressing for now, my shoulder needs rest"; "no runs until 15 March,
-        my physio's advice"). Only what he said or confirmed. injury_id: the complaint it
-        came from, when one. VibeSynergy reads the text (shown as understood); check the
-        reading and correct it with vibesynergy_limit_change(reading=...). The plan follows
-        at once as one revision with undo: excluded exercises leave the strength, mobility
-        and core workouts from tomorrow, a paused sport's sessions go."""
-        saved = limits.add(engine, text, author=note_source(), today=today(), injury_id=injury_id)
-        return _limit_changed(saved)
+        my physio's advice"). Only what he said. injury_id: the complaint it came from.
+        VibeSynergy reads the text (understood). A sport pause it reads is only a suggestion
+        until he confirms it: confirm_sports=true when he explicitly asked to pause that
+        sport. A limit changes the plan, so it follows the plan's rules: the athlete's own
+        agent writes it at once and the plan follows as one revision with undo; an AI
+        coach's limit is stored as a proposal he approves under Waiting for you (status
+        waiting), the primary AI coach's at once with approval_id ('proposal:<id>' or
+        'reply:<id>'). Never through a chat agreement. warnings say when it would leave too
+        little of the plan."""
+        return _limit_write(
+            "vibesynergy_limit_add",
+            {"text": text, "injury_id": injury_id, "confirm_sports": confirm_sports},
+            reason=reason,
+            approval_id=approval_id,
+        )
 
     @tool(WRITE, "diary.write")
     def vibesynergy_limit_change(
         limit_id: str,
         text: str | None = None,
         reading: dict[str, Any] | None = None,
+        confirm_sports: bool = False,
         reason: str | None = None,
+        approval_id: str | None = None,
     ) -> dict[str, Any]:
         """Change a limit: text is a new wording by the athlete (read again), reading is
-        your corrected reading of his words (when the parser got it wrong or missed
-        something). reading: {"sports": [run, ride, swim, strength, mobility, core] it
-        pauses, "exercises": [{"code": a Garmin exercise code or category such as PLYO,
-        SQUAT or LUNGE/WALKING_LUNGE, or "label_contains": words in the workout method's
-        exercise label, "label": what to call it, "action": "exclude" or "adjust"}],
-        "until": YYYY-MM-DD or null, "review_on": YYYY-MM-DD or null, "kind": "advised",
-        "preference" or null, "temporary": true/false, "note": a short explanation}.
-        The most specific rule wins per exercise ("no squats" with "SQUAT/GOBLET_SQUAT
-        adjust" keeps the goblet squat). Never widen what he asked; the text stays the source. The
-        old and new versions are kept in the history; the plan follows as one revision."""
-        saved = limits.change(
-            engine,
-            limit_id,
-            author=note_source(),
-            today=today(),
-            text=text,
-            reading=reading,
-            reason=reason,
+        your corrected reading of his words, confirm_sports confirms the sport pauses
+        suggested from them. reading: {"sports": [run, ride, swim, strength, mobility,
+        core] it pauses, "suggested_sports": [...], "exercises": [{"code": a Garmin exercise
+        code or category such as PLYO, SQUAT or LUNGE/WALKING_LUNGE, or "label_contains":
+        words in the method's exercise label, "label", "action": "exclude", "adjust" or
+        "allow", "said": his words for it}], "until": YYYY-MM-DD or null, "review_on",
+        "kind": "advised", "preference" or null, "temporary", "note"}. Per limit the most
+        specific rule wins per exercise ("SQUAT exclude" with "SQUAT/GOBLET_SQUAT allow"
+        keeps the goblet squat). The text stays the source. Rights: the athlete's own agent
+        changes at once. The primary AI coach may NARROW the reading at once (fewer or
+        narrower sports and exercises, a milder action, an earlier end: a false positive
+        dropped); anything wider, a new text, a confirmation and every change by an advisory
+        AI coach is a proposal the athlete approves (status waiting), unless the primary
+        gives approval_id. The plan follows as one revision with undo."""
+        current = limits.get(engine, limit_id, today())
+        narrowing = (
+            reading is not None
+            and text is None
+            and not confirm_sports
+            and limits.narrows(current["reading"], limits.check_reading(reading))
         )
-        return _limit_changed(saved)
+        return _limit_write(
+            "vibesynergy_limit_change",
+            {
+                "limit_id": limit_id,
+                "text": text,
+                "reading": reading,
+                "confirm_sports": confirm_sports,
+            },
+            reason=reason,
+            approval_id=approval_id,
+            narrowing=narrowing,
+        )
 
     @tool(WRITE, "diary.write")
-    def vibesynergy_limit_end(limit_id: str, reason: str | None = None) -> dict[str, Any]:
+    def vibesynergy_limit_end(
+        limit_id: str, reason: str | None = None, approval_id: str | None = None
+    ) -> dict[str, Any]:
         """End a limit on the athlete's word. It stays in the history as ended, never
         deleted. An advised limit ended before its date needs reason: who cleared it, or
-        that it is his own decision. The plan follows: from next Monday the season is
-        built as the method would have it (a paused sport returns gradually, by the
-        method's rules for a return after a break); past sessions never change."""
-        saved = limits.end(engine, limit_id, author=note_source(), today=today(), reason=reason)
-        return _limit_changed(saved)
+        that it is his own decision. Rights as for vibesynergy_limit_add: an AI coach's end
+        is a proposal the athlete approves (the primary's at once with approval_id). The
+        plan follows: the season is built again as the method has it; past sessions never
+        change. There is no separate return ramp: the revision's cause reaches the replan
+        run of the AI coach, which eases a paused sport back in."""
+        return _limit_write(
+            "vibesynergy_limit_end",
+            {"limit_id": limit_id, "reason": reason},
+            reason=reason,
+            approval_id=approval_id,
+        )
 
     @tool(WRITE, "coach.write")
-    def vibesynergy_limit_from_memory(item_id: str, apply: bool = False) -> dict[str, Any]:
+    def vibesynergy_limit_from_memory(
+        item_id: str, apply: bool = False, approval_id: str | None = None
+    ) -> dict[str, Any]:
         """Move one item of the AI coach's memory (vibesynergy_coach_state: the context's
         constraints, by id) that is really a physical limit into Limits, its text word for
         word, and retire the memory item (it stays in the memory's history with its undo).
         One source for the restriction from then on. apply=false (the default) only shows
         what it would do and how the text reads; apply=true carries it out, and the plan
-        follows like any new limit. Only on the athlete's word."""
+        follows like any new limit. Safe to call again when a move was interrupted. The
+        athlete's own agent only, or the primary AI coach with approval_id."""
+        from vibesynergy.query import plan_proposals
+
+        if apply:
+            plan_proposals.require_approval(engine, "vibesynergy_limit_from_memory", approval_id)
         moved = limits.from_memory(
             engine, item_id, author=note_source(), today=today(), apply=apply
         )

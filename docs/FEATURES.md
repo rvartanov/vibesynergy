@@ -752,17 +752,23 @@ Details: [SOURCES.md](SOURCES.md).
   reload. A link that shares the diary also shows the complaints.
 - **Limits** (#332), under Complaints: a complaint starts, is followed and ends; a limit is
   something you train around for longer ("no jumping while my knee is sore", "no overhead
-  pressing"). A limit is one free text in your own words, in the portal or through an AI
-  app. VibeSynergy reads it when you save (sports paused, exercises left out or taken care
-  with, until when, a review date, advised by a professional or your own preference) and
-  shows "Understood as …" under it; you correct that by changing the wording, an AI coach by
-  correcting the reading. The plan follows at once as a normal plan revision with log and
-  Undo: strength, mobility and core workouts leave out excluded exercises and say so in the
-  workout, a paused sport gets no sessions until its date (the season is rebuilt from next
-  Monday), and the season notes name what was left out. Agreements and past days stay as
+  pressing"). A limit is one free text in your own words. VibeSynergy reads it when you
+  save (exercises left out or taken care with, until when, a review date, advised by a
+  professional or your own preference) and shows "Understood as …" under it; you correct
+  that by changing the wording. It reads carefully: "no deadlift from the floor" takes care
+  with deadlifts rather than leaving them all out, "goblet is fine" keeps the goblet squat,
+  and "no running in the dark" pauses nothing. A pause of a whole sport read from your words
+  is only a suggestion until you tap **Confirm the pause**. The plan follows at once as a
+  normal plan revision with log and Undo (Undo also takes the limit back): strength,
+  mobility and core workouts leave out excluded exercises and say so in the workout, an
+  exercise to take care with carries your words on its own step, a workout with no exercise
+  left is dropped with a note, a confirmed pause leaves out that sport until its date (the
+  season is rebuilt from next Monday), and the season notes name what was left out. You get a
+  warning when a limit would leave too little of the plan. Agreements and past days stay as
   they are. Every change is kept (old and new text, the reading, who, when and the plan
   revision it caused); an ended limit folds away and is never deleted. Ending a limit a
-  professional advised asks who cleared it. One limit is open at a time.
+  professional advised asks who cleared it. An AI coach's limit, change or end is a proposal
+  under Waiting for you; a share link only reads limits. One limit is open at a time.
 - **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and day by
   day your notes, morning check-ins (stay in VibeSynergy) and workouts; optional private copy
   of notes to intervals.icu. The check-in is made on Today or with +.

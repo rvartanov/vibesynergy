@@ -47,7 +47,14 @@ PORTAL = {"x-vibesynergy": "portal"}
 
 def test_the_parser_reads_exercises_sports_dates_and_kind() -> None:
     jumping = limits.parse("No jumping while the knee is sore", TODAY)
-    assert jumping["exercises"] == [{"label": "jumping", "action": "exclude", "code": "PLYO"}]
+    assert jumping["exercises"] == [
+        {
+            "label": "jumping",
+            "action": "exclude",
+            "code": "PLYO",
+            "said": "No jumping while the knee is sore",
+        }
+    ]
     assert jumping["sports"] == [] and jumping["until"] is None and not jumping["temporary"]
 
     pressing = limits.parse("no overhead pressing for now, my shoulder needs rest", TODAY)
@@ -59,16 +66,73 @@ def test_the_parser_reads_exercises_sports_dates_and_kind() -> None:
     assert trail["sports"] == [] and trail["exercises"] == []
     assert trail["until"] == "2027-01-31" and trail["kind"] == "preference"
 
-    # Dutch, a sport paused, a date without a year (the next one) and advised.
+    # Dutch, a sport pause (only suggested: the parser never pauses a sport by itself), a
+    # date without a year (the next one) and advised.
     swim = limits.parse("geen zwemmen tot 15 maart, advies van de fysio", TODAY)
-    assert swim["sports"] == ["swim"] and swim["until"] == "2027-03-15"
-    assert swim["kind"] == "advised"
+    assert swim["sports"] == [] and swim["suggested_sports"] == ["swim"]
+    assert swim["until"] == "2027-03-15" and swim["kind"] == "advised"
+    assert "waits for your confirmation" in limits.understood(swim)
 
     # "only" takes care, "no" leaves out; for n weeks gives the end.
     mixed = limits.parse("no box jumps, lunges only half depth for 3 weeks", TODAY)
     actions = {e["code"]: e["action"] for e in mixed["exercises"]}
     assert actions == {"PLYO": "exclude", "LUNGE": "adjust"}
     assert mixed["until"] == (TODAY + timedelta(days=21)).isoformat()
+
+
+# Words that look like a limit but ask nothing the parser may act on: no sport is paused or
+# suggested and no exercise left out, except what is named as the instruction itself.
+@pytest.mark.parametrize(
+    ("words", "excluded", "suggested"),
+    [
+        ("geen hardlopen op asfalt", set(), []),
+        ("ik wil niet stoppen met hardlopen", set(), []),
+        ("not more than 3 runs a week", set(), []),
+        ("no running in the dark", set(), []),
+        ("geen hardlopen in de ochtend", set(), []),
+        ("zonder hartslagband hardlopen", set(), []),
+        ("liever niet fietsen in de regen", set(), []),
+        ("no swimming in cold water", set(), []),
+        ("no gym on weekdays", set(), []),
+        ("no running before 1 march", set(), ["run"]),  # an end date, as a suggestion
+        ("don't run after strength training", set(), []),
+        ("no problem with running, just no jumps", {"PLYO"}, []),  # the jumps are the ask
+        ("geen pijn bij hardlopen, wel bij squats", set(), []),
+        ("no running two days in a row", set(), []),  # not "rows"
+    ],
+)
+def test_the_parser_leaves_conditions_and_other_noes_alone(words, excluded, suggested) -> None:
+    reading = limits.parse(words, TODAY)
+    assert reading["sports"] == []
+    assert reading["suggested_sports"] == suggested
+    assert {e["code"] for e in reading["exercises"] if e["action"] == "exclude"} == excluded
+    if suggested:
+        assert reading["until"] == "2027-02-28"  # "before 1 March": until the day before
+
+
+def test_a_qualifier_narrows_an_exercise_to_care_never_to_more() -> None:
+    method_exercises = [
+        {"code": "DEADLIFT/ROMANIAN_DEADLIFT", "label": "Romanian deadlift"},
+        {"code": "DEADLIFT/BARBELL_DEADLIFT", "label": "Deadlift"},
+        {"code": "SQUAT/GOBLET_SQUAT", "label": "Goblet squat"},
+        {"code": "SQUAT/BARBELL_BACK_SQUAT", "label": "Back squat"},
+    ]
+
+    def run(words: str) -> tuple[list[str], list[dict[str, Any]]]:
+        reading = limits.parse(words, TODAY)
+        rule = {"id": "lim_x", "text": words, "exercises": reading["exercises"]}
+        kept, changed = limits.filter_exercises(method_exercises, [rule])
+        return [e["code"] for e in kept], changed
+
+    kept, changed = run("no deadlift from the floor")
+    assert "DEADLIFT/ROMANIAN_DEADLIFT" in kept and not changed[0]["dropped"]
+    kept, changed = run("no squats with a barbell, goblet is fine")
+    assert "SQUAT/GOBLET_SQUAT" in kept and "SQUAT/BARBELL_BACK_SQUAT" in kept
+    assert changed[0]["adjusted"] == ["Back squat"]  # the goblet squat is left alone
+    # Unsure (a condition after it): take care, not leave out.
+    assert limits.parse("geen squats bij pijn", TODAY)["exercises"][0]["action"] == "adjust"
+    # Named without a request: nothing.
+    assert limits.parse("I love squats", TODAY)["exercises"] == []
 
 
 def test_understood_as_in_both_languages() -> None:
@@ -161,6 +225,22 @@ def test_an_advised_limit_ended_early_asks_who_cleared_it(runtime) -> None:
 
 def test_a_limit_shapes_only_its_period(runtime) -> None:
     saved = limits.add(runtime.engine, "no swimming for 2 weeks", author="portal", today=TODAY)
+    # A sport pause read from the words does nothing until the athlete confirms it.
+    assert limits.paused_sports(limits.active_rows(runtime.engine), TODAY) == {}
+    confirmed = limits.change(
+        runtime.engine, saved["limit"]["id"], author="portal", today=TODAY, confirm_sports=True
+    )
+    assert confirmed["limit"]["reading"]["sports"] == ["swim"]
+    assert confirmed["limit"]["history"][0]["action"] == "confirm" and confirmed["reshapes"]
+    # A new wording that still asks for it keeps the confirmed pause.
+    reworded = limits.change(
+        runtime.engine,
+        saved["limit"]["id"],
+        author="portal",
+        today=TODAY,
+        text="no swimming for 2 weeks please",
+    )
+    assert reworded["limit"]["reading"]["sports"] == ["swim"]
     rows = limits.active_rows(runtime.engine)
     assert "swim" in limits.paused_sports(rows, TODAY + timedelta(days=3))
     assert limits.paused_sports(rows, TODAY + timedelta(days=15)) == {}
@@ -195,7 +275,7 @@ def test_render_leaves_out_an_excluded_exercise_and_says_why() -> None:
     ]
     limited = workout_library.render(template, "nl", method, limits=rules, **params)
     assert "SQUAT/" not in limited["text"]
-    assert "Aangepast voor je beperking “geen squats”" in limited["text"]
+    assert "Aangepast voor je beperking: zonder " in limited["text"]
     assert limited["limits"][0]["dropped"]
     assert limits.touched(limited["text"]) and not limits.touched(plain["text"])
     # A more specific rule to take care with keeps that one exercise.
@@ -204,9 +284,44 @@ def test_render_leaves_out_an_excluded_exercise_and_says_why() -> None:
         for e in method.values(template).get("exercises")
         if e["code"].startswith("SQUAT/")
     )
-    rules[0]["exercises"].append({"code": keep, "label": "that squat", "action": "adjust"})
+    rules[0]["exercises"].append(
+        {"code": keep, "label": "that squat", "action": "adjust", "said": "only to knee height"}
+    )
     careful = workout_library.render(template, "en", method, limits=rules, **params)
     assert keep in careful["text"] and "take care with" in careful["text"]
+    # The athlete's words on that exercise's own step, and in the workout's line.
+    (step,) = [line for line in careful["text"].splitlines() if line.startswith(keep)]
+    assert "only to knee height" in step
+    assert "(“only to knee height”)" in careful["text"]
+
+
+def test_a_long_limit_shows_its_instruction_not_its_start() -> None:
+    method = workout_method.seed_method()
+    template, params = _strength_template(method)
+    words = "My physio and I talked for a long time about my knee and my plans. " * 4
+    words += "No squats."
+    reading = limits.parse(words, TODAY)
+    rules = [{"id": "lim_x", "text": words, "exercises": reading["exercises"]}]
+    out = workout_library.render(template, "en", method, limits=rules, **params)
+    (line,) = [x for x in out["text"].splitlines() if x.startswith("Adjusted for your limit")]
+    assert "(“No squats”)" in line and "My physio" not in line and len(line) < 240
+
+
+def test_a_workout_with_no_exercise_left_is_dropped_never_empty(runtime) -> None:
+    method = workout_method.seed_method()
+    template, params = _strength_template(method)
+    codes = {e["code"].split("/")[0] for e in method.values(template).get("exercises") or []}
+    rules = [
+        {
+            "id": "lim_x",
+            "text": "nothing of it",
+            "exercises": [{"code": c, "label": c, "action": "exclude"} for c in codes],
+        }
+    ]
+    with pytest.raises(workout_library.EmptiedByLimits):
+        workout_library.render(template, "nl", method, limits=rules, **params)
+    reading = {"exercises": rules[0]["exercises"]}
+    assert any("leaves no exercise" in w for w in limits.conflicts(runtime.engine, reading))
 
 
 def _settings(rt) -> None:
@@ -241,8 +356,14 @@ def test_the_builder_leaves_out_an_excluded_exercise_and_a_paused_sport(runtime)
 
     limits.add(runtime.engine, "no squats or lunges", author="portal", today=TODAY)
     until = TODAY + timedelta(days=28)
-    limits.add(
+    # Suggested only: the swims stay until the athlete confirms the pause.
+    swim = limits.add(
         runtime.engine, f"no swimming until {until.isoformat()}", author="portal", today=TODAY
+    )
+    unconfirmed = _sessions(plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY))
+    assert any(s["sport"] == "swim" and date.fromisoformat(s["date"]) <= until for s in unconfirmed)
+    limits.change(
+        runtime.engine, swim["limit"]["id"], author="portal", today=TODAY, confirm_sports=True
     )
     season = plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY)
     after = _sessions(season)
@@ -313,28 +434,62 @@ def test_a_new_limit_is_one_revision_with_undo(runtime) -> None:
         ).scalar()
     assert linked == followed["revision"]
 
-    # Undo brings the squats back.
-    plan_revision.revert(
+    # Undo brings the squats back, and takes the limit back with it (a history row), so a
+    # later rebuild does not leave them out again.
+    undone = plan_revision.revert(
         runtime.engine, followed["revision"], author="athlete", today=TODAY, reason="undo"
+    )
+    assert undone["limits"] == [saved["limit"]["id"]]
+    assert any("SQUAT/" in plan_model.session_text(r) for r in _strength_rows(runtime))
+    after = limits.get(runtime.engine, saved["limit"]["id"], TODAY)
+    assert after["status"] == "ended" and after["history"][0]["action"] == "undo"
+    assert after["history"][0]["revision"] == followed["revision"]
+    plan_builder.apply(
+        runtime.engine,
+        runtime.settings.data_dir,
+        TODAY,
+        reason="rebuild",
+        author="client:coach-runner",
+        cause={"kind": "build"},
+        horizon_end=TODAY + timedelta(days=8),
     )
     assert any("SQUAT/" in plan_model.session_text(r) for r in _strength_rows(runtime))
 
-    # Ending the limit rebuilds them as the method has them; the workout line goes.
+    # A new limit, then ended: the sessions are built as the method has them again and the
+    # workout line goes.
     plan_revision_count = len(plan_revision.latest(runtime.engine, limit=50))
-    limits.follow(
-        runtime,
-        limits.change(
-            runtime.engine, saved["limit"]["id"], author="portal", today=TODAY, text="no squats now"
-        ),
-        author="portal",
-        today=TODAY,
-    )
-    ended = limits.end(runtime.engine, saved["limit"]["id"], author="portal", today=TODAY)
+    again = limits.add(runtime.engine, "no squats now", author="portal", today=TODAY)
+    limits.follow(runtime, again, author="portal", today=TODAY)
+    assert not any("SQUAT/" in plan_model.session_text(r) for r in _strength_rows(runtime))
+    ended = limits.end(runtime.engine, again["limit"]["id"], author="portal", today=TODAY)
     limits.follow(runtime, ended, author="portal", today=TODAY)
     rows = _strength_rows(runtime)
     assert any("SQUAT/" in plan_model.session_text(r) for r in rows)
     assert not any(limits.touched(plan_model.session_text(r)) for r in rows)
     assert len(plan_revision.latest(runtime.engine, limit=50)) > plan_revision_count
+
+
+def test_undo_of_a_changed_limit_restores_its_old_words(runtime) -> None:
+    _settings(runtime)
+    _plan(runtime)
+    plan_builder.apply(
+        runtime.engine,
+        runtime.settings.data_dir,
+        TODAY,
+        reason="build",
+        author="client:coach-runner",
+        cause={"kind": "build"},
+        horizon_end=TODAY + timedelta(days=8),
+    )
+    saved = limits.add(runtime.engine, "no planks", author="portal", today=TODAY)
+    ident = saved["limit"]["id"]
+    changed = limits.change(runtime.engine, ident, author="portal", today=TODAY, text="no squats")
+    followed = limits.follow(runtime, changed, author="portal", today=TODAY)
+    assert followed and followed["revision"]
+    plan_revision.revert(runtime.engine, followed["revision"], author="athlete", today=TODAY)
+    back = limits.get(runtime.engine, ident, TODAY)
+    assert back["status"] == "active" and back["text"] == "no planks"
+    assert [e["code"] for e in back["reading"]["exercises"]] == ["PLANK"]
 
 
 def test_follow_names_the_limit_in_the_cause(runtime) -> None:
@@ -354,7 +509,9 @@ def test_the_replan_fingerprint_sees_a_limit_and_its_end(runtime) -> None:
     from vibesynergy.coach_runner import replan
 
     before = limits.fingerprint(runtime.engine, TODAY)
-    saved = limits.add(runtime.engine, "no swimming for 1 week", author="portal", today=TODAY)
+    saved = limits.add(
+        runtime.engine, "no swimming for 1 week", author="portal", today=TODAY, confirm_sports=True
+    )
     now = limits.fingerprint(runtime.engine, TODAY)
     found = replan.limit_changes(before, now)
     assert found == {"added": [saved["limit"]["id"]], "sports": [saved["limit"]["id"]]}
@@ -384,22 +541,57 @@ def test_the_complaints_page_shows_limits_understood_and_correctable(runtime) ->
     assert changed.status_code == 200, changed.text
     assert "uitvalspassen" in changed.json()["data"]["understood"]
     page = api.get("/api/injuries", params={"lang": "nl"}).json()["data"]
-    (listed,) = page["limits"]
+    (listed,) = [x for x in page["limits"] if x["id"] == item["id"]]
     assert [h["action"] for h in listed["history"]] == ["change", "add"]
     assert listed["history"][0]["author"] == "portal"
+    # A sport pause read from the words waits for one tap.
+    swim = api.post(
+        "/api/diary/limit?lang=nl", json={"text": "geen zwemmen voor 2 weken"}, headers=PORTAL
+    ).json()["data"]
+    assert swim["reading"]["suggested_sports"] == ["swim"] and swim["reading"]["sports"] == []
+    tapped = api.post(
+        f"/api/diary/limit/{swim['id']}?lang=nl", json={"action": "confirm"}, headers=PORTAL
+    )
+    assert tapped.status_code == 200, tapped.text
+    assert tapped.json()["data"]["reading"]["sports"] == ["swim"]
     ended = api.post(f"/api/diary/limit/{item['id']}", json={"action": "end"}, headers=PORTAL)
     assert ended.status_code == 200 and ended.json()["data"]["status"] == "ended"
     empty = api.post("/api/diary/limit", json={"text": "  "}, headers=PORTAL)
     assert empty.status_code == 400
 
 
-def test_a_share_link_reads_limits_and_writes_only_with_write(runtime) -> None:
-    from vibesynergy.portal.share import Share
+PUBLIC = "server.example.ts.net"
 
-    reader = Share("x", "physio", ("injuries",), can_write=False)
-    writer = Share("y", "physio", ("injuries",), can_write=True)
-    assert reader.allows("GET", "/injuries") and not reader.allows("POST", "/diary/limit")
-    assert writer.allows("POST", "/diary/limit") and writer.allows("POST", "/diary/limit/lim_1")
+
+def test_a_share_link_only_reads_limits_even_with_write(runtime) -> None:
+    from dataclasses import replace
+
+    from vibesynergy.api.app import create_app
+    from vibesynergy.portal import share
+    from vibesynergy.portal.share import Share
+    from vibesynergy.runtime import Runtime
+
+    for pages in (("injuries",), ("diary",)):
+        writer = Share("y", "physio", pages, can_write=True)
+        assert writer.allows("GET", "/injuries")
+        assert not writer.allows("POST", "/diary/limit")
+        assert not writer.allows("POST", "/diary/limit/lim_1")
+        assert writer.allows("POST", "/diary/injury")  # complaints stay as they were
+    settings = replace(runtime.settings, server={"public_url": f"https://{PUBLIC}"})
+    rt = Runtime.open(settings)
+    try:
+        client = TestClient(create_app(rt, with_mcp=False), base_url=f"https://{PUBLIC}")
+        code, _ = share.create(rt.engine, "Physio", ["injuries"], can_write=True)
+        base = f"/vibesynergy/share/{code}"
+        headers = {"x-vibesynergy": "portal", "origin": f"https://{PUBLIC}"}
+        assert client.get(f"{base}/api/injuries").status_code == 200
+        refused = client.post(
+            f"{base}/api/diary/limit", json={"text": "no planks"}, headers=headers
+        )
+        assert refused.status_code == 403
+        assert limits.listing(rt.engine, TODAY) == []
+    finally:
+        rt.close()
 
 
 # --- MCP: rights like the injury log, and the move out of coach memory ----------------------
@@ -422,39 +614,150 @@ def _data(result) -> dict:
     return result.structured_content["data"]
 
 
-def test_mcp_limit_tools_have_the_rights_of_the_injury_log(runtime) -> None:
+def test_mcp_limit_tools_follow_the_plan_rules(runtime) -> None:
+    from vibesynergy.query import plan_proposals
+
     roles.set_role(runtime.engine, "oa-advisor", roles.ADVISORY)
+    roles.set_role(runtime.engine, "oa-primary", roles.PRIMARY)
+    roles.set_role(runtime.engine, "oa-own", roles.OWN)
+    diary = frozenset({"read", "diary.write"})
     read_only = _call(
         runtime, "oa-reader", frozenset({"read"}), "vibesynergy_limit_add", text="no planks"
     )
     assert read_only.is_error and "isn't allowed" in read_only.content[0].text
-    # Every role may write the athlete's own words (OPEN), like vibesynergy_log_injury.
-    diary = frozenset({"read", "diary.write"})
-    added = _data(_call(runtime, "oa-advisor", diary, "vibesynergy_limit_add", text="no planks"))
+
+    # The athlete's own agent writes at once.
+    added = _data(_call(runtime, "oa-own", diary, "vibesynergy_limit_add", text="no planks"))
     assert added["understood"].startswith("Leave out planks")
+
+    # An advisory and a primary AI coach without approval: a proposal, nothing written.
+    for client in ("oa-advisor", "oa-primary"):
+        held = _data(_call(runtime, client, diary, "vibesynergy_limit_add", text="no lunges"))
+        assert held["status"] == "waiting" and held["written"] is False
+        assert held["proposal"]["summary"]["action"] == "limit_add"
+    assert [x["text"] for x in limits.listing(runtime.engine, TODAY)] == ["no planks"]
+    proposal = plan_proposals.pending(runtime.engine)[0]
+    approved = plan_proposals.approve(runtime, proposal["id"])
+    assert approved["status"] == "approved"
+    assert "no lunges" in [x["text"] for x in limits.listing(runtime.engine, TODAY)]
+
+    # The primary with an approval reference writes at once.
+    with_ref = _data(
+        _call(
+            runtime,
+            "oa-primary",
+            diary,
+            "vibesynergy_limit_end",
+            limit_id=added["id"],
+            approval_id=f"proposal:{proposal['id']}",
+        )
+    )
+    assert with_ref["status"] == "ended"
+
+    # Ending, and changing the words, by an AI coach without approval: a proposal.
+    lunges = next(x for x in limits.listing(runtime.engine, TODAY) if x["text"] == "no lunges")
+    held = _data(
+        _call(runtime, "oa-primary", diary, "vibesynergy_limit_end", limit_id=lunges["id"])
+    )
+    assert held["status"] == "waiting"
+    assert limits.get(runtime.engine, lunges["id"], TODAY)["status"] == "active"
+
+    # Reading corrections: the primary may narrow at once (lunges with care instead of
+    # left out); anything wider, and an advisory's narrowing, is a proposal.
+    narrower = {"exercises": [{"code": "LUNGE", "label": "lunges", "action": "adjust"}]}
     corrected = _data(
+        _call(
+            runtime,
+            "oa-primary",
+            diary,
+            "vibesynergy_limit_change",
+            limit_id=lunges["id"],
+            reading=narrower,
+        )
+    )
+    assert (
+        corrected["read_by"] == "ai" and "take care with lunges" in corrected["understood"].lower()
+    )
+    wider = {
+        "exercises": [{"code": "LUNGE", "label": "lunges", "action": "exclude"}],
+        "sports": ["run"],
+    }
+    held = _data(
+        _call(
+            runtime,
+            "oa-primary",
+            diary,
+            "vibesynergy_limit_change",
+            limit_id=lunges["id"],
+            reading=wider,
+        )
+    )
+    assert held["status"] == "waiting"
+    assert limits.get(runtime.engine, lunges["id"], TODAY)["reading"]["sports"] == []
+    held = _data(
         _call(
             runtime,
             "oa-advisor",
             diary,
             "vibesynergy_limit_change",
-            limit_id=added["id"],
-            reading={"exercises": [{"code": "PLANK", "label": "planks", "action": "adjust"}]},
+            limit_id=lunges["id"],
+            reading={"exercises": []},
         )
     )
-    assert (
-        corrected["read_by"] == "ai" and "take care with planks" in corrected["understood"].lower()
-    )
+    assert held["status"] == "waiting"
+
     listed = _data(_call(runtime, "oa-reader", frozenset({"read"}), "vibesynergy_limits"))
     assert listed["limits"][0]["history"][0]["author"].startswith("client:")
     injuries = _data(_call(runtime, "oa-reader", frozenset({"read"}), "vibesynergy_injuries"))
-    assert injuries["limits"][0]["text"] == "no planks"
+    assert injuries["limits"][0]["text"] == "no lunges"
     state = _data(_call(runtime, "oa-reader", frozenset({"read"}), "vibesynergy_coach_state"))
-    assert state["limits"][0]["id"] == added["id"]
-    ended = _data(
-        _call(runtime, "oa-advisor", diary, "vibesynergy_limit_end", limit_id=added["id"])
+    assert state["limits"][0]["id"] == lunges["id"]
+
+
+def test_narrowing_is_only_less() -> None:
+    old = limits.check_reading(
+        {
+            "sports": ["swim"],
+            "exercises": [{"code": "SQUAT", "action": "exclude"}],
+            "until": "2027-01-31",
+        }
     )
-    assert ended["status"] == "ended"
+    assert limits.narrows(old, {**old, "sports": []})
+    assert limits.narrows(old, {**old, "until": "2027-01-10"})
+    narrower = [{"code": "SQUAT/BARBELL_BACK_SQUAT", "action": "adjust", "label": "x"}]
+    assert limits.narrows(old, {**old, "exercises": narrower})
+    assert not limits.narrows(old, {**old, "sports": ["swim", "run"]})
+    assert not limits.narrows(old, {**old, "until": None})  # lasting is longer
+    assert not limits.narrows(old, {**old, "until": "2027-02-28"})
+    wider = [{"code": "LUNGE", "action": "exclude", "label": "lunges"}]
+    assert not limits.narrows(old, {**old, "exercises": [*old["exercises"], *wider]})
+    assert not limits.narrows({**old, "kind": "advised"}, {**old, "kind": None})
+
+
+def test_a_limit_never_applies_through_a_chat_agreement(runtime) -> None:
+    from vibesynergy.query import chat_approval
+
+    found = chat_approval.blockers(
+        runtime,
+        "vibesynergy_limit_add",
+        {"text": "no planks"},
+        confirmation="ja, doe maar",
+        today=TODAY,
+        horizon=(TODAY, TODAY + timedelta(days=8)),
+    )
+    assert found == ["tool"]
+    with pytest.raises(chat_approval.ChatError):
+        chat_approval.apply(
+            runtime,
+            tool="vibesynergy_limit_add",
+            arguments={"text": "no planks"},
+            reason="agreed",
+            confirmation="ja",
+            key="k-1",
+            author="client:oa-primary",
+            app="App",
+        )
+    assert limits.listing(runtime.engine, TODAY) == []
 
 
 def test_a_coach_memory_item_moves_into_limits_word_for_word(runtime) -> None:
@@ -479,6 +782,17 @@ def test_a_coach_memory_item_moves_into_limits_word_for_word(runtime) -> None:
         apply=True,
     )
     assert refused.is_error and "Refused by this connection's role" in refused.content[0].text
+    # The primary AI coach needs the athlete's approval to move it.
+    roles.set_role(runtime.engine, "oa-primary", roles.PRIMARY)
+    unapproved = _call(
+        runtime,
+        "oa-primary",
+        frozenset({"read", "coach.write", "diary.write"}),
+        "vibesynergy_limit_from_memory",
+        item_id=item["id"],
+        apply=True,
+    )
+    assert unapproved.is_error and "approval" in unapproved.content[0].text
     roles.set_role(runtime.engine, "oa-own", roles.OWN)
     no_scope = _call(
         runtime,
@@ -530,3 +844,26 @@ def test_migration_0085_creates_and_drops_the_limit_tables(tmp_path) -> None:
         assert not {"athlete_limit", "athlete_limit_change"} & tables
     finally:
         engine.dispose()
+
+
+def test_an_interrupted_move_from_memory_finishes_on_the_next_call(runtime) -> None:
+    coach.memory_write(
+        runtime.engine,
+        "add",
+        reason="the athlete said so",
+        actor="client:made-up-coach",
+        kind="preference",
+        text="no planks",
+    )
+    item = coach.state(runtime.engine, "context")["active"]["payload"]["constraints"][0]
+    # The limit was written, then the move stopped before the memory item was retired.
+    limits.add(
+        runtime.engine, "no planks", author="cli", today=TODAY, origin=f"memory:{item['id']}"
+    )
+    done = limits.from_memory(runtime.engine, item["id"], author="cli", today=TODAY)
+    assert done["applied"] and done.get("completed")
+    assert len(limits.listing(runtime.engine, TODAY)) == 1  # not added twice
+    after = coach.state(runtime.engine, "context")["active"]["payload"]["constraints"]
+    assert [r["active"] for r in after if r["id"] == item["id"]] == [False]
+    with pytest.raises(ValueError, match="already"):
+        limits.from_memory(runtime.engine, item["id"], author="cli", today=TODAY)

@@ -2,7 +2,9 @@
 // something you train around for longer ("no jumping while my knee is sore"). One free text
 // in your own words is the limit; VibeSynergy shows what it understood from it under the
 // text, and you correct it by changing the wording. Every change is kept (old and new
-// text, who, when, the plan revision it caused); an ended limit stays, folded away.
+// text, who, when, the plan revision it caused); an ended limit stays, folded away. A
+// pause of a whole sport read from the words waits for one tap (Confirm the pause). A
+// share link only reads limits: they change the plan.
 // Each limit is one closed row (one open at a time, #334); open, it shows the text, how it
 // was understood, a form to change the wording, one to end it, and its history.
 // Nothing saves while you type; a save redraws the page with that limit open.
@@ -13,6 +15,8 @@ const ACTIONS = {
   add: "Added",
   change: "Wording changed",
   reading: "Reading corrected",
+  confirm: "Sport pause confirmed",
+  undo: "Undone with its plan revision",
   end: "Ended",
   from_memory: "Moved from coach memory",
 };
@@ -57,6 +61,13 @@ export function limitItemHtml(item, { canWrite, open = false }) {
   const facts = [t("since {date}", { date: longDate(item.started_on) })];
   if (item.ended_on) facts.push(t("ended on {date}", { date: longDate(item.ended_on) }));
   if (item.end_reason) facts.push(item.end_reason);
+  const suggested = item.reading?.suggested_sports || [];
+  const confirm = canWrite && active && suggested.length
+    ? `<form class="limit-confirm" data-limit-confirm>
+        <p class="notice info">${esc(t("Your words also read as a pause of whole sports. The plan only leaves those sessions out after you confirm."))}</p>
+        <p class="actions"><button class="btn" type="submit">${esc(t("Confirm the pause"))}</button></p>
+      </form>`
+    : "";
   const notices = [
     item.past_until ? `<p class="notice warning">${esc(t("Its end date has passed, so the plan no longer follows it. End it, or change the wording to extend it."))}</p>` : "",
     item.review_due && !item.past_until ? `<p class="notice info">${esc(t("Time to review this limit: end it, or change it."))}</p>` : "",
@@ -81,7 +92,7 @@ export function limitItemHtml(item, { canWrite, open = false }) {
       <div class="gear-panel">
         <p class="limit-understood"><b>${esc(t("Understood as:"))}</b> ${esc(item.understood)} <span class="sub">(${esc(readBy)})</span></p>
         <p class="sub">${esc(facts.join(" · "))}</p>
-        ${notices}${edit}${historyHtml(item)}
+        ${confirm}${notices}${edit}${historyHtml(item)}
       </div>
     </details>
   </li>`;
@@ -125,7 +136,7 @@ export function bindLimits(view, { post, rerender, dropForm, keepKey, language }
     try {
       const reply = await post(`diary/limit?lang=${language()}`, { text });
       dropForm(keepKey, "limit-add");
-      await rerender(reply.data.id, t("Added. Understood as: {what}", { what: reply.data.understood }));
+      await rerender(reply.data.id, [t("Added. Understood as: {what}", { what: reply.data.understood }), ...(reply.data.warnings || [])].join(" "));
     } catch (error) {
       say(status, t("Not saved: {error}", { error: error.message }), true);
     }
@@ -142,7 +153,18 @@ export function bindLimits(view, { post, rerender, dropForm, keepKey, language }
       try {
         const reply = await post(`diary/limit/${encodeURIComponent(id)}?lang=${language()}`, { action: "change", text });
         dropForm(keepKey, edit.dataset.dirtyKey);
-        await rerender(id, t("Saved. Understood as: {what}", { what: reply.data.understood }));
+        await rerender(id, [t("Saved. Understood as: {what}", { what: reply.data.understood }), ...(reply.data.warnings || [])].join(" "));
+      } catch (error) {
+        say(status, t("Not saved: {error}", { error: error.message }), true);
+      }
+    });
+    const confirm = li.querySelector("[data-limit-confirm]");
+    confirm?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      say(status, t("Saving…"));
+      try {
+        const reply = await post(`diary/limit/${encodeURIComponent(id)}?lang=${language()}`, { action: "confirm" });
+        await rerender(id, [t("Saved. Understood as: {what}", { what: reply.data.understood }), ...(reply.data.warnings || [])].join(" "));
       } catch (error) {
         say(status, t("Not saved: {error}", { error: error.message }), true);
       }

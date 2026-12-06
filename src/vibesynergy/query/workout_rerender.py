@@ -144,6 +144,21 @@ def changes(
         rules = limits.exercise_rules(in_force, row["date"])
         try:
             fresh = workout_library.render(made["id"], lang, current, limits=rules, **params)
+        except workout_library.EmptiedByLimits as exc:
+            if only_limits:  # nothing of it is left: the limit's revision drops it (#332)
+                out.append(
+                    {
+                        "session_id": row["id"],
+                        "date": row["date"].isoformat(),
+                        "sport": row["sport"],
+                        "name": row["name"],
+                        "remove": True,
+                        "limits": exc.changed,
+                    }
+                )
+            else:
+                by_hand += 1
+            continue
         except ValueError:
             by_hand += 1
             continue

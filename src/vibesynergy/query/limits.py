@@ -60,7 +60,7 @@ ACTIVE, ENDED = "active", "ended"
 PARSER, AI = "parser", "ai"
 # The plan's sport families a limit can pause (``plan.family`` and the builder's sports).
 SPORTS = ("run", "ride", "swim", "strength", "mobility", "core")
-EXCLUDE, ADJUST = "exclude", "adjust"
+EXCLUDE, ADJUST, ALLOW = "exclude", "adjust", "allow"
 KINDS = ("advised", "preference")
 MAX_TEXT = 1000
 MAX_EXERCISES = 24
@@ -107,6 +107,7 @@ _EXERCISES: tuple[tuple[str, str, str], ...] = (
     (r"push[- ]?ups?|opdruk\w*", "PUSH_UP", "push-ups"),
     (r"pull[- ]?ups?|chin[- ]?ups?|optrek\w*|lat pulldowns?", "PULL_UP", "pull-ups"),
     (r"lunges?|\buitval\w*|split squats?", "LUNGE", "lunges"),
+    (r"goblet(?: squats?)?", "SQUAT/GOBLET_SQUAT", "goblet squat"),
     (r"squat\w*|\bhurk\w*|kniebuig\w*", "SQUAT", "squats"),
     (r"hip thrusts?|heupbrug\w*|glute bridges?|\bbridges?\b", "HIP_RAISE", "hip raises"),
     (r"calf raises?|kuitheff\w*", "CALF_RAISE", "calf raises"),
@@ -114,7 +115,8 @@ _EXERCISES: tuple[tuple[str, str, str], ...] = (
     (r"crunch\w*|buikspier\w*", "CRUNCH", "crunches"),
     (r"sit[- ]?ups?", "SIT_UP", "sit-ups"),
     (r"leg raises?|knee raises?|beenheff\w*|knieheff\w*", "LEG_RAISE", "leg raises"),
-    (r"\brows?\b|\broeitrek\w*", "ROW", "rows"),
+    # Not "two days in a row".
+    (r"(?<!in a )(?<!in an )\brows?\b|\broeitrek\w*", "ROW", "rows"),
     (r"olympic lifts?|power cleans?|snatch\w*", "OLYMPIC_LIFT", "Olympic lifts"),
     (r"farmer'?s? (walk|carr\w*)|\bcarr(y|ies)\b", "CARRY", "carries"),
     (r"lateral raises?|zijwaarts heffen", "LATERAL_RAISE", "lateral raises"),
@@ -132,12 +134,46 @@ _NO = re.compile(
     r"\b(no|not|never|avoid\w*|without|skip|stop\w*|don'?t|do not|geen|niet|nooit|"
     r"vermijd\w*|zonder|overslaan)\b"
 )
+# A "no" that is not about an activity: "no problem with running", "geen pijn bij
+# hardlopen", "I don't want to stop running", "not more than 3 runs". Taken out first.
+_BENIGN = re.compile(
+    r"\b(?:no|geen)\s+(?:problem\w*|probleem\w*|pain|pijn|issues?|last|klachten)\b|"
+    r"\b(?:don'?t|do not|not|niet|nooit|never)\s+(?:want to\s+|willen\s+)?"
+    r"(?:stop\w*|quit\w*|ophouden)\b|"
+    r"\b(?:not|no|niet|geen)\s+(?:more|meer)\s+(?:than|dan)\b"
+)
 _CARE = re.compile(
     r"\b(only|max\w*|at most|up to|light\w*|less|careful\w*|alleen|hooguit|slechts|"
-    r"licht\w*|minder|voorzichtig\w*|half|halve|heavy|zwaar\w*|tot (knie|heup|borst)\w*)\b"
+    r"licht\w*|minder|voorzichtig\w*|half|halve)\b"
+)
+# What narrows an exercise to one way of doing it ("no deadlift from the floor", "no squats
+# with a barbell"): the exercise is then taken care with, never left out as a whole.
+_QUALIFIER = re.compile(
+    r"\b(?:from the (?:floor|ground)|off the floor|vanaf de (?:grond|vloer)|van de grond|"
+    r"with (?:a |the )?(?:barbell|bar|weights?|dumbbells?|kettlebells?)|"
+    r"met (?:een |de )?(?:barbell|stang|halters?|gewicht\w*|dumbbells?|kettlebells?)|"
+    r"heavy|zwa(?:ar|re)|deep|diep\w*|below parallel|weighted|explosive\w*|explosie\w*|"
+    r"(?:to|tot) (?:knee|hip|chest|knie|heup|borst)\w*(?: height| hoogte)?|"
+    r"single[- ]leg|op één been|full range)\b"
+)
+# A condition after the exercise ("on weekdays", "after a run", "bij pijn", "in a row"): the
+# parser cannot read it, so it takes care rather than leaving out.
+_CONDITION = re.compile(
+    r"\b(on|op|in|at|after|na|before|when|als|wanneer|if|bij|during|tijdens|outside|buiten|"
+    r"days?|dagen|achter elkaar)\b"
+)
+# "goblet is fine", "lunges mogen wel": that exercise stays as it is for this limit.
+_ALLOW = re.compile(
+    r"\b(?:is|are|zijn)\s+(?:fine|ok|okay|allowed|prima|goed|toegestaan)\b|"
+    r"\b(?:mag|mogen|kan|kunnen)\s+wel\b|\bwel toegestaan\b"
+)
+# The words right before a sport that pause it ("no running", "stop met zwemmen").
+_SPORT_NO = (
+    r"(?:no|not|never|geen|niet|nooit|skip|avoid|vermijd|pause|pauzeer|don'?t|do not|"
+    r"stop(?:pen)?(?:\s+(?:met|with))?)\s+(?:more\s+|any\s+|meer\s+)?"
 )
 # A sport named with one of these is about a kind of training (trail, intervals), not the
-# sport as a whole: the AI coach reads it, the builder pauses nothing.
+# sport as a whole: the AI coach reads it, nothing is suggested.
 _KIND_OF = re.compile(
     r"\b(trail\w*|track|baan|hill\w*|heuvel\w*|interval\w*|tempo|speed|snel\w*|intens\w*|"
     r"hard|long|lange?|race\w*|wedstrijd\w*|outdoor|buiten|open water|road)\b"
@@ -149,6 +185,7 @@ _ADVISED = re.compile(
 _PREFERENCE = re.compile(r"\b(prefer\w*|rather|liever|voorkeur|i'?d like|zin)\b")
 _FOR_NOW = re.compile(r"\b(for now|for the time being|for a while|voorlopig|tijdelijk|even niet)\b")
 _UNTIL = r"(?:until|till|til|through|up to and including|tot en met|t/m|tot)"
+_BEFORE = r"(?:before|vóór|voor)"
 _REVIEW = (
     r"(?:review(?:ed)?(?: it)?(?: on| at)?|check(?:ed)? again(?: on)?|herzien(?: op)?|"
     r"evalueren(?: op)?|opnieuw bekijken(?: op)?)"
@@ -210,13 +247,6 @@ _DURATION = re.compile(
 )
 
 
-def _clauses(text: str) -> list[str]:
-    """The text cut where a new thought starts: a full stop, comma, semicolon or line, and
-    "but" or "maar" ("and" joins: "no squats and lunges" is one thought)."""
-    parts = re.split(r"[;,\n]|\.(?:\s|$)|\b(?:but|maar)\b", text.casefold())
-    return [p.strip() for p in parts if p and p.strip()]
-
-
 def _year_for(month: int, day: int, today: date, year: int | None) -> date | None:
     try:
         if year is not None:
@@ -262,35 +292,114 @@ def _date_after(words: str, text: str, today: date) -> date | None:
     return None
 
 
+def _clauses(text: str) -> list[str]:
+    """The text cut where a new thought starts: a full stop, comma, semicolon or line, and
+    "but" or "maar" ("and" joins: "no squats and lunges" is one thought). As written."""
+    parts = re.split(r"[;,\n]|\.(?:\s|$)|\b(?:but|maar)\b", text, flags=re.IGNORECASE)
+    return [" ".join(p.split()) for p in parts if p and p.strip()]
+
+
+# What may follow a paused sport and still leave the whole sport paused: a period, nothing
+# else ("no running in the dark" or "no running after strength" is a condition).
+_PERIOD_TAIL = re.compile(
+    rf"\b{_UNTIL}\b.*$|\b(?:while|zolang|as long as)\b.*$|"
+    r"\b(?:any ?more|meer|please|graag|for a while|voorlopig|even|right now|nu|"
+    r"at the moment|op dit moment|for now|for the time being|tijdelijk|"
+    r"this (?:week|month)|deze (?:week|maand))\b"
+)
+
+
+def _said(clause: str) -> str:
+    """The athlete's instruction as a workout can quote it: short, no quote marks."""
+    words = re.sub(r"[\"“”\\]", "", clause).strip(" .")
+    return words if len(words) <= 80 else words[:77].rstrip() + "…"
+
+
+def _sport_pause(folded: str, today: date) -> tuple[list[str], date | None]:
+    """The sports a clause asks to pause as a whole ("no running for two weeks"), with an
+    end read from "before <date>"; a condition, a kind of training or a "no" that is not
+    about the sport pauses nothing."""
+    if _KIND_OF.search(folded):
+        return [], None
+    found: list[str] = []
+    before = None
+    for words, sport in _SPORTS:
+        hit = re.search(_SPORT_NO + words, folded)
+        if hit is None:
+            continue
+        tail = folded[hit.end() :]
+        date_before = _date_after(_BEFORE, tail, today)
+        if date_before is not None:
+            before = date_before - timedelta(days=1)
+            tail = re.sub(rf"\b{_BEFORE}\b.*$", "", tail)
+        tail = _DURATION.sub(" ", tail)
+        tail = _PERIOD_TAIL.sub(" ", tail)
+        if re.sub(r"[\s!?.:'-]+", "", tail):
+            continue  # a condition: "in the dark", "after strength training", "on asphalt"
+        found.append(sport)
+    return found, before
+
+
 def parse(text: str, today: date) -> dict[str, Any]:
-    """What the plan can act on in the athlete's words: the obvious cases only. Anything it
-    does not recognise is left for the AI coach (and shown as the athlete wrote it)."""
+    """What the plan can act on in the athlete's words: the obvious cases only, and when
+    unsure the milder reading. Anything it does not recognise is left for the AI coach (and
+    shown as the athlete wrote it).
+
+    - An exercise after a "no" is left out (``exclude``), unless something narrows it ("from
+      the floor", "with a barbell", "heavy", "to knee height") or a condition follows it ("on
+      weekdays", "bij pijn"): then it is taken care with (``adjust``), with the athlete's
+      words on that exercise's step. "Only", "light", "half" also take care. "X is fine"
+      keeps X as it is. An exercise named without any of these does nothing.
+    - A sport is never paused by the parser: "no running for two weeks" is a **suggestion**
+      (``suggested_sports``) the athlete confirms with one tap, and only then the plan
+      leaves those sessions out. A condition ("in the dark", "op asfalt", "after strength
+      training"), a kind of training (trail, intervals) or a "no" that is not about the
+      sport ("no problem with running", "not more than 3 runs") suggests nothing."""
     folded = " ".join(text.casefold().split())
     exercises: dict[str, dict[str, Any]] = {}
-    sports: list[str] = []
+    suggested: list[str] = []
+    before: date | None = None
+    strength = {EXCLUDE: 2, ADJUST: 1, ALLOW: 0}
     for clause in _clauses(text):
-        no = bool(_NO.search(clause))
-        care = bool(_CARE.search(clause))
+        low = _BENIGN.sub(" ", clause.casefold())
+        care = bool(_CARE.search(low))
+        allow = bool(_ALLOW.search(low))
         named = False
         taken: list[tuple[int, int]] = []
         for words, code, label in _EXERCISES:
-            for found in re.finditer(words, clause):
+            for found in re.finditer(words, low):
                 if any(s <= found.start() < e for s, e in taken):
                     continue  # "split squat" already took this "squat"
                 taken.append(found.span())
                 named = True
-                action = ADJUST if care or not no else EXCLUDE
+                no = bool(_NO.search(low[: found.start()]))
+                tail = low[found.end() :]
+                if allow and not no:
+                    action = ALLOW
+                elif no and not care and not _QUALIFIER.search(low) and not _CONDITION.search(tail):
+                    action = EXCLUDE
+                elif no or care or _QUALIFIER.search(low):
+                    action = ADJUST
+                else:
+                    continue  # named without a request: nothing to do
                 known = exercises.get(code)
                 # The stricter reading wins when an exercise is named twice.
-                if known is None or action == EXCLUDE:
-                    exercises[code] = {"code": code, "label": label, "action": action}
+                if known is None or strength[action] > strength[known["action"]]:
+                    exercises[code] = {
+                        "code": code,
+                        "label": label,
+                        "action": action,
+                        "said": _said(clause),
+                    }
                 break
-        if named or not no or care or _KIND_OF.search(clause):
+        if named:
             continue
-        for words, sport in _SPORTS:
-            if re.search(words, clause) and sport not in sports:
-                sports.append(sport)
-    until = _date_after(_UNTIL, folded, today)
+        sports, until_before = _sport_pause(low, today)
+        for sport in sports:
+            if sport not in suggested:
+                suggested.append(sport)
+        before = before or until_before
+    until = _date_after(_UNTIL, folded, today) or before
     if until is None:
         found = _DURATION.search(folded)
         if found:
@@ -303,7 +412,8 @@ def parse(text: str, today: date) -> dict[str, Any]:
         kind = "preference"
     return check_reading(
         {
-            "sports": sports,
+            "sports": [],
+            "suggested_sports": suggested,
             "exercises": list(exercises.values()),
             "until": until.isoformat() if until and until >= today else None,
             "review_on": review.isoformat() if review and review >= today else None,
@@ -324,6 +434,7 @@ def check_reading(reading: Any) -> dict[str, Any]:
         raise ValueError("reading must be an object")
     unknown = set(reading) - {
         "sports",
+        "suggested_sports",
         "exercises",
         "until",
         "review_on",
@@ -336,6 +447,9 @@ def check_reading(reading: Any) -> dict[str, Any]:
     sports = reading.get("sports") or []
     if not isinstance(sports, list) or any(s not in SPORTS for s in sports):
         raise ValueError(f"reading.sports: a list of {', '.join(SPORTS)}")
+    suggested = reading.get("suggested_sports") or []
+    if not isinstance(suggested, list) or any(s not in SPORTS for s in suggested):
+        raise ValueError(f"reading.suggested_sports: a list of {', '.join(SPORTS)}")
     exercises = []
     for item in reading.get("exercises") or []:
         if not isinstance(item, dict):
@@ -354,14 +468,19 @@ def check_reading(reading: Any) -> dict[str, Any]:
         if words is not None and (not isinstance(words, str) or not 2 <= len(words) <= 60):
             raise ValueError("reading.exercises: label_contains is 2 to 60 characters")
         action = item.get("action") or EXCLUDE
-        if action not in (EXCLUDE, ADJUST):
-            raise ValueError("reading.exercises: action is exclude or adjust")
+        if action not in (EXCLUDE, ADJUST, ALLOW):
+            raise ValueError("reading.exercises: action is exclude, adjust or allow")
+        said = item.get("said")
+        if said is not None and (not isinstance(said, str) or len(said) > 120):
+            raise ValueError("reading.exercises: said is the athlete's words, at most 120")
         label = str(item.get("label") or words or code)[:80]
         out = {"label": label, "action": action}
         if code:
             out["code"] = code
         if words:
             out["label_contains"] = words
+        if said and said.strip():
+            out["said"] = _said(said)
         exercises.append(out)
     if len(exercises) > MAX_EXERCISES:
         raise ValueError(f"reading.exercises: at most {MAX_EXERCISES}")
@@ -383,6 +502,8 @@ def check_reading(reading: Any) -> dict[str, Any]:
         raise ValueError(f"reading.note: a text of at most {MAX_NOTE} characters")
     return {
         "sports": [s for s in SPORTS if s in sports],
+        # A sport pause read from the words waits for the athlete's yes (``confirm``).
+        "suggested_sports": [s for s in SPORTS if s in suggested and s not in sports],
         "exercises": exercises,
         "until": dates["until"],
         "review_on": dates["review_on"],
@@ -399,13 +520,19 @@ def understood(reading: dict[str, Any], tr: Translator = ENGLISH) -> str:
     parts = []
     left_out = [tr(e["label"]) for e in reading.get("exercises") or [] if e["action"] == EXCLUDE]
     care = [tr(e["label"]) for e in reading.get("exercises") or [] if e["action"] == ADJUST]
+    kept = [tr(e["label"]) for e in reading.get("exercises") or [] if e["action"] == ALLOW]
     if left_out:
         parts.append(tr("leave out {what}", what=", ".join(left_out)))
     if care:
         parts.append(tr("take care with {what}", what=", ".join(care)))
+    if kept and (left_out or care):
+        parts.append(tr("{what} stays", what=", ".join(kept)))
     if reading.get("sports"):
         names = ", ".join(tr(SPORT_LABELS[s]) for s in reading["sports"])
         parts.append(tr("no {what}", what=names))
+    if reading.get("suggested_sports"):
+        names = ", ".join(tr(SPORT_LABELS[s]) for s in reading["suggested_sports"])
+        parts.append(tr("pause {what}? (waits for your confirmation)", what=names))
     if not parts:
         parts.append(tr("nothing the plan leaves out by itself; the AI coach reads your words"))
     if reading.get("until"):
@@ -463,6 +590,59 @@ def _history(conn: Any, limit_id: str, values: dict[str, Any]) -> int:
     ).scalar_one()
 
 
+def confirmed(reading: dict[str, Any], keep: list[str] | None = None) -> dict[str, Any]:
+    """The reading with its suggested sport pauses confirmed (all of them, or only those in
+    ``keep``): from then on the plan leaves those sessions out."""
+    suggested = list(reading.get("suggested_sports") or [])
+    take = suggested if keep is None else [s for s in suggested if s in keep]
+    return check_reading(
+        {
+            **reading,
+            "sports": [*(reading.get("sports") or []), *take],
+            "suggested_sports": [s for s in suggested if s not in take],
+        }
+    )
+
+
+_STRICT = {EXCLUDE: 2, ADJUST: 1, ALLOW: 0}
+
+
+def _covers(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether the old rule already holds the new one (same or wider exercise)."""
+    if new.get("label_contains") or old.get("label_contains"):
+        return (new.get("label_contains") or "").casefold() == (
+            old.get("label_contains") or ""
+        ).casefold() and (new.get("code") or "") == (old.get("code") or "")
+    code, pattern = str(new.get("code") or ""), str(old.get("code") or "")
+    return bool(pattern) and (code == pattern or code.startswith(pattern + "/"))
+
+
+def narrows(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether ``new`` asks less than ``old`` or the same: fewer or narrower sports and
+    exercises, a milder action, an earlier end. An AI coach's correction of the reading
+    may do that at once (a false positive dropped); anything wider waits for the athlete.
+    Suggestions have no effect on the plan and are free."""
+    old, new = old or {}, new or {}
+    if not set(new.get("sports") or []) <= set(old.get("sports") or []):
+        return False
+    old_rules = [r for r in old.get("exercises") or [] if r["action"] != ALLOW]
+    for rule in new.get("exercises") or []:
+        if rule["action"] == ALLOW:
+            continue
+        if not any(
+            _covers(o, rule) and _STRICT[rule["action"]] <= _STRICT[o["action"]] for o in old_rules
+        ):
+            return False
+    new_allows = [r for r in new.get("exercises") or [] if r["action"] == ALLOW]
+    for kept in (r for r in old.get("exercises") or [] if r["action"] == ALLOW):
+        if not any(_covers(n, kept) for n in new_allows):
+            return False  # an exception taken away leaves more out
+    old_until, new_until = old.get("until"), new.get("until")
+    if old_until is not None and (new_until is None or new_until > old_until):
+        return False
+    return not (old.get("kind") == "advised" and new.get("kind") != "advised")
+
+
 def add(
     engine: Engine,
     text: str,
@@ -472,14 +652,18 @@ def add(
     injury_id: str | None = None,
     origin: str | None = None,
     reason: str | None = None,
+    confirm_sports: bool = False,
 ) -> dict[str, Any]:
-    """A new limit from the athlete's words; the parser reads it. Returns ``{"limit",
-    "change_id"}``."""
+    """A new limit from the athlete's words; the parser reads it. A sport pause it reads
+    is a suggestion until confirmed (``confirm_sports``: the athlete said so himself).
+    Returns ``{"limit", "change_id"}``."""
     from vibesynergy.store.schema import injury
 
     text = _text(text)
     author = _author(author)
     reading = parse(text, today)
+    if confirm_sports:
+        reading = confirmed(reading)
     now = utc_now()
     ident = new_id("lim")
     with engine.begin() as conn:
@@ -520,6 +704,7 @@ def add(
         "change_id": change_id,
         "how": "added",
         "reshapes": bool(reading["sports"]),
+        "warnings": conflicts(engine, reading),
     }
 
 
@@ -540,12 +725,17 @@ def change(
     text: str | None = None,
     reading: dict[str, Any] | None = None,
     reason: str | None = None,
+    confirm_sports: bool = False,
 ) -> dict[str, Any]:
     """A new wording (read again by the parser) and/or a corrected reading (the AI coach,
     ``read_by`` ``ai``). Both together: the given reading is kept for the new wording.
-    Returns ``{"limit", "change_id"}``; ``change_id`` None when nothing changed."""
+    ``confirm_sports``: the athlete confirms the sport pauses suggested from his words (also
+    on its own, without text or reading). A new wording keeps a pause he confirmed while
+    the words still ask for it. Who may make which change is the caller's business
+    (``narrows``, the plan's proposals). Returns ``{"limit", "change_id"}``; ``change_id``
+    None when nothing changed."""
     author = _author(author)
-    if text is None and reading is None:
+    if text is None and reading is None and not confirm_sports:
         raise ValueError("give the new text, or the corrected reading")
     now = utc_now()
     with engine.begin() as conn:
@@ -557,8 +747,12 @@ def change(
             new_reading, read_by = check_reading(reading), AI
         elif new_text != row["text"]:
             new_reading, read_by = parse(new_text, today), PARSER
+            # A pause he confirmed stays confirmed while the new words still ask for it.
+            new_reading = confirmed(new_reading, (row["reading"] or {}).get("sports") or [])
         else:
             new_reading, read_by = row["reading"], row["read_by"]
+        if confirm_sports:
+            new_reading = confirmed(new_reading)
         if new_text == row["text"] and new_reading == row["reading"]:
             return {"limit": get(engine, limit_id, today), "change_id": None, "how": None}
         conn.execute(
@@ -570,7 +764,11 @@ def change(
             conn,
             limit_id,
             {
-                "action": "change" if new_text != row["text"] else "reading",
+                "action": "change"
+                if new_text != row["text"]
+                else "reading"
+                if reading is not None
+                else "confirm",
                 "old_text": row["text"],
                 "new_text": new_text,
                 "old_reading": row["reading"],
@@ -585,6 +783,7 @@ def change(
         "change_id": change_id,
         "how": "changed",
         "reshapes": _reshapes(row["reading"], new_reading),
+        "warnings": conflicts(engine, new_reading),
     }
 
 
@@ -597,7 +796,10 @@ def end(
     reason: str | None = None,
 ) -> dict[str, Any]:
     """End a limit: it stays, as ended, with its history. An advised limit ended before its
-    date asks who cleared it, or that it is the athlete's own decision (``reason``)."""
+    date asks who cleared it, or that it is the athlete's own decision (``reason``). The
+    plan follows as for any change: the season is built again as the method has it. There
+    is no return ramp of its own here; the revision's cause ("Limit ended") reaches the AI
+    coach's replan run, which eases a sport back in after a pause."""
     author = _author(author)
     reason = (reason or "").strip()[:1000] or None
     now = utc_now()
@@ -840,40 +1042,64 @@ def _matches(rule: dict[str, Any], exercise: dict[str, Any]) -> int | None:
 def filter_exercises(
     exercises: list[dict[str, Any]], rules: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The method's exercises with the limits applied: an excluded one left out, one to take
-    care with kept. Per exercise the most specific rule decides; on a tie, leaving it out.
-    Returns the exercises kept and, per limit that changed something, what it changed
-    (``{"id", "text", "dropped", "adjusted"}``)."""
+    """The method's exercises with the limits applied. Per limit the most specific rule for
+    an exercise decides (on a tie the stricter one): ``allow`` keeps it as it is for that
+    limit ("goblet is fine"), ``adjust`` keeps it with the athlete's words on its step,
+    ``exclude`` leaves it out. Across limits the strictest wins. Returns the exercises kept
+    and, per limit that changed something, what it changed (``{"id", "text", "dropped",
+    "adjusted", "said"}``: ``said`` the athlete's instructions that named them)."""
     kept: list[dict[str, Any]] = []
     touched: dict[str, dict[str, Any]] = {}
     for exercise in exercises:
-        best: tuple[int, int, dict[str, Any]] | None = None
+        decisions: list[tuple[dict[str, Any], dict[str, Any]]] = []
         for limit in rules:
+            best: tuple[int, int, dict[str, Any]] | None = None
             for rule in limit.get("exercises") or []:
                 score = _matches(rule, exercise)
                 if score is None:
                     continue
-                key = (score, 1 if rule["action"] == EXCLUDE else 0)
+                key = (score, _STRICT[rule["action"]])
                 if best is None or key > best[:2]:
-                    best = (*key, {"limit": limit, "rule": rule})
-        if best is None:
+                    best = (*key, rule)
+            if best is not None and best[2]["action"] != ALLOW:
+                decisions.append((limit, best[2]))
+        if not decisions:
             kept.append(exercise)
             continue
-        limit, rule = best[2]["limit"], best[2]["rule"]
-        info = touched.setdefault(
-            limit["id"], {"id": limit["id"], "text": limit["text"], "dropped": [], "adjusted": []}
-        )
+        decisions.sort(key=lambda d: _STRICT[d[1]["action"]], reverse=True)
         label = str(exercise.get("label") or exercise.get("code") or "")
-        if rule["action"] == EXCLUDE:
-            info["dropped"].append(label)
-        else:
-            info["adjusted"].append(label)
-            kept.append(exercise)
+        excluded = decisions[0][1]["action"] == EXCLUDE
+        cues = []
+        for limit, rule in decisions:
+            if excluded and rule["action"] != EXCLUDE:
+                continue
+            info = touched.setdefault(
+                limit["id"],
+                {
+                    "id": limit["id"],
+                    "text": limit["text"],
+                    "dropped": [],
+                    "adjusted": [],
+                    "said": [],
+                },
+            )
+            info["dropped" if excluded else "adjusted"].append(label)
+            said = rule.get("said")
+            if said and said not in info["said"]:
+                info["said"].append(said)
+            if said and said not in cues:
+                cues.append(said)
+        if not excluded:
+            # The athlete's own words on that exercise's step, so the watch shows them.
+            step = f"{label}: {'; '.join(cues)}" if cues else f"{label} (!)"
+            kept.append({**exercise, "label": step[:100]})
     return kept, list(touched.values())
 
 
 def workout_lines(changed: list[dict[str, Any]], lang: str) -> list[str]:
-    """The workout's own words about the limits that changed it, in its language."""
+    """The workout's own words about the limits that changed it, in its language: what was
+    left out or taken care with, and the athlete's instruction that named it (not the start
+    of a long text)."""
     tr = Translator(lang)
     out = []
     for item in changed:
@@ -882,10 +1108,11 @@ def workout_lines(changed: list[dict[str, Any]], lang: str) -> list[str]:
             parts.append(tr("without {what}", what=", ".join(item["dropped"])))
         if item["adjusted"]:
             parts.append(tr("take care with {what}", what=", ".join(item["adjusted"])))
-        quoted = item["text"] if len(item["text"]) <= 160 else item["text"][:157] + "…"
-        out.append(
-            tr("Adjusted for your limit “{limit}”: {what}.", limit=quoted, what="; ".join(parts))
-        )
+        said = "; ".join(item.get("said") or [])
+        if len(said) > 120:
+            said = said[:117].rstrip() + "…"
+        what = "; ".join(parts) + (f" (“{said}”)" if said else "")
+        out.append(tr("Adjusted for your limit: {what}.", what=what))
     return out
 
 
@@ -929,6 +1156,13 @@ def apply_week(
             done = workout_library.render(
                 template.id, "nl", method, limits=rules, **(s.get("params") or {})
             )
+        except workout_library.EmptiedByLimits as exc:
+            # No exercise left: the session goes, and the notes say why.
+            for item in exc.changed:
+                counts.setdefault(item["id"], {"dropped": 0, "changed": 0})
+                counts[item["id"]]["emptied"] = counts[item["id"]].get("emptied", 0) + 1
+            cut[str(family)] = cut.get(str(family), 0) + int(s.get("minutes") or 0)
+            continue
         except (ValueError, KeyError, TypeError):
             out.append(s)
             continue
@@ -951,6 +1185,10 @@ def season_notes(rows: list[dict[str, Any]], counts: dict[str, dict[str, int]]) 
             parts.append(f"{n['changed']} kracht-, mobiliteits- of coretraining(en) aangepast")
         if n.get("dropped"):
             parts.append(f"{n['dropped']} sessie(s) weggelaten")
+        if n.get("emptied"):
+            parts.append(
+                f"{n['emptied']} sessie(s) vervallen: de beperking laat er geen oefening van over"
+            )
         quoted = texts.get(ident, "")
         out.append(
             {
@@ -969,8 +1207,9 @@ def plan_sessions(
     today or the past): the strength, mobility and core sessions a template built whose
     exercises a limit changes now, or changed before, built again; and the planned sessions
     of a paused sport taken out (before ``rebuilt_from`` when the season builder rebuilt
-    from there, which leaves those out itself). Agreements (the athlete's yes) stay.
-    Returns ``{"sessions", "rebuilt", "taken_out"}``."""
+    from there, which leaves those out itself), and a session the limits leave no exercise
+    of taken out too (``emptied``). Agreements (the athlete's yes) stay.
+    Returns ``{"sessions", "rebuilt", "taken_out", "emptied"}``."""
     from vibesynergy.query import plan_builder, plan_model, workout_rerender
     from vibesynergy.store.schema import plan_session
 
@@ -1002,10 +1241,15 @@ def plan_sessions(
         if family in paused_sports(limits_now, r["date"]) and r["version"] not in agreed:
             items.append({"id": r["id"], "remove": True})
             out_ids.add(r["id"])
-    rebuilt = 0
+    rebuilt = emptied = 0
     for c in found["changes"]:
         row = by_id.get(c["session_id"])
         if row is None or c["session_id"] in out_ids or row["version"] in agreed:
+            continue
+        if c.get("remove"):  # the limits leave none of its exercises
+            items.append({"id": c["session_id"], "remove": True})
+            out_ids.add(c["session_id"])
+            emptied += 1
             continue
         rebuilt += 1
         items.append(
@@ -1020,7 +1264,7 @@ def plan_sessions(
                 "layer": row.get("layer") or "season",
             }
         )
-    return {"sessions": items, "rebuilt": rebuilt, "taken_out": len(out_ids)}
+    return {"sessions": items, "rebuilt": rebuilt, "taken_out": len(out_ids), "emptied": emptied}
 
 
 # --- the AI coach and the replan trigger -----------------------------------------------------
@@ -1094,6 +1338,228 @@ def cause_items(engine: Engine, found: dict[str, Any], tr: Translator) -> list[d
     return out
 
 
+# --- what a limit would leave of the plan ------------------------------------------------------
+
+TOO_MUCH = 0.5  # a limit that would pause more than this share of the coming sessions warns
+
+
+def conflicts(
+    engine: Engine | None, reading: dict[str, Any], tr: Translator = ENGLISH
+) -> list[str]:
+    """Warnings when a limit would leave too little of the plan (#332): a workout of the
+    method it leaves no exercise of (that session is dropped, never written empty), and
+    sport pauses (confirmed or suggested) that cover more than half of the planned sessions
+    of the next four weeks. Advice for the athlete and the AI coach; nothing is refused."""
+    from vibesynergy.query import plan_builder, plan_model, workout_library, workout_method
+    from vibesynergy.store.schema import plan_session
+
+    if engine is None:
+        return []
+    out: list[str] = []
+    rules = [{"id": "new", "text": "", "exercises": reading.get("exercises") or []}]
+    if any(r["action"] != ALLOW for r in rules[0]["exercises"]):
+        try:
+            method = workout_method.load(engine)
+        except Exception:  # no method: nothing to check against
+            method = None
+        emptied = []
+        for template in workout_library.TEMPLATES:
+            if method is None or template.garmin is None or not method.has(template.id):
+                continue
+            exercises = method.values(template.id).get("exercises") or []
+            kept, changed = filter_exercises(exercises, rules)
+            if exercises and changed and not kept:
+                emptied.append(template.id)
+        if emptied:
+            out.append(
+                tr(
+                    "This limit leaves no exercise of {what}: those sessions are dropped, "
+                    "not left empty.",
+                    what=", ".join(emptied),
+                )
+            )
+    paused = set(reading.get("sports") or []) | set(reading.get("suggested_sports") or [])
+    plan_id = plan_model.current_plan_id(engine) if paused else None
+    if plan_id is not None:
+        start = utc_now().date()
+        with engine.connect() as conn:
+            rows = conn.execute(
+                select(plan_session.c.sport, plan_session.c.slot).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.status == "planned",
+                    plan_session.c.date > start,
+                    plan_session.c.date <= start + timedelta(days=28),
+                )
+            ).all()
+        families = [plan_builder._row_family(r.sport, r.slot) for r in rows]  # pyright: ignore[reportPrivateUsage]
+        hit = sum(1 for f in families if f in paused)
+        if families and hit / len(families) > TOO_MUCH:
+            out.append(
+                tr(
+                    "This limit would pause {n} of the {total} sessions planned in the next "
+                    "four weeks: little of the plan is left. Talk it over with your AI coach.",
+                    n=hit,
+                    total=len(families),
+                )
+            )
+    return out
+
+
+# --- undo with the plan revision -----------------------------------------------------------------
+
+
+def undo_revision(engine: Engine, revision: int, *, author: str, today: date) -> list[str]:
+    """Undo of a plan revision a limit change caused (``plan_revision.revert``) also takes
+    the limit back to how it was before, with a history row (``undo``), so a later rebuild
+    does not apply it again: a change gets its old text and reading back, an end makes it
+    active again, a new limit ends ("undone"). Nothing is deleted. Returns the limit ids."""
+    with engine.connect() as conn:
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                select(athlete_limit_change)
+                .where(athlete_limit_change.c.revision == int(revision))
+                .order_by(athlete_limit_change.c.id.desc())
+            ).mappings()
+        ]
+    done: list[str] = []
+    why = f"undone with plan revision {revision}"
+    now = utc_now()
+    with engine.begin() as conn:
+        for c in rows:
+            if c["action"] == "undo":
+                continue
+            row = _row(conn, c["limit_id"])
+            if c["action"] in ("add", "from_memory"):
+                values: dict[str, Any] = {"status": ENDED, "ended_on": today, "end_reason": why}
+            elif c["action"] == "end":
+                values = {"status": ACTIVE, "ended_on": None, "end_reason": None}
+            else:
+                old_reading = c["old_reading"] or {}
+                values = {
+                    "text": c["old_text"] or row["text"],
+                    "reading": old_reading,
+                    "read_by": PARSER
+                    if old_reading == parse(c["old_text"] or row["text"], row["started_on"])
+                    else AI,
+                }
+            conn.execute(
+                update(athlete_limit)
+                .where(athlete_limit.c.id == c["limit_id"])
+                .values(**values, updated_at=now)
+            )
+            after = {**row, **values}
+            _history(
+                conn,
+                c["limit_id"],
+                {
+                    "action": "undo",
+                    "old_text": row["text"],
+                    "new_text": after["text"],
+                    "old_reading": row["reading"],
+                    "new_reading": after["reading"],
+                    "author": _author(author),
+                    "at": now,
+                    "revision": int(revision),
+                    "reason": why,
+                },
+            )
+            done.append(c["limit_id"])
+    return done
+
+
+# --- as plan tools: proposals the athlete approves -----------------------------------------------
+
+# The MCP tools that change a limit. A limit changes the plan, so it follows the plan's
+# rules (``plan_proposals``): the athlete's own agent, the portal and the CLI write at
+# once; an AI coach's change is a proposal under Waiting for you, the primary AI coach's
+# with an approval reference at once. Never through the chat agreement (#319).
+TOOLS = {
+    "vibesynergy_limit_add": "add",
+    "vibesynergy_limit_change": "change",
+    "vibesynergy_limit_end": "end",
+}
+
+
+def describe(engine: Engine, tool: str, arguments: dict[str, Any], today: date) -> dict:
+    """What a limit proposal would do, for Waiting for you; checked as far as it can be."""
+    action = TOOLS[tool]
+    if action == "add":
+        reading = parse(_text(arguments.get("text")), today)
+        if arguments.get("confirm_sports"):
+            reading = confirmed(reading)
+        return {
+            "action": "limit_add",
+            "text": arguments["text"],
+            "understood": understood(reading),
+            "warnings": conflicts(engine, reading),
+        }
+    with engine.connect() as conn:
+        row = _row(conn, str(arguments.get("limit_id") or ""))
+    if row["status"] != ACTIVE:
+        raise ValueError("this limit has ended")
+    if action == "end":
+        return {"action": "limit_end", "limit_id": row["id"], "text": row["text"]}
+    if arguments.get("reading") is not None:
+        reading = check_reading(arguments["reading"])
+    elif arguments.get("text"):
+        reading = parse(_text(arguments["text"]), today)
+    else:
+        reading = row["reading"] or {}
+    if arguments.get("confirm_sports"):
+        reading = confirmed(reading)
+    return {
+        "action": "limit_reading" if arguments.get("reading") is not None else "limit_change",
+        "limit_id": row["id"],
+        "text": arguments.get("text") or row["text"],
+        "understood": understood(reading),
+        "warnings": conflicts(engine, reading),
+    }
+
+
+def execute(
+    rt: Any, tool: str, arguments: dict[str, Any], *, author: str, today: date, reason: str
+) -> dict[str, Any]:
+    """Carry out one limit tool call (an approved proposal, or a write that may go at once)
+    and let the plan follow. Returns the saved limit with ``plan`` and ``warnings``."""
+    engine = rt.engine if hasattr(rt, "engine") else rt
+    action = TOOLS[tool]
+    a = arguments
+    if action == "add":
+        saved = add(
+            engine,
+            a.get("text") or "",
+            author=author,
+            today=today,
+            injury_id=a.get("injury_id"),
+            reason=reason,
+            confirm_sports=bool(a.get("confirm_sports")),
+        )
+    elif action == "change":
+        saved = change(
+            engine,
+            str(a.get("limit_id") or ""),
+            author=author,
+            today=today,
+            text=a.get("text"),
+            reading=a.get("reading"),
+            reason=reason,
+            confirm_sports=bool(a.get("confirm_sports")),
+        )
+    else:
+        saved = end(
+            engine, str(a.get("limit_id") or ""), author=author, today=today, reason=a.get("reason")
+        )
+    followed = follow(rt, saved, author=author, today=today) if hasattr(rt, "engine") else None
+    revision = (followed or {}).get("revision")
+    return {
+        **saved["limit"],
+        "plan": followed,
+        "warnings": saved.get("warnings") or [],
+        "version": revision,
+    }
+
+
 # --- moving a coach-memory item into a limit -------------------------------------------------
 
 
@@ -1111,49 +1577,69 @@ def from_memory(
     restriction from then on. ``apply`` False: only say what it would do.
 
     The item may be the athlete's own or the coach's. Refused when it is not in memory, is
-    already retired, or was moved before."""
+    already retired, or was moved before.
+
+    Safe to repeat: the limit is written first and the memory item retired after. When the
+    second step did not happen (a crash, a memory changed in between), calling it again
+    finishes the move with the limit already there instead of refusing or adding twice."""
     from vibesynergy.query import coach
 
-    current = coach.state(engine, "context")
-    active = current.get("active") or {}
-    items = [dict(r) for r in (active.get("payload") or {}).get("constraints") or []]
-    found = next((r for r in items if r.get("id") == item_id), None)
-    if found is None:
-        raise ValueError(f"no coach-memory item {item_id!r}; see vibesynergy_coach_state")
-    if not found.get("active", True):
-        raise ValueError(f"coach-memory item {item_id!r} is retired already")
     origin = f"memory:{item_id}"
-    with engine.connect() as conn:
-        moved = conn.execute(
-            select(athlete_limit.c.id).where(athlete_limit.c.origin == origin)
-        ).first()
-    if moved is not None:
-        raise ValueError(f"coach-memory item {item_id!r} is limit {moved.id} already")
-    plan = {
-        "item": {k: found.get(k) for k in ("id", "kind", "text", "source")},
-        "reading": parse(_text(found["text"]), today),
-        "applied": False,
-    }
-    if not apply:
-        return plan
-    saved = add(
-        engine,
-        found["text"],
-        author=author,
-        today=today,
-        origin=origin,
-        reason=f"moved from coach memory item {item_id}",
+    for _attempt in range(3):
+        current = coach.state(engine, "context")
+        active = current.get("active") or {}
+        items = [dict(r) for r in (active.get("payload") or {}).get("constraints") or []]
+        found = next((r for r in items if r.get("id") == item_id), None)
+        if found is None:
+            raise ValueError(f"no coach-memory item {item_id!r}; see vibesynergy_coach_state")
+        with engine.connect() as conn:
+            moved = conn.execute(
+                select(athlete_limit.c.id).where(athlete_limit.c.origin == origin)
+            ).first()
+        if not found.get("active", True):
+            if moved is not None:
+                raise ValueError(f"coach-memory item {item_id!r} is limit {moved.id} already")
+            raise ValueError(f"coach-memory item {item_id!r} is retired already")
+        plan = {
+            "item": {k: found.get(k) for k in ("id", "kind", "text", "source")},
+            "reading": parse(_text(found["text"]), today),
+            "applied": False,
+        }
+        if not apply:
+            return plan
+        if moved is None:
+            saved = add(
+                engine,
+                found["text"],
+                author=author,
+                today=today,
+                origin=origin,
+                reason=f"moved from coach memory item {item_id}",
+            )
+        else:  # written before, the memory item still active: finish the move
+            saved = {
+                "limit": get(engine, moved.id, today),
+                "change_id": None,
+                "how": None,
+                "reshapes": False,
+                "completed": True,
+            }
+        for row in items:
+            if row.get("id") == item_id:
+                row["active"] = False
+        try:
+            coach.apply_active(
+                engine,
+                "context",
+                {"constraints": items},
+                expected_version=current["version"],
+                reason=f"moved to Limits as {saved['limit']['id']}",
+                actor=author,
+            )
+        except coach.Conflict:
+            continue  # the memory changed in between: read it again; the limit stays one
+        return {**plan, **saved, "applied": True}
+    raise ValueError(
+        f"coach-memory item {item_id!r} kept changing; the limit is written, call again to "
+        "retire the memory item"
     )
-    found["active"] = False
-    for row in items:
-        if row.get("id") == item_id:
-            row["active"] = False
-    coach.apply_active(
-        engine,
-        "context",
-        {"constraints": items},
-        expected_version=current["version"],
-        reason=f"moved to Limits as {saved['limit']['id']}",
-        actor=author,
-    )
-    return {**plan, **saved, "applied": True}

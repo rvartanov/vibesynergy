@@ -36,9 +36,9 @@ def test_limits_by_keyboard_on_a_phone_and_a_desktop(runtime):
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
             page.goto(f"{base}/#/injuries")
-            page.get_by_role("heading", level=2, name="Beperkingen (2)").wait_for()
+            page.locator("#limits-title").wait_for()
             rows = page.locator("[data-limit-row][name=limits]")
-            assert rows.count() == 2
+            assert rows.count() >= 2
             assert not page.locator("[data-limit-row][open]").count()
             first = page.locator(".limit-item", has_text="geen springen")
             second = page.locator(".limit-item", has_text="overhead")
@@ -72,8 +72,26 @@ def test_limits_by_keyboard_on_a_phone_and_a_desktop(runtime):
             assert "lunges" in page.locator("[data-limit-row][open] > summary").inner_text()
             _clean(page, width)
 
+            # A sport pause read from the words is only a suggestion: one tap confirms it.
+            weeks = 2 if width == 1280 else 3
+            page.locator("#limit-add-text").fill(f"geen zwemmen voor {weeks} weken")
+            page.locator("[data-limit-add] [type=submit]").focus()
+            page.keyboard.press("Enter")
+            page.locator("[data-limits-status]", has_text="Toegevoegd.").wait_for()
+            swim = page.locator(".limit-item", has_text=f"geen zwemmen voor {weeks} weken")
+            assert "wacht op je bevestiging" in swim.locator(".limit-understood").inner_text()
+            _clean(page, width)
+            swim.locator("[data-limit-confirm] [type=submit]").focus()
+            page.keyboard.press("Enter")
+            page.locator("[data-limits-status]", has_text="Opgeslagen.").wait_for()
+            swim = page.locator(".limit-item", has_text=f"geen zwemmen voor {weeks} weken")
+            assert "geen zwemtrainingen" in swim.locator(".limit-understood").inner_text().lower()
+            assert not swim.locator("[data-limit-confirm]").count()
+
             # End it: it folds away under Ended and stays.
             added = page.locator(".limit-item", has_text=f"geen lunges {width}")
+            added.locator("[data-limit-row] > summary").focus()
+            page.keyboard.press("Enter")
             added.locator("[data-limit-end] [type=submit]").focus()
             page.keyboard.press("Enter")
             page.locator("[data-limits-status]", has_text="Beëindigd.").wait_for()

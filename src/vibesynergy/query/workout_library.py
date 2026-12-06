@@ -467,6 +467,16 @@ def catalogue(lang: str = "nl", method: Method | None = None) -> list[dict[str, 
     return out
 
 
+class EmptiedByLimits(ValueError):
+    """The athlete's limits leave none of a workout's exercises (#332): the session is
+    dropped with a note, never written empty. ``changed`` names the limits, as in
+    ``render``'s ``limits``."""
+
+    def __init__(self, template_id: str, changed: list[dict[str, Any]]) -> None:
+        super().__init__(f"the limits leave no exercise of {template_id}")
+        self.changed = changed
+
+
 def render(
     template_id: str,
     lang: str = "nl",
@@ -479,7 +489,8 @@ def render(
 
     ``limits`` (#332): the athlete's limits in force that day (``limits.exercise_rules``).
     A strength, mobility or core workout leaves out the exercises they exclude and says so
-    in its notes; ``limits`` in the result names what each changed (absent: nothing)."""
+    in its notes; ``limits`` in the result names what each changed (absent: nothing). When
+    they leave no exercise at all it raises ``EmptiedByLimits``."""
     if lang not in ("nl", "en"):
         raise ValueError("lang is nl or en")
     method = _method(method)
@@ -497,6 +508,8 @@ def render(
         from vibesynergy.query import limits as athlete_limits
 
         kept, changed = athlete_limits.filter_exercises(data.get("exercises") or [], limits)
+        if changed and not kept:
+            raise EmptiedByLimits(found.id, changed)
         if changed:
             data = {**data, "exercises": kept}
     v = Values(found.id, data, lang)

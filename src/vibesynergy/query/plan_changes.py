@@ -775,7 +775,8 @@ def limit_sessions(
     """The sessions the athlete's limits change now (#332, ``limits.plan_sessions``), from
     tomorrow: into ``revision`` when there is one (the builder's, or a replan run's: one
     entry, one undo), else as a revision of their own with ``cause``. Returns
-    ``{"revision", "rebuilt", "taken_out"}``, with ``error`` when it could not be written."""
+    ``{"revision", "rebuilt", "taken_out", "emptied"}``, with ``error`` when it could not be
+    written."""
     from vibesynergy.query import limits, plan_revision
 
     found = limits.plan_sessions(engine, today, rebuilt_from=rebuilt_from)
@@ -783,7 +784,14 @@ def limit_sessions(
         "revision": None,
         "rebuilt": found["rebuilt"],
         "taken_out": found["taken_out"],
+        "emptied": found.get("emptied", 0),
     }
+    if found.get("emptied"):
+        # Said in the revision: a session went because no exercise of it was left.
+        reason = (
+            f"{reason} ({found['emptied']} session(s) dropped: the limits leave none of "
+            "their exercises)"
+        )
     if not found["sessions"]:
         out["revision"] = revision
         return out

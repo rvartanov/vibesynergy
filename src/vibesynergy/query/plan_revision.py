@@ -740,7 +740,8 @@ def revert(
 ) -> dict[str, Any]:
     """Undo a whole revision ("Herstellen") in one new plan version: each week, target and
     session it touched goes back to its state before. An item changed again since, or a
-    session that is now on or before today, is kept as it is and listed in ``kept``."""
+    session that is now on or before today, is kept as it is and listed in ``kept``. The
+    limit changes that caused it go back too (``limits.undo_revision``)."""
     with engine.connect() as conn:
         row = (
             conn.execute(select(plan_revision).where(plan_revision.c.id == int(revision_id)))
@@ -812,7 +813,15 @@ def revert(
                 "kept": kept,
             },
         )
-    return {"revision": int(revision_id), "version": n, "restored": counts, "kept": kept}
+    # A limit change that caused this revision goes back with it (#332), so a later
+    # rebuild does not apply it again.
+    from vibesynergy.query import limits
+
+    undone = limits.undo_revision(engine, int(revision_id), author=author, today=today)
+    out = {"revision": int(revision_id), "version": n, "restored": counts, "kept": kept}
+    if undone:
+        out["limits"] = undone
+    return out
 
 
 def _label(kind: str, item: dict[str, Any]) -> dict[str, Any]:
