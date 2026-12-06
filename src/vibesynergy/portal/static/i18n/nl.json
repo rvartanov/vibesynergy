@@ -2436,6 +2436,8 @@
  "Another session took its place on that day after the skip.": "Na het overslaan kwam er op die dag een andere sessie voor in de plaats.",
  "Session put back in the plan: {name}, {date}": "Sessie teruggezet in het plan: {name}, {date}",
  "Put {name} back on {day}.": "{name} terugzetten op {day}.",
+ "A skipped session can be put back: in the calendar's day and under Plan → Week it shows with Put back, and it returns exactly as it was, with intervals.icu and Garmin following within minutes. A past day, or a session changed or replaced since, says why it cannot.": "Een overgeslagen sessie kan terug: in de dag van de kalender en onder Plan → Week staat hij met Terugzetten, en hij komt precies terug zoals hij was; intervals.icu en Garmin volgen binnen enkele minuten. Bij een voorbije dag, of een sessie die sindsdien is gewijzigd of vervangen, staat erbij waarom het niet kan.",
+ "vibesynergy_plan_session_skip with put_back=true puts a skipped session back as it was before the skip, with the same rights as skipping. Refused with the reason on a past day or when the session changed or was replaced since.": "vibesynergy_plan_session_skip met put_back=true zet een overgeslagen sessie terug zoals hij voor het overslaan was, met dezelfde rechten als overslaan. Geweigerd met de reden bij een voorbije dag of als de sessie sindsdien is gewijzigd of vervangen.",
  "{n} to check": "{n} nakijken",
  "Everything planned up to {day} is on your Garmin.": "Alles wat gepland is tot en met {day} staat op je Garmin.",
  "Trainings you give": "Trainingen die je geeft",
