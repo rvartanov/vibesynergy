@@ -1234,6 +1234,13 @@ ITEMS: tuple[Item, ...] = (
         "advisory AI coach it is a proposal. A rest verdict (assessed_rest) is a hard rule.",
     ),
     Item(
+        "298-portal-signin",
+        "you",
+        "Approving an AI app now uses your portal login: the same password, link by mail and "
+        "second step. Already logged in on that address? Then you only confirm what the app may "
+        "do. The separate passphrase is only for an installation without a portal account.",
+    ),
+    Item(
         "80-retract",
         "you",
         "On the Coach page you can retract a message with a reason. It leaves the feed and "

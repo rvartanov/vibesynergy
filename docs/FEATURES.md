@@ -29,7 +29,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
 - **Settings → Account**: change the password and the second step (asks the password again),
   see and end your sessions.
 - **Updates**: Settings → System → About this version shows waiting updates with what they
-  bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks the coach passphrase). On the command line
+  bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks your password, or the coach passphrase when there is no account). On the command line
   `vibesynergy update` (`--check`). Each update backs up the database right before the migrations and logs what
   it did; a failed migration puts the backup back only when nothing else wrote to the database
   since (#305), otherwise it leaves the database as it is and says so. A container updates by pulling the new image.
@@ -933,7 +933,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Any AI app over MCP** (Claude, ChatGPT, local models): 127 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`). OAuth with your passphrase, or personal access tokens that expire.
+  `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
   VibeSynergy writes its insight as soon as a workout goes public; AI apps read the same

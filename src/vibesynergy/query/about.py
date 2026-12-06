@@ -217,6 +217,7 @@ def about(rt, *, fresh: bool = False) -> dict[str, Any]:
     checks GitHub for updates now instead of using the hourly answer."""
     from vibesynergy import updater
     from vibesynergy.portal.auth_gate import auth_required
+    from vibesynergy.query import auth
     from vibesynergy.store import db
 
     started = STARTED_AT.astimezone(UTC)
@@ -232,8 +233,11 @@ def about(rt, *, fresh: bool = False) -> dict[str, Any]:
         "repo_url": REPO_URL,
         "updates": news,
         "update": unit,
-        # With the portal login on, the session is the check; without it, the passphrase.
-        "confirm": "none" if auth_required(rt.settings) else "passphrase",
+        # With the portal login on, the session is the check; without it, the account's
+        # password, or the coach passphrase while there is no account (#298).
+        "confirm": "none"
+        if auth_required(rt.settings)
+        else auth.confirm_method(rt.engine, login_on=False),
         "update_hint": updater.how(updater.installed()["kind"])
         if news and news.get("behind") and unit is None
         else None,
