@@ -558,6 +558,44 @@ provider or model, and the server enforces them for every write tool
   family the level where it is stricter than the day), `restricted_sessions` and
   `restrictions` (per complaint what triggered what, what rests, what stays fine and what
   must be true to resume).
+- Limits (#332): `vibesynergy_limits` (read) lists the athlete's limits, active and ended,
+  each with its text (the athlete's own words, the source), `reading` (what VibeSynergy
+  understood: `sports` paused, `suggested_sports` (a pause read from the words that waits for
+  the athlete's confirmation and does nothing yet), `exercises` with a Garmin code and
+  `exclude`, `adjust` or `allow` and `said` (his instruction), `until`, `review_on`, `kind`
+  `advised` or `preference`), `understood` (the reading in words), `read_by` (`parser` or
+  `ai`) and `history` (every change: old and new text and reading, who, when, the plan
+  `revision` it caused; `author_name`: the app's or share link's name).
+  `vibesynergy_limit_add(text, confirm_sports)`, `vibesynergy_limit_change(limit_id, text |
+  reading | confirm_sports)` and `vibesynergy_limit_end(limit_id, reason)` are plan tools
+  (`diary.write`): the athlete's own agent and the primary AI coach write at once, a
+  corrected reading included (wider or narrower); the history names the app and the plan
+  revision has undo. An advisory AI coach's change is a proposal under Waiting for you
+  (`status` `waiting`), or, with the athlete's chat setting for that app on (#319),
+  `athlete_confirmed`, `confirmation` and `idempotency_key` apply what he agreed to in the
+  chat at once; its undo reverts the plan revision it caused. A share link with write access
+  to the complaints or the diary writes limits too (history author `share:<id>`).
+  The parser is careful: it never pauses a sport by itself (only `suggested_sports`), a
+  qualifier ("from the floor", "with a barbell", "heavy") or a condition after an exercise
+  makes it `adjust` instead of `exclude`, "X is fine" keeps X, and a "no" that is not about
+  the activity ("no problem with running", "not more than 3 runs") does nothing. Ending an
+  `advised` limit before its date needs a reason (who cleared it). Every save is a plan
+  revision cause `limit` through the normal path: strength, mobility and core workouts from
+  tomorrow are rendered again without the excluded exercises, a take-care exercise carries
+  the athlete's words on its own step and the workout says what changed ("Adjusted for your
+  limit: without … (“his instruction”)"); a workout left without any exercise is dropped with
+  a note, never written empty; a confirmed sport pause rebuilds the season from next Monday;
+  agreements and past days stay. The reply has `plan` with the revision and `warnings` when
+  the limit would leave too little of the plan. Undo of that revision
+  (`vibesynergy_plan_revision_revert`) also takes the limit back (history `undo`).
+  Active limits are also in `vibesynergy_injuries` (`limits`) and
+  `vibesynergy_coach_state` (`limits`) and in the AI coach's safety context.
+  `vibesynergy_limit_from_memory(item_id, apply)` (`coach.write`; the athlete's own agent
+  or the primary AI coach) moves a coach-memory constraint into a limit
+  with its text word for word (`origin` `memory:<id>`), retires the memory item and lets the
+  plan follow; without `apply` it is a dry run. An interrupted move finishes on the next
+  call. The command line has the same: `vibesynergy limits list` and
+  `vibesynergy limits from-memory ITEM_ID [--apply]`.
 - The diary in analyses: `checkin.*` (1-5) and `pain.max` (worst pain of the day, 0-10)
   are metrics like any other (series, stats, correlate, …). Baselines and anomaly
   detection leave days tagged `sick` out of the personal norm by default (the day itself
@@ -1691,7 +1729,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 120 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 125 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
