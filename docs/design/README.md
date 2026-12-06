@@ -343,7 +343,11 @@ danger, info or neutral, from the message tokens (`rangeColour`, `rangeVisualMap
 thresholds and baselines, or the knowledge base), never from chart code; a kind of data
 without a known range keeps one colour. A crossed limit also gets a marker and the range is
 named in the tooltip and the key. First use: the form line by form zone (transition and
-high risk marked).
+high risk marked). Limits of daily numbers, pain and blood pressure come from
+`query/chart_ranges.py` as `{worse, limits: [{at, op, tone, rule}]}` (mild to strict; the
+strictest is danger, milder ones warning); `crossedLimit`, `markLimits` (triangle points),
+`limitLines` (dashed lines) and `limitKeyHtml` (the key) in `charts.js` draw them. Bars past
+a limit get stripes (an ECharts decal) as their second signal.
 
 ## 6. Loading, errors and editing
 

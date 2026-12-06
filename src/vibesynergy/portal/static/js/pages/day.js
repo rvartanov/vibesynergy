@@ -133,7 +133,7 @@ export async function mountDayDetails(hosts, { date, today, meta, stale, reply, 
       const el = hosts.numbers.querySelector(`[data-spark="${tile.metric}"]`);
       const points = trend[tile.metric];
       if (el && points.filter(([, v]) => isNum(v)).length >= 2) {
-        sparkline(el, points, (v) => value(v, catalogue[tile.metric]?.unit));
+        sparkline(el, points, (v) => value(v, catalogue[tile.metric]?.unit), data.ranges?.[tile.metric] || null);
       }
     }
   }

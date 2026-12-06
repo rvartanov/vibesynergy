@@ -273,6 +273,19 @@ Details: [SOURCES.md](SOURCES.md).
   in transition or high risk, and the zone's name in the tooltip and the key; the same on
   the Vorm tile. `charts.js` has the shared range colours (`rangeColour`,
   `rangeVisualMap`) for the next charts.
+- **Charts by range** (#218): a value past a limit takes the limit's colour (danger for the
+  strictest step, warning for a milder one) and a triangle (lines) or stripes (bars); the
+  limit is a dashed line and the key and tooltip name it. The limits come with the data
+  from `query/chart_ranges.py`, never from chart code: the safety floor's rules (resting
+  heart rate `rhr_up_bpm` above the athlete's own 60-day norm, short sleep, low readiness,
+  pain flag and refuse) and the blood-pressure stages of each reading's category. On Health
+  → Recovery (resting heart rate, readiness), Sleep (short nights, per day only), Body
+  (blood pressure), Complaints (pain) and the start page's readiness tile. Left one colour,
+  for want of a known limit: weight, body composition, sleep score, bedtimes, Body
+  Battery, stress, VO2max, volume, the planned-and-done trend, the metric explorer,
+  correlations, SQL charts, the day timeline and the pain chart's load line. Already by
+  range: HRV against the device's normal band, form by form zone, activity streams by the
+  athlete's zones.
 - **Training → Performance** (#247): best efforts per sport and period, the race
   predictions, the fitness markers (VO2max running and cycling, fitness age over the last
   12 months, `/api/fitness-markers`) and the power curve, closed until you open it because
