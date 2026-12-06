@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import Engine, func, select
 
 from vibesynergy.query import coach_workouts
+from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.store.schema import activity_unified, coach_decision_log, note
 
 PER_KIND = 8
@@ -109,6 +110,7 @@ def search(rt: Any, query: str) -> dict[str, Any]:
                     )
                 ),
                 coach_workouts.shown_on_feed(),  # not the mirror's old copies (#141)
+                not_retracted(),
             )
             .order_by(coach_decision_log.c.at.desc())
             .limit(PER_KIND)

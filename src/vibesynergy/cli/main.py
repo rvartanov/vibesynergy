@@ -863,7 +863,8 @@ def mcp(
 ) -> None:
     """Run the MCP server over stdio (for local clients), or print the connector address.
 
-    The address (--url) is safe to share: apps must be approved with your passphrase.
+    The address (--url) is safe to share: apps must be approved by logging in with your
+    portal account (or with the passphrase, while there is no account).
     """
     if ctx.invoked_subcommand:
         return
@@ -873,10 +874,15 @@ def mcp(
         if not rt.settings.public_url:
             _fail("Set [server] public_url first; OAuth needs the public address.")
         print(f"{base}/vibesynergy/mcp")
-        if not SecretStore(rt.settings.secrets_dir, "mcp").get("passphrase"):
+        from vibesynergy.query import auth
+
+        if auth.account(rt.engine) is None and not SecretStore(rt.settings.secrets_dir, "mcp").get(
+            "passphrase"
+        ):
             console.print(
-                "[yellow]No passphrase yet. Set it in the portal: "
-                "Settings → Sharing → Coach apps.[/]"
+                "[yellow]No portal account yet, so apps cannot be approved. Create it with "
+                "`vibesynergy init --email …`, or set a passphrase in Settings → Sharing → "
+                "Coach apps.[/]"
             )
         return
     from vibesynergy.mcp.identity import reset_connection, set_connection
@@ -890,14 +896,32 @@ def mcp(
         reset_connection(tokens)
 
 
+def _has_portal_account(rt) -> bool:
+    from vibesynergy.query import auth
+
+    try:
+        return auth.account(rt.engine) is not None
+    except Exception:  # no schema yet (require_schema=False): no account either
+        return False
+
+
 @mcp_app.command("set-passphrase")
 def mcp_set_passphrase(config: ConfigOpt = None) -> None:
-    """Set (or change) the passphrase that approves apps. Existing approvals stay valid."""
+    """Set (or change) the passphrase that approves apps without a portal account.
+
+    With a portal account you approve apps by logging in with it, and the passphrase is not
+    used. Existing approvals stay valid either way.
+    """
     import getpass
 
     from vibesynergy.api import oauth
 
     rt = _runtime(config, require_schema=False)
+    if _has_portal_account(rt):
+        console.print(
+            "[yellow]There is a portal account: apps are approved by logging in with it, "
+            "and this passphrase is not used for that.[/]"
+        )
     first = getpass.getpass(f"New passphrase (at least {oauth.MIN_PASSPHRASE} characters): ")
     if getpass.getpass("Again: ") != first:
         _fail("The two entries differ; nothing changed.")

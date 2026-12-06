@@ -87,6 +87,17 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   (`easy`, `moderate`, `hard`) het sjabloon waaruit een vast sportmoment wordt opgebouwd,
   met de minuten van het moment als het sjabloon die kent. Zonder sjabloon is een vast
   sportmoment één open stap op tijd, met zijn naam en belasting.
+- `[run_power]` (#327): de zones van het loopvermogen. `model` (een naam), `upper_pct`
+  (de bovengrens van elke zone in % van de vermogensdrempel uit de looptest, oplopend; de
+  laatste zone is open) en optioneel `names` (een naam per zone). Hoe de looptest de
+  vermogensdrempel geeft, staat bij `run_test`: `evaluation.power_pct` is het deel van het
+  gemiddelde vermogen over hetzelfde testdeel als het tempo (het hele testdeel). Loopvermogen
+  is een schatting die per merk en apparaat verschilt (horloge aan de pols, voetpod,
+  borstband): een drempel geldt alleen voor de bron waarmee hij is gemeten. Bronnen:
+  Friel (de 30'-test: drempeltempo en -vermogen over de hele 30', LTHR over de laatste 20')
+  en Stryd (vijf vermogenszones als % van Critical Power). Ook deze tabel komt alleen uit dit
+  artikel: zonder haar of zonder `power_pct` geeft de looptest geen vermogensdrempel en zijn
+  er geen loopvermogenszones.
 - Mobiliteit, core en stabiliteit en de tabellen voor vaste momenten komen **alleen** uit dit
   artikel, nooit uit de meegeleverde basiswaarden: zonder de mobiliteitstabellen maakt de
   planbouwer geen mobiliteitssessies, zonder `[core]` en de `core_*`-sjablonen geen
@@ -166,7 +177,7 @@ cue = { nl = "Uitgerust starten, vlak parcours.", en = "Start rested, flat cours
 phases = ["test"]
 load = "hard"
 params = { minutes = 30 }
-evaluation = { lthr_last_minutes = 20 }
+evaluation = { lthr_last_minutes = 20, power_pct = 100 }
 
 [run_test.steps]
 warmup = { minutes = 15, hr_zone = [1, 2] }
@@ -308,6 +319,13 @@ cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
 [garmin_swim]
 words = { Licht = "easy", Middel = "moderate", Zwaar = "hard" }
 pace_zone = { 1 = "easy", 2 = "moderate", 3 = "hard" }
+
+[run_power]
+# Loopvermogen (#327): zone 1-5 als % van de drempel uit de looptest. Interpretatie van
+# Stryds vijf zones (Easy, Moderate, Threshold, Interval, Repetition; % van Critical Power).
+# Alleen vergelijkbaar met vermogen van dezelfde bron (horloge, voetpod, borstband).
+model = "stryd_cp"
+upper_pct = [80, 90, 100, 115]
 
 [fixed_kinds]
 yoga = "mobility"

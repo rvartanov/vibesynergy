@@ -46,6 +46,11 @@ RECENT = "_recent"  # in the state: the latest one-off events, for the portal
 SENT = "_sent"  # when a one-off, or an advice alert, was last mailed (ISO, or ISO|level)
 DELIVERIES = "_deliveries"  # external outcomes, by channel and alert episode
 EPISODE = "_episode"  # monotonically increasing identity for each new alert episode
+RESOLVED = "_resolved"  # in the state: alerts that ended, kept for a week (#224)
+SELF = "_self"  # in the state: what the athlete resolved himself, by alert key or kind (#224)
+RESOLVED_DAYS = 7
+RESOLVED_KEPT = 50
+SELF_HOURS = 24  # an athlete's action only counts for the alert ending soon after it
 DEDUPE_HOURS = 24
 LABEL = {"stop": "STOP", "warn": "Attention", "info": "Note"}
 # Health warnings: ending them adds nothing new, and the same line waits a day.
@@ -751,6 +756,7 @@ def _daily(rt: Any, since: datetime | None) -> list[Alert]:
     the alert is the note itself, not a generated review."""
     if not since:
         return []
+    from vibesynergy.query.coach_retract import not_retracted
     from vibesynergy.store.schema import coach_decision_log
 
     with rt.engine.connect() as conn:
@@ -764,6 +770,7 @@ def _daily(rt: Any, since: datetime | None) -> list[Alert]:
             .where(
                 coach_decision_log.c.entry_type == "morning",
                 coach_decision_log.c.at > since,
+                not_retracted(),
             )
             .order_by(coach_decision_log.c.id)
         ).all()
@@ -851,6 +858,69 @@ def _aware(moment: datetime) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
+MIRROR_WORDS = {"intervals": "intervals.icu", "garmin": "Garmin", "calendar": "your calendar"}
+
+
+def _head(previous: dict[str, Any]) -> str:
+    """The part before the first colon of an alert's text: the source or subject it names."""
+    return str(previous.get("text", "")).split(":", 1)[0].strip()
+
+
+def alert_title(previous: dict[str, Any]) -> str:
+    """What the alert was, in a few words (never its full text or its instruction)."""
+    return _headline(str(previous.get("text", "")))
+
+
+def resolved_text(previous: dict[str, Any], tr: Any, *, by: str = "self") -> str:
+    """One short sentence for an alert that ended: what is fine again and, where known, why.
+    It never repeats the original text, so an old instruction cannot come back (#224).
+    ``by`` is "athlete" when the athlete's own action ended it."""
+    key = str(previous.get("key", ""))
+    kind = str(previous.get("kind", "health"))
+    text = str(previous.get("text", ""))
+    if key.startswith("plan_conflict:"):
+        name = key.split(":", 1)[1]
+        mirror = tr(MIRROR_WORDS[name]) if name in MIRROR_WORDS else name
+        if by == "athlete":
+            return tr(
+                "VibeSynergy copies your plan to {mirror} again (confirmed by you).", mirror=mirror
+            )
+        return tr(
+            "VibeSynergy copies your plan to {mirror} again. The other app stopped changing it.",
+            mirror=mirror,
+        )
+    if kind == "login" and ":" in text:
+        return tr("{source} is signed in again.", source=_head(previous))
+    if kind == "silent" and ":" in text:
+        return tr("{source} syncs again.", source=_head(previous))
+    if kind == "token" and " expires on " in text:
+        return tr("{name} no longer expires soon.", name=text.split(" expires on ", 1)[0])
+    if kind in ("history", "import") and " is stuck" in text:
+        return tr("{what} moves again.", what=text.split(" is stuck", 1)[0])
+    return tr("Resolved: {message}", message=alert_title(previous))
+
+
+def note_athlete_resolved(settings: Any, *, kind: str, key: str | None = None) -> None:
+    """The athlete just resolved an alert himself (confirmed a held mirror, dismissed it,
+    fixed a setting): its end is then no news, so no resolved mail or push goes out (#224).
+    ``key`` names one alert; without it every open alert of ``kind`` counts."""
+    store = SecretStore(settings.secrets_dir, SECRETS)
+    with store.lock(STATE):
+        state = store.get(STATE) or {}
+        marks = dict(state.get(SELF) or {})
+        marks[_identity(key) if key else f"kind:{kind}"] = utc_now().isoformat()
+        store.set(STATE, {**state, SELF: marks})
+
+
+def _by_athlete(key: str, previous: dict[str, Any], marks: dict[str, str]) -> bool:
+    started = previous.get("since")
+    for name in (_identity(key), f"kind:{previous.get('kind', 'health')}"):
+        mark = marks.get(name)
+        if mark and (not started or _sent_moment(mark) >= _sent_moment(str(started))):
+            return True
+    return False
+
+
 def check(rt: Any, *, send: Any = None) -> dict[str, list[str]]:
     """Compare with what was sent before. Mail a new action, a stricter warning, or an
     operational recovery. An injury or a red day ending is not a mail. The portal's share
@@ -883,6 +953,8 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
     recent = state.pop(RECENT, [])
     sent_at = state.pop(SENT, {})
     episode = state.pop(EPISODE, 0)
+    ended = state.pop(RESOLVED, [])
+    marks = state.pop(SELF, {})
     since = datetime.fromisoformat(checked) if checked else None
     state = {k: v for k, v in state.items() if not k.startswith("job:")}  # events aren't open
     now = collect(rt, today_in(rt.settings.timezone), since)
@@ -890,6 +962,9 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
     moment = utc_now()
     stamp = moment.isoformat()
     fresh = moment - timedelta(hours=DEDUPE_HOURS)
+    marks = {
+        k: v for k, v in marks.items() if _sent_moment(v) > moment - timedelta(hours=SELF_HOURS)
+    }
     sent_at = {k: v for k, v in sent_at.items() if _sent_moment(v) > fresh}
     events = []
     for a in (a for a in now if a.event):
@@ -975,12 +1050,27 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
             if a.kind in ADVICE_KINDS and not a.event:
                 record["dedupe_key"] = a.key
             deliveries[ident] = record
+    tr = i18n.for_settings(rt.settings)
     for key in resolved:
-        previous = state[key]
+        previous = {**state[key], "key": key}
         kind = previous.get("kind", "health")
+        by = "athlete" if kind in QUIET_END or _by_athlete(key, previous, marks) else "self"
+        ended.insert(
+            0,
+            {
+                "key": key,
+                "kind": kind,
+                "level": previous.get("level", "warn"),
+                "text": previous.get("text", ""),
+                "since": previous.get("since"),
+                "ended": stamp,
+                "by": by,
+            },
+        )
+        marks.pop(_identity(key), None)
         fill = _fill_id(key)
-        if kind in ADVICE_KINDS or kind in QUIET_END or (fill and fill in finished_runs):
-            continue  # ending advice, or a run that already has its own finished note
+        if by == "athlete" or kind in ADVICE_KINDS or (fill and fill in finished_runs):
+            continue  # his own doing, ending advice, or a run that has its own finished note
         for channel in ready:
             if channel in chosen.get(kind, ALL):
                 ident = f"{channel}:resolved:{key}:{previous.get('episode', previous['since'])}"
@@ -990,8 +1080,10 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
                     "at": stamp,
                     "channel": channel,
                     "phase": "resolved",
-                    "text": previous["text"],
+                    "text": resolved_text(previous, tr, by=by),
                 }
+    week_ago = moment - timedelta(days=RESOLVED_DAYS)
+    ended = [e for e in ended if _sent_moment(e["ended"]) > week_ago][:RESOLVED_KEPT]
     recent = [
         {
             "key": a.key,
@@ -1014,6 +1106,8 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
         RECENT: recent[:RECENT_KEPT],
         SENT: sent_at,
         EPISODE: episode,
+        RESOLVED: ended,
+        SELF: marks,
         DELIVERIES: deliveries,
         **open_state,
     }
@@ -1024,7 +1118,6 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
             rt, subject, body, only=[channel], html=html, url=url
         )
     )
-    tr = i18n.for_settings(rt.settings)
     for channel in ready:
         for phase in ("new", "resolved"):
             pending = [
@@ -1044,7 +1137,7 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
                 subject = _subject(pending)
                 footer_link = _mail_footer_link(pending)
             else:
-                lines = _unique([tr("Resolved: {message}", message=r["text"]) for r in pending])
+                lines = _unique([r["text"] for r in pending])
                 subject = tr("VibeSynergy: resolved")
                 footer_link = "#/dashboard"
             if not lines:
@@ -1079,7 +1172,7 @@ def _check_locked(rt: Any, store: SecretStore, send: Any) -> dict[str, list[str]
     }
 
 
-INTERNAL = (CHECKED, RECENT, SENT, DELIVERIES, EPISODE)
+INTERNAL = (CHECKED, RECENT, SENT, DELIVERIES, EPISODE, RESOLVED, SELF)
 
 
 def _open(state: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1172,9 +1265,24 @@ def for_portal(
         }
         for e in recent
     ]
+    week_ago = utc_now() - timedelta(days=RESOLVED_DAYS)
+    resolved = [
+        {
+            "key": e["key"],
+            "kind": e.get("kind", "health"),
+            "title": alert_title(e),
+            "text": resolved_text(e, tr, by=e.get("by", "self")),
+            "since": e.get("since"),
+            "ended": e["ended"],
+            "by": e.get("by", "self"),
+        }
+        for e in state.get(RESOLVED, [])
+        if e.get("kind", "health") in shown and _sent_moment(e["ended"]) > week_ago
+    ]
     return {
         "open": opened,
         "recent": recent,
+        "resolved": resolved,
         "ambiguous": [
             {"id": key, "at": record["at"], "status": record["status"]}
             for key, record in state.get(DELIVERIES, {}).items()

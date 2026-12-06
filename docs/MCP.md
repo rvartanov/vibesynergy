@@ -174,6 +174,16 @@ provider or model, and the server enforces them for every write tool
   the plan, to its own plan (`vibesynergy_plan_session_set` and the other plan tools in §3.5). Coach entries
   (`vibesynergy_coach_write`, `vibesynergy_coach_log`, `vibesynergy_coach_memory_write` for the coach's own memory items) and `vibesynergy_coach_threshold_propose`
   stay.
+- Retracting an entry (#80): `vibesynergy_coach_retract(entry_id, reason)` (`coach.write`)
+  retracts an entry this app wrote on the coach feed, for the coach's own mistakes (a note in
+  the wrong place, a wrong figure). It never deletes: a retraction is a new
+  `coach_decision_log` row (`entry_type` `retraction`, `meta` `{retracts, reason}`, the
+  author), the original row stays as it was. A retracted entry leaves the feed, the brief,
+  your context and the task register (it is no run: write a new entry if the run is still
+  due) but stays in `vibesynergy_coach_entries(include_retracted=true)`, each entry with
+  `retracted: {by, at, reason}` or null. Another app's, the athlete's or VibeSynergy's own
+  entries are refused; retracting the same entry again returns the first retraction. The
+  athlete can retract any entry on the Coach page and undo it (a `restores` row).
 - Zones and thresholds (1-11-2026): `vibesynergy_thresholds` (`read`) returns per sport
   (`bike`, `run`, `swim`) the confirmed values the plan must use (`sports.<sport>.values`:
   `ftp`, `threshold_power`, `lthr`, `max_hr`, `threshold_pace` in s/km, `css` in s/100m,
@@ -198,6 +208,22 @@ provider or model, and the server enforces them for every write tool
   the Garmin settings it touched are read once more and stored as Garmin's current snapshot,
   so `vibesynergy_thresholds` compares the plan with what Garmin holds right after it.
   intervals.icu takes FTP, LTHR, max HR, HR zones and threshold pace. Zwift has no API: the page shows a reminder.
+- Running power (#327): the run test also gives `threshold_power` (run) = the method's share
+  (`run_test.evaluation.power_pct`) of the mean power over the same lap as the pace (the
+  power stream over that lap, else the lap's mean power). Its zones come from the method's
+  `[run_power]` table (`model`, `upper_pct`: the top of each zone in % of the threshold, the
+  last zone open, optional `names`); both are read from the knowledge base only, so without
+  them the test names `no_power_method` and there are no running power zones. A power
+  threshold (`ftp`, `threshold_power`) carries `power_source`, the device it was measured
+  with (from the activity's FIT file or Strava device name; on a manual edit or a coach
+  proposal the `power_source` argument), in `vibesynergy_thresholds` values, proposals and the
+  page's history. Running power differs between devices: `vibesynergy_activity` has
+  `activity.power_source` for a run with power (`threshold_source`, `activity_source`,
+  `differs`); the cycling FTP only records its source. A push sends the running power
+  threshold with the method's zones: intervals.icu `power_zones` (% bounds, 999 for the open
+  zone) and `power_zone_names`; Garmin the seven floors when the method has seven zones, else
+  Garmin's own floors scaled (`skipped`: `power_zones`). `mismatches` names `power_zones`
+  when a platform holds others. Workouts get no running power targets (the method names none).
 - Race and test marks (#84): the purpose `test` (next to `race`) says a workout was a test.
   An activity on the day of a planned test (a session named test, FTP or CSS, not skipped)
   or one of VibeSynergy's races of the same sport is marked by itself after a sync; the
@@ -617,7 +643,8 @@ the former external coach keep their stored author and read as `ai_coach` (shown
 
 Transports are stdio (`vibesynergy mcp`) and streamable HTTP inside `vibesynergy serve` at
 `<public_url>/vibesynergy/mcp`, protected by OAuth 2.1 (`src/vibesynergy/api/oauth.py`):
-dynamic client registration, PKCE (S256), approval by passphrase on a VibeSynergy page,
+dynamic client registration, PKCE (S256), approval on a VibeSynergy page after logging in
+with the portal account (#298; the passphrase only while no account exists),
 access tokens for 1 hour, and refresh tokens for 90 days that are replaced on every use. A
 refresh token used a second time, and revoking any token (`/vibesynergy/revoke`), ends every
 live token of that app (audit `oauth.grants_revoked`).
@@ -736,11 +763,23 @@ and refresh token, starting from that token's own scopes; a token left with noth
 the app again. A refresh never returns more than the refresh token held. A new personal
 token starts as `read`, `coach.write`, `diary.write` and `plan.propose` (no `publish`, no
 `sql`), expires in 30, 90 or 365 days, and is created in Settings → Sharing → Coach apps with the
-coach passphrase: the tailnet alone cannot mint one. Wrong passphrases there and on
-the approve page are limited to 5 per 15 minutes, counted per app (and once for the
-portal), with a ceiling of 50 across all apps, so a stranger's registration cannot
-lock the athlete out. The passphrase is set on that page and is never sent back to the
-browser; changing it needs the current one, under the same limit. `publish` and
+portal password asked again (the coach passphrase while there is no account): the tailnet
+alone cannot mint one.
+
+The approve page signs the owner in with the portal account (`portal/auth_api.py`, the same
+code as `/login`): password, link by mail (it returns to the approve page, the token after
+`#`) and the second factor, with the login's own limits on failed attempts, shared with
+`/login`. Each passed step starts a new session (the cookie the browser brought is ended;
+no session fixation). A browser already logged in to the portal on that host only sees the
+confirm step; its form carries a CSRF token bound to the session and the request, and a
+confirm without a session or with a wrong token is refused (audit `oauth.denied`, reason
+`csrf`). Approvals are audited as `oauth.approved` with `by: account` or `by: passphrase`.
+Once a portal account exists the passphrase is neither offered nor accepted there;
+`vibesynergy mcp set-passphrase` still sets it and says so. Without an account, wrong
+passphrases are limited to 5 per 15 minutes, counted per app (and once for the portal),
+with a ceiling of 50 across all apps, so a stranger's registration cannot lock the athlete
+out. The passphrase is never sent back to the browser; changing it needs the current one,
+under the same limit. `publish` and
 `unpublish` and `refresh` are annotated `openWorldHint`; `edit_note` is `destructiveHint`.
 
 **Not built:** profiles (`core`/`analysis`/`full`; every client is offered every tool and the
@@ -1731,7 +1770,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 125 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 126 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

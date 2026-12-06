@@ -488,15 +488,15 @@ daily_unified = Table(
     Index("ix_daily_unified_metric_date", "metric", "date"),
 )
 
-# OAuth 2.1 for the MCP endpoint (single user; approval by passphrase). Codes and tokens
-# are stored only as SHA-256 hashes, so a copy of the database grants no access.
+# OAuth 2.1 for the MCP endpoint (single user; approval with the portal account, #298). Codes
+# and tokens are stored only as SHA-256 hashes, so a copy of the database grants no access.
 oauth_client = Table(
     "oauth_client",
     metadata,
     Column("client_id", String, primary_key=True),
     Column("info", JSON, nullable=False),  # the registration (RFC 7591), as returned
     Column("created_at", UTCDateTime, nullable=False),
-    Column("approved_at", UTCDateTime),  # first successful passphrase approval
+    Column("approved_at", UTCDateTime),  # first approval (portal account or passphrase)
     Column("revoked_at", UTCDateTime),
     # What the owner granted at the latest approval (consent), minus what was removed since.
     # Not the registration's ``scope``: that is only what the app may ask for (#303).

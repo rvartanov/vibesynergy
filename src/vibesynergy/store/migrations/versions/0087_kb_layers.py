@@ -12,15 +12,15 @@ to. A private article supplements a product article and never replaces it.
 of the three-way merge between the repository's seed and the article as it is now, so a
 local edit is kept and a conflict is reported, never overwritten. Empty until the first sync.
 
-Revision ID: 0086
-Revises: 0085
+Revision ID: 0087
+Revises: 0086
 """
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0086"
-down_revision = "0085"
+revision = "0087"
+down_revision = "0086"
 branch_labels = None
 depends_on = None
 

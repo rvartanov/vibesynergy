@@ -584,12 +584,12 @@ def test_personal_markers_are_checked_in_product_text_only(runtime) -> None:
     assert [w["ref"] for w in found if w["check"] == "private_marker"] == ["evidence-example"]
 
 
-def test_migration_0086_adds_the_layer_and_goes_back(runtime) -> None:
+def test_migration_0087_adds_the_layer_and_goes_back(runtime) -> None:
     _product(runtime)
     cfg = db._alembic_config()
     with runtime.engine.begin() as conn:
         cfg.attributes["connection"] = conn
-        command.downgrade(cfg, "0085")
+        command.downgrade(cfg, "0086")
     with runtime.engine.connect() as conn:
         columns = {row[1] for row in conn.execute(text("PRAGMA table_info(kb_article)"))}
     assert "layer" not in columns and "seed_base" not in columns
