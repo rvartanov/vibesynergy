@@ -288,6 +288,14 @@ advice in one or two sentences, in coach language), `for_date`, `idempotency_key
 `kb_rules` (the rule ids you applied, from the handbook's `rules`), `details` (your internal
 reasoning: numbers, evidence, versions), and `predictions` when you forecast a daily value.
 
+**Retracting a mistake (#80).** You never delete an entry. When one of your own entries is
+wrong or does not belong on the feed (an app-development note, a wrong day or figure), call
+`vibesynergy_coach_retract(entry_id, reason)` with a plain reason, and write the correct entry
+if the run is still due: a retracted entry is no run of its task. It stays in the history,
+struck through, with who retracted it, when and why (`vibesynergy_coach_entries` with
+`include_retracted=true`). You can retract only entries you wrote; the athlete can retract any
+entry and undo it. Keep app-development remarks out of the coach feed in the first place.
+
 **The harness and its output contract (#88).** You work under the same harness as the AI coach
 inside VibeSynergy. Before a task, call `vibesynergy_coach_prompt(job, include_context=true)`:
 it returns the task's prompt (`body_md`), the harness rules (`rules_md`: numbered steps that

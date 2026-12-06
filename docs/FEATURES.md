@@ -870,6 +870,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   is gone, nearby sessions that mention the changed one). The start page and the AI coach see
   what the checks find for the next two weeks. A rule proposal can't overwrite an unrelated
   rule by mistake.
+- **Retract a message** (#80): any message on the Coach page can be retracted from its menu,
+  with a reason, and the retraction undone. It is append-only: a retraction (and its undo) is a
+  new row in the coach decision log, nothing is changed or deleted. A retracted message leaves
+  the feed, search, the alerts, the brief and context of your AI coach and does not count as
+  a run of its task (a missed run stays visible); **Show retracted messages** lists it struck
+  through with who, when and why. An AI app retracts only what it wrote itself, with
+  `vibesynergy_coach_retract`. One entry (779) was removed for good by a one-off data
+  migration, the only exception.
 - **Coach page**: Messages (advice and the active profile), Memory, Working method (with
   Knowledge) and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Season).

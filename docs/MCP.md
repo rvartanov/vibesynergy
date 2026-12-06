@@ -172,6 +172,16 @@ provider or model, and the server enforces them for every write tool
   the plan, to its own plan (`vibesynergy_plan_session_set` and the other plan tools in §3.5). Coach entries
   (`vibesynergy_coach_write`, `vibesynergy_coach_log`, `vibesynergy_coach_memory_write` for the coach's own memory items) and `vibesynergy_coach_threshold_propose`
   stay.
+- Retracting an entry (#80): `vibesynergy_coach_retract(entry_id, reason)` (`coach.write`)
+  retracts an entry this app wrote on the coach feed, for the coach's own mistakes (a note in
+  the wrong place, a wrong figure). It never deletes: a retraction is a new
+  `coach_decision_log` row (`entry_type` `retraction`, `meta` `{retracts, reason}`, the
+  author), the original row stays as it was. A retracted entry leaves the feed, the brief,
+  your context and the task register (it is no run: write a new entry if the run is still
+  due) but stays in `vibesynergy_coach_entries(include_retracted=true)`, each entry with
+  `retracted: {by, at, reason}` or null. Another app's, the athlete's or VibeSynergy's own
+  entries are refused; retracting the same entry again returns the first retraction. The
+  athlete can retract any entry on the Coach page and undo it (a `restores` row).
 - Zones and thresholds (1-11-2026): `vibesynergy_thresholds` (`read`) returns per sport
   (`bike`, `run`, `swim`) the confirmed values the plan must use (`sports.<sport>.values`:
   `ftp`, `threshold_power`, `lthr`, `max_hr`, `threshold_pace` in s/km, `css` in s/100m,

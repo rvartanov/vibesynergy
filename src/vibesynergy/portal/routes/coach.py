@@ -14,6 +14,7 @@ from vibesynergy.portal.api import (
     COMPARES,
     MAX_EXPLORER_METRICS,
     CoachLogRevert,
+    CoachRetract,
     KnowledgeArticleEdit,
     KnowledgeDecision,
     KnowledgeRuleEdit,
@@ -51,6 +52,30 @@ def register(kit: PortalKit) -> None:
             return envelope(coach_workouts.confirm_threshold_change(engine, entry_id))
         except LookupError:
             return JSONResponse(status_code=404, content={"error": "proposal_not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.post("/coach/retract/{entry_id}")
+    def coach_retract_route(entry_id: int, request: CoachRetract) -> Any:
+        """The athlete retracts any coach feed entry, with a reason (#80): a new row."""
+        from vibesynergy.query import coach_retract
+
+        try:
+            return envelope(coach_retract.retract(engine, entry_id, request.reason, author="user"))
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "entry_not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.post("/coach/retract/{entry_id}/undo")
+    def coach_retract_undo(entry_id: int) -> Any:
+        """Undo a retraction (another appended row)."""
+        from vibesynergy.query import coach_retract
+
+        try:
+            return envelope(coach_retract.restore(engine, entry_id, author="user"))
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "entry_not_found"})
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
 

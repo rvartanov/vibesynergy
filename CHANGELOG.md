@@ -13,6 +13,14 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Coach feed (#80): a message on the Coach page can be retracted, with a reason. It leaves
+  the feed, your AI coach's brief and context and the alerts, and does not count as a run
+  of its task, but it stays in the history (switch on Show retracted messages), struck
+  through with who retracted it, when and why, and you can undo it. Nothing is deleted. An
+  AI app retracts its own entries with `vibesynergy_coach_retract(entry_id, reason)`;
+  `vibesynergy_coach_entries(include_retracted=true)` lists them too. One message that
+  never belonged on the feed (an app-development note from 17 November) is removed for
+  good by this update, once.
 - Sign-in hardening (#306): a backup code for the second factor works once, also when two
   requests use it at the same moment, and the access log no longer shows the secret part of
   a calendar feed address.

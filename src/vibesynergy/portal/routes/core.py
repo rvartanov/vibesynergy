@@ -912,11 +912,19 @@ def register(kit: PortalKit) -> None:
         return envelope(search.search(rt, q[:200]))
 
     @router.get("/coach/feed")
-    def coach_feed_route(lang: str | None = None) -> dict[str, Any]:
+    def coach_feed_route(
+        lang: str | None = None, include_retracted: bool = False
+    ) -> dict[str, Any]:
         from vibesynergy import i18n
         from vibesynergy.query import advice_view, coach_replies
 
-        entries = coach_workouts.coach_feed(rt)
+        entries = coach_workouts.coach_feed(rt, include_retracted=include_retracted)
+        if include_retracted:
+            # The history shows a retracted entry struck through, with who, when and why (#80).
+            from vibesynergy.query import coach_retract
+
+            with engine.connect() as conn:
+                coach_retract.attach(conn, entries)
         replies = coach_replies.for_entries(engine, [e["id"] for e in entries if e.get("id")])
         # A daily advice in its one view (#147): the same label, stamp and colour state as
         # its notice, the start page and the report page.
