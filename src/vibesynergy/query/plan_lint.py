@@ -296,11 +296,13 @@ def after_change(
     """The checks for one plan write: the changed session's own findings, any finding on
     the days around it, and ``review_context`` for neighbours whose text mentions it."""
     start, end = min(days) - timedelta(days=1), max(days) + timedelta(days=1)
-    rows = _rows(engine, plan_id, start, end)
-    near = {r["id"] for r in rows}
-    out = _check(rows, only=near)
+    # One more day on each side is loaded but not checked: a "de dag na ..." reference on
+    # an edge day points at it (#82).
+    rows = _rows(engine, plan_id, start - timedelta(days=1), end + timedelta(days=1))
+    near_rows = [r for r in rows if start <= r["date"] <= end]
+    out = _check(rows, only={r["id"] for r in near_rows})
     keys = _keywords(changed_name)
-    for row in rows:
+    for row in near_rows:
         if row["id"] == session_id or not keys:
             continue
         text = _text(row).casefold()
