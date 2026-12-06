@@ -1,5 +1,5 @@
 // Portal shell: hash routes (#/dashboard, #/dashboard/2026-09-25, …), theme switch, footer.
-import { get, invalidateMeta, meta, prefs as loadAllPrefs, setMetaMaxAge } from "./api.js";
+import { get, invalidateMeta, post, meta, prefs as loadAllPrefs, setMetaMaxAge } from "./api.js";
 import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { bindBugReport } from "./bugreport.js";
@@ -446,6 +446,8 @@ function dismissedKeys() {
 }
 
 function rememberDismiss(key) {
+  // Tell the server too: an alert he dismissed and that ends later is not news (#224).
+  post("alerts/dismiss", { key: key.split("#")[0] }).catch(() => {});
   try {
     const raw = JSON.parse(localStorage.getItem(DISMISSED) || "[]");
     const kept = raw.filter((entry) => (typeof entry === "string" ? entry : entry?.key) !== key);

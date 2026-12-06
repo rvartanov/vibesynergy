@@ -85,6 +85,38 @@ def test_totp_setup_backup_codes_and_second_factor(runtime, acc):
     assert auth.backup_codes_left(settings) == 9
 
 
+def test_a_backup_code_works_once_under_concurrent_requests(runtime, acc, monkeypatch):
+    """#306: two requests with the same backup code at the same moment: one gets in."""
+    import threading
+    import time
+
+    settings = runtime.settings
+    secret = auth.start_totp(settings)
+    code = auth._totp(secret, int(auth.time.time() // 30))
+    codes = auth.confirm_totp(runtime.engine, settings, acc["id"], code)
+    slow_check = auth.totp_check
+
+    def slow(*args, **kwargs):  # widen the window between reading and writing the codes
+        time.sleep(0.3)
+        return slow_check(*args, **kwargs)
+
+    monkeypatch.setattr(auth, "totp_check", slow)
+    results: list[bool] = []
+    start = threading.Barrier(2)
+
+    def use() -> None:
+        start.wait()
+        results.append(auth.check_second_factor(runtime.engine, settings, acc["id"], codes[1]))
+
+    threads = [threading.Thread(target=use) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == [False, True]
+    assert auth.backup_codes_left(settings) == 9
+
+
 def test_mailed_code_as_second_factor(runtime, acc, monkeypatch):
     from vibesynergy import mailer
 
@@ -110,6 +142,31 @@ def test_sessions_hashed_idle_and_log_out_everywhere(runtime, acc):
         conn.execute(update(auth_session).values(last_seen=auth.utc_now() - timedelta(days=15)))
     assert auth.session(runtime.engine, token) is None  # idle too long
     auth.set_password(runtime.engine, acc["id"], GOOD)  # a new password ends sessions
+
+
+def test_a_new_password_or_logging_out_everywhere_ends_every_link(runtime, acc):
+    """#310: links and codes sent before stop working at that moment."""
+    engine = runtime.engine
+    sent = [
+        auth.issue_token(engine, acc["id"], "reset", auth.LINK_TTL),
+        auth.issue_token(engine, acc["id"], "reset", auth.LINK_TTL),
+        auth.issue_token(engine, acc["id"], "login", auth.LINK_TTL),
+    ]
+    auth.set_password(engine, acc["id"], GOOD)
+    assert [
+        auth.use_token(engine, t, p) for t, p in zip(sent, ("reset", "reset", "login"), strict=True)
+    ] == [
+        None,
+        None,
+        None,
+    ]
+    link = auth.issue_token(engine, acc["id"], "login", auth.LINK_TTL)
+    code = auth.issue_token(engine, acc["id"], "mfa_mail", auth.CODE_TTL)
+    auth.end_all_sessions(engine, acc["id"])
+    assert auth.use_token(engine, link, "login") is None
+    assert auth.use_token(engine, code, "mfa_mail") is None
+    fresh = auth.issue_token(engine, acc["id"], "login", auth.LINK_TTL)
+    assert auth.use_token(engine, fresh, "login") == acc["id"]  # a link sent after works
 
 
 def test_waiting_for_the_second_factor_is_not_logged_in(runtime, acc):

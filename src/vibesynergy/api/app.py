@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
+from vibesynergy import alerts
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import Window, today_in, utc_now
 from vibesynergy.runtime import Runtime
@@ -273,6 +274,7 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
                         )
                     else:
                         _log_outcome("connected")
+                        alerts.note_athlete_resolved(settings, kind="login")
                 else:
                     reason = {
                         "denied": "error_param",
