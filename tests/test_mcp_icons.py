@@ -17,7 +17,7 @@ BASE = "https://example.test"
 def _server_info(rt):
     async def go():
         async with Client(build_server(rt)) as client:
-            return client.initialize_result.server_info
+            return client.server_info
 
     return anyio.run(go)
 
