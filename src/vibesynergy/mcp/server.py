@@ -175,7 +175,7 @@ How to use it well:
 def build_server(rt: Runtime) -> MCPServer:
     from vibesynergy.query import release_news
 
-    public_url = rt.settings.public_url
+    public_url = getattr(rt.settings, "public_url", None)  # some callers pass a bare runtime
     server = MCPServer(
         name="vibesynergy",
         title="VibeSynergy",
