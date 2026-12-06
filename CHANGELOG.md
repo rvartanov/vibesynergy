@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Approving an AI app with your portal login (#298): the page that opens when an AI app
+  (an AI coach, a chat app) connects now asks you to log in with your VibeSynergy account,
+  with the same password, link by mail, second step and limits on wrong attempts as the
+  portal. Already logged in to the portal on that address? Then you only confirm the app and
+  what it may do. The separate passphrase is only used while there is no portal account; apps
+  you approved before keep working. A new personal token in Settings is confirmed with your
+  password.
 - Limits (#332): Health → Complaints has a Limits section for things you train around for
   longer, apart from complaints that start and end. Write a limit in your own words;
   VibeSynergy shows how it understood it (exercises, until when) and you correct it by

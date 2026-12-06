@@ -1212,6 +1212,13 @@ ITEMS: tuple[Item, ...] = (
         "vibesynergy_injuries and vibesynergy_coach_state; vibesynergy_limit_from_memory moves "
         "a coach-memory item into a limit word for word.",
     ),
+    Item(
+        "298-portal-signin",
+        "you",
+        "Approving an AI app now uses your portal login: the same password, link by mail and "
+        "second step. Already logged in on that address? Then you only confirm what the app may "
+        "do. The separate passphrase is only for an installation without a portal account.",
+    ),
 )
 
 VERSION = RELEASES[0].version

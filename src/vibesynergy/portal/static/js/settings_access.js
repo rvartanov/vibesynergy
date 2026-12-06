@@ -119,12 +119,12 @@ export function coachAppsHtml(access) {
   const runner = access.runner
     ? `<p><label>${esc(t("The AI coach inside VibeSynergy"))} ${roleSelect(access, access.runner.client_id, access.runner.role, t("The AI coach inside VibeSynergy"), ["primary", "advisory"])}</label></p>`
     : "";
-  return `
-    <section class="card" data-coach-apps>
-      <h2>${t("Coach apps")}</h2>
-      <p class="sub">${t("Connect an AI app here. It uses this address and a passphrase you choose. No command is needed.")}</p>
-      <p><label>${t("Coach address")}<br><input class="btn wide" readonly value="${esc(access.mcp_url || t("Set the public address first."))}"></label></p>
-      <h3 class="settings-subhead">${t("Passphrase")}</h3>
+  // With a portal account, apps are approved by logging in with it (#298); the passphrase
+  // is only for an installation without one.
+  const passphrase = access.account
+    ? `<p class="sub" data-passphrase-status role="status"></p>`
+    : `<h3 class="settings-subhead">${t("Passphrase")}</h3>
+      <p class="sub">${t("Only needed while there is no portal account. Once there is one, you approve apps by logging in with it.")}</p>
       <p class="sub" role="status">${access.passphrase_set ? t("A passphrase is set.") : t("No passphrase yet.")}</p>
       <form data-passphrase>
         ${access.passphrase_set ? `<label>${t("Current passphrase")} <input class="btn" type="password" name="current" autocomplete="current-password" required></label>` : ""}
@@ -132,7 +132,21 @@ export function coachAppsHtml(access) {
         <label>${t("Again")} <input class="btn" type="password" name="again" autocomplete="new-password" minlength="12" required></label>
         <p><button class="btn" type="submit">${t("Save passphrase")}</button></p>
         <p class="sub" data-passphrase-status role="status"></p>
-      </form>
+      </form>`;
+  const confirm = access.confirm || "passphrase";
+  const patSecret = confirm === "none"
+    ? ""
+    : confirm === "password"
+      ? `<div class="settings-grid"><label>${t("Your password")} <input class="btn" type="password" name="pat_passphrase" autocomplete="current-password" required aria-describedby="pat-passphrase-hint"></label></div>
+        <p class="sub" id="pat-passphrase-hint">${t("A token lets an app into your data, so confirm it with your password.")}</p>`
+      : `<div class="settings-grid"><label>${t("Your coach passphrase")} <input class="btn" type="password" name="pat_passphrase" autocomplete="current-password" required aria-describedby="pat-passphrase-hint"></label></div>
+        <p class="sub" id="pat-passphrase-hint">${access.passphrase_set ? t("A token lets an app into your data, so confirm it with your passphrase.") : t("Set the coach passphrase above first. A token lets an app into your data.")}</p>`;
+  return `
+    <section class="card" data-coach-apps>
+      <h2>${t("Coach apps")}</h2>
+      <p class="sub">${access.account ? t("Connect an AI app here. It uses this address; you approve it by logging in with your VibeSynergy account. No command is needed.") : t("Connect an AI app here. It uses this address and a passphrase you choose. No command is needed.")}</p>
+      <p><label>${t("Coach address")}<br><input class="btn wide" readonly value="${esc(access.mcp_url || t("Set the public address first."))}"></label></p>
+      ${passphrase}
       <h3 class="settings-subhead">${t("Roles")}</h3>
       <div data-coach-roles>
         <p class="sub">${t("Each app and token has a role. It decides what the app may write, whatever its permissions.")}</p>
@@ -164,8 +178,7 @@ export function coachAppsHtml(access) {
             ${scopeChecks(access)}
           </fieldset>
         </details>
-        <div class="settings-grid"><label>${t("Your coach passphrase")} <input class="btn" type="password" name="pat_passphrase" autocomplete="current-password" required aria-describedby="pat-passphrase-hint"></label></div>
-        <p class="sub" id="pat-passphrase-hint">${access.passphrase_set ? t("A token lets an app into your data, so confirm it with your passphrase.") : t("Set the coach passphrase above first. A token lets an app into your data.")}</p>
+        ${patSecret}
         <p><button class="btn" type="submit">${t("Create token")}</button></p>
         <p class="sub" data-pat-status role="status"></p>
       </form>
@@ -220,13 +233,13 @@ export function bindCoachApps(view, ctx, draw) {
       return;
     }
     const secret = form.querySelector("[name=pat_passphrase]");
-    secret.removeAttribute("aria-invalid");
+    secret?.removeAttribute("aria-invalid");
     try {
       const reply = await post("mcp/pats", {
         name: form.querySelector("[name=name]").value.trim(),
         days: Number(form.querySelector("[name=days]").value),
         scopes,
-        passphrase: secret.value,
+        passphrase: secret ? secret.value : "",
       });
       const token = reply.data.token;
       refresh(reply, t("Token created. Copy it now. It will not be shown again."));
@@ -236,8 +249,8 @@ export function bindCoachApps(view, ctx, draw) {
       }
     } catch (error) {
       status.textContent = t(error.message);
-      // A passphrase problem: mark the field and put the cursor back in it.
-      if (/passphrase|attempts/i.test(error.message)) {
+      // A password or passphrase problem: mark the field and put the cursor back in it.
+      if (secret && /passphrase|password|attempts/i.test(error.message)) {
         secret.value = "";
         secret.setAttribute("aria-invalid", "true");
         secret.focus();

@@ -1664,6 +1664,12 @@
  "Last used": "Laatst gebruikt",
  "What coach apps did, and when an app, token or link stopped working.": "Wat coach-apps deden, en wanneer een app, token of link stopte met werken.",
  "Passphrase saved.": "Wachtwoordzin opgeslagen.",
+ "Log in with your VibeSynergy account to continue.": "Log in met je VibeSynergy-account om verder te gaan.",
+ "This page was open too long or came from elsewhere. Try again.": "Deze pagina stond te lang open of kwam van elders. Probeer het opnieuw.",
+ "Only needed while there is no portal account. Once there is one, you approve apps by logging in with it.": "Alleen nodig zolang er geen portalaccount is. Zodra dat er is, keur je apps goed door daarmee in te loggen.",
+ "Your password": "Je wachtwoord",
+ "A token lets an app into your data, so confirm it with your password.": "Een token geeft een app toegang tot je gegevens. Bevestig dat daarom met je wachtwoord.",
+ "Connect an AI app here. It uses this address; you approve it by logging in with your VibeSynergy account. No command is needed.": "Koppel hier een AI-app. Die gebruikt dit adres; je keurt hem goed door in te loggen met je VibeSynergy-account. Er is geen commando nodig.",
  "Choose at least one permission.": "Kies minstens één toestemming.",
  "Token created. Copy it now. It will not be shown again.": "Token gemaakt. Kopieer het nu. Het wordt niet opnieuw getoond.",
  "Copy this token now. VibeSynergy will not show it again.": "Kopieer dit token nu. VibeSynergy toont het niet opnieuw.",
@@ -4253,5 +4259,6 @@
  "Read the limit “{text}” as: {what}.": "Beperking “{text}” lezen als: {what}.",
  "End the limit “{text}”.": "Beperking “{text}” beëindigen.",
  "Health → Complaints has Limits: things you train around for longer, such as exercises a sensitive joint rules out. Write one in your own words; VibeSynergy shows how it understood it, a pause of a whole sport waits for your tap, the plan leaves out what it excludes and says so in the workout, and every change is kept with its plan revision.": "Gezondheid → Klachten heeft Beperkingen: dingen waar je langer omheen traint, zoals oefeningen die een gevoelig gewricht uitsluit. Schrijf er een in je eigen woorden; VibeSynergy laat zien hoe het die begreep, een pauze van een hele sport wacht op je tik, het schema laat weg wat ze uitsluit en zegt dat in de training, en elke wijziging blijft bewaard met haar schemaherziening.",
+ "Approving an AI app now uses your portal login: the same password, link by mail and second step. Already logged in on that address? Then you only confirm what the app may do. The separate passphrase is only for an installation without a portal account.": "Een AI-app goedkeuren gaat nu met je portallogin: hetzelfde wachtwoord, dezelfde link per mail en dezelfde tweede stap. Al ingelogd op dat adres? Dan bevestig je alleen wat de app mag. De aparte wachtwoordzin is er alleen nog voor een installatie zonder portalaccount.",
  "vibesynergy_limits, vibesynergy_limit_add, vibesynergy_limit_change and vibesynergy_limit_end keep the athlete's limits as plan tools: the primary AI coach writes at once, a corrected reading included, named in the history and with undo; an advisory one proposes, or applies a chat agreement when the app may. Limits are in vibesynergy_injuries and vibesynergy_coach_state; vibesynergy_limit_from_memory moves a coach-memory item into a limit word for word.": "vibesynergy_limits, vibesynergy_limit_add, vibesynergy_limit_change en vibesynergy_limit_end houden de beperkingen van de sporter bij als schematools: de primaire AI-coach schrijft meteen, ook een gecorrigeerde lezing, met naam in de geschiedenis en met ongedaan maken; een adviserende doet een voorstel, of voert een afspraak uit de chat uit als de app dat mag. Beperkingen staan in vibesynergy_injuries en vibesynergy_coach_state; vibesynergy_limit_from_memory zet een item uit het coachgeheugen woord voor woord om in een beperking."
 }

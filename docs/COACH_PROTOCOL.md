@@ -466,7 +466,7 @@ carry your author (`client:<id>`). The athlete sees it under Settings → Sharin
 ## 10. Onboarding a new AI coach
 
 1. **Access.** In the portal, Settings → Sharing → Coach apps: either connect over OAuth at
-   `<public_url>/vibesynergy/mcp` (dynamic registration; the athlete approves with the passphrase
+   `<public_url>/vibesynergy/mcp` (dynamic registration; the athlete logs in with the portal account
    and ticks the permissions) or have the athlete create a personal access token. Scopes:
    `read`, `coach.write`, `plan.propose` and `plan.write`; add `diary.write` if you log
    what the athlete tells you, `sync` if you may fetch data now. Not needed: `publish`, `sql`.

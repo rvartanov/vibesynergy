@@ -6,8 +6,10 @@ How an AI app (Claude, ChatGPT, …) gets access:
    ``WWW-Authenticate`` header pointing at the protected-resource metadata.
 2. It registers itself (dynamic client registration) and sends the user's browser to
    ``/vibesynergy/authorize``. VibeSynergy shows a page naming the app and each permission in
-   plain words. The owner types the passphrase (set in Settings → Sharing → Coach apps) and
-   approves.
+   plain words. The owner signs in there with the portal account (the same password, sign-in
+   link, second factor and limits on failed attempts as ``/login``; a browser that is already
+   signed in to the portal only confirms) and approves. An install without a portal account
+   approves with the passphrase set in Settings → Sharing → Coach apps instead (#298).
 3. The app exchanges the one-time code (with PKCE) for an access token (1 hour) and a
    refresh token (90 days, replaced on every use). Each app's access can be revoked with
    ``vibesynergy mcp revoke <client id>``.
@@ -33,8 +35,9 @@ metadata and join ``/register`` onto the issuer drop the path
 host-root URL is not this service.
 
 Codes and tokens are stored as SHA-256 hashes only. The passphrase is stored as an scrypt
-hash. Failed passphrase attempts are limited (5 per 15 minutes), and every approval and
-failure is written to the audit log.
+hash. Failed passphrase attempts are limited (5 per 15 minutes); failed sign-ins count
+against the portal's own limits. Every approval and failure is written to the audit log.
+The confirm step carries a CSRF token bound to the session and the request.
 """
 
 from __future__ import annotations
@@ -52,7 +55,7 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Literal
-from urllib.parse import parse_qs, urlparse, urlsplit
+from urllib.parse import parse_qs, urlencode, urlparse, urlsplit
 
 from mcp.server.auth.provider import (
     AccessToken,
@@ -106,6 +109,8 @@ _OAUTH_INTRO_DENIED = "{title} — {client} was not allowed to use your account.
 _OAUTH_ACCESS_INTRO = "wants access to your VibeSynergy account. Choose what it may do:"
 _OAUTH_SCOPE_LEGEND = "What it may do"
 _OAUTH_INTRO_RETURN = "{title} — return to {client}."
+_OAUTH_SIGNIN_INTRO = "Log in with your VibeSynergy account to continue."
+_OAUTH_CSRF_ERROR = "This page was open too long or came from elsewhere. Try again."
 _OAUTH_UNAPPROVED_ERROR = (
     "This app could not start the connection. Start again from the app, or ask its maker."
 )
@@ -144,6 +149,23 @@ UI_STRINGS = (
     _OAUTH_INTRO_RETURN,
     _OAUTH_INTRO_DENIED,
     _OAUTH_UNAPPROVED_ERROR,
+    _OAUTH_SIGNIN_INTRO,
+    _OAUTH_CSRF_ERROR,
+    "Email address",
+    "Password",
+    "Log in",
+    "Log in with a link by mail",
+    "One more step",
+    "We mailed you a code. Enter it here.",
+    "Enter the code from your authenticator app, or one of your backup codes.",
+    "Continue",
+    "If this address belongs to the account, a link is on its way.",
+    "That email address or password is not right.",
+    "That code is not right.",
+    "The login has expired. Start again.",
+    "This link has expired or was used. Ask for a new one.",
+    "Too many attempts. Wait a minute and try again.",
+    "Too many attempts. Try again in 15 minutes.",
 )
 
 # A request or stored grant without any scope keeps meaning what it always did: every
@@ -154,7 +176,7 @@ PAT_UNUSED_AFTER = timedelta(days=180)
 ACCESS_TTL = timedelta(hours=1)
 REFRESH_TTL = timedelta(days=90)
 CODE_TTL = timedelta(minutes=10)
-REQUEST_TTL = 600.0  # seconds to type the passphrase
+REQUEST_TTL = 600.0  # seconds to sign in (or type the passphrase) and approve
 PAT_PREFIX = "vit_pat_"
 PAT_LAST_USED_INTERVAL = timedelta(minutes=1)
 MAX_FAILURES = 5  # wrong passphrases per app (or portal) per window
@@ -303,7 +325,9 @@ class _ApprovedRequest:
 
 @dataclass(frozen=True)
 class ApproveOutcome:
-    kind: Literal["success", "already", "expired", "locked", "wrong_passphrase", "no_scope"]
+    kind: Literal[
+        "success", "already", "expired", "locked", "wrong_passphrase", "no_scope", "account"
+    ]
     client_name: str = ""
     callback_url: str = ""
     code: str = ""
@@ -396,10 +420,14 @@ class PassphraseLimiter:
 
 
 class VibeSynergyOAuthProvider:
-    """``OAuthAuthorizationServerProvider`` backed by SQLite, with a passphrase approval page."""
+    """``OAuthAuthorizationServerProvider`` backed by SQLite, with an approval page that signs
+    the owner in with the portal account (or, without one, asks the passphrase)."""
 
-    def __init__(self, engine: Engine, store: SecretStore, issuer: str, resource: str) -> None:
+    def __init__(
+        self, engine: Engine, store: SecretStore, issuer: str, resource: str, rt: Any = None
+    ) -> None:
         self.engine = engine
+        self.rt = rt  # for the portal sign-in on the approve page (mail, second factor)
         self.store = store
         self.issuer = issuer.rstrip("/")
         self.resource = resource
@@ -461,7 +489,7 @@ class VibeSynergyOAuthProvider:
     async def authorize(
         self, client: OAuthClientInformationFull, params: AuthorizationParams
     ) -> str:
-        """Park the request and send the browser to the passphrase page."""
+        """Park the request and send the browser to the approval page."""
         if not _resource_matches(params.resource, self.resource):
             raise AuthorizeError("invalid_target", "unsupported resource")
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}", params.code_challenge):
@@ -469,10 +497,10 @@ class VibeSynergyOAuthProvider:
         if LEGACY_SCOPE in (params.scopes or []):
             self._audit("oauth.legacy_scope", {"client_id": client.client_id})
             raise AuthorizeError("invalid_scope", LEGACY_SCOPE_ERROR)
-        if not self.store.get("passphrase"):
+        if not self.account_exists() and not self.store.get("passphrase"):
             raise AuthorizeError(
                 "temporarily_unavailable",
-                "no passphrase set on the server yet; run `vibesynergy mcp set-passphrase`",
+                "no portal account on the server yet; create it with `vibesynergy init`",
             )
         self._expire_pending()
         while len(self._pending) >= MAX_PENDING_REQUESTS:
@@ -504,6 +532,13 @@ class VibeSynergyOAuthProvider:
                 ).scalars()
             )
 
+    def account_exists(self) -> bool:
+        """A portal account exists: apps are approved by signing in with it, and the
+        passphrase is no longer offered or accepted on the approve page (#298)."""
+        from vibesynergy.query import auth
+
+        return auth.account(self.engine) is not None
+
     def pending(self, request_id: str) -> tuple[str, AuthorizationParams] | None:
         self._expire_pending()
         entry = self._pending.get(request_id)
@@ -534,6 +569,7 @@ class VibeSynergyOAuthProvider:
         self, request_id: str, passphrase: str, granted: list[str] | None = None
     ) -> ApproveOutcome:
         """Check the passphrase and issue a one-time code (or return an existing approval).
+        Only while no portal account exists; with one, the owner signs in instead.
 
         The authorization code and callback URL are returned only on the first successful
         passphrase check; later GET/POST responses are credential-free.
@@ -544,7 +580,9 @@ class VibeSynergyOAuthProvider:
         entry = self.pending(request_id)
         if entry is None:
             return ApproveOutcome("expired")
-        client_id, params = entry
+        if self.account_exists():
+            return ApproveOutcome("account")
+        client_id, _ = entry
         if self.locked(client_id):
             self._audit("oauth.locked", {"request": "approve", "client_id": client_id})
             return ApproveOutcome("locked")
@@ -552,6 +590,22 @@ class VibeSynergyOAuthProvider:
             left = self.limiter.fail(client_id, trusted=self._approved_before(client_id))
             self._audit("oauth.denied", {"client_id": client_id, "reason": "wrong passphrase"})
             return ApproveOutcome("wrong_passphrase", attempts_left=left)
+        return self._grant(request_id, granted, by="passphrase")
+
+    def approve_signed_in(
+        self, request_id: str, granted: list[str] | None = None
+    ) -> ApproveOutcome:
+        """The owner is signed in with the portal account and confirmed: issue the code.
+        The caller has checked the session and the CSRF token."""
+        cached = self.approved_outcome(request_id)
+        if cached is not None:
+            return cached
+        if self.pending(request_id) is None:
+            return ApproveOutcome("expired")
+        return self._grant(request_id, granted, by="account")
+
+    def _grant(self, request_id: str, granted: list[str] | None, *, by: str) -> ApproveOutcome:
+        client_id, params = self._pending[request_id][1:]
         requested = expand_scopes(params.scopes or DEFAULT_SCOPES)
         if granted is None:
             chosen = requested
@@ -590,7 +644,7 @@ class VibeSynergyOAuthProvider:
                 .where(oauth_client.c.client_id == client_id)
                 .values(granted_scopes=chosen)
             )
-        self._audit("oauth.approved", {"client_id": client_id, "scopes": chosen})
+        self._audit("oauth.approved", {"client_id": client_id, "scopes": chosen, "by": by})
         self._approved[request_id] = _ApprovedRequest(time.monotonic(), client_id, code)
         return ApproveOutcome(
             "success",
@@ -1524,9 +1578,13 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
         tr = translator(request_language(request))
         request_id = request.query_params.get("request", "")
         if request.method == "POST":
-            form = parse_qs((await request.body()).decode())
+            try:
+                form = parse_qs((await request.body()).decode())
+            except UnicodeDecodeError:
+                return _page(tr, "Request expired.", "")
             request_id = form.get("request", [""])[0]
-            if form.get("action", [""])[0] == "deny":
+            action = form.get("action", [""])[0]
+            if action == "deny":
                 outcome = provider.deny(request_id)
                 return (
                     _deny_result_page(outcome, tr)
@@ -1535,6 +1593,8 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
                 )
             # Shown but none ticked is an empty choice, never "everything asked for" (#303).
             granted = form.get("scope", []) if form.get("scopes_shown") else None
+            if provider.account_exists():
+                return _account_post(provider, request, tr, request_id, action, form, granted)
             outcome = provider.approve(request_id, form.get("passphrase", [""])[0], granted=granted)
             return _respond_approve(provider, request_id, outcome, tr)
         cached = provider.approved_outcome(request_id)
@@ -1542,6 +1602,8 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
             return _already_approved_page(cached, tr)
         if provider.pending(request_id) is None:
             return _page(tr, "This approval request has expired. Start again from the app.", "")
+        if provider.account_exists():
+            return _account_page(provider, request, tr, request_id)
         return _page(tr, "", request_id, provider)
 
     route_list: list[Route] = []
@@ -1573,6 +1635,137 @@ def routes(provider: VibeSynergyOAuthProvider) -> list[Route]:
         Route("/.well-known/openid-configuration/vibesynergy", path_prefix_discovery),
     ]
     return route_list
+
+
+# Sign-in with the portal account on the approve page (#298) ---------------------------------
+
+
+def _csrf(session_token: str, request_id: str) -> str:
+    """The confirm form's CSRF token: bound to this session and this request, so a page
+    elsewhere cannot post an approval with the owner's cookie. Nothing to store."""
+    return hmac.new(
+        session_token.encode(), f"oauth-approve:{request_id}".encode(), hashlib.sha256
+    ).hexdigest()
+
+
+def _account_page(
+    provider: VibeSynergyOAuthProvider,
+    request: Request,
+    tr: Translator,
+    request_id: str,
+    message: str = "",
+    *,
+    status: int = 200,
+) -> Response:
+    """The step this browser is at: signed in (confirm), waiting for the second factor, or
+    not signed in (the portal's sign-in: password or a link by mail)."""
+    from vibesynergy.portal.auth_gate import cookie_value
+    from vibesynergy.query import auth
+
+    token = cookie_value(request.scope)
+    current = auth.session(provider.engine, token, touch=False)
+    if current is not None and token and current.mfa_ok:
+        page = _page(
+            tr, message, request_id, provider, step="confirm", csrf=_csrf(token, request_id)
+        )
+    elif current is not None:
+        acc = auth.account(provider.engine)
+        method = acc["mfa"] if acc else "totp"
+        page = _page(tr, message, request_id, provider, step="code", method=method)
+    else:
+        page = _page(tr, message, request_id, provider, step="signin")
+    page.status_code = status
+    return page
+
+
+def _signed_in(request: Request, request_id: str, step) -> Response:
+    """After a passed step: the cookie with the new session, and back to the page (GET).
+    Relative, so it works under /vibesynergy and behind a proxy that strips it."""
+    from vibesynergy.portal.auth_api import set_session_cookie
+
+    response = RedirectResponse(
+        "approve?" + urlencode({"request": request_id}),
+        status_code=303,
+        headers={"Cache-Control": "no-store"},
+    )
+    set_session_cookie(response, request, step.token)
+    return response
+
+
+def _account_post(
+    provider: VibeSynergyOAuthProvider,
+    request: Request,
+    tr: Translator,
+    request_id: str,
+    action: str,
+    form: dict[str, list[str]],
+    granted: list[str] | None,
+) -> Response:
+    from vibesynergy.portal import auth_api
+    from vibesynergy.portal.auth_gate import cookie_value
+    from vibesynergy.query import auth
+
+    cached = provider.approved_outcome(request_id)
+    if cached is not None:
+        return _already_approved_page(cached, tr)
+    entry = provider.pending(request_id)
+    if entry is None or provider.rt is None:
+        return _page(tr, "This approval request has expired. Start again from the app.", "")
+    client_id = entry[0]
+    rt = provider.rt
+    value = lambda name: form.get(name, [""])[0]  # noqa: E731
+
+    def refused(result: auth_api.Refusal) -> Response:
+        provider._audit("oauth.denied", {"client_id": client_id, "reason": "sign-in refused"})
+        return _account_page(provider, request, tr, request_id, result.error, status=result.status)
+
+    if action == "signin":
+        result = auth_api.check_login(rt, request, value("email"), value("password"))
+        if isinstance(result, auth_api.Refusal):
+            return refused(result)
+        return _signed_in(request, request_id, auth_api.start_session(rt, request, result))
+    if action == "code":
+        token = cookie_value(request.scope)
+        result = auth_api.check_code(rt, request, token, value("code"))
+        if isinstance(result, auth_api.Refusal):
+            return refused(result)
+        return _signed_in(
+            request, request_id, auth_api.start_session(rt, request, result, pending_token=token)
+        )
+    if action == "link":
+        back = f"{provider.issuer}/approve?" + urlencode({"request": request_id})
+        auth_api.send_login_link(rt, request, value("email"), lambda t: f"{back}#link={t}")
+        return _account_page(
+            provider,
+            request,
+            tr,
+            request_id,
+            "If this address belongs to the account, a link is on its way.",
+        )
+    if action == "link_use":
+        result = auth_api.use_login_link(rt, request, value("token"))
+        if isinstance(result, auth_api.Refusal):
+            return _account_page(
+                provider, request, tr, request_id, result.error, status=result.status
+            )
+        return _signed_in(request, request_id, auth_api.start_session(rt, request, result))
+    if action == "approve":
+        token = cookie_value(request.scope)
+        current = auth.session(provider.engine, token, touch=False)
+        if current is None or not token or not current.mfa_ok:
+            return _account_page(
+                provider, request, tr, request_id, "The login has expired. Start again.", status=401
+            )
+        if not hmac.compare_digest(value("csrf").encode(), _csrf(token, request_id).encode()):
+            provider._audit("oauth.denied", {"client_id": client_id, "reason": "csrf"})
+            return _account_page(provider, request, tr, request_id, _OAUTH_CSRF_ERROR, status=403)
+        outcome = provider.approve_signed_in(request_id, granted)
+        if outcome.kind == "no_scope":
+            return _account_page(
+                provider, request, tr, request_id, "Choose at least one permission."
+            )
+        return _respond_approve(provider, request_id, outcome, tr)
+    return _account_page(provider, request, tr, request_id)
 
 
 def _no_foreign_redirect(scope, send, issuer: str):
@@ -1714,10 +1907,12 @@ def _deny_result_page(outcome: DenyOutcome, tr: Translator) -> Response:
     )
 
 
-def _html_headers(*, form: bool) -> dict[str, str]:
+def _html_headers(*, form: bool, nonce: str = "") -> dict[str, str]:
     csp = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
     if form:
         csp += "; form-action 'self'"
+    if nonce:
+        csp += f"; script-src 'nonce-{nonce}'"
     return {
         "X-Frame-Options": "DENY",
         "X-Content-Type-Options": "nosniff",
@@ -1727,6 +1922,40 @@ def _html_headers(*, form: bool) -> dict[str, str]:
     }
 
 
+# A sign-in link in mail opens the approve page with the token after "#" (never in a log):
+# this posts it, like /login does. The only script, and only on the sign-in step.
+_LINK_SCRIPT = (
+    "(function(){var h=new URLSearchParams(location.hash.slice(1)).get('link');"
+    "if(!h)return;history.replaceState(null,'',location.pathname+location.search);"
+    "var f=document.getElementById('link-use');f.elements.token.value=h;f.submit();})();"
+)
+
+
+def _signin_fields(tr: Translator, step: str, method: str | None, field_error: str) -> str:
+    if step == "code":
+        hint = (
+            "We mailed you a code. Enter it here."
+            if method == "mail"
+            else "Enter the code from your authenticator app, or one of your backup codes."
+        )
+        return f"""
+          <p><b>{_tx(tr, "One more step")}</b> {_tx(tr, hint)}</p>
+          <p><label>{_tx(tr, "Code")} <input name=code autofocus required autocomplete=one-time-code
+            inputmode=numeric autocapitalize=off spellcheck=false{field_error}></label></p>
+          <p><button name=action value=code>{_tx(tr, "Continue")}</button>
+             <button name=action value=deny formnovalidate>{_tx(tr, "Deny")}</button></p>"""
+    return f"""
+          <p>{_tx(tr, _OAUTH_SIGNIN_INTRO)}</p>
+          <p><label>{_tx(tr, "Email address")} <input type=email name=email autofocus required
+            autocomplete=username inputmode=email{field_error}></label></p>
+          <p><label>{_tx(tr, "Password")} <input type=password name=password required
+            autocomplete=current-password{field_error}></label></p>
+          <p><button name=action value=signin>{_tx(tr, "Log in")}</button>
+             <button name=action value=deny formnovalidate>{_tx(tr, "Deny")}</button></p>
+          <p><button name=action value=link formnovalidate>
+            {_tx(tr, "Log in with a link by mail")}</button></p>"""
+
+
 def _page(
     tr: Translator,
     message: str,
@@ -1734,6 +1963,9 @@ def _page(
     provider: VibeSynergyOAuthProvider | None = None,
     *,
     message_is_translated: bool = False,
+    step: Literal["passphrase", "confirm", "signin", "code"] = "passphrase",
+    csrf: str = "",
+    method: str | None = None,
 ) -> Response:
     app, redirect, created, first_connection = tr("An app"), "", "", False
     params = None
@@ -1754,6 +1986,7 @@ def _page(
             created = format_user_datetime(row.created_at)
             first_connection = row.approved_at is None
     form = ""
+    nonce = ""
     field_error = " aria-invalid=true aria-describedby=form-error" if message else ""
     if request_id:
         created_note = (
@@ -1765,33 +1998,54 @@ def _page(
             else ""
         )
         app_name = html.escape(app)
-        requested = (
-            expand_scopes(list(params.scopes or DEFAULT_SCOPES)) if params is not None else []
-        )
-        boxes = "".join(
-            "<label style='display:block;margin:.35em 0'>"
-            f'<input type=checkbox name=scope value="{html.escape(scope, quote=True)}" checked> '
-            f"{_tx(tr, SCOPE_LABELS[scope])}</label>"
-            for scope in requested
-            if scope in SCOPE_LABELS
-        )
+        rid = html.escape(request_id, quote=True)
+        after = ""
+        if step in ("signin", "code"):
+            fields = _signin_fields(tr, step, method, field_error)
+            if step == "signin":
+                nonce = secrets.token_urlsafe(16)
+                after = f"""
+        <form id=link-use method=post hidden>
+          <input type=hidden name=request value="{rid}">
+          <input type=hidden name=action value=link_use>
+          <input type=hidden name=token value="">
+        </form>
+        <script nonce="{nonce}">{_LINK_SCRIPT}</script>"""
+        else:
+            requested = (
+                expand_scopes(list(params.scopes or DEFAULT_SCOPES)) if params is not None else []
+            )
+            boxes = "".join(
+                "<label style='display:block;margin:.35em 0'>"
+                "<input type=checkbox name=scope "
+                f'value="{html.escape(scope, quote=True)}" checked> '
+                f"{_tx(tr, SCOPE_LABELS[scope])}</label>"
+                for scope in requested
+                if scope in SCOPE_LABELS
+            )
+            if step == "confirm":
+                secret = f'<input type=hidden name=csrf value="{html.escape(csrf, quote=True)}">'
+            else:
+                secret = f"""<p><label>{_tx(tr, "Passphrase")} <input type=password
+            name=passphrase autofocus autocomplete=current-password required{field_error}>
+            </label></p>"""
+            fields = f"""
+          <input type=hidden name=scopes_shown value=1>
+          <fieldset>
+            <legend>{_tx(tr, _OAUTH_SCOPE_LEGEND)}</legend>
+            {boxes}
+          </fieldset>
+          {secret}
+          <p><button name=action value=approve>{_tx(tr, "Allow")}</button>
+             <button name=action value=deny formnovalidate>{_tx(tr, "Deny")}</button></p>"""
         form = f"""
         <p><b>{app_name}</b> {_tx(tr, _OAUTH_ACCESS_INTRO)}</p>
         <p>{_tx(tr, "It will return to {redirect}.", redirect=redirect)}</p>
         {created_note}
         {first_connection_note}
         <form method=post>
-          <input type=hidden name=request value="{html.escape(request_id)}">
-          <input type=hidden name=scopes_shown value=1>
-          <fieldset>
-            <legend>{_tx(tr, _OAUTH_SCOPE_LEGEND)}</legend>
-            {boxes}
-          </fieldset>
-          <p><label>{_tx(tr, "Passphrase")} <input type=password name=passphrase autofocus
-            autocomplete=current-password required{field_error}></label></p>
-          <p><button name=action value=approve>{_tx(tr, "Allow")}</button>
-             <button name=action value=deny formnovalidate>{_tx(tr, "Deny")}</button></p>
-        </form>"""
+          <input type=hidden name=request value="{rid}">{fields}
+        </form>{after}"""
     if message:
         text = html.escape(message) if message_is_translated else _tx(tr, message)
         note = f"<p id=form-error role=alert style='color:#b00'>{text}</p>"
@@ -1803,7 +2057,7 @@ def _page(
         f"<h1>{_tx(tr, 'Allow access to VibeSynergy?')}</h1>{note}{form}",
         width_em=32,
     )
-    return HTMLResponse(body, headers=_html_headers(form=bool(request_id)))
+    return HTMLResponse(body, headers=_html_headers(form=bool(request_id), nonce=nonce))
 
 
 class BearerGuard:

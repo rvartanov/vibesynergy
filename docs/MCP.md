@@ -607,7 +607,8 @@ the former external coach keep their stored author and read as `ai_coach` (shown
 
 Transports are stdio (`vibesynergy mcp`) and streamable HTTP inside `vibesynergy serve` at
 `<public_url>/vibesynergy/mcp`, protected by OAuth 2.1 (`src/vibesynergy/api/oauth.py`):
-dynamic client registration, PKCE (S256), approval by passphrase on a VibeSynergy page,
+dynamic client registration, PKCE (S256), approval on a VibeSynergy page after logging in
+with the portal account (#298; the passphrase only while no account exists),
 access tokens for 1 hour, and refresh tokens for 90 days that are replaced on every use. A
 refresh token used a second time, and revoking any token (`/vibesynergy/revoke`), ends every
 live token of that app (audit `oauth.grants_revoked`).
@@ -726,11 +727,23 @@ and refresh token, starting from that token's own scopes; a token left with noth
 the app again. A refresh never returns more than the refresh token held. A new personal
 token starts as `read`, `coach.write`, `diary.write` and `plan.propose` (no `publish`, no
 `sql`), expires in 30, 90 or 365 days, and is created in Settings → Sharing → Coach apps with the
-coach passphrase: the tailnet alone cannot mint one. Wrong passphrases there and on
-the approve page are limited to 5 per 15 minutes, counted per app (and once for the
-portal), with a ceiling of 50 across all apps, so a stranger's registration cannot
-lock the athlete out. The passphrase is set on that page and is never sent back to the
-browser; changing it needs the current one, under the same limit. `publish` and
+portal password asked again (the coach passphrase while there is no account): the tailnet
+alone cannot mint one.
+
+The approve page signs the owner in with the portal account (`portal/auth_api.py`, the same
+code as `/login`): password, link by mail (it returns to the approve page, the token after
+`#`) and the second factor, with the login's own limits on failed attempts, shared with
+`/login`. Each passed step starts a new session (the cookie the browser brought is ended;
+no session fixation). A browser already logged in to the portal on that host only sees the
+confirm step; its form carries a CSRF token bound to the session and the request, and a
+confirm without a session or with a wrong token is refused (audit `oauth.denied`, reason
+`csrf`). Approvals are audited as `oauth.approved` with `by: account` or `by: passphrase`.
+Once a portal account exists the passphrase is neither offered nor accepted there;
+`vibesynergy mcp set-passphrase` still sets it and says so. Without an account, wrong
+passphrases are limited to 5 per 15 minutes, counted per app (and once for the portal),
+with a ceiling of 50 across all apps, so a stranger's registration cannot lock the athlete
+out. The passphrase is never sent back to the browser; changing it needs the current one,
+under the same limit. `publish` and
 `unpublish` and `refresh` are annotated `openWorldHint`; `edit_note` is `destructiveHint`.
 
 **Not built:** profiles (`core`/`analysis`/`full`; every client is offered every tool and the
