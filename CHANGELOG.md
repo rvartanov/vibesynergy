@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The start page is calmer (#168, #230): every tile is one row with its title and one line
+  of key figures, such as "Form -5 · High risk", the recovery summary or what is coming
+  tomorrow. Tap a tile to open its details; only one is open at a time, so opening another
+  closes the one before. The page opens with today's advice; a check-in still to fill in stays
+  open until it is done. Which tile you opened is kept while you use the page, not for the
+  next visit. The Form tile opens to fitness, fatigue and form with the last six weeks and a
+  link to Training → Form.
 - Running power (#327): a run test with running power now also gives a running power
   threshold, from the same part of the test as the threshold pace, and running power zones,
   both as the training method in the knowledge base says (without them in the method there

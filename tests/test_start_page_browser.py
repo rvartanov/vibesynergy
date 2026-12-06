@@ -1,5 +1,6 @@
 """Start page tiles in Chrome (#247): the athlete's order, reorder with the keyboard only,
-hide and show a tile, reset, fold and open (folded tiles keep their key line), workout context
+hide and show a tile, reset, open and close a tile (one open at a time, a closed one keeps one
+live line, nothing remembered between visits, #168), workout context
 on diary notes in The day in numbers, a filled-in check-in moving to the bottom, and no axe
 violations (WCAG 2.x A/AA) in English and Dutch, with the arrange panel open. And the Today
 card's edge: always the current colour, also once the day is done; neutral without one
@@ -79,6 +80,12 @@ def _blocks(page) -> list[str]:
     return page.eval_on_selector_all("[data-block]", "els => els.map((el) => el.dataset.block)")
 
 
+def _open_tiles(page) -> list[str]:
+    return page.eval_on_selector_all(
+        "details[data-tile][open]", "els => els.map((el) => el.dataset.tile)"
+    )
+
+
 def _wait(predicate, what: str, seconds: float = 15) -> None:
     deadline = time.time() + seconds
     while time.time() < deadline:
@@ -117,7 +124,7 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             context.add_init_script(axe)
             page = context.new_page()
             page.goto(base + "/#/dashboard", wait_until="domcontentloaded")
-            page.locator(".dash-upcoming").wait_for(timeout=20000)
+            page.locator(".dash-upcoming").wait_for(state="attached", timeout=20000)
             default = _blocks(page)
             assert default[:3] == ["advice", "checkin", "recovery"]
             assert default.index("week") < default.index("upcoming") < default.index("day")
@@ -125,24 +132,25 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             # Gone from Today: body, best efforts, the diary and the full calendar (#247).
             for gone in ("body", "bests", "diary", "noted", "numbers", "sleep", "timeline"):
                 assert gone not in default
-            assert "Long run" in page.locator("[data-block='upcoming']").inner_text()
-            # Folded, Coming up shows three days: the race in four days waits behind it.
+            # Closed, Coming up is one line: the next day with something planned.
+            upcoming_line = page.locator("[data-block='upcoming'] [data-tile-line]")
+            _wait(lambda: "Long run" in upcoming_line.inner_text(), "Coming up's line")
             assert "Dune 15 km" not in page.locator("[data-block='upcoming']").inner_text()
             # Today's plan shows once, in the advice block, not again under Coming up.
             assert "Easy swim" not in page.locator("[data-block='upcoming']").inner_text()
             assert "Easy swim" in page.locator("[data-block='advice']").inner_text()
-            # The day in numbers is folded to one line; opened, the note says its workout.
-            assert page.get_attribute("[data-collapse='day']", "aria-expanded") == "false"
-            assert page.locator("[data-block='day'] .dash-day-line").is_visible()
+            # Only today's advice is open; the day in numbers is one line. Opened, the note
+            # says its workout, and the advice closes to its own line.
+            assert _open_tiles(page) == ["advice"]
+            assert page.locator("[data-block='day'] [data-tile-line]").is_visible()
             assert not page.locator("[data-block='day'] .day-diary").is_visible()
-            page.click("[data-collapse='day']")
+            page.click("details[data-tile='day'] > summary")
             noted = page.locator("[data-block='day'] .day-diary").inner_text()
             assert "Harbour loop" in noted
             assert page.locator("[data-block='day'] .note-activity a").count() == 1
-            _wait(
-                lambda: prefs.load(rt.settings.data_dir).get("dashboard_expanded") == ["day"],
-                "opened tile remembered",
-            )
+            _wait(lambda: _open_tiles(page) == ["day"], "one tile open")
+            assert page.locator("[data-block='advice'] [data-tile-line]").is_visible()
+            assert "dashboard_expanded" not in prefs.load(rt.settings.data_dir)
 
             # Open the arrange panel with the keyboard.
             _tab_to(page, lambda html: "data-arrange-toggle" in html)
@@ -187,33 +195,24 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
             _wait(lambda: _blocks(page) == default, "default order")
             assert "dashboard_order" not in prefs.load(rt.settings.data_dir)
 
-            # Folded, the advice keeps its one line; unfold it again.
-            page.click("[data-collapse='advice']")
-            assert page.locator("[data-block='advice'] [data-dash-main]").is_visible()
-            assert not page.locator("[data-block='advice'] .dash-plan").is_visible()
-            page.click("[data-collapse='advice']")
-            _wait(
-                lambda: not prefs.load(rt.settings.data_dir).get("dashboard_collapsed"),
-                "advice unfolded",
-            )
-            # Folded by default, Coming up keeps the next days; open it with the keyboard
-            # and it is remembered.
-            # (The reset drew the page again: wait for Coming up to have loaded.)
+            # The reset drew the page again and kept the open tile. Closed, the advice keeps
+            # its line; open it again.
             page.locator("[data-block='upcoming'] .dash-upcoming > li").first.wait_for(
-                state="visible", timeout=20000
+                state="attached", timeout=20000
             )
-            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "false"
-            page.focus("[data-collapse='upcoming']")
+            assert _open_tiles(page) == ["day"]
+            assert not page.locator("[data-block='advice'] .dash-plan").is_visible()
+            page.click("details[data-tile='advice'] > summary")
+            _wait(lambda: _open_tiles(page) == ["advice"], "advice open")
+            assert page.locator("[data-block='advice'] [data-dash-main]").is_visible()
+            # Coming up opens with the keyboard to the week, and the race in four days.
+            page.focus("details[data-tile='upcoming'] > summary")
             page.keyboard.press("Enter")
-            _wait(
-                lambda: (
-                    prefs.load(rt.settings.data_dir).get("dashboard_expanded")
-                    == ["upcoming", "day"]
-                ),
-                "open saved",
-            )
-            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "true"
+            _wait(lambda: _open_tiles(page) == ["upcoming"], "Coming up open")
             assert "Dune 15 km" in page.locator("[data-block='upcoming']").inner_text()
+            # A link can open a tile.
+            page.goto(base + "/#/dashboard?section=calendar", wait_until="domcontentloaded")
+            _wait(lambda: _open_tiles(page) == ["upcoming"], "the link's tile open")
 
             # Filled in for today, the check-in moves to the bottom (02-12-2026).
             journal.set_checkin(
@@ -226,16 +225,26 @@ def test_start_page_blocks_by_keyboard(tmp_path, monkeypatch) -> None:
                 motivation=4,
             )
             page.reload(wait_until="domcontentloaded")
-            page.locator(".dash-upcoming").wait_for(timeout=20000)
+            page.locator(".dash-upcoming").wait_for(state="attached", timeout=20000)
             assert _blocks(page)[-1] == "checkin"
+            # Filled in, the check-in is a tile whose line gives the answers.
+            assert (
+                "Checked in" in page.locator("[data-block='checkin'] [data-tile-line]").inner_text()
+            )
 
             # Dutch, on a phone, with the panel open: still no violations.
             page.evaluate("() => localStorage.setItem('vibesynergy-language', 'nl')")
             page.set_viewport_size({"width": 390, "height": 844})
             page.reload(wait_until="domcontentloaded")
-            page.locator(".dash-upcoming").wait_for(timeout=20000)
+            page.locator(".dash-upcoming").wait_for(state="attached", timeout=20000)
             assert "De dag in cijfers" in page.locator("[data-block='day']").inner_text()
-            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "true"
+            # Not remembered between visits (#168): a new visit opens with today's advice.
+            visit = context.new_page()
+            visit.set_viewport_size({"width": 390, "height": 844})
+            visit.goto(base + "/#/dashboard", wait_until="domcontentloaded")
+            visit.locator(".dash-upcoming").wait_for(state="attached", timeout=20000)
+            _wait(lambda: _open_tiles(visit) == ["advice"], "advice open on a new visit")
+            visit.close()
             page.click("[data-arrange-toggle]")
             violations = run_axe(page)
             assert not violations, violations

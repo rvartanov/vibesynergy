@@ -311,7 +311,7 @@ a.week-day:hover { background: var(--wash); }
 .dash-fold > summary::-webkit-details-marker { display: none; }
 .dash-fold > summary > .dash-tile-title { grid-column: 1; margin: 0; }
 .dash-fold > summary::after { grid-column: 2; grid-row: 1 / span 2; }
-.dash-tile-line { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); }
+.dash-tile-line { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); font-weight: 400; }
 .dash-tile-line:empty, .dash-fold[open] > summary > .dash-tile-line { display: none; }
 .dash-tile-body { margin-top: var(--space-2); }
 .dash-today .dash-tile-line { color: var(--ink); font-weight: 600; }

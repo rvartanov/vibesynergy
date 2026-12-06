@@ -1234,6 +1234,13 @@ ITEMS: tuple[Item, ...] = (
         "do. The separate passphrase is only for an installation without a portal account.",
     ),
     Item(
+        "168-start-tiles",
+        "you",
+        "The start page is calmer: each tile is one row with one line of key figures, such as "
+        "your form and its zone. Tap a tile for its details; one is open at a time. The page "
+        "opens with today's advice, and the Form tile opens to fitness, fatigue and form.",
+    ),
+    Item(
         "80-retract",
         "you",
         "On the Coach page you can retract a message with a reason. It leaves the feed and "
