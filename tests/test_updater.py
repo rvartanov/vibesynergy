@@ -170,3 +170,104 @@ def test_update_now_runs_in_its_own_unit(monkeypatch) -> None:
     updater.start()
     assert seen[0][:4] == ["systemd-run", "--user", f"--unit={updater.UNIT}", "--collect"]
     assert seen[0][-3:] == ["update", "--yes", "--restart"]
+
+
+def _half_migrated(live: Path, table: str = "note") -> None:
+    """A migration that stopped after its first step."""
+    with sqlite3.connect(live) as conn:
+        conn.execute(f"alter table {table} add column half text")
+        conn.execute("create table leftover (id integer)")
+
+
+def _live_with_backup(tmp_path: Path) -> tuple[Path, Path]:
+    live = tmp_path / "live.sqlite"
+    with sqlite3.connect(live) as conn:
+        conn.execute("pragma journal_mode=wal")
+        conn.execute("create table alembic_version (version_num text)")
+        conn.execute("insert into alembic_version values ('r1')")
+        conn.execute("create table note (id integer primary key, text text)")
+        conn.execute("insert into note (text) values ('kept')")
+        conn.execute("create table ledger (key text primary key, value text) without rowid")
+        conn.execute("insert into ledger values ('a', 'one')")
+    return live, updater.backup_database(live, tmp_path / "backups")
+
+
+@pytest.mark.parametrize(
+    "write",
+    [
+        "insert into ledger values ('b', 'two')",  # a delivery recorded meanwhile
+        "update ledger set value = 'changed' where key = 'a'",
+    ],
+)
+def test_a_restore_that_would_lose_writes_made_during_the_update_is_refused(
+    tmp_path, write
+) -> None:
+    live, backup = _live_with_backup(tmp_path)
+    with sqlite3.connect(live) as conn:  # the service writes while the update runs
+        conn.execute(write)
+    _half_migrated(live)
+    before = (tmp_path / "live.sqlite").read_bytes()
+    with pytest.raises(updater.RestoreRefused) as refused:
+        updater.restore_after_failed_migration(backup, live)
+    assert refused.value.tables == ["ledger"]
+    assert (tmp_path / "live.sqlite").read_bytes() == before  # nothing was put back
+    with sqlite3.connect(live) as conn:
+        assert conn.execute("select count(*) from ledger").fetchone()[0] >= 1
+        assert "leftover" in {row[0] for row in conn.execute("select name from sqlite_master")}
+    assert backup.exists()
+
+
+def test_a_failed_update_does_not_restore_over_writes_made_meanwhile(
+    runtime, monkeypatch, tmp_path
+) -> None:
+    _tool(monkeypatch, tmp_path)
+    live = runtime.settings.db_path
+    live.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(live) as conn:  # made-up tables next to the real schema
+        conn.execute("create table made_up_note (id integer primary key, text text)")
+        conn.execute("create table made_up_ledger (id integer primary key, text text)")
+        conn.execute("insert into made_up_ledger (text) values ('kept')")
+    monkeypatch.setattr(updater, "_uv", lambda: "/bin/uv")
+
+    def run(args, timeout=30):
+        if args[1:3] == ["db", "upgrade"]:
+            with sqlite3.connect(live) as conn:  # the service writes meanwhile
+                conn.execute("insert into made_up_ledger (text) values ('written meanwhile')")
+            _half_migrated(live, "made_up_note")
+            return subprocess.CompletedProcess(args, 1, "boom\n", "")
+        return subprocess.CompletedProcess(args, 0, "ok\n", "")
+
+    monkeypatch.setattr(updater, "_run", run)
+    said: list[str] = []
+    record = updater.run(runtime.settings, restart=True, say=said.append)
+    assert record["result"] == "failed" and record["restore_refused"] == ["made_up_ledger"]
+    assert record["rolled_back"] is True and Path(record["backup"]).exists()
+    assert any("not put back" in text for text in said)
+    assert not any("back as it was" in text for text in said)
+    with sqlite3.connect(live) as conn:
+        texts = [row[0] for row in conn.execute("select text from made_up_ledger")]
+    assert texts == ["kept", "written meanwhile"]
+
+
+def test_the_backup_is_taken_after_the_upgrade_right_before_the_migration(
+    runtime, monkeypatch, tmp_path
+) -> None:
+    _tool(monkeypatch, tmp_path)
+    _db(runtime.settings.db_path)
+    monkeypatch.setattr(updater, "_uv", lambda: "/bin/uv")
+    monkeypatch.setattr(updater, "_new_commit", lambda: NEW)
+    order: list[str] = []
+    real_backup = updater.backup_database
+
+    def backup(*args, **kwargs):
+        order.append("backup")
+        return real_backup(*args, **kwargs)
+
+    def run(args, timeout=30):
+        order.append(" ".join(args[1:3]))
+        return subprocess.CompletedProcess(args, 0, "ok\n", "")
+
+    monkeypatch.setattr(updater, "backup_database", backup)
+    monkeypatch.setattr(updater, "_run", run)
+    updater.run(runtime.settings, restart=False, say=lambda text: None)
+    assert order.index("tool upgrade") < order.index("backup") < order.index("db upgrade")
