@@ -19,6 +19,13 @@ The short "What changed" the portal shows after an update is in
   (`do 12-11-2026 19:30`, English `Thu 12-11-2026 19:30`), in full where there is room
   (`donderdag 12-11-2026`). Month names in dates (`12 nov`) are gone.
 
+- An AI-coach insight written seconds after a workout was published now reaches Strava and
+  Garmin (#228): the publish reads the description again instead of stopping for review.
+  When the VibeSynergy section was removed or changed on Strava itself, the other platform
+  still gets the insight; the workout page says so and offers **Put the section back**,
+  which adds the section below the text that is there now. An edited section is never
+  overwritten.
+
 - Alerts that end are clearer (#224). The "resolved" message is one short sentence about what
   is fine again (for example that your plan is copied to intervals.icu again), never the old
   alert with its instruction. When you end an alert yourself, for instance by confirming a held
