@@ -604,17 +604,19 @@ def check_second_factor(engine: Engine, settings: Any, account_id: int, code: st
         return use_token(engine, (code or "").strip(), "mfa_mail") == account_id
     if acc["mfa"] != "totp":
         return True
-    doc = totp_secret(settings)
-    counter = totp_check(doc.get("secret", ""), code, last=doc.get("last"))
-    if counter is not None:
-        _store(settings).set(SECRET_DOC, {**doc, "last": counter})
-        return True
-    backup = _hash((code or "").strip().lower())
-    if backup in (doc.get("backup") or []):
-        _store(settings).set(
-            SECRET_DOC, {**doc, "backup": [b for b in doc["backup"] if b != backup]}
-        )
-        return True
+    store = _store(settings)
+    # Read, check and write under the store lock (#306): two requests at once cannot both
+    # spend the same backup code or TOTP step, nor write back a code just spent.
+    with store.lock(SECRET_DOC):
+        doc = dict(store.get(SECRET_DOC) or {})
+        counter = totp_check(doc.get("secret", ""), code, last=doc.get("last"))
+        if counter is not None:
+            store.set(SECRET_DOC, {**doc, "last": counter})
+            return True
+        backup = _hash((code or "").strip().lower())
+        if backup in (doc.get("backup") or []):
+            store.set(SECRET_DOC, {**doc, "backup": [b for b in doc["backup"] if b != backup]})
+            return True
     return False
 
 
