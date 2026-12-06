@@ -484,9 +484,9 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
         # routes above. First in the route list, so no other mount can take these paths.
         from starlette.routing import Mount
 
-        from vibesynergy.portal.app import ShareGate, create_portal_app
+        from vibesynergy.portal.app import share_gate
 
-        gate = ShareGate(rt, create_portal_app(rt, share_mode=True))
+        gate = share_gate(rt)
         app.router.routes[0:0] = [Mount("/vibesynergy/share", app=gate), Mount("/share", app=gate)]
     return _limit_bodies(_gzip_api(app))
 

@@ -13,7 +13,7 @@ import { THEMES, settingsTabsHtml } from "../settings_tabs.js";
 import { bindAutosave, reportSaveError } from "../settings_autosave.js";
 import { field, saveRow, select } from "../settings_pieces.js";
 import { syncTabHtml } from "../settings_sync.js";
-import { appearanceHtml, bindPortalHosts, configurationHtml, dailyAdviceHtml, regionHtml } from "../settings_system.js";
+import { appearanceHtml, bindAddresses, bindPortalHosts, configurationHtml, dailyAdviceHtml, regionHtml } from "../settings_system.js";
 import { icuNotesCheck, scheduleHtml, sourcesTabHtml } from "../settings_sources.js";
 import { alertGroupsHtml, alertsHtml, bindAlertGroups, bindRoutes, mailHtml, routesHtml, syncEmailState } from "../settings_alerts.js";
 import { mountPush, pushHtml } from "../push_settings.js";
@@ -782,6 +782,7 @@ function bind(view, ctx) {
   });
   bindAlertGroups(view, ctx);
   bindPortalHosts(view, ctx, draw);
+  bindAddresses(view, ctx, draw);
   mountAbout(view.querySelector("[data-about-host]"), { open: ctx.query?.get?.("section") === "about" });
   bindBugReport(view.querySelector("[data-bug-report]"));
   mountAccount(view.querySelector("[data-account-host]"));
