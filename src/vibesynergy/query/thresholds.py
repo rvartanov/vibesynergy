@@ -1,5 +1,11 @@
 """Zones and thresholds per sport: the plan's values, their zones and what each platform holds.
 
+Running power (#327) has its own zones from the knowledge-base method (``[run_power]`` of
+the workout method; none without it), and every power threshold keeps the power source it
+was measured with (``source_device``): a run whose power comes from another source gets a
+warning that the zones may not fit. Cycling power meters agree, so the cycling FTP only
+records its source.
+
 The athlete's confirmed values live in ``athlete_threshold`` (status ``current``); that is
 "the plan" and what the coach and workout generation use. This module adds what a person
 needs around it: the derived zones (Friel heart rate, Coggan power, threshold-pace and CSS
@@ -26,6 +32,7 @@ from sqlalchemy import Engine, and_, desc, func, select, update
 
 from vibesynergy.core.timeutil import Window, utc_now
 from vibesynergy.query import athlete_threshold
+from vibesynergy.store.schema import activity as activity_table
 from vibesynergy.store.schema import (
     activity_unified,
     audit_log,
@@ -80,6 +87,9 @@ POWER_PCT = (0.55, 0.75, 0.90, 1.05, 1.20, 1.50)
 RUN_PACE_PCT = (1.29, 1.14, 1.06, 1.01, 0.97, 0.90)
 # Swim zones from CSS as % of CSS speed (intervals.icu's swim default).
 SWIM_PACE_PCT = (0.775, 0.877, 0.943, 1.0, 1.034, 1.115)
+
+# The power thresholds; each keeps the power source it was measured with (#327).
+POWER_METRICS = frozenset({"ftp", "threshold_power"})
 
 GARMIN_SPORT = {"bike": "cycling", "run": "running", "swim": "swimming"}
 ICU_TYPE = {"bike": "Ride", "run": "Run", "swim": "Swim"}
@@ -184,6 +194,47 @@ def garmin_power_floors(ftp: float) -> list[int]:
     return [0, *(round(p * ftp) for p in POWER_PCT)]
 
 
+def run_power_model(engine: Engine | None) -> dict[str, Any] | None:
+    """The running power zone model of the knowledge-base method (#327), or None."""
+    from vibesynergy.query import workout_method
+
+    return workout_method.load(engine).settings.get(workout_method.RUN_POWER)
+
+
+def run_power_zones(threshold: float | None, model: dict[str, Any] | None) -> list[dict]:
+    """Running power zones in W from the method's upper bounds (% of the threshold); the
+    last zone is open. None without the method's model."""
+    if not threshold or not model or not model.get("upper_pct"):
+        return []
+    uppers = [round(float(p) / 100 * threshold) for p in model["upper_pct"]]
+    names = model.get("names") or []
+    zones, low = [], 0
+    for i in range(len(uppers) + 1):
+        high = uppers[i] if i < len(uppers) else None
+        zone = {"zone": i + 1, "label": str(i + 1), "low": low, "high": high}
+        if i < len(names):
+            zone["name"] = names[i]
+        zones.append(zone)
+        low = (high + 1) if high is not None else None
+    return zones
+
+
+def garmin_run_power_floors(zones: list[dict[str, Any]]) -> list[int] | None:
+    """Garmin's seven power floors from running power zones, only when the method has
+    seven zones (Garmin keeps exactly seven); else None and Garmin scales its own."""
+    if len(zones) != 7:
+        return None
+    return [int(z["low"]) for z in zones]
+
+
+def icu_power_zones(model: dict[str, Any] | None) -> list[float] | None:
+    """intervals.icu's ``power_zones``: the top of each zone in % of the threshold, the last
+    zone open (999)."""
+    if not model or not model.get("upper_pct"):
+        return None
+    return [*(float(p) for p in model["upper_pct"]), 999.0]
+
+
 def pace_zones(sport: str, threshold: float | None) -> list[dict[str, Any]]:
     """Pace zones in seconds per km (run) or per 100 m (swim): ``slow`` and ``fast`` edges."""
     if not threshold:
@@ -205,13 +256,24 @@ def pace_zones(sport: str, threshold: float | None) -> list[dict[str, Any]]:
     return zones
 
 
-def derived_zones(sport: str, values: dict[str, float]) -> dict[str, Any]:
+def derived_zones(
+    sport: str, values: dict[str, float], run_power: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """The zones of a sport's values; ``run_power`` is the method's running power model."""
     out: dict[str, Any] = {}
     hr = hr_zones(sport, values.get("lthr"), values.get("max_hr"))
     if hr:
         out["hr"] = {"model": "friel", "zones": hr}
     if sport == "bike" and values.get("ftp"):
         out["power"] = {"model": "coggan", "zones": power_zones(values["ftp"])}
+    if sport == "run" and values.get("threshold_power"):
+        zones = run_power_zones(values["threshold_power"], run_power)
+        if zones:
+            out["power"] = {
+                "model": (run_power or {}).get("model"),
+                "upper_pct": list((run_power or {}).get("upper_pct") or []),
+                "zones": zones,
+            }
     pace_key = "css" if sport == "swim" else "threshold_pace"
     pace = pace_zones(sport, values.get(pace_key))
     if pace:
@@ -242,6 +304,8 @@ def _row(row: dict[str, Any]) -> dict[str, Any]:
         else row.get("date_set"),
         "status": row["status"],
         "activity_id": activity,
+        # The power source a power threshold was measured with (#327).
+        "power_source": row.get("source_device") if metric in POWER_METRICS else None,
         "note": first.get("note") if isinstance(first, dict) else None,
         "created_at": row["created_at"].isoformat()
         if hasattr(row.get("created_at"), "isoformat")
@@ -324,6 +388,8 @@ def garmin_values(engine: Engine) -> dict[str, dict[str, Any]]:
         if power and power["threshold"]:
             key = "ftp" if sport == "bike" else "threshold_power"
             values[key] = power["threshold"]
+            if sport == "run" and power["boundaries"]:
+                values["power_floors"] = [round(v) for v in power["boundaries"]][:7]
             values.setdefault("as_of", power["valid_from"].isoformat())
         lactate = latest.get(("lt", "running")) if sport == "run" else None
         if lactate:
@@ -412,6 +478,8 @@ def icu_values(settings: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
             values["hr_zones"] = list(item["hr_zones"])
         if item.get("ftp"):
             values["ftp" if sport == "bike" else "threshold_power"] = item["ftp"]
+        if sport == "run" and item.get("power_zones"):
+            values["power_zones"] = list(item["power_zones"])
         speed = item.get("threshold_pace")
         if speed:
             if sport == "swim":
@@ -465,6 +533,7 @@ def mismatches(
                         "plan_value": want,
                     }
                 )
+        out.extend(_run_power_mismatch(sport, platform, zones, values))
         general = values.get("default_hr") if platform == "garmin" else None
         if general:
             running = {k: values.get(k) for k in ("lthr", "max_hr", "hr_floors")}
@@ -519,6 +588,40 @@ def mismatches(
                     }
                 )
     return out
+
+
+def _run_power_mismatch(
+    sport: str, platform: str, zones: dict[str, Any], values: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Running power zones (#327) that differ: intervals.icu's % bounds, Garmin's floors
+    (only when the method has the seven zones Garmin keeps)."""
+    power = zones.get("power") or {}
+    if sport != "run" or not power.get("upper_pct"):
+        return []
+    if platform == "intervals" and values.get("power_zones"):
+        have = [round(float(v), 1) for v in values["power_zones"] if float(v) < 999]
+        want = [round(float(v), 1) for v in power["upper_pct"]]
+        if have != want:
+            return [
+                {
+                    "platform": platform,
+                    "metric": "power_zones",
+                    "platform_value": have,
+                    "plan_value": want,
+                }
+            ]
+    if platform == "garmin" and values.get("power_floors"):
+        want_floors = garmin_run_power_floors(power.get("zones") or [])
+        if want_floors and values["power_floors"] != want_floors:
+            return [
+                {
+                    "platform": platform,
+                    "metric": "power_zones",
+                    "platform_value": values["power_floors"],
+                    "plan_value": want_floors,
+                }
+            ]
+    return []
 
 
 # Measured references ----------------------------------------------------------------------
@@ -649,7 +752,10 @@ def history(ledger: list[dict[str, Any]], pushes: list[dict[str, Any]], sport: s
         previous = by_successor.get(row["id"])
         out.append(
             {
-                **{k: row[k] for k in ("id", "value", "unit", "method", "date_set", "status")},
+                **{
+                    k: row[k]
+                    for k in ("id", "value", "unit", "method", "date_set", "status", "power_source")
+                },
                 "activity_id": row.get("activity_id"),
                 "previous": previous["value"] if previous else None,
                 "pushes": [
@@ -689,9 +795,10 @@ def overview(
             log.info("intervals.icu sport settings not read: %s", exc)
             icu_state["error"] = "unavailable"
     sports = []
+    run_power = run_power_model(engine)
     for sport in SPORTS:
         plan = {m: row["value"] for m, row in (current.get(sport) or {}).items()}
-        zones = derived_zones(sport, plan)
+        zones = derived_zones(sport, plan, run_power)
         platforms = {"garmin": garmin.get(sport) or {}, "intervals": icu.get(sport) or {}}
         metrics = []
         for metric, unit in SPORT_METRICS[sport]:
@@ -770,6 +877,11 @@ def for_coach(engine: Engine, *, today: date, icu_settings: IcuSettings | None =
                     "method": m["plan"]["method"],
                     "date_set": m["plan"]["date_set"],
                     "activity_id": m["plan"]["activity_id"],
+                    **(
+                        {"power_source": m["plan"].get("power_source")}
+                        if m["metric"] in POWER_METRICS
+                        else {}
+                    ),
                 }
                 for m in item["metrics"]
                 if m["plan"]
@@ -798,6 +910,7 @@ def for_coach(engine: Engine, *, today: date, icu_settings: IcuSettings | None =
                     "date_set",
                     "activity_id",
                     "summary",
+                    "power_source",
                 )
             }
             for p in full["proposals"]
@@ -830,17 +943,21 @@ def set_value(
     date_set: date | None = None,
     activity_id: str | None = None,
     today: date | None = None,
+    power_source: str | None = None,
 ) -> dict[str, Any]:
-    """Set a value directly (the athlete's own edit): stored and confirmed at once."""
+    """Set a value directly (the athlete's own edit): stored and confirmed at once.
+    ``power_source``: for a power threshold, the device or source it was measured with."""
     sport, metric = canonical(sport, metric)
     validate(sport, metric, value)
     unit = unit_for(sport, metric)
     current = (current_values(engine).get(sport) or {}).get(metric)
     when = date_set or today or utc_now().date()
+    source = ((power_source or "").strip()[:80] or None) if metric in POWER_METRICS else None
     if (
         current
         and _same(metric, current["value"], value)
         and current.get("date_set") == when.isoformat()
+        and (source is None or current.get("power_source") == source)
     ):
         return current
     proposed = athlete_threshold.propose_threshold(
@@ -851,6 +968,7 @@ def set_value(
         unit=unit,
         method=method,
         date_set=when,
+        source_device=source,
         history=[
             {"event": "set", "by": "athlete", "activity_id": _resolve_activity(engine, activity_id)}
         ],
@@ -1007,3 +1125,56 @@ def signals(engine: Engine, today: date) -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+# Power sources (#327) ----------------------------------------------------------------------
+
+
+def _device_label(value: Any) -> str | None:
+    """A readable device name; a bare number (Garmin's device id) is not one."""
+    text = str(value or "").strip()
+    if not text or text.replace(" ", "").isdigit():
+        return None
+    return text[:80]
+
+
+def power_source(engine: Engine, activity: dict[str, Any]) -> str | None:
+    """The device that recorded an activity, as a readable name: what its power was measured
+    with, as far as the sources say (a FIT file's maker and product, Strava's device name).
+    None when no source names it."""
+    refs = [str(r) for r in activity.get("sources") or [] if ":" in str(r)]
+    if not refs:
+        return None
+    rows: list[Any] = []
+    with engine.connect() as conn:
+        for ref in refs:
+            source, source_id = ref.split(":", 1)
+            found = conn.execute(
+                select(activity_table.c.device).where(
+                    activity_table.c.source == source, activity_table.c.source_id == source_id
+                )
+            ).scalar()
+            rows.append(found)
+    return next((label for label in map(_device_label, rows) if label), None)
+
+
+def power_source_check(engine: Engine, activity: dict[str, Any]) -> dict[str, Any] | None:
+    """For a run with power (#327): the power source of the current running power threshold
+    and of this run, and ``differs`` when both are known and not the same (its zones may then
+    not fit). None for another sport, a run without power or no running power threshold.
+    Cycling power meters agree within a few percent, so a ride gets no check."""
+    from vibesynergy.query.plan import family
+
+    if family(activity.get("sport")) != "run" or not activity.get("avg_power"):
+        return None
+    row = (current_values(engine).get("run") or {}).get("threshold_power")
+    if not row:
+        return None
+    threshold = row.get("power_source")
+    this = power_source(engine, activity)
+    return {
+        "threshold_power": row["value"],
+        "threshold_source": threshold,
+        "activity_source": this,
+        "differs": bool(threshold and this and threshold.casefold() != this.casefold()),
+    }

@@ -13,6 +13,14 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Running power (#327): a run test with running power now also gives a running power
+  threshold, from the same part of the test as the threshold pace, and running power zones,
+  both as the training method in the knowledge base says (without them in the method there
+  is none, and the test says why). You take it over on Zones & thresholds like the other
+  values, and with "Also in Garmin" / "Also in intervals.icu" the value and its zones go
+  there too and are checked. Each power threshold, also the cycling FTP, keeps what it was
+  measured with; a run whose power comes from another device says your power zones may not
+  fit it, because running power differs between devices.
 - Approving an AI app with your portal login (#298): the page that opens when an AI app
   (an AI coach, a chat app) connects now asks you to log in with your VibeSynergy account,
   with the same password, link by mail, second step and limits on wrong attempts as the
