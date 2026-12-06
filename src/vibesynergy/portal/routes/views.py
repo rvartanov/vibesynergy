@@ -233,8 +233,21 @@ def register(kit: PortalKit) -> None:
         return envelope(race_predictions.race_predictions(engine, rt.parquet, today()))
 
     @router.get("/form")
-    def form_page(range: int = 90) -> dict[str, Any]:
-        """Fitness → Form: fitness, fatigue and form and the projection to the races."""
+    def form_page(
+        range: int = 90,
+        period: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> dict[str, Any]:
+        """Training → Form: fitness, fatigue and form and the projection to the races. The
+        page's period (``period`` or ``start``/``end``, #296) sets the past the chart shows;
+        ``range`` (days) is the older way, still used by the Form tile on Today."""
+        window = None
+        if period or start or end:
+            window = periods.resolve(period, start, end, today=today(), default="last_3m")
+            first = qs.first_date(engine, ["activity.count"])
+            if first and window.start < first <= window.end:
+                window = Window(first, window.end)
         return envelope(
             planning.form(
                 engine,
@@ -243,7 +256,9 @@ def register(kit: PortalKit) -> None:
                 athlete=settings.athlete,
                 fitness_days=range,
                 parquet=rt.parquet,
-            )
+                window=window,
+            ),
+            **({"period": {"start": str(window.start), "end": str(window.end)}} if window else {}),
         )
 
     @router.get("/plan/builder/draft")

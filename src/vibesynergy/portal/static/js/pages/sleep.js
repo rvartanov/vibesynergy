@@ -5,19 +5,9 @@ import { get } from "../api.js";
 import { alpha, mount, series, token, tooltipBase } from "../charts.js";
 import { esc, hoursMinutes, isNum, number, shortDate, value } from "../format.js";
 import { N, t } from "../i18n.js";
-import {
-  apiParams,
-  bindPeriodPicker,
-  isoToday,
-  mergePeriodValue,
-  periodPickerHtml,
-  saveStored,
-  writePeriodQuery,
-} from "../period_picker.js";
+import { isoToday, pagePeriod } from "../period_picker.js";
 
-const STORAGE = "vibesynergy.period.sleep";
 const DEFAULT = { period: "last_1m" };
-const EXTRA = [["all", N("All time")]];
 // Same colours as the Day page's sleep chart.
 const STAGES = [
   ["deep", "sleep.deep", N("Deep"), "s7"],
@@ -36,8 +26,8 @@ const TO = 26 * 60;
 
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
-  const value = mergePeriodValue(query, STORAGE, DEFAULT, { today });
-  const reply = await get("sleep", apiParams(value, today));
+  const period = pagePeriod({ screen: "sleep", route: "#/sleep", query, today, defaultValue: DEFAULT });
+  const reply = await get("sleep", period.api());
   if (stale()) return;
   document.title = `${t("Sleep")} · VibeSynergy`;
   const { data, meta: replyMeta } = reply;
@@ -50,7 +40,7 @@ export async function render(view, { query, meta, stale }) {
   view.innerHTML = `
     <div class="page-head"><h1>${t("Sleep")}</h1>
       <div class="sub">${esc(shortDate(replyMeta.period.start))} – ${esc(shortDate(replyMeta.period.end))} · ${esc(t("{n} nights", { n: number(nights.length) }))}</div></div>
-    <form class="filters">${periodPickerHtml({ id: "period", value, extra: EXTRA, today })}</form>
+    <form class="filters">${period.html()}</form>
     ${nights.length ? "" : `<div class="notice info">${t("No sleep recorded in this period.")}</div>`}
     ${tilesHtml(data)}
     ${checksHtml(nights)}
@@ -66,18 +56,7 @@ export async function render(view, { query, meta, stale }) {
     ${nights.some((n) => n.stages?.length) ? `<section class="card"><h2>${t("Hypnograms")}</h2>${hypnogramsHtml(nights, tz)}</section>` : ""}
     <section class="card">${otherHtml(data.series)}</section>`;
 
-  bindPeriodPicker(view, {
-    id: "period",
-    value,
-    extra: EXTRA,
-    today,
-    onChange: (next) => {
-      saveStored(STORAGE, next);
-      const params = writePeriodQuery(new URLSearchParams(), next, { defaultValue: DEFAULT });
-      const qs = params.toString();
-      location.hash = `#/sleep${qs ? `?${qs}` : ""}`;
-    },
-  });
+  period.bind(view);
   if (nights.length) {
     const perNight = view.querySelector(".sleep-stages");
     if (perNight) stagesChart(perNight, data.series, hasStages);

@@ -6,7 +6,7 @@
 import { get, post } from "../api.js";
 import { esc, hoursMinutes, monthYear, number, sourceName, userDateTime, weekday } from "../format.js";
 import { N, t } from "../i18n.js";
-import { bindPeriodPicker, periodPickerHtml, resolvePeriod } from "../period_picker.js";
+import { NO_ALL_TIME, bindPeriodPicker, periodPickerHtml, resolvePeriod } from "../period_picker.js";
 import { filesHtml } from "./data.js";
 
 // The page: filling each source's history, and importing files (activity files and the
@@ -160,7 +160,7 @@ function openApi(open, s, ctx, say, refresh) {
     : { period: "custom", start: "", end: "" };
   const fillId = `fill-${s.source}`;
   open.innerHTML = `<form class="fill-start filters">
-      ${periodPickerHtml({ id: fillId, value: fillValue, today, max: today, applyButton: false })}
+      ${periodPickerHtml({ id: fillId, value: fillValue, today, max: today, applyButton: false, omit: NO_ALL_TIME })}
       <label><span>&nbsp;</span><button class="btn primary" type="submit">${t("Fill history")}</button></label>
     </form>
     <p class="sub">${esc(s.period ? t("Suggested: {n} months, from when the account started up to what the regular syncs already have.", { n: s.period.months }) : t("Choose the period."))} ${t("It runs month by month after the regular syncs; progress shows under Runs.")}</p>`;
@@ -171,6 +171,7 @@ function openApi(open, s, ctx, say, refresh) {
     today,
     max: today,
     applyButton: false,
+    omit: NO_ALL_TIME,
     onChange: () => {},
   });
   form.addEventListener("submit", async (event) => {

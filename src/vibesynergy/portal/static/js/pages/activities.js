@@ -14,21 +14,11 @@ import {
   timeOfDay,
 } from "../format.js";
 import { N, t } from "../i18n.js";
-import {
-  apiParams,
-  bindPeriodPicker,
-  isoToday,
-  mergePeriodValue,
-  periodPickerHtml,
-  saveStored,
-  writePeriodQuery,
-} from "../period_picker.js";
+import { isoToday, pagePeriod } from "../period_picker.js";
 import { averageSpeed, distanceText, speedText } from "../sport_units.js";
 import { sportChip } from "../symbols.js";
 
-const STORAGE = "vibesynergy.period.activities";
 const DEFAULT = { period: "all" };
-const EXTRA = [["all", N("All time")]];
 
 const SORTS = [
   ["date", N("Newest first")],
@@ -42,13 +32,14 @@ const SORTS = [
 const PAGE = 50;
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
-  let periodValue = mergePeriodValue(query, STORAGE, DEFAULT, { today });
+  const period = pagePeriod({ screen: "activities", route: "#/activities", query, today, defaultValue: DEFAULT });
+  let periodValue = period.value;
   const filters = {
     sport: query.get("sport") || "",
     text: query.get("text") || "",
     sort: query.get("sort") || "date",
   };
-  const reply = await get("activities", { ...apiParams(periodValue, today), ...filters, limit: PAGE, offset: 0 });
+  const reply = await get("activities", { ...period.api(), ...filters, limit: PAGE, offset: 0 });
   if (stale()) return;
   const tz = reply.meta.timezone;
   document.title = `${t("Activities")} · ${t("Training")} · VibeSynergy`;
@@ -57,7 +48,7 @@ export async function render(view, { query, meta, stale }) {
   view.innerHTML = `
     <div class="page-head"><h1>${t("Activities")}</h1></div>
     <form class="filters" role="search">
-      ${periodPickerHtml({ id: "period", value: periodValue, extra: EXTRA, today })}
+      ${period.html()}
       <label>${t("Sport")} ${select("sport", [["", t("All sports")], ...data.sports.map((s) => [s.sport, `${sportName(s.sport)} (${s.count})`])], filters.sport)}</label>
       <label>${t("Sort")} ${select("sort", SORTS, filters.sort)}</label>
       <label class="grow">${t("Search")} <input class="btn" type="search" name="text" value="${esc(filters.text)}" placeholder="${esc(t("Name contains…"))}"></label>
@@ -76,20 +67,13 @@ export async function render(view, { query, meta, stale }) {
         params.set(key, value);
       }
     }
-    writePeriodQuery(params, periodValue, { defaultValue: DEFAULT });
+    period.write(params, periodValue);
     const qs = params.toString();
     location.hash = `#/activities${qs ? `?${qs}` : ""}`;
   };
-  bindPeriodPicker(view, {
-    id: "period",
-    value: periodValue,
-    extra: EXTRA,
-    today,
-    onChange: (next) => {
-      saveStored(STORAGE, next);
-      periodValue = next;
-      apply();
-    },
+  period.bind(view, (next) => {
+    periodValue = next;
+    apply();
   });
   form.addEventListener("change", (event) => {
     if (event.target.name?.startsWith("period-")) return;
@@ -112,7 +96,7 @@ export async function render(view, { query, meta, stale }) {
   const showMore = () => {
     more.innerHTML = next === null ? "" : `<button class="btn" type="button">${esc(t("Show {n} more", { n: PAGE }))}</button>`;
     more.querySelector("button")?.addEventListener("click", async () => {
-      const page = await get("activities", { ...apiParams(periodValue, today), ...filters, limit: PAGE, offset: next });
+      const page = await get("activities", { ...period.api(), ...filters, limit: PAGE, offset: next });
       view.querySelector("tbody").insertAdjacentHTML("beforeend", rowsHtml(page.data.activities, tz));
       next = page.data.next_offset;
       showMore();

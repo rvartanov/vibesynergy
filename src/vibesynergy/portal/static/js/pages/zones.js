@@ -9,14 +9,14 @@
 //
 // Form: fitness, fatigue and form coloured by form zone (#218) with the projection to the
 // races, then the volume per week and the time in zones (the former Training analysis).
-// One range for the page; sport and the way load is counted are choices that also apply.
+// One period for the page, the shared period picker (#296); sport and the way load is counted
+// are choices that also apply.
 //
 // Performance: best efforts, the race predictions, the fitness markers and the power curve.
 import { mountBests } from "../bests_block.js";
-import { FITNESS_RANGES, formHtml, mountForm } from "../form_block.js";
+import { formHtml, mountForm } from "../form_block.js";
 import { mountPredictions } from "../race_predictions.js";
 import {
-  CURVE_PERIODS,
   CURVE_SPORTS,
   bindZoneKind,
   loadCurve,
@@ -29,7 +29,7 @@ import {
 import { get, post, prefs as loadAllPrefs } from "../api.js";
 import { addDays, esc, isNum, number, userDate, userDateTime } from "../format.js";
 import { N, t } from "../i18n.js";
-import { isoToday } from "../period_picker.js";
+import { isoToday, pagePeriod, queryHasPeriodKeys } from "../period_picker.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
 import { athleteProfile } from "../athlete_profile.js";
 import {
@@ -63,7 +63,7 @@ function headHtml(title, hint) {
 }
 
 export async function render(view, { args = [], query, meta, stale }) {
-  if (args[0] === "bests") return renderBests(view, { meta, stale });
+  if (args[0] === "bests") return renderBests(view, { query, meta, stale });
   if (args[0] === "form") return renderForm(view, { query, meta, stale });
   document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
@@ -102,7 +102,25 @@ const LOADS = [
   ["tss", N("Power (TSS)")],
   ["garmin", N("Garmin training load")],
 ];
-const FORM_DEFAULTS = { range: "90", sport: "", load: "vibesynergy", include_coaching: true };
+const FORM_DEFAULTS = { sport: "", load: "vibesynergy", include_coaching: true };
+const FORM_PERIOD = { period: "last_3m" };
+// The page's former ranges (days of past) as periods, so an older address opens the same past.
+const OLD_RANGES = { 90: { period: "last_3m" }, 182: { period: "last_6m" }, 365: { period: "last_12m" } };
+
+/** An address with the former `range=<days>` gets the period it meant instead. */
+export function formPeriodQuery(query, today) {
+  const params = new URLSearchParams(query || "");
+  const days = Number(params.get("range"));
+  params.delete("range");
+  if (!days || queryHasPeriodKeys(params)) return params;
+  const old = OLD_RANGES[days] || { start: addDays(today, 1 - days), end: today };
+  if (old.period) params.set("period", old.period);
+  else {
+    params.set("start", old.start);
+    params.set("end", old.end);
+  }
+  return params;
+}
 
 /** The choices of the Form page from its address, each checked against its list. */
 export function formChoices(query) {
@@ -111,19 +129,20 @@ export function formChoices(query) {
     return list.some(([v]) => v === value) ? value : FORM_DEFAULTS[name];
   };
   return {
-    range: pick("range", FITNESS_RANGES),
     sport: pick("sport", FORM_SPORTS),
     load: pick("load", LOADS),
     include_coaching: query?.get("include_coaching") !== "false",
   };
 }
 
-/** The Form page's address for these choices: only what differs from the defaults. */
-export function formHash(choices) {
+/** The Form page's address for these choices and this period: only what differs from the
+ * defaults. */
+export function formHash(choices, period = null, value = period?.value) {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(choices)) {
-    if (value !== FORM_DEFAULTS[key]) params.set(key, String(value));
+  for (const [key, chosen] of Object.entries(choices)) {
+    if (chosen !== FORM_DEFAULTS[key]) params.set(key, String(chosen));
   }
+  if (period) period.write(params, value);
   const qs = params.toString();
   return `#/zones/form${qs ? `?${qs}` : ""}`;
 }
@@ -138,11 +157,11 @@ function loadNote(load) {
   return t("Load is estimated from each activity's duration and average heart rate (max {max} bpm, resting {rest} bpm). Activities without heart rate add nothing.", { max: number(p.max_hr), rest: number(p.rest_hr) });
 }
 
-function formFiltersHtml(choices) {
+function formFiltersHtml(choices, period) {
   const loadName = t(LOADS.find(([v]) => v === choices.load)[1]);
   const how = choices.include_coaching ? loadName : `${loadName} · ${t("without coaching")}`;
   return `<form class="filters form-filters" aria-label="${esc(t("What the page shows"))}">
-    <label>${esc(t("Range"))} ${selectHtml("range", FITNESS_RANGES, choices.range, "form-range")}</label>
+    ${period.html()}
     <label>${esc(t("Sport"))} ${selectHtml("sport", FORM_SPORTS, choices.sport, "form-sport")}</label>
     <details class="collapsible form-more"${choices.load !== "vibesynergy" || !choices.include_coaching ? " open" : ""}>
       <summary>${esc(t("Counting: {how}", { how }))}</summary>
@@ -155,26 +174,30 @@ function formFiltersHtml(choices) {
 
 async function renderForm(view, { query, meta, stale }) {
   document.title = `${t("Form")} · ${t("Training")} · VibeSynergy`;
-  const choices = formChoices(query);
+  const today = meta?.data?.today || isoToday();
+  const address = formPeriodQuery(query, today);
+  const choices = formChoices(address);
+  const period = pagePeriod({ screen: "form", route: "#/zones/form", query: address, today, defaultValue: FORM_PERIOD });
   view.innerHTML = `${headHtml(N("Form"), t("How fit and how fresh you are, where the plan takes you on race day, and what you trained."))}
-    ${formFiltersHtml(choices)}
+    ${formFiltersHtml(choices, period)}
     <div data-form-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
+  period.bind(view, (next) => {
+    location.hash = formHash(choices, period, next);
+  });
   const filters = view.querySelector(".form-filters");
   filters.addEventListener("change", (event) => {
     const el = event.target;
-    if (!el.name) return;
+    if (!el.name || el.name.startsWith("period-")) return;
     const next = { ...choices, [el.name]: el.type === "checkbox" ? el.checked : el.value };
-    location.hash = formHash(next);
+    location.hash = formHash(next, period);
   });
-  const today = meta?.data?.today || isoToday();
   // The projection is VibeSynergy's own load over every sport; another choice shows that
-  // load's own curve without a projection.
+  // load's own curve without a projection. Every part follows the one period.
   const own = choices.load === "vibesynergy" && !choices.sport && choices.include_coaching;
   const [form, training] = await Promise.all([
-    own ? get("form", choices.range !== "90" ? { range: choices.range } : {}) : Promise.resolve(null),
+    own ? get("form", period.api()) : Promise.resolve(null),
     get("training", {
-      start: addDays(today, -(Number(choices.range) - 1)),
-      end: today,
+      ...period.api(),
       sport: choices.sport,
       load: choices.load,
       include_coaching: choices.include_coaching,
@@ -196,12 +219,19 @@ async function renderForm(view, { query, meta, stale }) {
 
 // Training → Performance --------------------------------------------------------------------
 
-async function renderBests(view, { meta, stale }) {
+const BESTS_PERIOD = { period: "last_3m" };
+
+async function renderBests(view, { query, meta, stale }) {
   document.title = `${t("Performance")} · ${t("Training")} · VibeSynergy`;
+  const today = meta?.data?.today || isoToday();
+  // One period for best efforts, the fitness markers and the power curve (#296).
+  const period = pagePeriod({ screen: "performance", route: "#/zones/bests", query, today, defaultValue: BESTS_PERIOD });
+  const periodParams = period.api();
   const share = meta?.data?.share;
   const prefs = share ? {} : await loadAllPrefs().then((reply) => reply.data || {}, () => ({}));
   if (stale()) return;
   view.innerHTML = `${headHtml(N("Performance"), t("Your best efforts, what they predict for a race, and your fitness markers."))}
+    <form class="filters">${period.html()}</form>
     <section class="card" aria-labelledby="bests-title"><h2 id="bests-title">${esc(t("Best efforts"))}</h2><div data-bests></div></section>
     <section class="card" aria-labelledby="predictions-title"><h2 id="predictions-title">${esc(t("Race predictions"))}</h2>
       <div data-predictions><p class="sub" role="status">${esc(t("Loading…"))}</p></div></section>
@@ -212,12 +242,12 @@ async function renderBests(view, { meta, stale }) {
       <details class="collapsible" data-curve><summary>${esc(t("Show the power curve"))}</summary>
         <div class="filters">
           <label>${esc(t("Sport"))} ${selectHtml("curve_sport", CURVE_SPORTS, "cycl", "curve-sport")}</label>
-          <label>${esc(t("Period"))} ${selectHtml("curve_period", CURVE_PERIODS, "last_90d", "curve-period")}</label>
         </div>
         <div class="curve" data-curve-host></div>
       </details></section>`;
+  period.bind(view);
   mountBests(view.querySelector("[data-bests]"), {
-    period: prefs.best_runs_period,
+    periodParams,
     sport: prefs.best_sport,
     canSave: !share,
     stale,
@@ -225,13 +255,12 @@ async function renderBests(view, { meta, stale }) {
   });
   mountPredictions(view.querySelector("[data-predictions]"), { stale });
   const markers = view.querySelector("[data-markers]");
-  mountMarkers(markers, { stale }).catch((error) => {
+  mountMarkers(markers, { periodParams, stale }).catch((error) => {
     if (!stale() && markers.isConnected) markers.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
   });
   const curve = view.querySelector("[data-curve]");
   const sport = view.querySelector("#curve-sport");
-  const period = view.querySelector("#curve-period");
-  const load = () => loadCurve(view.querySelector("[data-curve-host]"), { sport: sport.value, period: period.value, stale });
+  const load = () => loadCurve(view.querySelector("[data-curve-host]"), { sport: sport.value, periodParams, stale });
   curve.addEventListener("toggle", () => {
     if (curve.open && !curve.dataset.loaded) {
       curve.dataset.loaded = "1";
@@ -239,7 +268,6 @@ async function renderBests(view, { meta, stale }) {
     }
   });
   sport.addEventListener("change", load);
-  period.addEventListener("change", load);
 }
 
 function draw(view, data, results, stale, profile) {
