@@ -196,7 +196,16 @@ def _safety(rt, day, cache):
         "complaints": brief.get("complaints") or [],
         "pain_today": brief.get("pain_today") or [],
         "injuries": injuries,
+        # The athlete's limits (#332): lasting conditions to train around. They narrow what
+        # the method offers, never loosen a safety rule; the plan builder applies them.
+        "limits": part(lambda: _limits(rt, day)),
     }
+
+
+def _limits(rt, day) -> list[dict[str, Any]]:
+    from vibesynergy.query import limits
+
+    return limits.for_coach(rt.engine, day)
 
 
 def _reconsider(rt, day, safety) -> dict[str, Any]:
@@ -948,10 +957,12 @@ BLOCKS: dict[str, Block] = {
         Block("communication_rule", "Communicatieregel", 400, _communication),
         Block(
             "safety",
-            "Veiligheid: regeluitkomst, slaapcheck, meetgaten, check-in, klachten, blessures",
+            "Veiligheid: regeluitkomst, slaapcheck, meetgaten, check-in, klachten, blessures,"
+            " beperkingen",
             4000,
             _safety,
-            version=4,
+            # Version 5 (#332): with the athlete's limits.
+            version=5,
         ),
         Block("coach_memory", "Coachgeheugen", 2000, _memory),
         # Version 3 (#170): with ``recent_words`` in the run the check-in note is there.

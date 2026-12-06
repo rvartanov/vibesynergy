@@ -4173,6 +4173,7 @@ def _build_week(
 def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     """The whole season from next Monday, week by week, with a session for every day the
     pattern trains. Nothing is written."""
+    from vibesynergy.query import limits as athlete_limits
     from vibesynergy.query import (
         plan_methods,
         plan_preferences,
@@ -4199,6 +4200,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     upcoming = [r for r in own_races.rows(engine, today, since=start) if r["date"] >= start]
     kb = season_method.load(engine)
     method = workout_method.load(engine)
+    # The athlete's limits (#332): a paused sport's sessions and excluded exercises go.
+    limit_rows = athlete_limits.active_rows(engine)
+    limit_counts: dict[str, dict[str, int]] = {}
     split = _split(current)  # the season's sports; their shares once the method is known
     # A sport with a race block (#254) gets the sport method the athlete chose, the one the
     # main method names, or the KB's suggestion; the settings themselves stay as they are.
@@ -4585,6 +4589,14 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         checks = [
             c for c in checks if c["kind"] != "missing" or (c["sport"], c["role"]) not in named
         ] + problems
+        limit_cut: dict[str, int] = {}
+        if limit_rows:
+            # After the week's checks: a session a limit leaves out is not "missing".
+            kept, counted_limits, limit_cut = athlete_limits.apply_week(kept, limit_rows, method)
+            for ident, n in counted_limits.items():
+                mine = limit_counts.setdefault(ident, {"dropped": 0, "changed": 0})
+                for key, value in n.items():
+                    mine[key] += value
         built = {
             "start": monday.isoformat(),
             "phase": w["phase"],
@@ -4601,6 +4613,14 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 if monday <= r["date"] <= sunday
             ],
         }
+        for sport, cut_minutes in limit_cut.items():
+            # The hours of a sport a limit pauses go with its sessions (#332).
+            if sport in built["sports"]:
+                left = max(0.0, built["sports"][sport] - cut_minutes / 60)
+                built["hours"] = round(
+                    max(0.0, built["hours"] - (built["sports"][sport] - left)), 2
+                )
+                built["sports"][sport] = round(left, 2)
         if plan is not None:
             # The method's own phase and week kind, and the intensity split it aims for.
             built["method_phase"] = w["method_phase"]
@@ -4644,6 +4664,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             }
         )
     notes += completeness_notes(weeks, relocated, below)
+    notes += athlete_limits.season_notes(limit_rows, limit_counts)
     notes += longs.notes()
     notes += [
         {"kind": "kb_rule_missing", "rule": rule, "text": TEST_RULE_TEXT[rule]}

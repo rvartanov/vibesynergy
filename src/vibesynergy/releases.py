@@ -1207,6 +1207,22 @@ ITEMS: tuple[Item, ...] = (
         "vibesynergy_thresholds and vibesynergy_threshold_test include threshold_power for "
         "running (from the KB method's run_test.evaluation.power_pct and [run_power] zones) "
         "with power_source; vibesynergy_coach_threshold_propose takes power_source.",
+        "332-limits",
+        "you",
+        "Health → Complaints has Limits: things you train around for longer, such as exercises "
+        "a sensitive joint rules out. Write one in your own words; VibeSynergy shows how it "
+        "understood it, a pause of a whole sport waits for your tap, the plan leaves out what it "
+        "excludes and says so in the workout, and every change is kept with its plan revision.",
+    ),
+    Item(
+        "332-ai-limits",
+        "ai",
+        "vibesynergy_limits, vibesynergy_limit_add, vibesynergy_limit_change and "
+        "vibesynergy_limit_end keep the athlete's limits as plan tools: the primary AI coach "
+        "writes at once, a corrected reading included, named in the history and with undo; an "
+        "advisory one proposes, or applies a chat agreement when the app may. Limits are in "
+        "vibesynergy_injuries and vibesynergy_coach_state; vibesynergy_limit_from_memory moves "
+        "a coach-memory item into a limit word for word.",
     ),
 )
 
