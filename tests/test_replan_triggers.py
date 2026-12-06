@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,6 @@ from tests_helpers import add_race
 
 from vibesynergy.coach_runner import replan, replan_triggers, runner
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.query import athlete_threshold, knowledge, plan_model, plan_revision
 from vibesynergy.runtime import Runtime
@@ -99,8 +98,12 @@ def _every_check(monkeypatch) -> None:
     monkeypatch.setattr(replan_triggers, "HEAVY_EVERY", timedelta(0))
 
 
+# A fixed Wednesday: tests never read the real date (a Monday adds last week's partial-week check).
+FROZEN_NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
+
+
 def _now() -> datetime:
-    return utc_now()
+    return FROZEN_NOW
 
 
 def _today(rt) -> date:
@@ -165,7 +168,7 @@ _IDS = iter(range(1, 100_000))
 
 
 def _activity(rt, day: date, sport: str, hours: float, **extra: Any) -> str:
-    now = utc_now()
+    now = _now()
     ident = f"act-{next(_IDS)}"
     load = extra.pop("load", None)
     with rt.engine.begin() as conn:
