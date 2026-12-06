@@ -38,11 +38,28 @@ def register(kit: ToolKit) -> None:
         start: str | None = None,
         end: str | None = None,
         tag: str | None = None,
+        query: str | None = None,
     ) -> dict[str, Any]:
         """The user's own diary for a period (default last_28d): notes (with tags such as
         sick, travel, alcohol, stress) and morning check-ins (1-5 scores). Use it to explain
-        unusual numbers (an HRV dip during a cold) before drawing conclusions."""
+        unusual numbers (an HRV dip during a cold) before drawing conclusions. ``query``
+        keeps only the notes and check-in notes that contain those words (case-insensitive,
+        parts of words), like the Diary page's search."""
         span = window(period, start, end, "last_28d")
+        if query and query.strip():
+            found = journal.search_entries(engine, span, query)
+            if tag:
+                wanted = tag.strip().lower()
+                found["notes"] = [n for n in found["notes"] if wanted in n["tags"]]
+            return envelope(
+                {
+                    **found,
+                    "query": query.strip(),
+                    "checkin_scales": journal.CHECKIN_FIELDS,
+                    "suggested_tags": journal.SUGGESTED_TAGS,
+                },
+                span=span,
+            )
         data = {
             "notes": journal.notes(engine, span, tag),
             "checkins": journal.checkins(engine, span),
