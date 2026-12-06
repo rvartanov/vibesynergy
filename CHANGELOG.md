@@ -22,6 +22,12 @@ The short "What changed" the portal shows after an update is in
   leaves the app on the last page. The app is told where to go (and a cold start reads the
   waiting target before it shows anything). A knowledge-base change opens its article with
   the change, Restore and comments at the top.
+- Alerts that end are clearer (#224). The "resolved" message is one short sentence about what
+  is fine again (for example that your plan is copied to intervals.icu again), never the old
+  alert with its instruction. When you end an alert yourself, for instance by confirming a held
+  plan copy, you get no resolved message. Resolved alerts stay under "Waiting for you" for a
+  week, with when they started and how they ended.
+
 - An approval is used once (#304): your "akkoord" covers the change it was given for,
   with its week note, targets and linked workouts in the same run, and can no longer be
   used later by the AI coach for another change.

@@ -603,12 +603,15 @@ def register(kit: PortalKit) -> None:
     def plan_conflict_resume(mirror: str):
         """The athlete confirms the other app is stopped (#110): the mirror puts the plan
         back again, now for intervals.icu, at its next run for Garmin."""
+        from vibesynergy import alerts
         from vibesynergy.query import garmin_strength, inbox, plan_conflict, plan_model
 
         try:
             done = plan_conflict.resume(engine, mirror, by="athlete")
         except ValueError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
+        # The alert ends by his own doing: no "resolved" message for it (#224).
+        alerts.note_athlete_resolved(settings, kind="plan_conflict", key=f"plan_conflict:{mirror}")
         if mirror == plan_conflict.INTERVALS:
             plan_model.mirror_soon(rt.jobs)
         elif mirror == plan_conflict.GARMIN:
