@@ -66,6 +66,15 @@ export function planChangeText(change) {
     case "race_revert":
     case "event_revert":
       return t("Undo the last change to {name}.", { name: c.name || "" });
+    // The athlete's limits (#332): a limit changes the plan, so an AI coach proposes it.
+    case "limit_add":
+      return t("Add the limit “{text}”: {what}.", { text: c.text || "", what: c.understood || "" });
+    case "limit_change":
+      return t("Change the limit to “{text}”: {what}.", { text: c.text || "", what: c.understood || "" });
+    case "limit_reading":
+      return t("Read the limit “{text}” as: {what}.", { text: c.text || "", what: c.understood || "" });
+    case "limit_end":
+      return t("End the limit “{text}”.", { text: c.text || "" });
     default:
       return t("A change to your plan.");
   }

@@ -13,6 +13,20 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Limits (#332): Health → Complaints has a Limits section for things you train around for
+  longer, apart from complaints that start and end. Write a limit in your own words;
+  VibeSynergy shows how it understood it (exercises, until when) and you correct it by
+  changing the wording. A pause of a whole sport is only a suggestion until you confirm it
+  with one tap. The plan follows as a normal revision with Undo (which also takes the limit
+  back): strength, mobility and core workouts leave out excluded exercises and say so, an
+  exercise to take care with carries your words on its step, a paused sport gets no
+  sessions until its date. Every change is kept with the plan revision it caused; an ended
+  limit stays in the history. A share link only reads limits. AI apps get
+  `vibesynergy_limits`, `vibesynergy_limit_add`, `vibesynergy_limit_change` and
+  `vibesynergy_limit_end` (an AI coach's change is a proposal you approve), limits in
+  `vibesynergy_injuries` and `vibesynergy_coach_state`, and `vibesynergy_limit_from_memory`
+  (and `vibesynergy limits from-memory`) to move a coach-memory item into a limit word for
+  word.
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer

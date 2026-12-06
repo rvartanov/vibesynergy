@@ -113,6 +113,10 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_checkin": OPEN,
     "vibesynergy_sleep_check_set": OPEN,
     "vibesynergy_log_injury": OPEN,
+    # A limit changes the plan (#332): the plan's rules, never the chat agreement (#319).
+    "vibesynergy_limit_add": PLAN,
+    "vibesynergy_limit_change": PLAN,
+    "vibesynergy_limit_end": PLAN,
     "vibesynergy_activity_set_effort": OPEN,
     "vibesynergy_activity_set_coaching": OPEN,
     "vibesynergy_activity_set_purpose": OPEN,
@@ -163,6 +167,8 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_icu_revert": APPROVAL,
     # Direct changes an advisory AI coach suggests instead.
     "vibesynergy_coach_memory_write": TRUSTED,
+    # Moving a coach-memory item into Limits (#332) retires it in memory too.
+    "vibesynergy_limit_from_memory": TRUSTED,
     "vibesynergy_kb_upsert": TRUSTED,
     "vibesynergy_harness_run": TRUSTED,
     "vibesynergy_activity_publish": TRUSTED,
@@ -183,6 +189,8 @@ _INSTEAD: dict[str, str] = {
     "entry_type note)",
     "vibesynergy_coach_memory_write": "write what you noticed as a note "
     "(vibesynergy_coach_write, entry_type note); the primary AI coach keeps the memory",
+    "vibesynergy_limit_from_memory": "say in a note which memory item is really a limit "
+    "(vibesynergy_coach_write, entry_type note); the athlete or the primary AI coach moves it",
     "vibesynergy_kb_upsert": "suggest the change with vibesynergy_kb_propose_change; the "
     "athlete approves it",
     "vibesynergy_harness_run": "the runs of the primary AI coach are started by the athlete "

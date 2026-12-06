@@ -14,7 +14,8 @@ athlete already agreed to the change in the chat, that second step only costs ti
   the same key for another change is refused, see #304).
 - Only the plan's own small changes (``CHAT_TOOLS``): a session set, moved, skipped or put
   back, a week note and a weekly target. Never the builder settings, thresholds, races,
-  the knowledge base, a whole revision or anything in Garmin itself.
+  the athlete's limits (#332), the knowledge base, a whole revision or anything in Garmin
+  itself.
 - **Safety first** (``blockers``): a change the checks hold back is still a proposal, with
   the reason returned: a day outside the plan horizon or in the past, the season layer of a
   week (phase, kind, hours), a higher weekly target, a session on a day whose safety floor
@@ -659,6 +660,9 @@ def apply(
     from vibesynergy.query import plan_model, plan_proposals
 
     engine = rt.engine
+    if tool not in CHAT_TOOLS:
+        # Never a limit (#332), a builder setting or a race: those wait for the athlete.
+        raise ChatError(HELD["tool"])
     if not (reason or "").strip():
         raise ChatError("a reason is required")
     summary = plan_proposals.describe(engine, tool, arguments)

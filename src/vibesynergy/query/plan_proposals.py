@@ -16,7 +16,8 @@ A plan write is carried out at once only when it is approved:
 ``gate`` is called by every plan tool before it writes; ``require_approval`` by the
 intervals.icu write tools, which have no proposal form. Races and events (#91,
 ``RACE_TOOLS``) are plan tools too: a request through the athlete's own agent is his own and
-writes at once; the AI coach's own race change waits for his yes.
+writes at once; the AI coach's own race change waits for his yes. So are the athlete's
+limits (#332, ``limits.TOOLS``): a limit changes the plan.
 """
 
 from __future__ import annotations
@@ -222,12 +223,23 @@ def execute(
     author: str,
     reason: str,
     data_dir: Any = None,
+    rt: Any = None,
 ) -> dict[str, Any]:
     """Carry out one plan tool call in VibeSynergy's plan. Raises ``ValueError`` with a
     message for whoever asked. ``data_dir``: where the builder settings live (for
-    ``vibesynergy_plan_settings_set``)."""
-    from vibesynergy.query import plan_model
+    ``vibesynergy_plan_settings_set``). ``rt``: the runtime, for a limit (#332), whose
+    plan follows through the revision path."""
+    from vibesynergy.query import limits, plan_model
 
+    if tool in limits.TOOLS:
+        return limits.execute(
+            rt if rt is not None else engine,
+            tool,
+            arguments,
+            author=author,
+            today=utc_now().date(),
+            reason=reason,
+        )
     if tool in RACE_TOOLS:
         return _execute_race(engine, tool, arguments, author=author, reason=reason)
     if tool == SETTINGS_TOOL:
@@ -370,12 +382,15 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
     writing, so a proposal that can never be carried out is refused when it is made."""
     from vibesynergy.query import (
         garmin_strength,
+        limits,
         plan_model,
         race_events,
         sport_types,
         workout_model,
     )
 
+    if tool in limits.TOOLS:  # a limit (#332): needs no plan
+        return limits.describe(engine, tool, arguments, utc_now().date())
     if tool == SETTINGS_TOOL:
         from vibesynergy.query import plan_builder
 
@@ -718,6 +733,7 @@ def approve(rt: Any, proposal_id: int) -> dict[str, Any]:
         author=found["author"],
         reason=reason,
         data_dir=data_dir,
+        rt=rt,
     )
     with engine.begin() as conn:
         _decide(conn, proposal_id, APPROVED, {"version": out.get("version")})

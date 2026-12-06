@@ -1194,6 +1194,23 @@ ITEMS: tuple[Item, ...] = (
         "(status applied, change_id, undo). Every proposal answers status waiting with its "
         "proposal_id and link.",
     ),
+    Item(
+        "332-limits",
+        "you",
+        "Health → Complaints has Limits: things you train around for longer, such as exercises "
+        "a sensitive joint rules out. Write one in your own words; VibeSynergy shows how it "
+        "understood it, a pause of a whole sport waits for your tap, the plan leaves out what it "
+        "excludes and says so in the workout, and every change is kept with its plan revision.",
+    ),
+    Item(
+        "332-ai-limits",
+        "ai",
+        "vibesynergy_limits, vibesynergy_limit_add, vibesynergy_limit_change and "
+        "vibesynergy_limit_end keep the athlete's limits with the plan's rights: an AI coach's "
+        "change is a proposal (the primary's at once with approval_id; it may narrow a reading "
+        "at once). Limits are in vibesynergy_injuries and vibesynergy_coach_state; "
+        "vibesynergy_limit_from_memory moves a coach-memory item into a limit word for word.",
+    ),
 )
 
 VERSION = RELEASES[0].version
