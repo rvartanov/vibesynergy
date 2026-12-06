@@ -16,6 +16,13 @@ export function allowedTypes(raceSport, raceTypes = {}, types = []) {
   return wanted && types.includes(wanted) ? [wanted] : [...types];
 }
 
+/** The sport a new race's name says, with the server's words (`[[sport, pattern]]`), as the
+ * race list reads it; null when it says none. */
+export function sportFromName(name, words = []) {
+  const found = words.find(([, pattern]) => new RegExp(pattern, "i").test(name || ""));
+  return found ? found[0] : null;
+}
+
 /** Whether a method (its builder info) fits the sport and distance. */
 export function fits(info, sport, distance) {
   if (!(info?.sports || []).includes(sport)) return false;

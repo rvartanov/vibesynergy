@@ -965,8 +965,7 @@ def choice_problems(
         # A main race made in this same edit: its sport as the race list will read it.
         from vibesynergy.query import races as own_races
 
-        new = goal["new"]
-        race = {"sport": new.get("sport") or own_races.guess_sport(new.get("name"))}
+        race = {"sport": own_races.sport_from_name(goal["new"].get("name"))}
     if race is not None:
         kind = str(race.get("sport") or "").lower()
         allowed = RACE_PLAN_SPORTS.get(kind)
@@ -1000,6 +999,12 @@ def choice_problems(
             }
         )
     return out
+
+
+def own_races_words() -> list[list[str]]:
+    from vibesynergy.query import races as own_races
+
+    return own_races.sport_words()
 
 
 def goal_races(engine: Any, today: date) -> list[dict[str, Any]]:
@@ -1099,6 +1104,7 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             # What the main race allows (#339): per race sport the plan sports and the type.
             "race_sports": {k: list(v) for k, v in RACE_PLAN_SPORTS.items()},
             "race_types": dict(RACE_TYPES),
+            "race_sport_words": own_races_words(),
             "min_training_days": MIN_TRAINING_DAYS,
             # Mobility's placements, and the method's defaults (None: not in the KB yet).
             # Fixed moments (#249): the kinds with the form's defaults, and the choices.

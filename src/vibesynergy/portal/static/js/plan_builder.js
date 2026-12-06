@@ -35,7 +35,7 @@ import { get } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
-import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer } from "./plan_choices.js";
+import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer, sportFromName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
 import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
@@ -538,7 +538,7 @@ function formHtml(data) {
   const sport = c.sports[s.sport] || c.sports.triathlon;
   const goalValue = s.goal?.none ? "none" : s.goal?.new ? "new" : s.goal?.race || "";
   // What the main race allows (#339): its sport, and the type of a trail race.
-  const mainRace = s.goal?.race ? data.races.find((r) => r.id === s.goal.race) : null;
+  const mainRace = choiceContext(s, data).race;
   const sportIds = allowedSportsOf(mainRace, s, c);
   const typeIds = allowedTypesOf(mainRace, s, c, sport.types);
   const methodIds = offeredMethods(s, c);
@@ -748,7 +748,8 @@ function keptInput(kept) {
 function choiceContext(s, data) {
   const c = data.choices;
   return {
-    race: s.goal?.race ? data.races.find((r) => r.id === s.goal.race) || null : null,
+    race: s.goal?.race ? data.races.find((r) => r.id === s.goal.race) || null
+      : s.goal?.new ? { sport: sportFromName(s.goal.new.name, c.race_sport_words) } : null,
     raceSports: c.race_sports || {},
     raceTypes: c.race_types || {},
     sports: c.sports,
@@ -813,7 +814,7 @@ export async function mountBuilder(host, stale) {
       Object.assign(settings, fitted.settings);
       if (fitted.changes.some((x) => x.key === "method") && settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
       const fitLine = fitted.changes.map((x) => changeLine(x, settings, shown.choices)).join(" ");
-      const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new)
+      const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new) || sportFromName(settings.goal.new?.name, shown.choices.race_sport_words) !== sportFromName(shown.settings.goal?.new?.name, shown.choices.race_sport_words)
         || Boolean(settings.goal.none) !== Boolean(shown.settings.goal?.none) || settings.type !== shown.settings.type
         || settings.method !== shown.settings.method || settings.rhythm !== shown.settings.rhythm
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
@@ -878,6 +879,14 @@ export async function mountBuilder(host, stale) {
     editing = null;
   };
   draw(data);
+  // Stored settings that no longer fit each other (#339; a race changed its sport, say):
+  // the form shows them fitted, unsaved, with the reason.
+  const fit = fitChoices(data.settings, choiceContext(data.settings, data));
+  if (fit.changes.length && !storedUnsaved(UNSAVED)) {
+    draw({ ...data, settings: { ...data.settings, ...fit.settings } });
+    markDirty(UNSAVED);
+    say([...fit.changes.map((x) => changeLine(x, fit.settings, data.choices)), t("Not saved yet. Choose Save to see what it changes in your plan.")].join(" "));
+  }
   // Input from before a reload: offer it back, unless it is what the form shows already.
   const kept = keptInput(storedUnsaved(UNSAVED));
   const fresh = host.querySelector("[data-builder]");

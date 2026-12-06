@@ -73,6 +73,19 @@ _SPORT_WORDS = (
     ("ride", re.compile(r"fiets|ride|cycl|wielren|gravel|mtb", re.IGNORECASE)),
     ("run", re.compile(r"marathon|\bloop\b|\brun\b|\bkm\b|\d+k\b", re.IGNORECASE)),
 )
+
+
+def sport_from_name(name: str | None) -> str | None:
+    """The sport a race's name says (the words of ``guess_sport``), or None (#339: a new main
+    race in the plan builder, also in the form, which gets these words)."""
+    return next((sport for sport, word in _SPORT_WORDS if word.search(name or "")), None)
+
+
+def sport_words() -> list[list[str]]:
+    """``[[sport, pattern]]`` for the plan builder form (case-insensitive)."""
+    return [[sport, word.pattern] for sport, word in _SPORT_WORDS]
+
+
 _SWIM = re.compile(r"zwem|swim")
 _BIKE = re.compile(r"fiets|bike|ride|cycl")
 _THREE = re.compile(r"\blop|\bloop|\brun")

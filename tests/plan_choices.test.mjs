@@ -71,3 +71,11 @@ test("choices that fit are left as they are", () => {
   const s = { goal: { race: "r" }, sport: "run", distance: "half", type: "road", method: "runner" };
   assert.deepEqual(fitChoices(s, ctx({ id: "r", sport: "run" })), { settings: s, changes: [] });
 });
+
+test("a new main race's name says its sport, with the server's words", async () => {
+  const { sportFromName } = await import("../src/vibesynergy/portal/static/js/plan_choices.js");
+  const words = [["triathlon", "triat|ironman"], ["run", "marathon|\\bloop\\b|\\brun\\b|\\bkm\\b|\\d+k\\b"]];
+  assert.equal(sportFromName("Lakeside Triathlon", words), "triathlon");
+  assert.equal(sportFromName("Synthetic 10K", words), "run");
+  assert.equal(sportFromName("Hometown race", words), null);
+});
