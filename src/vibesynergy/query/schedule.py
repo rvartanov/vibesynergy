@@ -50,7 +50,11 @@ def calendar(
     days: dict[str, dict[str, Any]] = {}
     for offset in range((end - start).days + 1):
         day = start + timedelta(days=offset)
-        days[day.isoformat()] = {"date": day.isoformat(), "planned": [], "done": []}
+        days[day.isoformat()] = {"date": day.isoformat(), "planned": [], "done": [], "skipped": []}
+    # A skipped session shows with Put back (#330), or why it cannot be put back.
+    if editable:
+        for skipped in plan_model.skipped_sessions(engine, start, end, today):
+            days[skipped["date"]]["skipped"].append(skipped)
     matched: set[str] = set()
     for item in view["items"]:
         if item.get("kind") not in plan_q.TRAINING_KINDS:

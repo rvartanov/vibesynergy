@@ -38,6 +38,9 @@ export function planChangeText(change) {
       return t("Move {name} from {from} to {day}.", { name, from: c.from_date ? longDate(c.from_date) : "", day });
     case "skip":
       return t("Drop {name} on {day}.", { name, day });
+    // Put a skipped session back as it was (#330).
+    case "put_back":
+      return t("Put {name} back on {day}.", { name, day });
     case "week":
       return c.phase || c.kind || c.hours || c.targets
         ? t("Change plan week {week}.", { week: c.week })

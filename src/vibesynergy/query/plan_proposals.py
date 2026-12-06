@@ -261,6 +261,15 @@ def execute(
             author=author,
         )
     if tool == "vibesynergy_plan_session_skip":
+        if a.get("put_back"):
+            # Put a skipped session back as it was before the skip (#330).
+            return plan_model.put_back_session(
+                engine,
+                session_id=a.get("session_id") or "",
+                reason=reason,
+                author=author,
+                today=utc_now().date(),
+            )
         return plan_model.skip_session(
             engine, session_id=a.get("session_id") or "", reason=reason, author=author
         )
@@ -322,6 +331,34 @@ def _session(engine: Engine, session_id: str) -> dict[str, Any]:
         raise ValueError(f"no session {session_id!r} in the plan")
     if row["status"] != "planned":
         raise ValueError(f"session {session_id!r} is {row['status']}, not planned")
+    return dict(row)
+
+
+def _skipped_session(engine: Engine, session_id: str) -> dict[str, Any]:
+    """A skipped session that can be put back (#330), or a ``ValueError`` saying why not."""
+    from vibesynergy.query import plan_model
+    from vibesynergy.store.schema import plan_session
+
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id is None:
+        raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
+    with engine.connect() as conn:
+        row = (
+            conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id, plan_session.c.id == session_id
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise ValueError(f"no session {session_id!r} in the plan")
+        if row["status"] != plan_model.SKIPPED:
+            raise ValueError(f"session {session_id!r} is {row['status']}, not skipped")
+        _skip, why = plan_model.put_back_check(conn, plan_id, dict(row), utc_now().date())
+    if why:
+        raise ValueError(plan_model.PUT_BACK_WHY[why])
     return dict(row)
 
 
@@ -395,6 +432,14 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
             "sport": before["sport"],
             "from_date": before["date"].isoformat(),
             "date": _day(a.get("date")).isoformat(),
+        }
+    if tool == "vibesynergy_plan_session_skip" and a.get("put_back"):
+        before = _skipped_session(engine, a.get("session_id") or "")
+        return {
+            "action": "put_back",
+            "name": before["name"],
+            "sport": before["sport"],
+            "date": before["date"].isoformat(),
         }
     if tool == "vibesynergy_plan_session_skip":
         before = _session(engine, a.get("session_id") or "")

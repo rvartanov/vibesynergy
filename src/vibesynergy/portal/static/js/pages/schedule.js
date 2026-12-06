@@ -2,7 +2,7 @@
 // colour (solid when done, dashed when still planned) with its title where there is room
 // (the week view: title, time and distance; the month view from 900px wide: a short title),
 // and below it the day you pick: the weather, what you did and what is planned, with Move
-// and Skip (session_edit.js). The day's measurements live on Today ("Open the day"). Without
+// and Skip, and what was skipped, with Put back (session_edit.js). The day's measurements live on Today ("Open the day"). Without
 // a view in the address a phone opens on the week, a wider screen on the month. Arrow keys move the selected day
 // (← → a day, ↑ ↓ a week); the day stays in the address so a reload keeps it. Weather comes
 // from Garmin or Open-Meteo, not intervals.icu: per outdoor session at its start and hour,
@@ -15,7 +15,7 @@ import { complianceChip } from "../compliance.js";
 import { workoutHtml } from "../workout_text.js";
 import { setWeatherUnits } from "../weather_units.js";
 import { weatherHtml } from "../weather_day.js";
-import { bindSessionEdits, sessionEditHtml } from "../session_edit.js";
+import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.js";
 
 const STATUS = {
   done: ["success", N("Done")],
@@ -185,6 +185,8 @@ function dayPanelHtml(day, { data, weather, canEdit = false }) {
         <ul class="plain sched-list sched-parts">${inner}</ul></details></div></li>`;
   });
   const planned = [...brickCards, ...day.planned.filter((p, i) => !brickParts.has(i) && !(p.done || []).length).map((p) => plannedCard(p, editable(p) ? sessionEditHtml(p.session_id, day.date, data.today) : null))];
+  // A skipped session, with Put back or why it cannot be put back (#330).
+  const skipped = canEdit && data.editable ? (day.skipped || []).map((s) => skippedHtml(s)) : [];
   return `<section class="card sched-panel" aria-labelledby="sched-day-title" aria-live="polite">
     <div class="sched-panel-head"><h2 id="sched-day-title">${esc(longDate(day.date))}</h2>
       <a href="#/dashboard/${day.date}">${esc(t("Open the day"))}</a></div>
@@ -193,6 +195,7 @@ function dayPanelHtml(day, { data, weather, canEdit = false }) {
     ${done.length ? `<h3>${esc(t("Done"))}</h3><ul class="plain sched-list">${done.join("")}</ul>` : ""}
     ${planned.length ? `<h3>${esc(t("Planned"))}</h3><ul class="plain sched-list">${planned.join("")}</ul>` : ""}
     ${!done.length && !planned.length && !races ? `<p class="sub">${esc(t("Rest"))}</p>` : ""}
+    ${skipped.length ? `<h3>${esc(t("Skipped"))}</h3><ul class="plain sched-list">${skipped.join("")}</ul>` : ""}
   </section>`;
 }
 

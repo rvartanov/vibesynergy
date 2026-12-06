@@ -765,6 +765,11 @@ a.foot-link { display: inline-flex; align-items: center; }
 .sched-list { display: grid; gap: var(--space-2); }
 .sched-entry { display: flex; gap: var(--space-2); border-left: 4px solid var(--sport-edge, var(--line)); padding-left: var(--space-2); }
 .sched-entry.is-planned { border-left-style: dashed; }
+/* A skipped session (#330): a dotted edge and a muted, struck title; Put back below it. */
+.sched-entry.is-skipped, .plan-session.is-skipped[data-sport] { border-left-style: dotted; }
+.plan-session.is-skipped { display: flex; gap: var(--space-2); }
+.is-skipped > div { min-width: 0; }
+.is-skipped > div > b { color: var(--muted); text-decoration: line-through; overflow-wrap: anywhere; }
 .sched-weather { margin: 0 0 var(--space-2); }
 .sched-details > summary { font-size: 13px; }
 @media (max-width: 420px) {

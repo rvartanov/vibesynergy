@@ -143,6 +143,8 @@ def overview(engine: Engine, today: date, upcoming_days: int | None = None) -> d
             "end": str(end),
             "days": (end - today).days + 1,
             "items": [_session(i) for i in calendar["items"] if i["kind"] in plan_q.TRAINING_KINDS],
+            # Skipped sessions of these days, with Put back (#330).
+            "skipped": plan_model.skipped_sessions(engine, today, end, today),
         },
     }
 
