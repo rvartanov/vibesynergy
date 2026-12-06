@@ -170,7 +170,6 @@ def test_the_mobility_setting_is_checked_and_defaults_come_from_the_method(runti
     info = plan_builder.settings(runtime.engine, runtime.settings.data_dir, TODAY)
     assert info["settings"]["mobility"] == {"on": False}
     assert info["choices"]["mobility"] == {
-        "placements": ["after_easy", "rest_day", "before_run"],
         "defaults": {"per_week": 2, "minutes": 15, "placement": "after_easy"},
     }
 
@@ -182,7 +181,8 @@ def test_switch_mobility_keeps_every_other_choice(runtime) -> None:
         "minutes": 20,
     }
     stored = prefs.load(runtime.settings.data_dir)["plan_builder"]
-    assert stored["rest_days"] == [0] and stored["sport"] == "triathlon"
+    # The rest days of before #339 are stored as the training days.
+    assert stored["training_days"] == [1, 2, 3, 4, 5, 6] and stored["sport"] == "triathlon"
 
 
 def test_the_cli_switches_mobility_on_and_says_what_it_uses(runtime) -> None:
@@ -223,28 +223,28 @@ def test_mobility_goes_after_easy_sessions_never_on_a_hard_or_race_day(runtime) 
     assert "2 keer per week, 15 minuten, na een rustige training" in note["text"]
 
 
-def test_rest_day_and_before_run_placements(runtime) -> None:
+def test_chosen_frequency_and_placement_are_no_longer_used(runtime) -> None:
+    """#339: mobility is a tick; how often, how long and when come from the method. Values
+    stored before are ignored (and named once in the builder until the next save)."""
     _plan(runtime)
-    _settings(runtime, {"on": True, "placement": "rest_day", "per_week": 1}, rest_days=[4])
-    season = plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY)
-    for week in season["weeks"][:-1]:
-        mobility = _mobility(week)
-        assert len(mobility) == 1
-        day = date.fromisoformat(mobility[0]["date"])
-        # The chosen rest day, with nothing else on it.
-        assert day.weekday() == 4
-        assert [s for s in week["sessions"] if s["date"] == mobility[0]["date"]] == mobility
-    note = next(n for n in season["notes"] if n["kind"] == "mobility")
-    assert note["from_method"] == ["minutes"]
-    _settings(runtime, {"on": True, "placement": "before_run", "per_week": 2, "minutes": 20})
+    _settings(runtime, {"on": True})
+    plain = plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY)
+    _settings(
+        runtime,
+        {"on": True, "placement": "rest_day", "per_week": 1, "minutes": 40, "days": [4]},
+        training_days=[0, 1, 2, 3, 5, 6],
+    )
     season = plan_builder.draft(runtime.engine, runtime.settings.data_dir, TODAY)
     for week in season["weeks"]:
         for s in _mobility(week):
-            runs = [x for x in week["sessions"] if x["date"] == s["date"] and x["sport"] == "run"]
-            assert runs and all(r["load"] != "hard" for r in runs)
-            assert s["minutes"] == 20
-    # Every value chosen: nothing to name.
-    assert not [n for n in season["notes"] if n["kind"] == "mobility"]
+            assert (s["placement"], s["minutes"]) == ("after_easy", 15)
+    note = next(n for n in season["notes"] if n["kind"] == "mobility")
+    assert note["from_method"] == ["per_week", "minutes", "placement"]
+    assert len(plain["weeks"]) == len(season["weeks"])
+    stored = plan_builder.chosen_settings(runtime.settings.data_dir)
+    assert {"mobility.per_week", "mobility.minutes", "mobility.placement", "mobility.days"} <= set(
+        plan_builder.unused(stored)
+    )
 
 
 def test_a_run_plan_rotates_the_run_templates_only(runtime) -> None:

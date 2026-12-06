@@ -129,9 +129,6 @@ INVARIANTS: dict[str, Invariant] = dict(
              "A 'sometimes' moment holds nothing: no session for it, nothing moved for it."),
         _inv("prefs.honoured", ERROR, "week",
              "Day preferences are met, or the notes say which were not."),
-        _inv("prefs.max_per_day", ERROR, "week",
-             "No day holds more than the athlete's most a day (the builder's own sessions and "
-             "the moderate or hard fixed moments), or the notes say so."),
         _inv("prefs.key_day", ERROR, "week",
              "A key session is not on another sport's long-session day or the day after a "
              "long session while another of its sport's days is free."),
@@ -358,7 +355,6 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
         _race_days,
         _fixed,
         _prefs,
-        _max_per_day,
         _key_day,
         _blocks,
         _progression,
@@ -1353,49 +1349,19 @@ def _prefs(ctx, case, season, plan, kb) -> list[Failure]:
     return []
 
 
-def _max_per_day(ctx, case, season, plan, kb) -> list[Failure]:
-    """At most ``max_per_day`` sessions a day that take a place (#290 F29, F30): the
-    builder's own and the moderate or hard fixed moments; an easy or optional moment takes
-    none. A day over it is an error unless the notes name the preference."""
-    from vibesynergy.query import plan_preferences
-
-    most = plan_preferences.stored(case.settings()).get("max_per_day")
-    if not most:
-        return []
-    named = any(
-        n.get("kind") == "preference" and n.get("preference") == "max_per_day"
-        for n in season.get("notes") or []
-    )
-    out = []
-    for w in season["weeks"]:
-        per_day = Counter(s["date"] for s in w["sessions"] if plan_preferences.takes_place(s))
-        over = sorted(day for day, n in per_day.items() if n > most)
-        if over:
-            out.append(
-                _fail(
-                    "prefs.max_per_day",
-                    case,
-                    over[0],
-                    f"{per_day[over[0]]} sessions, at most {most}",
-                    named,
-                )
-            )
-    return out
-
-
 def _key_day(ctx, case, season, plan, kb) -> list[Failure]:
     """A key session keeps to its sport's own days (#290 F33): not on the day of another
     sport's long session nor the day after a long session while another of the sport's
     chosen days (``<sport>_days``; since #335 only the swim days) is free: not a rest day, no
     key, long, brick, test or hard session on it, not the day after a long session, and the
     method's hard-day spacing kept. Weeks with a race are left to the race rules."""
-    from vibesynergy.query import plan_preferences
+    from vibesynergy.query import plan_builder, plan_preferences
 
     settings = case.settings()
     prefs = plan_preferences.stored(settings)
     if not prefs:
         return []
-    off = set(settings.get("rest_days") or [])
+    off = set(plan_builder.rest_days(settings))
     gap = max(plan.min_gap_days if plan is not None else 1, 1)
     out = []
     for w in season["weeks"]:

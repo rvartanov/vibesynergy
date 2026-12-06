@@ -123,7 +123,8 @@ def _hard_days(week: dict[str, Any]) -> list[date]:
 
 def test_a_build_week_keeps_its_run_key_on_another_day_with_the_spacing(friel) -> None:
     """The live shape: a fixed easy group run on the key day (Tuesday), heavy strength the day
-    before, no doubles: the run key goes to another free day, hard days 48 h apart."""
+    before: the run key goes to another free day (two runs on one day only when no other day
+    has room, #339), hard days 48 h apart."""
     _settings(friel)
     season = _draft(friel)
     weeks = _build_weeks(season)
@@ -146,15 +147,24 @@ def test_a_build_week_keeps_its_run_key_on_another_day_with_the_spacing(friel) -
     assert relocated and relocated[0]["count"] >= len(weeks)
 
 
-def test_with_doubles_the_key_run_stays_in_the_morning_of_the_fixed_moments_day(friel) -> None:
+def test_the_stored_doubles_choice_is_no_longer_used(friel) -> None:
+    """#339: two sessions on one day belong to the method; a stored "doubles" is ignored,
+    so the key run still leaves the fixed moment's day while another day has room."""
     _settings(friel, doubles=True)
-    for w in _build_weeks(_draft(friel)):
-        tuesday = [s for s in w["sessions"] if _weekday(s) == 1 and s["sport"] in ("run", "Run")]
-        key = [s for s in tuesday if s.get("role") == "key1"]
-        fixed = [s for s in tuesday if s.get("fixed")]
-        assert len(key) == 1 and key[0]["template"] == "run_intervals"
-        assert key[0]["time"] == "morning"
-        assert len(fixed) == 1 and fixed[0]["time"] == "evening"
+    with_doubles = _draft(friel)
+    _settings(friel, doubles=False)
+    without = _draft(friel)
+    assert [w["sessions"] for w in with_doubles["weeks"]] == [
+        w["sessions"] for w in without["weeks"]
+    ]
+    for w in _build_weeks(with_doubles):
+        tuesday_keys = [
+            s
+            for s in w["sessions"]
+            if _weekday(s) == 1 and s.get("role") == "key1" and s["sport"] == "run"
+        ]
+        assert not tuesday_keys
+    assert "doubles" in plan_builder.unused(plan_builder.chosen_settings(friel.settings.data_dir))
 
 
 def test_no_session_is_longer_than_the_kb_maximum_and_a_test_has_its_day(friel) -> None:
@@ -359,43 +369,10 @@ def _of(week: dict[str, Any], sport: str) -> list[dict[str, Any]]:
     return [s for s in week["sessions"] if s["sport"] == sport]
 
 
-def test_mobility_on_fixed_weekdays(friel) -> None:
-    _settings(friel, mobility={"on": True, "days": [2, 6]})
-    season = _draft(friel)
-    for w in season["weeks"]:
-        if w["kind"] == "race":
-            continue
-        days = sorted(_weekday(s) for s in _of(w, "mobility"))
-        assert days == [2, 6], (w["start"], days)
-        assert all(s["fixed_day"] for s in _of(w, "mobility"))
-    text = next(n["text"] for n in season["notes"] if n["kind"] == "mobility")
-    assert "woensdag, zondag" in text
-
-
-def test_combined_placements_take_the_best_of_the_allowed_set(friel) -> None:
-    _settings(
-        friel,
-        rest_days=[4],
-        core={"on": True, "per_week": 3, "placement": ["rest_day", "after_easy"]},
-    )
-    for w in _build_weeks(_draft(friel)):
-        cores = _of(w, "core")
-        assert len(cores) == 3
-        for s in cores:
-            todays = [o for o in w["sessions"] if o["date"] == s["date"] and o is not s]
-            assert s["placement"] == ["rest_day", "after_easy"]
-            # On the rest day, or after an easy session; never on a hard day.
-            assert _weekday(s) == 4 or any(o.get("load") == "easy" for o in todays)
-            assert not any(o.get("load") == "hard" for o in todays)
-        assert 4 in {_weekday(s) for s in cores}
-
-
-def test_strength_goes_on_the_chosen_days(friel) -> None:
-    _settings(friel, strength_place={"days": [3]})
-    for w in _build_weeks(_draft(friel)):
-        assert [_weekday(s) for s in _of(w, "strength")] == [3]
-    _settings(friel, strength_place={"placement": ["hard_day"]})
-    for w in _build_weeks(_draft(friel)):
-        (strength,) = _of(w, "strength")
-        same_day = [o for o in w["sessions"] if o["date"] == strength["date"] and o is not strength]
-        assert any(o.get("load") == "hard" for o in same_day), (w["start"], strength["date"])
+def test_chosen_strength_days_are_no_longer_used(friel) -> None:
+    """#339: the method places strength; a stored strength_place is ignored."""
+    _settings(friel)
+    plain = [_weekday(s) for w in _build_weeks(_draft(friel)) for s in _of(w, "strength")]
+    _settings(friel, strength_place={"days": [3], "placement": ["hard_day"]})
+    chosen = [_weekday(s) for w in _build_weeks(_draft(friel)) for s in _of(w, "strength")]
+    assert plain and chosen == plain

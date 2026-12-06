@@ -181,6 +181,12 @@ class Definition:
     def kinds(self) -> list[str]:
         return [k for k in self.method.get("kind") or [] if k in KINDS]
 
+    @property
+    def no_race(self) -> bool:
+        """Whether the method works without a main race (``[method] no_race = true``, #339):
+        only such a method is offered for a plan without a race (#287)."""
+        return self.method.get("no_race") is True
+
     def fits(self, sport: str | None, distance: str | None) -> bool:
         """Whether the method is offered for this builder sport and distance."""
         if sport not in (self.method.get("sports") or []):
@@ -248,6 +254,8 @@ def check(data: dict[str, Any] | None, ident: str) -> tuple[list[str], list[str]
     sports = method.get("sports")
     if not isinstance(sports, list) or not sports or set(sports) - set(BUILDER_SPORTS):
         missing.append("method.sports")
+    if "no_race" in method and not isinstance(method["no_race"], bool):
+        problems.append("method.no_race")
     if "season" in kinds:
         season = _dict(data.get("season"))
         phases = season.get("phases")
@@ -494,6 +502,8 @@ def offered(
                 # What it fits, so the builder can filter while the athlete changes the sport.
                 "sports": [x for x in defn.method.get("sports") or [] if x in BUILDER_SPORTS],
                 "distances": _dict(defn.method.get("distances")),
+                # Works without a main race (#339, #287).
+                "no_race": defn.no_race,
             }
         )
     if BUILTIN not in found:
@@ -509,6 +519,7 @@ def offered(
                 "builtin": True,
                 "sports": list(BUILDER_SPORTS),
                 "distances": {},
+                "no_race": False,
             },
         )
     return out

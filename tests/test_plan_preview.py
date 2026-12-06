@@ -214,7 +214,7 @@ def test_a_draft_changes_nothing_and_applying_it_gives_one_revision(rt) -> None:
     assert replan.fingerprint(rt, _today(rt)) == fingerprint
     assert replan.check(rt, now) is None and "pending" not in replan.state(rt)
     assert len(_revisions(rt)) == revisions
-    assert "rest_days" not in prefs.load(rt.settings.data_dir)["plan_builder"]
+    assert "training_days" not in prefs.load(rt.settings.data_dir)["plan_builder"]
 
     edits = plan_changes.edits_of(rt.engine, [draft["id"]])
     done = plan_changes.commit(
@@ -222,7 +222,7 @@ def test_a_draft_changes_nothing_and_applying_it_gives_one_revision(rt) -> None:
     )
     plan_changes.discard(rt.engine, [draft["id"]])
     assert done["revision"] and len(_revisions(rt)) == revisions + 1
-    assert prefs.load(rt.settings.data_dir)["plan_builder"]["rest_days"] == [1]
+    assert prefs.load(rt.settings.data_dir)["plan_builder"]["training_days"] == [0, 2, 3, 4, 5, 6]
     # The replan is queued at once (no quiet wait) and will tune that same revision.
     assert done["queued"]["queued"] is True
     pending = replan.state(rt)["pending"]
@@ -331,7 +331,7 @@ def test_the_portal_previews_drafts_and_carries_out(rt) -> None:
     done = client.post("/api/plan/changes", json={"drafts": [draft_id]}, headers=HEADERS)
     assert done.status_code == 200, done.text
     assert done.json()["data"]["revision"] and done.json()["data"]["drafts"] == []
-    assert prefs.load(rt.settings.data_dir)["plan_builder"]["rest_days"] == [2]
+    assert prefs.load(rt.settings.data_dir)["plan_builder"]["training_days"] == [0, 1, 3, 4, 5, 6]
     gone = client.post(f"/api/plan/drafts/{draft_id}/delete", headers=HEADERS)
     assert gone.status_code == 404
     assert today_in(rt.settings.timezone)
@@ -383,23 +383,36 @@ def test_the_ai_coach_changes_mobility_at_once_with_a_notice(rt) -> None:
         rt,
         "oa-coach",
         "vibesynergy_plan_settings_set",
-        reason="Mobiliteit vaker",
-        mobility={"on": True, "per_week": 3},
+        reason="Mobiliteit aan",
+        mobility={"on": True},
         requested_by_athlete=True,
-        request_ref="Zet mobiliteit op drie keer per week",
+        request_ref="Zet mobiliteit aan",
     )
     data = out["data"]
     assert data["written"] is True, out
     stored = prefs.load(rt.settings.data_dir)["plan_builder"]["mobility"]
-    assert stored == {"on": True, "per_week": 3}
+    assert stored == {"on": True}
     revision = plan_revision.get(rt.engine, data["revision"])
-    assert "Zet mobiliteit op drie keer per week" in revision["reason"]
-    assert revision["cause"]["request"] == "Zet mobiliteit op drie keer per week"
+    assert "Zet mobiliteit aan" in revision["reason"]
+    assert revision["cause"]["request"] == "Zet mobiliteit aan"
     assert revision["author"] == "client:oa-coach"
     # The notice goes out at once (not the runner's own revision, which waits for contact).
     texts = [a.text for a in alerts._plan_revisions(rt, since)]  # pyright: ignore[reportPrivateUsage]
-    assert any("drie keer per week" in t for t in texts)
+    assert any("Zet mobiliteit aan" in t for t in texts)
     assert data["queued"]["queued"] is True
+    # How often is the method's now (#339): a new value is refused, an echo is ignored.
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from vibesynergy.mcp.tools.races import _without_echoed_settings
+
+    stored = {"mobility": {"on": True, "per_week": 2}, "doubles": True}
+    with pytest.raises(ToolError, match="mobility.per_week"):
+        _without_echoed_settings({"mobility": {"on": True, "per_week": 3}}, stored)
+    with pytest.raises(ToolError, match="doubles"):
+        _without_echoed_settings({"doubles": False}, stored)
+    assert _without_echoed_settings(
+        {"mobility": {"on": False, "per_week": 2}, "doubles": True}, stored
+    ) == {"mobility": {"on": False, "per_week": 2}}
 
 
 def test_the_ai_coach_switches_core_on_with_a_preview_and_a_notice(rt) -> None:
@@ -454,11 +467,11 @@ def test_an_advisory_coach_settings_change_is_a_proposal(rt) -> None:
         request_ref="Liever vrijdag rust",
     )
     assert out["data"]["written"] is False
-    assert "rest_days" not in prefs.load(rt.settings.data_dir)["plan_builder"]
+    assert "training_days" not in prefs.load(rt.settings.data_dir)["plan_builder"]
     found = plan_proposals.pending(rt.engine)
     assert found[-1]["tool"] == "vibesynergy_plan_settings_set"
     plan_proposals.approve(rt, found[-1]["id"])
-    assert prefs.load(rt.settings.data_dir)["plan_builder"]["rest_days"] == [4]
+    assert prefs.load(rt.settings.data_dir)["plan_builder"]["training_days"] == [0, 1, 2, 3, 5, 6]
 
 
 def test_a_primary_coach_without_the_athletes_request_proposes(rt) -> None:
