@@ -8,16 +8,15 @@ import { N } from "./i18n.js";
 // numbers, and complaints last. A saved order (prefs.dashboard_order) wins over this; a
 // check-in that is filled in for today moves to the bottom (checkinLast).
 // wide: spans the page; the others share the width two by two on a large screen.
-// folded: folded to its key line until opened (prefs.dashboard_expanded remembers that).
 // hint: one line in "Arrange the start page" that says what the tile holds.
 export const BLOCKS = [
   { id: "advice", label: N("Advice and plan"), hint: N("Today's advice, what is planned and what you did."), wide: true },
   { id: "checkin", label: N("Check-in"), hint: N("How you slept and feel; a note or pain.") },
-  { id: "recovery", label: N("Recovery"), hint: N("HRV, sleep and resting heart rate against your usual, and last night."), folded: true },
-  { id: "form", label: N("Form"), hint: N("Form zone, fitness and fatigue, and the last six weeks."), folded: true },
-  { id: "week", label: N("This week"), hint: N("The week against your plan, and a new record."), folded: true },
-  { id: "upcoming", label: N("Coming up"), hint: N("The next three days; open it for the week."), folded: true },
-  { id: "day", label: N("The day in numbers"), hint: N("Steps, stress, Body Battery, notes and the timeline."), wide: true, folded: true },
+  { id: "recovery", label: N("Recovery"), hint: N("HRV, sleep and resting heart rate against your usual, and last night.") },
+  { id: "form", label: N("Form"), hint: N("Form zone, fitness and fatigue, and the last six weeks.") },
+  { id: "week", label: N("This week"), hint: N("The week against your plan, and a new record.") },
+  { id: "upcoming", label: N("Coming up"), hint: N("The next three days; open it for the week.") },
+  { id: "day", label: N("The day in numbers"), hint: N("Steps, stress, Body Battery, notes and the timeline."), wide: true },
   { id: "complaints", label: N("Complaints"), hint: N("Your open complaints and today's pain.") },
 ];
 
@@ -64,13 +63,6 @@ export function arrangedBlocks(prefs = {}, available = DEFAULT_ORDER, empty = []
 /** The order with the check-in at the bottom: done for today, it makes room (#247). */
 export function checkinLast(order) {
   return [...order.filter((id) => id !== "checkin"), ...(order.includes("checkin") ? ["checkin"] : [])];
-}
-
-/** Whether `id` is folded now: a block folded by default unless opened, else when folded. */
-export function isFolded(prefs = {}, id) {
-  const block = BLOCKS.find((item) => item.id === id);
-  const list = (key) => (Array.isArray(prefs[key]) ? prefs[key] : []);
-  return block?.folded ? !list("dashboard_expanded").includes(id) : list("dashboard_collapsed").includes(id);
 }
 
 /** The empty blocks that are left out: those that may be, and that are not pinned. */

@@ -1,12 +1,12 @@
-// Start page pieces: what is coming up, the editor that orders and hides the tiles, and
-// folding a tile to its key line. pages/dashboard.js places them; the numbers come from the
+// Start page pieces: what is coming up and the editor that orders and hides the tiles.
+// pages/dashboard.js places them (each in a tile of dash_tile.js); the numbers come from the
 // portal API (vibesynergy.query.start_page).
 import { get, post } from "./api.js";
 import { addDays, dayMonth, esc, number, sportName, weekday } from "./format.js";
 import { t } from "./i18n.js";
 import { withSportIcon } from "./symbols.js";
 import { workoutRefHtml } from "./workout_ref.js";
-import { BLOCKS, DEFAULT_ORDER, isFolded, moveVisible, orderChange, toggleHidden, togglePinned } from "./start_layout.js";
+import { DEFAULT_ORDER, moveVisible, orderChange, toggleHidden, togglePinned } from "./start_layout.js";
 
 // Coming up ---------------------------------------------------------------------------------
 
@@ -16,10 +16,8 @@ function dayName(date, today) {
   return `${weekday(date)} ${dayMonth(date)}`;
 }
 
-// Folded, the tile keeps the next three days; open, the week.
-const FOLDED_DAYS = 3;
-
-/** The next seven days of planned workouts and races. */
+/** The next seven days of planned workouts and races. Resolves to the tile's closed line:
+ * the next day with something on it. */
 // `skipToday`: the advice block already lists today's plan (each value once).
 export async function mountUpcoming(host, { today, stale, linkActivities = true, skipToday = false }) {
   let data;
@@ -27,20 +25,25 @@ export async function mountUpcoming(host, { today, stale, linkActivities = true,
     data = (await get("upcoming")).data;
   } catch (error) {
     if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
-    return;
+    return t("This part could not load");
   }
-  if (stale() || !host.isConnected) return;
+  if (stale() || !host.isConnected) return "";
   const days = data.days.filter((day) => day.items.length && !(skipToday && day.date === today));
   if (!days.length) {
     host.innerHTML = `<p class="sub">${t("Nothing planned for the coming week.")}</p>`;
-    return;
+    return t("Nothing planned for the coming week.");
   }
-  // Folded, the next three days stay visible: their date is within three days of today.
-  const near = addDays(today, FOLDED_DAYS);
-  host.innerHTML = `<ul class="dash-upcoming">${days.map((day) => `<li${day.date <= near ? ' class="dash-keep-line"' : ""}>
+  host.innerHTML = `<ul class="dash-upcoming">${days.map((day) => `<li>
       <span class="dash-upcoming-day">${esc(dayName(day.date, today))}</span>
       <ul>${day.items.map((item) => `<li>${itemHtml(item, linkActivities)}</li>`).join("")}</ul>
     </li>`).join("")}</ul>`;
+  return upcomingLine(days[0], today);
+}
+
+/** One day of Coming up as a line: "Tomorrow: Long run, Swim". */
+export function upcomingLine(day, today) {
+  const titles = day.items.map((item) => item.title || sportName(item.sport) || t("Workout"));
+  return `${dayName(day.date, today)}: ${titles.join(", ")}`;
 }
 
 function itemHtml(item, linkActivities) {
@@ -152,53 +155,4 @@ export function mountArrange(host, { blocks, prefs, onChange }) {
     );
   });
   draw();
-}
-
-// Folding a block ------------------------------------------------------------------
-
-/**
- * Every tile on the start page folds to its key line: the heading becomes a disclosure
- * button. Most tiles start folded (start_layout.js `folded`); what you open or fold is
- * remembered per user (prefs.dashboard_expanded / dashboard_collapsed); a shared view folds
- * for the moment only. A line marked .dash-keep-line stays visible when folded. `onOpen(id)`
- * runs when a tile opens (a chart that is only drawn when it can be seen).
- */
-export function bindCollapse(container, prefs, { canSave, onOpen = null }) {
-  if (!container) return;
-  for (const block of container.querySelectorAll(".dash-block[data-block]")) {
-    const heading = block.querySelector("h2");
-    if (!heading || heading.querySelector("[data-collapse]")) continue;
-    const id = block.dataset.block;
-    const byDefault = Boolean(BLOCKS.find((item) => item.id === id)?.folded);
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "dash-collapse";
-    button.dataset.collapse = id;
-    button.append(...heading.childNodes);
-    heading.append(button);
-    const show = (folded) => {
-      block.toggleAttribute("data-collapsed", folded);
-      button.setAttribute("aria-expanded", String(!folded));
-    };
-    show(isFolded(prefs, id));
-    if (!isFolded(prefs, id)) onOpen?.(id);
-    button.addEventListener("click", async () => {
-      const folded = !block.hasAttribute("data-collapsed");
-      show(folded);
-      if (!folded) onOpen?.(id);
-      // A tile folded by default remembers being opened; any other, being folded.
-      const key = byDefault ? "dashboard_expanded" : "dashboard_collapsed";
-      const set = new Set(Array.isArray(prefs[key]) ? prefs[key] : []);
-      if (folded !== byDefault) set.add(id);
-      else set.delete(id);
-      const list = DEFAULT_ORDER.filter((known) => set.has(known));
-      prefs[key] = list;
-      if (!canSave) return;
-      try {
-        await post("prefs", { changes: { [key]: list.length ? list : null } });
-      } catch {
-        // folding still works on this page; it is just not remembered
-      }
-    });
-  }
 }

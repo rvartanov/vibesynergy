@@ -129,17 +129,29 @@ function change(now, before) {
   return t("{diff} on a week ago", { diff: `${diff > 0 ? "+" : ""}${number(diff, Math.abs(diff) < 10 ? 1 : 0)}` });
 }
 
+const signedForm = (v) => (isNum(v) ? `${v > 0 ? "+" : ""}${number(v)}` : "–");
+
 /**
- * The tile's body after its heading. Folded: today's form with its zone and meaning, and
- * fitness and fatigue with the change on a week ago. Open: the last six weeks with the
- * projection to the races (drawn by mountFormTileChart), the ramp rate, this week's load per
- * sport, where the numbers come from and the way to Training → Form.
+ * The closed tile's one line (html): today's form and its zone, the zone as a chip with its
+ * name (never colour alone). The zone is named by the server from the knowledge base's
+ * bounds; without one, only the number.
+ */
+export function formTileLine(load) {
+  const found = FORM_ZONE[load?.form_zone];
+  const chip = found ? ` · <span class="chip ${CHIP_CLASS[ZONE_ROLE[load.form_zone]] || ""}" data-form-zone="${esc(load.form_zone)}">${esc(t(found[0]))}</span>` : "";
+  return `${esc(t("Form {tsb}", { tsb: signedForm(load?.tsb) }))}${chip}`;
+}
+
+/**
+ * The open tile: today's form with its zone and meaning, fitness and fatigue with the change
+ * on a week ago, the last six weeks with the projection to the races (drawn by
+ * mountFormTileChart), the ramp rate, this week's load per sport, where the numbers come from
+ * and the way to Training → Form.
  */
 export function formTileHtml(load, { linkForm = true } = {}) {
-  const signed = (v) => (isNum(v) ? `${v > 0 ? "+" : ""}${number(v)}` : "–");
   const chip = zoneChipHtml(load.form_zone);
-  const zoneLine = `<p class="dash-keep-line dash-form-zone">${esc(t("Form {tsb}", { tsb: signed(load.tsb) }))}${chip ? ` · ${chip}` : ""}</p>`;
-  const numbers = `<dl class="dash-form-numbers dash-keep-line">
+  const zoneLine = `<p class="dash-form-zone">${esc(t("Form {tsb}", { tsb: signedForm(load.tsb) }))}${chip ? ` · ${chip}` : ""}</p>`;
+  const numbers = `<dl class="dash-form-numbers">
       <div><dt>${esc(t("Fitness"))}</dt><dd>${esc(number(load.ctl))} <span class="sub">${esc(change(load.ctl, load.ctl_7d_ago))}</span></dd></div>
       <div><dt>${esc(t("Fatigue"))}</dt><dd>${esc(number(load.atl))} <span class="sub">${esc(change(load.atl, load.atl_7d_ago))}</span></dd></div>
     </dl>`;

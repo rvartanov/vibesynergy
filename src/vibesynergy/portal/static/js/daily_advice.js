@@ -296,7 +296,7 @@ export function adviceHtml(advice, { keyPrefix = "dashboard", refresh = false } 
   const restrictions = lines.length
     ? `<ul class="sub advice-restrictions" data-advice-restrictions>${lines.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`
     : "";
-  return `${noColour}<p class="verdict-advice dash-keep-line" data-dash-main>${esc(advice.advice || "")}</p>${restrictions}${status}${details}${secondOpinionsHtml(advice, { keyPrefix })}`;
+  return `${noColour}<p class="verdict-advice" data-dash-main>${esc(advice.advice || "")}</p>${restrictions}${status}${details}${secondOpinionsHtml(advice, { keyPrefix })}`;
 }
 
 export function refreshButtonHtml() {

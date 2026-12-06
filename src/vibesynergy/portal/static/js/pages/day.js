@@ -274,7 +274,7 @@ function sleepHtml(sleep, timeZone) {
         .join("")}</div>`
     : "";
   return `
-    <div class="facts dash-keep-line">
+    <div class="facts">
       <div>${t("Asleep")}<b>${esc(hoursMinutes(sleep.duration_s))}</b></div>
       <div>${t("Score")}<b>${isNum(sleep.score) ? Math.round(sleep.score) : "–"}</b></div>
       <div>${t("Bedtime")}<b>${esc(timeOfDay(sleep.start_utc, timeZone))}</b></div>
