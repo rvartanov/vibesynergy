@@ -566,8 +566,8 @@ provider or model, and the server enforces them for every write tool
   resting sport the session that spares the region: `words` and its name), `leave_out`
   (exercise codes, named as in Limits) and `rehab`. A scoped restriction carries those and
   `cue` (`en`/`nl`): the line an adjusted workout carries, only the instruction. A session
-  whose title, or a cue line in its description, names a sparing session is not in
-  `restricted_sessions`.
+  whose title names a sparing session (one of `spare.words`) is not in
+  `restricted_sessions`; its description does not count.
 - Limits (#332): `vibesynergy_limits` (read) lists the athlete's limits, active and ended,
   each with its text (the athlete's own words, the source), `reading` (what VibeSynergy
   understood: `sports` paused, `suggested_sports` (a pause read from the words that waits for

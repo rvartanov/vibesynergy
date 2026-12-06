@@ -146,19 +146,13 @@ def test_a_session_that_spares_the_region_stays_possible():
     assert floor["sports"]["swim"]["level"] == "refuse"
     assert safety_floor.session_level(floor, "Swim", "Easy swim") == "refuse"
     assert safety_floor.session_level(floor, "Swim", "Kick session") == "flag"
-    # A kick drill in the description of a full swim does not count; a cue line does.
-    assert (
-        safety_floor.session_level(
-            floor,
-            "Swim",
-            injury_method.sparing_text("Easy swim", "Warm-up: 4x50 kick\nMain: 8x100 freestyle"),
-        )
-        == "refuse"
-    )
-    cue = "Aangepast voor een klacht: zwemmen alleen als beenslagsets met een plank (alleen benen)."
-    assert safety_floor.session_level(
-        floor, "Swim", injury_method.sparing_text("Easy swim", f"400 m\n{cue}")
-    )
+    # A kick drill or the complaint's cue in the description does not count: the title does.
+    for description in (
+        "Warm-up: 4x50 kick\nMain: 8x100 freestyle",
+        "Aangepast voor een klacht: zwemmen alleen als beenslagsets (alleen benen).",
+    ):
+        text = injury_method.sparing_text("Easy swim", description)
+        assert safety_floor.session_level(floor, "Swim", text) == "refuse"
     # Strength has no sparing rule for this region: it rests, and the advice says so.
     assert safety_floor.session_level(floor, "WeightTraining", "Upper body") == "refuse"
     lines = " ".join(

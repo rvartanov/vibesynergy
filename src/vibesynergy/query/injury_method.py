@@ -147,17 +147,12 @@ def _spare(value: Any, sports: list[str]) -> dict[str, dict[str, Any]]:
     return out
 
 
-# The line an adjusted workout carries for a complaint (``injury_assessment.cue``), in both
-# languages: a session explicitly adapted for a complaint says so on its own line.
-CUE_LINE = re.compile(r"^(Adjusted for a complaint|Aangepast voor een klacht)\b.*$", re.MULTILINE)
-
-
 def sparing_text(title: str | None, description: str | None) -> str:
-    """What may show that a session spares a region: its title and the complaint lines of
-    its description. Not the rest of the description: a drill in the warm-up ("4x50 kick")
-    does not make a whole swim spare the shoulder."""
-    found = [m.group(0) for m in CUE_LINE.finditer(description or "")]
-    return " ".join([str(title or ""), *found])
+    """What may show that a session spares a region: its title only. Not the description: a
+    drill in the warm-up ("4x50 kick") does not make a whole swim spare the shoulder, and a
+    complaint's cue line names every sport's sparing session at once."""
+    del description
+    return str(title or "")
 
 
 def spares(spare: dict[str, Any] | None, text: str | None) -> bool:

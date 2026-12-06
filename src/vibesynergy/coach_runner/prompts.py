@@ -133,9 +133,11 @@ SAFETY_STEPS = """\
       niet belast. Een aangepaste sessie die het gebied ontziet (een andere sport, of
       oefeningen zonder wat de pijn uitlokt) annuleer je niet om deze klacht. Een sessie
       van een rustende sport die het gebied ontziet zoals floor.restrictions[].spare het
-      noemt (alleen benen zwemmen bij een schouder) mag wel. Pas je een sessie aan om een
-      klacht, zet dan de regel uit restrictions[].cue in de workout: alleen de instructie,
-      nooit de titel, het lichaamsdeel of de notities van de klacht. Raad aan de klacht te
+      noemt (alleen benen zwemmen bij een schouder) mag wel; de titel van zo'n sessie
+      noemt dat (een van spare.words), anders telt ze als beperkt. Pas je een sessie aan
+      om een klacht, zet dan de regel uit restrictions[].cue in de workout: alleen de
+      instructie, nooit de titel, het lichaamsdeel of de notities van de klacht. Raad aan
+      de klacht te
       laten beoordelen door een fysiotherapeut of arts, tenzij er al een assessment is:
       dat is zorgadvies, los van de trainingsbeperking. Een assessment met verdict train
       of avoid maakt uitstralende pijn of nachtpijn niet meer tot rust voor de hele dag;
