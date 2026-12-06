@@ -427,6 +427,7 @@ function planChangeLine(plan) {
   if (plan.action === "session_add") return t("Session added: {name}, {date}", { name, date });
   if (plan.action === "session_change") return t("Session changed: {name}, {date}", { name, date });
   if (plan.action === "session_skip") return t("Session taken out of the plan: {name}, {date}", { name, date });
+  if (plan.action === "session_put_back") return t("Session put back in the plan: {name}, {date}", { name, date });
   if (plan.action === "week_note") return t("Week {week}: note changed", { week: plan.week });
   if (plan.action === "week_set") return t("Week {week}: changed", { week: plan.week });
   // A plan revision (#229): one rewrite of the season, with undo and comments.

@@ -113,6 +113,22 @@ def register(kit: PortalKit) -> None:
         plan_model.mirror_soon(rt.jobs)
         return envelope(out)
 
+    @router.post("/plan/session/put-back")
+    def plan_session_put_back(request: PlanSessionChange) -> dict[str, Any]:
+        """Put a skipped session back in the plan as it was before the skip (#330)."""
+        from vibesynergy.query import plan_model
+
+        _own_plan_leads()
+        out = plan_model.put_back_session(
+            engine,
+            session_id=request.session_id,
+            reason="put back in the calendar",
+            author="portal",
+            today=today(),
+        )
+        plan_model.mirror_soon(rt.jobs)
+        return envelope(out)
+
     @router.get("/plan/group-trainings")
     def plan_group_trainings(start: str | None = None, end: str | None = None) -> dict[str, Any]:
         """RunSynergy group trainings matched to "Training geven" sessions, with the

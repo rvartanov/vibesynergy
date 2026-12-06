@@ -805,6 +805,162 @@ def skip_session(
     return {"session_id": session_id, "status": SKIPPED, "version": n, "checks": checks}
 
 
+# Put a skipped session back (#330) ---------------------------------------------------------
+# Why a skipped session cannot be put back, one line each. Fixed texts: the portal shows
+# them translated (i18n), the MCP tool returns them as they are.
+PUT_BACK_PAST = "The day is past: a session on a past day cannot be put back."
+PUT_BACK_CHANGED = "The session changed after the skip, so it cannot be put back as it was."
+PUT_BACK_REVISION = "A plan revision took this session out: undo that revision instead."
+PUT_BACK_REPLACED = "Another session took its place on that day after the skip."
+PUT_BACK_WHY = {
+    "past": PUT_BACK_PAST,
+    "changed": PUT_BACK_CHANGED,
+    "revision": PUT_BACK_REVISION,
+    "replaced": PUT_BACK_REPLACED,
+}
+
+
+def put_back_check(
+    conn: Any, plan_id: str, row: dict[str, Any], today: date
+) -> tuple[dict[str, Any] | None, str | None]:
+    """The plan version that skipped ``row`` and why it cannot be put back (a ``PUT_BACK_WHY``
+    code), or ``None`` when it can.
+
+    The skip only set the status, so the row is the session exactly as it was before; that
+    holds while the row's version is still the skip's own. A later write to it (a revision,
+    a change) or a session of the same sport added on that day since means it was replaced.
+    """
+    skip = (
+        conn.execute(
+            select(plan_version).where(
+                plan_version.c.plan_id == plan_id, plan_version.c.n == row["version"]
+            )
+        )
+        .mappings()
+        .first()
+    )
+    summary = (skip or {}).get("summary")
+    summary = summary if isinstance(summary, dict) else {}
+    if row["date"] < today:
+        return skip, "past"
+    if summary.get("skip") != row["id"]:
+        return skip, "revision" if "revision" in summary or "revert" in summary else "changed"
+    others = conn.execute(
+        select(plan_session.c.sport, plan_session.c.version).where(
+            _planned(plan_id),
+            plan_session.c.date == row["date"],
+            plan_session.c.id != row["id"],
+            plan_session.c.version > row["version"],
+        )
+    ).all()
+    if any(family(o.sport) == family(row["sport"]) for o in others):
+        return skip, "replaced"
+    return skip, None
+
+
+def put_back_session(
+    engine: Engine,
+    *,
+    session_id: str,
+    reason: str,
+    author: str,
+    today: date,
+    plan_id: str | None = None,
+) -> dict[str, Any]:
+    """Put a skipped session back in the plan exactly as it was before the skip (#330): same
+    workout, same day. A new plan version and a "Plan change" on the coach feed, like the
+    skip; the mirror copies it to intervals.icu again and Garmin delivery picks it up, as for
+    any planned session. Refused, with a one-line reason, on a past day or when the session
+    was changed or replaced since the skip."""
+    plan_id = _required_plan(engine, plan_id)
+    with engine.begin() as conn:
+        found = (
+            conn.execute(
+                select(plan_session).where(
+                    plan_session.c.plan_id == plan_id, plan_session.c.id == session_id
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if found is None:
+            raise ValueError(f"no session {session_id!r} in plan {plan_id!r}")
+        row = dict(found)
+        if row["status"] != SKIPPED:
+            raise ValueError(f"session {session_id!r} is {row['status']}, not skipped")
+        _skip, why = put_back_check(conn, plan_id, row, today)
+        if why:
+            raise ValueError(PUT_BACK_WHY[why])
+        n = _bump(conn, plan_id, author=author, reason=reason, summary={"put_back": session_id})
+        conn.execute(
+            update(plan_session)
+            .where(plan_session.c.id == session_id)
+            .values(status="planned", version=n)
+        )
+        _feed_change(
+            conn,
+            author=author,
+            reason=reason,
+            day=row["date"],
+            version=n,
+            session_id=session_id,
+            change={
+                "action": "session_put_back",
+                "name": row["name"],
+                "sport": row["sport"],
+                "date": row["date"].isoformat(),
+            },
+        )
+    checks = _checks(engine, plan_id, session_id, [row["date"]], row["name"])
+    return {"session_id": session_id, "status": "planned", "version": n, "checks": checks}
+
+
+def skipped_sessions(
+    engine: Engine, start: date, end: date, today: date, plan_id: str | None = None
+) -> list[dict[str, Any]]:
+    """The skipped sessions between ``start`` and ``end`` of the plan VibeSynergy leads,
+    for the portal's day and week views (#330): what was planned, who skipped it and
+    whether it can be put back (``put_back``: ``available`` and, when not, ``why``, a
+    ``PUT_BACK_WHY`` code)."""
+    plan_id = plan_id or leading_plan(engine)
+    if not plan_id:
+        return []
+    out = []
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(plan_session)
+            .where(
+                plan_session.c.plan_id == plan_id,
+                plan_session.c.status == SKIPPED,
+                plan_session.c.date.between(start, end),
+            )
+            .order_by(plan_session.c.date, plan_session.c.id)
+        ).mappings()
+        for found in rows:
+            row = dict(found)
+            skip, why = put_back_check(conn, plan_id, row, today)
+            seconds, metres = row["duration_s"], row["distance_m"]
+            if seconds is None and metres is None:
+                seconds, metres = workout_model.planned_totals(
+                    (row["workout"] or {}).get("steps") or [],
+                    swim=family(row["sport"]) == "swim",
+                )
+            out.append(
+                {
+                    "session_id": row["id"],
+                    "date": row["date"].isoformat(),
+                    "title": row["name"],
+                    "sport": row["sport"],
+                    "duration_s": seconds,
+                    "distance_m": metres,
+                    "description": session_text(row),
+                    "skipped_by": skip["author"] if skip else None,
+                    "put_back": {"available": why is None, "why": why},
+                }
+            )
+    return out
+
+
 # Week notes and weekly targets (COACH-5: they change together with the sessions) ----
 
 TARGET_FIELDS = {"time_s": "time_target", "distance_m": "distance_target", "load": "load_target"}

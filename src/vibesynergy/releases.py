@@ -1135,6 +1135,21 @@ ITEMS: tuple[Item, ...] = (
         "unchanged they stay, a new value is refused, [] removes one. Replies list stored "
         "ones in preferences_unused.",
     ),
+    Item(
+        "330-put-back",
+        "you",
+        "A skipped session can be put back: in the calendar's day and under Plan → Week it "
+        "shows with Put back, and it returns exactly as it was, with intervals.icu and "
+        "Garmin following within minutes. A past day, or a session changed or replaced "
+        "since, says why it cannot.",
+    ),
+    Item(
+        "330-ai-put-back",
+        "ai",
+        "vibesynergy_plan_session_skip with put_back=true puts a skipped session back as it "
+        "was before the skip, with the same rights as skipping. Refused with the reason on "
+        "a past day or when the session changed or was replaced since.",
+    ),
 )
 
 VERSION = RELEASES[0].version

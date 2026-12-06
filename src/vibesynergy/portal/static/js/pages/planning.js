@@ -18,7 +18,7 @@ import { workoutRefHtml } from "../workout_ref.js";
 import { sportIcon, sportKey } from "../symbols.js";
 import { weekProgressHtml } from "../week_progress.js";
 import { groupWaitingHtml } from "../group_training.js";
-import { bindSessionEdits, sessionEditHtml } from "../session_edit.js";
+import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.js";
 
 const KINDS = {
   load: N("Load week"),
@@ -419,21 +419,24 @@ function trendChart(el, weeks) {
 }
 
 // The plan horizon's days (Settings → Plan, 9 by default) -------------------------------
-// Each planned session that is still to come can be moved or skipped here, and a group
-// training waiting for your yes is marked at its session, with a link to decide.
+// Each planned session that is still to come can be moved or skipped here, a skipped one put
+// back (#330), and a group training waiting for your yes is marked at its session, with a
+// link to decide.
 
 function upcomingHtml(upcoming, { today, editable = false, waiting = [] } = {}) {
   const items = upcoming?.items || [];
   const span = Number(upcoming?.days) || 9;
   const asks = new Set(waiting.map((g) => g.session_id).filter(Boolean));
   const byDay = new Map();
-  for (const item of items) {
+  // A skipped session shows on its day with Put back (#330), only where you can change.
+  const skipped = editable ? upcoming?.skipped || [] : [];
+  for (const item of [...items, ...skipped.map((s) => ({ ...s, skipped: true }))]) {
     if (!byDay.has(item.date)) byDay.set(item.date, []);
     byDay.get(item.date).push(item);
   }
-  const days = [...byDay.entries()].map(([date, rows]) => `<li class="plan-day">
+  const days = [...byDay.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([date, rows]) => `<li class="plan-day">
       <h3>${esc(longDate(date).replace(/\s\d{4}$/, ""))}</h3>
-      ${rows.map((item) => sessionHtml(item, { today, editable, asks })).join("")}
+      ${rows.map((item) => (item.skipped ? skippedHtml(item, { tag: "div", cls: "plan-session" }) : sessionHtml(item, { today, editable, asks }))).join("")}
     </li>`).join("");
   return `<section class="card" aria-labelledby="plan-next-title" data-plan-days>
     <h2 id="plan-next-title">${t("Next {n} days", { n: number(span) })}</h2>

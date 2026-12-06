@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- A skipped session can be put back (#330). In the calendar's day and under Plan → Week a
+  skipped session shows with **Put back**; it returns exactly as it was before the skip (same
+  workout, same day), and intervals.icu and Garmin get it again within minutes. A skip by your
+  AI coach that you approved is put back the same way. The change log shows both the skip and
+  the put-back. A session on a past day, or one that was changed or replaced since the skip,
+  says in one line why it cannot be put back. AI apps put a session back with
+  `vibesynergy_plan_session_skip` and `put_back: true`, with the same rights as skipping.
 - On a phone the menu bar stays on the bottom edge again. An opened complaint (its notes field)
   or a long metric name made the page a few pixels wider than the screen, and the bar then
   floated or slipped below the edge. Opening a section of the plan builder now scrolls the page
