@@ -125,6 +125,22 @@ class KbSourceInput(BaseModel):
     verified_at: str | None = None
 
 
+def candidate_body(
+    engine: Engine, slug: str, body_md: str | None, revert_to: int | None = None
+) -> str | None:
+    """The article text an upsert would give ``slug``: ``body_md``, or the text of version
+    ``revert_to``; None when the text does not change or that version is not there (the
+    upsert itself says so)."""
+    if revert_to is None:
+        return body_md
+    with engine.connect() as conn:
+        current = _one(conn, kb_article, kb_article.c.slug == canonical_slug(_slug(slug)))
+        if current is None:
+            return None
+        previous = _revision(conn, kb_article_revision, current["id"], revert_to, "article_id")
+        return previous["body_md"] if previous is not None else None
+
+
 def upsert_article(
     engine: Engine,
     *,
@@ -369,6 +385,14 @@ def propose_change(
     if not cleaned:
         raise ValueError("nothing to change")
     trusted = _trusted_author(engine, author)
+    # A change to what the plan builder reads is checked against the audit's cases before
+    # it can apply without approval (#290 phase C). The verdict is kept with the proposal.
+    gate = None
+    if kind == "article" and "body_md" in cleaned:
+        from vibesynergy.query import plan_gate
+
+        found = plan_gate.check_article(engine, target, str(cleaned["body_md"]))
+        gate = found.as_dict() if found.reason != "not_gated" else None
     with engine.begin() as conn:
         _check_proposal_shape(conn, kind, target, cleaned)
         base = _version_of(conn, kind, target)
@@ -388,8 +412,14 @@ def propose_change(
             conn, _lint_context(conn), kind, target, cleaned, trusted=trusted, author=author
         )
         check["requested"] = bool(editorial)
+        if gate is not None:
+            check["plan_audit"] = gate
+            if not gate["ok"] and check["applied"]:
+                check.update(applied=False, reason="plan_audit")
         if grounds is not None:
-            if check["applied"]:
+            if gate is not None and not gate["ok"]:
+                grounds.update(applied=False, reason="plan_audit")
+            elif check["applied"]:
                 grounds.update(applied=False, reason="editorial")
             elif not trusted:
                 grounds.update(applied=False, reason="advisory_author")
@@ -807,6 +837,7 @@ EDITORIAL_REASONS = {
     "new_warning": "the new text has a lint warning the current one does not",
     "undone": "the athlete undid this fix before",
     "other_pending": "another proposal for this text waits",
+    "plan_audit": "the plan check (#290) found that it would break plans",
 }
 
 
@@ -1107,6 +1138,7 @@ DIFF_LINES = 40  # a change's entry shows at most this many changed lines per fi
 GROUNDS_REASONS = {
     "advisory_author": "a change from an advisory AI coach always waits for the athlete",
     "editorial": "it is a pure lint fix, applied as an editorial fix",
+    "plan_audit": "the plan check (#290) found that it would break plans",
 }
 
 
