@@ -59,7 +59,9 @@ ROLE_MAY: dict[str, str] = {
     PRIMARY: (
         "You write the daily advice. A plan change needs approval_id (an approved proposal, "
         "'proposal:<id>', or the athlete's 'akkoord' reply, 'reply:<id>'); without one it "
-        "is stored as a proposal the athlete approves under Waiting for you. One standing "
+        "is stored as a proposal the athlete approves under Waiting for you, unless he "
+        "agreed to it in the chat and allowed your app to apply that (athlete_confirmed "
+        "with his words, see approval.chat_agreement). One standing "
         "approval: adding a new session (vibesynergy_plan_session_set without session_id) in "
         "a slot that held none, in a plan week that has its note, is written directly; keep "
         "it within that week's note and targets. A knowledge-base change "
@@ -84,7 +86,9 @@ ROLE_MAY: dict[str, str] = {
 # (tests/test_coach_roles.py checks it), so a new write tool cannot skip the question.
 OPEN = "open"  # every role, within its scopes
 ENTRY = "entry"  # vibesynergy_coach_write: an advisory entry is a second opinion
-PLAN = "plan"  # own: direct. primary: approval reference, else a proposal. advisory: proposal
+# own: direct. primary: approval reference, else a proposal. advisory: proposal. Both AI
+# coaches: direct when the athlete agreed in the chat and allowed the app (#319).
+PLAN = "plan"
 APPROVAL = "approval"  # own: direct. primary: approval reference required. advisory: refused
 TRUSTED = "trusted"  # own and primary; advisory refused
 

@@ -137,7 +137,6 @@ export function coachAppsHtml(access) {
           <li>${t("Primary AI coach: gives your daily advice. A plan change needs your approval first. There is always exactly one.")}</li>
           <li>${t("Advisory AI coach: gives a second opinion beside the advice, and proposals you approve. It never changes your plan.")}</li>
         </ul>
-        <p class="sub">${t("“May apply plan changes I agreed to in the chat”: when you say yes to a change in the chat with that app, it is carried out at once instead of waiting for you. Only sessions, week notes and weekly targets, never races or settings; a change the safety rules hold back still waits. Each one shows under Waiting for you with Undo.")}</p>
         ${runner}
         <p class="sub" data-role-status role="status"></p>
       </div>

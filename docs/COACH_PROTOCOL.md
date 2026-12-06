@@ -32,7 +32,7 @@ you yours under `connection` (`role`, `may`, `key_suffix`).
 | Role | What it is | Coach entries | Plan |
 | --- | --- | --- | --- |
 | **The athlete's own agent** (`own`) | An interactive session acting on the athlete's request | Its writes count as approved | Writes directly (with `plan.write`) |
-| **Primary AI coach** (`primary`) | The one AI coach that gives the daily advice; by default the AI coach inside VibeSynergy | Its morning and evening entry is *the* daily advice | Needs `approval_id`; without one the change is stored as a proposal |
+| **Primary AI coach** (`primary`) | The one AI coach that gives the daily advice; by default the AI coach inside VibeSynergy | Its morning and evening entry is *the* daily advice | Needs `approval_id`; without one the change is stored as a proposal, unless the athlete agreed in the chat and allowed the app (below) |
 | **Advisory AI coach** (`advisory`) | A second opinion: notes, assessments and proposals | Its morning and evening entry is shown as a **second opinion** beside the advice, never as the advice | A proposal, unless the athlete agreed in the chat and allowed the app (below); no intervals.icu writes, no publishing, no direct KB or memory writes |
 
 There is **exactly one primary AI coach** at a time. A connection the athlete has not given a

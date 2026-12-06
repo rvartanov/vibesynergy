@@ -178,7 +178,9 @@ def approval_index() -> dict[str, Any]:
             roles.OPEN: "every role, within its scopes",
             roles.ENTRY: "every role; an advisory AI coach's daily entry is a second opinion",
             roles.PLAN: "the athlete's own agent writes; the primary AI coach needs "
-            "approval_id, else a proposal is stored; an advisory AI coach always proposes",
+            "approval_id, else a proposal is stored; an advisory AI coach proposes. Either "
+            "AI coach applies a change the athlete agreed to in the chat when he allowed the "
+            "app (chat_agreement)",
             roles.APPROVAL: "the athlete's own agent writes; the primary AI coach needs "
             "approval_id; an advisory AI coach is refused",
             roles.TRUSTED: "the athlete's own agent and the primary AI coach; an advisory "

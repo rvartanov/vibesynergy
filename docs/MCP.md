@@ -22,7 +22,7 @@ provider or model, and the server enforces them for every write tool
 | Role | Coach entries | Plan tools (`vibesynergy_plan_*`) | intervals.icu writes (`vibesynergy_icu_*`) | KB, memory, publish, harness run, race priority |
 | --- | --- | --- | --- | --- |
 | `own`: the athlete's own agent | approved; a daily entry is the daily advice | written directly (`plan.write`) | written directly | allowed |
-| `primary`: the primary AI coach (exactly one; by default `coach-runner`, the AI coach inside VibeSynergy) | its daily entry is the daily advice | with `approval_id`: written; without: stored as a proposal, except a horizon fill (below) | need `approval_id`, else refused | allowed |
+| `primary`: the primary AI coach (exactly one; by default `coach-runner`, the AI coach inside VibeSynergy) | its daily entry is the daily advice | with `approval_id`: written; without: stored as a proposal, except a horizon fill or a change agreed in the chat (below) | need `approval_id`, else refused | allowed |
 | `advisory`: an advisory AI coach | notes and assessments; a daily entry is a **second opinion**; no `public_insight` | stored as a proposal (`plan.propose` is enough), unless the athlete agreed in the chat and allowed the app to apply that (below) | refused | refused (use `vibesynergy_kb_propose_change`, a note) |
 
 - **Defaults.** A local caller (stdio, the portal) is the athlete. Apps and tokens that

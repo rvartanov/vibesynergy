@@ -175,6 +175,22 @@ def test_with_the_setting_on_an_agreed_change_applies_visibly_and_can_be_undone(
     assert _day_of(rt, session) == _today(rt) + timedelta(days=1)
 
 
+def test_a_primary_ai_coach_applies_an_agreed_change_the_same_way(rt) -> None:
+    """The primary needs approval_id for its own changes; with the setting on, an agreed
+    change applies like an advisory app's, and with it off it is a proposal."""
+    primary = "oa-primary"
+    roles.set_role(rt.engine, primary, roles.PRIMARY)
+    session = _plan(rt)
+    held = _data(_move(rt, session, client=primary, athlete_confirmed=True, confirmation=YES))
+    assert held["status"] == "waiting" and held["held_because"] == ["setting_off"]
+    chat_approval.set_enabled(rt.engine, primary, True)
+    done = _data(_move(rt, session, client=primary, athlete_confirmed=True, confirmation=YES))
+    assert done["status"] == "applied"
+    assert _day_of(rt, session) == _today(rt) + timedelta(days=3)
+    chat_approval.undo(rt, done["change_id"])
+    assert _day_of(rt, session) == _today(rt) + timedelta(days=1)
+
+
 def test_with_the_setting_on_but_without_confirmation_it_is_a_proposal(rt) -> None:
     session = _plan(rt)
     chat_approval.set_enabled(rt.engine, ADVISOR, True)
