@@ -1480,6 +1480,7 @@ def register(kit: ToolKit) -> None:
         method: str = "estimate",
         activity_id: str | None = None,
         date_set: str | None = None,
+        power_source: str | None = None,
     ) -> dict[str, Any]:
         """Propose a new threshold, e.g. after a test or race; nothing changes until the
         athlete takes it over on Training → Zones & thresholds.
@@ -1490,8 +1491,11 @@ def register(kit: ToolKit) -> None:
         (CSS); m/s and min/km are converted. method: test, race, field, device_auto or
         estimate. activity_id: the test or race (group id or garmin:/strava: id).
         date_set: when it was measured (YYYY-MM-DD, default today). summary is what the
-        athlete reads next to the proposal. Never pushed to Garmin or intervals.icu by
-        itself: the athlete chooses that when taking it over.
+        athlete reads next to the proposal. power_source: for ftp or threshold_power, the
+        device or power source it was measured with (watch wrist power, foot pod, chest
+        strap, bike power meter); running power from different sources is not comparable.
+        Never pushed to Garmin or intervals.icu by itself: the athlete chooses that when
+        taking it over.
         """
         try:
             row = coach_workouts.propose_threshold_change(
@@ -1505,6 +1509,7 @@ def register(kit: ToolKit) -> None:
                 method=method,
                 activity_id=activity_id,
                 date_set=_date(date_set) if date_set else None,
+                power_source=power_source,
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
@@ -1513,9 +1518,12 @@ def register(kit: ToolKit) -> None:
     @tool(READ, "read")
     def vibesynergy_thresholds() -> dict[str, Any]:
         """Confirmed thresholds per sport (the values plans must use), their zones (Friel HR,
-        power, pace/CSS), what Garmin and intervals.icu hold now with mismatches, measured
-        references (resting HR, HRV, VO2max) and open proposals. Proposed values are not in
-        sports.*.values until the athlete takes them over."""
+        power, pace/CSS; running power zones from the KB method's [run_power]), what Garmin
+        and intervals.icu hold now with mismatches, measured references (resting HR, HRV,
+        VO2max) and open proposals. A power threshold (ftp, threshold_power) carries the
+        power_source it was measured with; running power from another source does not fit
+        its zones. Proposed values are not in sports.*.values until the athlete takes them
+        over."""
         return envelope(thresholds.for_coach(engine, today=today()))
 
     @tool(WRITE, "coach.write")
@@ -1661,8 +1669,9 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_threshold_test(id: str) -> dict[str, Any]:
         """What a marked test or race gives, computed by VibeSynergy (#84): per threshold
         the value and how it was found (``values``), or why there is none (``missing``:
-        no power, no laps of the test, same as now). FTP, CSS, LTHR and threshold pace
-        from a test; max HR from a test or race. Lengths come from the KB method
+        no power, no laps of the test, same as now). FTP, CSS, LTHR, threshold pace and
+        running power threshold (threshold_power, with its power_source) from a test; max
+        HR from a test or race. Lengths and factors come from the KB method
         (workout-method). Read only; the proposals themselves are in vibesynergy_thresholds."""
         from vibesynergy.query import threshold_tests
 

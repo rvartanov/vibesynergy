@@ -4171,5 +4171,19 @@
  "When you come back to the portal after using another app, open sections, where you scrolled and what you typed in the plan builder stay as they were, also when your phone reloaded the page.": "Kom je na een andere app terug in het portaal, dan blijven open onderdelen, waar je was gescrold en wat je in de schemabouwer typte zoals ze waren, ook als je telefoon de pagina opnieuw laadde.",
  "The plan builder asks for fewer days: your swim days and the day of your long run and long ride. Your training method places the rest, and the brick goes with the long ride. Choices you made before for the other days are ignored now and named once; your next Save removes them. In the builder only one section is open at a time.": "De schemabouwer vraagt minder dagen: je zwemdagen, de dag van je lange duurloop en lange rit. Je trainingsmethode plant de rest, en de brick gaat mee met de lange rit. Keuzes die je eerder voor de andere dagen maakte, worden nu genegeerd en één keer genoemd; de volgende keer Opslaan haalt ze weg. In de schemabouwer staat steeds maar één onderdeel open.",
  "Sport is now {sport}: the name of your main race says so.": "Sport is nu {sport}: de naam van je hoofdwedstrijd zegt dat.",
- "The name of your main race suggests {sport}; the plan's sport stays your choice.": "De naam van je hoofdwedstrijd doet denken aan {sport}; de sport van het schema blijft jouw keuze."
+ "The name of your main race suggests {sport}; the plan's sport stays your choice.": "De naam van je hoofdwedstrijd doet denken aan {sport}; de sport van het schema blijft jouw keuze.",
+ "Measured with": "Gemeten met",
+ "The device or power source, for example wrist power or a foot pod. Running power from another source does not fit these zones.": "Het apparaat of de vermogensbron, bijvoorbeeld polsvermogen of een voetpod. Loopvermogen van een andere bron past niet bij deze zones.",
+ "The power meter or trainer.": "De vermogensmeter of de trainer.",
+ "Running power zones": "Loopvermogenszones",
+ "measured with {source}": "gemeten met {source}",
+ "there is no running power data": "er is geen loopvermogen gemeten",
+ "Running power threshold": "Drempelvermogen lopen",
+ "This run's power comes from {activity}, your running power threshold from {threshold}. Running power differs between devices, so your power zones may not fit this run.": "Het vermogen van deze loop komt van {activity}, je drempelvermogen lopen van {threshold}. Loopvermogen verschilt per apparaat, dus je vermogenszones passen misschien niet bij deze loop.",
+ "{platform} has other running power zones than your plan": "{platform} heeft andere loopvermogenszones dan je plan",
+ "running power zones": "loopvermogenszones",
+ "the run has no running power data": "de loop heeft geen loopvermogen",
+ "the method in the knowledge base does not say how running power is set": "de methode in de kennisbank zegt niet hoe het loopvermogen wordt bepaald",
+ "A run test with running power also gives a running power threshold and its zones, from your training method. Take it over on Zones & thresholds, also in Garmin and intervals.icu if you like; each power value says what it was measured with.": "Een looptest met loopvermogen geeft nu ook een drempelvermogen voor lopen en de zones daarvan, volgens je trainingsmethode. Neem het over onder Zones & drempels, als je wilt ook in Garmin en intervals.icu; bij elke vermogenswaarde staat waarmee hij is gemeten.",
+ "vibesynergy_thresholds and vibesynergy_threshold_test include threshold_power for running (from the KB method's run_test.evaluation.power_pct and [run_power] zones) with power_source; vibesynergy_coach_threshold_propose takes power_source.": "vibesynergy_thresholds en vibesynergy_threshold_test geven threshold_power voor lopen (uit run_test.evaluation.power_pct en de zones van [run_power] in de methode van de kennisbank) met power_source; vibesynergy_coach_threshold_propose neemt power_source aan."
 }

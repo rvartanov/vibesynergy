@@ -196,6 +196,22 @@ provider or model, and the server enforces them for every write tool
   the Garmin settings it touched are read once more and stored as Garmin's current snapshot,
   so `vibesynergy_thresholds` compares the plan with what Garmin holds right after it.
   intervals.icu takes FTP, LTHR, max HR, HR zones and threshold pace. Zwift has no API: the page shows a reminder.
+- Running power (#327): the run test also gives `threshold_power` (run) = the method's share
+  (`run_test.evaluation.power_pct`) of the mean power over the same lap as the pace (the
+  power stream over that lap, else the lap's mean power). Its zones come from the method's
+  `[run_power]` table (`model`, `upper_pct`: the top of each zone in % of the threshold, the
+  last zone open, optional `names`); both are read from the knowledge base only, so without
+  them the test names `no_power_method` and there are no running power zones. A power
+  threshold (`ftp`, `threshold_power`) carries `power_source`, the device it was measured
+  with (from the activity's FIT file or Strava device name; on a manual edit or a coach
+  proposal the `power_source` argument), in `vibesynergy_thresholds` values, proposals and the
+  page's history. Running power differs between devices: `vibesynergy_activity` has
+  `activity.power_source` for a run with power (`threshold_source`, `activity_source`,
+  `differs`); the cycling FTP only records its source. A push sends the running power
+  threshold with the method's zones: intervals.icu `power_zones` (% bounds, 999 for the open
+  zone) and `power_zone_names`; Garmin the seven floors when the method has seven zones, else
+  Garmin's own floors scaled (`skipped`: `power_zones`). `mismatches` names `power_zones`
+  when a platform holds others. Workouts get no running power targets (the method names none).
 - Race and test marks (#84): the purpose `test` (next to `race`) says a workout was a test.
   An activity on the day of a planned test (a session named test, FTP or CSS, not skipped)
   or one of VibeSynergy's races of the same sport is marked by itself after a sync; the
