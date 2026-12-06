@@ -33,7 +33,13 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
     # The diary's complaints moved to Health → Complaints (#247); a diary link still sees them.
     "diary": {
         "read": ("/diary", "/injuries"),
-        "write": ("/diary/note", "/diary/checkin", "/diary/injury"),
+        "write": (
+            "/diary/note",
+            "/diary/checkin",
+            "/diary/injury",
+            "/diary/limit",
+            "/diary/limit/",
+        ),
     },
     # The workout's photos and videos too (#114): never a removed one, never the original file.
     "activities": {
@@ -71,7 +77,10 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
     "plan": {"read": ("/planning", "/races", "/plan/season")},
     "sleep": {"read": ("/sleep",)},
     "recovery": {"read": ("/recovery",)},
-    "injuries": {"read": ("/injuries",), "write": ("/diary/injury",)},
+    "injuries": {
+        "read": ("/injuries",),
+        "write": ("/diary/injury", "/diary/limit", "/diary/limit/"),
+    },
     "body": {"read": ("/body", "/body-summary")},
     "correlations": {"read": ("/correlate", "/catalog")},
     "sql": {"read": ("/sql/schema", "/sql")},  # POST /sql only reads (read-only runner)

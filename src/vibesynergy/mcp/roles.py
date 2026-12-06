@@ -113,6 +113,10 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_checkin": OPEN,
     "vibesynergy_sleep_check_set": OPEN,
     "vibesynergy_log_injury": OPEN,
+    # Limits (#332): the athlete's own words, like the injury log; the plan follows them.
+    "vibesynergy_limit_add": OPEN,
+    "vibesynergy_limit_change": OPEN,
+    "vibesynergy_limit_end": OPEN,
     "vibesynergy_activity_set_effort": OPEN,
     "vibesynergy_activity_set_coaching": OPEN,
     "vibesynergy_activity_set_purpose": OPEN,
@@ -163,6 +167,8 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_icu_revert": APPROVAL,
     # Direct changes an advisory AI coach suggests instead.
     "vibesynergy_coach_memory_write": TRUSTED,
+    # Moving a coach-memory item into Limits (#332) retires it in memory too.
+    "vibesynergy_limit_from_memory": TRUSTED,
     "vibesynergy_kb_upsert": TRUSTED,
     "vibesynergy_harness_run": TRUSTED,
     "vibesynergy_activity_publish": TRUSTED,

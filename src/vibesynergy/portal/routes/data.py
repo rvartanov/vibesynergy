@@ -16,6 +16,7 @@ from vibesynergy.portal.api import (
     WRONG_ARCHIVE,
     CheckinRequest,
     InjuryRequest,
+    LimitRequest,
     NoteRequest,
     PortalKit,
     SleepIncompleteRequest,
@@ -24,6 +25,7 @@ from vibesynergy.portal.api import (
 )
 from vibesynergy.query import (
     journal,
+    limits,
     periods,
     views,
 )
@@ -121,6 +123,8 @@ def register(kit: PortalKit) -> None:
         return envelope(
             {
                 "injuries": items,
+                # Limits (#332): lasting conditions to train around, with their history.
+                "limits": limits.listing(engine, tdy, tr=translator(lang)),
                 "load": {"columns": load["columns"], "rows": load["rows"]},
                 "choices": injury_choices(),
                 "note": journal.NOT_A_DIAGNOSIS,
@@ -237,6 +241,41 @@ def register(kit: PortalKit) -> None:
         if when > today():
             raise ValueError("the date is in the future")
         return diary_changed(journal.set_sleep_incomplete(engine, when, request.incomplete))
+
+    def _limit_saved(saved: dict[str, Any], lang: str) -> dict[str, Any]:
+        followed = limits.follow(rt, saved, author="portal", today=today())
+        item = limits.get(engine, saved["limit"]["id"], today(), translator(lang))
+        return diary_changed({**item, "plan": followed})
+
+    @router.post("/diary/limit")
+    def diary_limit_add(request: LimitRequest, lang: str = "en") -> dict[str, Any]:
+        """A new limit in the athlete's own words (#332); the plan follows at once."""
+        saved = limits.add(
+            engine,
+            request.text or "",
+            author="portal",
+            today=today(),
+            injury_id=request.injury_id,
+        )
+        return _limit_saved(saved, lang)
+
+    @router.post("/diary/limit/{limit_id}")
+    def diary_limit_change(
+        limit_id: str, request: LimitRequest, lang: str = "en"
+    ) -> dict[str, Any]:
+        """Change a limit's wording (``action`` change, ``text``) or end it (``action``
+        end, ``reason``: for an advised limit, who cleared it). Kept in its history."""
+        if request.action == "end":
+            saved = limits.end(
+                engine, limit_id, author="portal", today=today(), reason=request.reason
+            )
+        elif request.action in (None, "change"):
+            saved = limits.change(
+                engine, limit_id, author="portal", today=today(), text=request.text
+            )
+        else:
+            raise ValueError("action is change or end")
+        return _limit_saved(saved, lang)
 
     @router.post("/diary/injury")
     def diary_injury(request: InjuryRequest) -> dict[str, Any]:

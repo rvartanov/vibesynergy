@@ -6,7 +6,8 @@
 // the notes (physio advice, diagnosis, return-to-run step). Healed ones fold away below.
 // Nothing saves while you type; a save redraws only that complaint, so a field being typed
 // in elsewhere is never drawn again, and unsaved input survives a reload (dirty_forms.js).
-// The warnings are fixed rules, not a diagnosis.
+// The warnings are fixed rules, not a diagnosis. Below them: Limits (#332, limits.js), what
+// you train around for longer.
 import { oneOpenPerGroup } from "../accordion.js";
 import { get, post } from "../api.js";
 import { alpha, mount, series, token, tooltipBase } from "../charts.js";
@@ -14,6 +15,7 @@ import { dropForm, keepForms, markClean } from "../dirty_forms.js";
 import { complaintTitle, esc, isNum, longDate, number, shortDate } from "../format.js";
 import { N, language, t } from "../i18n.js";
 import { patternFieldsHtml, patternValues } from "../quicklog.js";
+import { bindLimits, limitsHtml } from "./limits.js";
 
 const KEEP = "complaints";
 const KINDS = { niggle: N("Niggle"), injury: N("Injury"), illness: N("Illness") };
@@ -221,10 +223,25 @@ export async function render(view, ctx) {
     <section class="card" aria-labelledby="complaints-now"><h2 id="complaints-now">${esc(t("Now ({n})", { n: open.length }))}</h2>
       ${open.length ? list(open) : `<p class="empty">${esc(t("Nothing hurts. Good."))}</p>`}</section>
     ${healed.length ? `<details class="card collapsible complaints-healed"${healed.some((i) => i.id === ctx.openId) ? " open" : ""}><summary>${esc(t("Healed ({n})", { n: healed.length }))}</summary>${list(healed)}</details>` : ""}
+    ${limitsHtml(data.limits || [], { canWrite, openId: ctx.openLimit })}
     <p class="sub">${esc(t(data.note))}</p>`;
   oneOpenPerGroup(view);
   for (const li of view.querySelectorAll(".complaint-item")) bindItem(li, view, ctx, state);
   if (canWrite) bindAdd(view, ctx, state);
+  if (canWrite) {
+    bindLimits(view, {
+      post,
+      dropForm,
+      keepKey: KEEP,
+      language,
+      rerender: async (id, message) => {
+        await render(view, { ...ctx, openId: null, openLimit: id });
+        const said = view.querySelector("[data-limits-status]");
+        if (said) said.textContent = message;
+        view.querySelector(`.limit-item[data-limit-id="${CSS.escape(id)}"] summary`)?.focus();
+      },
+    });
+  }
   keepForms(view, KEEP, { reveal: (form) => reveal(view, form) });
   if (ctx.openId) {
     const li = itemFor(view, ctx.openId);
@@ -234,10 +251,16 @@ export async function render(view, ctx) {
 
 const itemFor = (view, id) => [...view.querySelectorAll(".complaint-item")].find((el) => el.dataset.id === id);
 
-// Open what holds a form: a complaint's row (and the healed list), or the add form.
+// Open what holds a form: a complaint's row (and the healed list), a limit's row, or the
+// add form.
 function reveal(view, form) {
   if (form.matches("[data-complaint-add]")) {
     showAdd(view, true, { focus: false });
+    return;
+  }
+  const limitRow = form.closest("[data-limit-row]");
+  if (limitRow) {
+    limitRow.open = true;
     return;
   }
   const row = form.closest("[data-complaint-row]");

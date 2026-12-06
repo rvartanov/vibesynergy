@@ -43,9 +43,21 @@ from vibesynergy.store.schema import (
 APPLIED, REVERTED = "applied", "reverted"
 # Causes that explain a revision; any other (or none) is flagged as no clear cause.
 # ``comment``: the athlete's own comment on a revision, which the replan task follows (#229
-# phase 3). ``moment``: an optional fixed moment that happens after all (#275).
+# phase 3). ``moment``: an optional fixed moment that happens after all (#275). ``limit``: a
+# limit the athlete added, changed or ended (#332).
 CLEAR_CAUSES = frozenset(
-    {"race", "event", "injury", "disruption", "settings", "build", "comment", "trigger", "moment"}
+    {
+        "race",
+        "event",
+        "injury",
+        "limit",
+        "disruption",
+        "settings",
+        "build",
+        "comment",
+        "trigger",
+        "moment",
+    }
 )
 WEEK_KEYS = ("phase", "kind", "hours", "hours_label", "note")
 TARGET_KEYS = tuple(plan_model.TARGET_FIELDS)

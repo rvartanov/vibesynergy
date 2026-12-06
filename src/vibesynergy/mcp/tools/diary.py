@@ -15,6 +15,7 @@ from vibesynergy.mcp.server import (
 )
 from vibesynergy.query import (
     journal,
+    limits,
     sleep_quality,
     views,
 )
@@ -167,6 +168,9 @@ def register(kit: ToolKit) -> None:
             "injuries": journal.injuries(
                 engine, today(), include_resolved=include_resolved, days=days
             ),
+            # The athlete's limits in force (#332): lasting conditions to train around,
+            # next to the complaints. All of them, ended ones too: vibesynergy_limits.
+            "limits": limits.for_coach(engine, today()),
             "body_parts": journal.BODY_PARTS,
             "note": journal.NOT_A_DIAGNOSIS,
         }
@@ -257,3 +261,89 @@ def register(kit: ToolKit) -> None:
         )
         warnings = [f["message"] for f in out["flags"] if f["level"] in ("stop", "warn")]
         return diary_changed(out, warnings=warnings)
+
+    # Limits (#332): lasting conditions to train around, next to the complaints -----------
+
+    def _limit_changed(saved: dict[str, Any]) -> dict[str, Any]:
+        followed = limits.follow(rt, saved, author=note_source(), today=today())
+        return diary_changed({**saved["limit"], "plan": followed})
+
+    @tool(READ, "read")
+    def vibesynergy_limits(include_ended: bool = True) -> dict[str, Any]:
+        """The athlete's limits (Health → Complaints → Limits): lasting conditions he trains
+        around ("no jumping while the knee is sore", "no overhead pressing for now"), unlike
+        a complaint, which starts, is followed and ends. Per limit: text (his own words, the
+        source), reading (what VibeSynergy understood: sports paused, exercises with code or
+        label_contains and action exclude or adjust, until, review_on, kind advised or
+        preference, note), read_by (parser or ai), understood (the reading in words),
+        status (active or ended, never deleted), past_until and review_due, and history
+        (old and new text and reading, author, when, the plan revision it caused). A limit
+        narrows what a method offers; it never loosens a safety rule."""
+        return envelope({"limits": limits.listing(engine, today(), include_ended=include_ended)})
+
+    @tool(WRITE, "diary.write")
+    def vibesynergy_limit_add(text: str, injury_id: str | None = None) -> dict[str, Any]:
+        """Add a limit in the athlete's own words, as one text: a request or a question
+        ("no overhead pressing for now, my shoulder needs rest"; "no runs until 15 March,
+        my physio's advice"). Only what he said or confirmed. injury_id: the complaint it
+        came from, when one. VibeSynergy reads the text (shown as understood); check the
+        reading and correct it with vibesynergy_limit_change(reading=...). The plan follows
+        at once as one revision with undo: excluded exercises leave the strength, mobility
+        and core workouts from tomorrow, a paused sport's sessions go."""
+        saved = limits.add(engine, text, author=note_source(), today=today(), injury_id=injury_id)
+        return _limit_changed(saved)
+
+    @tool(WRITE, "diary.write")
+    def vibesynergy_limit_change(
+        limit_id: str,
+        text: str | None = None,
+        reading: dict[str, Any] | None = None,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        """Change a limit: text is a new wording by the athlete (read again), reading is
+        your corrected reading of his words (when the parser got it wrong or missed
+        something). reading: {"sports": [run, ride, swim, strength, mobility, core] it
+        pauses, "exercises": [{"code": a Garmin exercise code or category such as PLYO,
+        SQUAT or LUNGE/WALKING_LUNGE, or "label_contains": words in the workout method's
+        exercise label, "label": what to call it, "action": "exclude" or "adjust"}],
+        "until": YYYY-MM-DD or null, "review_on": YYYY-MM-DD or null, "kind": "advised",
+        "preference" or null, "temporary": true/false, "note": a short explanation}.
+        The most specific rule wins per exercise ("no squats" with "SQUAT/GOBLET_SQUAT
+        adjust" keeps the goblet squat). Never widen what he asked; the text stays the source. The
+        old and new versions are kept in the history; the plan follows as one revision."""
+        saved = limits.change(
+            engine,
+            limit_id,
+            author=note_source(),
+            today=today(),
+            text=text,
+            reading=reading,
+            reason=reason,
+        )
+        return _limit_changed(saved)
+
+    @tool(WRITE, "diary.write")
+    def vibesynergy_limit_end(limit_id: str, reason: str | None = None) -> dict[str, Any]:
+        """End a limit on the athlete's word. It stays in the history as ended, never
+        deleted. An advised limit ended before its date needs reason: who cleared it, or
+        that it is his own decision. The plan follows: from next Monday the season is
+        built as the method would have it (a paused sport returns gradually, by the
+        method's rules for a return after a break); past sessions never change."""
+        saved = limits.end(engine, limit_id, author=note_source(), today=today(), reason=reason)
+        return _limit_changed(saved)
+
+    @tool(WRITE, "coach.write")
+    def vibesynergy_limit_from_memory(item_id: str, apply: bool = False) -> dict[str, Any]:
+        """Move one item of the AI coach's memory (vibesynergy_coach_state: the context's
+        constraints, by id) that is really a physical limit into Limits, its text word for
+        word, and retire the memory item (it stays in the memory's history with its undo).
+        One source for the restriction from then on. apply=false (the default) only shows
+        what it would do and how the text reads; apply=true carries it out, and the plan
+        follows like any new limit. Only on the athlete's word."""
+        moved = limits.from_memory(
+            engine, item_id, author=note_source(), today=today(), apply=apply
+        )
+        if not moved.get("applied"):
+            return envelope(moved)
+        followed = limits.follow(rt, moved, author=note_source(), today=today())
+        return diary_changed({**moved, "plan": followed})

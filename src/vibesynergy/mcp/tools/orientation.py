@@ -26,6 +26,7 @@ from vibesynergy.query import (
     coach_handbook,
     coach_workouts,
     icu_plan,
+    limits,
     model_run,
     predictions,
     race_events,
@@ -75,7 +76,9 @@ def register(kit: ToolKit) -> None:
         unavailable; add or change them with vibesynergy_event_add and
         vibesynergy_race_update), and contact_window: when an AI coach may reach the athlete
         (start, end, time zone, open_now, opens_at) and the one urgent safety exception;
-        outside it write entries as usual but send him nothing. The training plan is
+        outside it write entries as usual but send him nothing. limits: the athlete's
+        limits in force (his words, the reading, in_force today; vibesynergy_limits for all
+        and their history): train around them. The training plan is
         VibeSynergy's own (vibesynergy_plan_model); method is the training method it follows
         (its article to read with vibesynergy_kb_get, its adjust rules with the KB rules in
         use behind them, its intensity split and hard days), or null without one.
@@ -95,6 +98,10 @@ def register(kit: ToolKit) -> None:
                 "events": race_events.upcoming_events(engine, today()),
                 # When an AI coach may reach the athlete (#119): keep to it.
                 "contact_window": contact.state(rt),
+                # The athlete's limits in force (#332): lasting conditions he trains around.
+                # They narrow what the method offers and never loosen a safety rule; the
+                # plan builder already applies them. History: vibesynergy_limits.
+                "limits": limits.for_coach(engine, today()),
                 # The method the plan follows (#331): its rules, never an article found by
                 # the shape of its slug.
                 "method": method,

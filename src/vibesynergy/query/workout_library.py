@@ -468,10 +468,18 @@ def catalogue(lang: str = "nl", method: Method | None = None) -> list[dict[str, 
 
 
 def render(
-    template_id: str, lang: str = "nl", method: Method | None = None, **params: Any
+    template_id: str,
+    lang: str = "nl",
+    method: Method | None = None,
+    limits: list[dict[str, Any]] | None = None,
+    **params: Any,
 ) -> dict[str, Any]:
     """One workout from a template and the method: name, intervals.icu text, planned
-    seconds and the ``method`` stamp (article, version, values taken from the seed)."""
+    seconds and the ``method`` stamp (article, version, values taken from the seed).
+
+    ``limits`` (#332): the athlete's limits in force that day (``limits.exercise_rules``).
+    A strength, mobility or core workout leaves out the exercises they exclude and says so
+    in its notes; ``limits`` in the result names what each changed (absent: nothing)."""
     if lang not in ("nl", "en"):
         raise ValueError("lang is nl or en")
     method = _method(method)
@@ -483,7 +491,15 @@ def render(
             f"{template_id} is not in the workout method yet: add [{template_id}] to the "
             f"knowledge-base article {workout_method.SLUG}"
         )
-    v = Values(found.id, method.values(found.id), lang)
+    data = method.values(found.id)
+    changed: list[dict[str, Any]] = []
+    if limits and found.garmin is not None:
+        from vibesynergy.query import limits as athlete_limits
+
+        kept, changed = athlete_limits.filter_exercises(data.get("exercises") or [], limits)
+        if changed:
+            data = {**data, "exercises": kept}
+    v = Values(found.id, data, lang)
     known = dict(v.get("params") or {})
     unknown = set(params) - set(known)
     if unknown:
@@ -514,6 +530,10 @@ def render(
             found.sport,
             lang,
         )
+        if changed:
+            from vibesynergy.query import limits as athlete_limits
+
+            intro = "\n".join([intro, *athlete_limits.workout_lines(changed, lang)]).strip()
         text = "\n\n".join(
             [
                 intro,
@@ -528,6 +548,8 @@ def render(
         }
         if found.sport == "strength":
             out["note"] = "No weights: add weight= per exercise from the athlete's history."
+        if changed:
+            out["limits"] = changed
         return out
     steps = found.build(v, **values)
     if without_length(steps):
