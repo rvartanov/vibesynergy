@@ -37,7 +37,6 @@ The short "What changed" the portal shows after an update is in
   that does not fit the main race. `doubles`, `strength_place`, `preferences.max_per_day` and
   the frequency and days of `mobility` and `core` are no longer used: sent back unchanged
   they are ignored, a new value is refused, and replies list them in `preferences_unused`.
-
 - On a phone the menu bar stays on the bottom edge again. An opened complaint (its notes field)
   or a long metric name made the page a few pixels wider than the screen, and the bar then
   floated or slipped below the edge. Opening a section of the plan builder now scrolls the page

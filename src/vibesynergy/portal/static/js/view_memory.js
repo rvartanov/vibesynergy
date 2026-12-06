@@ -70,13 +70,15 @@ function stored(storage) {
   }
 }
 
-// How this document was loaded: "reload" when you reloaded it yourself.
+// How this document was loaded: "reload" when you reloaded it yourself. When the browser
+// cannot say (no navigation timing), count it as a reload by hand, so the form asks.
 function reloadedByHand() {
   if (globalThis.document?.wasDiscarded) return false; // the browser threw the tab away
   try {
-    return globalThis.performance?.getEntriesByType?.("navigation")?.[0]?.type === "reload";
+    const entry = globalThis.performance?.getEntriesByType?.("navigation")?.[0];
+    return !entry || entry.type === "reload";
   } catch {
-    return false;
+    return true;
   }
 }
 

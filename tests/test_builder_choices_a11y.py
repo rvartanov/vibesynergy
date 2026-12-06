@@ -73,7 +73,7 @@ def test_the_main_race_sets_the_sport_and_no_race_has_no_method_yet(runtime):
         page.wait_for_function(
             "() => document.querySelector('[name=method]')?.disabled", timeout=5000
         )
-        assert "#287" in page.locator("[data-no-method]").inner_text()
+        assert "#287" in (page.locator("[data-no-method]").text_content() or "")
         page.locator("[data-builder-save]").click()
         page.wait_for_function(
             "() => document.querySelector('[data-builder-status]')?.textContent.includes('#287')",

@@ -854,7 +854,9 @@ export async function mountBuilder(host, stale) {
   // <details name> is not supported (accordion.js); a section you open scrolls into view.
   oneOpenPerGroup(host);
   scrollOnOpen(host, "details.builder-section");
-  const firstField = () => host.querySelector("[data-builder] select, [data-builder] input");
+  // The first field you can see: in the open section (#340 may have opened another one).
+  const firstField = () => host.querySelector("[data-builder] details.builder-section[open] :is(select, input):not([disabled])")
+    || host.querySelector("[data-builder] select, [data-builder] input");
   const reload = async () => {
     [{ data }, drafts] = await Promise.all([get("plan/builder"), loadDrafts()]);
     editing = null;

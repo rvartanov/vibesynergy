@@ -205,8 +205,9 @@ def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError("plan_builder: an object")
     out: dict[str, Any] = {}
-    for key, item in value.items():
-        if item is None and key in (*UNUSED_SETTINGS, "rest_days"):
+    for key, raw in value.items():
+        item: Any = raw
+        if raw is None and key in (*UNUSED_SETTINGS, "rest_days"):
             if removals:
                 out[key] = None
             continue
