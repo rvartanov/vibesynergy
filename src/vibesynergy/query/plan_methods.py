@@ -79,6 +79,16 @@ MODES = ("includes", "recommends", "allows", "excludes")
 # The add-ons the builder has a setting for (key in the settings).
 SETTING_ADDONS = ("strength", "tests", "doubles", "mobility", "core")
 TEST_WHEN = ("recovery", "phase_end", "fixed", "after_recovery")
+# CODE FALLBACK, not a coaching source (#290 R1): what one day holds when a method article
+# has no ``[day_load]`` (an article from before this table). Every seed method article
+# carries its own ``[day_load]``; the builder names each key it takes from here
+# (``kb_rule_missing``), so the KB is fixed instead of this.
+DAY_LOAD_FALLBACK: dict[str, Any] = {
+    "sessions": 2,
+    "hard": 1,
+    "week_share": 0.5,
+    "keep": ["key1", "long", "key2", "test", "brick", "key3", "easy", "recovery", "strength"],
+}
 # The sections of the description card (#252), in order; the first five must be there.
 CARD = ("Kernprincipes", "Doel", "Voordelen", "Nadelen", "Voor wie", "Bronnen")
 
@@ -296,6 +306,15 @@ def check(data: dict[str, Any] | None, ident: str) -> tuple[list[str], list[str]
                 missing.append(key)
         if not _dict(_dict(data.get("hard_days")).get("per_week")) and _dict(data.get("hard_days")):
             missing.append("hard_days.per_week")
+        # What one day holds (#290 R1): optional, but read only in this form.
+        day_load = _dict(data.get("day_load"))
+        for key in ("sessions", "hard", "week_share"):
+            if key in day_load and not (_number(day_load[key]) and day_load[key] > 0):
+                problems.append(f"day_load.{key}")
+        if "keep" in day_load and not (
+            isinstance(day_load["keep"], list) and all(isinstance(r, str) for r in day_load["keep"])
+        ):
+            problems.append("day_load.keep")
     if "sport" in kinds:
         roles = _dict(data.get("roles"))
         if not roles:
@@ -686,26 +705,59 @@ class SeasonPlan:
 
     def per_week(self, phase_id: str, std: str, kind: str, week_kind: str | None) -> int | None:
         """The most hard days this week may have (``hard_days.per_week``; a cycle week kind's
-        ``hard_sessions`` first)."""
+        ``hard_sessions`` first). The table is read per week kind too (#290 R2): the block
+        method's ``load`` weeks of its blocks phase have their own number."""
         if week_kind:
             found = _dict(self.week_kinds.get(week_kind)).get("hard_sessions")
             if _number(found):
                 return int(found)
         table = _dict(_dict(self.data.get("hard_days")).get("per_week"))
-        for key in (kind if kind in ("recovery", "taper", "race") else None, phase_id, std):
-            if key and _number(table.get(key)):
+        for key in self._week_keys(phase_id, std, kind, week_kind):
+            if _number(table.get(key)):
                 return int(table[key])
         return None
+
+    @staticmethod
+    def _week_keys(phase_id: str, std: str, kind: str, week_kind: str | None) -> list[str]:
+        """The keys a per-week table is read with, first match wins: a recovery, taper or
+        race week's kind, the cycle week kind, the method's phase, the standard phase."""
+        found = (kind if kind in ("recovery", "taper", "race") else None, week_kind, phase_id, std)
+        return [k for k in found if k]
+
+    def day_load(self) -> tuple[dict[str, Any], list[str]]:
+        """The most one day holds (``[day_load]``, #290 R1): ``sessions`` (training sessions;
+        mobility and core are not counted), ``hard`` (hard sessions), ``week_share`` (the
+        share of the week's minutes) and ``keep`` (the roles a full day keeps first). Also
+        the keys the method lacks, each filled from ``DAY_LOAD_FALLBACK`` and named."""
+        table = _dict(self.data.get("day_load"))
+        out: dict[str, Any] = {}
+        missing: list[str] = []
+        for key, fallback in DAY_LOAD_FALLBACK.items():
+            value = table.get(key)
+            ok = (
+                isinstance(value, list) and all(isinstance(v, str) for v in value)
+                if key == "keep"
+                else _number(value) and value > 0
+            )
+            if ok:
+                out[key] = value
+            else:
+                out[key] = fallback
+                missing.append(f"day_load.{key}")
+        return out, missing
 
     @property
     def min_gap_days(self) -> int:
         hours = _dict(self.data.get("hard_days")).get("min_gap_h")
         return int(hours // 24) if _number(hours) else 0
 
-    def intensity(self, phase_id: str, std: str, kind: str) -> dict[str, Any] | None:
+    def intensity(
+        self, phase_id: str, std: str, kind: str, week_kind: str | None = None
+    ) -> dict[str, Any] | None:
+        """The intensity split the week aims for; per cycle week kind too (#290 R2)."""
         table = _dict(self.data.get("intensity"))
-        for key in (kind if kind in ("recovery", "taper", "race") else None, phase_id, std):
-            if key and isinstance(table.get(key), dict):
+        for key in self._week_keys(phase_id, std, kind, week_kind):
+            if isinstance(table.get(key), dict):
                 return {
                     "model": table.get("model"),
                     "count": table.get("count"),

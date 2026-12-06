@@ -101,6 +101,16 @@ race_counts = true
 # herstelweek; hooguit één test per herstelweek, zodat de week licht blijft.
 recovery_tests = 1
 
+[day_load]
+# Interpretatie (#290 R1, R2): wat één dag hooguit draagt. Twee trainingen op een dag (mobiliteit
+# en core tellen niet mee) alleen als geen andere dag ruimte heeft; daarboven schuift de
+# planbouwer de sessie die het laagst in `keep` staat naar een dag met ruimte, of laat die weg
+# (genoemd). Een dag met meer dan één training draagt hooguit `week_share` van de weekuren.
+sessions = 2
+hard = 1                                 # hooguit één harde sessie per dag
+week_share = 0.5
+keep = ["key1", "long", "key2", "test", "brick", "key3", "easy", "recovery", "strength"]
+
 [zones.ride]
 basis = ["power", "hr"]
 model = "coggan_ftp"

@@ -401,9 +401,13 @@ def test_an_easy_moment_counts_but_does_not_take_the_key_sessions_day(friel) -> 
     weeks = _build_weeks(_draft(friel))
     assert weeks
     for w in weeks:
-        (key,) = _tuesday_keys(w)
+        (key,) = [s for s in w["sessions"] if s.get("role") == "key1" and s["sport"] == "run"]
         assert key["template"] == "run_intervals" and not key.get("eased_for")
-        assert key["time"] == "morning" and not key.get("moved_from")
+        # The moment never moves it (#339); Friel's pattern has the ride key on Tuesday
+        # too, and a day holds one hard session (#290 R2): then it is on another day.
+        assert key.get("moved_for") in (None, "day_hard")
+        if not key.get("moved_for"):
+            assert _tuesday_keys(w) == [key] and key["time"] == "morning"
 
 
 def _four_days(rt, method: str, fixed: list[dict[str, Any]]) -> None:

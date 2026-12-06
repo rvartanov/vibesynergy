@@ -119,6 +119,11 @@ INVARIANTS: dict[str, Invariant] = dict(
              "No test and no key or hard session in the KB's recovery days after a B or C race."),
         _inv("day.endurance_once", ERROR, "week",
              "No day has two endurance sessions (easy, long) of one sport."),
+        _inv("day.load", ERROR, "week",
+             "No day holds more sessions than the method's [day_load] sessions, nor (with two "
+             "or more) more than its week_share of the week's minutes (#290 R1)."),
+        _inv("hard.per_day", ERROR, "week",
+             "No day holds more hard sessions than the method's [day_load] hard (#290 R2)."),
         _inv("intensity.split", WARNING, "season",
              "Time per intensity class per phase is within the method's split and tolerance."),
         _inv("days.rest", ERROR, "week", "No training on the athlete's rest days."),
@@ -350,6 +355,8 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
         _race_long_session,
         _race_recovery,
         _endurance_once,
+        _day_load,
+        _hard_per_day,
         _intensity_split,
         _rest_days,
         _race_days,
@@ -868,13 +875,20 @@ def _hard(ctx, case, season, plan, kb) -> list[Failure]:
     if plan is None:
         return []
     rules = plan.data.get("hard_days") or {}
+    per_day = int(_day_rules(plan)["hard"])
     out = []
     for w in season["weeks"]:
         limit = plan.per_week(w["method_phase"], w["phase"], w["kind"], w.get("week_kind"))
         if limit is None:
             continue
         days = sorted({_day(s) for s in _hard_sessions(plan, w)})
-        if len(days) > limit:
+        # One hard session a day (#290 R2): the method's number counts sessions then.
+        if per_day <= 1 and len(_hard_sessions(plan, w)) > limit:
+            n = len(_hard_sessions(plan, w))
+            out.append(
+                _fail("hard.per_week", case, w["start"], f"{n} hard sessions, method {limit}")
+            )
+        elif len(days) > limit:
             out.append(
                 _fail("hard.per_week", case, w["start"], f"{len(days)} hard days, method {limit}")
             )
@@ -1208,6 +1222,57 @@ def _endurance_once(ctx, case, season, plan, kb) -> list[Failure]:
 
 
 # The top intensity class per model (kb-shape: "Intensity keys per model").
+def _day_rules(plan: Any) -> dict[str, Any]:
+    """What one day holds (``[day_load]``, the builder's labelled fallback without it)."""
+    from vibesynergy.query import plan_builder
+
+    return plan_builder.day_load_rules(plan)[0]
+
+
+def _by_day(w: dict[str, Any]) -> dict[date, list[dict[str, Any]]]:
+    """The week's sessions per day, mobility and core left out (add-ons to a session)."""
+    out: dict[date, list[dict[str, Any]]] = {}
+    for s in w["sessions"]:
+        if s["sport"] not in ("mobility", "core"):
+            out.setdefault(_day(s), []).append(s)
+    return out
+
+
+def _day_load(ctx, case, season, plan, kb) -> list[Failure]:
+    """#290 R1: a day holds at most the method's sessions and, with two or more, its share
+    of the week's minutes. A day of the athlete's own fixed moments only is theirs."""
+    rules = _day_rules(plan)
+    out = []
+    for w in season["weeks"]:
+        cap = float(rules["week_share"]) * w["hours"] * 60
+        for day, found in sorted(_by_day(w).items()):
+            if all(s.get("fixed") for s in found):
+                continue
+            minutes = sum(s["minutes"] for s in found)
+            if len(found) > rules["sessions"]:
+                seen = f"{day}: {len(found)} sessions, method {rules['sessions']}"
+                out.append(_fail("day.load", case, w["start"], seen))
+            elif len(found) > 1 and minutes > cap + ROUND_MIN:
+                seen = f"{day}: {minutes} min, method {cap:.0f} ({rules['week_share']:.0%})"
+                out.append(_fail("day.load", case, w["start"], seen))
+    return out
+
+
+def _hard_per_day(ctx, case, season, plan, kb) -> list[Failure]:
+    """#290 R2: at most the method's hard sessions on one day (a hard test counts)."""
+    most = int(_day_rules(plan)["hard"])
+    out = []
+    for w in season["weeks"]:
+        hard = _hard_sessions(plan, w) if plan is not None else []
+        tests = [s for s in w["sessions"] if s.get("role") == "test" and s.get("load") == "hard"]
+        count = Counter(_day(s) for s in [*hard, *tests])
+        for day, n in sorted(count.items()):
+            if n > most:
+                seen = f"{day}: {n} hard sessions, method {most}"
+                out.append(_fail("hard.per_day", case, w["start"], seen))
+    return out
+
+
 _TOP = {"3zone": "z3", "coggan_ftp": "L4_plus", "8020_7zone": "moderate_high", "css": "css"}
 
 
@@ -1225,11 +1290,14 @@ def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
     top = _TOP.get(str(model))
     if top is None or not isinstance(tolerance, (int, float)):
         return []
-    per_phase: dict[str, dict[str, float]] = {}
+    per_phase: dict[tuple[str, str | None], dict[str, float]] = {}
     for w in season["weeks"]:
         if w["kind"] != "load" or not w.get("intensity"):
             continue
-        tally = per_phase.setdefault(w["method_phase"], {"top": 0.0, "rest": 0.0})
+        # Per cycle week kind too (#290 R2): a HIT week has its own split.
+        tally = per_phase.setdefault(
+            (w["method_phase"], w.get("week_kind")), {"top": 0.0, "rest": 0.0}
+        )
         for s in w["sessions"]:
             if s.get("fixed") or s["sport"] not in ENDURANCE:
                 continue
@@ -1241,9 +1309,10 @@ def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
                 cls = "top" if hard and step.get("kind") == "work" else "rest"
                 tally[cls] += _seconds(step, s["sport"]) * times
     out = []
-    for phase, tally in per_phase.items():
+    for (phase, week_kind), tally in per_phase.items():
         total = sum(tally.values())
-        split = (plan.intensity(phase, plan.maps_to(phase), "load") or {}).get("split") or {}
+        found = plan.intensity(phase, plan.maps_to(phase), "load", week_kind)
+        split = (found or {}).get("split") or {}
         want = split.get(top)
         if not total or not isinstance(want, (int, float)):
             continue
@@ -1253,7 +1322,7 @@ def _intensity_split(ctx, case, season, plan, kb) -> list[Failure]:
                 _fail(
                     "intensity.split",
                     case,
-                    phase,
+                    f"{phase}/{week_kind}" if week_kind else phase,
                     f"{top} {got:.0%} of {count}, method {want:.0%} ± {tolerance:.0%}",
                 )
             )

@@ -101,6 +101,16 @@ across_sports = true
 strength_counts = false
 race_counts = true
 
+[day_load]
+# Interpretatie (#290 R1, R2): wat één dag hooguit draagt. Twee trainingen op een dag (mobiliteit
+# en core tellen niet mee) alleen als geen andere dag ruimte heeft; daarboven schuift de
+# planbouwer de sessie die het laagst in `keep` staat naar een dag met ruimte, of laat die weg
+# (genoemd). Een dag met meer dan één training draagt hooguit `week_share` van de weekuren.
+sessions = 2
+hard = 1                                 # hooguit één harde sessie per dag
+week_share = 0.5
+keep = ["key1", "long", "key2", "test", "brick", "key3", "easy", "recovery", "strength"]
+
 [zones.run]
 basis = ["pace", "hr"]
 model = "daniels_vdot"

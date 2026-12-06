@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -2126,10 +2127,12 @@ def _hard_days(
     session on a day beyond that becomes its ``easier`` template, or goes. With the method's
     ``race_counts`` a hard test and a B or C race (``races``: their days this week) take
     their hard day first (#290 F9); a hard session never stays on the day before a test
-    (#290 F10)."""
+    (#290 F10). A day holds at most the method's hard sessions a day (``[day_load] hard``,
+    #290 R2; a hard test counts): the key session first, the others try another day."""
     limit = plan.per_week(week["method_phase"], week["phase"], week["kind"], week.get("week_kind"))
+    per_day = int(plan.day_load()[0]["hard"])
     if limit is None:
-        return sessions
+        return _hard_per_day(sessions, plan, method, tests, per_day)
     rules = plan.data.get("hard_days") or {}
     strength = bool(rules.get("strength_counts"))
     gap = 0 if week.get("week_kind") and limit > 2 else plan.min_gap_days
@@ -2178,6 +2181,51 @@ def _hard_days(
                 continue
             s = {**eased, "eased_for": "hard_days"}
         out.append(s)
+    return _hard_per_day(out, plan, method, tests, per_day)
+
+
+def _hard_per_day(
+    sessions: list[dict[str, Any]], plan: Any, method: Any, tests: set[str], per_day: int
+) -> list[dict[str, Any]]:
+    """At most ``per_day`` hard sessions on one day (#290 R2), across sports: a hard test
+    takes its place first, then the season's own sessions by role (key1 first), then a race
+    block's. The others become their ``easier`` template there, after ``_relocate`` tried
+    another day (a block's is eased at once, as in ``_hard_days``)."""
+    strength = _hard_rule(plan)[1]
+    taken: Counter[str] = Counter(
+        s["date"]
+        for s in sessions
+        if s.get("role") == "test" and s.get("load") == "hard" and not s.get("was")
+    )
+    order = sorted(
+        (
+            i
+            for i, s in enumerate(sessions)
+            # A race block whose risk the athlete accepted keeps its session (#254).
+            if _counts_hard(s, strength, tests) and not s.get("block_accept")
+        ),
+        key=lambda i: (
+            bool(sessions[i].get("block")),
+            _ROLE_ORDER.get(sessions[i].get("role") or "", 9),
+        ),
+    )
+    over: set[int] = set()
+    for i in order:
+        day = sessions[i]["date"]
+        if taken[day] >= per_day:
+            over.add(i)
+        else:
+            taken[day] += 1
+    out = []
+    for i, s in enumerate(sessions):
+        if i not in over:
+            out.append(s)
+            continue
+        eased = _ease(s, method)
+        if not s.get("block"):
+            out.append(_displaced(s, eased, "day_hard"))
+        elif eased is not None:
+            out.append({**eased, "eased_for": "day_hard"})
     return out
 
 
@@ -2959,6 +3007,165 @@ def _counts_hard(s: dict[str, Any], strength: bool, tests: set[str]) -> bool:
     )
 
 
+def day_load_rules(plan: Any) -> tuple[dict[str, Any], list[str]]:
+    """What one day holds (#290 R1, R2) and the ``[day_load]`` keys the method lacks: the
+    method's table, else the clearly labelled code fallback (``DAY_LOAD_FALLBACK``)."""
+    from vibesynergy.query import plan_methods
+
+    if plan is None:
+        return dict(plan_methods.DAY_LOAD_FALLBACK), []
+    return plan.day_load()
+
+
+# Short add-ons placed with another session (#126, #250): not a training of their own on a
+# day, so the day's session count leaves them out.
+_ADD_ONS = ("mobility", "core")
+
+
+def _counted_on_day(s: dict[str, Any]) -> bool:
+    return s["sport"] not in _ADD_ONS and not s.get("was")
+
+
+def _hard_on_day(s: dict[str, Any], strength: bool, tests: set[str] | frozenset[str]) -> bool:
+    """A hard session as the day's limit counts it: one the hard days count, or a hard test."""
+    return _counts_hard(s, strength, tests) or (
+        s.get("role") == "test" and s.get("load") == "hard" and not s.get("was")
+    )
+
+
+def _day_load(
+    monday: date,
+    sessions: list[dict[str, Any]],
+    week: dict[str, Any],
+    plan: Any,
+    current: dict[str, Any],
+    place: dict[str, Any],
+    limit: Limit | None,
+    method: Any,
+    week_minutes: float,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(the week, problems) with no day over what the method lets one day hold (#290 R1):
+    ``[day_load] sessions`` training sessions (mobility and core not counted), ``hard`` hard
+    sessions, and, with two or more sessions, ``week_share`` of the week's minutes (one
+    session alone may be longer: its own limits hold it). A full day gives up its session
+    the method keeps last (``keep``; a fixed moment is the athlete's and stays): to another
+    day with room by the rules of ``_relocate``, else shorter when only the minutes are over
+    (not below the KB's minimum for it), else it goes. Each is named (``day_load``,
+    ``day_hard``, ``day_minutes``). Days within these limits stay as the pattern has them;
+    only a full day gives a session away. ``place``: ``_relocate``'s arguments for the week
+    (``blocked``, ``doubles``, ``tests``, ``races``, ``calm``)."""
+    rules = day_load_rules(plan)[0]
+    most, most_hard = int(rules["sessions"]), int(rules["hard"])
+    cap = float(rules["week_share"]) * week_minutes
+    keep = [str(r) for r in rules["keep"]]
+    strength = _hard_rule(plan)[1]
+    tests = place["tests"]
+    out = list(sessions)
+    problems: list[dict[str, Any]] = []
+
+    def rank(s: dict[str, Any]) -> int:
+        role = s.get("role") or ("strength" if s["sport"] == "strength" else "easy")
+        return keep.index(role) if role in keep else len(keep)
+
+    def here(day: str) -> list[dict[str, Any]]:
+        return [o for o in out if o["date"] == day and _counted_on_day(o)]
+
+    def over(day: str, extra: dict[str, Any] | None = None) -> str | None:
+        found = here(day) + ([extra] if extra is not None else [])
+        if sum(1 for o in found if _hard_on_day(o, strength, tests)) > most_hard:
+            return "day_hard"
+        if len(found) > most:
+            return "day_load"
+        if len(found) > 1 and sum(o["minutes"] for o in found) > cap + ROUND_DAY:
+            return "day_minutes"
+        return None
+
+    def move(s: dict[str, Any], why: str, eased: dict[str, Any] | None, blocked: set[date]):
+        """``s`` off its day by the rules of ``_relocate`` (not onto ``blocked``); where no
+        day fits, ``eased`` stays on its day (None: it goes). The week and what it named."""
+        return _relocate(
+            monday,
+            [*(o for o in out if o is not s), _displaced(s, eased, why)],
+            week,
+            plan,
+            current,
+            set(place["blocked"]) | blocked,
+            place["doubles"],
+            tests,
+            place["races"],
+            place["calm"],
+        )
+
+    def full(s: dict[str, Any]) -> set[date]:
+        """The days that would be over their limits with ``s`` on them."""
+        days = (monday + timedelta(days=d) for d in range(7))
+        return {day for day in days if over(day.isoformat(), s) is not None}
+
+    stuck: set[str] = set()
+    for _ in range(len(out) * 2 + 7):
+        days = sorted({o["date"] for o in out if _counted_on_day(o)} - stuck)
+        found = next(((d, why) for d in days if (why := over(d)) is not None), None)
+        if found is None:
+            break
+        day, why = found
+        mine = [o for o in here(day) if not o.get("fixed")]
+        if why == "day_hard":
+            mine = [o for o in mine if _hard_on_day(o, strength, tests)]
+        elif why == "day_minutes":
+            longest = max(here(day), key=lambda o: o["minutes"])
+            mine = [o for o in mine if o is not longest]
+        if not mine:
+            stuck.add(day)  # only the athlete's own moments: theirs to keep
+            continue
+        s = max(mine, key=lambda o: (rank(o), -o["minutes"]))
+        # A hard session beyond the day's hard sessions stays as its easier template when no
+        # other day has room; any other session goes.
+        eased = _ease(s, method) if why == "day_hard" else None
+        shorter = None
+        if why == "day_minutes":
+            room = cap - sum(o["minutes"] for o in here(day) if o is not s)
+            shorter = _shorter(monday, s, room, limit, method)
+        out, named = move(s, why, eased, full(s))
+        gone = [
+            p
+            for p in named
+            if p.get("kind") == "dropped" and p["date"] == s["date"] and p["name"] == s["name"]
+        ]
+        if gone and shorter is not None:
+            # It fits on its day when shorter: shorter, not gone.
+            named = [p for p in named if not any(p is g for g in gone)]
+            named.append(_problem(s, "shortened", why))
+            out = sorted([*out, shorter], key=lambda o: (o["date"], o["sport"]))
+        problems += named
+    return sorted(out, key=lambda o: (o["date"], o["sport"])), problems
+
+
+# Minutes a day may run over its share of the week: the builder rounds sessions to fives.
+ROUND_DAY = 5
+
+
+def _shorter(
+    monday: date, s: dict[str, Any], room: float, limit: Limit | None, method: Any
+) -> dict[str, Any] | None:
+    """``s`` made to fit ``room`` minutes on its day (#290 R1), or None: it is not an
+    endurance session that takes a length, or shorter would take it below the KB's minimum
+    for its role (no minimum in the KB: it is not made shorter)."""
+    from vibesynergy.query import workout_library
+
+    if not is_endurance(s) or "template" not in s:
+        return None
+    if not workout_library.sizable(s["template"], method):
+        return None
+    bound = limit(_family(s) or s["sport"], s.get("role")) if limit is not None else None
+    low = bound[0] if bound is not None else None
+    wanted = int(room // 5 * 5)
+    if low is None or wanted < low or wanted >= s["minutes"]:
+        return None
+    d = (date.fromisoformat(s["date"]) - monday).days
+    done = _render(monday, d, s["sport"], s["template"], {"minutes": wanted}, method)
+    return {**s, **done, "eased_for": "day_minutes"}
+
+
 def _is_test(s: dict[str, Any], tests: set[str] | frozenset[str]) -> bool:
     """A test session: its role, or (a session without a role) its template. A key session
     may use a test's template (Lydiard's time trial) and stays a key session (#290 F9)."""
@@ -3003,6 +3210,10 @@ def _relocate(
     )
     gap = 0 if plan is None or (week.get("week_kind") and (limit or 0) > 2) else plan.min_gap_days
     across, strength = _hard_rule(plan)
+    # What one day holds (#290 R1, R2): a hard session only where the day has room for one;
+    # a day below its sessions first, a full day only when no other day has room.
+    day_rules = day_load_rules(plan)[0]
+    per_day = int(day_rules["hard"])
     out = [s for s in sessions if not s.get("was")]
     waiting = sorted(
         (s for s in sessions if s.get("was")),
@@ -3020,10 +3231,13 @@ def _relocate(
             for o in out
             if _counts_hard(o, strength, tests) and (across or o["sport"] == was["sport"])
         } | reserved
+        hard_count = Counter(o["date"] for o in out if _hard_on_day(o, strength, tests))
+        count = Counter(o["date"] for o in out if _counted_on_day(o))
         hard_any = {date.fromisoformat(o["date"]) for o in out if o.get("load") == "hard"}
         long_days = {date.fromisoformat(o["date"]) for o in out if o.get("role") == "long"}
-        # (weekday, shares its day with its sport, joins an endurance session there)
-        options: list[tuple[int, bool, bool]] = []
+        # (weekday, shares its day with its sport, joins an endurance session there, the
+        # day already holds the most sessions a day)
+        options: list[tuple[int, bool, bool, bool]] = []
         for d in range(7):
             day = monday + timedelta(days=d)
             if s.get("stay") or d == home or d in rest or day in blocked:
@@ -3059,7 +3273,10 @@ def _relocate(
                     continue
                 if any(abs((day - h).days) < gap for h in hard_days):
                     continue
-            options.append((d, bool(same), joins))
+            if is_hard and hard_count[day.isoformat()] >= per_day:
+                continue
+            full = _counted_on_day(was) and count[day.isoformat()] >= day_rules["sessions"]
+            options.append((d, bool(same), joins, full))
         # It may stay on its own day as the second session (#339) when that day keeps the
         # same rules as any other: not blocked, no hard session the day before a test or in
         # the calm after a race, and within the method's hard days and their spacing.
@@ -3087,6 +3304,7 @@ def _relocate(
                         or any(abs((own - h).days) < gap for h in hard_days)
                     )
                 )
+                or (is_hard and hard_count[own.isoformat()] >= per_day)
             )
         )
         if stays_home:
@@ -3098,9 +3316,10 @@ def _relocate(
             liked = (was.get("pref") or {}).get("days") or []
             # A day without another session of its sport first; a double only when needed;
             # joining an endurance session last.
-            best, _, joins = min(
+            best, _, joins, _ = min(
                 options,
                 key=lambda o: (
+                    o[3],
                     o[2],
                     o[1],
                     bool(liked) and o[0] not in liked,
@@ -3227,7 +3446,6 @@ def _check_week(
     """What the week misses of a complete week (#268): a role its specs have (key, long,
     brick, test, strength) that is not there as itself (eased on purpose around a race
     counts), a session outside the KB's limits, a test day with another session of its sport."""
-    from collections import Counter
 
     wanted = Counter(
         (spec[1].split(":")[0], spec[4] if len(spec) > 4 else None)
@@ -3312,6 +3530,10 @@ WHY_TEXT = {
     "recovery": "het herstel na een wedstrijd",
     "off": "een dag dat je niet kunt",
     "rest": "een rustdag",
+    # What one day holds (#290 R1, R2): the method's [day_load].
+    "day_load": "je methode zet niet meer trainingen op één dag",
+    "day_hard": "je methode zet niet meer harde trainingen op één dag",
+    "day_minutes": "een dag draagt niet meer van de weekuren dan je methode zegt",
 }
 
 
@@ -3322,6 +3544,7 @@ PROBLEM_TEXT = {
     "too_long": "De {what} is langer dan het maximum uit de kennisbank.",
     "too_short": "De {what} is korter dan het minimum uit de kennisbank.",
     "test_day": "Een test {sport} deelt zijn dag met een andere sessie van die sport.",
+    "shortened": "De {what} is korter ({why}).",
     "merged": "De {what} kwam op een dag met een andere duurtraining {sport} ({why}): "
     "die dag houdt er één, de kortere viel weg.",
     # A race's week (#290 F30, F31): it gets lighter, the other days do not get fuller.
@@ -4304,6 +4527,22 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     # Two sessions on one day belong to the method (#339): only where it allows them, and
     # ``_relocate`` makes one only when no other day has room.
     doubles = plan is None or plan.doubles()
+    # What one day holds (#290 R1): the method's [day_load]; a key it lacks comes from the
+    # builder's fallback, named so the KB gets it.
+    day_rules, day_missing = day_load_rules(plan)
+    if day_missing:
+        notes.append(
+            {
+                "kind": "kb_rule_missing",
+                "rule": "day_load",
+                "missing": day_missing,
+                "text": "De methode zegt niet wat één dag hooguit draagt ([day_load]: "
+                f"{', '.join(k.split('.')[-1] for k in day_missing)}): het schema houdt de "
+                f"planbouwer aan: hooguit {day_rules['sessions']} trainingen en "
+                f"{day_rules['hard']} harde training per dag, en een dag met meer dan één "
+                f"training hooguit {round(day_rules['week_share'] * 100)}% van de weekuren.",
+            }
+        )
     relocated = 0
     below: dict[str, list[tuple[str, float]]] = {}
     limits_missing: set[str] = set()
@@ -4478,6 +4717,10 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                     else s
                     for s in sessions
                 ]
+        else:
+            # The builder of before #253 has no hard-day rule; one day still holds at most
+            # the fallback's hard sessions (#290 R2).
+            sessions = _hard_per_day(sessions, None, method, tests, int(day_rules["hard"]))
         for s in sessions:
             if (
                 s.get("block")
@@ -4523,6 +4766,25 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         # One endurance session of a sport a day (#290 F23).
         sessions, merged = _one_endurance(monday, sessions, limit, method)
         problems += merged
+        # No day holds more than the method lets one day hold (#290 R1, R2).
+        sessions, crowded = _day_load(
+            monday,
+            sessions,
+            w,
+            plan,
+            current,
+            {
+                "blocked": blocked,
+                "doubles": doubles,
+                "tests": tests | TEST_TEMPLATES,
+                "races": week_races,
+                "calm": recovering & week_days,
+            },
+            limit,
+            method,
+            total * 60,
+        )
+        problems += crowded
         relocated += sum(1 for s in sessions if s.get("moved_from"))
         for sport, m in (info.get("below") or {}).items():
             if m >= 15:
@@ -4626,7 +4888,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             built["method_phase"] = w["method_phase"]
             if w.get("week_kind"):
                 built["week_kind"] = w["week_kind"]
-            built["intensity"] = plan.intensity(w["method_phase"], w["phase"], w["kind"])
+            built["intensity"] = plan.intensity(
+                w["method_phase"], w["phase"], w["kind"], w.get("week_kind")
+            )
         weeks.append(built)
         if prefs:
             tally.week(monday.isoformat(), kept, prefs)

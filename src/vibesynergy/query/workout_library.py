@@ -274,14 +274,31 @@ def _s_strides(v: Values, minutes: float, reps: int, **_: Any) -> Steps:
 
 
 def _s_two_part(v: Values, minutes: float, block_minutes: float, **_: Any) -> Steps:
-    """Warm-up, an easy part, then a block (race pace) to the end (#253)."""
+    """Warm-up, an easy part, then a block (race pace) to the end (#253). The session is
+    never longer than ``minutes`` (#290 R7): the block takes at most all of it, and the
+    warm-up gives way to the block when both do not fit."""
+    block = min(block_minutes, minutes)
     warm = v.minutes("warmup") if v.entry("warmup") else 0
-    out = [v.step("warmup")] if warm > 0 else []
-    first = max(minutes - warm - block_minutes, 0)
+    warm = min(warm, max(minutes - block, 0))
+    out = [v.step("warmup", minutes=warm)] if warm > 0 else []
+    first = max(minutes - warm - block, 0)
     if first > 0:
         out.append(v.step("part_a", "work", minutes=first))
-    out.append(v.step("part_b", "work", minutes=block_minutes))
+    out.append(v.step("part_b", "work", minutes=block))
     return out
+
+
+def _two_part_block(known: dict[str, Any], values: dict[str, Any], asked: bool) -> int:
+    """The block of a ``two_part`` session for the minutes asked (#290 R7). A block the
+    caller names is kept (at most the whole session); else the block keeps the share of the
+    session the template's own parameters give it (``block_minutes`` of ``minutes`` in the
+    KB), and never grows beyond the template's block."""
+    minutes = float(values["minutes"])
+    block = float(values["block_minutes"])
+    full = known.get("minutes")
+    if not asked and isinstance(full, (int, float)) and full > 0:
+        block = min(block, minutes * float(known["block_minutes"]) / float(full))
+    return max(1, round(min(block, minutes)))
 
 
 # The step builder per ``structure`` of a template from the knowledge base (#253).
@@ -523,6 +540,8 @@ def render(
             raise ValueError(f"{key} must be a positive number")
         if isinstance(value, float) and value.is_integer():
             values[key] = int(value)  # 75.0 over MCP is 75: "Duurrit Z2 75'"
+    if found.build is _s_two_part and "minutes" in values and "block_minutes" in values:
+        values["block_minutes"] = _two_part_block(known, values, "block_minutes" in params)
     base = {
         "template": found.id,
         "sport": found.sport,

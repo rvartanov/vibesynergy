@@ -339,7 +339,15 @@ def test_shorter_distances_scale_down(kb, method) -> None:
         swims = [s for w in peak for s in w["sessions"] if s["sport"] == "swim"]
         longest_swim[distance] = max(map(_metres, swims))
         long_run[distance] = max(s["minutes"] for w in peak for s in _role(w, "run", "long"))
-        assert not [c for w in season["weeks"] for c in w["checks"] if c["sport"] == "swim"]
+        # The swims fit their limits. A swim key eased for the week's hard days is not about
+        # length: with one hard session a day (#290 R2) a taper week's single hard day keeps
+        # the run key, and the swim key is its easier template there.
+        assert not [
+            c
+            for w in season["weeks"]
+            for c in w["checks"]
+            if c["sport"] == "swim" and c.get("why") not in ("hard_days", "day_hard")
+        ]
     assert longest_swim["olympic"] <= longest_swim["middle"] < longest_swim["full"]
     assert longest_swim["full"] >= 0.9 * 3800
     assert longest_swim["middle"] <= 1.5 * 1900 and longest_swim["olympic"] <= 2500
