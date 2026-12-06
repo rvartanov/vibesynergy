@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- An update whose migration fails no longer restores the backup over data written during
+  the update: the restore is refused and the changed tables are named (#305).
 - A published session that a plan change moves beyond the publishing horizon no longer
   leaves its old copy in intervals.icu; the copy is removed and added again once the horizon
   reaches the new date (#311).
