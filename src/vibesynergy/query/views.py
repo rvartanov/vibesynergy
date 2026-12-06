@@ -625,6 +625,11 @@ def activity_detail(engine: Engine, parquet: ParquetStore, activity_id: str) -> 
         unified["purpose_mark"] = mark_state(conn, unified["sources"])
     # The threshold proposals and values this activity gave (a marked test or race).
     unified["threshold_values"] = threshold_tests.sources_of(engine, group)
+    # A run with power: does it come from the same source as the running power threshold?
+    # (#327: running power differs between devices, so the zones may not fit.)
+    from vibesynergy.query import thresholds
+
+    unified["power_source"] = thresholds.power_source_check(engine, unified)
     # A purpose chosen on the activity: coaching or not, else automatic (None).
     chosen = next((manual[key] for key in unified["sources"] if key in manual), None)
     unified["coaching_override"] = None if chosen is None else chosen == "coached_by_me"
@@ -1203,14 +1208,24 @@ def blood_pressure(engine: Engine, window: Window, timezone: str) -> dict[str, A
     }
 
 
+# ACC/AHA 2017, from mild to strict: (category, systolic from, diastolic from). A reading
+# takes the strictest one it reaches on either number; "elevated" is systolic only. The
+# Body page's blood-pressure chart draws its limits from this table too (#218).
+BP_CATEGORIES: tuple[tuple[str, int, int | None], ...] = (
+    ("elevated", 120, None),
+    ("stage 1", 130, 80),
+    ("stage 2", 140, 90),
+)
+
+
 def _bp_category(systolic: float, diastolic: float) -> str:
-    if systolic >= 140 or diastolic >= 90:
-        return "stage 2"
-    if systolic >= 130 or diastolic >= 80:
-        return "stage 1"
-    if systolic >= 120:
-        return "elevated"
-    return "normal"
+    found = "normal"
+    for name, systolic_from, diastolic_from in BP_CATEGORIES:
+        if systolic >= systolic_from or (
+            diastolic_from is not None and diastolic >= diastolic_from
+        ):
+            found = name
+    return found
 
 
 def intensity_distribution(

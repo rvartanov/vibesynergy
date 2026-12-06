@@ -35,3 +35,12 @@ test("the card lists what the test gave", () => {
   assert.match(html, /href="#\/zones"/);
   assert.equal(markCardHtml({ threshold_values: [] }), "");
 });
+
+test("a run whose power comes from another source than the threshold is warned (#327)", async () => {
+  const { powerSourceHtml } = await import("../src/vibesynergy/portal/static/js/purpose_mark.js");
+  const html = powerSourceHtml({ power_source: { differs: true, activity_source: "Made-up watch", threshold_source: "Made-up pod" } });
+  assert.match(html, /Made-up watch/);
+  assert.match(html, /Made-up pod/);
+  assert.equal(powerSourceHtml({ power_source: { differs: false } }), "");
+  assert.equal(powerSourceHtml({}), "");
+});

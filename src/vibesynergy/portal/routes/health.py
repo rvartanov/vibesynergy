@@ -38,6 +38,7 @@ from vibesynergy.query import (
     best_source,
     calendar_mirror,
     catalog,
+    chart_ranges,
     latency,
     periods,
     sql,
@@ -84,6 +85,8 @@ def register(kit: PortalKit) -> None:
             if rows:
                 latest[m] = rows[-1]
         data["latest"] = latest
+        # The blood-pressure stages, for the chart's limits and colours (#218).
+        data["ranges"] = chart_ranges.blood_pressure()
         return envelope(
             data,
             period={"start": str(span.start), "end": str(span.end)},

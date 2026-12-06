@@ -68,7 +68,8 @@ and the scheduler.
 starts a transient user unit, `vibesynergy-update` (`systemd-run --user`), that runs
 `vibesynergy update --yes --restart`. That backs up the database, runs
 `uv tool upgrade vibesynergy`, applies the migrations and restarts the service; because it
-runs outside the service it survives that restart. It asks for the coach passphrase only when the portal login is off, is
+runs outside the service it survives that restart. Only when the portal login is off does it
+ask for your account's password (or the coach passphrase, without an account); it is
 audited (`portal.update.start`), and is refused while an update or a job runs or when there
 is nothing new. A container or a git checkout cannot update itself this way; the page says
 what to do instead (pull the new image; `git pull`, `uv sync`, `vibesynergy db upgrade` and a
@@ -113,23 +114,29 @@ uv run vibesynergy webhooks subscribe strava
 
 ## 6. Connect Claude (or another MCP client)
 
-Open the portal and go to **Settings → Sharing → Coach apps**. Set the passphrase there (at least 12
-characters; the page only shows whether one is set). Copy the coach address, which is
-`https://server.your-tailnet.ts.net/vibesynergy/mcp` when the public address is set.
+Open the portal and go to **Settings → Sharing → Coach apps**. Copy the coach address, which
+is `https://server.your-tailnet.ts.net/vibesynergy/mcp` when the public address is set.
 
 Add that address as a custom connector in Claude (Settings, Connectors) and click Connect.
-A VibeSynergy page opens that names the app and lists each permission. Choose what it may do,
-type the passphrase and click Allow. Each app is approved once and keeps access through its
-own tokens. Personal tokens (name, permissions, 30/90/365 days) are created on the same
-page and shown once.
+A VibeSynergy page opens that names the app. Log in there with your portal account: the same
+password, link by mail and second step as the portal, and the same limits on failed
+attempts. A browser that is already logged in to the portal on that address only confirms.
+Then choose what the app may do and click Allow. Each app is approved once and keeps access
+through its own tokens. Personal tokens (name, permissions, 30/90/365 days) are created on
+the same page, confirmed with your password, and shown once.
+
+Without a portal account (an install that skipped `vibesynergy init --email …`), set a
+passphrase on that page (at least 12 characters) or with `vibesynergy mcp set-passphrase`,
+and type it on the approval page instead. Once the account exists the page no longer offers
+the passphrase. Apps approved before keep their access either way.
 
 - Settings → Sharing → Coach apps → Activity lists what each app did. Revoke there, or with
   `uv run vibesynergy mcp revoke <client id>`.
-- After 5 wrong passphrases in 15 minutes for one app, that app's approvals are blocked
-  for the rest of those 15 minutes; other apps are not. Above 50 wrong passphrases
-  across all apps in 15 minutes every approval waits. Creating a personal token in
-  Settings needs the passphrase too, under the same rule. Every approval and failure
-  is in the audit log.
+- Wrong passwords and codes on the approval page count for the portal login too (and the
+  other way round). Without an account: after 5 wrong passphrases in 15 minutes for one
+  app, that app's approvals are blocked for the rest of those 15 minutes; other apps are
+  not, and above 50 across all apps every approval waits. Every approval and failure is
+  in the audit log.
 
 **The old secret link** is gone: `/vibesynergy/<secret>/mcp` answers 404 and a leftover
 `[server] mcp_secret_url` line is ignored (one warning in the log; delete the line when

@@ -10,6 +10,11 @@ An activity with the purpose ``test`` or ``race`` (chosen, or the automatic mark
   (t_long - t_short), as seconds per 100 m. The times come from the laps (one per step).
 - **LTHR and threshold pace** (a run test): from the lap of the test length, the average
   heart rate over its last part and the average pace over the whole lap.
+- **Running power threshold** (a run test with running power, #327): a share of the mean
+  power over the same lap as the pace. The share (``run_test.evaluation.power_pct``) comes
+  from the method only; without it the run test gives no power threshold. The value is
+  stored with the power source it was measured with (``power_source``): running power from
+  different devices is not comparable.
 - **Max HR** (any marked run or ride, a race too): the activity's highest heart rate when it
   is reliable and above the current value (the same margin as ``thresholds.signals``).
 
@@ -98,6 +103,10 @@ def protocol(engine: Engine | None) -> dict[str, Any]:
 def _evaluation(ride: dict[str, Any], run: dict[str, Any]) -> dict[str, float]:
     """The method's evaluation values, where it holds them (else ``PROTOCOL`` stands)."""
     out: dict[str, float] = {}
+    # Running power (#327): only from the method, no fallback in code.
+    power_pct = (run.get("evaluation") or {}).get("power_pct")
+    if power_pct and 0 < float(power_pct) <= 150:
+        out["run_power_factor"] = float(power_pct) / 100
     ftp_pct = (ride.get("evaluation") or {}).get("ftp_pct")
     if ftp_pct and 0 < float(ftp_pct) <= 100:
         out["ftp_factor"] = float(ftp_pct) / 100
@@ -378,6 +387,8 @@ WHY = {
     "no_test_lap": "no lap, or run of laps without a break, has the length of the test",
     "no_test_laps": "no laps of the two test distances were found",
     "no_power": "the ride has no power data",
+    "no_run_power": "the run has no running power data",
+    "no_power_method": "the method in the knowledge base does not say how running power is set",
     "too_short": "the ride is shorter than the test",
     "times_do_not_fit": "the times of the two swims do not fit together",
     "no_heart_rate": "there is no heart rate for the last part of the test",
@@ -528,7 +539,41 @@ def run_test(laps: list[dict], stream: dict | None, proto: dict[str, Any]) -> li
         )
     else:
         out.append(_missing("threshold_pace", "no_distance"))
+    out.append(_run_power(lap, basis, stream, proto))
     return out
+
+
+def _run_power(
+    lap: dict, basis: dict[str, Any], stream: dict | None, proto: dict[str, Any]
+) -> dict[str, Any]:
+    """The running power threshold (#327): the method's share of the mean power over the
+    same lap (or run of laps) as the pace; from the stream when it has power, else the laps."""
+    factor = proto.get("run_power_factor")
+    if not factor:
+        return _missing("threshold_power", "no_power_method")
+    power = (stream or {}).get("power")
+    mean = None
+    power_from = "stream"
+    if power and any(v for v in power):
+        series = grid(stream["t"], power, proto["hold_s"])  # type: ignore[index]
+        mean = mean_between(
+            series, lap["start_s"], lap["start_s"] + lap["seconds"], proto["coverage"]
+        )
+    if mean is None and lap.get("avg_power"):
+        mean, power_from = float(lap["avg_power"]), "laps"
+    if not mean:
+        return _missing("threshold_power", "no_run_power")
+    return {
+        "metric": "threshold_power",
+        "value": round(mean * factor),
+        "unit": "W",
+        "basis": {
+            **basis,
+            "mean_power": round(mean, 1),
+            "factor": factor,
+            "power_from": power_from,
+        },
+    }
 
 
 def max_hr(activity: dict[str, Any], current: float | None) -> dict[str, Any]:
@@ -595,6 +640,8 @@ def evaluate(engine: Engine, parquet: ParquetStore | None, activity_id: str) -> 
             out["test"] = "css"
             found.append(css(laps, proto))
     if sport in ("bike", "run"):
+        # Which device measured the power (#327): kept with a power threshold.
+        out["power_source"] = thresholds.power_source(engine, activity)
         have = current.get("max_hr")
         found.append(max_hr(activity, float(have["value"]) if have else None))
     for item in found:
@@ -611,6 +658,8 @@ def evaluate(engine: Engine, parquet: ParquetStore | None, activity_id: str) -> 
             out["missing"].append(_missing(item["metric"], "same_as_current", value=item["value"]))
             continue
         item["current"] = have["value"] if have else None
+        if item["metric"] in thresholds.POWER_METRICS:
+            item["power_source"] = out.get("power_source")
         out["values"].append(item)
     return out
 
@@ -676,6 +725,7 @@ def propose(
             unit=item["unit"],
             method=method,
             date_set=when,
+            source_device=item.get("power_source"),
             history=[
                 {
                     "event": CALCULATED,
