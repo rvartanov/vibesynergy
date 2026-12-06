@@ -146,12 +146,19 @@ def test_update_limit_tick_box_and_number(runtime):
             number.fill("7")
             assert runner_settings.load(runtime).advice["max_runs"] == 10  # not saved yet
             page.locator("[data-advice-limit-save]").click()
-            page.locator("[data-runner-status]").get_by_text("Saved.", exact=True).wait_for()
+            page.wait_for_function(
+                "() => document.querySelector('input[name=advice_max_runs]')?.value === '7'"
+                " && document.querySelector('[data-runner-status]')?.textContent === 'Saved.'"
+            )
             assert runner_settings.load(runtime).advice["max_runs"] == 7
             page.locator("input[name=advice_limited]").uncheck()
-            page.locator("[data-runner-status]").get_by_text("Saved.", exact=True).wait_for()
+            page.wait_for_function(
+                "() => document.querySelector('input[name=advice_max_runs]')?.disabled"
+            )
             assert runner_settings.load(runtime).advice["limited"] is False
-            assert page.locator("input[name=advice_max_runs]").is_disabled()
+            page.wait_for_function(
+                "() => document.querySelector('input[name=advice_max_runs]')?.disabled"
+            )
             assert page.get_by_text("No daily limit", exact=False).first.is_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             violations = run_axe(page)
