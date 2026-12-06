@@ -8,6 +8,7 @@ import { mountPageRefresh } from "./page_refresh.js";
 import { mountRevisionStatus } from "./revision_status.js";
 import { versionLinkHtml } from "./about_version.js";
 import { hideNews, showNews } from "./release_news.js";
+import { forgetView, openKeys, rememberView, reopen, takeView } from "./view_memory.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
 import { REDIRECTS, START_PAGES, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
 import { applyPalette, applyTheme, persistPalette, storedPalette, storedTheme } from "./theme.js";
@@ -400,6 +401,16 @@ async function render() {
     }
   }
   if (id !== renderId) return;
+  if (rendered && !loadedOnce) {
+    // The first page of this load: when the browser threw the tab away while you were in
+    // another app, you get back the sections you had open and where you were (#340).
+    const kept = takeView();
+    if (kept) {
+      reopen(view, kept.open);
+      window.scrollTo(0, Number(kept.y) || 0);
+    }
+  }
+  if (rendered) loadedOnce = true;
   if (rendered) {
     renderedAt = Date.now();
     pageRefresh.stamp(timeOfDay(new Date(renderedAt).toISOString(), serverZone));
@@ -591,6 +602,7 @@ watchEdits(view);
 const REFRESH_POLL_MS = 15_000;
 let refreshMin = 5;
 let renderedAt = Date.now();
+let loadedOnce = false; // the first page of this load is drawn
 let serverToday = "";
 let serverZone = "Europe/Amsterdam";
 
@@ -640,12 +652,15 @@ async function refreshPage() {
   await redraw();
 }
 
-// Draw the open page again in place, where you were scrolled.
+// Draw the open page again in place, where you were scrolled and with the sections you had
+// open (#340).
 async function redraw() {
   const y = window.scrollY;
+  const open = openKeys(view);
   refreshing = true;
   try {
     await render();
+    reopen(view, open);
     window.scrollTo(0, y);
   } finally {
     refreshing = false;
@@ -669,6 +684,13 @@ const pageRefresh = mountPageRefresh(header, {
 setInterval(refreshPage, REFRESH_POLL_MS);
 // Timers are suspended on mobile/background tabs. Catch up as soon as the user returns.
 document.addEventListener("visibilitychange", refreshPage);
+// Leaving the browser: keep where you are, in case it throws the tab away meanwhile (#340).
+// Back in the same page: nothing was lost, so the kept place goes.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) rememberView(view);
+  else if (loadedOnce) forgetView();
+});
+window.addEventListener("pagehide", () => rememberView(view));
 window.addEventListener("pageshow", refreshPage);
 window.addEventListener("online", refreshPage);
 

@@ -34,6 +34,7 @@ import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
 import { prefConflicts } from "./plan_prefs_check.js";
+import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
 
 const LABELS = {
@@ -900,16 +901,17 @@ export async function mountBuilder(host, stale) {
   const kept = storedUnsaved(UNSAVED);
   const fresh = host.querySelector("[data-builder]");
   if (kept?.settings && JSON.stringify({ s: kept.settings, p: kept.picks || {} }) !== JSON.stringify({ s: collect(fresh, data.choices.sports, data), p: picksOf(fresh) })) {
-    offerRestore(host, UNSAVED, {
-      onRestore: () => {
-        editing = kept.editing ?? null;
-        draw({ ...data, settings: { ...data.settings, ...kept.settings }, season_races: withPicks(data.season_races, kept.picks) });
-        markDirty(UNSAVED);
-        say(t("Your unsaved changes are back. Choose Save to see what they change in your plan."));
-        firstField()?.focus();
-      },
-      onDiscard: () => firstField()?.focus(),
-    });
+    const restore = (focus = true) => {
+      editing = kept.editing ?? null;
+      draw({ ...data, settings: { ...data.settings, ...kept.settings }, season_races: withPicks(data.season_races, kept.picks) });
+      markDirty(UNSAVED);
+      say(t("Your unsaved changes are back. Choose Save to see what they change in your plan."));
+      if (focus) firstField()?.focus();
+    };
+    // Back from another app after the browser threw the tab away (#340): the input simply
+    // stays, as if nothing happened; a reload by hand still asks first (#266).
+    if (returning()) restore(false);
+    else offerRestore(host, UNSAVED, { onRestore: restore, onDiscard: () => firstField()?.focus() });
   } else if (kept) dropUnsaved(UNSAVED);
   host.addEventListener("input", (event) => {
     if (!event.target.closest?.("[data-builder]")) return;
