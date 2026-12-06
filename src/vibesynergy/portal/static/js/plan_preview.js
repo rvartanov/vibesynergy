@@ -190,7 +190,7 @@ const LIMIT_SPORTS = { run: N("Running"), ride: N("Cycling"), swim: N("Swimming"
 function limitsText(w) {
   const sports = Object.entries(w.sports).sort(([a], [b]) => a.localeCompare(b))
     .map(([sport, hours]) => t("{sport} up to {hours} h", { sport: t(LIMIT_SPORTS[sport] || sport).toLowerCase(), hours: number(Number(hours), 1) }));
-  const weeks = (w.weeks || []).slice(0, 6).map((d) => `${d.slice(8, 10)}-${d.slice(5, 7)}`).join(", ") + ((w.weeks || []).length > 6 ? " …" : "");
+  const weeks = (w.weeks || []).slice(0, 6).map((d) => shortDate(d)).join(", ") + ((w.weeks || []).length > 6 ? " …" : "");
   return t("In {n} weeks your hours target is higher than the sessions can hold (their limits in the knowledge base): {sports} under the target ({weeks}). Nothing needs to be done; if you want those hours, add a day for that sport or lower the hours.", {
     n: (w.weeks || []).length, sports: sports.join(` ${t("and")} `), weeks,
   });

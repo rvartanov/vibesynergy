@@ -1214,6 +1214,21 @@ ITEMS: tuple[Item, ...] = (
         "vibesynergy_injuries and vibesynergy_coach_state; vibesynergy_limit_from_memory moves "
         "a coach-memory item into a limit word for word.",
     ),
+    Item(
+        "373-dates",
+        "you",
+        "Dates read the same everywhere: day-month-year (12-11-2026) and the time as 19:30."
+        " Where the day matters, such as a training, a planned session, a message or an "
+        "alert, the weekday comes first: short in lists (Thu 12-11-2026 19:30), in full "
+        "where there is room.",
+    ),
+    Item(
+        "373-ai-dates",
+        "ai",
+        "Texts meant for people (notices, mail and push subjects, advice labels, group "
+        "training 'when') write dates as d-m-yyyy with a short weekday where the day "
+        'matters: "Thu 12-11-2026 19:30". Data fields stay ISO.',
+    ),
 )
 
 VERSION = RELEASES[0].version

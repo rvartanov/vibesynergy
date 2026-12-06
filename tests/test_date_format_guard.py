@@ -32,7 +32,7 @@ JS_ALLOWED = {
 PY_FORBIDDEN = {
     # %d-%m, %d %b, weekday or month names: dates for people. %Y%m%d (iCal) and %Y-%m stay.
     "strftime with a day or a name": re.compile(
-        r"strftime\([^)]*(%-?d[-/ .]|%[aAbBe])|\{[^}]*:%-?d[-/ ]"
+        r"strftime\([^)]*((?<!%m)%-?d[-/ .]|%[aAbBe])|\{[^}]*:%-?d[-/ ]"
     ),
     "a day-month date built by hand": re.compile(r"\.day\}-\{[^}]*\.month\}"),
 }
@@ -88,5 +88,10 @@ def test_the_guard_catches_ad_hoc_formatting() -> None:
     }
     for line in py:
         assert any(rx.search(line) for rx in PY_FORBIDDEN.values()), line
-    for machine in ('moment.strftime("%Y%m%dT%H%M%SZ")', 'month.strftime("%Y-%m")'):
+    machine_formats = (
+        'moment.strftime("%Y%m%dT%H%M%SZ")',
+        'month.strftime("%Y-%m")',
+        'now.strftime("%Y%m%d-%H%M%S")',
+    )
+    for machine in machine_formats:
         assert not any(rx.search(machine) for rx in PY_FORBIDDEN.values()), machine
