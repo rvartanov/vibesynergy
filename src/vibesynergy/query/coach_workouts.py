@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.mcp.identity import read_author
 from vibesynergy.query import athlete_threshold
+from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.store.schema import coach_decision_log
 
 # What vibesynergy_coach_write accepts and publishes in its schema. Weekly and block
@@ -450,7 +451,9 @@ def coach_row(row) -> dict[str, Any]:
 _coach_row = coach_row
 
 
-def coach_feed(rt, *, subject_id: int = 1, limit: int = 80) -> list[dict[str, Any]]:
+def coach_feed(
+    rt, *, subject_id: int = 1, limit: int = 80, include_retracted: bool = False
+) -> list[dict[str, Any]]:
     from vibesynergy.query import coach
 
     engine = rt.engine
@@ -464,6 +467,7 @@ def coach_feed(rt, *, subject_id: int = 1, limit: int = 80) -> list[dict[str, An
                     coach_decision_log.c.subject_id == subject_id,
                     coach_decision_log.c.entry_type.in_(tuple(COACH_FEED_ENTRY_TYPES)),
                     shown_on_feed(),
+                    *([] if include_retracted else [not_retracted()]),
                 )
                 .order_by(desc(coach_decision_log.c.id))
                 .limit(limit)

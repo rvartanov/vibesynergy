@@ -466,6 +466,27 @@ def populate(rt: Runtime) -> dict:
         author="client:coach",
     )
     coach_prompts.seed(rt.engine)
+    # A resolved alert stays on "Waiting for you" for a week (#224).
+    from vibesynergy import alerts
+    from vibesynergy.core.secrets import SecretStore
+
+    ended = utc_now() - timedelta(days=1)
+    SecretStore(rt.settings.secrets_dir, alerts.SECRETS).set(
+        alerts.STATE,
+        {
+            alerts.RESOLVED: [
+                {
+                    "key": "plan_conflict:intervals",
+                    "kind": "plan_conflict",
+                    "level": "stop",
+                    "text": "Another app keeps changing your plan. Stop the other app first.",
+                    "since": (ended - timedelta(hours=5)).isoformat(),
+                    "ended": ended.isoformat(),
+                    "by": "athlete",
+                }
+            ]
+        },
+    )
     # A grounded change by the primary AI coach, applied at once (#236): on Methods & rules
     # and the coach feed with its changed lines, basis, undo and comment.
     knowledge.upsert_article(
@@ -766,6 +787,12 @@ def test_quick_add_keyboard(portal, browser, axe) -> None:
 def test_search_keyboard(portal, browser) -> None:
     findings: list[dict] = []
     _search_keyboard(browser, portal.base, findings)
+    _clean(findings)
+
+
+def test_resolved_alerts_render(portal, browser, axe) -> None:
+    findings: list[dict] = []
+    _resolved_alerts(browser, portal.base, axe, findings)
     _clean(findings)
 
 
@@ -1470,6 +1497,24 @@ def _search_keyboard(browser, base: str, findings: list[dict]) -> None:
         )
     except Exception as exc:
         findings.append({"where": "search results", "error": str(exc)})
+
+
+def _resolved_alerts(browser, base: str, axe: str, findings: list[dict]) -> None:
+    """The seeded resolved alert is listed on Waiting for you (#224), within a phone's width."""
+    context = _context(browser, axe, "nl", "light", 375, 800)
+    page = context.new_page()
+    _open(page, base, "#/inbox")
+    try:
+        row = page.locator('[data-resolved-alert="plan_conflict:intervals"]')
+        row.wait_for(timeout=8000)
+        text = row.inner_text()
+        if "Opgelost" not in text or "Door jou opgelost" not in text:
+            findings.append({"where": "resolved alert", "text": text})
+        if page.evaluate("() => document.documentElement.scrollWidth > innerWidth"):
+            findings.append({"where": "resolved alert", "overflow": "sideways scroll"})
+    except Exception as exc:
+        findings.append({"where": "resolved alert", "error": str(exc)})
+    context.close()
 
 
 def _bests_keyboard(browser, base: str, axe: str, findings: list[dict]) -> None:

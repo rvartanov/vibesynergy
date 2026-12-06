@@ -1555,8 +1555,12 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_coach_entries(
         period: str | None = None,
         entry_type: str | None = None,
+        include_retracted: bool = False,
     ) -> dict[str, Any]:
         """Coach entries from vibesynergy_coach_write for a period (default last_28d).
+
+        A retracted entry (vibesynergy_coach_retract) is left out; include_retracted=true
+        lists it too, with retracted: {by, at, reason} (null on the others).
 
         entry_type limits the list to morning, evening, note, activity_assessment or
         threshold_change. Each entry includes kb_rules and its predictions. A daily advice
@@ -1572,7 +1576,9 @@ def register(kit: ToolKit) -> None:
         from vibesynergy.query import advice_view, daily_advice
 
         span = window(period, None, None, "last_28d")
-        rows = predictions.coach_entries(engine, span, entry_type)
+        rows = predictions.coach_entries(
+            engine, span, entry_type, include_retracted=include_retracted
+        )
         for row in rows:
             if row.get("entry_type") not in daily_advice.ADVICE_ENTRY_TYPES:
                 continue
@@ -1685,6 +1691,32 @@ def register(kit: ToolKit) -> None:
             meta={"harness": stamp},
         )
         return envelope({"logged": True, "kind": kind, "entry": row})
+
+    @tool(WRITE, "coach.write")
+    def vibesynergy_coach_retract(entry_id: int, reason: str) -> dict[str, Any]:
+        """Retract an entry you wrote on the coach feed, with a reason (#80).
+
+        For your own mistakes: an entry in the wrong place, a wrong figure, a note that does
+        not belong on the feed. Nothing is ever deleted: a retraction is a new row, the entry
+        stays in the history (vibesynergy_coach_entries include_retracted=true) struck
+        through with who retracted it, when and why. A retracted entry leaves the feed, the
+        brief and your context, and does not count as a run of its task, so write a new
+        entry if the run still has to be done. You can retract only entries this app wrote
+        (not the athlete's, the AI coach inside VibeSynergy's or another app's). Retracting
+        the same entry again returns the first retraction. The athlete can undo it.
+        """
+        from vibesynergy.query import coach_retract
+
+        author = current_author()
+        try:
+            row = coach_retract.retract(engine, entry_id, reason, author=author, only_author=author)
+        except LookupError as exc:
+            raise ToolError(f"No entry {entry_id} on the coach feed.") from exc
+        except PermissionError as exc:
+            raise ToolError(str(exc)) from exc
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        return envelope(row)
 
     @tool(WRITE, "coach.write")
     def vibesynergy_coach_memory_write(

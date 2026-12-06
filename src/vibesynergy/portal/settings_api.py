@@ -32,7 +32,7 @@ from vibesynergy.core.config import (
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.derive.unify import DEFAULT_BEST_SOURCE
-from vibesynergy.portal import prefs, share
+from vibesynergy.portal import auth_gate, prefs, share
 from vibesynergy.portal.hosts import (
     LOCAL_HOSTS,
     aliases,
@@ -40,8 +40,8 @@ from vibesynergy.portal.hosts import (
     normalize_hostname,
     validate_portal_address,
 )
-from vibesynergy.query import best_source as best_source_q
 from vibesynergy.query import (
+    auth,
     coach,
     cross_sync,
     publication_auto,
@@ -49,6 +49,7 @@ from vibesynergy.query import (
     thresholds,
     views,
 )
+from vibesynergy.query import best_source as best_source_q
 from vibesynergy.query.publication_format import DEFAULT_CLOSER, DEFAULT_OPENER, LABELS
 from vibesynergy.query.publication_plugins import COLLECTIONS, PROVIDERS, THEMES, quotes_left
 from vibesynergy.runtime import Runtime
@@ -136,6 +137,7 @@ def _start_garmin_login(settings, email: str, password: str) -> str:
                     {"name": name, **({"id": profile_id} if profile_id is not None else {})},
                 )
             state["state"] = "connected"
+            alerts.note_athlete_resolved(settings, kind="login")  # his own fix: no "resolved"
         except Exception:
             state["state"] = "failed"
 
@@ -204,8 +206,13 @@ class PatCreate(BaseModel):
     scopes: list[str] = Field(min_length=1)
     days: int
     display_name: str | None = Field(default=None, max_length=80)
-    # The coach passphrase: a token grants access, so the tailnet alone is not enough.
+    # A token grants access, so the tailnet alone is not enough: the portal password, or
+    # the coach passphrase while there is no portal account (#298).
     passphrase: str = Field(default="", max_length=1024)
+
+
+class AlertDismiss(BaseModel):
+    key: str = Field(max_length=200)
 
 
 class PatId(BaseModel):
@@ -225,7 +232,8 @@ class PushSubscription(BaseModel):
 
 
 class UpdateBody(BaseModel):
-    passphrase: str = Field(default="", max_length=1024)  # only asked without a portal login
+    # Only asked without a portal login: the account's password, or the coach passphrase.
+    passphrase: str = Field(default="", max_length=1024)
 
 
 class PassphraseBody(BaseModel):
@@ -354,6 +362,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         from vibesynergy.sources.intervals_icu import credentials
 
         credentials.save(settings.secrets_dir, request.api_key, request.athlete_id)
+        alerts.note_athlete_resolved(settings, kind="login")
         with rt.engine.begin() as conn:
             conn.execute(
                 audit_log.insert().values(
@@ -378,6 +387,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         from vibesynergy.sources.runsynergy import feed
 
         found = feed.save(settings.secrets_dir, request.url)
+        alerts.note_athlete_resolved(settings, kind="login")
         config_edit.apply_changes(
             settings.config_path, {"sources": {"runsynergy": {"enabled": True}}}
         )
@@ -781,6 +791,12 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         advice notice is made from its entry now, in the page's language (#147)."""
         return {"data": alerts.for_portal(settings, rt.engine, rt=rt, lang=lang)}
 
+    @router.post("/alerts/dismiss")
+    def alerts_dismiss(request: AlertDismiss) -> dict[str, Any]:
+        """The athlete dismissed an alert: if it ends later, that is his doing (#224)."""
+        alerts.note_athlete_resolved(settings, kind="dismissed", key=request.key)
+        return {"data": {"key": request.key}}
+
     @router.post("/alerts/test")
     def alerts_test() -> dict[str, Any]:
         """Send a test alert with the settings as saved (the config file, not the running
@@ -1073,6 +1089,9 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 "role": roles.role_of(rt.engine, roles.RUNNER_CLIENT, found),
             },
             "passphrase_set": bool(store.get("passphrase")),
+            # With a portal account, apps are approved by signing in with it (#298).
+            "account": auth.account(rt.engine) is not None,
+            "confirm": auth.confirm_method(rt.engine, auth_gate.auth_required(rt.settings)),
             "scopes": [{"id": scope, "label": SCOPE_LABELS[scope]} for scope in SCOPES],
             "coach_scopes": list(COACH_SCOPES),
             "mcp_url": (f"{settings.public_url}/vibesynergy/mcp" if settings.public_url else None),
@@ -1130,6 +1149,21 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     # approve page (5 per 15 minutes), counted for the portal as one key.
     limiter = mcp_oauth.PassphraseLimiter()
 
+    def confirm_access(secret: str, action: str, http: Request) -> None:
+        """The check before a step that lets an app in: the portal password again (with the
+        login's own brake), being logged in, or the passphrase while there is no account."""
+        method = auth.confirm_method(rt.engine, auth_gate.auth_required(rt.settings))
+        if method == "none":
+            return
+        if method == "password":
+            from vibesynergy.portal.auth_api import recheck_password
+
+            if refusal := recheck_password(rt, http, secret):
+                _audit_portal("portal.password.denied", {"action": action})
+                raise ValueError(refusal.error)
+            return
+        confirm_passphrase(secret, action)
+
     def confirm_passphrase(passphrase: str, action: str) -> None:
         store = SecretStore(settings.secrets_dir, "mcp")
         if not store.get("passphrase"):
@@ -1151,24 +1185,24 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             )
 
     @router.post("/settings/update")
-    def update_now(request: UpdateBody) -> dict[str, Any]:
+    def update_now(request: UpdateBody, http: Request) -> dict[str, Any]:
         """Settings → System → Update now. With the portal login on, being logged in is
         enough (the login gate lets nobody else reach this); without a login it asks the
-        coach passphrase, because then anyone who reaches the portal could start it."""
-        from vibesynergy.portal.auth_gate import auth_required
+        account's password (or the coach passphrase while there is no account), because
+        then anyone who reaches the portal could start it."""
         from vibesynergy.query import about
 
-        if not auth_required(rt.settings):
-            confirm_passphrase(request.passphrase, "update")
+        if not auth_gate.auth_required(rt.settings):
+            confirm_access(request.passphrase, "update", http)
         started = about.start_update(rt)
         _audit_portal("portal.update.start", started)
         return {"data": started}
 
     @router.post("/mcp/pats")
-    def create_pat(request: PatCreate) -> dict[str, Any]:
+    def create_pat(request: PatCreate, http: Request) -> dict[str, Any]:
         from sqlalchemy.exc import IntegrityError
 
-        confirm_passphrase(request.passphrase, "create_pat")
+        confirm_access(request.passphrase, "create_pat", http)
         try:
             token = mcp_oauth.create_personal_access_token(
                 rt.engine,
@@ -1179,6 +1213,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             )
         except IntegrityError as exc:
             raise ValueError("That name is already used.") from exc
+        alerts.note_athlete_resolved(settings, kind="token")  # the new token answers the warning
         payload = _mcp_payload()
         # The secret is in this response only. Later reads show the prefix.
         payload["token"] = token
@@ -1188,6 +1223,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     def revoke_pat(request: PatId) -> dict[str, Any]:
         if not mcp_oauth.revoke_personal_access_token(rt.engine, request.id):
             raise ValueError("No active token with that id.")
+        alerts.note_athlete_resolved(settings, kind="token", key=f"token:{request.id}")
         return {"data": _mcp_payload()}
 
     @router.post("/mcp/passphrase")
