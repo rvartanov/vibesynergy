@@ -71,8 +71,10 @@ ROLE_MAY: dict[str, str] = {
         "as approved."
     ),
     PRIMARY: (
-        "You write the daily advice. A plan change needs approval_id (an approved proposal, "
-        "'proposal:<id>', or the athlete's 'akkoord' reply, 'reply:<id>'); without one it "
+        "You write the daily advice. A plan change needs approval_id: the athlete's "
+        "'akkoord' reply, 'reply:<id>', to your proposal of exactly this change; one "
+        "approval covers one proposed change, once (#304). A proposal he approves under "
+        "Waiting for you is carried out by VibeSynergy itself. Without approval_id it "
         "is stored as a proposal the athlete approves under Waiting for you, unless he "
         "agreed to it in the chat and allowed your app to apply that (athlete_confirmed "
         "with his words, see approval.chat_agreement). One standing "

@@ -401,8 +401,7 @@ def register(kit: ToolKit) -> None:
         else stored as a proposal (query.plan_proposals, #118). ``chat``: the athlete's
         agreement in the chat (#319), applied at once when the app may and the checks
         allow it."""
-        from vibesynergy.mcp.scopes import scope_denied
-        from vibesynergy.query import horizon, plan_model, plan_proposals
+        from vibesynergy.query import horizon, plan_proposals
 
         author = current_author() or "mcp"
         held_because: list[str] = []
@@ -433,6 +432,24 @@ def register(kit: ToolKit) -> None:
                     + held["note"]
                 )
             return envelope(held)
+        try:
+            return _plan_write_approved(name, arguments, reason, approval_id, author)
+        except BaseException:
+            # Nothing was written: the approval is not used up (#304).
+            plan_proposals.release(engine, approval_id)
+            raise
+
+    def _plan_write_approved(
+        name: str,
+        arguments: dict[str, Any],
+        reason: str,
+        approval_id: str | None,
+        author: str,
+    ) -> dict[str, Any]:
+        """The write ``_plan_write`` found approved (``plan_proposals.gate``)."""
+        from vibesynergy.mcp.scopes import scope_denied
+        from vibesynergy.query import plan_model, plan_proposals
+
         if "plan.write" not in current_scopes():
             raise ToolError(scope_denied("plan.write"))
         if (approval_id or "").strip():
@@ -974,8 +991,8 @@ def register(kit: ToolKit) -> None:
         )
 
     def _approved(name: str, approval_id: str | None) -> None:
-        """An intervals.icu write: the athlete's own agent, or the primary AI coach with
-        an approval reference (#118)."""
+        """An intervals.icu write: the athlete's own agent only (#118, #304: no approval
+        reference covers a write that has no proposal form)."""
         from vibesynergy.query import plan_proposals
 
         plan_proposals.require_approval(engine, name, approval_id)
@@ -1000,8 +1017,8 @@ def register(kit: ToolKit) -> None:
         plan with vibesynergy_plan_session_set and friends instead.
 
         targets (TARGET events): time_target (s), load_target, distance_target (m).
-        approval_id: required for the primary AI coach ('proposal:<id>' or 'reply:<id>');
-        an advisory AI coach cannot use this tool.
+        Only the athlete's own agent writes here: an AI coach (primary or advisory) changes
+        VibeSynergy's plan instead (approval_id covers no intervals.icu write, #304).
         """
         _approved("vibesynergy_icu_create_event", approval_id)
         return _icu(
@@ -1039,8 +1056,8 @@ def register(kit: ToolKit) -> None:
         """Change one plan event by its id. external_id only finds that id in the cache.
 
         expected_version is the version from the last read. The write is refused when
-        the cached event, or intervals.icu, has moved on. approval_id: required for the
-        primary AI coach; an advisory AI coach cannot use this tool.
+        the cached event, or intervals.icu, has moved on. Only the athlete's own agent
+        writes here (approval_id covers no intervals.icu write, #304).
         """
         _approved("vibesynergy_icu_update_event", approval_id)
         changes = {
@@ -1072,8 +1089,8 @@ def register(kit: ToolKit) -> None:
         external_id: str | None = None,
         approval_id: str | None = None,
     ) -> dict[str, Any]:
-        """Move one plan event to another date, by its event id. approval_id: required for
-        the primary AI coach; an advisory AI coach cannot use this tool."""
+        """Move one plan event to another date, by its event id. Only the athlete's own
+        agent writes here (approval_id covers no intervals.icu write, #304)."""
         _approved("vibesynergy_icu_move_event", approval_id)
         return _icu(
             lambda client: icu_plan.move_event(
@@ -1097,8 +1114,8 @@ def register(kit: ToolKit) -> None:
         approval_id: str | None = None,
     ) -> dict[str, Any]:
         """Delete one plan event by its id, after the version check. A reason is required.
-        approval_id: required for the primary AI coach; an advisory AI coach cannot use
-        this tool."""
+        Only the athlete's own agent writes here: an AI coach changes VibeSynergy's plan
+        instead (approval_id covers no intervals.icu write, #304)."""
         _approved("vibesynergy_icu_delete_event", approval_id)
         return _icu(
             lambda client: icu_plan.delete_event(
@@ -1116,8 +1133,8 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_icu_revert(
         audit_id: int, reason: str, approval_id: str | None = None
     ) -> dict[str, Any]:
-        """Undo one plan write. Restores the before snapshot through the API. approval_id:
-        required for the primary AI coach; an advisory AI coach cannot use this tool."""
+        """Undo one plan write. Restores the before snapshot through the API. Only the athlete's
+        own agent writes here (approval_id covers no intervals.icu write, #304)."""
         _approved("vibesynergy_icu_revert", approval_id)
         return _icu(
             lambda client: icu_plan.revert(

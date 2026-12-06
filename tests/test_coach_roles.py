@@ -371,9 +371,17 @@ def test_the_primary_without_an_approval_reference_makes_a_proposal(rt) -> None:
     assert inbox.count(rt.engine) == 1
 
 
-def test_the_athletes_akkoord_reply_is_an_approval_reference(rt) -> None:
+def test_the_athletes_akkoord_reply_approves_one_proposed_change_once(rt) -> None:
+    """#304: a reply approves the change this AI coach proposed before it, exactly as
+    proposed, once; never another change."""
+    import json
+
     session = _plan(rt)
     target = (_today(rt) + timedelta(days=3)).isoformat()
+    other = (_today(rt) + timedelta(days=4)).isoformat()
+    text, is_error = _runner_move(rt, session, target)  # the proposal
+    assert not is_error, text
+    proposal = json.loads(text)["data"]["proposal"]["id"]
     no = _reply(rt, "Nee, niet akkoord. Laat maar staan.")
     text, is_error = _runner_move(rt, session, target, approval_id=f"reply:{no}")
     assert is_error and "not an explicit 'akkoord'" in text
@@ -381,9 +389,34 @@ def test_the_athletes_akkoord_reply_is_an_approval_reference(rt) -> None:
     assert is_error and "no reply 9999" in text
     text, is_error = _runner_move(rt, session, target, approval_id="akkoord")
     assert is_error and "is not a reference" in text
-    assert plan_proposals.pending(rt.engine) == []  # a bad reference is refused, not parked
-    yes = coach_replies.add(rt.engine, 1, "Akkoord, doe maar.")["id"]
-    # An old approval is no approval.
+    yes = _reply(rt, "Akkoord, doe maar.")
+    # Not for another change than the one proposed.
+    text, is_error = _runner_move(rt, session, other, approval_id=f"reply:{yes}")
+    assert is_error and "does not approve this change" in text
+    text, is_error = box_week(rt, approval_id=f"reply:{yes}")
+    assert is_error and "does not approve this change" in text
+    assert _session_day(rt, session) == _today(rt) + timedelta(days=1)
+    # The proposed change itself: written, and the proposal leaves Waiting for you.
+    text, is_error = _runner_move(rt, session, target, approval_id=f"reply:{yes}")
+    assert not is_error, text
+    assert _session_day(rt, session).isoformat() == target
+    assert plan_proposals.get(rt.engine, proposal)["status"] == "approved"
+    assert plan_proposals.pending(rt.engine) == []
+    # Used once: not again, not for the same change and not for another one.
+    text, is_error = _runner_move(rt, session, target, approval_id=f"reply:{yes}")
+    assert is_error and "already used" in text
+    text, is_error = _runner_move(rt, session, other, approval_id=f"reply:{yes}")
+    assert is_error and "already used" in text
+    text, is_error = _runner_move(rt, session, target, approval_id=f"proposal:{proposal}")
+    assert is_error and "its one use" in text
+    assert _session_day(rt, session).isoformat() == target
+
+
+def test_an_old_reply_is_no_approval(rt) -> None:
+    session = _plan(rt)
+    target = (_today(rt) + timedelta(days=3)).isoformat()
+    _runner_move(rt, session, target)
+    yes = _reply(rt, "Akkoord, doe maar.")
     with rt.engine.begin() as conn:
         old = utc_now() - timedelta(hours=plan_proposals.APPROVAL_HOURS + 1)
         conn.execute(
@@ -391,12 +424,25 @@ def test_the_athletes_akkoord_reply_is_an_approval_reference(rt) -> None:
         )
     text, is_error = _runner_move(rt, session, target, approval_id=f"reply:{yes}")
     assert is_error and "older than" in text
-    with rt.engine.begin() as conn:
-        conn.execute(
-            update(coach_reply)
-            .where(coach_reply.c.id == yes)
-            .values(at=utc_now(), updated_at=utc_now())
-        )
+
+
+def test_an_approval_used_by_a_failed_write_is_not_used_up(rt, monkeypatch) -> None:
+    import json
+
+    session = _plan(rt)
+    target = (_today(rt) + timedelta(days=3)).isoformat()
+    text, _err = _runner_move(rt, session, target)
+    proposal = json.loads(text)["data"]["proposal"]["id"]
+    yes = _reply(rt, "akkoord")
+
+    def boom(*args, **kwargs):
+        raise ValueError("the plan is busy")
+
+    with monkeypatch.context() as m:
+        m.setattr(plan_proposals, "execute", boom)
+        text, is_error = _runner_move(rt, session, target, approval_id=f"reply:{yes}")
+    assert is_error and "the plan is busy" in text
+    assert plan_proposals.get(rt.engine, proposal)["status"] == "open"
     text, is_error = _runner_move(rt, session, target, approval_id=f"reply:{yes}")
     assert not is_error, text
     assert _session_day(rt, session).isoformat() == target
@@ -436,9 +482,12 @@ def test_approving_a_proposal_carries_it_out_and_is_a_reference(rt) -> None:
         )
     assert last["author"] == "client:coach-runner"
     assert f"proposal {proposal}" in last["reason"]
-    # The approved proposal covers the coupled week note (COACH-5).
+    # #304: the approved proposal covers its own change only, never the coupled week note.
     text, is_error = box_week(rt, approval_id=f"proposal:{proposal}")
-    assert not is_error, text
+    assert is_error and "approved another change" in text
+    # Approving it carried it out: that was its one use, also for the same change.
+    text, is_error = _runner_move(rt, session, target, approval_id=f"proposal:{proposal}")
+    assert is_error and "its one use" in text
 
 
 def box_week(rt, **extra):
@@ -497,6 +546,13 @@ def test_the_primary_needs_an_approval_reference_for_intervals_icu(rt) -> None:
     assert is_error
     assert "Refused by this connection's role (primary AI coach)" in text
     assert "approval_id" in text
+    # #304: no approval covers an intervals.icu write, which has no proposal form.
+    yes = _reply(rt, "akkoord")
+    text, is_error = ToolBox(rt, RUNNER_SCOPES).call(
+        "vibesynergy_icu_delete_event",
+        {"reason": "r", "event_id": "1", "expected_version": "v1", "approval_id": f"reply:{yes}"},
+    )
+    assert is_error and "approval_id does not cover it" in text
 
 
 def test_is_yes() -> None:

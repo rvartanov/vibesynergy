@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- An approval covers one change, once (#304). When you answer "akkoord" to the AI coach,
+  your yes approves the one change it proposed, exactly as proposed, and only once; it no
+  longer lets the AI coach make other plan changes. Approving a proposal under Waiting for
+  you works as before.
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer
