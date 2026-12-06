@@ -8,7 +8,6 @@ from pathlib import Path
 import anyio
 from alembic import command
 from sqlalchemy import create_engine, inspect, select, text, update
-
 from test_oauth import (
     HOST,
     INIT,
@@ -17,6 +16,7 @@ from test_oauth import (
     _login,
     setup,  # noqa: F401
 )
+
 from vibesynergy.api import oauth
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.mcp import roles

@@ -56,18 +56,19 @@ def test_the_preview_by_keyboard(runtime):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
 
-        # The builder: Wednesday as a rest day, then Save → preview → Opslaan als concept.
+        # The builder: Wednesday no longer a training day (#339), then Save → preview →
+        # Opslaan als concept.
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
-        open_section(page, "hours")  # Uren en ritme: the rest days are chips (#270)
+        open_section(page, "hours")  # Uren en trainingsdagen: the days are chips (#270, #339)
         assert tab_until(
             page,
             "() => document.activeElement?.dataset?.chipValue === '2'"
-            " && document.activeElement.closest('[data-chips=\"rest_days\"]') !== null",
+            " && document.activeElement.closest('[data-chips=\"training_days\"]') !== null",
             steps=120,
-        ), "the Wednesday rest day is not reached by Tab"
+        ), "the Wednesday training day is not reached by Tab"
         page.keyboard.press("Space")
-        assert page.evaluate("document.activeElement.getAttribute('aria-pressed')") == "true"
+        assert page.evaluate("document.activeElement.getAttribute('aria-pressed')") == "false"
         assert tab_until(
             page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=60
         ), "Save is not reached by Tab"
@@ -115,7 +116,14 @@ def test_the_preview_by_keyboard(runtime):
             "() => document.activeElement?.id === 'season-revisions-title'", timeout=15000
         )
         assert _revisions(runtime) == before + 1
-        assert prefs.load(runtime.settings.data_dir)["plan_builder"]["rest_days"] == [2]
+        assert prefs.load(runtime.settings.data_dir)["plan_builder"]["training_days"] == [
+            0,
+            1,
+            3,
+            4,
+            5,
+            6,
+        ]
         assert not page.locator("[data-season-drafts]").count()
 
         # A race priority: the preview names the race; Escape cancels and changes nothing.

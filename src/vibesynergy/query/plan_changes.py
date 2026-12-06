@@ -111,7 +111,7 @@ def check(engine: Engine, edit: Any) -> dict[str, Any]:
     subject = edit.get("subject")
     if subject == SETTINGS:
         try:
-            settings = plan_builder.validate(edit.get("settings") or {})
+            settings = plan_builder.validate(edit.get("settings") or {}, removals=True)
         except (TypeError, ValueError) as exc:
             raise ChangeError(str(exc)) from exc
         if not settings:
@@ -194,7 +194,9 @@ def _pending(engine: Engine, data_dir: Any, edits: list[dict[str, Any]]):
     rows: list[dict[str, Any]] = []
     for i, edit in enumerate(edits):
         if edit["subject"] == SETTINGS:
-            chosen = {**(chosen or plan_builder.chosen_settings(data_dir)), **edit["settings"]}
+            chosen = plan_builder.merge_settings(
+                chosen or plan_builder.chosen_settings(data_dir), edit["settings"]
+            )
             continue
         if edit["action"] == "delete":
             rows.append({"id": edit["id"], "row": None})
@@ -205,6 +207,27 @@ def _pending(engine: Engine, data_dir: Any, edits: list[dict[str, Any]]):
         base = current or {"links": {}, "origin": "vibesynergy", "deleted_at": None}
         rows.append({"id": ident, "row": {**base, **row, "deleted_at": None}})
     return chosen, rows
+
+
+def check_choices(engine: Engine, data_dir: Any, today: date, edits: list[dict[str, Any]]) -> None:
+    """Refuse settings whose main race, sport and method do not fit each other (#339),
+    after the edits (checked); raises ``ChangeError``. Only when an edit sets one of them."""
+    from vibesynergy.query import plan_builder, races
+
+    change: dict[str, Any] = {}
+    for edit in edits:
+        if edit["subject"] == SETTINGS:
+            change.update(edit["settings"])
+    if not any(k in change for k in plan_builder.CHAIN):
+        return
+    chosen, rows = _pending(engine, data_dir, edits)
+    with races.pending(rows):
+        found = plan_builder.goal_races(engine, today)
+        current = {**plan_builder.defaults(engine, today), **(chosen or {})}
+    try:
+        plan_builder.check_choices(engine, current, found, change)
+    except ValueError as exc:
+        raise ChangeError(str(exc)) from exc
 
 
 def _info(row: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -406,14 +429,14 @@ def _race_windows(
 def _unused_preferences(
     before: dict[str, Any], after: dict[str, Any] | None
 ) -> list[dict[str, Any]]:
-    """The stored day choices the builder no longer uses (#335), as one warning: ``keys``,
+    """The stored choices the builder no longer uses (#335, #339), as one warning: ``keys``,
     and ``removed`` when this change leaves them out (the builder form's save does)."""
-    from vibesynergy.query import plan_preferences
+    from vibesynergy.query import plan_builder, plan_preferences
 
-    keys = plan_preferences.unused(before.get("preferences"))
+    keys = plan_builder.unused(before)
     if not keys:
         return []
-    left = plan_preferences.unused((after if after is not None else before).get("preferences"))
+    left = plan_builder.unused(after if after is not None else before)
     return [
         {
             "kind": "preferences_unused",
@@ -444,7 +467,12 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 {
                     "kind": kind,
                     "setting": flag.get("setting"),
-                    "chosen": flag.get("chosen"),
+                    # A value you chose, or (mobility and core, #339) the method's.
+                    **(
+                        {"from_method": flag["from_method"]}
+                        if "from_method" in flag
+                        else {"chosen": flag.get("chosen")}
+                    ),
                     "used": flag.get("used"),
                     "text": flag.get("text") or plan_revision.setting_text(flag),
                 }
@@ -548,6 +576,7 @@ def preview(
     from vibesynergy.query import horizon, plan_builder, plan_model, plan_revision, races
 
     checked = check_all(engine, edits)
+    check_choices(engine, data_dir, today, checked)
     chosen, rows = _pending(engine, data_dir, checked)
     states = _states(engine, checked, rows)
     horizon_end = horizon_end or horizon.window(data_dir, today)[1]
@@ -626,16 +655,38 @@ def preview(
 # --- saving and carrying out --------------------------------------------------------------------
 
 
-def save_settings(data_dir: Any, settings: dict[str, Any]) -> dict[str, Any]:
+def save_settings(
+    data_dir: Any,
+    settings: dict[str, Any],
+    *,
+    engine: Engine | None = None,
+    today: date | None = None,
+) -> dict[str, Any]:
     """Merge checked builder settings over the stored ones; returns the keys that changed
-    value (an AI coach's change, or an approved proposal)."""
+    value (an AI coach's change, or an approved proposal). With ``engine`` the main race,
+    sport and method are checked again against what is stored now (#339): a proposal held
+    for approval is applied later, over settings that may have changed meanwhile. Removing
+    a choice no longer used (#335, #339) changes nothing in the plan, so it is not
+    ``changed``."""
     from vibesynergy.portal import prefs
     from vibesynergy.query import plan_builder
 
-    checked = plan_builder.validate(settings)
+    checked = plan_builder.validate(settings, removals=True)
     stored = plan_builder.chosen_settings(data_dir)
-    changed = sorted(k for k, v in checked.items() if stored.get(k) != v)
-    prefs.save(data_dir, {"plan_builder": {**stored, **checked}})
+    if engine is not None:
+        when = today or date.today()
+        plain = {k: v for k, v in checked.items() if v is not None}
+        plan_builder.check_choices(
+            engine,
+            {**plan_builder.defaults(engine, when), **stored, **plain},
+            plan_builder.goal_races(engine, when),
+            plain,
+        )
+    unused = set(plan_builder.UNUSED_SETTINGS) | {"rest_days"}
+    changed = sorted(
+        k for k, v in checked.items() if stored.get(k) != v and not (v is None and k in unused)
+    )
+    prefs.save(data_dir, {"plan_builder": plan_builder.merge_settings(stored, checked)})
     return {"settings": checked, "changed": changed, "written": True}
 
 
@@ -649,7 +700,9 @@ def _save(
     out = []
     for edit in edits:
         if edit["subject"] == SETTINGS:
-            merged = {**plan_builder.chosen_settings(data_dir), **edit["settings"]}
+            merged = plan_builder.merge_settings(
+                plan_builder.chosen_settings(data_dir), edit["settings"]
+            )
             prefs.save(data_dir, {"plan_builder": merged})
             out.append({"subject": SETTINGS, "keys": sorted(edit["settings"])})
             continue
@@ -836,6 +889,7 @@ def commit(
 
     engine = rt.engine
     checked = check_all(engine, edits)
+    check_choices(engine, rt.settings.data_dir, today, checked)
     if when is not None and when not in WHEN:
         raise ChangeError(f"when is one of {', '.join(WHEN)}")
     running = replan.running(rt)

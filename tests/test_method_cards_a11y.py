@@ -79,7 +79,7 @@ def test_method_cards_by_keyboard(runtime):
         assert "Kernprincipes" in friel and "Bronnen" in friel and "Voordelen" in friel
 
         # Choose Hansons with the keyboard: the card swaps to Hansons, closed; its defaults
-        # come in, tests and doubles are greyed out with the reason.
+        # come in, tests are greyed out with the reason.
         method = page.locator("[name=method]")
         method.focus()
         for _ in range(len(ids)):

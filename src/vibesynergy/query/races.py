@@ -65,14 +65,33 @@ def _with_pending(found: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(by_id.values(), key=lambda r: (r["date"], r["id"]))
 
 
+# The sport words of a race's name, each from the start of a word (#339: "Pride" is not a
+# ride). Swimrun and aquathlon are their own kind of race: no sport of the list ("other"),
+# so they never read as a swim or a run. The first that matches wins.
 _SPORT_WORDS = (
-    ("triathlon", re.compile(r"triat|ironman", re.IGNORECASE)),
-    ("duathlon", re.compile(r"duat", re.IGNORECASE)),
-    ("trail", re.compile(r"trail|ultra", re.IGNORECASE)),
-    ("swim", re.compile(r"zwem|swim", re.IGNORECASE)),
-    ("ride", re.compile(r"fiets|ride|cycl|wielren|gravel|mtb", re.IGNORECASE)),
-    ("run", re.compile(r"marathon|\bloop\b|\brun\b|\bkm\b|\d+k\b", re.IGNORECASE)),
+    ("other", re.compile(r"\bswim\s?-?run\b|\baquat(?:h)?lon", re.IGNORECASE)),
+    ("triathlon", re.compile(r"\btriat|\bironman\b", re.IGNORECASE)),
+    ("duathlon", re.compile(r"\bduat", re.IGNORECASE)),
+    ("ride", re.compile(r"\bfiets|\bride\b|\bcycl|\bwielren|\bgravel\b|\bmtb\b", re.IGNORECASE)),
+    ("trail", re.compile(r"\btrail|\bultra\b", re.IGNORECASE)),
+    ("swim", re.compile(r"\bzwem|\bswim", re.IGNORECASE)),
+    ("run", re.compile(r"\b(?:halve)?marathon|\bloop\b|\brun\b|\bkm\b|\b\d+k\b", re.IGNORECASE)),
 )
+# A triathlon by name, whole words only: the one name a new main race may take its sport
+# from in the plan builder (#339).
+_TRIATHLON_NAME = re.compile(r"\b(?:halve\s+)?tria(?:th|t)lon\b|\bironman\b", re.IGNORECASE)
+
+
+def sport_words() -> dict[str, Any]:
+    """The words for the plan builder form (case-insensitive): ``hints`` ``[[sport,
+    pattern]]`` for the line "the name suggests …", ``triathlon`` the whole-word pattern
+    that may preselect the sport."""
+    return {
+        "hints": [[sport, word.pattern] for sport, word in _SPORT_WORDS],
+        "triathlon": _TRIATHLON_NAME.pattern,
+    }
+
+
 _SWIM = re.compile(r"zwem|swim")
 _BIKE = re.compile(r"fiets|bike|ride|cycl")
 _THREE = re.compile(r"\blop|\bloop|\brun")

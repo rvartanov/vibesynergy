@@ -1,10 +1,10 @@
-"""The plan builder in sections, with its day preferences (#270, #335, #334), by keyboard.
+"""The plan builder in sections, with its day preferences (#270, #335, #334, #339), by keyboard.
 
-The builder is seven closed rows with a one-line summary (the first open): Doel en sport,
-Methode, Uren en ritme, Kracht mobiliteit en core, Vaste momenten, Voorkeuren, Wedstrijden.
+The builder is six closed rows with a one-line summary (the first open): Doel en sport,
+Methode, Uren en trainingsdagen, Vaste momenten, Voorkeuren, Wedstrijden.
 They are one accordion (#334): opening one closes the others, a section opened by hand
 scrolls into view, and a closed one keeps its live summary. Voorkeuren holds only the swim
-days, the long-session days and at most sessions a day (#335); choices stored from before
+days and the long-session days (#335, #339); choices stored from before
 are named once ("Niet meer gebruikt") and the next save leaves them out. Weekday choices are
 toggle chips (Ma … Zo and Geen voorkeur) with aria-pressed; a preference row and its section
 summarise the choice ("Lange duurloop: za of zo"); Save stays in reach. The preview names
@@ -32,8 +32,7 @@ pytestmark = pytest.mark.integration
 TITLES = [
     "Doel en sport",
     "Methode",
-    "Uren en ritme",
-    "Kracht, mobiliteit en core",
+    "Uren en trainingsdagen",
     "Vaste momenten",
     "Voorkeuren",
     "Wedstrijden",
@@ -99,7 +98,7 @@ def test_sections_and_preference_chips_by_keyboard(runtime):
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
 
-        # Seven sections, each a row with its summary; only the first is open.
+        # Six sections, each a row with its summary; only the first is open.
         sections = page.locator("details.builder-section")
         titles = [t.strip() for t in sections.locator(".builder-section-title").all_inner_texts()]
         assert titles == TITLES, titles
@@ -137,20 +136,21 @@ def test_sections_and_preference_chips_by_keyboard(runtime):
         _press_chip(page, "pref-long_run_days", "6")
         assert "Nog niet opgeslagen" in page.locator("[data-builder-status]").inner_text()
 
-        # Uren en ritme: Voorkeuren closes and keeps its live summary. Saturday as a rest
-        # day contradicts the long run (#290 F19), warned in Voorkeuren; gone once undone.
+        # Uren en trainingsdagen: Voorkeuren closes and keeps its live summary. Saturday off
+        # as a training day (a rest day, #339) contradicts the long run (#290 F19), warned
+        # in Voorkeuren; gone once undone.
         open_section(page, "hours")
         assert _open_sections(page) == ["hours"]
         line = page.locator("[data-section-summary='prefs']").inner_text()
         assert "Lange duurloop: za of zo" in line, line
-        _press_chip(page, "rest_days", "5", steps=120)
+        _press_chip(page, "training_days", "5", steps=120)
         warning = page.locator("[data-pref-conflict-list]")
         page.wait_for_function("() => document.querySelector('[data-pref-conflict-list]')")
         assert "rustdag (za)" in warning.text_content(), warning.text_content()
         page.keyboard.press("Space")
         page.wait_for_function("() => !document.querySelector('[data-pref-conflict-list]')")
 
-        # On a phone: opening Voorkeuren below the long Uren en ritme closes that one, and
+        # On a phone: opening Voorkeuren below the long Uren en trainingsdagen closes that one, and
         # Voorkeuren comes into view at the top instead of off screen.
         page.set_viewport_size({"width": 390, "height": 800})
         page.locator("[data-section='prefs'] > summary").click()

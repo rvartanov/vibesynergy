@@ -61,14 +61,15 @@ LEVELS: dict[str, tuple[str, ...]] = {
     "rhythm": ("default", "other"),
     "taper": ("default", "min", "max"),
     "weeks": ("min", "usual", "year"),
-    "strength": ("off", "method", "after_easy", "rest_day", "hard_day", "days"),
-    "core": ("off", "kb", "after_easy", "rest_day", "with_strength"),
-    "mobility": ("off", "kb", "after_easy", "rest_day", "before_run"),
+    # Since #339 strength, mobility and core are ticks: the method places them, and two
+    # sessions on one day are the method's.
+    "strength": ("off", "method"),
+    "core": ("off", "kb"),
+    "mobility": ("off", "kb"),
     "tests": ("on", "off"),
-    "doubles": ("on", "off"),
     "rest": ("none", "one", "two"),
     "fixed": ("none", "counted", "not_counted", "optional", "biweekly", "hard"),
-    "prefs": ("none", "days", "most", "shape"),
+    "prefs": ("none", "days", "shape"),
     "recent": ("off", "on"),
     "races": ("none", "b_other", "c_same", "both"),
 }
@@ -106,9 +107,7 @@ class Case:
     rhythm: str | None = None
     taper: int | None = None
     strength: bool = True
-    strength_place: dict[str, Any] | None = None
     tests: bool = True
-    doubles: bool = True
     mobility: dict[str, Any] | None = None
     core: dict[str, Any] | None = None
     rest_days: tuple[int, ...] = ()
@@ -141,9 +140,8 @@ class Case:
             "hours_max": self.hours[1],
             "strength": self.strength,
             "tests": self.tests,
-            "doubles": self.doubles,
             "recent": self.recent,
-            "rest_days": list(self.rest_days),
+            "training_days": [d for d in range(7) if d not in self.rest_days],
             "fixed": [dict(m) for m in self.fixed],
             "mobility": dict(self.mobility or {"on": False}),
             "core": dict(self.core or {"on": False}),
@@ -154,8 +152,6 @@ class Case:
             out["rhythm"] = self.rhythm
         if self.taper is not None:
             out["taper_weeks"] = self.taper
-        if self.strength_place:
-            out["strength_place"] = dict(self.strength_place)
         if self.preferences:
             out["preferences"] = dict(self.preferences)
         return out
@@ -300,8 +296,6 @@ def _prefs(level: str, sport: str) -> dict[str, Any] | None:
     if level == "days":
         main = "ride" if sport == "ride" else "swim" if sport == "swim" else "run"
         return {f"long_{main}_days": [5]} if main != "swim" else {"swim_days": [0, 2, 4]}
-    if level == "most":
-        return {"max_per_day": 2}
     # The week's shape with the choices kept in #335: the long sessions in the weekend, the
     # swims on three weekdays.
     sports = ("swim", "ride", "run") if sport == "triathlon" else (sport,)
@@ -328,10 +322,8 @@ def _races(level: str, sport: str, weeks: int) -> tuple[Race, ...]:
 
 
 def _light(level: str) -> dict[str, Any] | None:
-    """Mobility or core: off, on with the KB's defaults, or on with a placement."""
-    if level == "off":
-        return None
-    return {"on": True} if level == "kb" else {"on": True, "placement": level}
+    """Mobility or core: off, or on with the KB's defaults (#339: only a tick)."""
+    return None if level == "off" else {"on": True}
 
 
 def method_defaults(defn: Any) -> dict[str, str]:
@@ -341,7 +333,6 @@ def method_defaults(defn: Any) -> dict[str, str]:
     row = dict(DEFAULTS)
     row["strength"] = "method" if found.get("strength", True) else "off"
     row["tests"] = "on" if found.get("tests", True) else "off"
-    row["doubles"] = "on" if found.get("doubles", True) else "off"
     row["mobility"] = "kb" if found.get("mobility") else "off"
     row["core"] = "kb" if found.get("core") else "off"
     return row
@@ -349,7 +340,6 @@ def method_defaults(defn: Any) -> dict[str, str]:
 
 def _resolve(defn: Any, row: dict[str, str], spots: list[tuple[str, str]]) -> Case:
     """A case from option levels and the method's own values."""
-    from vibesynergy.query import plan_builder
 
     pick = {"first": 0, "last": len(spots) - 1, "middle": len(spots) // 2}[row["spot"]]
     sport, distance = spots[pick]
@@ -374,15 +364,7 @@ def _resolve(defn: Any, row: dict[str, str], spots: list[tuple[str, str]]) -> Ca
         rhythm=rhythm if isinstance(rhythm, str) else None,
         taper=int(taper) if isinstance(taper, int) else None,
         strength=row["strength"] != "off",
-        strength_place=(
-            {"placement": row["strength"]}
-            if row["strength"] in plan_builder.STRENGTH_PLACEMENTS
-            else {"days": [1, 4]}
-            if row["strength"] == "days"
-            else None
-        ),
         tests=row["tests"] == "on",
-        doubles=row["doubles"] == "on",
         mobility=_light(row["mobility"]),
         core=_light(row["core"]),
         rest_days={"none": (), "one": (0,), "two": (0, 4)}[row["rest"]],

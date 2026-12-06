@@ -94,10 +94,17 @@ def chosen_settings(data_dir: Any) -> dict[str, Any]:
 
 def _migrated(chosen: dict[str, Any]) -> dict[str, Any]:
     """The settings with the day choices of before #290 F19 (the general hard days and
-    longest session) moved to the per-sport days (``plan_preferences.migrate``). Done on
-    every load, so stored settings read the new way; the next save stores them so."""
+    longest session) moved to the per-sport days (``plan_preferences.migrate``) and the rest
+    days of before #339 as training days. Done on every load, so stored settings read the
+    new way; the next save stores them so."""
     from vibesynergy.query import plan_preferences
 
+    rest = chosen.get("rest_days")
+    if isinstance(rest, list):
+        # The rest days of before #339 become the training days (every other day).
+        chosen.pop("rest_days")
+        if not isinstance(chosen.get("training_days"), list):
+            chosen["training_days"] = [d for d in range(7) if d not in rest]
     found = chosen.get("preferences")
     if isinstance(found, dict) and any(k in found for k in plan_preferences.LEGACY):
         sports = plan_preferences.plan_sports(chosen.get("sport"))
@@ -165,7 +172,6 @@ def defaults(engine: Any, today: date) -> dict[str, Any]:
         "hours_min": min(loading) if loading else 6.0,
         "hours_max": max(loading) if loading else 10.0,
         "rhythm": "3:1",
-        "doubles": True,
         "strength": True,
         "tests": True,
         # Mobility (#126): off until chosen; frequency, length and placement then come from
@@ -176,8 +182,9 @@ def defaults(engine: Any, today: date) -> dict[str, Any]:
         "taper_weeks": 2,
         # Build on your recent training (#251): on until the athlete turns it off.
         "recent": True,
-        # When you train: part of building a plan, editable while it runs.
-        "rest_days": [],
+        # When you train (#339): the days you train, the others are rest days; part of
+        # building a plan, editable while it runs.
+        "training_days": list(range(7)),
         "fixed": [],
     }
     out.update(
@@ -188,16 +195,32 @@ def defaults(engine: Any, today: date) -> dict[str, Any]:
     return out
 
 
-def validate(value: Any) -> dict[str, Any]:
-    """The stored settings, checked; unknown keys or values are refused."""
+def validate(value: Any, *, removals: bool = False) -> dict[str, Any]:
+    """The stored settings, checked; unknown keys or values are refused.
+
+    The rest days of before #339 become the training days (every other day). The choices no
+    longer used since #339 (``UNUSED_SETTINGS``, and how often and when for mobility and
+    core) still read, so nothing stored is refused; the builder ignores them. In a change
+    (``removals``) such a key set to None removes the stored value (``merge_settings``)."""
     if not isinstance(value, dict):
         raise ValueError("plan_builder: an object")
     out: dict[str, Any] = {}
-    for key, item in value.items():
+    for key, raw in value.items():
+        item: Any = raw
+        if raw is None and key in (*UNUSED_SETTINGS, "rest_days"):
+            if removals:
+                out[key] = None
+            continue
         if key == "goal":
             if not isinstance(item, dict):
                 raise ValueError("plan_builder.goal: an object")
             goal: dict[str, Any] = {}
+            if item.get("none"):
+                # No main race (#339): only a method that works without one.
+                if item.get("race") or item.get("new"):
+                    raise ValueError("plan_builder.goal: no race, or a race; not both")
+                out[key] = {"none": True}
+                continue
             if item.get("race"):
                 goal["race"] = str(item["race"])[:200]
             new = item.get("new")
@@ -264,17 +287,20 @@ def validate(value: Any) -> dict[str, Any]:
                 raise ValueError(f"plan_builder.rhythm: one of {', '.join(RHYTHMS)}")
             out[key] = item
         elif key in ("doubles", "strength", "tests", "recent"):
-            out[key] = bool(item)
+            out[key] = bool(item)  # ``doubles``: no longer used (#339)
         elif key == "strength_place":
-            out[key] = _strength_place_setting(item)
+            out[key] = _strength_place_setting(item)  # no longer used (#339)
+        elif key == "training_days":
+            days = _weekdays("plan_builder.training_days", item)
+            if len(days) < MIN_TRAINING_DAYS:
+                raise ValueError(f"plan_builder.training_days: at least {MIN_TRAINING_DAYS} days")
+            out[key] = days
         elif key == "rest_days":
-            if not isinstance(item, list) or any(
-                isinstance(d, bool) or not isinstance(d, int) or not 0 <= d <= 6 for d in item
-            ):
-                raise ValueError("plan_builder.rest_days: weekdays 0 (Monday) to 6 (Sunday)")
-            if len(set(item)) > 5:
-                raise ValueError("plan_builder.rest_days: at most five")
-            out[key] = sorted(set(item))
+            # Before #339: the days you never train. Read as the training days.
+            days = _weekdays("plan_builder.rest_days", item)
+            if len(days) > 7 - MIN_TRAINING_DAYS:
+                raise ValueError(f"plan_builder.rest_days: at most {7 - MIN_TRAINING_DAYS}")
+            out[key] = days
         elif key == "fixed":
             out[key] = _fixed(item)
         elif key == "preferences":
@@ -293,6 +319,12 @@ def validate(value: Any) -> dict[str, Any]:
             out[key] = weeks
         else:
             raise ValueError(f"plan_builder: unknown setting {key!r}")
+    if isinstance(out.get("rest_days"), list):
+        rest = out.pop("rest_days")
+        training = [d for d in range(7) if d not in rest]
+        if "training_days" in out and out["training_days"] != training:
+            raise ValueError("plan_builder: training_days and rest_days do not agree")
+        out["training_days"] = training
     sport = out.get("sport")
     if "preferences" in out:
         # The choices of before #290 F19 go to the per-sport days (unknown sport: all three).
@@ -305,6 +337,47 @@ def validate(value: Any) -> dict[str, Any]:
 
 
 MAX_FIXED = 10
+# At least two training days a week (before #339: at most five rest days). An input limit.
+MIN_TRAINING_DAYS = 2
+# Choices no longer used since #339: two sessions on one day (the method decides) and where
+# the strength sessions go (the method places them); for mobility and core how often and
+# when (the method's [mobility] and [core]). Still read, ignored, named once, and removed by
+# the next save of the builder form.
+UNUSED_SETTINGS = ("doubles", "strength_place")
+UNUSED_LIGHT = ("per_week", "minutes", "placement", "days")
+
+
+def rest_days(current: dict[str, Any]) -> list[int]:
+    """The weekdays without training: those that are not training days (#339; the rest
+    days of before, as stored, when the settings were not read through ``validate``)."""
+    days = current.get("training_days")
+    if isinstance(days, list) and days:
+        return [d for d in range(7) if d not in days]
+    found = current.get("rest_days")
+    return sorted({d for d in found if isinstance(d, int)}) if isinstance(found, list) else []
+
+
+def unused(chosen: dict[str, Any] | None) -> list[str]:
+    """The stored choices the builder no longer uses (#335, #339): the day preferences (by
+    their key), ``doubles`` and ``strength_place``, and ``mobility.<key>`` and
+    ``core.<key>`` for how often and when."""
+    from vibesynergy.query import plan_preferences
+
+    found = chosen or {}
+    prefs = found.get("preferences")
+    out = plan_preferences.unused(prefs if isinstance(prefs, dict) else None)
+    out += [k for k in UNUSED_SETTINGS if found.get(k) not in (None, {})]
+    for light in ("mobility", "core"):
+        setting = found.get(light)
+        if isinstance(setting, dict):
+            out += [f"{light}.{k}" for k in UNUSED_LIGHT if setting.get(k) not in (None, [])]
+    return out
+
+
+def merge_settings(stored: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """A change over the stored settings (top-level keys); a key set to None goes."""
+    out = {**stored, **change}
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def _mobility_setting(item: Any) -> dict[str, Any]:
@@ -661,13 +734,20 @@ def _family(session: dict[str, Any]) -> str | None:
 OTHER_TIME = {"morning": "evening", "afternoon": "morning", "evening": "morning"}
 
 
-def _displaced(session: dict[str, Any], eased: dict[str, Any] | None, why: str) -> dict[str, Any]:
+def _displaced(
+    session: dict[str, Any],
+    eased: dict[str, Any] | None,
+    why: str,
+    double_at: str | None = None,
+) -> dict[str, Any]:
     """A session that cannot stay as it is on its day (#268): its fallback there (the easier
     template, or nothing: ``drop``), with the session itself in ``was`` so ``_relocate`` can
-    put it on another day first."""
+    put it on another day first. With ``double_at`` (a time of day) the fallback is the
+    session itself, unchanged, at that time of day: two sessions on one day (#339)."""
+    extra = {"double_at": double_at} if double_at else {}
     if eased is None:
-        return {**session, "was": session, "eased_for": why, "drop": True}
-    return {**eased, "was": session, "eased_for": why}
+        return {**session, "was": session, "eased_for": why, "drop": True, **extra}
+    return {**eased, "was": session, "eased_for": why, **extra}
 
 
 def _place(
@@ -688,17 +768,23 @@ def _place(
     A sport moment takes the place of that day's easy session of its family (any session of
     it when the moment is hard); a moment the method counts as strength takes the place of
     that day's strength session; nothing else is replaced. Another session of the moment's
-    family that day stays with two sessions a day allowed (``doubles``: at the other time of
-    day), else it must go to another day (#268). Strength moves off the day before, of and
+    family that day (#268, #339): next to an easy or a fortnightly moment it stays, at the
+    other time of day, when the method allows two sessions on one day (``doubles``; the
+    moment counts in the load, it does not take the day); next to a moderate one it goes to
+    another day first, and where none has room it stays unchanged as the day's second
+    session (``doubles``) or, when the method allows one a day, ``_relocate`` leaves its
+    easier template there (or drops it) and says why (``fixed_single``). Without a workout
+    method it stays at the other time of day when ``doubles``.
+    Strength moves off the day before, of and
     after a hard moment; on the day of a hard moment the other hard sessions must go too.
     What must go is marked (``_displaced``) for ``_relocate``, which tries another day before
     the easier template. An optional moment ("soms") is not planned and holds nothing (#275):
     no light day, no relocated key session, no strength moved; when it does happen, the
     athlete adopts it (``group_training``) or tells the AI coach, and the AI coach adjusts
     that one week. Then sessions on a rest day move to the next free day."""
-    rest = set(current.get("rest_days") or [])
+    rest = set(rest_days(current))
     if doubles is None:
-        doubles = bool(current.get("doubles", True))
+        doubles = True  # the method decides (#339); ``_season`` passes its answer
     categories = fixed_categories(method)
     out = list(sessions)
     effect: dict[str, Any] = {
@@ -743,15 +829,22 @@ def _place(
         placed = _moment_session(moment, day, method)
         out.append(placed)
         if family in ("run", "ride", "swim") and moment["load"] != "hard":
-            # The family's other sessions that day: a double at the other time of day, or
-            # they go to another day (#268). A hard moment's day is light anyway.
+            # The family's other sessions that day (#268, #339). A hard moment's day is light
+            # anyway.
+            other = OTHER_TIME[moment["time"]]
+            light_moment = moment["load"] == "easy" or moment["frequency"] == "biweekly"
             for i, s in enumerate(out):
                 if s["date"] != day or s.get("fixed") or _family(s) != family or s.get("was"):
                     continue
-                if doubles:
-                    out[i] = {**s, "time": OTHER_TIME[moment["time"]]}
+                if doubles and (light_moment or method is None):
+                    out[i] = {**s, "time": other}  # it counts in the load, it keeps its day
                 elif method is not None:
-                    out[i] = _displaced(s, _ease(s, method), "fixed")
+                    out[i] = _displaced(
+                        s,
+                        _ease(s, method),
+                        "fixed" if doubles else "fixed_single",
+                        double_at=other if doubles else None,
+                    )
         if moment["counts_toward_hours"] and family:
             gone = replaced["minutes"] if replaced else 0
             effect["extra"][family] = effect["extra"].get(family, 0) + placed["minutes"] - gone
@@ -827,60 +920,6 @@ def _strength_away(start: date, out: list[dict[str, Any]], blocked: set[int], re
         s["moved_for_fixed"] = True
 
 
-def _strength_place(
-    monday: date, sessions: list[dict[str, Any]], current: dict[str, Any]
-) -> list[dict[str, Any]]:
-    """The week's strength sessions on the days the athlete chose (#268): his fixed weekdays
-    first, then the days his placements allow (several combined: in their order), spread over
-    the week; without a choice, or when nothing fits, the method's days. Never a rest day,
-    one strength session a day."""
-    place = current.get("strength_place") or {}
-    mine = sorted(
-        (s for s in sessions if s["sport"] == "strength" and not s.get("fixed")),
-        key=lambda s: s["date"],
-    )
-    if not mine or not (place.get("days") or place.get("placement")):
-        return sessions
-    rest = set(current.get("rest_days") or [])
-    others = [s for s in sessions if s not in mine]
-    chosen = [d for d in place.get("days") or [] if d not in rest][: len(mine)]
-    places = placements(place.get("placement"))
-    buckets: list[list[int]] = [[] for _ in places]
-    for d in range(7):
-        if d in chosen or d in rest:
-            continue
-        day = (monday + timedelta(days=d)).isoformat()
-        loads = {o.get("load") for o in others if o["date"] == day}
-        fits = {
-            "after_easy": "easy" in loads and "hard" not in loads,
-            "rest_day": not loads,
-            "hard_day": "hard" in loads,
-        }
-        for k, placement in enumerate(places):
-            if fits[placement]:
-                buckets[k].append(d)
-                break
-    for pool in buckets:
-        need = min(len(mine) - len(chosen), len(pool))
-        if need <= 0:
-            continue
-        chosen += [pool[round(i * len(pool) / need)] for i in range(need)]
-    fixed_days = set(place.get("days") or [])
-    out = list(others)
-    for s, d in zip(mine, sorted(chosen), strict=False):
-        found = next((p for p, pool in zip(places, buckets, strict=True) if d in pool), None)
-        out.append(
-            {
-                **s,
-                "date": (monday + timedelta(days=d)).isoformat(),
-                "fixed_day": d in fixed_days,
-                "placement": None if d in fixed_days else found,
-            }
-        )
-    out += mine[len(chosen) :]
-    return sorted(out, key=lambda s: (s["date"], s["sport"]))
-
-
 def _when(
     start: date,
     kind: str,
@@ -890,6 +929,102 @@ def _when(
 ) -> list[dict[str, Any]]:
     """The week's sessions with the fixed moments and rest days (``_place``)."""
     return _place(start, kind, sessions, current, method)[0]
+
+
+# What a main race allows (#339): per race sport the builder sports a plan for it can have,
+# and the type a trail race needs. Vocabulary (race sports to builder sports), no coaching
+# value; a race sport not listed (duathlon, other, none) allows every sport.
+RACE_PLAN_SPORTS: dict[str, tuple[str, ...]] = {
+    "run": ("run",),
+    "trail": ("run",),
+    "triathlon": ("triathlon",),
+    "ride": ("ride",),
+    "swim": ("swim",),
+}
+RACE_TYPES = {"trail": "trail"}
+# The settings whose combination is checked (#339): main race, sport, distance, type, method.
+CHAIN = ("goal", "sport", "distance", "type", "method")
+
+
+def choice_problems(
+    engine: Any, chosen: dict[str, Any], races: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Where the main race, the sport and the method do not fit each other (#339), as the
+    builder form shows them: the main race decides the sport (and a trail race the type), the
+    sport and distance decide the methods (the KB method's ``sports`` and ``distances``), and
+    without a main race only a method that says it works without one (``no_race``). Each
+    ``{"kind", "text"}``; empty when they fit. A method the KB does not have is not checked
+    here (the builder names it)."""
+    from vibesynergy.query import plan_methods
+
+    out: list[dict[str, Any]] = []
+    goal = chosen.get("goal") or {}
+    sport, distance = chosen.get("sport"), chosen.get("distance")
+    race = next((r for r in races if goal.get("race") and r.get("id") == goal["race"]), None)
+    # A main race known only by its name (goal.new) is not checked: a name only suggests a
+    # sport (#339; the form says so and may preselect a triathlon).
+    if race is not None:
+        kind = str(race.get("sport") or "").lower()
+        allowed = RACE_PLAN_SPORTS.get(kind)
+        if allowed and sport not in allowed:
+            out.append(
+                {
+                    "kind": "sport",
+                    "allowed": list(allowed),
+                    "text": f"the main race is {kind}: the plan's sport is {' or '.join(allowed)}",
+                }
+            )
+        wanted = RACE_TYPES.get(kind)
+        if wanted and chosen.get("type") not in (None, wanted) and sport in (allowed or ()):
+            out.append({"kind": "type", "text": f"the main race is {kind}: the type is {wanted}"})
+    method = chosen.get("method")
+    defn = plan_methods.get(engine, method) if method else None
+    if defn is not None and defn.method and not defn.fits(sport, distance):
+        out.append(
+            {
+                "kind": "method",
+                "text": f"method {method} does not fit {sport} {distance or ''}".strip(),
+            }
+        )
+    if goal.get("none") and not (defn is not None and defn.no_race):
+        out.append(
+            {
+                "kind": "no_race",
+                "text": "without a main race only a method that works without a race; "
+                + (f"{method} needs a race" if method else "choose a method")
+                + " (a method for a plan without a race: #287)",
+            }
+        )
+    return out
+
+
+def own_races_words() -> dict[str, Any]:
+    from vibesynergy.query import races as own_races
+
+    return own_races.sport_words()
+
+
+def goal_races(engine: Any, today: date) -> list[dict[str, Any]]:
+    """The races a main race can be (from today), as ``choice_problems`` reads them."""
+    from vibesynergy.query import races as own_races
+
+    return [
+        {"id": r["source_id"], "sport": r.get("sport")}
+        for r in own_races.rows(engine, today, since=today)
+    ]
+
+
+def check_choices(
+    engine: Any, chosen: dict[str, Any], races: list[dict[str, Any]], change: dict[str, Any]
+) -> None:
+    """Refuse a change that leaves the main race, sport and method not fitting (#339),
+    server side as the form does; only when the change sets one of them, so a change of
+    other settings is never refused for an older set."""
+    if not any(k in change for k in CHAIN):
+        return
+    found = choice_problems(engine, chosen, races)
+    if found:
+        raise ValueError("plan_builder: " + "; ".join(p["text"] for p in found))
 
 
 def method_choices(engine: Any, current: dict[str, Any], workout: Any) -> dict[str, Any]:
@@ -941,6 +1076,7 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             "title": r["title"],
             "date": str(r["date"]),
             "priority": r.get("priority"),
+            "sport": r.get("sport"),
         }
         for r in training_plan.overview(engine, today)["races"]
     ]
@@ -962,6 +1098,11 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             },
             "rhythms": list(RHYTHMS),
             "priorities": list(PRIORITIES),
+            # What the main race allows (#339): per race sport the plan sports and the type.
+            "race_sports": {k: list(v) for k, v in RACE_PLAN_SPORTS.items()},
+            "race_types": dict(RACE_TYPES),
+            "race_sport_words": own_races_words(),
+            "min_training_days": MIN_TRAINING_DAYS,
             # Mobility's placements, and the method's defaults (None: not in the KB yet).
             # Fixed moments (#249): the kinds with the form's defaults, and the choices.
             "fixed": {
@@ -974,23 +1115,16 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 "frequencies": list(FIXED_FREQUENCIES),
                 "max": MAX_FIXED,
             },
-            "mobility": {
-                "placements": list(PLACEMENTS),
-                "defaults": mobility_defaults(method),
-            },
-            # Core and stability (#250): the same, from the method's [core].
-            "core": {
-                "placements": list(CORE_PLACEMENTS),
-                "defaults": core_defaults(method),
-            },
-            # Strength days (#268): fixed weekdays and/or placements combined.
-            "strength_place": {"placements": list(STRENGTH_PLACEMENTS)},
+            # Mobility and core (#126, #250): only on or off; how often and when come from
+            # the method's [mobility] and [core] (#339; None: not in the KB yet).
+            "mobility": {"defaults": mobility_defaults(method)},
+            "core": {"defaults": core_defaults(method)},
             # Day preferences (#270, #335): every day one is several weekdays or none. The
-            # stored choices no longer used are named once, until the next save drops them.
+            # stored choices no longer used (#335, #339) are named once, until the next save
+            # drops them.
             "preferences": {
                 "days": list(plan_preferences.DAY_KEYS),
-                "max_per_day": list(plan_preferences.MAX_PER_DAY),
-                "unused": plan_preferences.unused(current.get("preferences")),
+                "unused": unused(chosen),
             },
         },
     }
@@ -1685,7 +1819,7 @@ def _test_days(
     The nearest such day that is not a rest day, later on a tie (a test closes its week);
     when there is none the conditions give way from the last (easy day before, long
     session, ``avoid``); it stays when no day is free of its sport."""
-    rest = set(current.get("rest_days") or [])
+    rest = set(rest_days(current))
     out = list(specs)
     for i, (day, sport, template, share, role) in enumerate(out):
         if role != "test":
@@ -2858,14 +2992,10 @@ def _relocate(
     and the other goes, named (``merged``). When no day fits, the easier template stays on
     its day (or the session goes) and is returned as a problem for the entry. Key sessions
     first, then bricks, long sessions and the rest. A session marked ``stay`` is not moved."""
-    from vibesynergy.query import plan_preferences
 
-    rest = set(current.get("rest_days") or [])
+    rest = set(rest_days(current))
     rules = (plan.data.get("hard_days") or {}) if plan is not None else {}
     counts = bool(rules.get("race_counts")) if isinstance(rules, dict) else False
-    # The athlete's most sessions a day (#290 F29, F30): a moved session never makes a day
-    # fuller than that (an easy fixed moment takes no place).
-    most = plan_preferences.stored(current).get("max_per_day")
     limit = (
         plan.per_week(week["method_phase"], week["phase"], week["kind"], week.get("week_kind"))
         if plan is not None
@@ -2918,17 +3048,6 @@ def _relocate(
                 day in long_days or day - timedelta(days=1) in hard_any | reserved
             ):
                 continue
-            if (
-                most
-                and not joins
-                and sum(
-                    1
-                    for o in out
-                    if o["date"] == day.isoformat() and plan_preferences.takes_place(o)
-                )
-                >= most
-            ):
-                continue
             if is_hard and day in before:
                 continue
             if day in calm and (
@@ -2941,6 +3060,38 @@ def _relocate(
                 if any(abs((day - h).days) < gap for h in hard_days):
                     continue
             options.append((d, bool(same), joins))
+        # It may stay on its own day as the second session (#339) when that day keeps the
+        # same rules as any other: not blocked, no hard session the day before a test or in
+        # the calm after a race, and within the method's hard days and their spacing.
+        own = monday + timedelta(days=home)
+        stays_home = (
+            bool(s.get("double_at"))
+            and doubles
+            and not (
+                own in blocked
+                or home in rest
+                or (is_hard and own in before)
+                or (
+                    own in calm
+                    and (
+                        is_hard
+                        or was.get("load") == "hard"
+                        or was.get("role") in (*KEY_ROLES, "test")
+                    )
+                )
+                or (
+                    is_hard
+                    and own not in hard_days
+                    and (
+                        (limit is not None and len(hard_days) >= limit)
+                        or any(abs((own - h).days) < gap for h in hard_days)
+                    )
+                )
+            )
+        )
+        if stays_home:
+            # Better than a double on another day: only a day without its sport counts.
+            options = [o for o in options if not o[1] and not o[2]]
         if options:
             alts = plan.alternatives(was["sport"], was.get("role")) if plan is not None else []
             # The athlete's preferred days for it (#270), set by ``plan_preferences.arrange``.
@@ -2999,6 +3150,11 @@ def _relocate(
             "why": s["eased_for"],
             "name": was["name"],
         }
+        if stays_home:
+            # No other day has room: it stays on its day, unchanged, as the day's second
+            # session (#339).
+            out.append({**was, "time": s["double_at"]})
+            continue
         # In a B race's week (#290 F30) it did not try another day: the week gets lighter.
         race_week = "race_" if s.get("race_week") else ""
         if s.get("drop"):
@@ -3150,6 +3306,7 @@ ROLE_TEXT = {
 SPORT_TEXT = {"run": "lopen", "ride": "fietsen", "swim": "zwemmen", "strength": "kracht"}
 WHY_TEXT = {
     "fixed": "een vast moment of een lichte dag",
+    "fixed_single": "een vast moment, en je methode plant geen twee trainingen op één dag",
     "hard_days": "de regel voor harde dagen",
     "race": "de rustige dagen rond een wedstrijd",
     "recovery": "het herstel na een wedstrijd",
@@ -3309,7 +3466,7 @@ def mobility_text(used: dict[str, Any], defaulted: list[str] | tuple[str, ...]) 
     )
     return (
         f"Mobiliteit: {used['per_week']} keer per week, {used['minutes']} minuten, {placement}. "
-        f"{which}; je kunt het aanpassen in de planbouwer."
+        f"{which}."
     )
 
 
@@ -3348,7 +3505,8 @@ def _mobility_plan(current: dict[str, Any], method: Any) -> tuple[dict | None, l
     if not templates:
         rule = f"mobility.rotation.{sport}"
         return None, [{**missing, "rule": rule, "text": _missing_text(rule)}]
-    used, defaulted = _light_used(choice, found, MOBILITY_KEYS)
+    # How often and when come from the method (#339): only on or off is chosen.
+    used, defaulted = _light_used({}, found, MOBILITY_KEYS)
     notes = []
     if defaulted:
         notes.append(
@@ -3377,7 +3535,7 @@ def _mobility_days(
     spread over the week. Never a race day or a day off; by placement never a hard day."""
     from vibesynergy.query.plan import family
 
-    rest = set(current.get("rest_days") or [])
+    rest = set(rest_days(current))
     places = placements(mob["placement"])
     picked = _fixed_days(monday, mob, blocked)
     buckets: list[list[date]] = [[] for _ in places]
@@ -3485,7 +3643,7 @@ def core_text(used: dict[str, Any], defaulted: list[str] | tuple[str, ...]) -> s
     )
     return (
         f"Core en stabiliteit: {used['per_week']} keer per week, {used['minutes']} minuten, "
-        f"{placement}. {which}; je kunt het aanpassen in de planbouwer."
+        f"{placement}. {which}."
     )
 
 
@@ -3516,7 +3674,8 @@ def _core_plan(current: dict[str, Any], method: Any) -> tuple[dict | None, list[
     if not templates:
         rule = f"core.rotation.{sport}"
         return None, [{**missing, "rule": rule, "text": _core_missing_text(rule)}]
-    used, defaulted = _light_used(choice, found, CORE_KEYS)
+    # How often and when come from the method (#339): only on or off is chosen.
+    used, defaulted = _light_used({}, found, CORE_KEYS)
     notes = []
     if defaulted:
         notes.append(
@@ -3538,7 +3697,7 @@ def _core_days(
     (#268), then the days the placements allow (several combined: in their order), spread
     over the week. Never a hard day (a strength session's day only for ``with_strength``), a
     race day or a day off; a day that already has mobility only when no other day fits."""
-    rest = set(current.get("rest_days") or [])
+    rest = set(rest_days(current))
     places = placements(core["placement"])
     picked = _fixed_days(monday, core, blocked)
     buckets: list[list[date]] = [[] for _ in places]
@@ -3755,7 +3914,7 @@ def _block_days(
     from every hard session of the main sport (else it is eased); the long one on the day with
     the fewest sessions, late in the week; the easy ones spread over the quietest days. One
     block session a day, never on a rest day, and in race week only before the race."""
-    rest = set(current.get("rest_days") or [])
+    rest = set(rest_days(current))
     count = [0] * 7
     hard: set[int] = set()
     for s in found:
@@ -3813,6 +3972,10 @@ def _race_window(
     other days. ``roles``: the roles that may not be on ``days`` (besides hard sessions)."""
     out = []
     for s in sessions:
+        if s.get("double_at") and date.fromisoformat(s["date"]) in days:
+            # Kept as a second session next to a fixed moment (#339) only where its own day
+            # allows it: on these days the race rules decide, as for any other session.
+            s = s["was"]
         role = s.get("role")
         if (
             s.get("fixed")
@@ -3976,8 +4139,8 @@ def _build_week(
     avoid: set[int] | frozenset[int] = frozenset(),
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One week's sessions from its specs, with the race block, the athlete's day
-    preferences (``arrange``, #270), the strength days he chose (#268) and the fixed
-    moments; the fixed moments' effect with what ``_sessions`` found (``info``: specs,
+    preferences (``arrange``, #270) and the fixed moments (the strength days are the
+    method's, #339); the fixed moments' effect with what ``_sessions`` found (``info``: specs,
     minutes below the hours, missing limits)."""
     info: dict[str, Any] = {}
     found = _sessions(
@@ -4003,7 +4166,6 @@ def _build_week(
         )
     if arrange is not None:
         found = arrange(found)
-    found = _strength_place(monday, found, current)
     placed, effect = _place(monday, w["kind"], found, current, method, doubles)
     return placed, {**effect, "info": info}
 
@@ -4024,6 +4186,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     info = settings(engine, data_dir, today)
     current = info["settings"]
     race = _race_date(current, info["races"])
+    if (current.get("goal") or {}).get("none"):
+        # A plan without a race (#339) needs a method that works without one (#287).
+        raise ValueError("no main race: a plan without a race needs a method for it (#287)")
     if race is None or race <= today:
         raise ValueError("choose a race in the future first")
     goal = current.get("goal") or {}
@@ -4132,7 +4297,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     # entry names afterwards.
     limit_rules = limits_table(kb, plan)
     distance = current.get("distance")
-    doubles = bool(current.get("doubles", True)) and (plan is None or plan.doubles())
+    # Two sessions on one day belong to the method (#339): only where it allows them, and
+    # ``_relocate`` makes one only when no other day has room.
+    doubles = plan is None or plan.doubles()
     relocated = 0
     below: dict[str, list[tuple[str, float]]] = {}
     limits_missing: set[str] = set()
@@ -4140,9 +4307,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     prefs = plan_preferences.stored(current)
     tally = plan_preferences.Tally()
     # Day choices that contradict each other are named, as the form warns (#290 F19).
-    notes += plan_preferences.conflict_notes(
-        prefs, tuple(split), list(current.get("rest_days") or [])
-    )
+    notes += plan_preferences.conflict_notes(prefs, tuple(split), rest_days(current))
     across, strength_counts = _hard_rule(plan)
     # The long sessions start from what the athlete does now and grow in steps (#290 F20).
     longs = LongSessions(limit_rules, distance, frame, plan, (begin or {}).get("longest"))
@@ -4265,7 +4430,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 plan_preferences.Week(
                     monday,
                     prefs,
-                    rest=set(current.get("rest_days") or []),
+                    rest=set(rest_days(current)),
                     blocked=set(blocked),
                     keep=set(blocked & week_days) if b_week else set(),
                     calm=recovering & week_days,
@@ -4446,17 +4611,18 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         if prefs:
             tally.week(monday.isoformat(), kept, prefs)
     if mobility and short:
-        # The chosen frequency did not fit every week: the closest fit, named (#229).
+        # The method's frequency (#339: not a choice) did not fit every week: the closest
+        # fit, named (#229).
         notes.append(
             {
                 "kind": "setting",
                 "setting": "mobility.per_week",
-                "chosen": mobility["per_week"],
+                "from_method": mobility["per_week"],
                 "used": min(short),
                 "weeks": len(short),
                 "text": (
-                    f"Mobiliteit {mobility['per_week']} keer per week "
-                    f"({place_text(mobility, PLACEMENT_TEXT)}) "
+                    f"Mobiliteit {mobility['per_week']} keer per week, zoals je methode zegt "
+                    f"({place_text(mobility, PLACEMENT_TEXT)}), "
                     f"paste in {len(short)} weken niet: daar minder, minstens {min(short)} keer."
                 ),
             }
@@ -4467,13 +4633,13 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             {
                 "kind": "setting",
                 "setting": "core.per_week",
-                "chosen": core["per_week"],
+                "from_method": core["per_week"],
                 "used": min(core_short),
                 "weeks": len(core_short),
                 "text": (
-                    f"Core en stabiliteit {core['per_week']} keer per week ({placement}) "
-                    f"paste in {len(core_short)} weken niet: daar minder, minstens "
-                    f"{min(core_short)} keer."
+                    f"Core en stabiliteit {core['per_week']} keer per week, zoals je methode "
+                    f"zegt ({placement}), paste in {len(core_short)} weken niet: daar minder, "
+                    f"minstens {min(core_short)} keer."
                 ),
             }
         )
