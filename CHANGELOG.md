@@ -14,6 +14,22 @@ The short "What changed" the portal shows after an update is in
 ## Unreleased
 
 - The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
+- Limits (#332): Health → Complaints has a Limits section for things you train around for
+  longer, apart from complaints that start and end. Write a limit in your own words;
+  VibeSynergy shows how it understood it (exercises, until when) and you correct it by
+  changing the wording. A pause of a whole sport is only a suggestion until you confirm it
+  with one tap. The plan follows as a normal revision with Undo (which also takes the limit
+  back): strength, mobility and core workouts leave out excluded exercises and say so, an
+  exercise to take care with carries your words on its step, a paused sport gets no
+  sessions until its date. Every change is kept with the plan revision it caused; an ended
+  limit stays in the history, with who changed it: you, a share link with write access, or
+  an AI app by name. AI apps get
+  `vibesynergy_limits`, `vibesynergy_limit_add`, `vibesynergy_limit_change` and
+  `vibesynergy_limit_end` (your primary AI coach writes at once with undo, an advisory one
+  proposes or applies what you agreed to in the chat when you let it), limits in
+  `vibesynergy_injuries` and `vibesynergy_coach_state`, and `vibesynergy_limit_from_memory`
+  (and `vibesynergy limits from-memory`) to move a coach-memory item into a limit word for
+  word.
 - An update whose migration fails no longer restores the backup over data written during
   the update: the restore is refused and the changed tables are named (#305).
 - A published session that a plan change moves beyond the publishing horizon no longer

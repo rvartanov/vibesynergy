@@ -16,6 +16,7 @@ from vibesynergy.portal.api import (
     WRONG_ARCHIVE,
     CheckinRequest,
     InjuryRequest,
+    LimitRequest,
     NoteRequest,
     PortalKit,
     SleepIncompleteRequest,
@@ -24,6 +25,7 @@ from vibesynergy.portal.api import (
 )
 from vibesynergy.query import (
     journal,
+    limits,
     periods,
     views,
 )
@@ -121,6 +123,8 @@ def register(kit: PortalKit) -> None:
         return envelope(
             {
                 "injuries": items,
+                # Limits (#332): lasting conditions to train around, with their history.
+                "limits": limits.listing(engine, tdy, tr=translator(lang)),
                 "load": {"columns": load["columns"], "rows": load["rows"]},
                 "choices": injury_choices(),
                 "note": journal.NOT_A_DIAGNOSIS,
@@ -256,6 +260,56 @@ def register(kit: PortalKit) -> None:
         if when > today():
             raise ValueError("the date is in the future")
         return diary_changed(journal.set_sleep_incomplete(engine, when, request.incomplete))
+
+    def _limit_author(http: Request) -> str:
+        """Who writes a limit: the athlete in his portal, or the share link it came through
+        (``share:<id>``), so the history names the link."""
+        link = http.scope.get("vibesynergy_share")
+        return f"share:{link.id}" if link is not None else "portal"
+
+    def _limit_saved(saved: dict[str, Any], lang: str, author: str) -> dict[str, Any]:
+        followed = limits.follow(rt, saved, author=author, today=today())
+        item = limits.get(engine, saved["limit"]["id"], today(), translator(lang))
+        # When it would leave too little of the plan (a workout without any exercise, most
+        # sessions paused), said in the athlete's language.
+        warnings = limits.conflicts(engine, item["reading"], translator(lang))
+        return diary_changed({**item, "plan": followed, "warnings": warnings})
+
+    @router.post("/diary/limit")
+    def diary_limit_add(request: LimitRequest, http: Request, lang: str = "en") -> dict[str, Any]:
+        """A new limit in the athlete's own words (#332); the plan follows at once."""
+        author = _limit_author(http)
+        saved = limits.add(
+            engine,
+            request.text or "",
+            author=author,
+            today=today(),
+            injury_id=request.injury_id,
+        )
+        return _limit_saved(saved, lang, author)
+
+    @router.post("/diary/limit/{limit_id}")
+    def diary_limit_change(
+        limit_id: str, request: LimitRequest, http: Request, lang: str = "en"
+    ) -> dict[str, Any]:
+        """Change a limit's wording (``action`` change, ``text``), confirm the sport pauses
+        read from it (``action`` confirm: one tap, only then the plan leaves those sessions
+        out) or end it (``action`` end, ``reason``: for an advised limit, who cleared it).
+        Kept in its history, with who: the athlete, or the share link it came through."""
+        author = _limit_author(http)
+        if request.action == "confirm":
+            saved = limits.change(
+                engine, limit_id, author=author, today=today(), confirm_sports=True
+            )
+        elif request.action == "end":
+            saved = limits.end(
+                engine, limit_id, author=author, today=today(), reason=request.reason
+            )
+        elif request.action in (None, "change"):
+            saved = limits.change(engine, limit_id, author=author, today=today(), text=request.text)
+        else:
+            raise ValueError("action is change, confirm or end")
+        return _limit_saved(saved, lang, author)
 
     @router.post("/diary/injury")
     def diary_injury(request: InjuryRequest) -> dict[str, Any]:
