@@ -1301,6 +1301,11 @@ def _keep_order(ctx, case, season, plan, kb) -> list[Failure]:
         role = role if role in keep else "easy"
         return keep.index(role) if role in keep else len(keep)
 
+    # The recovery days after a B or C race (``race.recovery``): no hard session goes there.
+    recovery: set[date] = set()
+    for r in _case_races(case):
+        n = plan_builder.recovery_days(r, kb, set()) or 0
+        recovery |= {r["date"] + timedelta(days=k) for k in range(1, n + 1)}
     out = []
     for w in season["weeks"]:
         if w.get("races"):
@@ -1327,16 +1332,48 @@ def _keep_order(ctx, case, season, plan, kb) -> list[Failure]:
             lost = [c for c in lost if c.get("load") != "hard"]
         if not lost:
             continue
-        worst = max(
-            (
-                rank(plan_builder.keep_role(s))
-                for s in w["sessions"]
-                if not s.get("fixed") and s["sport"] not in ("mobility", "core")
-            ),
-            default=-1,
-        )
+        own = [
+            s
+            for s in w["sessions"]
+            if not s.get("fixed") and s["sport"] not in ("mobility", "core")
+        ]
+        hard_days = {_day(s) for s in hard}
+        gap = 0 if plan is None or (w.get("week_kind") and (limit or 0) > 2) else plan.min_gap_days
         for c in lost:
-            if rank(str(c.get("ranked", c["role"]))) < worst:
+            mine = rank(str(c.get("ranked", c["role"])))
+
+            # The days ``c`` could have taken by giving up their lower sessions, by the rules
+            # every move keeps (``_relocate``): one endurance session of a sport a day; a
+            # hard one keeps the method's hard days, their spacing and the calm after a race.
+            home = date.fromisoformat(c["date"])
+            closed = {
+                _day(s)
+                for s in own
+                if _family(s) == c.get("sport") and rank(plan_builder.keep_role(s)) <= mine
+            }
+            if c.get("load") == "hard":
+                calm = recovery | {
+                    _day(s) for s in w["sessions"] if s.get("eased_for") == "recovery"
+                }
+                for s in own:
+                    day = _day(s)
+                    if day == home or day in hard_days:
+                        continue
+                    if (
+                        day in calm
+                        or (limit is not None and len(hard_days) >= limit)
+                        or any(abs((day - h).days) < gap for h in hard_days)
+                    ):
+                        closed.add(day)
+            worst = max(
+                (
+                    rank(plan_builder.keep_role(s))
+                    for s in own
+                    if rank(plan_builder.keep_role(s)) > mine and _day(s) not in closed
+                ),
+                default=-1,
+            )
+            if mine < worst:
                 seen = f"{c['date']}: {c['name']} left out, a session ranked lower stays"
                 out.append(_fail("day.keep_order", case, w["start"], seen))
     return out

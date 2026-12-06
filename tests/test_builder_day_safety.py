@@ -12,7 +12,7 @@ from datetime import date
 from typing import Any
 
 import pytest
-from test_plan_audit import DEFS, articles
+from test_plan_audit import DEFS, SYNTHETIC
 
 from vibesynergy.query import (
     plan_audit,
@@ -29,7 +29,7 @@ LIGHT = ("mobility", "core")
 
 @pytest.fixture(scope="module")
 def kb(tmp_path_factory):
-    with plan_audit.scratch(articles(), where=tmp_path_factory.mktemp("day")) as rt:
+    with plan_audit.fresh_install(tmp_path_factory.mktemp("day"), missing=SYNTHETIC) as rt:
         yield rt
 
 

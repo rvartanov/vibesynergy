@@ -51,6 +51,29 @@ class Release:
 RELEASES: tuple[Release, ...] = (
     # The next release goes below this line.
     Release(
+        "0.1.0-beta.0.46",
+        date(2026, 12, 7),
+        (
+            "335-builder-fewer-days",
+            "335-ai-builder-preferences",
+            "339-builder-choices",
+            "339-ai-builder-choices",
+            "340-keep-place",
+            "330-put-back",
+            "330-ai-put-back",
+            "319-chat-agreed",
+            "319-ai-chat-agreed",
+            "327-running-power",
+            "327-ai-running-power",
+            "332-limits",
+            "332-ai-limits",
+            "218-chart-limits",
+            "298-portal-signin",
+            "80-retract",
+            "80-ai-retract",
+        ),
+    ),
+    Release(
         "0.1.0-beta.0.45",
         date(2026, 12, 6),
         (
