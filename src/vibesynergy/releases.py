@@ -1207,6 +1207,8 @@ ITEMS: tuple[Item, ...] = (
         "vibesynergy_thresholds and vibesynergy_threshold_test include threshold_power for "
         "running (from the KB method's run_test.evaluation.power_pct and [run_power] zones) "
         "with power_source; vibesynergy_coach_threshold_propose takes power_source.",
+    ),
+    Item(
         "332-limits",
         "you",
         "Health → Complaints has Limits: things you train around for longer, such as exercises "
