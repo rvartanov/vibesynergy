@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- AI coach updates (#169): Settings → AI coach has a tick box "Limit updates to n per day",
+  on by default with 10 (a number you saved before stays, ticked). Unticked there is no daily
+  limit: only your monthly budget stops updates, and quick changes still join one update.
+  `vibesynergy_coach_state` shows the limit as `update_limit`.
 - Running power (#327): a run test with running power now also gives a running power
   threshold, from the same part of the test as the threshold pace, and running power zones,
   both as the training method in the knowledge base says (without them in the method there

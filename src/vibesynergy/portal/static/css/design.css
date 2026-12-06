@@ -211,6 +211,8 @@ a.tile.link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px
 .settings-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .settings-field > label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--ink-2); }
 .settings-field > .sub { margin: 0; }
+.coach-update-limit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.coach-update-limit-row input[type="number"] { width: 6em; }
 .settings-wide { max-width: var(--measure); margin: var(--space-3) 0; }
 .settings-wide textarea { width: 100%; }
 

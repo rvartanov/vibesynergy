@@ -187,12 +187,21 @@ def test_a_schedule_saved_before_moves_the_morning_to_seven_once(rt):
 
 def test_the_daily_maximum_is_a_setting_with_its_cost(rt, clock):
     assert runner_settings.load(rt).advice == {
+        "limited": True,
         "max_runs": triggers.DEFAULT_MAX_RUNS,
         "collapse_minutes": triggers.DEFAULT_COLLAPSE_MINUTES,
     }
     runner_settings.save(rt, {"advice": {"max_runs": 6}})
     assert runner_settings.load(rt).advice["max_runs"] == 6
-    for bad in ({"max_runs": -1}, {"max_runs": 25}, {"max_runs": True}, {"often": 2}, 3):
+    bads = (
+        {"max_runs": -1},
+        {"max_runs": 1001},
+        {"max_runs": True},
+        {"limited": 1},
+        {"often": 2},
+        3,
+    )
+    for bad in bads:
         with pytest.raises(runner_settings.RunnerSettingsError):
             runner_settings.save(rt, {"advice": bad})
     base_run(rt, today_in(rt.settings.timezone), started=utc_now())
@@ -204,6 +213,38 @@ def test_the_daily_maximum_is_a_setting_with_its_cost(rt, clock):
         "/api/coach-runner/settings", json={"advice": {"max_runs": 2}}, headers=WRITE
     )
     assert saved.status_code == 200 and saved.json()["data"]["advice"]["max_runs"] == 2
+
+
+def test_the_limit_is_a_tick_box_with_a_number(rt):
+    assert triggers.DEFAULT_MAX_RUNS == 10
+    assert triggers.max_runs(runner_settings.load(rt)) == 10  # nothing saved: ticked, 10
+    runner_settings.save(rt, {"advice": {"max_runs": 6}})
+    runner_settings.save(rt, {"advice": {"limited": False}})
+    cfg = runner_settings.load(rt)
+    assert cfg.advice["limited"] is False and cfg.advice["max_runs"] == 6  # the number stays
+    assert triggers.max_runs(cfg) is None
+    state = triggers.update_limit(rt, cfg)
+    assert state["limited"] is False and state["max_runs"] == 6
+    advice = runner_q.overview(rt)["advice"]
+    assert advice["limited"] is False and advice["max_cost_per_day_usd"] is None
+    runner_settings.save(rt, {"advice": {"limited": True}})
+    assert triggers.max_runs(runner_settings.load(rt)) == 6
+
+
+def test_a_number_saved_before_the_tick_box_stays_and_is_ticked(rt):
+    from vibesynergy.coach_runner import settings as module
+
+    assert module._advice({"max_runs": 3, "collapse_minutes": 5}) == {
+        "limited": True,
+        "max_runs": 3,
+        "collapse_minutes": 5,
+    }
+    assert module._advice({"max_runs": 0})["limited"] is True  # 0 still switches off
+
+
+def test_the_mcp_state_shows_the_limit(rt):
+    runner_settings.save(rt, {"advice": {"limited": False}})
+    assert triggers.update_limit(rt, runner_settings.load(rt))["limited"] is False
 
 
 # --- the triggers -------------------------------------------------------------------------------
@@ -337,6 +378,18 @@ def test_the_daily_maximum_stops_updates(rt):
     runner_settings.save(rt, {"advice": {"max_runs": 0}})  # 0: updates off
     assert triggers.check(rt, runner_settings.load(rt), at(9, 40))["off"] is True
     assert updates(rt, at(9, 40)) == []
+
+
+def test_without_the_limit_updates_wait_only_for_the_budget(rt):
+    runner_settings.save(rt, {"advice": {"max_runs": 1}})
+    base_run(rt)
+    base_run(rt, key="event-earlier", trigger="event", started=at(8, 0))
+    hrv(rt, 30.0)
+    assert updates(rt, at(9, 0)) == [] and updates(rt, at(9, 40)) == []  # at the limit
+    runner_settings.save(rt, {"advice": {"limited": False}})
+    check = triggers.check(rt, runner_settings.load(rt), at(9, 40))
+    assert check["limit"] is False and check["off"] is False
+    assert len(updates(rt, at(9, 40))) == 1  # no daily limit: it runs
 
 
 def test_a_run_already_queued_for_the_day_is_not_queued_twice(rt):

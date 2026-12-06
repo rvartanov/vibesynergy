@@ -124,3 +124,36 @@ def test_coach_runner_keyboard_and_axe(runtime):
                 assert not errors
                 context.close()
             browser.close()
+
+
+def test_update_limit_tick_box_and_number(runtime):
+    """#169: the tick box saves at once, the number with its Save button; 390 px wide."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base:
+        axe = axe_script()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+            context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-GB")
+            context.add_init_script(axe)
+            page = context.new_page()
+            page.goto(base + "/#/coach/settings")
+            box = page.locator("input[name=advice_limited]")
+            number = page.locator("input[name=advice_max_runs]")
+            box.wait_for()
+            assert box.is_checked() and number.input_value() == "10"
+            number.fill("7")
+            assert runner_settings.load(runtime).advice["max_runs"] == 10  # not saved yet
+            page.locator("[data-advice-limit-save]").click()
+            page.locator("[data-runner-status]").get_by_text("Saved.", exact=True).wait_for()
+            assert runner_settings.load(runtime).advice["max_runs"] == 7
+            page.locator("input[name=advice_limited]").uncheck()
+            page.locator("[data-runner-status]").get_by_text("Saved.", exact=True).wait_for()
+            assert runner_settings.load(runtime).advice["limited"] is False
+            assert page.locator("input[name=advice_max_runs]").is_disabled()
+            assert page.get_by_text("No daily limit", exact=False).first.is_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            violations = run_axe(page)
+            assert not violations, json.dumps(violations, indent=2)
+            browser.close()

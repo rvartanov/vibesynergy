@@ -604,8 +604,14 @@ and had no low check-in, so it never qualified. The injury check needed pain of 
 more, and the last logged pains were 0. Now the fixed run is at 07:00, any check-in after it
 starts the check-in task, and any pain or injury for today starts the injury task.
 
-**Limit**: at most 4 automatic runs per local day by default (Settings → AI coach → "Updates of
-the advice per day", 0-24; 0 switches them off). Runs with trigger `event` and #89's
+**Limit** (#169): the tick box "Limit updates to n per day" (Settings → AI coach; stored as
+`advice.limited` and `advice.max_runs` in the runner settings document, no database
+migration). Default ticked with 10; a number saved before the tick box stays and counts
+(ticked). Ticked: at most n automatic runs per local day (0-1000; 0 switches them off).
+Unticked: no daily limit, only the monthly budget stops runs, and the page says so instead of
+showing the cost of a maximum. `triggers.max_runs(cfg)` is `None` without a limit and
+`triggers.update_limit` describes it for the page and for `vibesynergy_coach_state`
+(`update_limit`: `limited`, `max_runs`, `runs_today`). Runs with trigger `event` and #89's
 new-signal re-runs (`signal`) count; the scheduled runs and "Update advice" do not. The page
 shows the average cost per advice run over 30 days and what the maximum costs a day and a
 month. When the limit is reached and new data is waiting, the fixed rules give the advice
