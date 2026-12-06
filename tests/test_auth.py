@@ -112,6 +112,31 @@ def test_sessions_hashed_idle_and_log_out_everywhere(runtime, acc):
     auth.set_password(runtime.engine, acc["id"], GOOD)  # a new password ends sessions
 
 
+def test_a_new_password_or_logging_out_everywhere_ends_every_link(runtime, acc):
+    """#310: links and codes sent before stop working at that moment."""
+    engine = runtime.engine
+    sent = [
+        auth.issue_token(engine, acc["id"], "reset", auth.LINK_TTL),
+        auth.issue_token(engine, acc["id"], "reset", auth.LINK_TTL),
+        auth.issue_token(engine, acc["id"], "login", auth.LINK_TTL),
+    ]
+    auth.set_password(engine, acc["id"], GOOD)
+    assert [
+        auth.use_token(engine, t, p) for t, p in zip(sent, ("reset", "reset", "login"), strict=True)
+    ] == [
+        None,
+        None,
+        None,
+    ]
+    link = auth.issue_token(engine, acc["id"], "login", auth.LINK_TTL)
+    code = auth.issue_token(engine, acc["id"], "mfa_mail", auth.CODE_TTL)
+    auth.end_all_sessions(engine, acc["id"])
+    assert auth.use_token(engine, link, "login") is None
+    assert auth.use_token(engine, code, "mfa_mail") is None
+    fresh = auth.issue_token(engine, acc["id"], "login", auth.LINK_TTL)
+    assert auth.use_token(engine, fresh, "login") == acc["id"]  # a link sent after works
+
+
 def test_waiting_for_the_second_factor_is_not_logged_in(runtime, acc):
     pending = auth.new_session(runtime.engine, acc["id"], mfa_ok=False)
     assert auth.session(runtime.engine, pending).mfa_ok is False
