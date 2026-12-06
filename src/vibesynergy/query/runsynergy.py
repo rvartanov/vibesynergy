@@ -4,7 +4,7 @@
   the MCP link merged without duplicates. ``role`` follows RunSynergy per running group:
   ``coach`` (or assistant) for the trainings he gives, ``runner`` for the ones he joins.
 * **Results** (``runsynergy_item`` kind ``result``): his own Cooper tests and race results.
-* **Messages** (kind ``message``): group messages and his own talks with the coach. Private:
+* **Messages** (kind ``message``): group messages and his own talks with the group coach. Private:
   shown to him in Waiting for you and through his own MCP, never in public texts.
 
 Other runners' data is never read: the runner tools only give his own.
@@ -92,7 +92,7 @@ def results(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
 
 
 def messages(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
-    """Group messages and his talks with the coach, newest first. Private."""
+    """Group messages and his talks with the group coach, newest first. Private."""
     out = []
     for r in _items(engine, "message", start, end):
         extra = r["extra"] or {}

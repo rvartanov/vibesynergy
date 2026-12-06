@@ -1217,7 +1217,7 @@ ITEMS: tuple[Item, ...] = (
         "you",
         "Settings → Sources → RunSynergy has Connect with RunSynergy: sign in with your own "
         "login and two-factor step, and the trainings you join, your Cooper tests and race "
-        "results and your messages with the coach come in. Messages show under Waiting for "
+        "results and your messages with the group coach come in. Messages show under Waiting for "
         "you and stay private. The calendar link stays as the fallback, and no training shows "
         "twice.",
     ),
@@ -1226,7 +1226,7 @@ ITEMS: tuple[Item, ...] = (
         "ai",
         "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) and vibesynergy_calendar "
         "carry the RunSynergy trainings with the athlete's role in each (coach or runner) and "
-        "his own results; vibesynergy_day also his messages with the coach, marked private: "
+        "his own results; vibesynergy_day also his messages with the group coach, marked private: "
         "never for public texts.",
     ),
 )

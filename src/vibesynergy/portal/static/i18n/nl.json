@@ -4267,9 +4267,9 @@
  "member admin": "ledenadministratie",
  "no role": "geen rol",
  "Linked with RunSynergy ({host}).": "Gekoppeld met RunSynergy ({host}).",
- "Read only: your schedule and today, your results and your messages with the coach. Messages stay private and never go into public texts.": "Alleen lezen: je schema en vandaag, je resultaten en je berichten met de coach. Berichten blijven privé en komen nooit in openbare teksten.",
+ "Read only: your schedule and today, your results and your messages with the group coach. Messages stay private and never go into public texts.": "Alleen lezen: je schema en vandaag, je resultaten en je berichten met je groepscoach. Berichten blijven privé en komen nooit in openbare teksten.",
  "Unlink RunSynergy": "RunSynergy ontkoppelen",
- "Link RunSynergy with your own login and two-factor step. VibeSynergy then reads your schedule, results and messages with the coach. Nothing goes back.": "Koppel RunSynergy met je eigen login en tweestapsverificatie. VibeSynergy leest dan je schema, resultaten en berichten met de coach. Er gaat niets terug.",
+ "Link RunSynergy with your own login and two-factor step. VibeSynergy then reads your schedule, results and messages with the group coach. Nothing goes back.": "Koppel RunSynergy met je eigen login en tweestapsverificatie. VibeSynergy leest dan je schema, resultaten en berichten met je groepscoach. Er gaat niets terug.",
  "RunSynergy address": "Adres van RunSynergy",
  "Connect with RunSynergy": "Koppelen met RunSynergy",
  "Calendar link (fallback)": "Agendalink (reserve)",
@@ -4284,9 +4284,9 @@
  "RunSynergy did not accept VibeSynergy as an app": "RunSynergy nam VibeSynergy niet aan als app",
  "RunSynergy's MCP is not linked": "De MCP van RunSynergy is niet gekoppeld",
  "The sign-in came back from another server": "De aanmelding kwam terug van een andere server",
- "Settings → Sources → RunSynergy has Connect with RunSynergy: sign in with your own login and two-factor step, and the trainings you join, your Cooper tests and race results and your messages with the coach come in. Messages show under Waiting for you and stay private. The calendar link stays as the fallback, and no training shows twice.": "Instellingen → Bronnen → RunSynergy heeft Koppelen met RunSynergy: log in met je eigen login en tweestapsverificatie, en de trainingen waar je aan meedoet, je Coopertests en wedstrijduitslagen en je berichten met de coach komen binnen. Berichten staan onder Wacht op jou en blijven privé. De agendalink blijft als reserve, en geen training staat er twee keer.",
- "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) and vibesynergy_calendar carry the RunSynergy trainings with the athlete's role in each (coach or runner) and his own results; vibesynergy_day also his messages with the coach, marked private: never for public texts.": "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) en vibesynergy_calendar geven de RunSynergy-trainingen met de rol van de sporter in elk (coach of loper) en zijn eigen resultaten; vibesynergy_day ook zijn berichten met de coach, gemarkeerd als privé: nooit voor openbare teksten.",
+ "Settings → Sources → RunSynergy has Connect with RunSynergy: sign in with your own login and two-factor step, and the trainings you join, your Cooper tests and race results and your messages with the group coach come in. Messages show under Waiting for you and stay private. The calendar link stays as the fallback, and no training shows twice.": "Instellingen → Bronnen → RunSynergy heeft Koppelen met RunSynergy: log in met je eigen login en tweestapsverificatie, en de trainingen waar je aan meedoet, je Coopertests en wedstrijduitslagen en je berichten met je groepscoach komen binnen. Berichten staan onder Wacht op jou en blijven privé. De agendalink blijft als reserve, en geen training staat er twee keer.",
+ "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) and vibesynergy_calendar carry the RunSynergy trainings with the athlete's role in each (coach or runner) and his own results; vibesynergy_day also his messages with the group coach, marked private: never for public texts.": "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) en vibesynergy_calendar geven de RunSynergy-trainingen met de rol van de sporter in elk (coach of loper) en zijn eigen resultaten; vibesynergy_day ook zijn berichten met je groepscoach, gemarkeerd als privé: nooit voor openbare teksten.",
  "Group trainings from your RunSynergy calendar link and MCP link": "Groepstrainingen uit je RunSynergy-agendalink en MCP-koppeling",
  "Your Cooper tests and race results from RunSynergy (MCP link)": "Je Coopertests en wedstrijduitslagen uit RunSynergy (MCP-koppeling)",
- "Your messages with the coach from RunSynergy (MCP link)": "Je berichten met de coach uit RunSynergy (MCP-koppeling)"
+ "Your messages with the group coach from RunSynergy (MCP link)": "Je berichten met je groepscoach uit RunSynergy (MCP-koppeling)"
 }

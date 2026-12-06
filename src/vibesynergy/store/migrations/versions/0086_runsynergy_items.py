@@ -1,6 +1,6 @@
 """Results and messages from RunSynergy's MCP (#166).
 
-``runsynergy_item``: a Cooper test or race result, or a message with the coach, as the last
+``runsynergy_item``: a Cooper test or race result, or a message with the group coach, as the last
 snapshot from RunSynergy's MCP listed it. Rows point to their raw item, so a newer snapshot
 replaces them.
 

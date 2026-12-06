@@ -963,7 +963,7 @@ Everything about one day, unified.
 - `runsynergy` (#166, only when there is any): that day's RunSynergy trainings
   (`group_trainings`: `club`, `role` coach or runner, `kind`, `start`, `cancelled`, `via`
   `calendar_link` or `mcp`), own `results` (Cooper test, race; `source` RunSynergy) and
-  `messages` with the coach (`private: true`: never for public texts). RunSynergy's own tools
+  `messages` with the group coach (`private: true`: never for public texts). RunSynergy's own tools
   are not proxied; an AI app can link RunSynergy's MCP itself.
 
 #### `vibesynergy_period`

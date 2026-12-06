@@ -6,7 +6,7 @@ Two ways in, both set up in Settings → Sources → RunSynergy, both read only:
   athlete runs in or coaches, with the parts of the training;
 * the **MCP link** (#166): "Connect with RunSynergy" signs in with OAuth (the user's own
   login and two-factor step). It reads the runner tools: schedule and today, results, and
-  messages with the coach.
+  messages with the group coach.
 
 ``trainings`` merges both into one snapshot, so the same training never shows twice: the
 calendar link wins (it carries the role and the parts), the MCP adds what the link does not
@@ -63,7 +63,7 @@ class RunSynergySource(Source):
             DatasetSpec(
                 "messages",
                 DatasetKind.SNAPSHOT,
-                "Your messages with the coach from RunSynergy (MCP link)",
+                "Your messages with the group coach from RunSynergy (MCP link)",
                 min_age_minutes=MESSAGES_MINUTES,
             ),
         ]
@@ -411,7 +411,7 @@ def map_results(raw):
 
 
 def map_messages(raw):
-    """Group messages and his own talks with the coach, from the last
+    """Group messages and his own talks with the group coach, from the last
     :data:`MESSAGE_DAYS` days. Private: shown to him only, never in a public text."""
     snapshot = raw.json()
     zone = ZoneInfo(snapshot.get("timezone") or "UTC")

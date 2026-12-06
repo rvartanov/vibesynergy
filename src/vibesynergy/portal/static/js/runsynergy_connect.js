@@ -1,5 +1,5 @@
 // Settings → Sources → RunSynergy: two read-only links. "Connect with RunSynergy" links
-// RunSynergy's MCP with OAuth (#166): schedule and today, results and messages with the coach.
+// RunSynergy's MCP with OAuth (#166): schedule and today, results and messages with the group coach.
 // The personal calendar link (Mijn gegevens → Agendalink) stays as the fallback and carries the
 // group trainings he gives as coach. Both are secrets kept encrypted on the server; the page
 // only learns whether each is set, the host and the role per running group.
@@ -23,10 +23,10 @@ function mcpHtml(mcp, server) {
     const clubs = (mcp.clubs || []).map((c) => `<li>${esc(c.name)}: ${esc((c.roles || []).map((r) => t(ROLE[r] || r)).join(", ") || t("no role"))}</li>`).join("");
     return `<p>${esc(t("Linked with RunSynergy ({host}).", { host: mcp.host || "" }))}</p>
       ${clubs ? `<ul class="sub" data-runsynergy-roles>${clubs}</ul>` : ""}
-      <p class="sub">${esc(t("Read only: your schedule and today, your results and your messages with the coach. Messages stay private and never go into public texts."))}</p>
+      <p class="sub">${esc(t("Read only: your schedule and today, your results and your messages with the group coach. Messages stay private and never go into public texts."))}</p>
       <p><button class="btn" type="button" data-unlink-runsynergy>${t("Unlink RunSynergy")}</button></p>`;
   }
-  return `<p class="sub">${esc(t("Link RunSynergy with your own login and two-factor step. VibeSynergy then reads your schedule, results and messages with the coach. Nothing goes back."))}</p>
+  return `<p class="sub">${esc(t("Link RunSynergy with your own login and two-factor step. VibeSynergy then reads your schedule, results and messages with the group coach. Nothing goes back."))}</p>
     <label>${t("RunSynergy address")} <input class="btn" name="runsynergy_server" type="url" autocomplete="off" spellcheck="false" maxlength="300" value="${esc(server || "")}" placeholder="https://runsynergy.example.com"></label>
     <p><button class="btn primary" type="button" data-connect-runsynergy>${t("Connect with RunSynergy")}</button></p>`;
 }

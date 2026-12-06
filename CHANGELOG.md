@@ -16,7 +16,7 @@ The short "What changed" the portal shows after an update is in
 - RunSynergy's MCP as a source (#166): Settings → Sources → RunSynergy has **Connect with
   RunSynergy**. You sign in at RunSynergy with your own login and two-factor step (OAuth, no
   keys) and VibeSynergy reads, read only: the trainings you join as a runner, your Cooper
-  tests and race results, and your messages with the coach (under Waiting for you, private).
+  tests and race results, and your messages with the group coach (under Waiting for you, private).
   The card shows your role per running group. The calendar link stays as the fallback and
   for the trainings you give; no training shows twice. **Unlink RunSynergy** revokes the
   link at RunSynergy. AI apps see the trainings (with your role) and results in

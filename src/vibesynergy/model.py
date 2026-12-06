@@ -160,7 +160,7 @@ class RunSynergyItem:
     """A result or a message from RunSynergy's MCP (#166), for the athlete's own eyes.
 
     ``kind`` is ``result`` (a Cooper test or race result of his own) or ``message`` (a
-    group message or his own talk with the coach). ``club`` is the running group's name.
+    group message or his own talk with the group coach). ``club`` is the running group's name.
     Messages are private: never used in public texts. A newer snapshot replaces the rows of
     the older one, so what RunSynergy no longer shows (a role that ended) is gone too."""
 

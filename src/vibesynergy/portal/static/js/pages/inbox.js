@@ -208,7 +208,7 @@ function conflictHtml(item) {
     <span>${esc(conflictText(item))}</span> <a href="${esc(item.link)}">${esc(t("Open your plan"))}</a>${resume}</li>`;
 }
 
-// A message from the coach or the group in RunSynergy (#166): read only, private.
+// A message from the group coach or the group in RunSynergy (#166): read only, private.
 function messageHtml(n) {
   const head = t("{from} in {club}, {day}", { from: n.from || "RunSynergy", club: n.club || "RunSynergy", day: n.date ? longDate(n.date) : "" });
   return `<li data-runsynergy-message><span class="chip info">RunSynergy</span> <span>${esc(head)}</span>

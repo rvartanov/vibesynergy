@@ -8,7 +8,7 @@ read-only on RunSynergy's side and never mark anything as read:
 * ``mijn_vandaag`` (``slug``): today's group training and start time;
 * ``mijn_schema`` (``slug``, ``week``): one week of the runner's schedule;
 * ``mijn_resultaten`` (``slug``): Cooper tests and race results;
-* ``mijn_berichten`` (``slug``): group messages and the runner's own talks with the coach.
+* ``mijn_berichten`` (``slug``): group messages and the runner's own talks with the group coach.
 
 Coach tools (step 2: the groups he coaches, today with attendance) are not read yet:
 :data:`COACH_TOOLS` is the hook for that. Until then the calendar link carries the group

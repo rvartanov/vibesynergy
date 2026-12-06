@@ -34,7 +34,7 @@ def register(kit: ToolKit) -> None:
         """Everything about one day (default today): metrics by domain, the night's sleep,
         activities, measurements, next race, plan phase and key values against the
         60-day personal baseline. runsynergy (when there is any): that day's RunSynergy
-        trainings (role coach or runner), own results and messages with the coach; the
+        trainings (role coach or runner), own results and messages with the group coach; the
         messages are private and never go into public texts."""
         from vibesynergy.query import activity_effort, runsynergy
 

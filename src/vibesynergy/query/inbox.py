@@ -6,7 +6,7 @@ workout of its "Training geven" session (with its day, #113), knowledge-base cha
 the coach (Coach → Change log) and new threshold values (Training → Zones & thresholds).
 Notices need no decision but are worth a look: another app that keeps overwriting the plan
 in a mirror (#110, confirmed here once it is stopped), a coach routine that did not run,
-recent messages from the coach in RunSynergy (#166, read only),
+recent messages from the group coach in RunSynergy (#166, read only),
 a plan horizon that is not on Garmin as it should be, and the knowledge-base texts
 VibeSynergy fixed itself (#137). What changed per version (#140) is listed with the notices.
 Each item links to the
