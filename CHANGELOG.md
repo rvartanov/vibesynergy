@@ -19,6 +19,15 @@ The short "What changed" the portal shows after an update is in
   still gets the insight; the workout page says so and offers **Put the section back**,
   which adds the section below the text that is there now. An edited section is never
   overwritten.
+- Alerts that end are clearer (#224). The "resolved" message is one short sentence about what
+  is fine again (for example that your plan is copied to intervals.icu again), never the old
+  alert with its instruction. When you end an alert yourself, for instance by confirming a held
+  plan copy, you get no resolved message. Resolved alerts stay under "Waiting for you" for a
+  week, with when they started and how they ended.
+
+- An approval is used once (#304): your "akkoord" covers the change it was given for,
+  with its week note, targets and linked workouts in the same run, and can no longer be
+  used later by the AI coach for another change.
 - Links sent before stop working (#310): when you change your password or log out
   everywhere, unused login and reset links (and a mailed code) from before no longer work.
   With a second step on, "Forgot your password?" stores your new password only after
