@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.46 – 7-12-2026
+
 - Plan builder guard (#290): an AI app that changes a training method, the season method or
   the workout method (`vibesynergy_kb_upsert`, or a change it may apply without your
   approval) now first has the plan builder build test seasons of that method with the new
