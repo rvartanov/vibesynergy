@@ -14,6 +14,11 @@ The short "What changed" the portal shows after an update is in
 ## Unreleased
 
 - The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
+- An update whose migration fails no longer restores the backup over data written during
+  the update: the restore is refused and the changed tables are named (#305).
+- A published session that a plan change moves beyond the publishing horizon no longer
+  leaves its old copy in intervals.icu; the copy is removed and added again once the horizon
+  reaches the new date (#311).
 - Fixed (#82): after a change to the plan, a session on the first or last day next to it no
   longer gets a false "the text refers to a session, but the day before (or after) has none"
   warning when that session exists. A real missing reference is still reported.
