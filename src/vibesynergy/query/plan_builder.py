@@ -3064,6 +3064,13 @@ def _day_load(
     tests = place["tests"]
     out = list(sessions)
     problems: list[dict[str, Any]] = []
+    # Strength stays off the day before, of and after a hard fixed moment (as ``_place``).
+    around_hard = {
+        date.fromisoformat(o["date"]) + timedelta(days=k)
+        for o in out
+        if o.get("fixed") and o.get("load") == "hard"
+        for k in (-1, 0, 1)
+    }
 
     def rank(s: dict[str, Any]) -> int:
         role = s.get("role") or ("strength" if s["sport"] == "strength" else "easy")
@@ -3094,7 +3101,7 @@ def _day_load(
             week,
             plan,
             current,
-            set(place["blocked"]) | blocked,
+            set(place["blocked"]) | blocked | (around_hard if s["sport"] == "strength" else set()),
             place["doubles"],
             tests,
             place["races"],

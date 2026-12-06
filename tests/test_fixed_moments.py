@@ -187,13 +187,17 @@ def test_thursday_training_geven_keeps_strength_and_gets_the_trainer_workout(run
 def test_a_monday_pilates_class_keeps_strength_and_mobility(runtime) -> None:
     """Pilates is core and stability, not mobility (02-12): the count stays."""
     _settings(runtime, [], mobility={"on": True, "per_week": 2})
-    before = [sum(s["sport"] == "mobility" for s in w["sessions"]) for w in _weeks(runtime)]
+    plain = _weeks(runtime)
+    before = [sum(s["sport"] == "mobility" for s in w["sessions"]) for w in plain]
+    strength_before = sum(s["sport"] == "strength" for s in plain[0]["sessions"])
     pilates = {"day": 0, "kind": "pilates", "name": "Pilates", "minutes": 60}
     _settings(runtime, [pilates], mobility={"on": True, "per_week": 2})
     weeks = _weeks(runtime)
     week = weeks[0]
     monday = _on(week, 0)
-    assert any(s["sport"] == "strength" for s in monday)
+    # The class does not take strength's place; strength may move to another day when the
+    # class fills Monday (``[day_load] sessions``, #290 R1).
+    assert sum(s["sport"] == "strength" for s in week["sessions"]) == strength_before
     (lesson,) = [s for s in monday if s.get("fixed")]
     assert lesson["sport"] == "Yoga"
     assert 'pilates "Pilates"' in lesson["description"]
@@ -218,13 +222,17 @@ def test_without_the_kb_table_no_moment_lowers_anything(runtime) -> None:
     _set_method(runtime, _without(_article(runtime), "fixed_kinds"))
     assert "fixed_kinds" not in workout_method.load(runtime.engine).settings
     _settings(runtime, [], mobility={"on": True, "per_week": 2})
-    before = [sum(s["sport"] == "mobility" for s in w["sessions"]) for w in _weeks(runtime)]
+    plain = _weeks(runtime)
+    before = [sum(s["sport"] == "mobility" for s in w["sessions"]) for w in plain]
+    strength_before = sum(s["sport"] == "strength" for s in plain[0]["sessions"])
     yoga = {"day": 0, "kind": "yoga", "name": "Yoga", "minutes": 60}
     gym = {"day": 0, "kind": "strength", "name": "Gym", "minutes": 60}
     _settings(runtime, [yoga, gym], mobility={"on": True, "per_week": 2})
     weeks = _weeks(runtime)
     assert [sum(s["sport"] == "mobility" for s in w["sessions"]) for w in weeks] == before
-    assert any(s["sport"] == "strength" for s in _on(weeks[0], 0))
+    # Without the table the gym moment does not replace strength (it may move off the full
+    # Monday, ``[day_load]``, #290 R1).
+    assert sum(s["sport"] == "strength" for s in weeks[0]["sessions"]) == strength_before
 
 
 def test_a_strength_moment_takes_the_place_of_that_days_strength(runtime) -> None:
