@@ -3,6 +3,7 @@
 // open to a date and Move, or Skip this session (asked first). The plan, intervals.icu and
 // Garmin follow within minutes. A skipped session shows with Put back (#330): it returns
 // exactly as it was before the skip, or a line says why it cannot.
+import { summarySpan } from "./accordion.js";
 import { post } from "./api.js";
 import { esc, hoursMinutes, isNum, number } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -34,7 +35,7 @@ export function skippedHtml(item, { editable = true, tag = "li", cls = "sched-en
 
 /** The folded "Change" control for session `sessionId` on `day`; no day before `today`. */
 export function sessionEditHtml(sessionId, day, today) {
-  return `<details class="collapsible sched-edit"><summary>${esc(t("Change"))}</summary>
+  return `<details class="collapsible sched-edit" name="sched-edit"><summary>${esc(t("Change"))} ${summarySpan(t("Move or skip"))}</summary>
     <div class="filters">
       <label>${esc(t("Move to"))} <input class="btn" type="date" value="${esc(day)}" min="${esc(today)}" data-move-date></label>
       <button class="btn" type="button" data-move="${esc(sessionId)}">${esc(t("Move"))}</button>

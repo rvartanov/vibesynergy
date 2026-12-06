@@ -8,7 +8,7 @@
 // In your own portal (never behind a share link) also: gear of your own (swim gear, a
 // wetsuit; a new one opens with focus), the default gear per sport, and the one-time mapping
 // of your gear to Garmin's (#114), closed once everything is matched.
-import { oneOpenPerGroup } from "../accordion.js";
+import { oneOpenPerGroup, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { esc, isNum, longDate, number, sportName } from "../format.js";
 import { N, t } from "../i18n.js";
@@ -150,7 +150,7 @@ export async function render(view, ctx) {
       <p class="sub">${esc(t("How far your shoes and bikes have gone, and when it's time for new ones. Open an item to change it."))}</p></div></div>
     ${owner ? ownHtml() : ""}
     ${gear.length ? groups : `<p class="empty">${esc(t("No gear yet. Connect Strava to see your shoes and bikes."))}</p>`}
-    ${retired.length ? `<details class="collapsible card"><summary>${esc(t("Retired ({n})", { n: retired.length }))}</summary><ul class="plain gear-list">${retired.map((item) => itemHtml(item, { owner })).join("")}</ul></details>` : ""}
+    ${retired.length ? `<details class="collapsible card" name="gear-cards"><summary>${esc(t("Retired ({n})", { n: retired.length }))} ${summarySpan(retired.map((item) => item.name || item.ref).join(", "))}</summary><ul class="plain gear-list">${retired.map((item) => itemHtml(item, { owner })).join("")}</ul></details>` : ""}
     ${defaultsHtml(data, inUse)}
     ${mapping ? mapCardHtml(mapping) : ""}`;
   bindDefaults(view);
@@ -206,7 +206,7 @@ function defaultsHtml(data, inUse) {
     return `<li><label for="${esc(id)}">${esc(sportName(sport))}</label> <select class="btn" id="${esc(id)}" data-gear-default="${esc(sport)}">${options}</select></li>`;
   }).join("");
   const set = (data.defaults || []).length;
-  return `<details class="collapsible card"><summary>${esc(set ? t("Default gear per sport ({n} set)", { n: set }) : t("Default gear per sport"))}</summary>
+  return `<details class="collapsible card" name="gear-cards"><summary>${esc(t("Default gear per sport"))} ${summarySpan(set ? t("{n} set", { n: set }) : t("None set"))}</summary>
     <p class="sub">${esc(t("Activities from today on without gear count on this item. You can still change it per activity."))}</p>
     <ul class="plain gear-defaults">${rows}</ul><p class="sub" role="status" data-gear-default-status></p></details>`;
 }
@@ -355,7 +355,7 @@ function mapCardHtml(m) {
   if (left || !m.items.length || !m.garmin_collected) {
     return `<section class="card gear-map" aria-labelledby="gear-map-title" data-gear-map>${mapHtml(m)}</section>`;
   }
-  return `<details class="card collapsible gear-map-done"><summary>${esc(t("Gear on Strava and Garmin"))} <span class="sub">· ${esc(t("all matched"))}</span></summary>
+  return `<details class="card collapsible gear-map-done" name="gear-cards"><summary>${esc(t("Gear on Strava and Garmin"))} <span class="sub">· ${esc(t("all matched"))}</span></summary>
     <div class="gear-map" data-gear-map>${mapHtml(m, { heading: false })}</div></details>`;
 }
 

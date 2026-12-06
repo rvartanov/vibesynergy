@@ -102,7 +102,7 @@ function providerHtml(p, data) {
   // Folded once set up; the first time, Anthropic is open so the first key is one step away.
   const open = !data.api_key_set && p === "anthropic";
   const state = p === "local" && data.local_url ? data.local_url : set ? t("Key saved") : t("Not set");
-  return `<details class="settings-field coach-task" data-autosave-skip${open ? " open" : ""}>
+  return `<details class="settings-field coach-task" name="coach-providers" data-autosave-skip${open ? " open" : ""}>
     <summary><strong>${esc(t(PROVIDER_NAMES[p] || p))}</strong> <span class="sub">${esc(state)}</span></summary>
     ${url}
     <label for="${id}">${esc(p === "local" ? t("API key (if the server asks for one)") : t("API key"))}</label>
@@ -124,7 +124,7 @@ function taskCardHtml(entry, data) {
   const spec = data.tasks[task] || {};
   if (entry.runs === "code") {
     const on = spec.on !== false;
-    return `<details class="settings-field coach-task">
+    return `<details class="settings-field coach-task" name="coach-tasks">
     <summary><strong>${name}</strong> <span class="sub">${esc(on ? t("On") : t("Off"))}</span></summary>
     <label class="check"><input type="checkbox" role="switch" name="task-on-${esc(task)}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     <p class="sub">${esc(t(CODE_TASK_TEXT[task] || ""))}</p>
@@ -138,7 +138,7 @@ function taskCardHtml(entry, data) {
     ? `<details class="settings-more"><summary>${esc(t("Always added for {report}", { report: t(JOBS[task]).toLowerCase() }))}</summary><pre class="prompt-rules">${esc((data.rules || {})[task] || "")}</pre></details>`
     : "";
   const line = [on ? t("On") : t("Off"), sched ? sched.time : t("after an event"), spec.model].filter(Boolean).join(" · ");
-  return `<details class="settings-field coach-task">
+  return `<details class="settings-field coach-task" name="coach-tasks">
     <summary><strong>${name}</strong> <span class="sub">${esc(line)}</span></summary>
     <label class="check"><input type="checkbox" role="switch" name="${switchName}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     <label for="${id}-provider">${esc(t("Provider"))}</label>
