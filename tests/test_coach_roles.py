@@ -196,6 +196,8 @@ def test_every_write_tool_has_a_role_policy(runtime) -> None:
     plan_tools = {name for name in writes if name.startswith("vibesynergy_plan_")}
     # Races and events are plan tools too (#91), without the plan_ prefix.
     plan_tools |= set(plan_proposals.RACE_TOOLS)
+    # The athlete's limits change the plan too (#332).
+    plan_tools |= {"vibesynergy_limit_add", "vibesynergy_limit_change", "vibesynergy_limit_end"}
     assert plan_tools == set(plan_proposals.PLAN_TOOLS)
 
 

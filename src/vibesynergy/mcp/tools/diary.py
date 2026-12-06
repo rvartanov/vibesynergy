@@ -15,6 +15,7 @@ from vibesynergy.mcp.server import (
 )
 from vibesynergy.query import (
     journal,
+    limits,
     sleep_quality,
     views,
 )
@@ -167,6 +168,9 @@ def register(kit: ToolKit) -> None:
             "injuries": journal.injuries(
                 engine, today(), include_resolved=include_resolved, days=days
             ),
+            # The athlete's limits in force (#332): lasting conditions to train around,
+            # next to the complaints. All of them, ended ones too: vibesynergy_limits.
+            "limits": limits.for_coach(engine, today()),
             "body_parts": journal.BODY_PARTS,
             "note": journal.NOT_A_DIAGNOSIS,
         }
@@ -257,3 +261,38 @@ def register(kit: ToolKit) -> None:
         )
         warnings = [f["message"] for f in out["flags"] if f["level"] in ("stop", "warn")]
         return diary_changed(out, warnings=warnings)
+
+    # Limits (#332): lasting conditions to train around, next to the complaints -----------
+    # The writes (add, change, end) are plan tools: mcp/tools/orientation.py.
+
+    @tool(READ, "read")
+    def vibesynergy_limits(include_ended: bool = True) -> dict[str, Any]:
+        """The athlete's limits (Health → Complaints → Limits): lasting conditions he trains
+        around ("no jumping while the knee is sore", "no overhead pressing for now"), unlike
+        a complaint, which starts, is followed and ends. Per limit: text (his own words, the
+        source), reading (what VibeSynergy understood: sports paused, suggested_sports (a
+        pause read from his words that waits for his confirmation and does nothing yet),
+        exercises with code or label_contains, action exclude, adjust (take care: his words
+        go on that exercise's step) or allow, and said (his instruction), until, review_on,
+        kind advised or preference, note), read_by (parser or ai), understood (the reading
+        in words), status (active or ended, never deleted), past_until and review_due, and
+        history (old and new text and reading, author, when, the plan revision it caused).
+        A limit narrows what a method offers; it never loosens a safety rule."""
+        return envelope({"limits": limits.listing(engine, today(), include_ended=include_ended)})
+
+    @tool(WRITE, "coach.write")
+    def vibesynergy_limit_from_memory(item_id: str, apply: bool = False) -> dict[str, Any]:
+        """Move one item of the AI coach's memory (vibesynergy_coach_state: the context's
+        constraints, by id) that is really a physical limit into Limits, its text word for
+        word, and retire the memory item (it stays in the memory's history with its undo).
+        One source for the restriction from then on. apply=false (the default) only shows
+        what it would do and how the text reads; apply=true carries it out, and the plan
+        follows like any new limit. Safe to call again when a move was interrupted. The
+        athlete's own agent and the primary AI coach; the history names who moved it."""
+        moved = limits.from_memory(
+            engine, item_id, author=note_source(), today=today(), apply=apply
+        )
+        if not moved.get("applied"):
+            return envelope(moved)
+        followed = limits.follow(rt, moved, author=note_source(), today=today())
+        return diary_changed({**moved, "plan": followed})
