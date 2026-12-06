@@ -38,6 +38,14 @@ the VibeSynergy block is replaced, the other place under "Publish to" follows, a
 update gets a
 ``publication.insight`` audit row. This runs whether or not new workouts are public.
 
+Every place under "Publish to" is checked on its own (#228): a section that was removed or
+edited on Strava is left for review there (never overwritten), and Garmin still gets the
+insight. The workout page shows such a place (``needs_review``) with an action to put the
+section back below the text that is there now (``workout_page.restore_section``). A
+description or insight that changed between the preview and the write (``publication.Stale``,
+an insight written seconds after the run read the description) is previewed again, never
+left for review.
+
 Attempts are keyed by the Strava id (as before #175) or ``garmin:<id>``.
 """
 
@@ -131,6 +139,16 @@ def _first(rt, group: str, refs: list[str], chosen: list[str]) -> tuple[str, str
     return None
 
 
+def _copy(rt, group: str, refs: list[str], destination: str) -> str | None:
+    """The one copy of the workout on ``destination``; None when there is not exactly one."""
+    from vibesynergy.query import publication_format
+
+    found = [r.split(":", 1)[1] for r in refs if r.startswith(f"{destination}:")]
+    if destination == "garmin" and len(found) > 1:  # Zwift's upload and the watch
+        found = [g for g in [publication_format.copy_id(rt, group, "garmin")] if g]
+    return found[0] if len(found) == 1 else None
+
+
 def candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any]]:
     from vibesynergy.query import publication, publication_format, source_removed
 
@@ -213,9 +231,10 @@ def _has_insight_line(owned: str) -> bool:
 
 
 def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any]]:
-    """Published activities whose block lacks the coach's current insight.
+    """Published copies whose block lacks the coach's current insight.
 
-    Every activity with a verified VibeSynergy section on Strava, however it was published
+    Every copy with a verified VibeSynergy section on a place under "Publish to" (each on its
+    own, #228: Strava left for review does not keep Garmin waiting), however it was published
     (the automatic run, the Publish tick, a publish tool), that started within ``LOOKBACK``
     or whose insight the AI coach wrote within ``LOOKBACK`` (a rewrite after a text change
     or a correction, #114). The insight usually arrives with the evening routine or a run the
@@ -256,34 +275,39 @@ def refresh_candidates(rt, *, now: datetime | None = None) -> list[dict[str, Any
     out = []
     for row in rows:
         refs = [r for r in row["sources"] or [] if r not in gone]
-        first = _first(rt, row["group_id"], refs, chosen)
-        if first is None or first not in verified:
-            continue
-        destination, source_id = first
-        owned = verified[first] or ""
-        insight = publication_insight.for_activity(rt.engine, row["group_id"])
-        if insight and insight["text"] in owned:
-            continue
-        if not insight and not _has_insight_line(owned):
-            continue
-        entry = insight["entry_id"] if insight else None
-        key = attempt_key(destination, source_id)
-        seen = tried.get(f"insight:{key}") or {}
-        if seen.get("entry") == entry:
-            if seen.get("state") in DONE:
+        insight = None
+        first = True  # the first place of this workout also brings the others along
+        for destination in chosen:
+            source_id = _copy(rt, row["group_id"], refs, destination)
+            if source_id is None or (destination, source_id) not in verified:
                 continue
-            retry_at = seen.get("retry_at")
-            if retry_at and datetime.fromisoformat(retry_at) > now:
+            owned = verified[(destination, source_id)] or ""
+            if insight is None:
+                insight = publication_insight.for_activity(rt.engine, row["group_id"]) or {}
+            if insight and insight["text"] in owned:
                 continue
-        out.append(
-            {
-                "group_id": row["group_id"],
-                "destination": destination,
-                "source_id": source_id,
-                "strava_id": source_id if destination == "strava" else None,
-                "entry_id": entry,
-            }
-        )
+            if not insight and not _has_insight_line(owned):
+                continue
+            entry = insight["entry_id"] if insight else None
+            key = attempt_key(destination, source_id)
+            seen = tried.get(f"insight:{key}") or {}
+            if seen.get("entry") == entry:
+                if seen.get("state") in DONE:
+                    continue
+                retry_at = seen.get("retry_at")
+                if retry_at and datetime.fromisoformat(retry_at) > now:
+                    continue
+            out.append(
+                {
+                    "group_id": row["group_id"],
+                    "destination": destination,
+                    "source_id": source_id,
+                    "strava_id": source_id if destination == "strava" else None,
+                    "entry_id": entry,
+                    "others": first,
+                }
+            )
+            first = False
     return out
 
 
@@ -363,14 +387,13 @@ def _refresh_insights(rt, summary: dict, lang: str, now: datetime, client) -> No
             )
             if item["state"] != "ready":
                 raise publication.Conflict("Garmin statistics are required before publication")
+            if item["already_published"] and not candidate.get("others", True):
+                # Brought along by this workout's first place earlier in this run.
+                _record(rt, key, now, entry=candidate["entry_id"], state="published", tries=tries)
+                continue
             if not item["already_published"]:
-                result = publication.publish(
-                    rt,
-                    candidate["group_id"],
-                    destination,
-                    item["preview_version"],
-                    language=lang,
-                    client=mine,
+                result = _publish_fresh(
+                    rt, candidate, item, lang, mine, others=candidate.get("others", True)
                 )
                 detail["others"] = _others(result)
         except RateLimited as exc:
@@ -393,8 +416,9 @@ def _refresh_insights(rt, summary: dict, lang: str, now: datetime, client) -> No
                 if isinstance(exc, publication.Conflict)
                 else f"{type(exc).__name__}: {exc}"
             )[:300]
-            review = isinstance(exc, publication.Conflict) and "review" in message.lower()
+            review = _needs_review(exc)
             state = "needs_review" if review else "gave_up" if tries >= MAX_TRIES else "failed"
+            ledger = publication._ledger(rt, destination, candidate["source_id"]) or {}
             _record(
                 rt,
                 key,
@@ -404,6 +428,8 @@ def _refresh_insights(rt, summary: dict, lang: str, now: datetime, client) -> No
                 tries=tries,
                 error=message,
                 retry_at=(now + RETRY * tries).isoformat(),
+                # The verified section it was about: a later publication there clears it.
+                ledger=ledger.get("preview_version"),
             )
             if review:
                 _audit(
@@ -423,6 +449,67 @@ def _refresh_insights(rt, summary: dict, lang: str, now: datetime, client) -> No
         )
         _audit(rt, "ok", candidate, detail, action="publication.insight")
         summary["insight_updated"] += 1
+
+
+def _needs_review(exc: Exception) -> bool:
+    """A conflict that asks for review never fixes itself; a stale preview (``Stale``) and
+    other failures may on a retry."""
+    from vibesynergy.query import publication
+
+    return (
+        isinstance(exc, publication.Conflict)
+        and not isinstance(exc, publication.Stale)
+        and "review" in str(exc).lower()
+    )
+
+
+def _publish_fresh(rt, candidate: dict, item: dict, lang: str, client, *, others=True) -> dict:
+    """Publish with the preview's version. When the description or the insight changed in
+    between (``Stale``: the coach wrote the insight seconds after the preview, #228), preview
+    once more and publish that; a second change in a row is retried by a later run."""
+    from vibesynergy.query import publication
+
+    group, destination = candidate["group_id"], candidate["destination"]
+    try:
+        return publication.publish(
+            rt,
+            group,
+            destination,
+            item["preview_version"],
+            language=lang,
+            client=client,
+            others=others,
+        )
+    except publication.Stale:
+        item = publication.preview(rt, group, destination, language=lang, client=client)
+        if item["state"] != "ready":
+            raise
+        return publication.publish(
+            rt,
+            group,
+            destination,
+            item["preview_version"],
+            language=lang,
+            client=client,
+            others=others,
+        )
+
+
+def needs_review(rt, destination: str, source_id: str, ledger_version: str | None) -> bool:
+    """The automatic run left this published copy for review (#228): its section changed on
+    the platform, so a new insight is no longer put there. Only while the verified section
+    is still the one it was about (``ledger_version``, the ledger's ``preview_version``);
+    any later publication there clears it."""
+    seen = attempts(rt).get(f"insight:{attempt_key(destination, source_id)}") or {}
+    return seen.get("state") == "needs_review" and seen.get("ledger") == ledger_version
+
+
+def reviewed(rt, destination: str, source_id: str, *, now: datetime | None = None) -> None:
+    """The athlete put the section back: no longer left for review; a later insight follows
+    again."""
+    key = f"insight:{attempt_key(destination, source_id)}"
+    if (attempts(rt).get(key) or {}).get("state") == "needs_review":
+        _record(rt, key, now or datetime.now(UTC), state="restored", error=None, tries=0)
 
 
 def _publish_new(rt, found: list, summary: dict, lang: str, now: datetime, client) -> None:
@@ -453,14 +540,7 @@ def _publish_new(rt, found: list, summary: dict, lang: str, now: datetime, clien
             if item["already_published"]:
                 _record(rt, key, now, state="published", tries=tries)
                 continue
-            result = publication.publish(
-                rt,
-                candidate["group_id"],
-                destination,
-                item["preview_version"],
-                language=lang,
-                client=mine,
-            )
+            result = _publish_fresh(rt, candidate, item, lang, mine)
         except RateLimited as exc:
             retry = getattr(exc, "retry_at", None)
             later = retry if isinstance(retry, datetime) and retry > now else now + RETRY
@@ -470,7 +550,7 @@ def _publish_new(rt, found: list, summary: dict, lang: str, now: datetime, clien
         except publication.Conflict as exc:
             message = str(exc)[:300]
             # Conflicts that ask for review never fix themselves; the rest may on a retry.
-            review = "review" in message.lower()
+            review = _needs_review(exc)
             state = "needs_review" if review else "gave_up" if tries >= MAX_TRIES else "failed"
             _record(
                 rt,
