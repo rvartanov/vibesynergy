@@ -527,6 +527,125 @@ def installed_articles(db_path: Path) -> list[dict[str, Any]]:
     ]
 
 
+def current_articles(engine: Any) -> list[dict[str, Any]]:
+    """The active KB articles the builder reads, from a runtime's own database (the KB-write
+    gate's "before"). Only read."""
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import kb_article
+
+    cols = (
+        kb_article.c.slug,
+        kb_article.c.title,
+        kb_article.c.topic,
+        kb_article.c.body_md,
+        kb_article.c.evidence_grade,
+    )
+    with engine.connect() as conn:
+        rows = conn.execute(select(*cols).where(kb_article.c.status == "active")).mappings()
+        return [
+            dict(r)
+            for r in rows
+            if r["slug"] in ARTICLE_SLUGS or r["slug"].startswith(ARTICLE_PREFIX)
+        ]
+
+
+def _repo_docs() -> Path | None:
+    """The repository's ``docs`` folder in a checkout (the tests, CI); None in a wheel."""
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "docs" / "plan-methods").is_dir():
+            return parent / "docs"
+    return None
+
+
+def repo_articles() -> list[dict[str, Any]]:
+    """The builder's articles from the repository's seed texts, for a checkout without the
+    product seed manifest (#331): the workout method (with the methods' shared templates of
+    ``workout-method-additions.md`` while that file exists) and every ``method-*.md``."""
+    import re
+
+    from vibesynergy.query import plan_methods, workout_method
+
+    out: list[dict[str, Any]] = []
+    seed = workout_method.seed_body() or ""
+    docs = _repo_docs()
+    additions = docs / "plan-methods" / "workout-method-additions.md" if docs else None
+    if seed and additions is not None and additions.is_file():
+        found = re.search(r"```toml\n(.*?)```", additions.read_text(encoding="utf-8"), re.S)
+        end = list(re.finditer(r"^```[ \t]*$", seed, re.M))
+        if found and end:
+            cut = end[-1].start()
+            seed = seed[:cut] + found.group(1) + seed[cut:]
+    if seed:
+        out.append(
+            {
+                "slug": "workout-method",
+                "title": "Trainingsmethode",
+                "topic": "workout-method",
+                "body_md": seed,
+            }
+        )
+    for path in sorted((docs / "plan-methods").glob("method-*.md")) if docs else []:
+        body = path.read_text(encoding="utf-8")
+        out.append(
+            {
+                "slug": path.stem,
+                "title": body.splitlines()[0].lstrip("# "),
+                "topic": plan_methods.TOPIC,
+                "body_md": body,
+            }
+        )
+    return out
+
+
+def product_seeds() -> Any:
+    """The product seed module (``kb_seeds``, #331) when this version has it and its
+    manifest is found; else None."""
+    try:
+        from vibesynergy.query import kb_seeds  # pyright: ignore[reportAttributeAccessIssue]
+    except ImportError:
+        return None
+    root = getattr(kb_seeds, "seed_root", lambda: None)()
+    return kb_seeds if root is not None else None
+
+
+@contextmanager
+def fresh_install(
+    where: Path | None = None, *, missing: list[dict[str, Any]] | tuple = ()
+) -> Iterator[Any]:
+    """A scratch database with the knowledge base a fresh install gets (#290 phase C).
+
+    With the product seeds (``docs/kb/seeds.toml``, #331) it is exactly what ``vibesynergy
+    init`` writes: every seed article with its rules and sources (``kb_seeds.sync`` with
+    ``create_only``). Without them, the repository's seed texts (``repo_articles``).
+    ``missing``: articles added only when the KB has no article of that slug (the tests'
+    synthetic season method, until the product seeds hold one). Yields a Runtime."""
+    seeds = product_seeds()
+    base = [] if seeds is not None else repo_articles()
+    with scratch(base, where) as rt:
+        if seeds is not None:
+            seeds.sync(rt.engine, create_only=True)
+        have = {a["slug"] for a in current_articles(rt.engine)}
+        _add(rt.engine, [a for a in missing if a["slug"] not in have])
+        yield rt
+
+
+def _add(engine: Any, articles: list[dict[str, Any]]) -> None:
+    from vibesynergy.query import knowledge
+
+    for article in articles:
+        knowledge.upsert_article(
+            engine,
+            slug=article["slug"],
+            title=article.get("title") or article["slug"],
+            topic=article.get("topic") or "",
+            body_md=article.get("body_md") or "",
+            evidence_grade=article.get("evidence_grade"),
+            author="athlete",
+            status="active",
+        )
+
+
 def _cache_dir() -> Path:
     import os
 
@@ -541,7 +660,6 @@ def scratch(articles: list[dict[str, Any]], where: Path | None = None) -> Iterat
     """A fresh database with only these KB articles, in a temporary folder (under the user
     cache folder unless ``where`` is given) that is removed afterwards. Yields a Runtime."""
     from vibesynergy.core.config import Settings
-    from vibesynergy.query import knowledge
     from vibesynergy.runtime import Runtime
 
     folder = Path(tempfile.mkdtemp(prefix="audit-", dir=where or _cache_dir()))
@@ -551,17 +669,7 @@ def scratch(articles: list[dict[str, Any]], where: Path | None = None) -> Iterat
         rt = Runtime.open(Settings(config_path=config, data_dir=folder / "data"))
         try:
             rt.migrate()
-            for article in articles:
-                knowledge.upsert_article(
-                    rt.engine,
-                    slug=article["slug"],
-                    title=article.get("title") or article["slug"],
-                    topic=article.get("topic") or "",
-                    body_md=article.get("body_md") or "",
-                    evidence_grade=article.get("evidence_grade"),
-                    author="athlete",
-                    status="active",
-                )
+            _add(rt.engine, articles)
             yield rt
         finally:
             rt.close()
@@ -628,6 +736,25 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
 
 
 # --- running ----------------------------------------------------------------------------------
+
+# The invariants no input may break, even before phase B: a crash, a non-deterministic
+# season, training on a rest or race day, a fixed moment off its day, a "sometimes" moment
+# that holds something, a workout that leans on another one, does not read back, has a step
+# without a length (#290 F5) or a target the watch cannot take, and a long session that
+# jumps more than the KB's step or stays under the KB's build-up without a note (#290 F20).
+ALWAYS = (
+    "season.builds",
+    "season.deterministic",
+    "days.rest",
+    "race.day_free",
+    "fixed.optional_empty",
+    "workout.self_contained",
+    "workout.parses",
+    "workout.step_length",
+    "workout.targets",
+    "long.step",
+    "long.grow_start",
+)
 
 
 @dataclass
