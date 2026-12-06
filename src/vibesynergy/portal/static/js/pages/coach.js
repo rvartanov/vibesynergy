@@ -480,6 +480,10 @@ function coachDetailsHtml(entry, names) {
   return `<details name="coach-entry-details"><summary>${t("Details")} ${summarySpan(t("{n} facts", { n: bits.length }))}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
 }
 
+function retractorLabel(author, names) {
+  return authorLabel({ author, meta: {} }, names);
+}
+
 function authorLabel(entry, names) {
   const known = COACH_AUTHORS[entry.author];
   if (known) return t(known);
@@ -522,12 +526,25 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
   const body = entry.advice_mode === "safety_override"
     ? `${safety}<details class="coach-note"><summary>${t("Your AI coach's note")}</summary>${coach}</details>`
     : `${safety}${coach}`;
-  return `<article class="coach-entry" data-entry-type="${esc(entry.entry_type || "")}">
+  const gone = entry.retracted
+    ? `<p class="sub coach-retraction" data-retraction>${esc(t("Retracted by {name} on {when}: {reason}", { name: retractorLabel(entry.retracted.by, names), when: userDateTime(entry.retracted.at), reason: entry.retracted.reason || "" }))}
+        <button class="btn" type="button" data-retract-undo="${esc(String(entry.id))}">${esc(t("Undo retraction"))}</button></p>`
+    : "";
+  const menu = !entry.retracted && entry.id
+    ? `<details class="coach-entry-menu" name="coach-retract"><summary>${esc(t("Retract this message"))}</summary>
+        <label for="retract-reason-${esc(String(entry.id))}">${esc(t("Why should it go?"))}</label>
+        <input class="btn" id="retract-reason-${esc(String(entry.id))}" type="text" maxlength="500" data-retract-reason>
+        <button class="btn" type="button" data-retract="${esc(String(entry.id))}">${esc(t("Retract"))}</button>
+        <p class="sub">${esc(t("The message stays in the history, struck through. You can undo this."))}</p></details>`
+    : "";
+  return `<article class="coach-entry${entry.retracted ? " coach-retracted" : ""}" data-entry-type="${esc(entry.entry_type || "")}">
     <header><span class="chip ${entryTone(entry.entry_type)}">${esc(type)}</span>${second} ${view ? (head ? viewHeadHtml(view) : "") : `<span class="sub">${esc(when)}</span>`}${stale}</header>
-    ${body}
-    ${confirm}
+    ${gone}
+    <div${entry.retracted ? ' class="coach-struck"' : ""}>${body}</div>
+    ${entry.retracted ? "" : confirm}
     ${coachDetailsHtml(entry, names)}
-    ${repliesHtml(entry)}
+    ${entry.retracted ? "" : repliesHtml(entry)}
+    ${menu}
   </article>`;
 }
 
@@ -545,8 +562,9 @@ async function coachFeed(
       subscribeDailyCoaching,
     });
   };
+  const showRetracted = el._showRetracted === true;
   const [feedReply, clientReply] = await Promise.all([
-    get("coach/feed", {}, { timeoutMs: COACH_TIMEOUT_MS }),
+    get("coach/feed", showRetracted ? { include_retracted: "true" } : {}, { timeoutMs: COACH_TIMEOUT_MS }),
     get("mcp_clients").catch(() => ({ data: { names: {} } })),
   ]);
   const data = feedReply.data;
@@ -575,7 +593,44 @@ async function coachFeed(
         ${archive.length ? `<details class="collapsible coach-archive"><summary>${esc(t("Earlier messages ({n})", { n: archive.length }))}</summary>${filter}<div data-archive-list>${byDay(archive)}</div></details>` : ""}`
       : `<p class="empty">${t("No advice from your AI coach yet for this period.")}</p>`;
     el.innerHTML = `<div class="coach-today" data-coach-today hidden></div><p class="sub" data-coach-status role="status" aria-live="polite"></p>
+      <label class="sub"><input type="checkbox" data-show-retracted${showRetracted ? " checked" : ""}> ${esc(t("Show retracted messages"))}</label>
       <div class="coach-feed">${feed}</div>`;
+    el.querySelector("[data-show-retracted]")?.addEventListener("change", (event) => {
+      el._showRetracted = event.target.checked;
+      reload();
+    });
+    for (const button of el.querySelectorAll("[data-retract]")) {
+      button.addEventListener("click", async () => {
+        const input = button.parentElement.querySelector("[data-retract-reason]");
+        const status = el.querySelector("[data-coach-status]");
+        if (!input.value.trim()) {
+          status.textContent = t("Write a reason first.");
+          input.focus();
+          return;
+        }
+        button.disabled = true;
+        try {
+          await post(`coach/retract/${button.dataset.retract}`, { reason: input.value });
+          await reload();
+        } catch (error) {
+          if (!stale() && el.isConnected) status.textContent = t(error.message);
+          button.disabled = false;
+        }
+      });
+    }
+    for (const button of el.querySelectorAll("[data-retract-undo]")) {
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await post(`coach/retract/${button.dataset.retractUndo}/undo`);
+          await reload();
+        } catch (error) {
+          const status = el.querySelector("[data-coach-status]");
+          if (!stale() && el.isConnected) status.textContent = t(error.message);
+          button.disabled = false;
+        }
+      });
+    }
     el.querySelector("[data-archive-type]")?.addEventListener("change", (event) => {
       const wanted = event.target.value;
       for (const article of el.querySelectorAll("[data-archive-list] .coach-entry")) {

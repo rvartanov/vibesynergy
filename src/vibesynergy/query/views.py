@@ -625,6 +625,11 @@ def activity_detail(engine: Engine, parquet: ParquetStore, activity_id: str) -> 
         unified["purpose_mark"] = mark_state(conn, unified["sources"])
     # The threshold proposals and values this activity gave (a marked test or race).
     unified["threshold_values"] = threshold_tests.sources_of(engine, group)
+    # A run with power: does it come from the same source as the running power threshold?
+    # (#327: running power differs between devices, so the zones may not fit.)
+    from vibesynergy.query import thresholds
+
+    unified["power_source"] = thresholds.power_source_check(engine, unified)
     # A purpose chosen on the activity: coaching or not, else automatic (None).
     chosen = next((manual[key] for key in unified["sources"] if key in manual), None)
     unified["coaching_override"] = None if chosen is None else chosen == "coached_by_me"

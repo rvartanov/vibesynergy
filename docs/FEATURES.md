@@ -20,13 +20,16 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   access is the proof), not in the portal or the AI apps.
 - **Login**: password, or a one-time link by mail; "Forgot your password?" by mail.
   Optional second step: a code by mail, or an authenticator app (TOTP) with 10 backup codes.
+  With a second step on, a reset stores the new password only after that step passed. A new
+  password and "log out everywhere" also end every unused login link, reset link and mailed
+  code sent before (#310).
   Brute-force brake (an address with too many wrong attempts waits 15 minutes; wrong
   passwords for your email from elsewhere only slow new places down, up to a minute, and
   never your own devices), sessions per device (log out one or all), a mail on a new login.
 - **Settings → Account**: change the password and the second step (asks the password again),
   see and end your sessions.
 - **Updates**: Settings → System → About this version shows waiting updates with what they
-  bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks the coach passphrase). On the command line
+  bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks your password, or the coach passphrase when there is no account). On the command line
   `vibesynergy update` (`--check`). Each update backs up the database right before the migrations and logs what
   it did; a failed migration puts the backup back only when nothing else wrote to the database
   since (#305), otherwise it leaves the database as it is and says so. A container updates by pulling the new image.
@@ -218,7 +221,8 @@ Details: [SOURCES.md](SOURCES.md).
   A marked test or race gives its thresholds as proposals for you to take over: FTP from a
   ride test (a share of the mean power over the test length; the 20' step, else the best
   20 minutes), CSS from the 400 and 200 m swims, LTHR (the last 20' of the 30' run test)
-  and threshold pace (the whole 30'), and a higher max heart rate from a run or ride. Test
+  and threshold pace (the whole 30'), the running power threshold over the same 30' when the
+  run has power (#327), and a higher max heart rate from a run or ride. Test
   lengths and distances come from the training method in the knowledge base. A test the plan
   splits into parts (the run test's first 10' and last 20') counts when it is recorded as
   laps in a row with no break between them (#317): no warm-up, cool-down, rest or recovery
@@ -283,6 +287,15 @@ Details: [SOURCES.md](SOURCES.md).
   current at once. Where a platform differs, "Not the same everywhere" names each
   difference once with both values (the platform's and your plan's); a push that a
   platform partly kept names the part it kept (#320).
+- **Running power** (#327): a run test with running power also proposes a running power
+  threshold, from the same part of the test as the threshold pace, with the share and the
+  power zones the training method in the knowledge base gives (none without them). Running
+  power zones show next to the heart rate and pace zones, and go to Garmin and intervals.icu
+  with the same "Also in …" boxes. Every power threshold says what it was measured with
+  (the watch, a foot pod, a chest strap; for cycling the power meter or trainer), with the
+  value, in the proposal and in the history; you can type it when you change a value.
+  Running power differs between devices, so a run whose power comes from another source
+  than your threshold says your power zones may not fit it.
 - **Calendar** (Plan → Calendar, `#/schedule`): month or week grid, sessions in their sport's
   colour with their title (week: also time and distance; on a phone the week is a list of
   days); without a view in the address a phone opens on the week and a laptop on the month
@@ -874,6 +887,14 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   is gone, nearby sessions that mention the changed one). The start page and the AI coach see
   what the checks find for the next two weeks. A rule proposal can't overwrite an unrelated
   rule by mistake.
+- **Retract a message** (#80): any message on the Coach page can be retracted from its menu,
+  with a reason, and the retraction undone. It is append-only: a retraction (and its undo) is a
+  new row in the coach decision log, nothing is changed or deleted. A retracted message leaves
+  the feed, search, the alerts, the brief and context of your AI coach and does not count as
+  a run of its task (a missed run stays visible); **Show retracted messages** lists it struck
+  through with who, when and why. An AI app retracts only what it wrote itself, with
+  `vibesynergy_coach_retract`. One entry (779) was removed for good by a one-off data
+  migration, the only exception.
 - **Coach page**: Messages (advice and the active profile), Memory, Working method (with
   Knowledge) and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Season).
@@ -909,10 +930,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 125 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 126 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`). OAuth with your passphrase, or personal access tokens that expire.
+  `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
   VibeSynergy writes its insight as soon as a workout goes public; AI apps read the same

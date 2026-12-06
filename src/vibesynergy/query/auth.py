@@ -215,24 +215,77 @@ def create_account(engine: Engine, email: str) -> dict[str, Any]:
 
 
 def set_password(
-    engine: Engine, account_id: int, password: str, *, keep: str | None = None
+    engine: Engine,
+    account_id: int,
+    password: str | None,
+    *,
+    keep: str | None = None,
+    password_hash: str | None = None,
 ) -> None:
-    """A new password ends every other session (``keep`` is the session that set it)."""
+    """A new password ends every other session (``keep`` is the session that set it) and
+    every link and code sent before it (#310). ``password_hash``: a password already checked
+    and hashed (a reset waiting for its second factor)."""
     acc = account(engine)
     if acc is None or acc["id"] != account_id:
         raise AuthError("No account.")
-    check_password(password, acc["email"])
+    if password_hash is None:
+        check_password(password or "", acc["email"])
+        password_hash = hash_password(password or "")
     now = utc_now()
     with engine.begin() as conn:
         conn.execute(
             update(auth_account)
             .where(auth_account.c.id == account_id)
-            .values(password_hash=hash_password(password), password_set_at=now, updated_at=now)
+            .values(password_hash=password_hash, password_set_at=now, updated_at=now)
         )
         stmt = delete(auth_session).where(auth_session.c.account_id == account_id)
         if keep:
             stmt = stmt.where(auth_session.c.id != keep)
         conn.execute(stmt)
+        _end_links(conn, account_id)
+
+
+def _end_links(conn: Any, account_id: int) -> None:
+    """Every unused sign-in link, reset link and mailed code of the account stops working."""
+    conn.execute(delete(auth_token).where(auth_token.c.account_id == account_id))
+
+
+# A reset while the second factor is on (#310): the new password is stored only after that
+# factor passed, for the session that waits for it.
+RESET_DOC = "auth_reset_pending"
+
+
+def hold_reset(settings: Any, pending_token: str, password_hash: str) -> None:
+    _store(settings).set(
+        RESET_DOC,
+        {
+            "session": _hash(pending_token),
+            "password_hash": password_hash,
+            "until": (utc_now() + PENDING_TTL).isoformat(),
+        },
+    )
+
+
+def finish_reset(engine: Engine, settings: Any, pending_token: str) -> None:
+    """The second factor passed: store a new password held for this session, if any. The
+    session itself stays (it becomes the full one); every other one ends."""
+    store = _store(settings)
+    doc = dict(store.get(RESET_DOC) or {})
+    if not doc or doc.get("session") != _hash(pending_token):
+        return
+    store.set(RESET_DOC, {})
+    if datetime.fromisoformat(doc["until"]) < utc_now():
+        return
+    current = session(engine, pending_token, touch=False)
+    if current is None:
+        return
+    set_password(
+        engine,
+        current.account_id,
+        None,
+        keep=_hash(pending_token),
+        password_hash=doc["password_hash"],
+    )
 
 
 # --- one-time tokens -------------------------------------------------------------------------
@@ -492,11 +545,14 @@ def end_session(engine: Engine, token: str | None) -> None:
 
 
 def end_all_sessions(engine: Engine, account_id: int, *, keep: str | None = None) -> int:
+    """Log out everywhere: every other session, and every unused link and code (#310)."""
     with engine.begin() as conn:
         stmt = delete(auth_session).where(auth_session.c.account_id == account_id)
         if keep:
             stmt = stmt.where(auth_session.c.id != _hash(keep))
-        return conn.execute(stmt).rowcount
+        ended = conn.execute(stmt).rowcount
+        _end_links(conn, account_id)
+        return ended
 
 
 def sessions(engine: Engine, account_id: int, current: str | None = None) -> list[dict[str, Any]]:
@@ -604,22 +660,36 @@ def check_second_factor(engine: Engine, settings: Any, account_id: int, code: st
         return use_token(engine, (code or "").strip(), "mfa_mail") == account_id
     if acc["mfa"] != "totp":
         return True
-    doc = totp_secret(settings)
-    counter = totp_check(doc.get("secret", ""), code, last=doc.get("last"))
-    if counter is not None:
-        _store(settings).set(SECRET_DOC, {**doc, "last": counter})
-        return True
-    backup = _hash((code or "").strip().lower())
-    if backup in (doc.get("backup") or []):
-        _store(settings).set(
-            SECRET_DOC, {**doc, "backup": [b for b in doc["backup"] if b != backup]}
-        )
-        return True
+    store = _store(settings)
+    # Read, check and write under the store lock (#306): two requests at once cannot both
+    # spend the same backup code or TOTP step, nor write back a code just spent.
+    with store.lock(SECRET_DOC):
+        doc = dict(store.get(SECRET_DOC) or {})
+        counter = totp_check(doc.get("secret", ""), code, last=doc.get("last"))
+        if counter is not None:
+            store.set(SECRET_DOC, {**doc, "last": counter})
+            return True
+        backup = _hash((code or "").strip().lower())
+        if backup in (doc.get("backup") or []):
+            store.set(SECRET_DOC, {**doc, "backup": [b for b in doc["backup"] if b != backup]})
+            return True
     return False
 
 
 def backup_codes_left(settings: Any) -> int:
     return len(totp_secret(settings).get("backup") or [])
+
+
+def confirm_method(engine: Engine, login_on: bool) -> str:
+    """How the portal confirms a step that lets an app in (a new access token, an update
+    without a login): ``password`` (the account's, again), ``none`` (being logged in is the
+    check), or ``passphrase`` (the coach passphrase, only while there is no account; #298)."""
+    acc = account(engine)
+    if acc is None:
+        return "passphrase"
+    if acc["password_hash"]:
+        return "password"
+    return "none" if login_on else "passphrase"
 
 
 def clean(engine: Engine, now: datetime | None = None) -> None:

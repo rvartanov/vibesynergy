@@ -825,7 +825,12 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
         raise RunnerError(f"{model_name} lacks what {job} needs", retry=False)
     # What this run is told and given, as one stamp; every entry it writes carries it.
     stamp = prompts.harness_stamp(rt.settings, job, rt.engine)
-    under: dict[str, Any] = {"task": job, "for_date": for_date, "stamp": stamp}
+    under: dict[str, Any] = {
+        "task": job,
+        "for_date": for_date,
+        "stamp": stamp,
+        "run_id": row.get("id"),  # one approval, one run's change (#304)
+    }
     advice_target = _advice_target(job, for_date)
     if advice_target is not None:
         # A daily advice (#90): the day it is for, and why this version is made.

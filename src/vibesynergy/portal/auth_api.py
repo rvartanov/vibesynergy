@@ -8,10 +8,12 @@ or not.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from vibesynergy.portal.auth_gate import COOKIE, auth_required, cookie_value
@@ -70,11 +72,13 @@ _LOCKED = {
 
 
 def _client(request: Request) -> str:
-    # Behind the local reverse proxy the real address is in X-Forwarded-For.
+    # Behind the local reverse proxy the real address is the LAST X-Forwarded-For entry,
+    # the one that proxy added; earlier entries are whatever the visitor sent, and must not
+    # let them pick an address to dodge the failed-attempt limits.
     peer = request.client.host if request.client else ""
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded and peer in ("127.0.0.1", "::1"):
-        return forwarded.split(",")[0].strip()[:64]
+        return forwarded.split(",")[-1].strip()[:64]
     return peer[:64]
 
 
@@ -86,15 +90,7 @@ def _secure(request: Request) -> bool:
 
 def _with_session(request: Request, body: dict[str, Any], token: str) -> JSONResponse:
     response = JSONResponse(body)
-    response.set_cookie(
-        COOKIE,
-        token,
-        max_age=int(auth.SESSION_MAX.total_seconds()),
-        httponly=True,
-        secure=_secure(request),
-        samesite="lax",
-        path="/",
-    )
+    set_session_cookie(response, request, token)
     return response
 
 
@@ -190,34 +186,185 @@ def _send(rt, request: Request, kind: str, to: str, **values: str) -> bool:
     return _mail(rt, to, subject, body.format(**values))
 
 
+# --- the sign-in steps, shared by /login and the MCP approve page (api/oauth.py, #298) ----
+
+
+@dataclass(frozen=True)
+class Step:
+    """Where a passed password, link or code leads: a full session (``done``, or
+    ``password`` when none is set yet) or a wait for the second factor (``mfa``)."""
+
+    next: str
+    token: str
+    method: str | None = None
+
+
+@dataclass(frozen=True)
+class Refusal:
+    error: str
+    status: int
+
+
+def audit_event(rt, action: str, request: Request, outcome: str = "ok") -> None:
+    auth.audit(rt.engine, action, _client(request), outcome)
+
+
+def set_session_cookie(response: Response, request: Request, token: str) -> None:
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=int(auth.SESSION_MAX.total_seconds()),
+        httponly=True,
+        secure=_secure(request),
+        samesite="lax",
+        path="/",
+    )
+
+
+def start_session(
+    rt,
+    request: Request,
+    account_id: int,
+    *,
+    pending_token: str | None = None,
+    reset_hash: str | None = None,
+) -> Step:
+    """A password, link or code passed: a full session, or a wait for the second factor.
+    Always a new token, never the one the browser brought (no session fixation)."""
+    engine = rt.engine
+    acc = auth.account(engine)
+    assert acc is not None
+    client, agent = _client(request), request.headers.get("user-agent", "")
+    if pending_token is None and acc["mfa"] != "none":
+        auth.end_session(engine, cookie_value(request.scope))
+        token = auth.new_session(engine, account_id, mfa_ok=False, client=client, agent=agent)
+        if reset_hash is not None:
+            auth.hold_reset(rt.settings, token, reset_hash)
+        if acc["mfa"] == "mail":
+            code = auth.issue_token(engine, account_id, "mfa_mail", auth.CODE_TTL)
+            _send(rt, request, "code", acc["email"], code=code)
+        return Step("mfa", token, acc["mfa"])
+    if pending_token is not None:
+        auth.finish_reset(engine, rt.settings, pending_token)  # a reset waiting for this factor
+        token = auth.complete_mfa(engine, pending_token, client=client, agent=agent)
+    else:
+        auth.end_session(engine, cookie_value(request.scope))
+        token = auth.new_session(engine, account_id, mfa_ok=True, client=client, agent=agent)
+    audit_event(rt, "auth.login", request)
+    _send(rt, request, "new_login", acc["email"], client=client or "?")
+    return Step("password" if not acc["password_hash"] else "done", token)
+
+
+def check_login(rt, request: Request, email: str, password: str) -> int | Refusal:
+    """The password check with the brake on failed attempts: the account id, or why not."""
+    engine = rt.engine
+    client = _client(request)
+    if reason := auth.lock_reason(engine, email, client):
+        audit_event(rt, "auth.login", request, "locked")
+        return Refusal(_LOCKED[reason], 429)
+    acc = auth.account(engine)
+    ok = bool(
+        acc
+        and acc["email"] == email.strip().lower()
+        and auth.verify_password(password, acc["password_hash"])
+    )
+    if not acc or acc["email"] != email.strip().lower():
+        auth.verify_password(password, None)  # same time as a real check
+    auth.note_attempt(engine, email, client, ok)
+    if not ok:
+        audit_event(rt, "auth.login", request, "refused")
+        return Refusal("That email address or password is not right.", 401)
+    assert acc is not None
+    return acc["id"]
+
+
+def check_code(rt, request: Request, pending_token: str | None, code: str) -> int | Refusal:
+    """The second factor for a session that waits for it, with the same brake."""
+    engine = rt.engine
+    current = auth.session(engine, pending_token, touch=False)
+    acc = auth.account(engine)
+    if current is None or current.mfa_ok or acc is None:
+        return Refusal("The login has expired. Start again.", 401)
+    client = _client(request)
+    if reason := auth.lock_reason(engine, acc["email"], client):
+        return Refusal(_LOCKED[reason], 429)
+    ok = auth.check_second_factor(engine, rt.settings, acc["id"], code)
+    auth.note_attempt(engine, acc["email"], client, ok)
+    if not ok:
+        audit_event(rt, "auth.mfa", request, "refused")
+        return Refusal("That code is not right.", 401)
+    return acc["id"]
+
+
+def send_login_link(rt, request: Request, email: str, url: Callable[[str], str]) -> None:
+    """Mail a one-time login link when the address is the account's; silent otherwise.
+    ``url`` turns the token into the link (after ``#``, so it never reaches a log)."""
+    engine = rt.engine
+    acc = auth.account(engine)
+    if (
+        acc
+        and acc["email"] == email.strip().lower()
+        and auth.mail_allowed(engine, "link", _client(request))
+    ):
+        token = auth.issue_token(engine, acc["id"], "login", auth.LINK_TTL)
+        _send(rt, request, "link", acc["email"], url=url(token))
+        audit_event(rt, "auth.link.sent", request)
+
+
+def use_login_link(rt, request: Request, token: str) -> int | Refusal:
+    account_id = auth.use_token(rt.engine, token, "login") or auth.use_token(
+        rt.engine, token, "setup"
+    )
+    if account_id is None:
+        audit_event(rt, "auth.link.used", request, "refused")
+        return Refusal("This link has expired or was used. Ask for a new one.", 401)
+    return account_id
+
+
+def recheck_password(rt, request: Request, password: str | None) -> Refusal | None:
+    """Asking the password again for a change that matters (how you log in, a new access
+    token), with the same brake as the login itself: a stolen open session alone cannot
+    lock you out. None when it is right, or when no password is set yet."""
+    engine = rt.engine
+    acc = auth.account(engine)
+    if acc is None or not acc["password_hash"]:
+        return None
+    client = _client(request)
+    if reason := auth.lock_reason(engine, acc["email"], client):
+        return Refusal(_LOCKED[reason], 429)
+    ok = auth.verify_password(password or "", acc["password_hash"])
+    auth.note_attempt(engine, acc["email"], client, ok)
+    if not ok:
+        audit_event(rt, "auth.recheck", request, "refused")
+        return Refusal("Your current password is not right.", 401)
+    return None
+
+
 def build_auth_router(rt) -> APIRouter:
     router = APIRouter()
     engine = rt.engine
 
-    def audit(action: str, request: Request, outcome: str = "ok") -> None:
-        auth.audit(engine, action, _client(request), outcome)
-
     def finish(
-        request: Request, account_id: int, *, pending_token: str | None = None
+        request: Request,
+        account_id: int,
+        *,
+        pending_token: str | None = None,
+        reset_hash: str | None = None,
     ) -> JSONResponse:
-        """A password, link or code passed: a full session, or a wait for the second factor."""
-        acc = auth.account(engine)
-        assert acc is not None
-        client, agent = _client(request), request.headers.get("user-agent", "")
-        if pending_token is None and acc["mfa"] != "none":
-            token = auth.new_session(engine, account_id, mfa_ok=False, client=client, agent=agent)
-            if acc["mfa"] == "mail":
-                code = auth.issue_token(engine, account_id, "mfa_mail", auth.CODE_TTL)
-                _send(rt, request, "code", acc["email"], code=code)
-            return _with_session(request, {"next": "mfa", "method": acc["mfa"]}, token)
-        if pending_token is not None:
-            token = auth.complete_mfa(engine, pending_token, client=client, agent=agent)
-        else:
-            token = auth.new_session(engine, account_id, mfa_ok=True, client=client, agent=agent)
-        audit("auth.login", request)
-        _send(rt, request, "new_login", acc["email"], client=client or "?")
-        nxt = "password" if not acc["password_hash"] else "done"
-        return _with_session(request, {"next": nxt}, token)
+        """``reset_hash``: a reset's new password, stored once the second factor passed."""
+        step = start_session(
+            rt, request, account_id, pending_token=pending_token, reset_hash=reset_hash
+        )
+        body: dict[str, Any] = {"next": step.next}
+        if step.method:
+            body["method"] = step.method
+        return _with_session(request, body, step.token)
+
+    def refused(result: Refusal) -> JSONResponse:
+        return JSONResponse({"error": result.error}, result.status)
+
+    def audit(action: str, request: Request, outcome: str = "ok") -> None:
+        audit_event(rt, action, request, outcome)
 
     @router.get("/auth/state")
     def state(request: Request) -> dict[str, Any]:
@@ -234,73 +381,31 @@ def build_auth_router(rt) -> APIRouter:
 
     @router.post("/auth/login")
     def login(body: Login, request: Request) -> JSONResponse:
-        client = _client(request)
-        if reason := auth.lock_reason(engine, body.email, client):
-            audit("auth.login", request, "locked")
-            return JSONResponse({"error": _LOCKED[reason]}, 429)
-        acc = auth.account(engine)
-        ok = bool(
-            acc
-            and acc["email"] == body.email.strip().lower()
-            and auth.verify_password(body.password, acc["password_hash"])
-        )
-        if not acc or acc["email"] != body.email.strip().lower():
-            auth.verify_password(body.password, None)  # same time as a real check
-        auth.note_attempt(engine, body.email, client, ok)
-        if not ok:
-            audit("auth.login", request, "refused")
-            return JSONResponse({"error": "That email address or password is not right."}, 401)
-        assert acc is not None
-        return finish(request, acc["id"])
+        result = check_login(rt, request, body.email, body.password)
+        if isinstance(result, Refusal):
+            return refused(result)
+        return finish(request, result)
 
     @router.post("/auth/mfa")
     def mfa(body: Code, request: Request) -> JSONResponse:
         token = cookie_value(request.scope)
-        current = auth.session(engine, token, touch=False)
-        acc = auth.account(engine)
-        if current is None or current.mfa_ok or acc is None:
-            return JSONResponse({"error": "The login has expired. Start again."}, 401)
-        client = _client(request)
-        if reason := auth.lock_reason(engine, acc["email"], client):
-            return JSONResponse({"error": _LOCKED[reason]}, 429)
-        ok = auth.check_second_factor(engine, rt.settings, acc["id"], body.code)
-        auth.note_attempt(engine, acc["email"], client, ok)
-        if not ok:
-            audit("auth.mfa", request, "refused")
-            return JSONResponse({"error": "That code is not right."}, 401)
-        return finish(request, acc["id"], pending_token=token)
+        result = check_code(rt, request, token, body.code)
+        if isinstance(result, Refusal):
+            return refused(result)
+        return finish(request, result, pending_token=token)
 
     @router.post("/auth/link")
     def send_link(body: Email, request: Request) -> dict[str, Any]:
-        acc = auth.account(engine)
-        client = _client(request)
-        if (
-            acc
-            and acc["email"] == body.email.strip().lower()
-            and auth.mail_allowed(engine, "link", client)
-        ):
-            token = auth.issue_token(engine, acc["id"], "login", auth.LINK_TTL)
-            _send(
-                rt,
-                request,
-                "link",
-                acc["email"],
-                url=f"{_base_url(rt, request)}/login#link={token}",
-            )
-            audit("auth.link.sent", request)
+        base = _base_url(rt, request)
+        send_login_link(rt, request, body.email, lambda token: f"{base}/login#link={token}")
         return {"sent": True}  # the same answer for any address
 
     @router.post("/auth/link/use")
     def use_link(body: Token, request: Request) -> JSONResponse:
-        account_id = auth.use_token(engine, body.token, "login") or auth.use_token(
-            engine, body.token, "setup"
-        )
-        if account_id is None:
-            audit("auth.link.used", request, "refused")
-            return JSONResponse(
-                {"error": "This link has expired or was used. Ask for a new one."}, 401
-            )
-        return finish(request, account_id)
+        result = use_login_link(rt, request, body.token)
+        if isinstance(result, Refusal):
+            return refused(result)
+        return finish(request, result)
 
     @router.post("/auth/reset")
     def send_reset(body: Email, request: Request) -> dict[str, Any]:
@@ -334,8 +439,11 @@ def build_auth_router(rt) -> APIRouter:
             return JSONResponse(
                 {"error": "This link has expired or was used. Ask for a new one."}, 401
             )
-        auth.set_password(engine, account_id, body.password)  # ends every session
         audit("auth.reset.used", request)
+        if acc["mfa"] != "none":
+            # The second factor first (#310): the new password is stored when it passes.
+            return finish(request, account_id, reset_hash=auth.hash_password(body.password))
+        auth.set_password(engine, account_id, body.password)  # ends every session and link
         return finish(request, account_id)
 
     # --- logged in (the gate lets /auth through, so each route checks the session) ---------
@@ -348,20 +456,10 @@ def build_auth_router(rt) -> APIRouter:
         return token, current
 
     def recheck(request: Request, password: str | None) -> None:
-        """Changing how you log in asks for the password again (once one is set), with the
-        same brake as the login itself: a stolen open session alone cannot lock you out."""
-        acc = auth.account(engine)
-        assert acc is not None
-        if not acc["password_hash"]:
-            return
-        client = _client(request)
-        if reason := auth.lock_reason(engine, acc["email"], client):
-            raise HTTPException(status_code=429, detail=_LOCKED[reason])
-        ok = auth.verify_password(password or "", acc["password_hash"])
-        auth.note_attempt(engine, acc["email"], client, ok)
-        if not ok:
-            audit("auth.recheck", request, "refused")
-            raise auth.AuthError("Your current password is not right.")
+        if result := recheck_password(rt, request, password):
+            if result.status == 429:
+                raise HTTPException(status_code=429, detail=result.error)
+            raise auth.AuthError(result.error)
 
     @router.post("/auth/password")
     def change_password(body: Password, request: Request) -> dict[str, Any]:

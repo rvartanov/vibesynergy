@@ -436,6 +436,7 @@ def _previous_weekly(conn, monday: date) -> dict | None:
     """Last week's coach note, when one was written. Internal reviews are not read."""
     from sqlalchemy import desc
 
+    from vibesynergy.query.coach_retract import not_retracted
     from vibesynergy.store.schema import coach_decision_log
 
     row = (
@@ -445,6 +446,7 @@ def _previous_weekly(conn, monday: date) -> dict | None:
                 coach_decision_log.c.subject_id == SUBJECT,
                 coach_decision_log.c.for_date == monday - timedelta(days=7),
                 coach_decision_log.c.entry_type == "weekly",
+                not_retracted(),
             )
             .order_by(desc(coach_decision_log.c.id))
             .limit(1)
