@@ -14,6 +14,9 @@ COPY src ./src
 # force-include, #119, #142).
 COPY docs/COACH_PROTOCOL.md ./docs/COACH_PROTOCOL.md
 COPY docs/workout-method.md ./docs/workout-method.md
+COPY docs/kb ./docs/kb
+COPY docs/coach-prompts ./docs/coach-prompts
+COPY docs/plan-methods ./docs/plan-methods
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.13-slim
