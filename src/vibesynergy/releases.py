@@ -1195,6 +1195,20 @@ ITEMS: tuple[Item, ...] = (
         "proposal_id and link.",
     ),
     Item(
+        "327-running-power",
+        "you",
+        "A run test with running power also gives a running power threshold and its zones, "
+        "from your training method. Take it over on Zones & thresholds, also in Garmin and "
+        "intervals.icu if you like; each power value says what it was measured with.",
+    ),
+    Item(
+        "327-ai-running-power",
+        "ai",
+        "vibesynergy_thresholds and vibesynergy_threshold_test include threshold_power for "
+        "running (from the KB method's run_test.evaluation.power_pct and [run_power] zones) "
+        "with power_source; vibesynergy_coach_threshold_propose takes power_source.",
+    ),
+    Item(
         "332-limits",
         "you",
         "Health → Complaints has Limits: things you train around for longer, such as exercises "
@@ -1211,6 +1225,13 @@ ITEMS: tuple[Item, ...] = (
         "advisory one proposes, or applies a chat agreement when the app may. Limits are in "
         "vibesynergy_injuries and vibesynergy_coach_state; vibesynergy_limit_from_memory moves "
         "a coach-memory item into a limit word for word.",
+    ),
+    Item(
+        "298-portal-signin",
+        "you",
+        "Approving an AI app now uses your portal login: the same password, link by mail and "
+        "second step. Already logged in on that address? Then you only confirm what the app may "
+        "do. The separate passphrase is only for an installation without a portal account.",
     ),
     Item(
         "80-retract",

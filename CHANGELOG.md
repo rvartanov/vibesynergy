@@ -26,6 +26,21 @@ The short "What changed" the portal shows after an update is in
   last: an eased key session counts as an easy one, and a key or long session takes the
   place of an easier session on another day before it is left out. A week that ends far
   below its target hours this way says so in the notes.
+- Running power (#327): a run test with running power now also gives a running power
+  threshold, from the same part of the test as the threshold pace, and running power zones,
+  both as the training method in the knowledge base says (without them in the method there
+  is none, and the test says why). You take it over on Zones & thresholds like the other
+  values, and with "Also in Garmin" / "Also in intervals.icu" the value and its zones go
+  there too and are checked. Each power threshold, also the cycling FTP, keeps what it was
+  measured with; a run whose power comes from another device says your power zones may not
+  fit it, because running power differs between devices.
+- Approving an AI app with your portal login (#298): the page that opens when an AI app
+  (an AI coach, a chat app) connects now asks you to log in with your VibeSynergy account,
+  with the same password, link by mail, second step and limits on wrong attempts as the
+  portal. Already logged in to the portal on that address? Then you only confirm the app and
+  what it may do. The separate passphrase is only used while there is no portal account; apps
+  you approved before keep working. A new personal token in Settings is confirmed with your
+  password.
 - A strength step for an exercise your limit names now carries only your instruction for it
   ("RDL only to knee height, back neutral"), never the sentence describing the complaint,
   and is never cut off mid-instruction: when it is too long, whole instructions are left out

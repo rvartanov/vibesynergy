@@ -29,7 +29,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
 - **Settings → Account**: change the password and the second step (asks the password again),
   see and end your sessions.
 - **Updates**: Settings → System → About this version shows waiting updates with what they
-  bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks the coach passphrase). On the command line
+  bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks your password, or the coach passphrase when there is no account). On the command line
   `vibesynergy update` (`--check`). Each update backs up the database right before the migrations and logs what
   it did; a failed migration puts the backup back only when nothing else wrote to the database
   since (#305), otherwise it leaves the database as it is and says so. A container updates by pulling the new image.
@@ -221,7 +221,8 @@ Details: [SOURCES.md](SOURCES.md).
   A marked test or race gives its thresholds as proposals for you to take over: FTP from a
   ride test (a share of the mean power over the test length; the 20' step, else the best
   20 minutes), CSS from the 400 and 200 m swims, LTHR (the last 20' of the 30' run test)
-  and threshold pace (the whole 30'), and a higher max heart rate from a run or ride. Test
+  and threshold pace (the whole 30'), the running power threshold over the same 30' when the
+  run has power (#327), and a higher max heart rate from a run or ride. Test
   lengths and distances come from the training method in the knowledge base. A test the plan
   splits into parts (the run test's first 10' and last 20') counts when it is recorded as
   laps in a row with no break between them (#317): no warm-up, cool-down, rest or recovery
@@ -286,6 +287,15 @@ Details: [SOURCES.md](SOURCES.md).
   current at once. Where a platform differs, "Not the same everywhere" names each
   difference once with both values (the platform's and your plan's); a push that a
   platform partly kept names the part it kept (#320).
+- **Running power** (#327): a run test with running power also proposes a running power
+  threshold, from the same part of the test as the threshold pace, with the share and the
+  power zones the training method in the knowledge base gives (none without them). Running
+  power zones show next to the heart rate and pace zones, and go to Garmin and intervals.icu
+  with the same "Also in …" boxes. Every power threshold says what it was measured with
+  (the watch, a foot pod, a chest strap; for cycling the power meter or trainer), with the
+  value, in the proposal and in the history; you can type it when you change a value.
+  Running power differs between devices, so a run whose power comes from another source
+  than your threshold says your power zones may not fit it.
 - **Calendar** (Plan → Calendar, `#/schedule`): month or week grid, sessions in their sport's
   colour with their title (week: also time and distance; on a phone the week is a list of
   days); without a view in the address a phone opens on the week and a laptop on the month
@@ -927,7 +937,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Any AI app over MCP** (Claude, ChatGPT, local models): 126 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
-  `publish`, `sql`). OAuth with your passphrase, or personal access tokens that expire.
+  `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an
+  account), or personal access tokens that expire.
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
   VibeSynergy writes its insight as soon as a workout goes public; AI apps read the same

@@ -26,3 +26,8 @@ test("a push that was partly kept names exactly the part", () => {
   assert.match(text, /^Garmin: not taken over: lactate threshold pace in the profile\. It kept its own value/);
   assert.equal(resultsText([{ platform: "garmin", ok: true }]), "Garmin: done.");
 });
+
+test("other running power zones on a platform get their own line (#327)", () => {
+  const line = mismatchLine({ platform: "intervals", metric: "power_zones", platform_value: [55, 75], plan_value: [80, 90] });
+  assert.equal(line, "intervals.icu has other running power zones than your plan");
+});
