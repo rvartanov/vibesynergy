@@ -902,8 +902,16 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
         system = system_blocks(rt, job, prefix, ttl)
     except prompts.PromptError as exc:
         raise RunnerError(str(exc), retry=False) from exc
+    # The task's reasoning level (#291), fitted to what the model takes (#295); in the run
+    # log for the cost report. It is not part of the shared cached prefix (#260).
+    from vibesynergy.coach_runner import catalog
+
+    spec = catalog.reasoning(rt, provider, model_name)
+    reasoning = catalog.resolve(spec, runner_settings.reasoning_choice(cfg, job))
+    options = request_options(provider, model_name, reasoning, spec)
     harness: dict[str, Any] = {
         "version": contract.HARNESS_VERSION,
+        "reasoning": reasoning,
         "stamp": stamp,
         "rules": prompts.RULES_VERSION,
         "prompt": prompts.prompt_version(rt.settings, job, rt.engine),
@@ -981,9 +989,13 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             "system": system,
             "tools": tools,
             "messages": messages,
-            # Thinking, effort and prompt caching where the provider has them (#96).
-            **request_options(provider, model_name, cfg.effort),
+            # Thinking, the reasoning level and prompt caching where the provider has them.
+            **options,
         }
+        budget = (request.get("thinking") or {}).get("budget_tokens")
+        if budget and budget >= request["max_tokens"]:
+            # A thinking budget must stay below max_tokens; near the run's end, none.
+            request.pop("thinking")
         # When the prefix was last used: its cache lifetime runs from here (keep warm).
         harness["cache"]["last_call"] = utc_now().isoformat()
         try:

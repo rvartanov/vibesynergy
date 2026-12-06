@@ -1194,6 +1194,18 @@ ITEMS: tuple[Item, ...] = (
         "(status applied, change_id, undo). Every proposal answers status waiting with its "
         "proposal_id and link.",
     ),
+    Item(
+        "295-model-picker",
+        "you",
+        "Settings → AI coach → Tasks: pick the model from your provider's own list, and choose "
+        "per task how much your AI coach reasons. Only the levels the model takes are shown.",
+    ),
+    Item(
+        "291-ai-harness-reasoning",
+        "ai",
+        "vibesynergy_harness_tasks shows each task's reasoning level next to its provider and "
+        "model; vibesynergy_model_runs and the cost report group runs by level.",
+    ),
 )
 
 VERSION = RELEASES[0].version

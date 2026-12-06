@@ -10,7 +10,16 @@ from typing import Any
 
 from sqlalchemy import select
 
-from vibesynergy.coach_runner import JOBS, MODEL, MODELS, contact, prompts, registry, runner
+from vibesynergy.coach_runner import (
+    JOBS,
+    MODEL,
+    MODELS,
+    catalog,
+    contact,
+    prompts,
+    registry,
+    runner,
+)
 from vibesynergy.coach_runner import schedule as runner_schedule
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import CACHE_CONTROL
@@ -36,6 +45,14 @@ def overview(rt) -> dict[str, Any]:
         "keys": cfg.keys,
         "local_url": cfg.local_url,
         "model_choices": list(MODELS),
+        # The provider's own model lists, cached (#295), and the reasoning each model takes:
+        # from the list, else the hints (#291). Defaults per task for "Default (…)".
+        "catalog": catalog.state(rt),
+        "reasoning_hints": catalog.hints(),
+        "reasoning_levels": list(catalog.LEVELS),
+        "reasoning_defaults": {
+            task: runner_settings.default_reasoning(cfg, task) for task in runner_settings.TASKS
+        },
         "max_turns": cfg.max_turns,
         "max_output_tokens": cfg.max_output_tokens,
         "usage": {**used, "share": round(used["cost_usd"] / cap, 4) if cap else None},
@@ -97,6 +114,15 @@ def _advice(rt, cfg) -> dict[str, Any]:
         "debounce_minutes": int(triggers.collapse_window(cfg).total_seconds() // 60),
         "collapse_minutes": int(triggers.collapse_window(cfg).total_seconds() // 60),
     }
+
+
+def models(rt, provider: str, *, force: bool = False) -> dict[str, Any]:
+    """A provider's model list (#295): fetched now (``force``, the refresh button) or when the
+    kept one is older than ``catalog.TTL``."""
+    if provider not in runner_settings.PROVIDERS:
+        raise SettingsError("Choose one of the listed providers.")
+    found = catalog.refresh(rt, provider) if force else catalog.refresh_if_stale(rt, provider)
+    return {"provider": provider, **found}
 
 
 def save_settings(rt, changes: dict[str, Any]) -> dict[str, Any]:
@@ -225,6 +251,7 @@ def harness_tasks(rt) -> list[dict[str, Any]]:
                 "schedule": sched,
                 "provider": spec.get("provider"),
                 "model": spec.get("model"),
+                "reasoning": spec.get("reasoning") or data["reasoning_defaults"].get(task),
                 "last_run": run,
             }
         )

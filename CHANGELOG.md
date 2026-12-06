@@ -13,6 +13,16 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the
+  models your provider offers, fetched with your own key, newest first with their names,
+  with a refresh button and when the list was fetched. When the provider can't be reached
+  the last list stays and the page says so; you can still type a name. A model that is no
+  longer offered is marked, and saving a name the provider does not list is refused.
+- Choose how much your AI coach reasons per task (#291): off, low, medium, high, extra high
+  or maximum, only the levels the chosen model takes. More for plan revision and the
+  reviews, less for the daily advice by default; the cost report shows the level per task.
+  Settings saved before keep working with the task's default.
+
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer

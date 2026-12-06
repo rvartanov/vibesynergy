@@ -59,8 +59,8 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    provider (the Messages format or the OpenAI format; `coach_runner/model.py`), with the
    provider and model chosen per task in Settings → AI coach (the defaults are in
    `coach_runner/__init__.py`; #88 and #96 changed none of them). Where the provider has
-   them: adaptive thinking with effort `high` (`[coach_runner] effort`) and prompt caching;
-   elsewhere they are left out and the run is the same otherwise. Prompt caching: see
+   them: the task's reasoning level (below) and prompt caching; elsewhere they are left out
+   and the run is the same otherwise. Prompt caching: see
    "Prompt caching" below. No refusal fallback to another model: a refused run fails.
 6. **Report.** After the loop the runner finds the entry by its idempotency key and checks
    it against the task's contract once more. Its text is mailed through `alerts.deliver`
@@ -693,7 +693,8 @@ still works: a run with "brick" in its name and that day's ride.
 2. In VibeSynergy, Settings → AI coach → Coach via API → AI providers: paste the key under its
    provider (it is never shown again; a key in another provider's form is refused), check
    the monthly limit, switch it on.
-3. Per task, choose the provider and model when you want another than the default.
+3. Per task, choose the provider, the model and the reasoning level when you want another
+   than the default (see "Model list and reasoning level" below).
 4. Turn off the routines in your AI app that do the same jobs ("Coach
    ochtend", "Coach avond", "Coach weekreview"). Otherwise both
    run: the entries stay single (same idempotency keys) but you pay twice and get two
@@ -701,6 +702,46 @@ still works: a run with "brick" in its name and that day's ride.
 5. Watch the first day: Settings → AI coach shows the last run per job and this month's usage.
 
 Switching back: switch it off in VibeSynergy and turn the routines on again.
+
+## Model list and reasoning level (#295, #291)
+
+**Model list.** Settings → AI coach → Tasks picks a task's model from the provider's own list
+(`coach_runner/catalog.py`), fetched with the athlete's key from the provider's model-list
+endpoint: Anthropic `GET /v1/models` (through the `anthropic` SDK), and `GET {base}/models`
+in the OpenAI format for OpenAI, xAI and a local server. The list is kept in the runner's
+encrypted store for 12 hours (`catalog.TTL`); the page fetches an older list again once per
+page load, and **Refresh model list** under each provider fetches it at once. A failed fetch
+keeps the last list with the error and its time, and counts as a try for the same 12 hours.
+Before the first fetch the page shows the models VibeSynergy knew before (`catalog.FALLBACK`),
+marked as such; free typing always works, for a server without a list. Models in an
+OpenAI-format list that cannot chat (embeddings, speech, images) are left out. Newest
+first, with the provider's display name where it gives one; a chosen model that is no longer
+in the list is marked. On save a changed model must be in the provider's fetched list (no
+list: any name); a model that left the list since does not block saving the rest. The key
+goes only to its own provider and is never in a list, an error, a log line or a response.
+
+**Reasoning level** per task: `off`, `low`, `medium`, `high`, `xhigh` or `max`, stored with
+the task's provider and model (`""` is the task's default). What a model takes comes from
+Anthropic's list (`capabilities`: effort levels with adaptive thinking, or a thinking
+budget); the OpenAI format lists ids only, so `catalog.REASONING_HINTS` is the one documented
+mapping: OpenAI's `o*` and `gpt-5*` models (not `*-chat`) take `reasoning_effort` low, medium
+and high, xAI's `grok-3-mini*` low and high, and a Claude model missing from the list keeps
+the rule from before the lists (Haiku 4.5 a budget, the others the effort levels). A model
+with neither has no setting and the page hides it. Sent as:
+
+| Model takes | Request |
+|---|---|
+| effort levels (Claude) | `thinking: {type: adaptive}` and `output_config.effort` |
+| a thinking budget (Claude) | `thinking: {type: enabled, budget_tokens}`: low 1024, medium 4000, high 8000; `off` sends none |
+| `reasoning_effort` (OpenAI format) | `reasoning_effort`; OpenAI also gets `max_completion_tokens` instead of `max_tokens` |
+
+A level the model does not take is fitted down to the nearest one it does (`catalog.resolve`),
+so a stored choice never fails a run. Defaults: `medium` for the morning and evening advice,
+the injury check and the check-in reaction, `low` for the line under a public activity, `high`
+for every other task. An `effort` in `[coach_runner]` of config.toml is every task's default
+instead, as before. The level is not part of the shared cached prefix: the tools and system
+blocks are byte for byte the same at every level (a test checks it). Each run keeps its level
+in the run log (`harness.reasoning`) and the cost report groups by task, provider and level.
 
 ## Prompt caching (#260)
 

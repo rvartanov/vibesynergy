@@ -24,12 +24,20 @@ class RunnerChange(BaseModel):
     monthly_cap_usd: float | None = None
     schedule: dict[str, dict[str, Any]] | None = None
     models: dict[str, str] | None = None
-    tasks: dict[str, dict[str, str | bool]] | None = None  # bool: an event task's "on"
+    # {"provider", "model", "reasoning"} per task; bool: an event task's "on"
+    tasks: dict[str, dict[str, str | bool]] | None = None
     local_url: str | None = None
     # {"max_runs": automatic updates per day, "collapse_minutes": the quiet wait, #260}
     advice: dict[str, int] | None = None
     contact: dict[str, Any] | None = None  # the contact window: {"on", "start", "end"}
     caching: dict[str, bool | str] | None = None  # {"keep_warm", "ttl", "local_hints"}, #260
+
+
+class ModelList(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str
+    force: bool = False  # the refresh button; otherwise only when the kept list is old
 
 
 class TestRun(BaseModel):
@@ -76,6 +84,14 @@ def build_coach_runner_router(rt: Runtime) -> APIRouter:
     def runner_settings(body: RunnerChange) -> Any:
         try:
             return {"data": runner_q.save_settings(rt, body.model_dump(exclude_none=True))}
+        except runner_q.SettingsError as exc:
+            return _bad(str(exc))
+
+    @router.post("/coach-runner/models")
+    def runner_models(body: ModelList) -> Any:
+        """A provider's model list (#295), fetched with its own key; never the key itself."""
+        try:
+            return {"data": runner_q.models(rt, body.provider, force=body.force)}
         except runner_q.SettingsError as exc:
             return _bad(str(exc))
 

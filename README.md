@@ -81,8 +81,7 @@ live yet, and there are no dates.
   measurements ([#219](https://github.com/rvartanov/vibesynergy/issues/219)).
 - **AI coach and apps:** a chat window with the AI coach ([#124](https://github.com/rvartanov/vibesynergy/issues/124));
   AI apps carrying out plan changes you agreed to ([#319](https://github.com/rvartanov/vibesynergy/issues/319));
-  connecting an AI app with your normal portal sign-in, without a separate passphrase ([#298](https://github.com/rvartanov/vibesynergy/issues/298));
-  choosing the model and reasoning level per task ([#295](https://github.com/rvartanov/vibesynergy/issues/295), [#291](https://github.com/rvartanov/vibesynergy/issues/291)).
+  connecting an AI app with your normal portal sign-in, without a separate passphrase ([#298](https://github.com/rvartanov/vibesynergy/issues/298)).
 - **Portal:** a new layout from the UI review ([#247](https://github.com/rvartanov/vibesynergy/issues/247));
   one period picker for all charts ([#296](https://github.com/rvartanov/vibesynergy/issues/296));
   clearer alerts that say when something is resolved ([#224](https://github.com/rvartanov/vibesynergy/issues/224));
@@ -168,8 +167,8 @@ Personal access tokens are made on the same page and always expire (30, 90 or 36
 The AI coach runs inside VibeSynergy on your own API key (Anthropic, OpenAI, xAI or a local
 server). It is off until you switch it on in **Settings → AI coach**; switching it on is
 recommended, because the daily advice, the reviews and the plan adjustments come from it.
-Each task (morning advice, week review, race brief, and more) has its own switch, schedule
-and model. A revision of your season plan, and a change you ask for yourself, apply at once
+Each task (morning advice, week review, race brief, and more) has its own switch, schedule,
+model and reasoning level; the model comes from your provider's own list. A revision of your season plan, and a change you ask for yourself, apply at once
 and can be undone in one go (Plan → Season). New thresholds, and changes without a basis,
 wait for your approval. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).
 

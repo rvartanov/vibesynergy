@@ -405,7 +405,7 @@ def due(rt, cfg, now: datetime | None = None) -> list[dict[str, Any]]:
 def keep_warm(rt, run_key: str, for_date: date, payload: dict[str, Any], *, client=None):
     """One keep-warm call: the family's prefix, ``max_tokens`` 0. Skipped when the prefix
     changed since (nothing warm to keep) or the runner is off or over its limit."""
-    from vibesynergy.coach_runner import runner
+    from vibesynergy.coach_runner import catalog, runner
     from vibesynergy.coach_runner import settings as runner_settings
     from vibesynergy.coach_runner.model import ModelError, request_options
     from vibesynergy.coach_runner.tools import INSIGHT_TOOLS, ToolBox
@@ -435,7 +435,9 @@ def keep_warm(rt, run_key: str, for_date: date, payload: dict[str, Any], *, clie
             harness={"keep_warm": payload},
         )
         return runner.RunResult(status="skipped", run_id=row["id"], stop="prefix_changed")
-    options = request_options("anthropic", model_name, cfg.effort)
+    # Thinking settings do not touch the cached system and tools; any valid level does.
+    spec = catalog.reasoning(rt, "anthropic", model_name)
+    options = request_options("anthropic", model_name, catalog.resolve(spec, cfg.effort), spec)
     options.pop("cache_control", None)  # the breakpoint is on the prefix, not the question
     request = {
         "model": model_name,
@@ -520,9 +522,9 @@ def _sums(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def report(rt, start: datetime, end: datetime | None = None) -> dict[str, Any]:
-    """Per task and provider: runs, input, cache write and read tokens, cost and hit rate;
-    the keep-warm calls with their cost against the writes they saved; and when the shared
-    prefix was written again, with the parts that changed."""
+    """Per task, provider and reasoning level: runs, input, cache write and read tokens,
+    cost and hit rate; the keep-warm calls with their cost against the writes they saved;
+    and when the shared prefix was written again, with the parts that changed."""
     from vibesynergy.store.schema import coach_run
 
     end = end or utc_now()
@@ -539,12 +541,14 @@ def report(rt, start: datetime, end: datetime | None = None) -> dict[str, Any]:
                 .order_by(coach_run.c.started_at, coach_run.c.id)
             ).mappings()
         ]
-    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for row in rows:
-        groups.setdefault((row["job"], _provider(row)), []).append(row)
+        harness = row.get("harness") if isinstance(row.get("harness"), dict) else {}
+        level = str(harness.get("reasoning") or "")  # the reasoning level (#291)
+        groups.setdefault((row["job"], _provider(row), level), []).append(row)
     jobs = [
-        {"job": job, "provider": provider, **_sums(found)}
-        for (job, provider), found in sorted(groups.items())
+        {"job": job, "provider": provider, "reasoning": level or None, **_sums(found)}
+        for (job, provider, level), found in sorted(groups.items())
     ]
     warm = [r for r in rows if r["job"] == KEEP_WARM_JOB]
     real = [r for r in rows if r["job"] != KEEP_WARM_JOB]
