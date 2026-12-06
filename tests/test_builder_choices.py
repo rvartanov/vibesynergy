@@ -194,13 +194,46 @@ def test_choices_no_longer_used_are_listed_and_removed_by_a_save() -> None:
     assert plan_builder.validate({"doubles": None}) == {}
 
 
-def test_a_main_race_made_in_the_same_edit_is_checked_too(kb) -> None:
-    """goal.new has no sport field: its sport is read from its name, as the race list does."""
+def test_a_main_race_known_only_by_its_name_is_never_refused(kb) -> None:
+    """goal.new has no sport: its name only suggests one (#339), so no sport is refused for
+    it; the form shows the hint and may preselect a triathlon."""
     base = {"sport": "run", "distance": "10k", "method": "friel"}
-    tri = {"goal": {"new": {"name": "Lakeside triathlon", "date": "2027-05-23"}}, **base}
-    assert [p["kind"] for p in plan_builder.choice_problems(kb.engine, tri, [])] == ["sport"]
-    plain = {"goal": {"new": {"name": "Hometown race", "date": "2027-05-23"}}, **base}
-    assert plan_builder.choice_problems(kb.engine, plain, []) == []
+    for name in ("Lakeside triathlon", "Rondje Pride Run", "Ultra cycling 300 km", "Swimrun"):
+        chosen = {"goal": {"new": {"name": name, "date": "2027-05-23"}}, **base}
+        assert plan_builder.choice_problems(kb.engine, chosen, []) == [], name
+
+
+@pytest.mark.parametrize(
+    ("name", "sport"),
+    [
+        ("Rondje Pride Run", "run"),
+        ("Ultra cycling 300 km", "ride"),
+        ("Swimrun Lakeside", None),
+        ("Aquathlon Hometown", None),
+        ("Hometown Duathlon", "duathlon"),
+        ("Halve triathlon Lakeside", "triathlon"),
+        ("Winter Trail 38km", "trail"),
+        ("Zwemloop", "swim"),
+        ("Hometown race", None),
+    ],
+)
+def test_a_race_name_suggests_a_sport_by_whole_words(name, sport) -> None:
+    from vibesynergy.query import races
+
+    assert races.sport_from_name(name) == sport
+
+
+def test_only_a_whole_word_triathlon_name_may_preselect() -> None:
+    from vibesynergy.query import races
+
+    assert races.triathlon_by_name("Halve triathlon Lakeside")
+    assert races.triathlon_by_name("Ironman Hometown")
+    assert races.triathlon_by_name("Cross triatlon XXL")
+    assert not races.triathlon_by_name("Triathlondag Hometown")
+    assert not races.triathlon_by_name("Swimrun")
+    # The race list keeps its reading; swimrun and aquathlon are no swim or run there.
+    assert races.guess_sport("Swimrun Lakeside", "Swim") == "other"
+    assert races.guess_sport("Rondje Pride Run") == "run"
 
 
 def test_an_approved_proposal_is_checked_again_when_applied(kb) -> None:

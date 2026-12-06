@@ -72,10 +72,16 @@ test("choices that fit are left as they are", () => {
   assert.deepEqual(fitChoices(s, ctx({ id: "r", sport: "run" })), { settings: s, changes: [] });
 });
 
-test("a new main race's name says its sport, with the server's words", async () => {
-  const { sportFromName } = await import("../src/vibesynergy/portal/static/js/plan_choices.js");
-  const words = [["triathlon", "triat|ironman"], ["run", "marathon|\\bloop\\b|\\brun\\b|\\bkm\\b|\\d+k\\b"]];
+test("a new main race's name only suggests a sport; a whole-word triathlon may preselect", async () => {
+  const { sportFromName, triathlonByName } = await import("../src/vibesynergy/portal/static/js/plan_choices.js");
+  const words = [["other", "\\bswim\\s?-?run\\b"], ["triathlon", "\\btriat|\\bironman\\b"], ["ride", "\\bride\\b|\\bcycl"], ["run", "\\brun\\b|\\b\\d+k\\b"]];
   assert.equal(sportFromName("Lakeside Triathlon", words), "triathlon");
   assert.equal(sportFromName("Synthetic 10K", words), "run");
+  assert.equal(sportFromName("Rondje Pride Run", words), "run");
+  assert.equal(sportFromName("Swimrun Lakeside", words), null);
   assert.equal(sportFromName("Hometown race", words), null);
+  const tri = "\\b(?:halve\\s+)?tria(?:th|t)lon\\b|\\bironman\\b";
+  assert.ok(triathlonByName("Halve triathlon Lakeside", tri));
+  assert.ok(!triathlonByName("Triathlondag", tri));
+  assert.ok(!triathlonByName("Lakeside triathlon", ""));
 });

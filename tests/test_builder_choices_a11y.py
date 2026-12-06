@@ -78,6 +78,25 @@ def test_the_main_race_sets_the_sport_and_no_race_has_no_method_yet(runtime):
         violations = run_axe(page)
         assert not violations, json.dumps(violations, indent=2)
 
+        # A new main race: a whole-word triathlon name preselects the sport, any other name
+        # only suggests one, without blocking (#339).
+        open_section(page, "goal")
+        page.locator("[name=goal]").select_option("new")
+        page.locator("[name=new_name]").wait_for()
+        page.locator("[name=sport]").select_option("run")
+        page.locator("[name=new_name]").fill("Halve triathlon Lakeside")
+        page.locator("[name=new_name]").dispatch_event("change")
+        page.wait_for_function(
+            "() => document.querySelector('[name=sport]')?.value === 'triathlon'", timeout=5000
+        )
+        assert "de naam van je hoofdwedstrijd" in _status(page), _status(page)
+        page.locator("[name=new_name]").fill("Rondje Pride Run")
+        page.locator("[name=new_name]").dispatch_event("change")
+        page.locator("[data-name-hint]").wait_for(timeout=5000)
+        assert "hardlopen" in page.locator("[data-name-hint]").inner_text().lower()
+        sports = page.locator("[name=sport] option").evaluate_all("os => os.map(o => o.value)")
+        assert len(sports) > 1, sports  # a name never restricts the sport
+
         # No race: no method works without one yet (#287); Save refuses.
         open_section(page, "goal")
         page.locator("[name=goal]").select_option("none")

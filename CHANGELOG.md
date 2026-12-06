@@ -17,7 +17,8 @@ The short "What changed" the portal shows after an update is in
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer
   fits after you change an earlier one, the builder changes it and says why in one line;
-  the server refuses a set that does not fit. You can choose "No race (stay fit)", but it
+  the server refuses a set that does not fit. A new race you type in only suggests a sport
+  from its name (a triathlon name picks triathlon for you); it never blocks. You can choose "No race (stay fit)", but it
   needs a method that works without a race; none does yet (#287), so the builder says so.
 - You now choose the days you train instead of your rest days (#339); at least two. Rest
   days you chose before become the other days. The method places the sessions; two on one

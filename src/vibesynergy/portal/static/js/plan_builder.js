@@ -35,7 +35,7 @@ import { get } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
-import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer, sportFromName } from "./plan_choices.js";
+import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
 import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
@@ -566,7 +566,8 @@ function formHtml(data) {
       <label>${esc(t("Type"))} <select class="btn" name="type">${options(typeIds, s.type)}</select></label>
       ${customFields}
     </div>
-    ${sportIds.length < Object.keys(c.sports).length ? `<p class="sub">${esc(t("Your main race sets the sport."))}</p>` : ""}`,
+    ${sportIds.length < Object.keys(c.sports).length ? `<p class="sub">${esc(t("Your main race sets the sport."))}</p>` : ""}
+    ${nameHint(s, c) ? `<p class="sub" data-name-hint>${esc(t("The name of your main race suggests {sport}; the plan's sport stays your choice.", { sport: lower(label(nameHint(s, c))) }))}</p>` : ""}`,
     method: `<div class="settings-grid">
       <div class="method-field"><label>${esc(t("Method"))} <select class="btn" name="method"${methodIds.length ? "" : " disabled"}>${methodOptions(s, c)}</select></label>${noMethodHtml(s, methodIds)}${methodCardHtml(s, c)}${missingMethodsHtml(s, c)}</div>
       ${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}
@@ -748,8 +749,7 @@ function keptInput(kept) {
 function choiceContext(s, data) {
   const c = data.choices;
   return {
-    race: s.goal?.race ? data.races.find((r) => r.id === s.goal.race) || null
-      : s.goal?.new ? { sport: sportFromName(s.goal.new.name, c.race_sport_words) } : null,
+    race: s.goal?.race ? data.races.find((r) => r.id === s.goal.race) || null : null,
     raceSports: c.race_sports || {},
     raceTypes: c.race_types || {},
     sports: c.sports,
@@ -758,8 +758,18 @@ function choiceContext(s, data) {
   };
 }
 
+// The sport a new main race's name suggests when it is not the plan's (#339): a hint, never
+// a refusal. Null when the name suggests nothing or fits.
+function nameHint(s, c) {
+  if (!s.goal?.new) return null;
+  const sport = sportFromName(s.goal.new.name, c.race_sport_words?.hints);
+  if (!sport) return null;
+  return ((c.race_sports || {})[sport] || [sport]).includes(s.sport) ? null : sport;
+}
+
 // The one line that says why a choice changed with an earlier one (#339).
 function changeLine(x, s, c) {
+  if (x.key === "sport" && x.by === "name") return t("Sport is now {sport}: the name of your main race says so.", { sport: lower(label(x.to)) });
   if (x.key === "sport") return t("Sport is now {sport}: it follows your main race.", { sport: lower(label(x.to)) });
   if (x.key === "type") return t("Type is now {type}: it follows your main race.", { type: lower(label(x.to)) });
   if (!x.to) return s.goal?.none
@@ -812,9 +822,19 @@ export async function mountBuilder(host, stale) {
       // (#339): the main race decides the sport, the sport the method.
       const fitted = fitChoices(settings, choiceContext(settings, shown));
       Object.assign(settings, fitted.settings);
+      // A new main race whose name says triathlon in whole words preselects it, once (#339);
+      // any other name only suggests a sport (the line in the goal section).
+      const words = shown.choices.race_sport_words || {};
+      if (name === "new_name" && settings.goal.new && settings.sport !== "triathlon" && shown.choices.sports.triathlon
+        && triathlonByName(settings.goal.new.name, words.triathlon) && !triathlonByName(shown.settings.goal?.new?.name, words.triathlon)) {
+        fitted.changes.unshift({ key: "sport", from: settings.sport, to: "triathlon", by: "name" });
+        const spec = shown.choices.sports.triathlon;
+        Object.assign(settings, { sport: "triathlon", distance: (spec.distances || []).includes(settings.distance) ? settings.distance : spec.default || spec.distances?.[0] });
+        Object.assign(settings, fitChoices(settings, choiceContext(settings, shown)).settings);
+      }
       if (fitted.changes.some((x) => x.key === "method") && settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
       const fitLine = fitted.changes.map((x) => changeLine(x, settings, shown.choices)).join(" ");
-      const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new) || sportFromName(settings.goal.new?.name, shown.choices.race_sport_words) !== sportFromName(shown.settings.goal?.new?.name, shown.choices.race_sport_words)
+      const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new) || nameHint(settings, shown.choices) !== nameHint(shown.settings, shown.choices)
         || Boolean(settings.goal.none) !== Boolean(shown.settings.goal?.none) || settings.type !== shown.settings.type
         || settings.method !== shown.settings.method || settings.rhythm !== shown.settings.rhythm
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)

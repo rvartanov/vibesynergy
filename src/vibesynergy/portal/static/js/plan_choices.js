@@ -16,11 +16,18 @@ export function allowedTypes(raceSport, raceTypes = {}, types = []) {
   return wanted && types.includes(wanted) ? [wanted] : [...types];
 }
 
-/** The sport a new race's name says, with the server's words (`[[sport, pattern]]`), as the
- * race list reads it; null when it says none. */
+/** The sport a new race's name suggests, with the server's words (`[[sport, pattern]]`, the
+ * race list's); null when it suggests none of the list ("other": swimrun, aquathlon). Only a
+ * hint (#339): a name never restricts the choices. */
 export function sportFromName(name, words = []) {
   const found = words.find(([, pattern]) => new RegExp(pattern, "i").test(name || ""));
-  return found ? found[0] : null;
+  return found && found[0] !== "other" ? found[0] : null;
+}
+
+/** Whether a new race's name says triathlon in whole words (the server's pattern): the one
+ * name that may preselect the sport. */
+export function triathlonByName(name, pattern = "") {
+  return Boolean(pattern) && new RegExp(pattern, "i").test(name || "");
 }
 
 /** Whether a method (its builder info) fits the sport and distance. */

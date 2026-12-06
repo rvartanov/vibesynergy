@@ -533,7 +533,10 @@ Details: [SOURCES.md](SOURCES.md).
   race also the type), and the method list holds only methods whose knowledge-base article
   (`[method] sports`, `distances`) fits the sport and distance. When a later choice no
   longer fits after you change an earlier one, the builder changes it and says why in one
-  line; the server refuses a set that does not fit. "No race (stay fit)" is a goal too; it
+  line; the server refuses a set that does not fit. A new race known only by its name
+  never restricts the sport: a name that says triathlon in whole words ("halve triathlon",
+  "Ironman") preselects it, any other name only shows "the name suggests …" (swimrun and
+  aquathlon suggest nothing). "No race (stay fit)" is a goal too; it
   needs a method with `no_race = true`, and until one exists (#287) the builder says so and
   cannot save it.
 - **Training days** (#339): you pick the days you train (at least two) instead of the rest

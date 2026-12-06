@@ -563,3 +563,66 @@ def test_a_moment_on_the_key_day_with_no_other_day_free(load, doubles, outcome) 
         assert [p["why"] for p in problems] == ["fixed_single"], problems
         text = plan_builder.WHY_TEXT[problems[0]["why"]]
         assert "geen twee trainingen op één dag" in text
+
+
+@pytest.mark.parametrize("why", ["recovery", "race", "off"])
+def test_a_key_kept_beside_a_moment_still_follows_the_race_rules(why) -> None:
+    """The same moderate moment on the key day, in a week where that Tuesday is in the
+    recovery after a B race (or a race's easy day, or a day you cannot): the key is not
+    kept there as a second session; the race rules decide, as on main."""
+    monday, sessions, method = _week_of_runs()
+    moment = {**COACHING, "kind": "run", "load": "moderate", "time": "evening"}
+    current = {"training_days": [1, 3, 5, 6], "fixed": [moment]}
+    tuesday = monday + timedelta(days=1)
+    placed, _ = plan_builder._place(  # pyright: ignore[reportPrivateUsage]
+        monday, "load", sessions, current, method, True
+    )
+    roles = (*plan_builder.KEY_ROLES, "test") if why == "recovery" else None
+    windowed = plan_builder._race_window(  # pyright: ignore[reportPrivateUsage]
+        placed, {tuesday}, method, why, **({"roles": roles} if roles else {})
+    )
+    out, problems = plan_builder._relocate(  # pyright: ignore[reportPrivateUsage]
+        monday,
+        windowed,
+        {"method_phase": "base", "phase": "base", "kind": "load"},
+        None,
+        current,
+        {tuesday} if why != "recovery" else set(),
+        True,
+        set(),
+        calm={tuesday} if why == "recovery" else frozenset(),
+    )
+    assert not [s for s in out if s["name"] == "Intervals" and _weekday(s) == 1], out
+    moved = [s for s in out if s["name"] == "Intervals" and s.get("moved_for") == why]
+    named = [p for p in problems if p.get("role") == "key1" and p["why"] == why]
+    assert len(moved) + len(named) == 1, (out, problems)
+
+
+def test_a_key_kept_beside_a_moment_respects_the_day_before_a_test() -> None:
+    """A test on Wednesday: the Tuesday key is hard, so it does not stay beside the moment
+    the day before the test."""
+    monday, sessions, method = _week_of_runs()
+    test = {
+        **sessions[2],
+        "date": (monday + timedelta(days=2)).isoformat(),
+        "role": "test",
+        "load": "hard",
+        "template": "t_test",
+        "name": "Test",
+    }
+    moment = {**COACHING, "kind": "run", "load": "moderate", "time": "evening"}
+    current = {"training_days": [1, 2, 3, 5, 6], "fixed": [moment]}
+    placed, _ = plan_builder._place(  # pyright: ignore[reportPrivateUsage]
+        monday, "load", [*sessions, test], current, method, True
+    )
+    out, _ = plan_builder._relocate(  # pyright: ignore[reportPrivateUsage]
+        monday,
+        placed,
+        {"method_phase": "base", "phase": "base", "kind": "load"},
+        None,
+        current,
+        set(),
+        True,
+        {"t_test"},
+    )
+    assert not [s for s in out if s["name"] == "Intervals" and _weekday(s) == 1], out

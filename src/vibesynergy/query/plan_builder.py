@@ -961,11 +961,8 @@ def choice_problems(
     goal = chosen.get("goal") or {}
     sport, distance = chosen.get("sport"), chosen.get("distance")
     race = next((r for r in races if goal.get("race") and r.get("id") == goal["race"]), None)
-    if race is None and goal.get("new"):
-        # A main race made in this same edit: its sport as the race list will read it.
-        from vibesynergy.query import races as own_races
-
-        race = {"sport": own_races.sport_from_name(goal["new"].get("name"))}
+    # A main race known only by its name (goal.new) is not checked: a name only suggests a
+    # sport (#339; the form says so and may preselect a triathlon).
     if race is not None:
         kind = str(race.get("sport") or "").lower()
         allowed = RACE_PLAN_SPORTS.get(kind)
@@ -1001,7 +998,7 @@ def choice_problems(
     return out
 
 
-def own_races_words() -> list[list[str]]:
+def own_races_words() -> dict[str, Any]:
     from vibesynergy.query import races as own_races
 
     return own_races.sport_words()
@@ -3063,9 +3060,37 @@ def _relocate(
                 if any(abs((day - h).days) < gap for h in hard_days):
                     continue
             options.append((d, bool(same), joins))
-        if s.get("double_at") and doubles:
-            # It may stay on its own day as the second session (#339): better than a double
-            # on another day, so only a day without a session of its sport counts.
+        # It may stay on its own day as the second session (#339) when that day keeps the
+        # same rules as any other: not blocked, no hard session the day before a test or in
+        # the calm after a race, and within the method's hard days and their spacing.
+        own = monday + timedelta(days=home)
+        stays_home = (
+            bool(s.get("double_at"))
+            and doubles
+            and not (
+                own in blocked
+                or home in rest
+                or (is_hard and own in before)
+                or (
+                    own in calm
+                    and (
+                        is_hard
+                        or was.get("load") == "hard"
+                        or was.get("role") in (*KEY_ROLES, "test")
+                    )
+                )
+                or (
+                    is_hard
+                    and own not in hard_days
+                    and (
+                        (limit is not None and len(hard_days) >= limit)
+                        or any(abs((own - h).days) < gap for h in hard_days)
+                    )
+                )
+            )
+        )
+        if stays_home:
+            # Better than a double on another day: only a day without its sport counts.
             options = [o for o in options if not o[1] and not o[2]]
         if options:
             alts = plan.alternatives(was["sport"], was.get("role")) if plan is not None else []
@@ -3125,7 +3150,7 @@ def _relocate(
             "why": s["eased_for"],
             "name": was["name"],
         }
-        if s.get("double_at") and doubles:
+        if stays_home:
             # No other day has room: it stays on its day, unchanged, as the day's second
             # session (#339).
             out.append({**was, "time": s["double_at"]})
@@ -3947,6 +3972,10 @@ def _race_window(
     other days. ``roles``: the roles that may not be on ``days`` (besides hard sessions)."""
     out = []
     for s in sessions:
+        if s.get("double_at") and date.fromisoformat(s["date"]) in days:
+            # Kept as a second session next to a fixed moment (#339) only where its own day
+            # allows it: on these days the race rules decide, as for any other session.
+            s = s["was"]
         role = s.get("role")
         if (
             s.get("fixed")
