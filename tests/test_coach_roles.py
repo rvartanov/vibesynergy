@@ -443,6 +443,49 @@ def test_approving_a_proposal_carries_it_out_and_is_a_reference(rt) -> None:
     assert not is_error, text
 
 
+def test_an_approval_is_used_by_its_change_and_its_follow_ups_once(rt) -> None:
+    """#304: the change and its COACH-5 follow-ups in the same run use the approval; a later
+    run, or the same app after the window, cannot use it again for another change."""
+    from vibesynergy.store.schema import audit_log
+
+    session = _plan(rt)
+    target = (_today(rt) + timedelta(days=3)).isoformat()
+    later = (_today(rt) + timedelta(days=4)).isoformat()
+    yes = _reply(rt, "Akkoord, doe maar.")
+    morning = ToolBox(rt, RUNNER_SCOPES, run={"task": "morning", "run_id": 11})
+    move = {"reason": "Rust na de zware rit", "session_id": session}
+    text, is_error = morning.call(
+        "vibesynergy_plan_session_move", {**move, "date": target, "approval_id": f"reply:{yes}"}
+    )
+    assert not is_error, text
+    week = {"reason": "Week in de pas", "week": 1, "note": "Rit op do."}
+    text, is_error = morning.call(  # its week note, in the same run
+        "vibesynergy_plan_week_set", {**week, "approval_id": f"reply:{yes}"}
+    )
+    assert not is_error, text
+    evening = ToolBox(rt, RUNNER_SCOPES, run={"task": "evening", "run_id": 12})
+    text, is_error = evening.call(
+        "vibesynergy_plan_session_move", {**move, "date": later, "approval_id": f"reply:{yes}"}
+    )
+    assert is_error and "already used for another change" in text
+    assert _session_day(rt, session).isoformat() == target
+    # Over MCP (no run): the same app within the window, then not after it.
+    yes2 = _reply(rt, "akkoord")
+    text, is_error = _runner_move(rt, session, later, approval_id=f"reply:{yes2}")
+    assert not is_error, text
+    text, is_error = box_week(rt, approval_id=f"reply:{yes2}")
+    assert not is_error, text
+    with rt.engine.begin() as conn:
+        conn.execute(
+            update(audit_log)
+            .where(audit_log.c.target == f"reply:{yes2}")
+            .values(at=utc_now() - plan_proposals.USE_WINDOW - timedelta(minutes=1))
+        )
+    text, is_error = _runner_move(rt, session, target, approval_id=f"reply:{yes2}")
+    assert is_error and "already used for another change" in text
+    assert _session_day(rt, session).isoformat() == later
+
+
 def box_week(rt, **extra):
     return ToolBox(rt, RUNNER_SCOPES).call(
         "vibesynergy_plan_week_set",
