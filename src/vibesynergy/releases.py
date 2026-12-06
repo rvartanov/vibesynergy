@@ -1256,6 +1256,16 @@ ITEMS: tuple[Item, ...] = (
         "context and is no run of its task; vibesynergy_coach_entries(include_retracted=true) "
         "lists it with who, when and why.",
     ),
+    Item(
+        "382-ai-plan-check",
+        "ai",
+        "vibesynergy_plan_check checks the stored plan, whoever made it, against the plan "
+        "builder's invariants: the whole plan, from_week/to_week or one revision_id. Each "
+        "finding gives where, what was found, the rule it rests on and a severity (worth a "
+        "look, likely a problem); not_checked says what could not be read reliably. The "
+        "plan writes and revision_tune return findings for the weeks they touched. "
+        "Information only: nothing is refused.",
+    ),
 )
 
 VERSION = RELEASES[0].version

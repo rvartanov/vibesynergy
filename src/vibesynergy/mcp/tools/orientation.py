@@ -367,6 +367,8 @@ def register(kit: ToolKit) -> None:
         else:
             found = {**found, "replay": True}
         result = found.get("result") or {}
+        if not found.get("replay"):
+            result = _with_findings(name, cleaned, dict(result))
         return (
             envelope(
                 {
@@ -396,6 +398,28 @@ def register(kit: ToolKit) -> None:
             ),
             [],
         )
+
+    # The plan writes whose result carries the plan checks' findings for the weeks they
+    # touched (#382): information for the AI coach to weigh, never a refusal.
+    findings_tools = frozenset(
+        {
+            "vibesynergy_plan_session_set",
+            "vibesynergy_plan_session_move",
+            "vibesynergy_plan_week_set",
+        }
+    )
+
+    def _with_findings(name: str, arguments: dict[str, Any], out: Any) -> Any:
+        if name not in findings_tools or not isinstance(out, dict):
+            return out
+        from vibesynergy.query import plan_checks
+
+        days = [arguments.get("date"), out.get("date"), out.get("from_date")]
+        weeks = [arguments.get("week")] if name == "vibesynergy_plan_week_set" else []
+        return {
+            **out,
+            "findings": plan_checks.after_write(engine, rt.settings.data_dir, days, weeks),
+        }
 
     def _plan_write(
         name: str,
@@ -474,6 +498,7 @@ def register(kit: ToolKit) -> None:
                 }
             )
         out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason, rt=rt)
+        out = _with_findings(name, arguments, out)
         plan_model.mirror_soon(rt.jobs)
         warnings = out.pop("warnings", None) if name in limits.TOOLS else None
         return envelope(out, warnings=warnings) if warnings else envelope(out)
@@ -860,6 +885,43 @@ def register(kit: ToolKit) -> None:
                 raise ToolError(str(exc)) from exc
         return envelope({"revisions": plan_revision.latest(engine, limit), "progress": progress})
 
+    @tool(READ, "read")
+    def vibesynergy_plan_check(
+        revision_id: int | None = None,
+        from_week: int | None = None,
+        to_week: int | None = None,
+    ) -> dict[str, Any]:
+        """Check the plan as it is now against the plan invariants (#382): the same checks
+        the plan builder's audit runs, here on any plan, whoever made it (the builder, you,
+        another app, the athlete by hand). Information for you to weigh with the athlete:
+        no finding blocks, refuses or changes anything. revision_id: only the weeks that
+        revision touched; from_week and to_week: a range of plan weeks; neither: the whole
+        plan. Per finding: id (the invariant), where (week, monday, date, session_id, name;
+        also_on: other days with the same session text), found (what was found, en and nl),
+        seen (the raw line), check (the invariant in one line), severity ("likely a problem"
+        or "worth a look"), named (the plan's own notes already tell the athlete) and
+        rests_on (the knowledge-base rule, its value and reason, or the athlete's setting).
+        not_checked lists each invariant that did not run, or ran on part of the plan, with
+        what it lacks (a stored plan keeps no session roles for hand-written sessions, for
+        instance). The plan writes return the findings for the weeks they touched as
+        findings; call this for the whole picture."""
+        from vibesynergy.query import plan_checks
+
+        weeks = None
+        if from_week is not None or to_week is not None:
+            low = from_week if from_week is not None else 1
+            high = to_week if to_week is not None else 10**6
+            if high < low:
+                raise ToolError("to_week comes before from_week")
+            weeks = (low, high)
+        try:
+            found = plan_checks.check(
+                engine, rt.settings.data_dir, revision=revision_id, weeks=weeks
+            )
+        except LookupError as exc:
+            raise ToolError(str(exc)) from exc
+        return envelope(found)
+
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_revision_revert(
         reason: str,
@@ -1043,11 +1105,21 @@ def register(kit: ToolKit) -> None:
                     )
                     if found.get("revision"):
                         under["revision"] = found["revision"]
+                from vibesynergy.query import plan_checks
+
                 out = {
                     "revision": found.get("revision") or under.get("revision"),
                     "changed": found.get("counts"),
                     "flags": found.get("flags"),
                     "weeks": found.get("weeks"),
+                    # The plan checks on the weeks this call touched (#382): information.
+                    "findings": plan_checks.after_write(
+                        engine,
+                        rt.settings.data_dir,
+                        [i.get("date") for i in items]
+                        + [i["monday"] for i in week_items]
+                        + [i["monday"] for i in target_items],
+                    ),
                 }
                 # No mirror here: the run queues one mirror of the whole revision when it
                 # ends (``replan.after_run``, #229 phase 4).

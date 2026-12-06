@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Plan checks on any plan (#382, first step): the checks the plan builder runs on its own
+  draft now also run on the plan as it is stored, whoever made it. An AI app reads them with
+  the new tool `vibesynergy_plan_check` (the whole plan, a range of weeks or one revision),
+  and the plan writes return the findings for the weeks they touched. Each finding says
+  where, what was found, which knowledge-base rule or setting it rests on and whether it is
+  worth a look or likely a problem. They inform and never block; a check that cannot be read
+  reliably from a stored plan is listed as not checked, with why.
 - Charts by range (#218): a value past a limit takes the limit's colour (red, or orange for
   a milder step) and a triangle or stripes, the limit is a dashed line, and the key and the
   tooltip say what it means. Health → Recovery: resting heart rate 5 beats or more above
