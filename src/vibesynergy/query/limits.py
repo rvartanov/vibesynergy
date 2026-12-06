@@ -65,9 +65,9 @@ KINDS = ("advised", "preference")
 MAX_TEXT = 1000
 MAX_EXERCISES = 24
 MAX_NOTE = 500
-# The line a workout gets when a limit changed it; ``MARKERS`` finds it again in a stored
-# workout (both languages), so a later change of the limit rebuilds that workout too.
-WORKOUT_LINE = "Adjusted for your limit"
+# The line a workout gets when a limit changed it ("Adjusted for your limit …"); ``MARKERS``
+# finds it again in a stored workout (both languages), so a later change of the limit
+# rebuilds that workout too.
 MARKERS = re.compile(r"^(Adjusted for your limit|Aangepast voor je beperking)\b", re.MULTILINE)
 
 SPORT_LABELS = {
@@ -656,9 +656,12 @@ def follow(
     found: dict[str, list[str]] = {saved["how"]: [ident]}
     if saved.get("reshapes"):
         found["sports"] = [ident]
+    # The athlete's own change in the portal writes the revision as "athlete": never an
+    # agreement a later revision must keep (``plan_builder.AGREED_AUTHORS``), as Doorvoeren.
+    plan_author = "athlete" if author == "portal" else author
     try:
         followed = plan_changes.follow(
-            rt, limits=found, author=author, today=today, request=request
+            rt, limits=found, author=plan_author, today=today, request=request
         )
     except Exception as exc:  # the limit stands; the plan follows on the next revision
         logging.getLogger(__name__).exception("the plan could not follow limit %s", ident)
@@ -881,7 +884,7 @@ def workout_lines(changed: list[dict[str, Any]], lang: str) -> list[str]:
             parts.append(tr("take care with {what}", what=", ".join(item["adjusted"])))
         quoted = item["text"] if len(item["text"]) <= 160 else item["text"][:157] + "…"
         out.append(
-            tr("Adjusted for your limit “{text}”: {what}.", text=quoted, what="; ".join(parts))
+            tr("Adjusted for your limit “{limit}”: {what}.", limit=quoted, what="; ".join(parts))
         )
     return out
 
@@ -1066,9 +1069,9 @@ def fingerprint(engine: Engine, day: date) -> dict[str, dict[str, str]]:
 def cause_items(engine: Engine, found: dict[str, Any], tr: Translator) -> list[dict[str, Any]]:
     """The revision's cause per changed limit ("Limit added: …"), in the athlete's language."""
     texts = {
-        "added": "Limit added: {text}",
-        "changed": "Limit changed: {text}",
-        "ended": "Limit ended: {text}",
+        "added": "Limit added: {limit}",
+        "changed": "Limit changed: {limit}",
+        "ended": "Limit ended: {limit}",
     }
     out = []
     with engine.connect() as conn:
@@ -1085,7 +1088,7 @@ def cause_items(engine: Engine, found: dict[str, Any], tr: Translator) -> list[d
                         "kind": "limit",
                         "id": ident,
                         "what": how,
-                        "text": tr(texts[how], text=f"“{quoted}”"),
+                        "text": tr(texts[how], limit=f"“{quoted}”"),
                     }
                 )
     return out

@@ -4204,10 +4204,10 @@
  "advised": "geadviseerd",
  "your own preference": "je eigen voorkeur",
  "without {what}": "zonder {what}",
- "Adjusted for your limit “{text}”: {what}.": "Aangepast voor je beperking “{text}”: {what}.",
- "Limit added: {text}": "Beperking toegevoegd: {text}",
- "Limit changed: {text}": "Beperking gewijzigd: {text}",
- "Limit ended: {text}": "Beperking beëindigd: {text}",
+ "Adjusted for your limit “{limit}”: {what}.": "Aangepast voor je beperking “{limit}”: {what}.",
+ "Limit added: {limit}": "Beperking toegevoegd: {limit}",
+ "Limit changed: {limit}": "Beperking gewijzigd: {limit}",
+ "Limit ended: {limit}": "Beperking beëindigd: {limit}",
  "Wording changed": "Tekst gewijzigd",
  "Reading corrected": "Uitleg verbeterd",
  "Ended": "Beëindigd",
@@ -4237,5 +4237,7 @@
  "Ended ({n})": "Beëindigd ({n})",
  "Added. Understood as: {what}": "Toegevoegd. Begrepen als: {what}",
  "Saved. Understood as: {what}": "Opgeslagen. Begrepen als: {what}",
- "Ended. It stays in the history.": "Beëindigd. Ze blijft in de geschiedenis."
+ "Ended. It stays in the history.": "Beëindigd. Ze blijft in de geschiedenis.",
+ "Health → Complaints has Limits: things you train around for longer, such as exercises a sensitive joint rules out. Write one in your own words; VibeSynergy shows how it understood it, the plan leaves out what it excludes and says so in the workout, and every change is kept with the plan revision it caused.": "Gezondheid → Klachten heeft Beperkingen: dingen waar je langer omheen traint, zoals oefeningen die een gevoelig gewricht uitsluit. Schrijf er een in je eigen woorden; VibeSynergy laat zien hoe het die begreep, het schema laat weg wat ze uitsluit en zegt dat in de training, en elke wijziging blijft bewaard met de schemaherziening die ze veroorzaakte.",
+ "vibesynergy_limits, vibesynergy_limit_add, vibesynergy_limit_change and vibesynergy_limit_end keep the athlete's limits (rights like the injury log); correct a reading with vibesynergy_limit_change(reading=...). Limits are in vibesynergy_injuries and vibesynergy_coach_state; vibesynergy_limit_from_memory moves a coach-memory item into a limit word for word.": "vibesynergy_limits, vibesynergy_limit_add, vibesynergy_limit_change en vibesynergy_limit_end houden de beperkingen van de sporter bij (rechten zoals het klachtenlogboek); corrigeer een lezing met vibesynergy_limit_change(reading=...). Beperkingen staan in vibesynergy_injuries en vibesynergy_coach_state; vibesynergy_limit_from_memory zet een item uit het coachgeheugen woord voor woord om in een beperking."
 }

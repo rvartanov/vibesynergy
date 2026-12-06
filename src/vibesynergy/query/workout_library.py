@@ -471,7 +471,7 @@ def render(
     template_id: str,
     lang: str = "nl",
     method: Method | None = None,
-    limits: list[dict[str, Any]] | None = None,
+    limits: Any = None,  # list[dict] of limits.exercise_rules; Any so **params type-checks
     **params: Any,
 ) -> dict[str, Any]:
     """One workout from a template and the method: name, intervals.icu text, planned

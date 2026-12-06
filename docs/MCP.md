@@ -550,6 +550,29 @@ provider or model, and the server enforces them for every write tool
   family the level where it is stricter than the day), `restricted_sessions` and
   `restrictions` (per complaint what triggered what, what rests, what stays fine and what
   must be true to resume).
+- Limits (#332): `vibesynergy_limits` (read) lists the athlete's limits, active and ended,
+  each with its text (the athlete's own words, the source), `reading` (what VibeSynergy
+  understood: `sports` paused with an optional `until`, `exercises` with a Garmin code and
+  `exclude` or `adjust`, `until`, `review_on`, `kind` `advised` or `preference`),
+  `understood` (the reading in words), `read_by` (`parser` or `ai`) and `history` (every
+  change: old and new text and reading, who, when, the plan `revision` it caused).
+  `vibesynergy_limit_add(text)`, `vibesynergy_limit_change(limit_id, text | reading)` and
+  `vibesynergy_limit_end(limit_id, reason)` write them with the rights of
+  `vibesynergy_log_injury` (`diary.write`, every role). A new text is read again by
+  VibeSynergy's parser; an AI coach that reads it better corrects the reading with
+  `reading` (checked: known sports, `exclude`/`adjust`, ISO dates). Ending an `advised` limit
+  before its date needs a reason (who cleared it). Every save is a plan revision cause
+  `limit` through the normal path: strength, mobility and core workouts from tomorrow are
+  rendered again without the excluded exercises (and say so: "Adjusted for your limit …"), a
+  limit that pauses a sport rebuilds the season from next Monday; agreements and past days
+  stay. The reply has `plan` with the revision (undo with `vibesynergy_plan_revision_revert`).
+  Active limits are also in `vibesynergy_injuries` (`limits`) and
+  `vibesynergy_coach_state` (`limits`) and in the AI coach's safety context.
+  `vibesynergy_limit_from_memory(item_id, apply)` (`coach.write`, own or primary role) moves
+  a coach-memory constraint into a limit with its text word for word (`origin`
+  `memory:<id>`), retires the memory item and lets the plan follow; without `apply` it is a
+  dry run. The command line has the same: `vibesynergy limits list` and
+  `vibesynergy limits from-memory ITEM_ID [--apply]`.
 - The diary in analyses: `checkin.*` (1-5) and `pain.max` (worst pain of the day, 0-10)
   are metrics like any other (series, stats, correlate, …). Baselines and anomaly
   detection leave days tagged `sick` out of the personal norm by default (the day itself
@@ -1683,7 +1706,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 120 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 125 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

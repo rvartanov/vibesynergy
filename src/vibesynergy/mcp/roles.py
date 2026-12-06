@@ -189,6 +189,8 @@ _INSTEAD: dict[str, str] = {
     "entry_type note)",
     "vibesynergy_coach_memory_write": "write what you noticed as a note "
     "(vibesynergy_coach_write, entry_type note); the primary AI coach keeps the memory",
+    "vibesynergy_limit_from_memory": "say in a note which memory item is really a limit "
+    "(vibesynergy_coach_write, entry_type note); the athlete or the primary AI coach moves it",
     "vibesynergy_kb_upsert": "suggest the change with vibesynergy_kb_propose_change; the "
     "athlete approves it",
     "vibesynergy_harness_run": "the runs of the primary AI coach are started by the athlete "
