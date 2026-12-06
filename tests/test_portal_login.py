@@ -177,6 +177,47 @@ def test_link_by_mail_and_password_reset(runtime, portal, mail):
     assert auth.verify_password(new, auth.account(runtime.engine)["password_hash"])
 
 
+def test_a_reset_link_sent_before_stops_after_a_reset(runtime, portal, mail):
+    """#310: two reset links; using one ends the other."""
+    acc = auth.create_account(runtime.engine, EMAIL)
+    auth.set_password(runtime.engine, acc["id"], GOOD)
+    portal.post("/auth/reset", json={"email": EMAIL}, headers=WRITE)
+    first = _token_from(mail[-1][2], "reset")
+    portal.post("/auth/reset", json={"email": EMAIL}, headers=WRITE)
+    second = _token_from(mail[-1][2], "reset")
+    new = "een-heel-nieuw-wachtwoord-11"
+    used = portal.post("/auth/reset/use", json={"token": second, "password": new}, headers=WRITE)
+    assert used.json() == {"next": "done"}
+    old = portal.post(
+        "/auth/reset/use",
+        json={"token": first, "password": "nog-een-ander-wachtwoord-12"},
+        headers=WRITE,
+    )
+    assert old.status_code == 401
+    assert auth.verify_password(new, auth.account(runtime.engine)["password_hash"])
+
+
+def test_a_reset_stores_the_password_after_the_second_factor(runtime, portal, mail):
+    """#310: with the app as second factor, a reset link alone changes nothing."""
+    acc = auth.create_account(runtime.engine, EMAIL)
+    auth.set_password(runtime.engine, acc["id"], GOOD)
+    secret = auth.start_totp(runtime.settings)
+    code = auth._totp(secret, int(auth.time.time() // 30))
+    codes = auth.confirm_totp(runtime.engine, runtime.settings, acc["id"], code)
+    portal.post("/auth/reset", json={"email": EMAIL}, headers=WRITE)
+    reset = _token_from(mail[-1][2], "reset")
+    new = "een-heel-nieuw-wachtwoord-11"
+    step = portal.post("/auth/reset/use", json={"token": reset, "password": new}, headers=WRITE)
+    assert step.json() == {"next": "mfa", "method": "totp"}
+    assert auth.verify_password(GOOD, auth.account(runtime.engine)["password_hash"])
+    assert portal.post("/auth/mfa", json={"code": "000000x"}, headers=WRITE).status_code == 401
+    assert auth.verify_password(GOOD, auth.account(runtime.engine)["password_hash"])
+    done = portal.post("/auth/mfa", json={"code": codes[0]}, headers=WRITE)
+    assert done.json() == {"next": "done"}
+    assert auth.verify_password(new, auth.account(runtime.engine)["password_hash"])
+    assert portal.get("/api/meta").status_code == 200  # signed in with the new password set
+
+
 def test_second_factor_by_app_and_by_mail(runtime, portal, mail):
     acc = auth.create_account(runtime.engine, EMAIL)
     auth.set_password(runtime.engine, acc["id"], GOOD)
