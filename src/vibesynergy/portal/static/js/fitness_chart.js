@@ -1,6 +1,6 @@
 // Fitness, fatigue and form: one chart for Training → Form and the Form tile on Today, so
 // both look the same. Top: daily load (bars), fitness and fatigue. Bottom: form, with the
-// heavy-fatigue band below -30. Rows marked computed are dashed;
+// heavy-fatigue band below the knowledge base's deep-form bound (`deepTsb`, the one the safety rule uses). Rows marked computed are dashed;
 // an optional projection continues dashed after today, with race days marked. With the
 // form zones (#218) the form line takes each day's zone colour, the tooltip names the zone
 // and a day in an outer zone (transition, high risk) gets a marker: never colour alone.
@@ -26,9 +26,10 @@ export function fitnessLegendHtml({ projection = false, zones = null } = {}) {
 /**
  * rows: the training-load rows. `rowZones`: the form zone per row (from the server, on the
  * knowledge base's bounds); with `zones` ({order, tones, marked}) the form line is coloured
- * by zone and the zones in `marked` get a marker.
+ * by zone and the zones in `marked` get a marker. `deepTsb`: the form below which the
+ * overreaching band starts (the server's `form_bands.deep_tsb`); without it no band is drawn.
  */
-export function fitnessChart(el, rows, { projection = null, zoneText = () => "", rowZones = null, zones = null } = {}) {
+export function fitnessChart(el, rows, { projection = null, zoneText = () => "", rowZones = null, zones = null, deepTsb = null } = {}) {
   const ahead = projection?.rows || [];
   const n = rows.length;
   const dates = [...rows.map((r) => r[0]), ...ahead.map((r) => r.date)];
@@ -111,6 +112,7 @@ export function fitnessChart(el, rows, { projection = null, zoneText = () => "",
       }),
     };
   };
+  const deep = Number.isFinite(deepTsb);
   const formSeries = [];
   const allSeries = [
       {
@@ -138,13 +140,13 @@ export function fitnessChart(el, rows, { projection = null, zoneText = () => "",
         ...line(t("Form"), 4, series(3), 1),
         form: true,
         areaStyle: { color: alpha(series(3), 0.12) },
-        markArea: { silent: true, itemStyle: { color: alpha(token("msg-danger"), 0.06) }, data: [[{ yAxis: -1000 }, { yAxis: -30 }]] },
+        markArea: deep ? { silent: true, itemStyle: { color: alpha(token("msg-danger"), 0.06) }, data: [[{ yAxis: -1000 }, { yAxis: deepTsb }]] } : undefined,
         markLine: {
           silent: true,
           symbol: "none",
           lineStyle: { color: token("axis"), type: "dashed" },
           label: { show: false },
-          data: [{ yAxis: 0 }, { yAxis: -30 }],
+          data: deep ? [{ yAxis: 0 }, { yAxis: deepTsb }] : [{ yAxis: 0 }],
         },
       },
       ...(mixed ? [dashedEstimate(t("Fitness"), 2, series(1)), dashedEstimate(t("Fatigue"), 3, series(2)), { ...dashedEstimate(t("Form"), 4, series(3), 1), form: true }] : []),

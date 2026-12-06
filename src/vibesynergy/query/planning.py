@@ -447,6 +447,7 @@ def form(
             "source": fitness["source"],
             "days_by_source": fitness["days_by_source"],
             "row_zones": fitness.get("row_zones", []),
+            "form_bands": fitness.get("form_bands"),
         },
         "projection": projection(
             engine,

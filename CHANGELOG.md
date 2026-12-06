@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The absolute form bands (fresh, neutral, optimal training, overreaching risk) now come from
+  the knowledge-base article `form-zones`, in an `[absolute]` table, instead of fixed numbers
+  in the code (#281). The safety rule for deep fatigue, the attention alert, the label on your
+  load, the coach's brief and the -30 line in the form chart all read the same one, so they
+  always show the same bands. The numbers are the same as before; change them with
+  `vibesynergy_kb_propose_change`. If the article has no valid table, the old numbers are
+  used and `form_bands.source` says `fallback`.
 - A strength step for an exercise your limit names now carries only your instruction for it
   ("RDL only to knee height, back neutral"), never the sentence describing the complaint,
   and is never cut off mid-instruction: when it is too long, whole instructions are left out

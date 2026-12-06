@@ -711,7 +711,7 @@ Differences from the spec below, for now:
   twice (Garmin and Strava not merged) counts once. Fitness and fatigue are 42/7-day EWMAs with
   weights `1 - e^(-1/n)`, form = same-day CTL - ATL, and `current.form_zone` is the zone on
   form % of fitness (`transition` > +20, `fresh` +5..+20, `grey` -10..+5, `optimal` -30..-10,
-  `high_risk` < -30). `current.form` keeps the older absolute band. `load="trimp"` uses TRIMP (Banister, from each activity's duration and
+  `high_risk` < -30). `current.form` is the older absolute band (fresh, neutral, optimal training, overreaching risk, in TSB points); its bounds, and `form_bands` next to `current`, come from the `[absolute]` table of the knowledge-base article `form-zones` (the safety rules and the form chart use the same ones; `form_bands.source` says `kb` or `fallback`). `load="trimp"` uses TRIMP (Banister, from each activity's duration and
   average heart rate), which covers every activity with heart rate; `load="garmin"` uses
   Garmin's per-activity load, which only activities from the Garmin API carry; `load_metric="tss"`
   uses TSS from power (normalized power when present, else average) where a power zone/FTP

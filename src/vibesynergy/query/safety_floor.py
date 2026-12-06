@@ -15,7 +15,7 @@ import re
 from datetime import date
 from typing import Any
 
-from vibesynergy.query import injury_assessment
+from vibesynergy.query import fitness_model, injury_assessment
 
 THRESHOLDS = {
     "short_sleep_s": 6 * 3600,  # flag; under very_short_sleep_s is the same flag, stronger reason
@@ -29,7 +29,6 @@ THRESHOLDS = {
     "soreness": 4,
     "pain_flag": 3,
     "pain_refuse": 7,
-    "tsb_deep": -30,
     "acwr_high": 1.5,
     "ramp_pct": 50,
 }
@@ -94,6 +93,7 @@ def signals_from_coach_inputs(inputs: dict) -> dict[str, Any]:
         "tsb": load.get("tsb"),
         "acwr": load.get("acwr"),
         "form": load.get("form"),
+        "form_bands": load.get("form_bands"),
         "ramp_pct": week.get("volume_ramp_pct"),
         "recent_s": week.get("last_7d_moving_s"),
         "planned_s": week.get("planned_7d_moving_s"),
@@ -149,6 +149,7 @@ def signals_from_dashboard(
         "tsb": (load or {}).get("tsb"),
         "acwr": (load or {}).get("acwr"),
         "form": (load or {}).get("form"),
+        "form_bands": (load or {}).get("form_bands"),
         "ramp_pct": (load or {}).get("ramp_pct"),
     }
 
@@ -163,8 +164,12 @@ def _readiness_level(value: float | None, z: float | None) -> str | None:
 
 
 def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
-    """Strictest level for one day. ``reasons`` are English sentence keys for the portal."""
+    """Strictest level for one day. ``reasons`` are English sentence keys for the portal.
+    Deep form is judged on ``signals["form_bands"]``: the knowledge base's bands that travel
+    with the load numbers (``fitness_model.bands``, #281); without them the named, logged
+    fallback."""
     del day  # the caller owns the calendar day; the signals are already for that day
+    bands = fitness_model.bands_from_payload(signals.get("form_bands"))
     rules: list[str] = []
     reasons: list[dict[str, Any]] = []
     level = "ok"
@@ -276,7 +281,7 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
             values={"n": low_days},
         )
     if (
-        signals.get("form") == "overreaching risk"
+        signals.get("form") == fitness_model.OVERREACHING
         and hrv_z is not None
         and hrv_z < THRESHOLDS["hrv_z"]
     ):
@@ -358,7 +363,7 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
     if acwr is not None and acwr > THRESHOLDS["acwr_high"]:
         hit("acwr_high", "flag", "training load rising fast")
     tsb = signals.get("tsb")
-    if tsb is not None and tsb < THRESHOLDS["tsb_deep"]:
+    if tsb is not None and tsb < bands.deep:
         hit("tsb_deep", "ease", "fatigue well above fitness")
     if rhr_high and "hrv_rhr" not in rules:
         hit(
