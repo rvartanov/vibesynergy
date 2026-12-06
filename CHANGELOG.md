@@ -20,6 +20,13 @@ The short "What changed" the portal shows after an update is in
   always show the same bands. The numbers are the same as before; change them with
   `vibesynergy_kb_propose_change`. If the article has no valid table, the old numbers are
   used and `form_bands.source` says `fallback`.
+- Approving an AI app with your portal login (#298): the page that opens when an AI app
+  (an AI coach, a chat app) connects now asks you to log in with your VibeSynergy account,
+  with the same password, link by mail, second step and limits on wrong attempts as the
+  portal. Already logged in to the portal on that address? Then you only confirm the app and
+  what it may do. The separate passphrase is only used while there is no portal account; apps
+  you approved before keep working. A new personal token in Settings is confirmed with your
+  password.
 - A strength step for an exercise your limit names now carries only your instruction for it
   ("RDL only to knee height, back neutral"), never the sentence describing the complaint,
   and is never cut off mid-instruction: when it is too long, whole instructions are left out
