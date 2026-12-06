@@ -17,6 +17,33 @@ The short "What changed" the portal shows after an update is in
   everywhere, unused login and reset links (and a mailed code) from before no longer work.
   With a second step on, "Forgot your password?" stores your new password only after
   that step; the steps you go through are the same.
+- Sign-in hardening (#306): a backup code for the second factor works once, also when two
+  requests use it at the same moment, and the access log no longer shows the secret part of
+  a calendar feed address.
+- Limits (#332): Health → Complaints has a Limits section for things you train around for
+  longer, apart from complaints that start and end. Write a limit in your own words;
+  VibeSynergy shows how it understood it (exercises, until when) and you correct it by
+  changing the wording. A pause of a whole sport is only a suggestion until you confirm it
+  with one tap. The plan follows as a normal revision with Undo (which also takes the limit
+  back): strength, mobility and core workouts leave out excluded exercises and say so, an
+  exercise to take care with carries your words on its step, a paused sport gets no
+  sessions until its date. Every change is kept with the plan revision it caused; an ended
+  limit stays in the history, with who changed it: you, a share link with write access, or
+  an AI app by name. AI apps get
+  `vibesynergy_limits`, `vibesynergy_limit_add`, `vibesynergy_limit_change` and
+  `vibesynergy_limit_end` (your primary AI coach writes at once with undo, an advisory one
+  proposes or applies what you agreed to in the chat when you let it), limits in
+  `vibesynergy_injuries` and `vibesynergy_coach_state`, and `vibesynergy_limit_from_memory`
+  (and `vibesynergy limits from-memory`) to move a coach-memory item into a limit word for
+  word.
+- An update whose migration fails no longer restores the backup over data written during
+  the update: the restore is refused and the changed tables are named (#305).
+- A published session that a plan change moves beyond the publishing horizon no longer
+  leaves its old copy in intervals.icu; the copy is removed and added again once the horizon
+  reaches the new date (#311).
+- Fixed (#82): after a change to the plan, a session on the first or last day next to it no
+  longer gets a false "the text refers to a session, but the day before (or after) has none"
+  warning when that session exists. A real missing reference is still reported.
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer

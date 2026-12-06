@@ -493,6 +493,12 @@ input.btn.wide { width: 100%; }
 .injury .page-head h2 { margin: 0; }
 .injury-meta { font-size: 13px; color: var(--ink-2); }
 .chart.injury-chart { height: 200px; }
+/* Limits (#332): long words wrap, forms fill the row, on a phone too. */
+.limits label { display: block; margin-top: 8px; }
+.limit-name, .limit-understood, .limit-history-list li { overflow-wrap: anywhere; }
+.limit-add textarea, .limit-edit textarea, .limit-end input { width: 100%; max-width: 100%; box-sizing: border-box; resize: vertical; }
+.limit-history-list li { margin: 6px 0; }
+.limit-old { text-decoration: line-through; color: var(--ink-2); }
 .injury-notes-text { white-space: pre-wrap; font: inherit; font-size: 13px; color: var(--ink-2); background: var(--wash); border-radius: 8px; padding: 8px 10px; margin: 10px 0; }
 .injury-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
 .injury-notes { display: flex; gap: 6px; flex: 1; min-width: 240px; }

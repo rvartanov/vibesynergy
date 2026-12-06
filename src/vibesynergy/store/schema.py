@@ -758,6 +758,48 @@ injury_log = Table(
     PrimaryKeyConstraint("injury_id", "date"),
 )
 
+# Limits (#332): a lasting condition the athlete trains around (no jumping, no overhead
+# pressing), next to the complaints that start, are followed and end. ``text`` is the
+# athlete's own words and the source; ``reading`` is what VibeSynergy understood from it
+# (sports paused, exercises left out or taken care with, until when), a cache that the
+# parser, the AI coach or a new wording replaces. Never deleted: ending one keeps it.
+athlete_limit = Table(
+    "athlete_limit",
+    metadata,
+    Column("id", String, primary_key=True),  # lim_…
+    Column("subject_id", Integer, nullable=False),
+    Column("text", Text, nullable=False),
+    Column("reading", JSON, nullable=False),
+    Column("read_by", String, nullable=False),  # parser | ai
+    Column("status", String, nullable=False),  # active | ended
+    Column("started_on", Date, nullable=False),
+    Column("ended_on", Date),
+    Column("end_reason", Text),
+    Column("injury_id", String),  # the complaint it came from, when one
+    Column("origin", String),  # where it was moved from: memory:<item id>
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+)
+
+# Every change to a limit, oldest first: its text and reading before and after, who made it
+# (portal, client:<id>, cli, coach-runner), when, and the plan revision it caused.
+athlete_limit_change = Table(
+    "athlete_limit_change",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("limit_id", String, ForeignKey("athlete_limit.id"), nullable=False),
+    Column("action", String, nullable=False),  # add | change | reading | end | from_memory
+    Column("old_text", Text),
+    Column("new_text", Text),
+    Column("old_reading", JSON),
+    Column("new_reading", JSON),
+    Column("author", String, nullable=False),
+    Column("at", UTCDateTime, nullable=False),
+    Column("revision", Integer),  # the plan revision it caused, when one
+    Column("reason", Text),
+    Index("ix_athlete_limit_change_limit_id_at", "limit_id", "at"),
+)
+
 # History fills (the "filler"): one row per run. An API run fetches month by month through the
 # job queue, oldest first; an archive run imports an account export (Garmin, Strava) in a
 # thread. Progress lives here, so a restart continues where it stopped.

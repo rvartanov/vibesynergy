@@ -85,6 +85,38 @@ def test_totp_setup_backup_codes_and_second_factor(runtime, acc):
     assert auth.backup_codes_left(settings) == 9
 
 
+def test_a_backup_code_works_once_under_concurrent_requests(runtime, acc, monkeypatch):
+    """#306: two requests with the same backup code at the same moment: one gets in."""
+    import threading
+    import time
+
+    settings = runtime.settings
+    secret = auth.start_totp(settings)
+    code = auth._totp(secret, int(auth.time.time() // 30))
+    codes = auth.confirm_totp(runtime.engine, settings, acc["id"], code)
+    slow_check = auth.totp_check
+
+    def slow(*args, **kwargs):  # widen the window between reading and writing the codes
+        time.sleep(0.3)
+        return slow_check(*args, **kwargs)
+
+    monkeypatch.setattr(auth, "totp_check", slow)
+    results: list[bool] = []
+    start = threading.Barrier(2)
+
+    def use() -> None:
+        start.wait()
+        results.append(auth.check_second_factor(runtime.engine, settings, acc["id"], codes[1]))
+
+    threads = [threading.Thread(target=use) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(results) == [False, True]
+    assert auth.backup_codes_left(settings) == 9
+
+
 def test_mailed_code_as_second_factor(runtime, acc, monkeypatch):
     from vibesynergy import mailer
 
