@@ -13,6 +13,14 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Running power (#327): a run test with running power now also gives a running power
+  threshold, from the same part of the test as the threshold pace, and running power zones,
+  both as the training method in the knowledge base says (without them in the method there
+  is none, and the test says why). You take it over on Zones & thresholds like the other
+  values, and with "Also in Garmin" / "Also in intervals.icu" the value and its zones go
+  there too and are checked. Each power threshold, also the cycling FTP, keeps what it was
+  measured with; a run whose power comes from another device says your power zones may not
+  fit it, because running power differs between devices.
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer

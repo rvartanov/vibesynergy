@@ -18,7 +18,7 @@ import {
   timeOfDay,
 } from "../format.js";
 import { N, t } from "../i18n.js";
-import { markCardHtml, purposeLabel, purposeText, thresholdOutcome } from "../purpose_mark.js";
+import { markCardHtml, powerSourceHtml, purposeLabel, purposeText, thresholdOutcome } from "../purpose_mark.js";
 import { bindNoteForm, noteFormHtml } from "../quicklog.js";
 import { workoutGear } from "../workout_gear.js";
 import { workoutMedia } from "../workout_media.js";
@@ -105,6 +105,7 @@ export async function render(view, { args, meta, stale }) {
     ${panels.length ? `<section class="card"><h2>${t("Over time")}</h2><div class="streams" role="img" aria-label="${esc(t("{channels} over the activity", { channels: panels.map((p) => p[1]).join(", ") }))}"></div>${streamZoneLegend(zones, panels, a.sport)}</section>` : ""}
     ${laps.length > 1 ? `<section class="card">${lapsHtml(laps, a.sport, zones)}</section>` : ""}
     ${zones.length ? `<section class="card">${zonesHtml(zones, a.sport)}</section>` : ""}
+    ${meta.data.share ? "" : powerSourceHtml(a)}
     ${meta.data.share ? "" : markCardHtml(a)}
     ${meta.data.share ? "" : `<section class="card workout-texts" aria-labelledby="wt-title" data-workout-texts hidden></section>`}
     ${meta.data.share ? "" : `<section class="card workout-gear" aria-labelledby="wg-title" data-workout-gear hidden></section>`}
