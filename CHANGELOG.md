@@ -21,6 +21,14 @@ The short "What changed" the portal shows after an update is in
   there too and are checked. Each power threshold, also the cycling FTP, keeps what it was
   measured with; a run whose power comes from another device says your power zones may not
   fit it, because running power differs between devices.
+- An update whose migration fails no longer restores the backup over data written during
+  the update: the restore is refused and the changed tables are named (#305).
+- A published session that a plan change moves beyond the publishing horizon no longer
+  leaves its old copy in intervals.icu; the copy is removed and added again once the horizon
+  reaches the new date (#311).
+- Fixed (#82): after a change to the plan, a session on the first or last day next to it no
+  longer gets a false "the text refers to a session, but the day before (or after) has none"
+  warning when that session exists. A real missing reference is still reported.
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer
