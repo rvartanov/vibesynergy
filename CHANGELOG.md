@@ -22,6 +22,12 @@ The short "What changed" the portal shows after an update is in
   and its load weeks follow their own hard-day number. A long run with a race-pace block
   (`run_mp`, `daniels_m`) asked for fewer minutes now gets a shorter block and never runs
   longer than asked.
+- An AI-coach insight written seconds after a workout was published now reaches Strava and
+  Garmin (#228): the publish reads the description again instead of stopping for review.
+  When the VibeSynergy section was removed or changed on Strava itself, the other platform
+  still gets the insight; the workout page says so and offers **Put the section back**,
+  which adds the section below the text that is there now. An edited section is never
+  overwritten.
 - Alerts that end are clearer (#224). The "resolved" message is one short sentence about what
   is fine again (for example that your plan is copied to intervals.icu again), never the old
   alert with its instruction. When you end an alert yourself, for instance by confirming a held
