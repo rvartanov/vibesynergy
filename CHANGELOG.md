@@ -13,6 +13,9 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Sign-in hardening (#306): a backup code for the second factor works once, also when two
+  requests use it at the same moment, and the access log no longer shows the secret part of
+  a calendar feed address.
 - Limits (#332): Health → Complaints has a Limits section for things you train around for
   longer, apart from complaints that start and end. Write a limit in your own words;
   VibeSynergy shows how it understood it (exercises, until when) and you correct it by
