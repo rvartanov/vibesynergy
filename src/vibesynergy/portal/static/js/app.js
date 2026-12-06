@@ -4,6 +4,8 @@ import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_po
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { bindBugReport } from "./bugreport.js";
 import { esc, timeOfDay } from "./format.js";
+import { mountPushOpen, openPending } from "./push_open.js";
+import { dataFreshness } from "./data_freshness.js";
 import { mountPageRefresh } from "./page_refresh.js";
 import { mountRevisionStatus } from "./revision_status.js";
 import { versionLinkHtml } from "./about_version.js";
@@ -413,7 +415,13 @@ async function render() {
   if (rendered) loadedOnce = true;
   if (rendered) {
     renderedAt = Date.now();
-    pageRefresh.stamp(timeOfDay(new Date(renderedAt).toISOString(), serverZone));
+    // The header says when the data is from (the newest sync), not when the page was drawn (#271).
+    const { newest, stale } = dataFreshness((await meta().catch(() => null))?.meta?.freshness, renderedAt);
+    pageRefresh.stamp({
+      data: newest ? timeOfDay(newest, serverZone) : "",
+      drawn: timeOfDay(new Date(renderedAt).toISOString(), serverZone),
+      stale,
+    });
   }
   if (!again) document.getElementById("route-status").textContent = view.querySelector("h1")?.textContent || document.title;
   // After a release: "What changed in version …" once, above the first page (#140).
@@ -573,7 +581,7 @@ window.addEventListener("vibesynergy-alerts", alertBanner);
 async function footer() {
   try {
     // The running version links to Settings → System → About this version. When the page
-    // was last updated is said once, in "Updated · Refresh" under the header (#266, #247).
+    // the data was last synced is said once, in "Data from … · Refresh" under the header (#266, #247).
     const info = await get("about").then((reply) => reply.data).catch(() => null);
     document.getElementById("foot").innerHTML =
       // the old Sources and Settings links had no use here; who made it,
@@ -667,7 +675,7 @@ async function redraw() {
   }
 }
 
-// Refresh by hand, on every page (#266): "Updated 14:05 · Refresh" under the header, with
+// Refresh by hand, on every page (#266): "Data from 14:05 · Refresh" under the header, with
 // a running plan revision's progress in front of it (#267).
 const revisionLine = document.createElement("span");
 revisionLine.dataset.revisionHeader = "";
@@ -695,6 +703,7 @@ window.addEventListener("pageshow", refreshPage);
 window.addEventListener("online", refreshPage);
 
 window.addEventListener("hashchange", render);
+mountPushOpen();
 // Report a bug: in the footer of every page (and under Settings → System).
 bindBugReport(document.querySelector(".foot .bug-report"));
 window.vibesynergyStarted = true; // read by boot.js
@@ -787,6 +796,8 @@ loadPrefs().then(async (prefs) => {
   pageRefresh.relabel();
   drawNav(nav);
   if (more.isConnected) drawMore(moreMenu);
+  // Started by tapping a notification: its page first, not the last one (#262).
+  await openPending();
   render();
   checkVersion();
 });
