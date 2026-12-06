@@ -501,6 +501,8 @@ oauth_client = Table(
     # What the owner granted at the latest approval (consent), minus what was removed since.
     # Not the registration's ``scope``: that is only what the app may ask for (#303).
     Column("granted_scopes", JSON),
+    # The last authenticated MCP call, refreshed at most once a minute (#345).
+    Column("last_used_at", UTCDateTime),
 )
 
 oauth_grant = Table(

@@ -1028,7 +1028,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
 
         rows = mcp_oauth.list_clients(rt.engine)
         for row in rows:
-            for key in ("created", "approved", "revoked"):
+            for key in ("created", "approved", "revoked", "last_used"):
                 row[key] = _iso(row[key])
         tokens = mcp_oauth.list_personal_access_tokens(rt.engine)
         for row in tokens:
@@ -1060,7 +1060,14 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             "clients": rows,
             "tokens": tokens,
             "names": names,
-            "roles": [{"id": role, "label": roles.ROLE_LABELS[role]} for role in roles.ROLES],
+            "roles": [
+                {
+                    "id": role,
+                    "label": roles.ROLE_LABELS[role],
+                    "explanation": roles.ROLE_EXPLANATIONS[role],
+                }
+                for role in roles.ROLES
+            ],
             "runner": {
                 "client_id": roles.RUNNER_CLIENT,
                 "role": roles.role_of(rt.engine, roles.RUNNER_CLIENT, found),
