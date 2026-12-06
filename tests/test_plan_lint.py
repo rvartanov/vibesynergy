@@ -129,6 +129,35 @@ def test_the_day_after_points_at_the_day_before(runtime) -> None:
     assert _codes(later["checks"]) == [("stale_reference", "Rustige rit Z2 1u")]
 
 
+def test_edge_days_of_a_change_check_the_day_beyond_them(runtime) -> None:
+    """#82: a reference on the first or last loaded day points at a day not yet loaded."""
+    _plan(runtime)
+    ride_after = "Rustige rit, de dag na de looptest.\n\nMain set\n- 60m Z2 HR"
+    ride_before = "Rustige rit, de dag vóór de groepstraining.\n\nMain set\n- 60m Z2 HR"
+    # Change on 25-11: 24-11 and 26-11 are the edge days, 23-11 and 27-11 only get loaded.
+    _set(runtime, date(2026, 11, 23), "Looptest 30'", "Run", RUN_TEST, "run-test")
+    _set(runtime, date(2026, 11, 27), "Training geven", "Run", "Groep.", "group")
+    _set(runtime, date(2026, 11, 24), "Rustige rit Z2 1u", "Ride", ride_after, "ride")
+    _set(runtime, date(2026, 11, 26), "Rustige rit Z2 1u", "Ride", ride_before, "ride")
+    out = _set(runtime, date(2026, 11, 25), "Duurloop 40'", "Run", "Duur.", "run")
+    assert [c for c in out["checks"] if c["code"] == "stale_reference"] == []
+
+    # The referenced sessions are really gone: the edge days now report it.
+    for sid in [
+        r["id"]
+        for r in plan_lint._rows(
+            runtime.engine,
+            plan_model.current_plan_id(runtime.engine),
+            date(2026, 11, 23),
+            date(2026, 11, 27),
+        )
+        if r["name"] in ("Looptest 30'", "Training geven")
+    ]:
+        plan_model.skip_session(runtime.engine, session_id=sid, reason="ziek", author="Claude")
+    out = _set(runtime, date(2026, 11, 25), "Duurloop 40'", "Run", "Duur.", "run")
+    assert sum(1 for c in out["checks"] if c["code"] == "stale_reference") == 2
+
+
 def test_a_skipped_session_flags_the_text_that_needs_it(runtime) -> None:
     _plan(runtime)
     day = date(2026, 11, 24)
