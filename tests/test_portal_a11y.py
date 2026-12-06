@@ -790,6 +790,12 @@ def test_search_keyboard(portal, browser) -> None:
     _clean(findings)
 
 
+def test_resolved_alerts_render(portal, browser, axe) -> None:
+    findings: list[dict] = []
+    _resolved_alerts(browser, portal.base, axe, findings)
+    _clean(findings)
+
+
 def test_bests_keyboard(portal, browser, axe) -> None:
     findings: list[dict] = []
     _bests_keyboard(browser, portal.base, axe, findings)
@@ -1491,6 +1497,24 @@ def _search_keyboard(browser, base: str, findings: list[dict]) -> None:
         )
     except Exception as exc:
         findings.append({"where": "search results", "error": str(exc)})
+
+
+def _resolved_alerts(browser, base: str, axe: str, findings: list[dict]) -> None:
+    """The seeded resolved alert is listed on Waiting for you (#224), within a phone's width."""
+    context = _context(browser, axe, "nl", "light", 375, 800)
+    page = context.new_page()
+    _open(page, base, "#/inbox")
+    try:
+        row = page.locator('[data-resolved-alert="plan_conflict:intervals"]')
+        row.wait_for(timeout=8000)
+        text = row.inner_text()
+        if "Opgelost" not in text or "Door jou opgelost" not in text:
+            findings.append({"where": "resolved alert", "text": text})
+        if page.evaluate("() => document.documentElement.scrollWidth > innerWidth"):
+            findings.append({"where": "resolved alert", "overflow": "sideways scroll"})
+    except Exception as exc:
+        findings.append({"where": "resolved alert", "error": str(exc)})
+    context.close()
 
 
 def _bests_keyboard(browser, base: str, axe: str, findings: list[dict]) -> None:
