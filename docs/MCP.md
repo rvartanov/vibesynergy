@@ -74,7 +74,9 @@ provider or model, and the server enforces them for every write tool
 - **Approval reference.** `approval_id` on the plan and intervals.icu write tools:
   `proposal:<id>` (approved by the athlete) or `reply:<id>` (his reply to a coach entry
   with an explicit yes such as 'akkoord' and no 'niet'/'no'), not older than 48 hours. A
-  reference that does not hold is refused, never turned into a proposal.
+  reference that does not hold is refused, never turned into a proposal. One approval is
+  for one change and its COACH-5 follow-up writes in the same run (week note, targets,
+  linked workouts); a later run cannot use it again for another change (#304).
 - **Entries.** Each entry records `meta.harness.role`. Idempotency keys are per author
   (`morning-<date>-<author>`): a key another author used is stored as `<key>-<author>`; an
   advisory entry's key always carries its author. `vibesynergy_today` and the portal's
@@ -1731,7 +1733,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 125 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 126 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

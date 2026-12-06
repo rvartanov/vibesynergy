@@ -1110,7 +1110,7 @@ def register(kit: ToolKit) -> None:
         an approval reference (#118)."""
         from vibesynergy.query import plan_proposals
 
-        plan_proposals.require_approval(engine, name, approval_id)
+        plan_proposals.require_approval(engine, name, approval_id, author=current_author() or "mcp")
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_icu_create_event(

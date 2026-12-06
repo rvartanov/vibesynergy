@@ -20,6 +20,9 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   access is the proof), not in the portal or the AI apps.
 - **Login**: password, or a one-time link by mail; "Forgot your password?" by mail.
   Optional second step: a code by mail, or an authenticator app (TOTP) with 10 backup codes.
+  With a second step on, a reset stores the new password only after that step passed. A new
+  password and "log out everywhere" also end every unused login link, reset link and mailed
+  code sent before (#310).
   Brute-force brake (an address with too many wrong attempts waits 15 minutes; wrong
   passwords for your email from elsewhere only slow new places down, up to a minute, and
   never your own devices), sessions per device (log out one or all), a mail on a new login.
@@ -913,7 +916,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 125 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 126 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth with your passphrase, or personal access tokens that expire.

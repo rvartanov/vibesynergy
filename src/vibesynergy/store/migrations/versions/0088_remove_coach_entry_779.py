@@ -13,7 +13,7 @@ condition (or has a forecast attached), is left alone. It logs what it removed (
 day, the type and the length, not the text). A database without that row (a fresh install)
 does nothing. The downgrade does nothing: the row is not restored.
 
-Revision ID: 0086
+Revision ID: 0088
 Revises: 0085
 """
 
@@ -22,7 +22,7 @@ import logging
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0086"
+revision = "0088"
 down_revision = "0085"
 branch_labels = None
 depends_on = None
