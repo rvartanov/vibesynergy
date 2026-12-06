@@ -13,6 +13,9 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- A published session that a plan change moves beyond the publishing horizon no longer
+  leaves its old copy in intervals.icu; the copy is removed and added again once the horizon
+  reaches the new date (#311).
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer
