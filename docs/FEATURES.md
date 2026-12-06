@@ -751,6 +751,27 @@ Details: [SOURCES.md](SOURCES.md).
   (with the sport), at night, how often, how long, what it feels like, what brings it on and
   the course. What is left open stays unknown, never zero. Unsaved input is offered back after a
   reload. A link that shares the diary also shows the complaints.
+- **Limits** (#332), under Complaints: a complaint starts, is followed and ends; a limit is
+  something you train around for longer ("no jumping while my knee is sore", "no overhead
+  pressing"). A limit is one free text in your own words. VibeSynergy reads it when you
+  save (exercises left out or taken care with, until when, a review date, advised by a
+  professional or your own preference) and shows "Understood as …" under it; you correct
+  that by changing the wording. It reads carefully: "no deadlift from the floor" takes care
+  with deadlifts rather than leaving them all out, "goblet is fine" keeps the goblet squat,
+  and "no running in the dark" pauses nothing. A pause of a whole sport read from your words
+  is only a suggestion until you tap **Confirm the pause**. The plan follows at once as a
+  normal plan revision with log and Undo (Undo also takes the limit back): strength,
+  mobility and core workouts leave out excluded exercises and say so in the workout, an
+  exercise to take care with carries your words on its own step, a workout with no exercise
+  left is dropped with a note, a confirmed pause leaves out that sport until its date (the
+  season is rebuilt from next Monday), and the season notes name what was left out. You get a
+  warning when a limit would leave too little of the plan. Agreements and past days stay as
+  they are. Every change is kept (old and new text, the reading, who, when and the plan
+  revision it caused); an ended limit folds away and is never deleted. Ending a limit a
+  professional advised asks who cleared it. Your own agent and your primary AI coach write
+  limits at once (named in the history, with undo); an advisory AI coach proposes, or applies
+  what you agreed to in the chat when you let that app. A share link with write access to
+  your complaints writes them too, named in the history. One limit is open at a time.
 - **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and day by
   day your notes, morning check-ins (stay in VibeSynergy) and workouts; optional private copy
   of notes to intervals.icu. The check-in is made on Today or with +.
@@ -884,7 +905,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 120 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 125 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth with your passphrase, or personal access tokens that expire.
