@@ -18,7 +18,7 @@ from typing import Any, cast
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import Icon, ToolAnnotations
+from mcp.types import ToolAnnotations
 from pydantic_core import to_jsonable_python
 
 from vibesynergy import __version__
@@ -184,7 +184,7 @@ def build_server(rt: Runtime) -> MCPServer:
         version=__version__,
         # The logo next to the connector (#299); left out when there is no public address.
         website_url=public_url,
-        icons=[Icon(**entry) for entry in icon_entries(public_url)] or None,
+        icons=icon_entries(public_url) or None,
     )
     engine, settings = rt.engine, rt.settings
     # Tool name -> required scope, for in-process callers (the API coach runner) that offer

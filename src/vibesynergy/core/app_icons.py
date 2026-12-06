@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from mcp.types import Icon
+
 ICON_DIR = Path(__file__).resolve().parent.parent / "portal" / "static"
 # Served name -> (file under the portal's static folder, media type, sizes).
 ICONS: dict[str, tuple[str, str, str]] = {
@@ -28,13 +30,13 @@ def icon_path(name: str) -> tuple[Path, str] | None:
     return (ICON_DIR / entry[0], entry[1]) if entry else None
 
 
-def icon_entries(public_url: str | None) -> list[dict[str, object]]:
-    """``serverInfo.icons`` entries with absolute https addresses; empty without a public URL."""
+def icon_entries(public_url: str | None) -> list[Icon]:
+    """``serverInfo.icons`` with absolute https addresses; empty without a public URL."""
     if not public_url or not public_url.startswith("https://"):
         return []
     base = public_url.rstrip("/")
     return [
-        {"src": f"{base}/vibesynergy/icons/{name}", "mime_type": mime, "sizes": [sizes]}
+        Icon(src=f"{base}/vibesynergy/icons/{name}", mime_type=mime, sizes=[sizes])
         for name, (_file, mime, sizes) in ICONS.items()
         if name != "favicon-32.png"
     ]
