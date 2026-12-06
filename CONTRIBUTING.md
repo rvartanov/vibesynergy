@@ -1,5 +1,8 @@
 # Contributing
 
+Coding agents: the short version of these rules is [AGENTS.md](AGENTS.md). A security problem
+is reported privately, see [SECURITY.md](SECURITY.md).
+
 ## Checks before a pull request
 
 ```bash
