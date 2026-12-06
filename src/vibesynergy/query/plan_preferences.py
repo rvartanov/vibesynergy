@@ -4,11 +4,9 @@ The athlete's own choices of when he trains, all optional (empty: the method dec
 
 - the swim days (also the days the pool is open);
 - per sport with a long session the days it goes on: the long run and the long ride (the
-  brick follows the long ride: it moves with its ride, unless a fixed moment says otherwise);
-- at most so many sessions a day (the builder's own sessions: an easy or optional fixed
-  moment takes no slot, #290 F29).
+  brick follows the long ride: it moves with its ride, unless a fixed moment says otherwise).
 
-Rest days, strength days and fixed moments are settings of their own. Every day preference
+Training days and fixed moments are settings of their own. Every day preference
 is several weekdays or none. A preference is soft: the builder follows it when the method's
 spacing and hard-day rules, the rest days, the fixed moments and the races allow; otherwise
 it takes the nearest day that fits and says so (``notes``: the preview and the revision
@@ -20,7 +18,8 @@ test and open-water days, days that stay easy and every time of day) are no long
 method and the builder decide, and the AI coach moves a single session. Stored values of
 them still read (``validate``) so nothing is lost on its own, but the builder ignores them
 (``active``) and the builder page and the preview name them (``unused``); the next save of
-the builder form leaves them out.
+the builder form leaves them out. Since #339 the same holds for "at most so many sessions a
+day" (``max_per_day``): two sessions on one day belong to the method.
 """
 
 from __future__ import annotations
@@ -55,13 +54,15 @@ UNUSED_TIME_KEYS = (
     "ride_time",
     "strength_time",
 )
-UNUSED = (*UNUSED_DAY_KEYS, *UNUSED_TIME_KEYS)
+# At most so many sessions a day (#290 F29), no longer used since #339.
+UNUSED_OTHER = ("max_per_day",)
+UNUSED = (*UNUSED_DAY_KEYS, *UNUSED_TIME_KEYS, *UNUSED_OTHER)
 # The "longest session" of before #290 F19: still read, and moved to the long-session days
 # by ``migrate``; the form no longer has it.
 LEGACY = ("longest",)
 TIMES = ("morning", "afternoon", "evening")
 LONGEST = ("weekend", "weekday")  # the legacy ``longest``
-MAX_PER_DAY = (1, 4)
+MAX_PER_DAY = (1, 4)  # the range ``max_per_day`` was stored in
 WEEKEND = (5, 6)
 _LIGHT = ("mobility", "core")
 _ORDER = {"test": 0, "key1": 1, "key2": 2, "key3": 3, "brick": 4, "long": 5}
@@ -245,8 +246,8 @@ def wanted(s: dict[str, Any], prefs: dict[str, Any]) -> tuple[list[int], str] | 
 class Week:
     """What a week's placement must respect: the rest days, the blocked days (a race, the
     easy days around one, a day not available), the fixed moments that are there that week
-    (``(weekday, family or None, load)``), two sessions a day or not, and the method's hard
-    days (at most ``limit``, ``gap`` days apart; across sports or per sport)."""
+    (``(weekday, family or None, load)``), two sessions a day or not (the method's), and the
+    method's hard days (at most ``limit``, ``gap`` days apart; across sports or per sport)."""
 
     monday: date
     prefs: dict[str, Any]
@@ -270,50 +271,15 @@ class Week:
     def iso(self, d: int) -> str:
         return (self.monday + timedelta(days=d)).isoformat()
 
-    def count(self, d: int, out: list[dict[str, Any]], skip: tuple[Any, ...] = ()) -> int:
-        """Sessions on weekday ``d`` that take a place of the most a day (#290 F29): the
-        week's own, and the fixed moments that are moderate or hard. An easy fixed moment
-        takes no place (an optional one is not in ``moments`` at all). A sport moment takes
-        the place of a session of its sport (an easy one; any one when the moment is hard),
-        so that session no longer counts."""
-        mine = [
-            o
-            for o in out
-            if o["date"] == self.iso(d)
-            and not any(o is x for x in skip)
-            and o["sport"] not in _LIGHT
-        ]
-        n = len(mine)
-        gone: list[dict[str, Any]] = []
-        for day, family, load in self.moments:
-            if day != d:
-                continue
-            replaced = next(
-                (
-                    o
-                    for o in mine
-                    if family
-                    and o["sport"] == family
-                    and (load == "hard" or o.get("load") in ("easy", None))
-                    and not any(o is g for g in gone)
-                ),
-                None,
-            )
-            if replaced is not None:
-                gone.append(replaced)
-                n -= 1
-            if load != "easy":
-                n += 1
-        return n
-
     def fit(
         self, s: dict[str, Any], d: int, out: list[dict[str, Any]], skip: tuple[Any, ...] = ()
     ) -> str | None:
         """Why ``s`` cannot go on weekday ``d`` (None: it fits): a rest day, a blocked day, a
         fixed moment of its sport (or a hard one, for a hard session), another session of its
         sport (a test has its day to itself; without doubles one a day; never a second
-        endurance session of the sport), the method's hard days
-        and spacing (for a hard session), or the most sessions a day."""
+        endurance session of the sport), or the method's hard days and spacing (for a hard
+        session). An optional fixed moment is not in ``moments`` at all, and one every other
+        week only in its weeks."""
         here = self.monday + timedelta(days=d)
         if d in self.rest:
             return "rest"
@@ -356,9 +322,6 @@ class Week:
                     return "hard_days"
                 if any(abs((here - h).days) < self.gap for h in hard_days):
                     return "hard_days"
-        most = self.prefs.get("max_per_day")
-        if most and self.count(d, out, ignore) + 1 > most:
-            return "max_per_day"
         return None
 
 
@@ -379,14 +342,6 @@ def _partner(s: dict[str, Any], out: list[dict[str, Any]]) -> dict[str, Any] | N
             None,
         )
     return None
-
-
-def takes_place(s: dict[str, Any]) -> bool:
-    """Whether a planned session takes a place of the most a day (#290 F29): the builder's
-    own (not mobility or core) and a fixed moment that is not easy."""
-    if s["sport"] in _LIGHT:
-        return False
-    return not (s.get("fixed") and s.get("load") == "easy")
 
 
 def _swap_partner(
@@ -410,9 +365,9 @@ def arrange(week: Week, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     session stays on its day when that is a preferred day; else it goes to the preferred day
     nearest to it that fits, swapping with an easy session of its sport there when that is
     all that is in the way; else to the day nearest to a preferred day that fits (its own day
-    when that is as near), and ``pref_why`` says why the preferred days did not fit. Then no
-    day has more sessions than the most a day. Each session with a preference carries it in
-    ``pref`` (``key`` and ``days``), so ``_relocate`` prefers those days too."""
+    when that is as near), and ``pref_why`` says why the preferred days did not fit. Each
+    session with a preference carries it in ``pref`` (``key`` and ``days``), so
+    ``_relocate`` prefers those days too."""
     prefs = week.prefs
     if not prefs:
         return sessions
@@ -434,8 +389,6 @@ def arrange(week: Week, sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         # A brick has no days of its own: it moves with its long ride (#335).
         _place_one(week, s, days, _partner(s, out), out)
-    if prefs.get("max_per_day"):
-        _spread(week, out)
     return sorted(out, key=lambda s: (s["date"], s["sport"]))
 
 
@@ -568,43 +521,6 @@ def _place_one(
             move(best)
 
 
-def _spread(week: Week, out: list[dict[str, Any]]) -> None:
-    """No day with more sessions than the most a day: an easy session moves to the nearest
-    day with room (one that is not against its own preference), then a long one."""
-    most = week.prefs["max_per_day"]
-    for d in range(7):
-        for _ in range(7):
-            if week.count(d, out) <= most:
-                break
-            movable = sorted(
-                (
-                    o
-                    for o in out
-                    if o["date"] == week.iso(d)
-                    and o["sport"] in SPORTS
-                    and not o.get("fixed")
-                    and not is_key(o)
-                    and _role(o) not in ("test", "brick")
-                    and _partner(o, out) is None
-                ),
-                key=lambda o: (_role(o) == "long", o.get("minutes") or 0),
-            )
-            moved = False
-            for o in movable:
-                mine = (o.get("pref") or {}).get("days")
-                options = [
-                    k
-                    for k in range(7)
-                    if k != d and (not mine or k in mine) and week.fit(o, k, out) is None
-                ]
-                if options:
-                    o["date"] = week.iso(min(options, key=lambda k: (abs(k - d), -k)))
-                    moved = True
-                    break
-            if not moved:
-                break
-
-
 # What the entry says ---------------------------------------------------------------------------
 
 DAY_SHORT = ("ma", "di", "wo", "do", "vr", "za", "zo")
@@ -612,7 +528,6 @@ LABEL = {
     "swim_days": "zwemmen",
     "long_run_days": "lange duurloop",
     "long_ride_days": "lange rit",
-    "max_per_day": "sessies per dag",
 }
 # The choices no longer used (#335) in words, for the preview's note; the times are one word.
 UNUSED_LABEL = {
@@ -626,12 +541,20 @@ UNUSED_LABEL = {
     "open_water_days": "open water",
     "easy_days": "dagen die rustig blijven",
     "hard_days": "harde dagen",
+    "max_per_day": "hoogstens sessies per dag",
+    # Builder settings no longer used since #339 (``plan_builder.unused``).
+    "doubles": "twee sessies op één dag",
+    "strength_place": "krachtdagen",
+    "mobility": "mobiliteit: hoe vaak en wanneer",
+    "core": "core: hoe vaak en wanneer",
 }
 
 
 def unused_text(keys: list[str]) -> str:
-    """The choices no longer used in words: "sleutelsessies lopen, dagdeel"."""
-    words = [UNUSED_LABEL[k] for k in keys if k in UNUSED_LABEL]
+    """The choices no longer used in words: "sleutelsessies lopen, dagdeel". The keys of
+    mobility and core (``mobility.per_week``) are one name each."""
+    named = list(dict.fromkeys(k.split(".", 1)[0] for k in keys))
+    words = [UNUSED_LABEL[k] for k in named if k in UNUSED_LABEL]
     if any(k in UNUSED_TIME_KEYS for k in keys):
         words.append("dagdeel")
     return ", ".join(words)
@@ -643,7 +566,6 @@ WHY = {
     "fixed": "een vast moment",
     "sport": "een andere sessie van die sport op die dag",
     "hard_days": "de regel voor harde dagen",
-    "max_per_day": "het maximum aantal sessies per dag",
     "other": "het weekpatroon",
 }
 
@@ -653,10 +575,8 @@ def days_text(days: list[int], joiner: str = " of ") -> str:
 
 
 def wish_text(key: str, prefs: dict[str, Any]) -> str:
-    """The preference in words: "lange duurloop op za of zo", "hoogstens 2 sessies per dag"."""
+    """The preference in words: "lange duurloop op za of zo"."""
     label = LABEL.get(key, key)
-    if key == "max_per_day":
-        return f"hoogstens {prefs.get('max_per_day')} {label}"
     return f"{label} op {days_text(prefs.get(key) or [])}"
 
 
@@ -684,13 +604,6 @@ class Tally:
                 if not ok:
                     why = s.get("pref_why") or _moved_why(s)
                     landed.setdefault(key, (why, d))
-        most = prefs.get("max_per_day")
-        if most:
-            per_day = Counter(s["date"] for s in sessions if takes_place(s))
-            ok = all(n <= most for n in per_day.values())
-            seen["max_per_day"] = ok
-            if not ok:
-                landed["max_per_day"] = ("other", -1)
         for key, ok in seen.items():
             self.total[key] += 1
             if ok:
@@ -768,9 +681,14 @@ def conflict_notes(
 
 def _moved_why(s: dict[str, Any]) -> str:
     why = s.get("moved_for") or s.get("eased_for")
-    return {"fixed": "fixed", "hard_days": "hard_days", "race": "blocked"}.get(str(why), "other")
+    return {
+        "fixed": "fixed",
+        "fixed_single": "fixed",
+        "hard_days": "hard_days",
+        "race": "blocked",
+    }.get(str(why), "other")
 
 
 def _key_order(key: str) -> int:
-    order = (*DAY_KEYS, "max_per_day")
+    order = DAY_KEYS
     return order.index(key) if key in order else len(order)

@@ -211,6 +211,8 @@ name = { nl = "Gepolariseerd (Seiler)", en = "Polarised (Seiler)" }
 kind = ["season", "sport"]                 # season, sport or both
 sports = ["run", "triathlon", "ride", "swim"]   # builder sports it may be offered for
 distances = { run = ["5k", "10k", "half", "marathon", "ultra", "custom"], triathlon = ["olympic"] }
+no_race = false                            # true: works without a main race (#339, #287);
+                                           # only such a method is offered for "No race"
 level = ["intermediate", "advanced"]       # beginner, intermediate, advanced
 hours = [5, 20]                            # weekly hours it suits (builder warns outside)
 evidence = "B"                             # A-D, as kb_article.evidence_grade

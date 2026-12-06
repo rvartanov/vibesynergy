@@ -124,7 +124,7 @@ def register(kit: ToolKit) -> None:
         """What a change of the plan builder settings or of races and events would do to the
         season plan, before anyone makes it: a dry run of the same engine that the change
         then runs (nothing is written). settings: the builder settings to change, e.g.
-        {"rest_days": [0, 4], "mobility": {"on": true, "per_week": 3}, "core": {"on": true}}
+        {"training_days": [1, 2, 3, 5, 6], "mobility": {"on": true}, "core": {"on": true}}
         (keys as in vibesynergy_plan_settings_set; a key given replaces the stored one).
         races: edits such as {"action": "add", "values": {"kind": "race", "name", "date", "sport",
         "priority", "distance_km"}}, {"action": "change", "race_id", "values": {...}} or
@@ -170,6 +170,7 @@ def register(kit: ToolKit) -> None:
     @tool(WRITE, "plan.write")
     def vibesynergy_plan_settings_set(
         reason: str,
+        training_days: list[int] | None = None,
         rest_days: list[int] | None = None,
         fixed: list[dict[str, Any]] | None = None,
         mobility: dict[str, Any] | None = None,
@@ -192,8 +193,10 @@ def register(kit: ToolKit) -> None:
         request_ref: str | None = None,
         approval_id: str | None = None,
     ) -> dict[str, Any]:
-        """Change the plan builder settings the season plan is built with: rest_days
-        (weekdays 0 = Monday to 6), fixed moments (the whole list, at most 10: [{"day" 0-6,
+        """Change the plan builder settings the season plan is built with: training_days
+        (the weekdays he trains, 0 = Monday to 6, at least two; the other days are rest days;
+        rest_days, the days he never trains, is still read and becomes training_days, #339),
+        fixed moments (the whole list, at most 10: [{"day" 0-6,
         "kind", "name", "minutes" 10-300, "time" morning|afternoon|evening, "load"
         easy|moderate|hard, "frequency" weekly|biweekly|optional, "start" yyyy-mm-dd (for
         biweekly), "counts_toward_hours", "in_race_week"}]; kind is run, trail_run, coaching
@@ -204,24 +207,24 @@ def register(kit: ToolKit) -> None:
         AI coach adjusts that week, #275); a sport moment
         replaces that day's easy session of its sport, a class replaces nothing, and the
         workout method's [fixed_kinds] says which kinds count as mobility, core or
-        strength), mobility ({"on", "per_week" 1-7, "minutes" 5-90, "placement"
-        after_easy|rest_day|before_run or a list of them combined (in order of preference:
-        each week the builder picks the best day from the allowed set), "days" fixed weekdays
-        0-6 (placed first; without per_week that many a week)}; what you leave out keeps its
-        value), core (core and stability, the same shape with "placement"
-        after_easy|rest_day|with_strength; a fixed core or pilates moment, and when the
-        method says so a strength session, counts as one of the week's core sessions),
-        strength (on/off), strength_place (where the strength sessions go: {"days" fixed
-        weekdays 0-6, "placement" after_easy|rest_day|hard_day or a list of them combined};
-        {} follows the method's strength days), hours_min and hours_max (hours per week),
-        rhythm, taper_weeks (1-4), tests,
-        doubles, recent ("Bouw verder op je recente training", on by default: the build
+        strength; an easy or fortnightly moment does not take its day from a session of
+        its sport where the method allows two sessions a day, a moderate one moves it to a
+        day with room or else keeps it as the day's second session, a hard one as before),
+        mobility
+        ({"on": true|false}: how often, how long and when come from the workout method's
+        [mobility], #339), core (core and stability, {"on"}, from its [core]; a fixed core or
+        pilates moment, and when the method says so a strength session, counts as one of
+        the week's core sessions), strength (on/off; the method places the sessions), hours_min
+        and hours_max (hours per week), rhythm, taper_weeks (1-4), tests, recent ("Bouw
+        verder op je recente training", on by default: the build
         starts from the hours he trained the last weeks, his rhythm and phase, a recent A
         race, open injuries, form and recent tests, by the season method's [recent]; off:
         from the settings alone), method (a training method from the knowledge base: the id
         of an article method-<id>, topic plan-methods; vibesynergy_kb_search with that topic
-        lists them; only a complete one that fits the sport drives the season, otherwise the
-        preview names what is missing; rhythm "none" or "block" only where the method has it)
+        lists them; a method whose [method] sports and distances do not fit the plan's sport
+        and distance is refused, and without a main race only one with no_race = true (#339);
+        only a complete one drives the season, otherwise the preview names what is missing;
+        rhythm "none" or "block" only where the method has it)
         sport_methods ({"run"|"ride"|"swim": method id}: which method fills that sport's
         sessions), block_sports ({"run"|"ride"|"swim": true|false}: whether a B or C race in
         that sport, when the season's own sport is another, gets a race block; default true;
@@ -234,13 +237,16 @@ def register(kit: ToolKit) -> None:
         and fixed moments allow, else it takes the nearest day that fits and the preview and
         revision entry say so; a fixed moment wins. swim_days, long_run_days and
         long_ride_days, each a list of weekdays 0-6, [] = no preference (the brick follows
-        the long ride); max_per_day 1-4 (the builder's own sessions; an easy or optional
-        fixed moment takes no slot). The method places everything else: to move one
-        session use vibesynergy_plan_session_move. Choices no longer used (run_days,
-        ride_days, key and brick days, test_days, open_water_days, easy_days, hard_days and
-        every *_time) are ignored: echoed back unchanged they stay stored, [] or null
-        removes one, a new value is refused; preferences_unused in the reply lists the
-        stored ones. Keys you pass replace those keys; the others stay). Only what you pass
+        the long ride). The method places everything else, two sessions on one day included
+        (only where it allows them and no other day has room): to move one session use
+        vibesynergy_plan_session_move. Choices no longer used (run_days, ride_days, key and
+        brick days, test_days, open_water_days, easy_days, hard_days, every *_time and
+        max_per_day) are ignored: echoed back unchanged they stay stored, [] or null
+        removes one, a new value is refused. Keys you pass replace those keys; the others
+        stay). The same for the settings no longer used since #339: doubles, strength_place
+        and mobility's and core's per_week, minutes, placement and days (echoed unchanged:
+        ignored; a new value: refused). preferences_unused in the reply lists every stored
+        choice no longer used (mobility.per_week and so on). Only what you pass
         changes. These are the athlete's choices: change them only when he asks. With
         requested_by_athlete and
         request_ref (his words, or comment:<id> of his comment on a revision) the athlete's
@@ -259,6 +265,7 @@ def register(kit: ToolKit) -> None:
         given: dict[str, Any] = {
             k: v
             for k, v in {
+                "training_days": training_days,
                 "rest_days": rest_days,
                 "fixed": fixed,
                 "strength": strength,
@@ -285,6 +292,7 @@ def register(kit: ToolKit) -> None:
             if value is not None:
                 stored = plan_builder.chosen_settings(rt.settings.data_dir).get(key) or {}
                 given[key] = {**stored, **value}
+        given = _without_echoed_settings(given, plan_builder.chosen_settings(rt.settings.data_dir))
         if not given:
             raise ToolError("give at least one setting to change")
         try:
@@ -292,6 +300,16 @@ def register(kit: ToolKit) -> None:
         except (TypeError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
         stored = plan_builder.chosen_settings(rt.settings.data_dir)
+        try:
+            # Main race, sport and method fit each other (#339), as the builder form checks.
+            plan_builder.check_choices(
+                engine,
+                {**plan_builder.defaults(engine, today()), **stored, **checked},
+                plan_builder.goal_races(engine, today()),
+                checked,
+            )
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         lo = checked.get("hours_min", stored.get("hours_min"))
         hi = checked.get("hours_max", stored.get("hours_max"))
         if lo is not None and hi is not None and float(lo) > float(hi):
@@ -525,17 +543,62 @@ def register(kit: ToolKit) -> None:
 
 
 def _shown(settings: dict[str, Any]) -> dict[str, Any]:
-    """Builder settings as an AI client sees them (#335): ``preferences`` only with the
-    choices still in use, and the stored ones no longer used in ``preferences_unused``
-    (ignored by the builder; pass one as [] to remove it)."""
-    from vibesynergy.query import plan_preferences
+    """Builder settings as an AI client sees them (#335, #339): only the choices still in
+    use, and the stored ones no longer used in ``preferences_unused`` (ignored by the
+    builder; a day preference passed as [] is removed, the next save of the builder form
+    removes the others)."""
+    from vibesynergy.query import plan_builder, plan_preferences
 
     out = dict(settings)
+    unused = plan_builder.unused(out)
     found = out.get("preferences")
-    unused = plan_preferences.unused(found if isinstance(found, dict) else None)
     if isinstance(found, dict):
         out["preferences"] = plan_preferences.active(found)
+    for key in plan_builder.UNUSED_SETTINGS:
+        out.pop(key, None)
+    for light in ("mobility", "core"):
+        if isinstance(out.get(light), dict):
+            out[light] = {k: v for k, v in out[light].items() if k not in plan_builder.UNUSED_LIGHT}
     return {"settings": out, "preferences_unused": unused}
+
+
+def _without_echoed_settings(given: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
+    """The settings an AI client passes without the ones no longer used since #339 that it
+    only echoes back as stored (``doubles``, ``strength_place``, and mobility's and core's
+    how often and when): those are left out, the stored value stays (ignored). A new value
+    for one is refused: the method decides it now."""
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from vibesynergy.query import plan_builder
+
+    out = dict(given)
+    changed: list[str] = []
+    for key in plan_builder.UNUSED_SETTINGS:
+        if key in out:
+            if out[key] != stored.get(key):
+                changed.append(key)
+            del out[key]
+    for light in ("mobility", "core"):
+        value = out.get(light)
+        if not isinstance(value, dict):
+            continue
+        before = stored.get(light) or {}
+        kept = dict(value)
+        for key in plan_builder.UNUSED_LIGHT:
+            if key in kept:
+                if kept[key] != before.get(key):
+                    changed.append(f"{light}.{key}")
+                del kept[key]
+        # What was stored stays stored (and ignored) until the builder form's next save.
+        out[light] = {**{k: before[k] for k in plan_builder.UNUSED_LIGHT if k in before}, **kept}
+    if changed:
+        raise ToolError(
+            "settings no longer used (#339): "
+            + ", ".join(changed)
+            + "; the training method decides these (two sessions a day, where strength goes, "
+            "how often and when mobility and core go)"
+        )
+    return out
 
 
 def _without_echoed(preferences: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:

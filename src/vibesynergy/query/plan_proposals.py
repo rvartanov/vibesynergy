@@ -235,7 +235,10 @@ def execute(
 
         if data_dir is None:
             raise ValueError("the builder settings are not reachable here")
-        return plan_changes.save_settings(data_dir, arguments.get("settings") or {})
+        # Checked again now (#339): the settings may have changed since it was held.
+        return plan_changes.save_settings(
+            data_dir, arguments.get("settings") or {}, engine=engine, today=utc_now().date()
+        )
     if plan_model.current_plan_id(engine) is None:
         raise ValueError("there is no plan yet: create one with `vibesynergy plan create`")
     a = arguments

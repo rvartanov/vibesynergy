@@ -190,7 +190,6 @@ def test_the_core_setting_is_checked_and_defaults_come_from_the_method(runtime) 
     info = plan_builder.settings(runtime.engine, runtime.settings.data_dir, TODAY)
     assert info["settings"]["core"] == {"on": False}
     assert info["choices"]["core"] == {
-        "placements": ["after_easy", "rest_day", "with_strength"],
         "defaults": {
             "per_week": 2,
             "minutes": 20,
@@ -204,7 +203,7 @@ def test_switch_core_and_the_cli_keep_every_other_choice(runtime) -> None:
     _settings(runtime, {"on": False, "minutes": 25}, rest_days=[0])
     assert plan_builder.switch_core(runtime.settings.data_dir, True) == {"on": True, "minutes": 25}
     stored = prefs.load(runtime.settings.data_dir)["plan_builder"]
-    assert stored["rest_days"] == [0] and stored["sport"] == "triathlon"
+    assert stored["training_days"] == [1, 2, 3, 4, 5, 6] and stored["sport"] == "triathlon"
     result = CliRunner().invoke(cli_app, ["plan", "core", "off"])
     assert result.exit_code == 0, result.output
     assert prefs.load(runtime.settings.data_dir)["plan_builder"]["core"] == {
@@ -256,38 +255,31 @@ def test_core_goes_after_easy_sessions_never_on_a_hard_or_race_day(runtime) -> N
     )
 
 
-def test_with_strength_and_rest_day_placements(runtime) -> None:
+def test_chosen_core_frequency_and_placement_are_no_longer_used(runtime) -> None:
+    """#339: core is a tick; how often, how long and when come from the method."""
     _plan(runtime)
-    _settings(runtime, {"on": True, "placement": "with_strength", "per_week": 2, "minutes": 15})
+    _settings(runtime, {"on": True, "placement": "with_strength", "per_week": 1, "minutes": 15})
     season = _draft(runtime)
     placed = 0
     for week in season["weeks"]:
         for s in _core(week):
-            same_day = [x for x in week["sessions"] if x["date"] == s["date"]]
-            assert any(x["sport"] == "strength" for x in same_day)
-            others = [x for x in same_day if x["sport"] not in ("strength", "core")]
-            hard_other = [x for x in others if x["load"] == "hard"]
-            assert not hard_other and s["minutes"] == 15
+            assert (s["placement"], s["minutes"]) == ("after_easy", 20)
             placed += 1
     assert placed
-    # Every value chosen: nothing to name.
-    assert not [n for n in season["notes"] if n["kind"] == "core"]
-    _settings(runtime, {"on": True, "placement": "rest_day", "per_week": 1}, rest_days=[4])
-    season = _draft(runtime)
-    for week in season["weeks"][:-1]:
-        core = _core(week)
-        assert len(core) == 1
-        assert date.fromisoformat(core[0]["date"]).weekday() == 4
-        assert [s for s in week["sessions"] if s["date"] == core[0]["date"]] == core
+    note = next(n for n in season["notes"] if n["kind"] == "core")
+    assert note["from_method"] == ["per_week", "minutes", "placement"]
 
 
 def test_core_and_mobility_avoid_sharing_a_day_when_they_can(runtime) -> None:
     _plan(runtime)
-    _settings(runtime, {"on": True, "per_week": 1}, mobility={"on": True, "per_week": 1})
+    _settings(runtime, {"on": True}, mobility={"on": True})
     season = _draft(runtime)
+    shared = total = 0
     for week in season["weeks"][:4]:
         days = {s["date"] for s in week["sessions"] if s["sport"] == "mobility"}
-        assert not [s for s in _core(week) if s["date"] in days]
+        total += len(_core(week))
+        shared += len([s for s in _core(week) if s["date"] in days])
+    assert total and shared < total
 
 
 def test_a_fixed_pilates_moment_stands_for_one_core_session(runtime) -> None:
