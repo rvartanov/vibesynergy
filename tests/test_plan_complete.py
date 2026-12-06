@@ -403,9 +403,10 @@ def test_an_easy_moment_counts_but_does_not_take_the_key_sessions_day(friel) -> 
     for w in weeks:
         (key,) = [s for s in w["sessions"] if s.get("role") == "key1" and s["sport"] == "run"]
         assert key["template"] == "run_intervals" and not key.get("eased_for")
-        # The moment never moves it (#339); Friel's pattern has the ride key on Tuesday
-        # too, and a day holds one hard session (#290 R2): then it is on another day.
-        assert key.get("moved_for") in (None, "day_hard")
+        # The moment never takes its place (#339). It does count in what one day holds
+        # (#290 R1, [day_load] sessions = 2): Friel's Tuesday has the ride key and the run
+        # key, so with the moment one key moves to a day with room, named day_load.
+        assert key.get("moved_for") in (None, "day_load")
         if not key.get("moved_for"):
             assert _tuesday_keys(w) == [key] and key["time"] == "morning"
 

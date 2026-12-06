@@ -7,6 +7,7 @@ season method of the plan audit)."""
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date
 from typing import Any
 
@@ -69,13 +70,14 @@ def test_two_training_days_never_pile_a_week_onto_one_day(kb) -> None:
     case = Case("friel", "triathlon", "full", 20, (9.0, 13.0), rest_days=(0, 1, 2, 3, 4))
     season = _season(kb, case)
     rules = _rules("friel")
-    assert (rules["sessions"], rules["hard"]) == (2, 1)
+    assert (rules["sessions"], rules["hard"], rules["hard_per_sport"]) == (2, 2, 1)
     for w in season["weeks"]:
         cap = rules["week_share"] * w["hours"] * 60 + plan_builder.ROUND_DAY
         for day, found in _days(w).items():
             assert date.fromisoformat(day).weekday() in (5, 6)
             assert len(found) <= rules["sessions"], (day, [s["name"] for s in found])
             assert len(_hard(found)) <= rules["hard"], day
+            assert len({s["sport"] for s in _hard(found)}) == len(_hard(found)), day
             if len(found) > 1:
                 assert sum(s["minutes"] for s in found) <= cap, day
     named = [
@@ -134,11 +136,14 @@ def test_block_counts_hard_sessions_and_reads_the_week_kind(kb) -> None:
     hit = [w for w in season["weeks"] if w.get("week_kind") == "hit_week"]
     assert hit
     for w in hit:
-        assert len(_hard(w["sessions"])) <= 5
+        # ``per_week`` counts hard days (#290 R2): five, each with one hard session a sport.
+        assert len({s["date"] for s in _hard(w["sessions"])}) <= 5
         assert w["intensity"]["split"] == defn.data["intensity"]["hit_week"]
     for w in season["weeks"]:
         for day, found in _days(w).items():
-            assert len(_hard(found)) <= 1, (day, [s["name"] for s in found])
+            hard = _hard(found)
+            assert len(hard) <= 2, (day, [s["name"] for s in found])
+            assert len({s["sport"] for s in hard}) == len(hard), day
     # The table is read per week kind (it was never looked up before #290 R2).
     assert plan.per_week("blocks", "build", "load", "load") == 1
     assert plan.per_week("blocks", "build", "load", "hit_week") == 5
@@ -148,8 +153,8 @@ def test_block_counts_hard_sessions_and_reads_the_week_kind(kb) -> None:
 
 def test_the_norwegian_method_keeps_its_double_threshold_day(kb) -> None:
     """A method that says so holds two hard sessions on one day: Norwegian's double
-    threshold day stays."""
-    assert _rules("norwegian")["hard"] == 2
+    threshold day stays, also in a plan of running alone."""
+    assert (_rules("norwegian")["hard"], _rules("norwegian")["hard_per_sport"]) == (2, 2)
     case = Case("norwegian", "run", "10k", 16, (6.0, 9.0))
     season = _season(kb, case)
     doubles = [
@@ -181,15 +186,19 @@ def test_the_invariants_catch_a_stacked_day() -> None:
             s("swim", "easy", 35, "easy"),
         ],
     }
+    # Three hard sessions, two of them rides: over the day's 2 and the ride's 1.
+    week["sessions"].append(s("ride", "key2", 60, "hard"))
     season = {"weeks": [week], "notes": []}
     case = Case("friel", "triathlon", "full", 20, (9.0, 13.0))
     found = plan_invariants._day_load(None, case, season, None, {})  # pyright: ignore[reportPrivateUsage]
-    assert [f.invariant for f in found] == ["day.load"]
+    assert {f.invariant for f in found} == {"day.load"}
     defn = DEFS["friel"]
     plan = plan_methods.SeasonPlan(defn, defn.data, {}, None)
     found = plan_invariants._hard_per_day(None, case, season, plan, {})  # pyright: ignore[reportPrivateUsage]
-    assert [f.invariant for f in found] == ["hard.per_day"]
-    week["sessions"] = week["sessions"][2:3] + week["sessions"][3:]
+    assert [f.invariant for f in found] == ["hard.per_day", "hard.per_day"]
+    week["sessions"] = week["sessions"][:2]
+    assert not plan_invariants._hard_per_day(None, case, season, plan, {})  # pyright: ignore[reportPrivateUsage]
+    week["sessions"] = [s("ride", "long", 270, "easy"), s("swim", "easy", 35, "easy")]
     assert not plan_invariants._day_load(None, case, season, None, {})  # pyright: ignore[reportPrivateUsage]
 
 
@@ -325,10 +334,14 @@ def test_the_norwegian_fallback_keeps_the_double_threshold_day() -> None:
     defn = DEFS["norwegian"]
     data = {k: v for k, v in defn.data.items() if k != "day_load"}
     rules, missing = plan_methods.SeasonPlan(defn, data, {}, None).day_load()
-    assert rules["hard"] == 2 and "day_load.hard" in missing
+    assert (rules["hard"], rules["hard_per_sport"]) == (2, 2)
+    assert {"day_load.hard", "day_load.hard_per_sport"} <= set(missing)
     defn = DEFS["friel"]
     data = {k: v for k, v in defn.data.items() if k != "day_load"}
-    assert plan_methods.SeasonPlan(defn, data, {}, None).day_load()[0]["hard"] == 1
+    multi = plan_methods.SeasonPlan(defn, data, {}, None, sport="triathlon").day_load()[0]
+    assert (multi["hard"], multi["hard_per_sport"]) == (2, 1)
+    single = plan_methods.SeasonPlan(defn, data, {}, None, sport="run").day_load()[0]
+    assert single["hard"] == 1
 
 
 def test_the_keep_order_invariant_catches_a_long_session_given_up_first() -> None:
@@ -355,6 +368,92 @@ def test_the_keep_order_invariant_catches_a_long_session_given_up_first() -> Non
     assert [f.invariant for f in found] == ["day.keep_order"]
     week["sessions"][0]["role"] = "key1"
     assert not plan_invariants._keep_order(None, case, season, plan, {})  # pyright: ignore[reportPrivateUsage]
+
+
+# --- Hard sessions per day per method (#290 R2, second review) -------------------------------
+
+
+def test_every_seed_method_gives_its_hard_sessions_a_day() -> None:
+    """Each seed article states ``hard`` and ``hard_per_sport``: two across sports for a
+    method that plans triathlon, one of a sport, Norwegian two of one sport; a run-only
+    method one. A single-sport plan holds ``hard_per_sport`` a day in all."""
+    for ident, defn in DEFS.items():
+        table = defn.data["day_load"]
+        assert {"hard", "hard_per_sport"} <= set(table), ident
+        if ident == "norwegian":
+            assert (table["hard"], table["hard_per_sport"]) == (2, 2)
+        elif "triathlon" in defn.data["method"]["sports"]:
+            assert (table["hard"], table["hard_per_sport"]) == (2, 1), ident
+        else:
+            assert (table["hard"], table["hard_per_sport"]) == (1, 1), ident
+        run = plan_methods.SeasonPlan(defn, defn.data, {}, None, sport="run").day_load()[0]
+        assert run["hard"] == (2 if ident == "norwegian" else 1), ident
+
+
+def test_coggan_keeps_its_pattern_with_two_hard_sessions_on_a_day(kb) -> None:
+    """Coggan olympic triathlon, 7-12 h, every day free: ``per_week`` counts hard days, so a
+    build week keeps the ride and run key on one day and run and swim on another; never three
+    hard sessions on one day, never two of one sport."""
+    season = _season(kb, Case("coggan", "triathlon", "olympic", 20, (7.0, 12.0)))
+    build = _load_weeks(season, "build")
+    assert build
+    for w in build:
+        days = {d: _hard(found) for d, found in _days(w).items() if _hard(found)}
+        assert all(len(h) <= 2 for h in days.values()), w["start"]
+        assert all(len({s["sport"] for s in h}) == len(h) for h in days.values())
+        pairs = [frozenset(s["sport"] for s in h) for h in days.values() if len(h) == 2]
+        assert frozenset({"ride", "run"}) in pairs, (w["start"], pairs)
+        assert frozenset({"run", "swim"}) in pairs, (w["start"], pairs)
+
+
+def test_polarised_keeps_the_ride_key_hard_in_build_weeks(kb) -> None:
+    season = _season(kb, Case("polarised", "triathlon", "olympic", 20, (14.0, 14.0)))
+    build = _load_weeks(season, "build")
+    assert build
+    for w in build:
+        rides = _of(w, "ride", "key1")
+        assert rides and all(s["load"] == "hard" for s in rides), w["start"]
+
+
+def test_equal_hard_sessions_take_turns_over_the_weeks() -> None:
+    """Two key1 sessions of different sports on a day that holds one: never decided by list
+    order or sport name; the sport that gave its hard slot up before keeps it next time."""
+
+    def key(sport: str) -> dict[str, Any]:
+        return {"date": "2026-11-17", "sport": sport, "role": "key1", "load": "hard",
+                "minutes": 60, "name": f"{sport} key", "template": f"{sport}_x"}  # fmt: skip
+
+    gave_up: Counter[str] = Counter()
+    eased = []
+    for order in (("run", "ride"), ("ride", "run"), ("run", "ride"), ("ride", "run")):
+        out = plan_builder._hard_per_day(  # pyright: ignore[reportPrivateUsage]
+            [key(sport) for sport in order], None, None, set(), 1, 1, gave_up
+        )
+        eased += [s["was"]["sport"] for s in out if s.get("was")]
+    assert sorted(eased) == ["ride", "ride", "run", "run"]
+    assert eased[0] != eased[1]
+
+
+def test_the_run_key_is_not_the_one_eased_every_week(kb) -> None:
+    for case in (
+        _friel(rest_days=SAT_SUN),
+        Case("coggan", "triathlon", "olympic", 20, (7.0, 12.0)),
+    ):
+        season = _season(kb, case)
+        weeks = [w for w in season["weeks"] if _of(w, "run", "key1") or _of(w, "ride", "key1")]
+        eased = [
+            w["start"]
+            for w in weeks
+            if any(s.get("eased_for") == "day_hard" for s in _of(w, "run", "key1"))
+        ]
+        assert len(eased) < len(weeks), case.method
+
+
+def test_a_race_week_gets_no_week_short_note(kb) -> None:
+    season = _season(kb, _friel(rest_days=SAT_SUN))
+    raced = {w["start"] for w in season["weeks"] if w["kind"] == "race" or w["races"]}
+    assert raced
+    assert not [n for n in season["notes"] if n.get("kind") == "week_short" and n["week"] in raced]
 
 
 # --- R7: race-pace blocks fit the minutes asked ----------------------------------------------

@@ -879,7 +879,7 @@ def _hard(ctx, case, season, plan, kb) -> list[Failure]:
     if plan is None:
         return []
     rules = plan.data.get("hard_days") or {}
-    per_day = int(_day_rules(plan)["hard"])
+    per_day = int(_day_rules(plan, case)["hard"])
     out = []
     for w in season["weeks"]:
         limit = plan.per_week(w["method_phase"], w["phase"], w["kind"], w.get("week_kind"))
@@ -1226,11 +1226,12 @@ def _endurance_once(ctx, case, season, plan, kb) -> list[Failure]:
 
 
 # The top intensity class per model (kb-shape: "Intensity keys per model").
-def _day_rules(plan: Any) -> dict[str, Any]:
-    """What one day holds (``[day_load]``, the builder's labelled fallback without it)."""
+def _day_rules(plan: Any, case: Any = None) -> dict[str, Any]:
+    """What one day holds (``[day_load]``, the builder's labelled fallback without it) for
+    the case's sport (a single-sport plan holds ``hard_per_sport`` a day)."""
     from vibesynergy.query import plan_builder
 
-    return plan_builder.day_load_rules(plan)[0]
+    return plan_builder.day_load_rules(plan, getattr(case, "sport", None))[0]
 
 
 def _by_day(w: dict[str, Any]) -> dict[date, list[dict[str, Any]]]:
@@ -1246,7 +1247,7 @@ def _day_load(ctx, case, season, plan, kb) -> list[Failure]:
     """#290 R1: a day holds at most the method's sessions and, with two or more of the
     plan's own sessions, its share of the week's minutes (a fixed moment counts in the
     sessions, not in the minutes). A day of the athlete's own fixed moments only is theirs."""
-    rules = _day_rules(plan)
+    rules = _day_rules(plan, case)
     out = []
     for w in season["weeks"]:
         cap = float(rules["week_share"]) * w["hours"] * 60
@@ -1265,16 +1266,23 @@ def _day_load(ctx, case, season, plan, kb) -> list[Failure]:
 
 
 def _hard_per_day(ctx, case, season, plan, kb) -> list[Failure]:
-    """#290 R2: at most the method's hard sessions on one day (a hard test counts)."""
-    most = int(_day_rules(plan)["hard"])
+    """#290 R2: at most the method's hard sessions on one day, and of one sport its
+    ``hard_per_sport`` (a hard test counts)."""
+    rules = _day_rules(plan, case)
+    most, most_sport = int(rules["hard"]), int(rules["hard_per_sport"])
     out = []
     for w in season["weeks"]:
         hard = _hard_sessions(plan, w) if plan is not None else []
         tests = [s for s in w["sessions"] if s.get("role") == "test" and s.get("load") == "hard"]
         count = Counter(_day(s) for s in [*hard, *tests])
+        per_sport = Counter((_day(s), s["sport"]) for s in [*hard, *tests])
         for day, n in sorted(count.items()):
             if n > most:
                 seen = f"{day}: {n} hard sessions, method {most}"
+                out.append(_fail("hard.per_day", case, w["start"], seen))
+        for (day, sport), n in sorted(per_sport.items()):
+            if n > most_sport:
+                seen = f"{day}: {n} hard {sport} sessions, method {most_sport}"
                 out.append(_fail("hard.per_day", case, w["start"], seen))
     return out
 
@@ -1286,8 +1294,8 @@ def _keep_order(ctx, case, season, plan, kb) -> list[Failure]:
     session ranks as an easy one; fixed moments are the athlete's)."""
     from vibesynergy.query import plan_builder
 
-    keep = [str(r) for r in _day_rules(plan)["keep"]]
-    per_day = int(_day_rules(plan)["hard"])
+    keep = [str(r) for r in _day_rules(plan, case)["keep"]]
+    per_day = int(_day_rules(plan, case)["hard"])
 
     def rank(role: str) -> int:
         role = role if role in keep else "easy"
@@ -1295,8 +1303,10 @@ def _keep_order(ctx, case, season, plan, kb) -> list[Failure]:
 
     out = []
     for w in season["weeks"]:
-        if any(r.get("priority") == "B" for r in w.get("races") or []):
-            continue  # a B race's week moves nothing (#290 F30): it gets lighter instead
+        if w.get("races"):
+            # A race's week: a B race's moves nothing (#290 F30), and the easy days around
+            # any race take no key or long session; those weeks get lighter instead.
+            continue
         lost = [
             c
             for c in w.get("checks") or []

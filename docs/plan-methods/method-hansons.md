@@ -99,7 +99,9 @@ race_counts = true
 # planbouwer de sessie die het laagst in `keep` staat naar een dag met ruimte, of laat die weg
 # (genoemd). Een dag met meer dan één training draagt hooguit `week_share` van de weekuren.
 sessions = 2
-hard = 1                                 # hooguit één harde sessie per dag
+# Interpretatie: een methode voor één sport; het patroon zet nooit twee sleutels op een dag.
+hard = 1                                 # harde sessies per dag
+hard_per_sport = 1                       # harde sessies van één sport per dag
 week_share = 0.5
 keep = ["key1", "long", "key2", "test", "brick", "key3", "easy", "recovery", "strength"]
 

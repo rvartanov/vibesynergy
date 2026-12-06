@@ -280,8 +280,11 @@ recovery_tests = 1                         # with race_counts: tests allowed in 
 
 [day_load]                                 # what one day holds (#290 R1, R2)
 sessions = 2                               # training sessions a day; mobility and core not counted
-hard = 1                                   # hard sessions a day (a hard test counts); 2: a double
-                                           # threshold day (Norwegian)
+hard = 2                                   # hard sessions a day in all, multi-sport plan (a
+                                           # hard test counts); give its basis in the article
+hard_per_sport = 1                         # hard sessions of one sport a day; 2: a double
+                                           # threshold day (Norwegian). A single-sport plan
+                                           # holds this many a day in all
 week_share = 0.5                           # a day with 2+ sessions holds at most this share of
                                            # the week's minutes (one session alone may be longer)
 keep = ["key1", "long", "key2", "test", "brick", "key3", "easy", "recovery", "strength"]
@@ -508,8 +511,12 @@ Next to the shape above:
   `min_gap_h` to a kept one, becomes its `easier` template (or goes). Tests, strength (unless
   `strength_counts`), mobility, core and fixed moments do not count. The table is read per
   cycle week kind too (`load` in block's blocks phase), and so is `intensity` (#290 R2).
-- `day_load` is enforced (#290 R1, R2): a day over `hard` hard sessions keeps the one
-  `keep` names first and the other tries another day (else its `easier` template stays); a
+- `day_load` is enforced (#290 R1, R2): a day over `hard` hard sessions (or over
+  `hard_per_sport` of one sport) keeps the one `keep` names first and the other tries another
+  day (else its `easier` template stays); between equal roles the sport with the fewest hard
+  sessions kept that week, then the sport that gave its hard slot up most often this season,
+  then the longer session. `[hard_days] per_week` counts hard days, so a hard day may hold
+  two hard sessions of different sports where the method says so; a
   day over `sessions`, or with 2+ sessions over `week_share` of the week, gives its session
   `keep` names last to a day with room (by the same rules as any move), else makes it
   shorter (minutes only, not below the KB's minimum for it), else leaves it out. Fixed
@@ -519,9 +526,11 @@ Next to the shape above:
   (of equal ones only when they are shorter together); those then move, get shorter or go,
   named. A week left under 80% of its target hours this way gets a note with planned and
   target hours. Without the table (or a key of it) the builder takes its labelled fallback
-  (`DAY_LOAD_FALLBACK`, the seed values) and names `day_load` as missing; `hard` then comes
-  from the method's own pattern when `[addons.doubles]` is `includes` (the most key
-  sessions of one sport on one day: Norwegian's double threshold day keeps 2). The plan
+  (`DAY_LOAD_FALLBACK`: 1 hard session of a sport a day, 2 across sports in a multi-sport
+  plan) and names `day_load` as missing; `hard_per_sport` then comes from the method's own
+  pattern when `[addons.doubles]` is `includes` (the most key sessions of one sport on one
+  day: Norwegian's double threshold day keeps 2). A race week gets no "far below target"
+  note: the race is part of its hours. The plan
   audit checks it (`day.load`, `hard.per_day`, `day.keep_order`).
 - A `two_part` template (a long run with a race-pace block) asked for other minutes keeps
   the block's share of its own `params` (`block_minutes` of `minutes`), never more than its

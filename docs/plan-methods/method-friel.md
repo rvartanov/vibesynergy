@@ -114,7 +114,11 @@ recovery_tests = 1
 # planbouwer de sessie die het laagst in `keep` staat naar een dag met ruimte, of laat die weg
 # (genoemd). Een dag met meer dan één training draagt hooguit `week_share` van de weekuren.
 sessions = 2
-hard = 1                                 # hooguit één harde sessie per dag
+# Bron: het eigen weekpatroon zet in build en peak de loopsleutel en de fietssleutel op
+# dinsdag. Twee harde sessies op een dag in een multisportschema, van één sport hooguit één.
+# Een schema met één sport: één per dag.
+hard = 2                                 # harde sessies per dag, alle sporten samen (multisport)
+hard_per_sport = 1                       # harde sessies van één sport per dag
 week_share = 0.5
 keep = ["key1", "long", "key2", "test", "brick", "key3", "easy", "recovery", "strength"]
 

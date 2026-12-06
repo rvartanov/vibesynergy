@@ -172,30 +172,8 @@ def test_friel_with_todays_values_builds_the_same_season_as_before(
     _friel_with_fixed_swims(runtime)
     after = _draft(runtime)
     assert after["method"]["plan_method"]["id"] == "friel"
-    # One hard session a day holds for both (#290 R2); the session that leaves the day may
-    # land on another day, as the article's hard-day spacing allows (the builder of before
-    # has none): the same sessions move, the rest of the season is the same.
-    assert _moved_off(after) == _moved_off(before)
-    assert _shape(_without_moved(after)) == _shape(_without_moved(before))
+    assert _shape(after) == _shape(before)
     assert not [n for n in after["notes"] if n.get("kind") == "method"]
-
-
-def _moved_off(season: dict[str, Any]) -> list[Any]:
-    """The sessions that left a day for its one hard session (#290 R2)."""
-    return [
-        (w["start"], s["moved_from"], s["template"], s["minutes"])
-        for w in season["weeks"]
-        for s in w["sessions"]
-        if s.get("moved_for") == "day_hard"
-    ]
-
-
-def _without_moved(season: dict[str, Any]) -> dict[str, Any]:
-    weeks = [
-        {**w, "sessions": [s for s in w["sessions"] if s.get("moved_for") != "day_hard"]}
-        for w in season["weeks"]
-    ]
-    return {**season, "weeks": weeks}
 
 
 def _per_week(defn: plan_methods.Definition, week: dict[str, Any]) -> int | None:

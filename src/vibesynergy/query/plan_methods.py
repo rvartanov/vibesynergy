@@ -83,9 +83,12 @@ TEST_WHEN = ("recovery", "phase_end", "fixed", "after_recovery")
 # has no ``[day_load]`` (an article from before this table). Every seed method article
 # carries its own ``[day_load]``; the builder names each key it takes from here
 # (``kb_rule_missing``), so the KB is fixed instead of this.
+# ``hard``: hard sessions a day across sports in a multi-sport plan; ``hard_per_sport``: of
+# one sport (a single-sport plan holds that many a day in all).
 DAY_LOAD_FALLBACK: dict[str, Any] = {
     "sessions": 2,
-    "hard": 1,
+    "hard": 2,
+    "hard_per_sport": 1,
     "week_share": 0.5,
     "keep": ["key1", "long", "key2", "test", "brick", "key3", "easy", "recovery", "strength"],
 }
@@ -308,7 +311,7 @@ def check(data: dict[str, Any] | None, ident: str) -> tuple[list[str], list[str]
             missing.append("hard_days.per_week")
         # What one day holds (#290 R1): optional, but read only in this form.
         day_load = _dict(data.get("day_load"))
-        for key in ("sessions", "hard", "week_share"):
+        for key in ("sessions", "hard", "hard_per_sport", "week_share"):
             if key in day_load and not (_number(day_load[key]) and day_load[key] > 0):
                 problems.append(f"day_load.{key}")
         if "keep" in day_load and not (
@@ -652,6 +655,9 @@ class SeasonPlan:
     # Per plan sport, the sport method's tables with its variants for this plan's sport and
     # distance on top (#285); a sport that is not here reads the method's tables as they are.
     sport_data: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # The plan's sport (run, ride, swim, triathlon, …): a single-sport plan holds
+    # ``[day_load] hard_per_sport`` hard sessions a day (#290 R2). None: as the article says.
+    sport: str | None = None
 
     @property
     def id(self) -> str:
@@ -725,28 +731,15 @@ class SeasonPlan:
         return [k for k in found if k]
 
     def day_load(self) -> tuple[dict[str, Any], list[str]]:
-        """The most one day holds (``[day_load]``, #290 R1): ``sessions`` (training sessions;
-        mobility and core are not counted), ``hard`` (hard sessions), ``week_share`` (the
-        share of the week's minutes) and ``keep`` (the roles a full day keeps first). Also
-        the keys the method lacks, each filled from ``DAY_LOAD_FALLBACK`` and named."""
-        table = _dict(self.data.get("day_load"))
-        out: dict[str, Any] = {}
-        missing: list[str] = []
-        for key, fallback in DAY_LOAD_FALLBACK.items():
-            value = table.get(key)
-            ok = (
-                isinstance(value, list) and all(isinstance(v, str) for v in value)
-                if key == "keep"
-                else _number(value) and value > 0
-            )
-            if ok:
-                out[key] = value
-            else:
-                out[key] = fallback
-                if key == "hard":
-                    out[key] = max(int(fallback), self._pattern_hard_per_day())
-                missing.append(f"day_load.{key}")
-        return out, missing
+        """The most one day holds (``[day_load]``, #290 R1, R2): ``sessions`` (training
+        sessions; mobility and core are not counted), ``hard`` (hard sessions a day in all),
+        ``hard_per_sport`` (hard sessions of one sport a day), ``week_share`` (the share of
+        the week's minutes) and ``keep`` (the roles a full day keeps first). The article's
+        ``hard`` is for a multi-sport plan; a single-sport plan (``sport`` run, ride or swim)
+        holds ``hard_per_sport`` a day in all. Also the keys the method lacks, each filled
+        from ``DAY_LOAD_FALLBACK`` and named; without ``hard_per_sport`` a method whose core
+        is two sessions on a day reads it from its own pattern (``_pattern_hard_per_day``)."""
+        return day_load_of(self.data, self._pattern_hard_per_day(), self.sport)
 
     def _pattern_hard_per_day(self) -> int:
         """The most key sessions of one sport the method's own pattern puts on one day, for
@@ -881,6 +874,40 @@ class SeasonPlan:
         return addon
 
 
+# A plan of one sport (#290 R2): its day holds ``hard_per_sport`` hard sessions in all.
+SINGLE_SPORTS = ("run", "ride", "swim")
+
+
+def day_load_of(
+    data: dict[str, Any] | None, pattern_hard: int = 1, sport: str | None = None
+) -> tuple[dict[str, Any], list[str]]:
+    """``[day_load]`` of a method's tables for a plan of ``sport`` (see
+    ``SeasonPlan.day_load``); ``data`` None: the fallback alone. ``pattern_hard``: the most
+    key sessions of one sport the method's pattern puts on a day (Norwegian 2)."""
+    table = _dict(_dict(data).get("day_load"))
+    out: dict[str, Any] = {}
+    missing: list[str] = []
+    for key, fallback in DAY_LOAD_FALLBACK.items():
+        value = table.get(key)
+        ok = (
+            isinstance(value, list) and all(isinstance(v, str) for v in value)
+            if key == "keep"
+            else _number(value) and value > 0
+        )
+        if ok:
+            out[key] = value
+            continue
+        out[key] = fallback
+        if key == "hard_per_sport":
+            out[key] = max(int(fallback), pattern_hard)
+        missing.append(f"day_load.{key}")
+    if "day_load.hard" in missing:
+        out["hard"] = max(int(out["hard"]), int(out["hard_per_sport"]))
+    if sport in SINGLE_SPORTS:
+        out["hard"] = int(out["hard_per_sport"])
+    return out, missing
+
+
 def _rows_of(rows: list[Any]) -> list[tuple[int, str, float | None]] | None:
     """``[[1, "key1"], [2, "easy", 0.3]]`` or ``{ day, role, share }`` rows."""
     out: list[tuple[int, str, float | None]] = []
@@ -954,7 +981,7 @@ def season_plan(
         for plan_sport, other in sport_methods.items()
         if other is not defn
     }
-    plan = SeasonPlan(defn, data, sport_methods, workout, notes, sport_data)
+    plan = SeasonPlan(defn, data, sport_methods, workout, notes, sport_data, sport)
     notes += conflicts(defn, current)
     return plan, notes
 

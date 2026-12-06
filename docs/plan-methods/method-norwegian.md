@@ -107,7 +107,11 @@ race_counts = true
 # planbouwer de sessie die het laagst in `keep` staat naar een dag met ruimte, of laat die weg
 # (genoemd). Een dag met meer dan één training draagt hooguit `week_share` van de weekuren.
 sessions = 2
-hard = 2                                 # de dubbele drempeldag: twee harde sessies op één dag
+# Bron: het eigen weekpatroon (Tjelta 2019) zet op dinsdag en donderdag key1 (ochtend) en key2
+# (middag) van één sport: de dubbele drempeldag. Daarom twee harde sessies op een dag, ook van
+# één sport, en ook in een schema met alleen lopen.
+hard = 2                                 # harde sessies per dag, alle sporten samen
+hard_per_sport = 2                       # de dubbele drempeldag: twee van één sport
 week_share = 0.5
 keep = ["key1", "long", "key2", "test", "brick", "key3", "easy", "recovery", "strength"]
 

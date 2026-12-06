@@ -500,11 +500,13 @@ Details: [SOURCES.md](SOURCES.md).
   cardio), a sport moment the method's template at its load (`[fixed_templates]`) or one
   timed step with its name and load. Moments saved before #249 read in the new shape.
 - **What one day holds** (#290): the method's `[day_load]` says how many sessions (two;
-  mobility and core not counted), how many hard sessions (one; the Norwegian double
-  threshold day two) and how much of the week's hours (half) one day holds. With few
-  training days a full day moves the session the method keeps last to a day with room,
-  makes it shorter or leaves it out, named in the plan notes; it never stacks. Block
-  periodisation counts its HIT week's hard sessions over all sports together.
+  mobility and core not counted), how many hard sessions (in a triathlon two of different
+  sports, as the methods' own weeks put the ride and run key on one day; in a plan of one
+  sport one; the Norwegian double threshold day two) and how much of the week's hours
+  (half) one day holds. With few training days a full day moves the session the method
+  keeps last to a day with room (a key or long session may take an easier session's
+  place), makes it shorter or leaves it out, named in the plan notes; it never stacks. A
+  week left far below its target this way says so.
 - **Complete weeks at once** (#268): every week of the season gets its full set of sessions
   from the first build, not later. A key session (or a long one, a brick or a test) that
   cannot stay on its pattern day, because of a fixed moment, a day kept light, a rest day or
