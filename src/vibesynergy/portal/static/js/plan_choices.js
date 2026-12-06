@@ -1,0 +1,73 @@
+// The plan builder's choices follow from each other (#339): the main race decides the sport
+// (and a trail race the type), the sport and distance decide the methods, and without a
+// main race only a method that works without one (the KB method's `no_race`, #287). The
+// same rules as plan_builder.choice_problems on the server, which refuses an inconsistent
+// set. Pure: no page access, so node tests it (tests/plan_choices.test.mjs).
+
+/** The builder sports the main race allows: all of `sports` when the race says nothing. */
+export function allowedSports(raceSport, raceSports = {}, sports = []) {
+  const found = raceSports[String(raceSport || "").toLowerCase()];
+  return found?.length ? sports.filter((s) => found.includes(s)) : [...sports];
+}
+
+/** The types of `sport` the main race allows (a trail race: trail). */
+export function allowedTypes(raceSport, raceTypes = {}, types = []) {
+  const wanted = raceTypes[String(raceSport || "").toLowerCase()];
+  return wanted && types.includes(wanted) ? [wanted] : [...types];
+}
+
+/** Whether a method (its builder info) fits the sport and distance. */
+export function fits(info, sport, distance) {
+  if (!(info?.sports || []).includes(sport)) return false;
+  const allowed = (info.distances || {})[sport];
+  return !allowed || allowed.includes(distance);
+}
+
+/** The ids of the methods on offer for these settings: complete season methods that fit,
+ * and without a main race only those with `no_race`. `methods` is the builder's
+ * `method_info` (by id) or, without it, a plain list of ids. */
+export function offeredMethods(s, methods, fallback = []) {
+  const all = Object.values(methods || {});
+  if (!all.length) return s.goal?.none ? [] : [...fallback];
+  return all
+    .filter((m) => m.season && !(m.missing || []).length && fits(m, s.sport, s.distance))
+    .filter((m) => !s.goal?.none || m.no_race)
+    .map((m) => m.id);
+}
+
+/**
+ * Settings that fit each other, from the earlier choice on: a sport the race does not allow,
+ * a type the race does not allow, a method that is not on offer, each replaced by the first
+ * that fits (or the method cleared when none does). Returns `{ settings, changes }`, each
+ * change `{ key, from, to }` for the one line that says why.
+ */
+export function fitChoices(s, { race = null, raceSports = {}, raceTypes = {}, sports = {}, methods = {}, fallback = [] } = {}) {
+  const out = { ...s };
+  const changes = [];
+  const raceSport = s.goal?.none ? null : race?.sport;
+  const sportIds = Object.keys(sports);
+  const okSports = allowedSports(raceSport, raceSports, sportIds);
+  if (okSports.length && !okSports.includes(out.sport)) {
+    changes.push({ key: "sport", from: out.sport, to: okSports[0] });
+    out.sport = okSports[0];
+    const spec = sports[out.sport] || {};
+    if (!(spec.distances || []).includes(out.distance)) out.distance = spec.default || (spec.distances || [])[0];
+  }
+  const types = allowedTypes(raceSport, raceTypes, sports[out.sport]?.types || []);
+  if (types.length && !types.includes(out.type)) {
+    changes.push({ key: "type", from: out.type, to: types[0] });
+    out.type = types[0];
+  }
+  const offered = offeredMethods(out, methods, fallback);
+  if (out.method && !offered.includes(out.method)) {
+    changes.push({ key: "method", from: out.method, to: offered[0] || "" });
+    out.method = offered[0] || "";
+  }
+  return { settings: out, changes };
+}
+
+/** Whether the settings fit each other (Save refuses them otherwise). */
+export function choicesFit(s, ctx) {
+  const { changes, settings } = fitChoices(s, ctx);
+  return !changes.length && Boolean(settings.method);
+}

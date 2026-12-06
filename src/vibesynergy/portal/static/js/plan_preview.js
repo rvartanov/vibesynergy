@@ -202,14 +202,24 @@ const UNUSED_PREFS = {
   run_days: N("Run days"), ride_days: N("Ride days"), brick_days: N("Brick"),
   key_run_days: N("Key sessions running"), key_ride_days: N("Key sessions cycling"), key_swim_days: N("Key sessions swimming"),
   test_days: N("Test day"), open_water_days: N("Open water"), easy_days: N("Days that stay easy"), hard_days: N("Hard days"),
+  max_per_day: N("At most sessions a day"),
 };
+// The builder's own choices of before #339: two a day and strength days follow the method;
+// mobility and core are only on or off (their frequency and days come from the method).
+const UNUSED_SETTINGS = { doubles: N("Two sessions on one day"), strength_place: N("Strength days") };
+const UNUSED_LIGHT = { mobility: N("Mobility: how often and which days"), core: N("Core: how often and which days") };
 const UNUSED_TIMES = ["key_time", "long_time", "easy_time", "swim_time", "run_time", "ride_time", "strength_time"];
 export const UNUSED_PREF_KEYS = [...Object.keys(UNUSED_PREFS), ...UNUSED_TIMES];
 
 /** The stored choices no longer used, in words: "Run days, Days that stay easy, Time of day". */
 export function unusedText(keys) {
-  const names = (keys || []).filter((k) => UNUSED_PREFS[k]).map((k) => t(UNUSED_PREFS[k]));
-  if ((keys || []).some((k) => UNUSED_TIMES.includes(k))) names.push(t("Time of day"));
+  const all = keys || [];
+  const names = all.filter((k) => UNUSED_PREFS[k]).map((k) => t(UNUSED_PREFS[k]));
+  if (all.some((k) => UNUSED_TIMES.includes(k))) names.push(t("Time of day"));
+  names.push(...all.filter((k) => UNUSED_SETTINGS[k]).map((k) => t(UNUSED_SETTINGS[k])));
+  for (const [key, name] of Object.entries(UNUSED_LIGHT)) {
+    if (all.some((k) => k.startsWith(`${key}.`))) names.push(t(name));
+  }
   return names.join(", ");
 }
 

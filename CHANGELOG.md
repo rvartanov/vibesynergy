@@ -13,9 +13,34 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The plan builder's choices follow from each other (#339). Your main race sets the sport
+  (a trail race also the type), and the builder offers only training methods that fit the
+  sport and distance, as the method's knowledge-base article says. When a choice no longer
+  fits after you change an earlier one, the builder changes it and says why in one line;
+  the server refuses a set that does not fit. You can choose "No race (stay fit)", but it
+  needs a method that works without a race; none does yet (#287), so the builder says so.
+- You now choose the days you train instead of your rest days (#339); at least two. Rest
+  days you chose before become the other days. The method places the sessions; two on one
+  day only when it allows that and no other day has room. A fixed moment that is not hard
+  moves the plan's session of the same sport to another day first.
+- Strength, mobility and core are a tick each next to the training method (#339), always
+  there unless the method excludes one (then greyed out with the reason). How often and on
+  which days follows the method. The choices that are gone: two sessions on one day, the
+  strength days, at most sessions a day, and how often and on which days for mobility and
+  core. If you chose any of them, the plan ignores them; the builder and the preview name
+  them once and your next Save removes them.
+- When you come back to the portal from another app, the sections you had open and where
+  you scrolled stay as they were (#340), also when your phone threw the page away in the
+  meantime and loads it anew; what you typed in the plan builder comes back without asking.
+- For AI apps: `vibesynergy_plan_settings_set` takes `training_days` (`rest_days` is still
+  read and converted) and `goal: {"none": true}` (#339). It refuses a sport, type or method
+  that does not fit the main race. `doubles`, `strength_place`, `preferences.max_per_day` and
+  the frequency and days of `mobility` and `core` are no longer used: sent back unchanged
+  they are ignored, a new value is refused, and replies list them in `preferences_unused`.
+
 - The plan builder asks for fewer days (#335). "Voorkeuren" now holds only your swim days
-  (also the days the pool is open), the day of your long run and your long ride, and at most
-  sessions a day; rest days, strength days and fixed moments stay where they were. Your
+  (also the days the pool is open) and the day of your long run and your long ride; rest
+  days, strength days and fixed moments stay where they were. Your
   training method places every other session, the brick goes with the long ride unless a
   fixed moment says otherwise, and the AI coach moves a single session when you ask. The run
   and ride days, key-session days, the brick, test and open-water days, the days that stay
@@ -26,8 +51,8 @@ The short "What changed" the portal shows after an update is in
 - The plan builder's seven sections are one accordion (#334, the builder part): opening one
   closes the others and scrolls it into view when its title was out of sight. A closed
   section keeps its one-line summary up to date while you edit.
-- For AI apps: `vibesynergy_plan_settings_set` takes only `swim_days`, `long_run_days`,
-  `long_ride_days` and `max_per_day` in `preferences` (#335). A dropped key sent back unchanged is
+- For AI apps: `vibesynergy_plan_settings_set` takes only `swim_days`, `long_run_days` and
+  `long_ride_days` in `preferences` (#335, #339). A dropped key sent back unchanged is
   ignored, a new value for one is refused, and `[]` removes a stored one. Replies show the
   stored ones in `preferences_unused`.
 

@@ -118,6 +118,11 @@ Details: [SOURCES.md](SOURCES.md).
   Settings). On a laptop the homes sit in the header, with search and the gear next to More.
 - **Tabs** are one row under the header (sideways scrolling on a phone), and each home opens
   on the tab you were last on (on that device).
+- **Coming back keeps your place** (#340): back from another app, the page keeps the
+  sections you had open and where you scrolled, through the automatic refresh of a data
+  page and also when the phone threw the page away and loads it anew (kept per tab in
+  `sessionStorage` for 12 hours; a reload by hand still asks before putting typed input
+  back). What you typed in the plan builder comes back without asking.
 - **Old addresses keep working**: `#/calendar` opens Plan → Calendar, `#/diary` Health →
   Diary, and the older ones still redirect; share links open the same pages as before. The
   order of the homes and tabs, and which tabs show, are set under Settings → System → Menu.
@@ -516,23 +521,34 @@ Details: [SOURCES.md](SOURCES.md).
   of the hours per sport comes from the knowledge base (`[split]` in `season-method`, or the
   training method's own). Every workout stays complete on its own. A plan with one sport, and
   a knowledge base without these values, builds as before.
-- **Placement of strength, mobility and core** (#268): fixed weekdays and/or several placements
-  combined (after an easy session, on a rest day, before a run, after strength, on a hard
-  day): each week the builder picks the best day from what you allow. Strength had no choice
-  of days before; now it has (`strength_place`). The preview shows where each one lands, the
-  time of day next to a fixed moment, the day a session moved from and a lighter version.
+- **Strength, mobility and core follow the method** (#268, #339): each is one tick next to
+  the training method, always there unless the method excludes it (then greyed out with
+  the reason); ticked by default when the method recommends it. How often, how long and on
+  which days come from the method (`[mobility]`, `[core]` and the strength pattern in the
+  knowledge base); without those values there are no such sessions and the preview says
+  which rule is missing. The preview shows where each one lands, the time of day next to a
+  fixed moment, the day a session moved from and a lighter version.
+- **Choices that follow from each other** (#339): the main race sets the sport (a trail
+  race also the type), and the method list holds only methods whose knowledge-base article
+  (`[method] sports`, `distances`) fits the sport and distance. When a later choice no
+  longer fits after you change an earlier one, the builder changes it and says why in one
+  line; the server refuses a set that does not fit. "No race (stay fit)" is a goal too; it
+  needs a method with `no_race = true`, and until one exists (#287) the builder says so and
+  cannot save it.
+- **Training days** (#339): you pick the days you train (at least two) instead of the rest
+  days; the others are rest days, and stored rest days are read as the other days. Your
+  method places the sessions; two on one day only when the method allows it
+  (`[addons.doubles]`) and no other day has room. A fixed moment that is not hard moves the
+  plan's session of the same sport to another day first.
 - **Day preferences** (#270, trimmed in #335): a "Voorkeuren" section in the plan builder
   and `preferences` in `vibesynergy_plan_settings_set`, all optional and few: the swim days
   (also the days the pool is open), the day of the long session per sport that has one (the
   long run, the long ride; the brick goes with the long ride unless a fixed moment says
-  otherwise) and at most so many sessions a day (#290 F29: the builder's own sessions; an
-  easy or "sometimes" fixed moment takes no slot, a moderate or hard one does). Rest days,
-  strength days and fixed moments are their own settings. Your training method places every
+  otherwise). Training days and fixed moments are their own settings. Your training method places every
   other session, and the AI coach moves a single one when you ask. Every day preference is
   several weekdays or "Geen voorkeur" (the default); the preference rows are an accordion,
   one open at a time. A preference is soft: a session goes to its preferred day nearest to
-  it when the rest days, races, fixed moments, one session of a sport a day (without
-  doubles; an easy session of that sport swaps days when that is all that is in the way)
+  it when the rest days, races, fixed moments, one session of a sport a day (an easy session of that sport swaps days when that is all that is in the way)
   and the method's hard days and spacing allow; otherwise to the day nearest a preferred day
   that fits. A fixed moment wins. Relocated sessions (#268) prefer their preferred days too.
   The preview and the revision entry list where the preferences landed ("lange duurloop op
@@ -545,19 +561,20 @@ Details: [SOURCES.md](SOURCES.md).
   builder ignores it; the builder page and the preview name them once ("Niet meer
   gebruikt"), and your next Save in the builder removes them. An AI client that sends one
   back unchanged is fine (it stays ignored), a new value is refused, and `[]` removes it.
-- **The plan builder in sections** (#270, #334): seven closed rows with a one-line summary,
-  the first open: Doel en sport, Methode, Uren en ritme, Kracht mobiliteit en core, Vaste
-  momenten, Voorkeuren, Wedstrijden. They are one accordion: opening a section closes the
+  #339 adds at most sessions a day, two sessions on one day, the strength days and how
+  often and on which days for mobility and core to these.
+- **The plan builder in sections** (#270, #334, #339): six closed rows with a one-line
+  summary, the first open: Doel en sport, Methode (with the strength, mobility and core
+  ticks), Uren en trainingsdagen, Vaste momenten, Voorkeuren, Wedstrijden. They are one accordion: opening a section closes the
   others and, when its title is out of sight, scrolls it to the top; a closed section keeps
   its summary up to date while you edit. The fixed moments and the preference rows inside
-  are accordions of their own. Weekday choices (rest days, strength, mobility and core
-  days, every day preference) are toggle chips (Ma … Zo and "Geen voorkeur") with
+  are accordions of their own. Weekday choices (training days, every day preference) are toggle chips (Ma … Zo and "Geen voorkeur") with
   `aria-pressed`; each preference is a closed row with its choice ("Lange duurloop: za of
   zo"). Options show only when they apply (an add-on's options while it is on, the long
   ride and swim days for a plan with those sports). Save stays at the bottom of the screen.
 - **The plan builder audit** (#290): `vibesynergy plan audit` builds seasons for a matrix of
   made-up athletes (every method with every sport and distance it declares, hours, rhythm,
-  taper, season length, add-ons and their placements, rest days, fixed and "sometimes"
+  taper, season length, add-ons, training days, fixed and "sometimes"
   moments, preferences, building on recent training, B and C races, and input just outside
   what a method declares) and checks each against the invariants of a responsible plan:
   complete weeks, session limits, long sessions, hours, recovery, taper, hard days, rest and

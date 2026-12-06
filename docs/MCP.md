@@ -1236,31 +1236,42 @@ plan (#245): a dry run of the same engine the change then runs; nothing is writt
   sport method and the ones on offer), `horizon_end`, `settings` (as stored now).
 
 #### `vibesynergy_plan_settings_set` *(scope `plan.write`)*
-Change the plan builder settings (#245): `rest_days`, `fixed`, `mobility` (`on`,
-`per_week`, `minutes`, `placement`; what you leave out keeps its value), `core` (core and
-stability, #250: the same keys, `placement` `after_easy`, `rest_day` or `with_strength`; a
-fixed core or pilates moment, and when the method's `[core] strength_counts` says so a
-strength session, counts as one of the week's core sessions), `strength`,
-`hours_min`, `hours_max`, `rhythm` (`3:1`, `2:1`, and `none` or `block` where the method has
-them), `taper_weeks`, `tests`, `doubles`, `method` (#253: the id of a KB article
-`method-<id>`, topic `plan-methods`; a method that is not complete or does not fit the sport
-is named in the preview's warnings), `sport_methods` (`{"run"|"ride"|"swim": id}`: the
-method that fills that sport's sessions), `block_sports` (#254, `{"run"|"ride"|"swim":
-bool}`: whether a B or C race in that sport gets a race block when the season's sport is
-another; default yes) and `race_blocks` (`{race_id: "finish"|"accept"}`: the athlete's choice
-when a race block does not fit) and `preferences` (#270, #335: the athlete's day preferences, soft; `swim_days`,
-`long_run_days` and `long_ride_days`, each a list of weekdays 0-6 with `[]` for no
-preference (the brick goes with the long ride); `max_per_day` 1-4 (the builder's own
-sessions: an easy or optional fixed moment takes no slot, #290); the method places every
-other session, and `vibesynergy_plan_session_move` moves one. The choices dropped in #335
-(`run_days`, `ride_days`, `brick_days`, `key_<sport>_days`, `test_days`, `open_water_days`,
-`easy_days`, `hard_days` and every `*_time`) are ignored: echoed back unchanged they stay
-stored, a new value is refused, and `[]` or `null` removes one. The builder ignores them
+Change the plan builder settings (#245): `goal` (`{"race": id}`, `{"new": {name, date,
+distance}}` or, #339, `{"none": true}` for no main race), `training_days` (#339: the weekdays
+0-6 you train, at least two; the others are rest days; the old `rest_days` is still read and
+converted), `fixed`, `mobility` and `core` (#250, #339: `{"on": bool}`; how often, how long and
+on which days come from the method's `[mobility]`/`[core]`; a fixed core or pilates moment,
+and when the method's `[core] strength_counts` says so a strength session, counts as one of
+the week's core sessions), `strength`, `hours_min`, `hours_max`, `rhythm` (`3:1`, `2:1`, and
+`none` or `block` where the method has them), `taper_weeks`, `tests`, `method` (#253: the id
+of a KB article `method-<id>`, topic `plan-methods`), `sport_methods`
+(`{"run"|"ride"|"swim": id}`: the method that fills that sport's sessions), `block_sports`
+(#254, `{"run"|"ride"|"swim": bool}`: whether a B or C race in that sport gets a race block
+when the season's sport is another; default yes) and `race_blocks` (`{race_id:
+"finish"|"accept"}`: the athlete's choice when a race block does not fit) and `preferences`
+(#270, #335: the athlete's day preferences, soft; `swim_days`, `long_run_days` and
+`long_ride_days`, each a list of weekdays 0-6 with `[]` for no preference (the brick goes with
+the long ride); the method places every other session, and `vibesynergy_plan_session_move`
+moves one.
+
+The choices must fit each other (#339), checked when the change touches `goal`, `sport`,
+`distance`, `type` or `method`: the main race's sport sets the plan's sport (a trail race
+also the type `trail`), the method's `[method] sports` and `distances` must hold the sport
+and distance, and without a main race the method must say `no_race = true` (none does yet,
+#287). A set that does not fit is refused with the reason.
+
+Choices no longer used are ignored (#335, #339): in `preferences` `run_days`, `ride_days`,
+`brick_days`, `key_<sport>_days`, `test_days`, `open_water_days`, `easy_days`, `hard_days`,
+`max_per_day` and every `*_time`; and `doubles` (two a day follows the method's
+`[addons.doubles]`), `strength_place` (strength days follow the method's pattern) and
+`mobility`/`core` `per_week`, `minutes`, `placement` and `days`. Echoed back unchanged they
+are ignored, a new value is refused, and `[]` or `null` removes one. The plan ignores them
 until then; the settings in the preview and in this tool's reply show only the kept keys,
-with the stored old ones in `preferences_unused`, and the preview names them in a
-`preferences_unused` warning (`keys`, `removed`). The old `longest` is still read and moved
-to the long-session days (#290); the keys you pass replace those keys, the others stay; a
-preference not met is a `preference` flag with its text, and
+with the stored old ones in `preferences_unused` (dotted for mobility and core, as
+`mobility.per_week`), and the preview names them in a `preferences_unused` warning (`keys`,
+`removed`). The old `longest` is still read and moved to the long-session days (#290); the
+keys you pass replace those keys, the others stay; a preference not met is a `preference`
+flag with its text, and
 `preferences` says where they landed). Only what you pass changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
 name, minutes, time, load, frequency, start, counts_toward_hours, in_race_week}`: `kind` one
 of `run`, `trail_run`, `coaching` (giving a training), `ride`, `mountain_bike`,

@@ -5,9 +5,11 @@
 // closed card right under the choice that says how VibeSynergy applies it (#252). Choosing
 // one fills in its defaults, and an option it excludes is greyed out with the reason. The builder's choices have a one-line explanation
 // from the knowledge base too. Filled in from the current plan. "Build on your recent training"
-// (#251, on by default) starts the plan from where you are instead of from zero. Mobility (#126) and core &
-// stability (#250) are choices next to strength: on or off, how often, how long and when;
-// what you leave as it is follows your training method. Fixed moments (#249) are every kind of session that is
+// (#251, on by default) starts the plan from where you are instead of from zero. The choices
+// follow from each other (#339, plan_choices.js): the main race decides the sport, the sport
+// the methods; "No race" offers only a method that works without one (#287). Strength,
+// mobility (#126) and core & stability (#250) are three ticks next to the test weeks: the
+// method places them (how often and when). Fixed moments (#249) are every kind of session that is
 // always in your week, with load, time of day and how often.
 // They are an accordion: one closed row each with a summary ("Thu · evening — Pilates 60' ·
 // easy · every week"), one open at a time; a new one opens with focus in its first field.
@@ -18,13 +20,13 @@
 // one VS proposes); a B or C race in another sport than the goal's gets a race block, and per
 // such sport you choose whether to train it and with which sport method. One Save covers the
 // settings and the race priorities together.
-// The form is seven sections (#270), each a closed row with a one-line summary and the first
-// open: Doel en sport, Methode, Uren en ritme, Kracht mobiliteit en core, Vaste momenten,
-// Voorkeuren, Wedstrijden. They are one accordion (#334): opening one closes the others and
+// The form is six sections (#270, #339), each a closed row with a one-line summary and the
+// first open: Doel en sport, Methode, Uren en trainingsdagen, Vaste momenten, Voorkeuren,
+// Wedstrijden. They are one accordion (#334): opening one closes the others and
 // scrolls it into view. Weekday choices are toggle chips (aria-pressed) with "Geen
 // voorkeur"; options show only when they apply; Save stays at the bottom of the screen.
-// Voorkeuren holds the day preferences (#335: swim days, the long run and long ride, at most
-// sessions a day): soft, named in the preview when not met.
+// Voorkeuren holds the day preferences (#335: swim days, the long run and long ride): soft,
+// named in the preview when not met. Two sessions on one day are the method's (#339).
 // What you fill in is also kept in this tab (#266, dirty_forms.js): after a reload the
 // builder offers it back, until you carry it out or save it as a draft. While the form has
 // unsaved input the page never refreshes by itself.
@@ -33,6 +35,7 @@ import { get } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
+import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
 import { returning } from "./view_memory.js";
 import { UNUSED_PREF_KEYS, bindDrafts, blockText, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange, startPointText, unusedText } from "./plan_preview.js";
@@ -154,13 +157,15 @@ function fixedSectionHtml(s, c, open = null) {
 // Weekday choices as compact toggle chips (#270): Ma … Zo and "No preference" (the default,
 // pressed while no day is). Every chip is a button with aria-pressed; the group is a fieldset
 // with its legend. `values` gives other choices than weekdays ([value, short, full]).
-function chipsHtml(key, chosen, { legend, none = N("No preference"), hint = "", values = null, hideLegend = false, max = 0 } = {}) {
+function chipsHtml(key, chosen, { legend, none = N("No preference"), hint = "", values = null, hideLegend = false, max = 0, min = 0 } = {}) {
   const picked = new Set((chosen || []).map(String));
   const items = values || DAYS.map((d, i) => [String(i), shortWeekday(i), t(d)]);
   const hintId = hint ? `chips-${key}-hint` : "";
   const chips = items.map(([v, short, full]) => `<button type="button" class="day-chip" data-chip-value="${esc(v)}" aria-pressed="${picked.has(v)}">${short === full ? esc(short) : `<span aria-hidden="true">${esc(short)}</span><span class="visually-hidden">${esc(full)}</span>`}</button>`).join("");
-  return `<fieldset class="day-chips" data-chips="${esc(key)}"${max ? ` data-chips-max="${max}"` : ""}${hintId ? ` aria-describedby="${hintId}"` : ""}><legend${hideLegend ? ' class="visually-hidden"' : ""}>${esc(legend)}</legend>${hint ? `<p class="sub field-help" id="${hintId}">${esc(hint)}</p>` : ""}
-    <div class="chip-row">${chips}<button type="button" class="day-chip day-chip-none" data-chip-none aria-pressed="${!picked.size}">${esc(t(none))}</button></div></fieldset>`;
+  // `none: null`: no "none" chip (the training days, #339); `min`: at least that many.
+  const noneChip = none === null ? "" : `<button type="button" class="day-chip day-chip-none" data-chip-none aria-pressed="${!picked.size}">${esc(t(none))}</button>`;
+  return `<fieldset class="day-chips" data-chips="${esc(key)}"${max ? ` data-chips-max="${max}"` : ""}${min ? ` data-chips-min="${min}"` : ""}${hintId ? ` aria-describedby="${hintId}"` : ""}><legend${hideLegend ? ' class="visually-hidden"' : ""}>${esc(legend)}</legend>${hint ? `<p class="sub field-help" id="${hintId}">${esc(hint)}</p>` : ""}
+    <div class="chip-row">${chips}${noneChip}</div></fieldset>`;
 }
 
 function chipValues(form, key) {
@@ -170,120 +175,41 @@ function chipValues(form, key) {
 const hasChips = (form, key) => Boolean(form.querySelector(`[data-chips="${key}"]`));
 const chipDays = (form, key) => chipValues(form, key).map(Number);
 
-// Mobility (#126) and core & stability (#250): where the sessions go, each choice with what
-// it means; the rest of each section is the same.
+// Strength, mobility (#126) and core & stability (#250): three ticks in the method's section
+// (#339). Always there for every method; greyed out with the reason only where the method
+// excludes it. How often and when come from the method (its [mobility] and [core]).
 const LIGHT = {
   mobility: {
-    title: N("Mobility"),
+    toggle: N("Mobility"),
     intro: N("Short sessions for hips, ankles, back and shoulders. They count as light training: never on a hard day and never in place of another session."),
     missing: N("Your training method has no mobility sessions yet. Until your AI coach adds them, the plan has none."),
-    toggle: N("Mobility sessions"),
-    placements: {
-      after_easy: [N("After an easy session"), N("On a day with an easy session, straight after it, while you are warm.")],
-      rest_day: [N("On a rest day"), N("On a day without training: a short, calm session that keeps you moving.")],
-      before_run: [N("Before a run"), N("On a day with a run that is not hard, before it, to loosen hips and ankles.")],
-    },
   },
   core: {
-    title: N("Core & stability"),
+    toggle: N("Core & stability"),
     intro: N("Sessions for a stable trunk and hips: planks, anti-rotation and hip work on a mat. They count as light to moderate training: never on a hard day and never in place of another session."),
     missing: N("Your training method has no core and stability sessions yet. Until your AI coach adds them, the plan has none."),
-    toggle: N("Core and stability sessions"),
-    placements: {
-      after_easy: [N("After an easy session"), N("On a day with an easy session, straight after it, while you are warm.")],
-      rest_day: [N("On a rest day"), N("On a day without training: a short session on the mat.")],
-      with_strength: [N("After a strength session"), N("On a day with strength training, straight after it.")],
-    },
   },
 };
 
-function lightHtml(key, s, c) {
+function lightTick(key, s, c) {
   const text = LIGHT[key];
-  const defaults = c[key]?.defaults || null;
-  const m = s[key] || {};
   const addon = addonOf(s, c, key);
   const excluded = addon?.mode === "excludes";
-  const on = Boolean(m.on) && !excluded;
-  const value = (name) => m[name] ?? defaults?.[name] ?? "";
-  const places = placeChecks(`${key}_placement`, c[key]?.placements || Object.keys(text.placements), text.placements, value("placement"));
-  // Its options only while it is on (#270: show options only when they apply).
-  const options = on
-    ? `<div class="settings-grid">
-      <label>${esc(t("Sessions per week"))} <input class="btn" type="number" min="1" max="7" step="1" name="${key}_per_week" value="${esc(value("per_week"))}"></label>
-      <label>${esc(t("Minutes per session"))} <input class="btn" type="number" min="5" max="90" step="5" name="${key}_minutes" value="${esc(value("minutes"))}"></label>
-    </div>
-    <fieldset class="settings-field"><legend>${esc(t("When"))}</legend>
-      <p class="sub">${esc(t("Tick one or more: each week the plan picks the best day from what you allow."))}</p>${places}</fieldset>
-    ${chipsHtml(`${key}_days`, m.days, { legend: t("On fixed days"), none: N("No fixed day") })}`
-    : "";
-  return `<h3>${esc(t(text.title))}</h3>
-    <p class="sub">${esc(t(text.intro))}</p>
-    ${defaults ? "" : `<p class="sub">${esc(t(text.missing))}</p>`}
-    ${helpLine(c, key, `help-${key}`)}
-    <div class="settings-grid">
-      <label class="check${excluded ? " is-disabled" : ""}"><input type="checkbox" name="${key}_on"${on ? " checked" : ""}${excluded ? " disabled" : ""}> <span>${esc(t(text.toggle))}${excluded ? `<br><span class="sub">${esc(t("Does not fit {method}: {reason}", { method: methodName(c, s.method), reason: addon.reason || "" }))}</span>` : addon?.mode === "includes" ? `<br><span class="sub">${esc(t("Part of the method"))}</span>` : ""}</span></label>
-    </div>
-    ${options}`;
+  const on = Boolean(s[key]?.on) && !excluded;
+  const notes = [
+    excluded ? t("Does not fit {method}: {reason}", { method: methodName(c, s.method), reason: addon.reason || "" }) : addon?.mode === "includes" ? t("Part of the method") : "",
+    t(text.intro),
+    c[key]?.defaults || excluded ? "" : t(text.missing),
+    c.help?.options?.[key] || "",
+  ].filter(Boolean).map((x) => `<br><span class="sub">${esc(x)}</span>`).join("");
+  return `<label class="check${excluded ? " is-disabled" : ""}"><input type="checkbox" name="${key}_on"${on ? " checked" : ""}${excluded ? " disabled" : ""}> <span>${esc(t(text.toggle))}${notes}</span></label>`;
 }
 
-// Placement (#268): one or more placements combined. Shared by mobility, core and strength;
-// each list keeps the order of the choices.
-function placeChecks(name, keys, texts, chosen) {
-  const picked = new Set(Array.isArray(chosen) ? chosen : chosen ? [chosen] : []);
-  return keys.map((p) => `<label class="check"><input type="checkbox" name="${name}" value="${esc(p)}"${picked.has(p) ? " checked" : ""}> <span>${esc(t(texts[p]?.[0] || p))}<br><span class="sub">${esc(t(texts[p]?.[1] || ""))}</span></span></label>`).join("");
-}
-
-function checkedPlaces(form, name) {
-  const found = [...form.querySelectorAll(`[name="${name}"]:checked`)].map((box) => box.value);
-  return found.length > 1 ? found : found[0];
-}
-
-// Strength days (#268): fixed weekdays and/or placements combined; nothing ticked follows the
-// method's strength days.
-const STRENGTH_PLACES = {
-  after_easy: [N("After an easy session"), N("On a day with an easy session, straight after it.")],
-  rest_day: [N("On a day without other training"), N("A day of its own, so the strength session gets your full attention.")],
-  hard_day: [N("On a hard day"), N("On the day of a key session, so your easy days stay easy.")],
-};
-
-function strengthPlaceHtml(s, c) {
-  if (!s.strength) return "";  // only while strength is on (#270)
-  const place = s.strength_place || {};
-  const keys = c.strength_place?.placements || Object.keys(STRENGTH_PLACES);
-  return `<fieldset class="settings-field" data-strength-place><legend>${esc(t("Strength days"))}</legend>
-      <p class="sub">${esc(t("Nothing ticked: the days of your training method."))}</p>
-      ${placeChecks("strength_placement", keys, STRENGTH_PLACES, place.placement)}
-      ${chipsHtml("strength_days", place.days, { legend: t("On fixed days"), none: N("No fixed day") })}
-    </fieldset>`;
-}
-
-// While strength is off its days are not shown: what you chose stays as it was.
-function collectStrengthPlace(form, before) {
-  if (!form.querySelector("[data-strength-place]")) return before;
-  const out = {};
-  const placement = checkedPlaces(form, "strength_placement");
-  const days = chipDays(form, "strength_days");
-  if (placement) out.placement = placement;
-  if (days.length) out.days = days;
-  return Object.keys(out).length || before ? out : undefined;
-}
-
-// The setting: on or off, plus each value you set yourself; a value left at the method's
-// default is not stored, so it keeps following the method.
-function collectLight(key, form, before, defaults) {
-  const out = { on: form.elements[`${key}_on`].checked };
-  // Off: its options are not shown, and what you chose stays as it was.
-  if (!form.elements[`${key}_per_week`]) return { ...before, ...out };
-  for (const name of ["per_week", "minutes"]) {
-    const raw = form.elements[`${key}_${name}`].value;
-    const n = Math.round(Number(raw));
-    if (raw !== "" && Number.isFinite(n) && (name in before || n !== defaults?.[name])) out[name] = n;
-  }
-  const place = checkedPlaces(form, `${key}_placement`);
-  if (place && ("placement" in before || JSON.stringify(place) !== JSON.stringify(defaults?.placement))) out.placement = place;
-  const days = chipDays(form, `${key}_days`);
-  if (days.length || "days" in before) out.days = days;
-  return out;
+// Only on or off is chosen; what was chosen before (#126, #268) is no longer used and goes
+// with this save (#339).
+function collectLight(key, form) {
+  const box = form.elements[`${key}_on`];
+  return { on: Boolean(box?.checked) && !box.disabled };
 }
 
 // Training methods (#252, #253) -----------------------------------------------------------
@@ -296,20 +222,9 @@ const ADDONS = {
 const methodInfo = (c, id) => c.method_info?.[id] || { id, name: label(id) };
 const methodName = (c, id) => methodInfo(c, id).name || label(id);
 
-function fits(info, sport, distance) {
-  if (!(info.sports || []).includes(sport)) return false;
-  const allowed = (info.distances || {})[sport];
-  return !allowed || allowed.includes(distance);
-}
-
-// The methods on offer for this sport and distance, plus the chosen one.
+// The methods on offer for this sport, distance and main race (#339, plan_choices.js).
 function offeredMethods(s, c) {
-  const all = Object.values(c.method_info || {});
-  const ids = all.length
-    ? all.filter((m) => m.season && !(m.missing || []).length && fits(m, s.sport, s.distance)).map((m) => m.id)
-    : [...(c.methods || [])];
-  if (s.method && !ids.includes(s.method)) ids.push(s.method);
-  return ids;
+  return methodsOnOffer(s, c.method_info, c.methods || []);
 }
 
 // What the chosen method says about an option: includes, recommends, allows or excludes.
@@ -379,15 +294,39 @@ function withMethodDefaults(settings, c) {
   const out = { ...settings };
   if (info.rhythms?.length) out.rhythm = info.rhythms.includes(d.rhythm) ? d.rhythm : info.rhythms[0];
   if (Number.isFinite(Number(d.taper_weeks))) out.taper_weeks = Number(d.taper_weeks);
-  for (const key of ["doubles", "strength", "tests"]) if (typeof d[key] === "boolean") out[key] = d[key];
-  for (const key of ["mobility", "core"]) if (typeof d[key] === "boolean") out[key] = { ...(out[key] || {}), on: d[key] };
-  for (const key of ["doubles", "strength", "tests"]) if (info.addons?.[key]?.mode === "excludes") out[key] = false;
-  for (const key of ["mobility", "core"]) if (info.addons?.[key]?.mode === "excludes") out[key] = { ...(out[key] || {}), on: false };
+  for (const key of ["strength", "tests"]) if (typeof d[key] === "boolean") out[key] = d[key];
+  for (const key of ["mobility", "core"]) if (typeof d[key] === "boolean") out[key] = { on: d[key] };
+  for (const key of ["strength", "tests"]) if (info.addons?.[key]?.mode === "excludes") out[key] = false;
+  for (const key of ["mobility", "core"]) if (info.addons?.[key]?.mode === "excludes") out[key] = { on: false };
+  // A tick the method recommends or includes, without a default of its own, starts ticked.
+  for (const key of ["strength", "mobility", "core"]) {
+    if (typeof d[key] === "boolean" || !["includes", "recommends"].includes(info.addons?.[key]?.mode)) continue;
+    if (key === "strength") out.strength = true;
+    else out[key] = { on: true };
+  }
   return out;
 }
 
 function options(values, current) {
   return values.map((v) => `<option value="${esc(v)}"${String(v) === String(current) ? " selected" : ""}>${esc(label(v))}</option>`).join("");
+}
+
+// The sports and types the main race allows (#339, plan_choices.js).
+function allowedSportsOf(race, s, c) {
+  return allowedSports(s.goal?.none ? null : race?.sport, c.race_sports || {}, Object.keys(c.sports));
+}
+
+function allowedTypesOf(race, s, c, types) {
+  return allowedTypes(s.goal?.none ? null : race?.sport, c.race_types || {}, types);
+}
+
+// No method on offer: for "No race" that waits for a method that works without one (#287).
+function noMethodHtml(s, ids) {
+  if (ids.length) return "";
+  const text = s.goal?.none
+    ? t("No training method works without a race yet. A method to stay fit is planned (#287); until then choose a race.")
+    : t("No training method fits this sport and distance.");
+  return `<p class="notice warning" data-no-method>${esc(text)}</p>`;
 }
 
 function methodOptions(s, c) {
@@ -509,22 +448,15 @@ function prefsHtml(s, c, open) {
   const keys = prefKeys(s);
   const openKey = firstOpen(keys.map((k) => `pref-${k}`), open);
   const rows = keys.length ? `<div class="pref-rows">${keys.map((k) => prefRowHtml(k, p[k], openKey, s)).join("")}</div>` : "";
-  const most = [1, 2, 3, 4].map((n) => `<option value="${n}"${Number(p.max_per_day) === n ? " selected" : ""}>${n}</option>`).join("");
-  // At most a day counts the plan's own sessions (#290 F29): an easy or "sometimes" fixed
-  // moment takes no place; a moderate or hard one does.
-  const shape = `<div class="settings-grid">
-      <div><label>${esc(t("At most sessions a day"))} <select class="btn" name="pref_max_per_day" aria-describedby="pref-most-hint"><option value="">${esc(t("No preference"))}</option>${most}</select></label>
-        <p class="sub field-help" id="pref-most-hint">${esc(t("Counts the plan's own sessions. A fixed moment that is easy or happens sometimes takes no place; a moderate or hard one does."))}</p></div>
-    </div>`;
   return `<p class="sub">${esc(t("All optional. Your method places the other sessions. The plan follows these where your method's rules allow; otherwise the nearest day that fits, and the preview says so. A fixed moment goes first."))}</p>
     ${unusedHtml(c)}
     <div data-pref-conflicts aria-live="polite">${conflictsHtml(s)}</div>
-    ${rows}${shape}`;
+    ${rows}`;
 }
 
 // The warning for day choices that contradict the rest days (#290 F19); empty when none do.
 function conflictsHtml(s) {
-  const found = prefConflicts(s.preferences, { sports: planSports(s), rest: s.rest_days || [] });
+  const found = prefConflicts(s.preferences, { sports: planSports(s), rest: restDays(s) });
   if (!found.length) return "";
   const lines = found.map((c) => `<li>${esc(t(CONFLICTS[c.kind], {
     sport: label(c.sport),
@@ -541,12 +473,7 @@ function collectPreferences(form, before) {
     if (values.length) out[key] = values.map(Number);
     else delete out[key];
   }
-  const most = form.elements.pref_max_per_day;
-  if (most) {
-    if (most.value) out.max_per_day = Number(most.value);
-    else delete out.max_per_day;
-  }
-  // The choices no longer used (#335) and the "longest session" of before #290 F19 (the
+  // The choices no longer used (#335, #339) and the "longest session" of before #290 F19 (the
   // server moved it to the long-session days): a save leaves them out.
   for (const key of [...UNUSED_PREF_KEYS, "longest"]) delete out[key];
   return Object.keys(out).length || before ? out : undefined;
@@ -554,10 +481,13 @@ function collectPreferences(form, before) {
 
 // The builder in sections (#270): each a closed row with a one-line summary, the first open.
 const SECTIONS = [
-  ["goal", N("Goal and sport")], ["method", N("Method")], ["hours", N("Hours and rhythm")],
-  ["extras", N("Strength, mobility and core")], ["fixed", N("Fixed moments")],
-  ["prefs", N("Preferences")], ["races", N("Races")],
+  ["goal", N("Goal and sport")], ["method", N("Method")], ["hours", N("Hours and training days")],
+  ["fixed", N("Fixed moments")], ["prefs", N("Preferences")], ["races", N("Races")],
 ];
+// The training days (#339): the days not chosen are rest days. Without a choice: every day.
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+const trainingDays = (s) => (Array.isArray(s.training_days) && s.training_days.length ? s.training_days.map(Number) : ALL_DAYS);
+const restDays = (s) => ALL_DAYS.filter((d) => !trainingDays(s).includes(d));
 const FIRST_OPEN = new Set(["section-goal"]);
 const SECTION_KEYS = SECTIONS.map(([key]) => `section-${key}`);
 
@@ -567,7 +497,6 @@ function prefsSummary(s) {
   const p = s.preferences || {};
   const keys = prefKeys(s).filter((k) => p[k]?.length);
   const parts = keys.map((k) => `${t(PREF_DAYS[k][0])}: ${prefChoice(k, p[k])}`);
-  if (p.max_per_day) parts.push(t("at most {n} a day", { n: p.max_per_day }));
   if (!parts.length) return t("No preferences");
   return parts.length > 3 ? `${parts.slice(0, 3).join(" · ")} ${t("+{n} more", { n: parts.length - 3 })}` : parts.join(" · ");
 }
@@ -575,18 +504,17 @@ function prefsSummary(s) {
 // The one-line summaries of the closed sections.
 function sectionSummaries(s, data) {
   const c = data.choices;
-  const goal = s.goal?.new ? s.goal.new.name || t("A new race…") : data.races.find((r) => r.id === s.goal?.race)?.title || "–";
-  const rest = s.rest_days || [];
+  const goal = s.goal?.none ? t("No race") : s.goal?.new ? s.goal.new.name || t("A new race…") : data.races.find((r) => r.id === s.goal?.race)?.title || "–";
+  const train = trainingDays(s);
   const rhythm = { none: t("no fixed rhythm"), block: t("blocks") }[s.rhythm] || s.rhythm;
-  const extras = [s.strength && t("Strength training"), s.mobility?.on && t("Mobility"), s.core?.on && t("Core & stability")].filter(Boolean);
+  const ticks = [s.tests && t("Test weeks"), s.strength && t("Strength training"), s.mobility?.on && t("Mobility"), s.core?.on && t("Core & stability")].filter(Boolean).map(lower);
   const fixed = (s.fixed || []).length;
   const races = (data.season_races || []).length;
   return {
     goal: `${goal} · ${label(s.sport)}, ${lower(label(s.distance))}`,
-    method: [methodName(c, s.method), s.tests ? lower(t("Test weeks")) : ""].filter(Boolean).join(" · "),
+    method: [s.method ? methodName(c, s.method) : t("No method"), ...ticks].join(" · "),
     hours: [t("{min}–{max} h a week", { min: numberText(s.hours_min), max: numberText(s.hours_max) }), rhythm,
-      rest.length ? t("rest days: {days}", { days: rest.map((d) => lower(shortWeekday(d))).join(", ") }) : t("no rest days")].join(" · "),
-    extras: extras.length ? extras.join(" · ") : t("None"),
+      train.length === 7 ? t("every day") : t("training days: {days}", { days: train.map((d) => lower(shortWeekday(d))).join(", ") })].join(" · "),
     fixed: fixed ? t("{n} fixed moments", { n: fixed }) : t("None"),
     prefs: prefsSummary(s),
     races: races ? t("{n} races", { n: races }) : t("No other races"),
@@ -608,7 +536,12 @@ function formHtml(data) {
   // One section open at most, also when a redraw finds more (#334).
   const section = firstOpen(SECTION_KEYS, open);
   const sport = c.sports[s.sport] || c.sports.triathlon;
-  const goalValue = s.goal?.new ? "new" : s.goal?.race || "";
+  const goalValue = s.goal?.none ? "none" : s.goal?.new ? "new" : s.goal?.race || "";
+  // What the main race allows (#339): its sport, and the type of a trail race.
+  const mainRace = s.goal?.race ? data.races.find((r) => r.id === s.goal.race) : null;
+  const sportIds = allowedSportsOf(mainRace, s, c);
+  const typeIds = allowedTypesOf(mainRace, s, c, sport.types);
+  const methodIds = offeredMethods(s, c);
   const races = data.races.map((r) => `<option value="${esc(r.id)}"${r.id === goalValue ? " selected" : ""}>${esc(`${r.title} · ${r.date}${r.priority ? ` (${r.priority})` : ""}`)}</option>`).join("");
   const isNew = goalValue === "new";
   const custom = s.custom || {};
@@ -624,18 +557,22 @@ function formHtml(data) {
     : "";
   const body = {
     goal: `<div class="settings-grid">
-      <label>${esc(t("Race"))} <select class="btn" name="goal">${races}<option value="new"${isNew ? " selected" : ""}>${esc(t("A new race…"))}</option></select></label>
+      <label>${esc(t("Main race"))} <select class="btn" name="goal">${races}<option value="new"${isNew ? " selected" : ""}>${esc(t("A new race…"))}</option><option value="none"${goalValue === "none" ? " selected" : ""}>${esc(t("No race (stay fit)"))}</option></select></label>
       ${isNew ? `<label>${esc(t("Name"))} <input class="btn" name="new_name" value="${esc(s.goal.new.name || "")}"></label>
         <label>${esc(t("Date"))} <input class="btn" type="date" name="new_date" value="${esc(s.goal.new.date || "")}"></label>
         <label>${esc(t("Priority"))} <select class="btn" name="new_priority">${c.priorities.map((p) => `<option${p === s.goal.new.priority ? " selected" : ""}>${p}</option>`).join("")}</select></label>` : ""}
-      <label>${esc(t("Sport"))} <select class="btn" name="sport">${options(Object.keys(c.sports), s.sport)}</select></label>
+      <label>${esc(t("Sport"))} <select class="btn" name="sport">${options(sportIds, s.sport)}</select></label>
       <label>${esc(t("Distance"))} <select class="btn" name="distance">${options(sport.distances, s.distance)}</select></label>
-      <label>${esc(t("Type"))} <select class="btn" name="type">${options(sport.types, s.type)}</select></label>
+      <label>${esc(t("Type"))} <select class="btn" name="type">${options(typeIds, s.type)}</select></label>
       ${customFields}
-    </div>`,
+    </div>
+    ${sportIds.length < Object.keys(c.sports).length ? `<p class="sub">${esc(t("Your main race sets the sport."))}</p>` : ""}`,
     method: `<div class="settings-grid">
-      <div class="method-field"><label>${esc(t("Method"))} <select class="btn" name="method">${methodOptions(s, c)}</select></label>${methodCardHtml(s, c)}${missingMethodsHtml(s, c)}</div>
+      <div class="method-field"><label>${esc(t("Method"))} <select class="btn" name="method"${methodIds.length ? "" : " disabled"}>${methodOptions(s, c)}</select></label>${noMethodHtml(s, methodIds)}${methodCardHtml(s, c)}${missingMethodsHtml(s, c)}</div>
       ${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}
+      ${addonCheck(s, c, "strength", "strength", t("Strength training"))}
+      ${lightTick("mobility", s, c)}
+      ${lightTick("core", s, c)}
       <label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>
     </div>`,
     hours: `<div class="settings-grid">
@@ -643,13 +580,8 @@ function formHtml(data) {
       <label>${esc(t("Hours per week, at most"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_max" value="${esc(s.hours_max)}"></label>
       <div><label>${esc(t("Rhythm"))} <select class="btn" name="rhythm"${described(c, rhythmKey(s.rhythm), "help-rhythm")}>${options(rhythms, s.rhythm)}</select></label>${helpLine(c, rhythmKey(s.rhythm), "help-rhythm")}</div>
       <div><label>${esc(t("Taper (weeks)"))} <input class="btn" type="number" min="${taper.min ?? 1}" max="${taper.max ?? 4}" step="1" name="taper_weeks" value="${esc(s.taper_weeks)}"${described(c, "taper_weeks", "help-taper")}></label>${helpLine(c, "taper_weeks", "help-taper")}</div>
-      ${addonCheck(s, c, "doubles", "doubles", t("Two sessions on one day are fine"))}
     </div>
-    ${chipsHtml("rest_days", s.rest_days, { legend: t("Rest days"), none: N("No rest day"), hint: t("Days you never train. You can change this at any time, also while the plan runs."), max: 5 })}`,
-    extras: `<div class="settings-grid">${addonCheck(s, c, "strength", "strength", t("Strength training"))}</div>
-    ${strengthPlaceHtml(s, c)}
-    ${lightHtml("mobility", s, c)}
-    ${lightHtml("core", s, c)}`,
+    ${chipsHtml("training_days", trainingDays(s), { legend: t("On which days do you train?"), none: null, min: c.min_training_days || 2, hint: t("The days you do not pick are rest days. Your method places the sessions, two on one day only when it allows that and no other day has room. You can change this at any time, also while the plan runs.") })}`,
     fixed: fixedSectionHtml(s, c, data.openFixed ?? null),
     prefs: prefsHtml(s, c, open),
     races: `${seasonRacesHtml(data) || `<p class="sub">${esc(t("No other races in your season."))}</p>`}${blockSportsHtml(s, c)}`,
@@ -677,7 +609,7 @@ function collect(form, sports, current) {
   const f = (name) => form.elements[name];
   const goal = f("goal").value === "new"
     ? { new: { name: f("new_name")?.value || "", date: f("new_date")?.value || "", priority: f("new_priority")?.value || "A" } }
-    : { race: f("goal").value };
+    : f("goal").value === "none" ? { none: true } : { race: f("goal").value };
   const sport = f("sport").value;
   const distances = sports[sport].distances;
   const types = sports[sport].types;
@@ -686,21 +618,21 @@ function collect(form, sports, current) {
     sport,
     distance: distances.includes(f("distance").value) ? f("distance").value : sports[sport].default || distances[0],
     type: types.includes(f("type").value) ? f("type").value : types[0],
-    method: f("method").value,
+    method: f("method").disabled ? "" : f("method").value,
     hours_min: Number(f("hours_min").value),
     hours_max: Number(f("hours_max").value),
     rhythm: f("rhythm").value,
     taper_weeks: Number(f("taper_weeks").value),
-    doubles: f("doubles").checked && !f("doubles").disabled,
     strength: f("strength").checked && !f("strength").disabled,
     tests: f("tests").checked && !f("tests").disabled,
     recent: f("recent").checked,
-    mobility: collectLight("mobility", form, current?.settings?.mobility || {}, current?.choices?.mobility?.defaults),
-    core: collectLight("core", form, current?.settings?.core || {}, current?.choices?.core?.defaults),
+    mobility: collectLight("mobility", form),
+    core: collectLight("core", form),
+    // No longer used (#339): this save removes what was stored.
+    doubles: null,
+    strength_place: null,
   };
-  const strengthPlace = collectStrengthPlace(form, current?.settings?.strength_place);
-  if (strengthPlace) out.strength_place = strengthPlace;
-  out.rest_days = chipDays(form, "rest_days");
+  out.training_days = chipDays(form, "training_days");
   const preferences = collectPreferences(form, current?.settings?.preferences);
   if (preferences) out.preferences = preferences;
   out.fixed = [...form.querySelectorAll("[data-fixed]")].map((row) => {
@@ -795,6 +727,30 @@ function draftsCardHtml(drafts) {
 
 const UNSAVED = "plan-builder";
 
+// What the choices are checked against (#339): the main race, what each race sport allows,
+// the sports and the methods.
+function choiceContext(s, data) {
+  const c = data.choices;
+  return {
+    race: s.goal?.race ? data.races.find((r) => r.id === s.goal.race) || null : null,
+    raceSports: c.race_sports || {},
+    raceTypes: c.race_types || {},
+    sports: c.sports,
+    methods: c.method_info || {},
+    fallback: c.methods || [],
+  };
+}
+
+// The one line that says why a choice changed with an earlier one (#339).
+function changeLine(x, s, c) {
+  if (x.key === "sport") return t("Sport is now {sport}: it follows your main race.", { sport: lower(label(x.to)) });
+  if (x.key === "type") return t("Type is now {type}: it follows your main race.", { type: lower(label(x.to)) });
+  if (!x.to) return s.goal?.none
+    ? t("{method} needs a race; no method works without one yet (#287).", { method: methodName(c, x.from) })
+    : t("{method} does not fit this sport and distance; choose another method.", { method: methodName(c, x.from) });
+  return t("Method is now {method}: {old} does not fit your choice.", { method: methodName(c, x.to), old: methodName(c, x.from) });
+}
+
 // The race priorities picked in the form so far (#254).
 function picksOf(form) {
   return Object.fromEntries([...form.querySelectorAll('[name="season_race"]')].map((x) => [x.dataset.race, x.value]));
@@ -835,12 +791,19 @@ export async function mountBuilder(host, stale) {
       if (kindChanged) Object.assign(moment, kindDefaults(moment.kind, shown.choices));
       // A new method brings its defaults and its own options (#253).
       if (name === "method" && settings.method !== shown.settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
-      const redraw = settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new)
+      // A later choice that no longer fits an earlier one changes with it, said in one line
+      // (#339): the main race decides the sport, the sport the method.
+      const fitted = fitChoices(settings, choiceContext(settings, shown));
+      Object.assign(settings, fitted.settings);
+      if (fitted.changes.some((x) => x.key === "method") && settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
+      const fitLine = fitted.changes.map((x) => changeLine(x, settings, shown.choices)).join(" ");
+      const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new)
+        || Boolean(settings.goal.none) !== Boolean(shown.settings.goal?.none) || settings.type !== shown.settings.type
         || settings.method !== shown.settings.method || settings.rhythm !== shown.settings.rhythm
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
         || settings.core.on !== Boolean(shown.settings.core?.on)
         || settings.strength !== Boolean(shown.settings.strength)
-        || settings.tests !== Boolean(shown.settings.tests) || settings.doubles !== Boolean(shown.settings.doubles)
+        || settings.tests !== Boolean(shown.settings.tests)
         || kindChanged || Boolean(moment && name === "fixed_frequency" && (before?.frequency === "biweekly") !== (moment.frequency === "biweekly"));
       if (redraw) {
         // Keep the race priorities picked so far (#254).
@@ -851,7 +814,7 @@ export async function mountBuilder(host, stale) {
         current = { ...shown, settings };
         summarise(event.target);
       }
-      say(t("Not saved yet. Choose Save to see what it changes in your plan."));
+      say([fitLine, t("Not saved yet. Choose Save to see what it changes in your plan.")].filter(Boolean).join(" "));
       remember();
     });
   };
@@ -944,6 +907,11 @@ export async function mountBuilder(host, stale) {
       const group = chip.closest("[data-chips]");
       const pressed = chip.getAttribute("aria-pressed") === "true";
       const max = Number(group.dataset.chipsMax || 0);
+      const min = Number(group.dataset.chipsMin || 0);
+      if (pressed && min && !chip.hasAttribute("data-chip-none") && group.querySelectorAll('[data-chip-value][aria-pressed="true"]').length <= min) {
+        say(t("At least {n} days.", { n: min }));
+        return;
+      }
       if (chip.hasAttribute("data-chip-none")) {
         for (const other of group.querySelectorAll("[data-chip-value]")) other.setAttribute("aria-pressed", "false");
       } else if (!pressed && max && group.querySelectorAll('[data-chip-value][aria-pressed="true"]').length >= max) {
@@ -979,6 +947,17 @@ export async function mountBuilder(host, stale) {
       const settings = collect(form, current.choices.sports, current);
       if (settings.goal.new && (!settings.goal.new.name || !settings.goal.new.date)) {
         say(t("Give the new race a name and a date first."));
+        return;
+      }
+      // The choices must fit each other (#339); the server refuses them too.
+      if (!settings.method) {
+        say(settings.goal.none
+          ? t("No training method works without a race yet. A method to stay fit is planned (#287); until then choose a race.")
+          : t("Choose a training method that fits your sport first."));
+        return;
+      }
+      if (settings.training_days.length < (current.choices.min_training_days || 2)) {
+        say(t("Choose at least {n} training days.", { n: current.choices.min_training_days || 2 }));
         return;
       }
       say(t("Working out what it changes…"));

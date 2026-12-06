@@ -1120,20 +1120,49 @@ ITEMS: tuple[Item, ...] = (
     Item(
         "335-builder-fewer-days",
         "you",
-        "The plan builder asks for fewer days: your swim days, the day of your long run and "
-        "long ride, and at most sessions a day. Your training method places the rest, and the "
-        "brick goes with the long ride. Choices you made before for the other days are "
-        "ignored now and named once; your next Save removes them. In the builder only one "
-        "section is open at a time.",
+        "The plan builder asks for fewer days: your swim days and the day of your long run "
+        "and long ride. Your training method places the rest, and the brick goes with the "
+        "long ride. Choices you made before for the other days are ignored now and named "
+        "once; your next Save removes them. In the builder only one section is open at a "
+        "time.",
     ),
     Item(
         "335-ai-builder-preferences",
         "ai",
-        "vibesynergy_plan_settings_set takes fewer preferences: swim_days, long_run_days, "
-        "long_ride_days and max_per_day. run_days, ride_days, the key, brick, test and "
+        "vibesynergy_plan_settings_set takes fewer preferences: swim_days, long_run_days "
+        "and long_ride_days. run_days, ride_days, the key, brick, test and "
         "open-water days, easy_days, hard_days and every *_time are ignored: sent back "
         "unchanged they stay, a new value is refused, [] removes one. Replies list stored "
         "ones in preferences_unused.",
+    ),
+    Item(
+        "339-builder-choices",
+        "you",
+        "The plan builder's choices follow from each other: your main race sets the sport, "
+        "and only training methods that fit the sport and distance are offered; when a "
+        'choice no longer fits, the builder changes it and says why. You can choose "No '
+        'race"; it needs a method that works without a race, which is not there yet. You '
+        "now pick the days you train instead of the rest days. Strength, mobility and core "
+        "are a tick each with the method; how often and on which days, and two sessions on "
+        "one day, follow your method. Your earlier choices for those are named once and "
+        "removed at your next Save.",
+    ),
+    Item(
+        "339-ai-builder-choices",
+        "ai",
+        "vibesynergy_plan_settings_set refuses a sport or method that does not fit the main"
+        " race (the method's sports, distances and no_race in the knowledge base) and takes"
+        " training_days (rest_days is still read and converted). doubles, strength_place, "
+        "max_per_day and the frequency and days of mobility and core are no longer used: "
+        "sent back unchanged they are ignored, a new value is refused; replies list them in"
+        ' preferences_unused. goal {"none": true} means no main race.',
+    ),
+    Item(
+        "340-keep-place",
+        "you",
+        "When you come back to the portal after using another app, open sections, where you"
+        " scrolled and what you typed in the plan builder stay as they were, also when your"
+        " phone reloaded the page.",
     ),
 )
 

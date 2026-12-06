@@ -1706,11 +1706,14 @@ def test_change_entry_keyboard(portal, browser, axe) -> None:
     _clean(findings)
 
 
-def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
-    """Mobility in the plan builder (#126) by keyboard only: switching it on keeps the focus
-    on the switch and enables its fields, a placement is chosen with the space bar, each
-    choice says what it means, and axe stays clean at desktop and phone width."""
+@pytest.mark.parametrize("key", ["mobility", "core"])
+def test_plan_builder_light_tick_keyboard(portal, browser, axe, key) -> None:
+    """Mobility (#126) and core (#250) in the plan builder by keyboard only (#339): one tick
+    in the method section, always there; the space bar ticks it and keeps the focus, Save and
+    Doorvoeren store it as on (how often and which days follow the method), and axe stays
+    clean at desktop and phone width."""
     findings: list[dict] = []
+    where = f"builder {key}"
     context = _context(browser, axe, "nl", "light", 1280, 900)
     page = context.new_page()
     _open(page, portal.base, "#/dashboard")
@@ -1721,200 +1724,82 @@ def test_plan_builder_mobility_keyboard(portal, browser, axe) -> None:
             method: 'POST',
             headers: {'Content-Type': 'application/json', 'X-VibeSynergy': 'portal'},
             body: JSON.stringify({changes: {plan_builder: {
-              goal: {new: {name: 'Synthetic 10K', date: '2027-05-02', priority: 'A'}}}}}),
+              goal: {new: {name: 'Synthetic 10K', date: '2027-05-02', priority: 'A'}},
+              mobility: {on: false}, core: {on: false}}}}),
           });
         }"""
     )
     _open(page, portal.base, "#/planning/builder")
-    switch = page.locator('[name="mobility_on"]')
+    tick = page.locator(f'[name="{key}_on"]')
     try:
         page.locator("[data-builder]").wait_for(timeout=8000)
-        # The builder's sections are closed rows (#270): this one opens by keyboard.
-        open_section(page, "extras")
-        switch.wait_for(timeout=8000)
+        open_section(page, "method")
+        tick.wait_for(timeout=8000)
     except Exception as exc:
-        findings.append({"where": "builder mobility", "error": str(exc)})
+        findings.append({"where": where, "error": str(exc)})
         context.close()
         _clean(findings)
         return
-    # Its options only while it is on (#270).
-    if page.locator('[name="mobility_per_week"]').count():
-        findings.append({"where": "builder mobility", "fields": "shown while off"})
-    if not tab_until(page, "() => document.activeElement?.name === 'mobility_on'", steps=80):
-        findings.append({"where": "builder mobility", "missing": "switch not reached by Tab"})
+    # How often and on which days are no longer asked (#339).
+    for gone in (f"{key}_per_week", f"{key}_placement", f"{key}_minutes"):
+        if page.locator(f'[name="{gone}"]').count():
+            findings.append({"where": where, "still shown": gone})
+    if tick.is_disabled():
+        findings.append({"where": where, "tick": "disabled without an exclusion"})
+    if not tab_until(page, f"() => document.activeElement?.name === '{key}_on'", steps=120):
+        findings.append({"where": where, "missing": "tick not reached by Tab"})
     else:
         page.keyboard.press("Space")
         try:
             page.wait_for_function(
-                "() => document.querySelector('[name=mobility_per_week]')"
-                " && document.activeElement?.name === 'mobility_on'",
+                f"() => document.activeElement?.name === '{key}_on'"
+                " && document.activeElement.checked",
                 timeout=8000,
             )
         except Exception:
-            findings.append(
-                {
-                    "where": "builder mobility",
-                    "focus": "lost after switching on",
-                    "status": page.locator("[data-builder-status]").inner_text(),
-                    "active": page.evaluate("() => document.activeElement?.name || ''"),
-                }
-            )
-        for text in ("Na een rustige training", "Op een rustdag", "Vóór een loop"):
-            if not page.get_by_text(text).count():
-                findings.append({"where": "builder mobility", "missing": text})
+            findings.append({"where": where, "focus": "lost after ticking"})
         if not tab_until(
-            page, "() => document.activeElement?.name === 'mobility_placement'", steps=10
+            page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=80
         ):
-            findings.append({"where": "builder mobility", "missing": "placement not reached"})
-        else:
-            # Placements are check boxes (#268): the method's one off, "on a rest day" on.
-            page.keyboard.press("Space")
-            page.keyboard.press("Tab")
-            page.keyboard.press("Space")
-            # Save shows the preview first (#245); Doorvoeren carries it out.
-            if not tab_until(
-                page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=60
-            ):
-                findings.append({"where": "builder mobility", "missing": "Save not reached"})
-            page.keyboard.press("Enter")
-            try:
-                page.wait_for_function(
-                    "() => document.activeElement?.id === 'plan-preview-title'", timeout=15000
-                )
-            except Exception:
-                findings.append({"where": "builder mobility", "missing": "preview dialog focus"})
-            page.keyboard.press("Tab")
-            page.keyboard.press("Enter")
-            stored: dict = {}
-            for _ in range(40):
-                stored = page.evaluate(
-                    """async () => {
-                      const r = await fetch('/api/plan/builder',
-                        {headers: {'X-VibeSynergy': 'portal'}});
-                      return (await r.json()).data.settings.mobility || {};
-                    }"""
-                )
-                if stored.get("on") and stored.get("placement") == "rest_day":
-                    break
-                page.wait_for_timeout(200)
-            else:
-                findings.append({"where": "builder mobility saved", "stored": stored})
-    violations = run_axe(page)
-    if violations:
-        findings.append({"where": "builder mobility on", "axe": violations})
-    page.set_viewport_size({"width": 390, "height": 844})
-    if page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth + 1"):
-        findings.append({"where": "builder mobility 390", "scroll": "sideways"})
-    violations = run_axe(page)
-    if violations:
-        findings.append({"where": "builder mobility 390", "axe": violations})
-    context.close()
-    _clean(findings)
-
-
-def test_plan_builder_core_keyboard(portal, browser, axe) -> None:
-    """Core and stability in the plan builder (#250) by keyboard only, like mobility: the
-    switch keeps the focus and enables its fields, a placement is chosen with the space bar,
-    each choice says what it means, and axe stays clean at desktop and phone width."""
-    findings: list[dict] = []
-    context = _context(browser, axe, "nl", "light", 1280, 900)
-    page = context.new_page()
-    _open(page, portal.base, "#/dashboard")
-    _set_language(page, "nl")
-    page.evaluate(
-        """async () => {
-          await fetch('/api/prefs', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json', 'X-VibeSynergy': 'portal'},
-            body: JSON.stringify({changes: {plan_builder: {
-              goal: {new: {name: 'Synthetic 10K', date: '2027-05-02', priority: 'A'}}}}}),
-          });
-        }"""
-    )
-    _open(page, portal.base, "#/planning/builder")
-    switch = page.locator('[name="core_on"]')
-    try:
-        page.locator("[data-builder]").wait_for(timeout=8000)
-        # The builder's sections are closed rows (#270): this one opens by keyboard.
-        open_section(page, "extras")
-        switch.wait_for(timeout=8000)
-    except Exception as exc:
-        findings.append({"where": "builder core", "error": str(exc)})
-        context.close()
-        _clean(findings)
-        return
-    # Its options only while it is on (#270).
-    if page.locator('[name="core_per_week"]').count():
-        findings.append({"where": "builder core", "fields": "shown while off"})
-    if not tab_until(page, "() => document.activeElement?.name === 'core_on'", steps=120):
-        findings.append({"where": "builder core", "missing": "switch not reached by Tab"})
-    else:
-        page.keyboard.press("Space")
+            findings.append({"where": where, "missing": "Save not reached"})
+        page.keyboard.press("Enter")
         try:
             page.wait_for_function(
-                "() => document.querySelector('[name=core_per_week]')"
-                " && document.activeElement?.name === 'core_on'",
-                timeout=8000,
+                "() => document.activeElement?.id === 'plan-preview-title'", timeout=15000
             )
         except Exception:
             findings.append(
                 {
-                    "where": "builder core",
-                    "focus": "lost after switching on",
+                    "where": where,
+                    "missing": "preview dialog focus",
                     "status": page.locator("[data-builder-status]").inner_text(),
-                    "active": page.evaluate("() => document.activeElement?.name || ''"),
                 }
             )
-        for text in (
-            "Na een krachttraining",
-            "Op een dag met krachttraining, er direct achteraan.",
-        ):
-            if not page.get_by_text(text).count():
-                findings.append({"where": "builder core", "missing": text})
-        if not tab_until(page, "() => document.activeElement?.name === 'core_placement'", steps=10):
-            findings.append({"where": "builder core", "missing": "placement not reached"})
+        page.keyboard.press("Tab")
+        page.keyboard.press("Enter")
+        stored: dict = {}
+        for _ in range(40):
+            stored = page.evaluate(
+                """async (key) => {
+                  const r = await fetch('/api/plan/builder',
+                    {headers: {'X-VibeSynergy': 'portal'}});
+                  return (await r.json()).data.settings[key] || {};
+                }""",
+                key,
+            )
+            if stored == {"on": True}:
+                break
+            page.wait_for_timeout(200)
         else:
-            # Placements are check boxes (#268): the method's one off, "with strength" on.
-            page.keyboard.press("Space")
-            page.keyboard.press("Tab")
-            page.keyboard.press("Tab")
-            page.keyboard.press("Space")
-            # Save shows the preview first (#245); Doorvoeren carries it out.
-            if not tab_until(
-                page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=60
-            ):
-                findings.append({"where": "builder core", "missing": "Save not reached"})
-            page.keyboard.press("Enter")
-            try:
-                page.wait_for_function(
-                    "() => document.activeElement?.id === 'plan-preview-title'", timeout=15000
-                )
-            except Exception:
-                findings.append({"where": "builder core", "missing": "preview dialog focus"})
-            page.keyboard.press("Tab")
-            page.keyboard.press("Enter")
-            stored: dict = {}
-            for _ in range(40):
-                stored = page.evaluate(
-                    """async () => {
-                      const r = await fetch('/api/plan/builder',
-                        {headers: {'X-VibeSynergy': 'portal'}});
-                      return (await r.json()).data.settings.core || {};
-                    }"""
-                )
-                if stored.get("on") and stored.get("placement") == "with_strength":
-                    break
-                page.wait_for_timeout(200)
-            else:
-                findings.append({"where": "builder core saved", "stored": stored})
+            findings.append({"where": f"{where} saved", "stored": stored})
     violations = run_axe(page)
     if violations:
-        findings.append({"where": "builder core on", "axe": violations})
+        findings.append({"where": f"{where} on", "axe": violations})
     page.set_viewport_size({"width": 390, "height": 844})
     if page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth + 1"):
-        findings.append({"where": "builder core 390", "scroll": "sideways"})
+        findings.append({"where": f"{where} 390", "scroll": "sideways"})
     violations = run_axe(page)
     if violations:
-        findings.append({"where": "builder core 390", "axe": violations})
+        findings.append({"where": f"{where} 390", "axe": violations})
     context.close()
     _clean(findings)
