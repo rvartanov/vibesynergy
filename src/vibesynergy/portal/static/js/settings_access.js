@@ -120,8 +120,9 @@ export function coachAppsHtml(access) {
     ? `<p><label>${esc(t("The AI coach inside VibeSynergy"))} ${roleSelect(access, access.runner.client_id, access.runner.role, t("The AI coach inside VibeSynergy"), ["primary", "advisory"])}</label></p>`
     : "";
   // With a portal account, apps are approved by logging in with it (#298); the passphrase
-  // is only for an installation without one.
-  const passphrase = access.account
+  // is only for an installation without one, or for an account without a password while
+  // the portal login is off (then a token and Update now still ask it: confirm "passphrase").
+  const passphrase = access.account && access.confirm !== "passphrase"
     ? `<p class="sub" data-passphrase-status role="status"></p>`
     : `<h3 class="settings-subhead">${t("Passphrase")}</h3>
       <p class="sub">${t("Only needed while there is no portal account. Once there is one, you approve apps by logging in with it.")}</p>

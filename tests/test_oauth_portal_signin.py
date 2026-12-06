@@ -349,3 +349,33 @@ def test_settings_without_an_account_still_uses_the_passphrase(runtime) -> None:
         assert access["account"] is False and access["confirm"] == "passphrase"
     finally:
         rt.close()
+
+
+def _request_from(peer: str, forwarded: str):
+    from starlette.requests import Request
+
+    headers = [(b"x-forwarded-for", forwarded.encode())] if forwarded else []
+    return Request({"type": "http", "client": (peer, 1234), "headers": headers})
+
+
+def test_client_address_is_the_one_the_local_proxy_added() -> None:
+    from vibesynergy.portal.auth_api import _client
+
+    header = "198.51.100.9, 203.0.113.5"
+    assert _client(_request_from("127.0.0.1", header)) == "203.0.113.5"
+    assert _client(_request_from("::1", header)) == "203.0.113.5"
+    assert _client(_request_from("192.0.2.7", header)) == "192.0.2.7"  # not trusted
+    assert _client(_request_from("127.0.0.1", "")) == "127.0.0.1"
+
+
+def test_account_without_password_and_login_off_keeps_the_passphrase(runtime) -> None:
+    """The token form still needs the passphrase then, so Settings must offer it."""
+    from test_coach_apps import _portal
+
+    rt, client = _portal(runtime)
+    try:
+        auth.create_account(rt.engine, EMAIL)  # no password; the login is off in tests
+        access = client.get("/api/mcp_clients").json()["data"]
+        assert access["account"] is True and access["confirm"] == "passphrase"
+    finally:
+        rt.close()

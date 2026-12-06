@@ -72,11 +72,13 @@ _LOCKED = {
 
 
 def _client(request: Request) -> str:
-    # Behind the local reverse proxy the real address is in X-Forwarded-For.
+    # Behind the local reverse proxy the real address is the LAST X-Forwarded-For entry,
+    # the one that proxy added; earlier entries are whatever the visitor sent, and must not
+    # let them pick an address to dodge the failed-attempt limits.
     peer = request.client.host if request.client else ""
     forwarded = request.headers.get("x-forwarded-for", "")
     if forwarded and peer in ("127.0.0.1", "::1"):
-        return forwarded.split(",")[0].strip()[:64]
+        return forwarded.split(",")[-1].strip()[:64]
     return peer[:64]
 
 
