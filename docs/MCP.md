@@ -1201,9 +1201,13 @@ Move one planned session to another day.
 
 #### `vibesynergy_plan_session_skip` *(scope `plan.write`)*
 Take one planned session out of the plan. Its intervals.icu copy is removed; the session
-stays in the plan's history.
-- Params: `reason`, `session_id`.
-- Returns: `session_id`, `status` (`skipped`), `version`.
+stays in the plan's history. With `put_back: true` it does the reverse (#330): a skipped
+session goes back in the plan exactly as it was before the skip (same workout, same day), and
+intervals.icu and Garmin get it again. Refused with a one-line reason when its day is past,
+or when it was changed (by a plan revision, for instance) or replaced on that day since the
+skip. The same rights as skipping: an AI coach's put-back without `approval_id` is a proposal.
+- Params: `reason`, `session_id`, `put_back` (default false), `approval_id`.
+- Returns: `session_id`, `status` (`skipped`, or `planned` after a put-back), `version`.
 
 #### `vibesynergy_plan_week_set` *(scope `plan.write`)*
 Change one week in one plan version: its note (intent and structure) and its season layer

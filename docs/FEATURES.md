@@ -286,8 +286,9 @@ Details: [SOURCES.md](SOURCES.md).
   colour with their title (week: also time and distance; on a phone the week is a list of
   days); without a view in the address a phone opens on the week and a laptop on the month
   (#247). The day you pick shows the weather (°C/°F, wind in km/h, m/s, knots or Beaufort,
-  and where), what was done and what is planned, with Move and Skip; its measurements are on
-  Today ("Open the day"). Every planned session of the season shows; one after the plan
+  and where), what was done and what is planned, with Move and Skip, and what was skipped,
+  with Put back (#330: back exactly as it was; a past day, or a session changed or replaced
+  since, says why not); its measurements are on Today ("Open the day"). Every planned session of the season shows; one after the plan
   horizon is marked "planned, can still change" (#229).
 - **Season** (Plan → Season, `#/planning/season`, #229, #247): every week up to the A race,
   or the last race when that is later: phase, kind, hours per sport (from the season layer,
@@ -303,8 +304,8 @@ Details: [SOURCES.md](SOURCES.md).
   sport and per workout, whether your workouts are on your watch (one line when they are, the
   sessions to check and Try again when not), a line to Waiting for you when a group training
   waits, and the coming days of the plan horizon: each planned session with its workout
-  details and Move or Skip, and a "Waiting for you" mark on a session a group training is
-  waiting for.
+  details and Move or Skip, a skipped one with Put back (#330), and a "Waiting for you" mark
+  on a session a group training is waiting for.
 - **Training plan**: the plan lives in VibeSynergy (weeks, phases, targets, sessions with
   steps) and every page, the advice and the AI coach read it there and only there; started in
   VibeSynergy (`vibesynergy plan create`) or copied once from intervals.icu

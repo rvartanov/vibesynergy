@@ -78,6 +78,7 @@ OWNER_ONLY = {
     ("GET", "/plan/builder"),  # the plan builder's settings are the owner's
     ("POST", "/plan/session/move"),  # changing the plan is the owner's
     ("POST", "/plan/session/skip"),
+    ("POST", "/plan/session/put-back"),  # #330
     ("POST", "/plan/session/group-training"),
     # The preview, carrying out and drafts of the owner's own plan changes (#245).
     ("POST", "/plan/preview"),

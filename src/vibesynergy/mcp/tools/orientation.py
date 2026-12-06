@@ -490,15 +490,20 @@ def register(kit: ToolKit) -> None:
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_session_skip(
-        reason: str, session_id: str, approval_id: str | None = None
+        reason: str, session_id: str, approval_id: str | None = None, put_back: bool = False
     ) -> dict[str, Any]:
         """Take one planned session out of VibeSynergy's plan (only when vibesynergy_plan_model
         says source vibesynergy). Its intervals.icu copy is removed within minutes; the
-        session stays in the plan's history. approval_id: the athlete's approval; without
-        it an AI coach's change is stored as a proposal."""
-        return _plan_write(
-            "vibesynergy_plan_session_skip", {"session_id": session_id}, reason, approval_id
-        )
+        session stays in the plan's history. put_back=true does the reverse: a skipped
+        session goes back in the plan exactly as it was before the skip (same workout, same
+        day), and intervals.icu and Garmin get it again within minutes; refused with the
+        reason when its day is past or it was changed or replaced since the skip.
+        approval_id: the athlete's approval; without it an AI coach's change is stored as a
+        proposal."""
+        arguments: dict[str, Any] = {"session_id": session_id}
+        if put_back:
+            arguments["put_back"] = True
+        return _plan_write("vibesynergy_plan_session_skip", arguments, reason, approval_id)
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_week_set(
