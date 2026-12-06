@@ -13,6 +13,15 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The plan builder no longer piles a week onto one day (#290): each method says in its
+  knowledge-base article what one day holds (`[day_load]`: two sessions, one hard session,
+  half the week's hours). With few training days a full day moves a session to a day with
+  room, makes it shorter or leaves it out, and the plan notes say so. A day holds one hard
+  session unless the method says otherwise (the Norwegian double threshold day keeps two);
+  block periodisation's HIT week has its five hard sessions in total, not five per sport,
+  and its load weeks follow their own hard-day number. A long run with a race-pace block
+  (`run_mp`, `daniels_m`) asked for fewer minutes now gets a shorter block and never runs
+  longer than asked.
 - Limits (#332): Health → Complaints has a Limits section for things you train around for
   longer, apart from complaints that start and end. Write a limit in your own words;
   VibeSynergy shows how it understood it (exercises, until when) and you correct it by

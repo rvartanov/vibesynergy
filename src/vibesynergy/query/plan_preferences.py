@@ -566,6 +566,7 @@ WHY = {
     "fixed": "een vast moment",
     "sport": "een andere sessie van die sport op die dag",
     "hard_days": "de regel voor harde dagen",
+    "day_load": "wat je methode op één dag zet",
     "other": "het weekpatroon",
 }
 
@@ -685,6 +686,9 @@ def _moved_why(s: dict[str, Any]) -> str:
         "fixed": "fixed",
         "fixed_single": "fixed",
         "hard_days": "hard_days",
+        "day_hard": "hard_days",  # one hard session a day (#290 R2)
+        "day_load": "day_load",  # what one day holds (#290 R1)
+        "day_minutes": "day_load",
         "race": "blocked",
     }.get(str(why), "other")
 

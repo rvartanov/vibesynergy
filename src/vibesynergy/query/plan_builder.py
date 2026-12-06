@@ -2997,7 +2997,7 @@ def _hard_rule(plan: Any) -> tuple[bool, bool]:
     return bool(rules.get("across_sports", True)), bool(rules.get("strength_counts"))
 
 
-def _counts_hard(s: dict[str, Any], strength: bool, tests: set[str]) -> bool:
+def _counts_hard(s: dict[str, Any], strength: bool, tests: set[str] | frozenset[str]) -> bool:
     return (
         s.get("load") == "hard"
         and not s.get("fixed")
@@ -4713,7 +4713,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                 # hard days stays as its easier template (or goes), it does not join another.
                 sessions = [
                     {**s, "stay": True, "race_week": True}
-                    if s.get("was") and s.get("eased_for") == "hard_days"
+                    if s.get("was") and s.get("eased_for") in ("hard_days", "day_hard")
                     else s
                     for s in sessions
                 ]
@@ -4724,7 +4724,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         for s in sessions:
             if (
                 s.get("block")
-                and s.get("eased_for") == "hard_days"
+                and s.get("eased_for") in ("hard_days", "day_hard")
                 and s["block_stage"] == "sharpen"
                 and w["kind"] == "load"
             ):

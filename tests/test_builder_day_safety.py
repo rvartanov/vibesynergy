@@ -142,7 +142,8 @@ def test_block_counts_hard_sessions_and_reads_the_week_kind(kb) -> None:
     # The table is read per week kind (it was never looked up before #290 R2).
     assert plan.per_week("blocks", "build", "load", "load") == 1
     assert plan.per_week("blocks", "build", "load", "hit_week") == 5
-    assert plan.intensity("blocks", "build", "load", "load")["split"]["z3"] == 0.10
+    load = plan.intensity("blocks", "build", "load", "load")
+    assert load is not None and load["split"]["z3"] == 0.10
 
 
 def test_the_norwegian_method_keeps_its_double_threshold_day(kb) -> None:

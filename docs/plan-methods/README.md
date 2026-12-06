@@ -278,6 +278,15 @@ strength_counts = false                    # heavy strength on a hard day does n
 race_counts = true                         # a B/C race or hard test is a hard day
 recovery_tests = 1                         # with race_counts: tests allowed in a recovery week
 
+[day_load]                                 # what one day holds (#290 R1, R2)
+sessions = 2                               # training sessions a day; mobility and core not counted
+hard = 1                                   # hard sessions a day (a hard test counts); 2: a double
+                                           # threshold day (Norwegian)
+week_share = 0.5                           # a day with 2+ sessions holds at most this share of
+                                           # the week's minutes (one session alone may be longer)
+keep = ["key1", "long", "key2", "test", "brick", "key3", "easy", "recovery", "strength"]
+                                           # what a full day keeps first; the last one leaves
+
 [zones.run]                                # R for kind sport, per sport it fits
 basis = ["hr", "pace"]                     # hr, pace, power, rpe, lactate (first = primary)
 model = "friel_lthr"                       # id of a zone model (see list below)
@@ -497,7 +506,20 @@ Next to the shape above:
   `hard_sessions` (hard days that week), `hours_share` and `kind = "recovery"`.
 - `hard_days.per_week` is enforced: a hard session on a day beyond the limit, or closer than
   `min_gap_h` to a kept one, becomes its `easier` template (or goes). Tests, strength (unless
-  `strength_counts`), mobility, core and fixed moments do not count.
+  `strength_counts`), mobility, core and fixed moments do not count. The table is read per
+  cycle week kind too (`load` in block's blocks phase), and so is `intensity` (#290 R2).
+- `day_load` is enforced (#290 R1, R2): a day over `hard` hard sessions keeps the one
+  `keep` names first and the other tries another day (else its `easier` template stays); a
+  day over `sessions`, or with 2+ sessions over `week_share` of the week, gives its session
+  `keep` names last to a day with room (by the same rules as any move), else makes it
+  shorter (minutes only, not below the KB's minimum for it), else leaves it out. Fixed
+  moments stay. Each is named in the plan notes. Without the table (or a key of it) the
+  builder takes its labelled fallback (`DAY_LOAD_FALLBACK`, the seed values) and names
+  `day_load` as missing. The plan audit checks it (`day.load`, `hard.per_day`).
+- A `two_part` template (a long run with a race-pace block) asked for other minutes keeps
+  the block's share of its own `params` (`block_minutes` of `minutes`), never more than its
+  own block, and the session never runs longer than asked (#290 R7). A block the caller
+  names is kept, at most the whole session.
 - Read but not yet acted on (the method is still offered): `season.extend`,
   `season.shorten_order`, `season.skip_phase1_if_trained`, `season.hours_curve` (the hours
   rise anyway), phase `weeks` bounds, `intensity` (shown on the week and given to the AI
