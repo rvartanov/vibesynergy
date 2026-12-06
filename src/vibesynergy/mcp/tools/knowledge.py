@@ -15,6 +15,7 @@ from vibesynergy.mcp.server import (
 )
 from vibesynergy.query import (
     knowledge,
+    plan_gate,
 )
 
 
@@ -223,6 +224,14 @@ def register(kit: ToolKit) -> None:
                 "athlete's approval. Propose the whole new article text with "
                 "vibesynergy_kb_propose_change (kind 'article', target 'workout-method')."
             )
+        # A method or the season method changes plans (#290 phase C): the builder runs
+        # the method's fast cases with the new text first, and a change that breaks plans
+        # is not written.
+        verdict = plan_gate.check_article(
+            engine, slug, knowledge.candidate_body(engine, slug, body_md, revert_to)
+        )
+        if not verdict.ok:
+            raise ToolError(verdict.message())
         try:
             saved = knowledge.upsert_article(
                 engine,
@@ -349,6 +358,9 @@ def register(kit: ToolKit) -> None:
                 + ". It waits for the athlete's approval."
             )
         check = proposal.get("editorial") or {}
+        gate = check.get("plan_audit") or {}
+        if gate and not gate.get("ok"):
+            warnings.append(str(gate.get("message")))
         if editorial and not check.get("applied"):
             warnings.append(
                 "Not applied as an editorial fix: "

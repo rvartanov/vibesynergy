@@ -1,9 +1,12 @@
 """#290 phase A: the plan builder audit on the seed knowledge base.
 
-The fast set of the option matrix (``plan_audit.fast``) runs per method against the seed
-texts in ``docs/plan-methods`` and the workout method's seed. The season method is put
-together from the synthetic season-method snippets the other builder tests already use
-(limits, split, races, blocks and recent); no coaching value is typed here.
+The fast set of the option matrix (``plan_audit.fast``) runs per method against the
+knowledge base a fresh install gets (``plan_audit.fresh_install``, #290 phase C): the
+product seeds with their rules once the repository has them (#331), before that the seed
+texts in ``docs/plan-methods`` and the workout method's seed. While there is no seed for
+the season method, it is put together from the synthetic season-method snippets the other
+builder tests already use (limits, split, races, blocks and recent); no coaching value is
+typed here.
 
 Every failure the audit finds today is listed in ``KNOWN_FAILURES``: per method and
 invariant the number of failing cases and a digest of their ids. The test is strict both
@@ -26,39 +29,20 @@ from test_plan_methods import DOCS
 from test_race_blocks import BLOCKS, SEASON
 from test_recent_start import RECENT
 
-from vibesynergy.query import plan_audit, plan_invariants, plan_methods, workout_method
+from vibesynergy.query import plan_audit, plan_invariants, plan_methods
 
 SEASON_METHOD = SPLIT + LIMITS + KEY_LIMITS + SEASON + BLOCKS + RECENT
 
 
-def articles() -> list[dict[str, Any]]:
-    """The seed KB: the method articles, the workout method (its seed holds the methods'
-    shared templates), and the synthetic season method."""
-    out = [
-        {
-            "slug": "workout-method",
-            "title": "Trainingsmethode",
-            "topic": "workout-method",
-            "body_md": workout_method.seed_body() or "",
-        },
-        {
-            "slug": "season-method",
-            "title": "Seizoensmethode",
-            "topic": "season-method",
-            "body_md": f"# Seizoensmethode\n\n```toml\n{SEASON_METHOD}\n```\n",
-        },
-    ]
-    for path in sorted(DOCS.glob("method-*.md")):
-        body = path.read_text(encoding="utf-8")
-        out.append(
-            {
-                "slug": path.stem,
-                "title": body.splitlines()[0].lstrip("# "),
-                "topic": plan_methods.TOPIC,
-                "body_md": body,
-            }
-        )
-    return out
+# Added only while the KB a fresh install gets has no season method of its own.
+SYNTHETIC = [
+    {
+        "slug": "season-method",
+        "title": "Seizoensmethode",
+        "topic": "season-method",
+        "body_md": f"# Seizoensmethode\n\n```toml\n{SEASON_METHOD}\n```\n",
+    }
+]
 
 
 def _seed_defs() -> dict[str, Any]:
@@ -173,13 +157,7 @@ KNOWN_FAILURES: list[Known] = [
     # friel
     Known("friel", "input.named", 3, "3eafd1bbf4", "F2 hours/taper outside the method, not named"),
     Known("friel", "intensity.split", 9, "830916ce2a", "F11 top intensity outside the tolerance"),
-    Known(
-        "friel",
-        "long.reaches_distance",
-        2,
-        "ba174d55e1",
-        "F12 day preference not kept; the long-course ride split of the seed (#268, #331)",
-    ),
+    Known("friel", "long.reaches_distance", 1, "74efb17f4a", "F12 day preference not kept"),
     Known("friel", "prefs.honoured", 3, "711a6b505c", "F12 day/time preference not kept"),
     Known(
         "friel",
@@ -367,7 +345,8 @@ KNOWN_KB: set[tuple[str, str]] = {
 
 @pytest.fixture(scope="module")
 def audit(tmp_path_factory):
-    with plan_audit.scratch(articles(), where=tmp_path_factory.mktemp("audit")) as rt:
+    where = tmp_path_factory.mktemp("audit")
+    with plan_audit.fresh_install(where, missing=SYNTHETIC) as rt:
         yield rt
 
 
@@ -443,24 +422,8 @@ def test_a_case_reads_as_valid_builder_settings() -> None:
 
 # --- property-based: random, reproducible input; the invariants that must always hold ------
 
-# The invariants no input may break, even before phase B: a crash, a non-deterministic
-# season, training on a rest or race day, a fixed moment off its day, a "sometimes" moment
-# that holds something, a workout that leans on another one, does not read back, has a step
-# without a length (#290 F5) or a target the watch cannot take, and a long session that
-# jumps more than the KB's step or stays under the KB's build-up without a note (#290 F20).
-ALWAYS = (
-    "season.builds",
-    "season.deterministic",
-    "days.rest",
-    "race.day_free",
-    "fixed.optional_empty",
-    "workout.self_contained",
-    "workout.parses",
-    "workout.step_length",
-    "workout.targets",
-    "long.step",
-    "long.grow_start",
-)
+# ``plan_audit.ALWAYS``: the invariants no input may break, even before phase B.
+ALWAYS = plan_audit.ALWAYS
 
 
 @st.composite

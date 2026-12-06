@@ -22,6 +22,15 @@ The short "What changed" the portal shows after an update is in
   is overwritten, and every change has an undo. Articles now have a layer: product, or
   private for your own additions, which add to a product article and never replace one.
   `vibesynergy kb check-seeds` checks the product texts for your own personal words.
+## 0.1.0-beta.0.46 – 7-12-2026
+
+- Plan builder guard (#290): an AI app that changes a training method, the season method or
+  the workout method (`vibesynergy_kb_upsert`, or a change it may apply without your
+  approval) now first has the plan builder build test seasons of that method with the new
+  text. When the change would break plans that work now, it is not applied: the upsert is
+  refused with the list, and a proposal waits for your approval with the check's result.
+  A change to the wording only, not the values, is not checked. For developers: a change to
+  a method text runs the plan audit in GitHub Actions, and the full audit runs weekly.
 - Charts by range (#218): a value past a limit takes the limit's colour (red, or orange for
   a milder step) and a triangle or stripes, the limit is a dashed line, and the key and the
   tooltip say what it means. Health → Recovery: resting heart rate 5 beats or more above
