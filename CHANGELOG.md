@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- A strength step for an exercise your limit names now carries only your instruction for it
+  ("RDL only to knee height, back neutral"), never the sentence describing the complaint,
+  and is never cut off mid-instruction: when it is too long, whole instructions are left out
+  and the one naming that exercise stays (#332).
 - Coach feed (#80): a message on the Coach page can be retracted, with a reason. It leaves
   the feed, your AI coach's brief and context and the alerts, and does not count as a run
   of its task, but it stays in the history (switch on Show retracted messages), struck
