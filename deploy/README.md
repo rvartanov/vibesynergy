@@ -137,9 +137,9 @@ the passphrase. Apps approved before keep their access either way.
   not, and above 50 across all apps every approval waits. Every approval and failure is
   in the audit log.
 
-**The old secret link** is gone: `/vibesynergy/<secret>/mcp` answers 404 and a leftover
+**Secret MCP links** do not exist: `/vibesynergy/<secret>/mcp` answers 404 and a leftover
 `[server] mcp_secret_url` line is ignored (one warning in the log; delete the line when
-convenient). `secrets/mcp/access.json` and `secrets/mcp-clients/` are no longer read.
+convenient). `secrets/mcp/access.json` and `secrets/mcp-clients/` are not read.
 
 For local clients on the server itself, use stdio: `uv run vibesynergy mcp`. That session is the
 athlete, not a coach app.
@@ -298,8 +298,8 @@ adds the `cryptography` dependency (`uv sync`); credentials are stored encrypted
 Alerts: in the portal, **Settings → Alerts**. Enter the address to alert, open **Mail
 settings** (any provider: SMTP server, port, STARTTLS/SSL, username, an app-specific
 password; optionally IMAP to keep a copy in Sent), press **Send test alert**, and restart
-the service when the notice asks. The WhatsApp channel and its bridge were removed on
-31-10-2026. An old `[alerts] whatsapp_phone` is ignored with a warning.
+the service when the notice asks. There is no WhatsApp channel: an `[alerts] whatsapp_phone`
+in the config is ignored with a warning.
 
 Another app overwriting the plan (#110): three optional numbers under `[alerts]` say when a
 put-back in intervals.icu, Garmin or the calendar is a fight and when VibeSynergy stops.

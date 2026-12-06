@@ -57,7 +57,6 @@ def _without_fences(text: str) -> str:
 # Named on purpose as gone or refused, in the sentence that says so.
 CLI_NAMED_AS_GONE = {
     ("docs/MCP.md", "plan source"),  # "`vibesynergy plan source` is gone"
-    ("docs/design/plan-model.md", "plan source"),  # the design record of the change-over
     ("docs/SOURCES.md", "auth caldav"),  # "only says where to go and exits non-zero"
 }
 # `vibesynergy` as a command: not a path (`/vibesynergy`, `src/vibesynergy`), a unit name

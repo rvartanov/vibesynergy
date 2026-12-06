@@ -21,7 +21,7 @@ Events reach an AI coach in one of two ways:
 
 - `activity.ready`: new merged activities (`data.activities`).
 - `activity.published`: the athlete made the Strava copy public (`data.activities`, `final`).
-- `coach.run_missed` (6-11-2026): a coach routine from the task register did not run
+- `coach.run_missed`: a coach routine from the task register did not run
   by its due time (`data.task` morning/evening/weekly, `date`, `entry_type`, `prompt`,
   `idempotency_key` to write). Once per task and day. The AI coach inside VibeSynergy
   catches the run up when it is on; the run writes the entry for that `date`. The missed run
@@ -112,19 +112,17 @@ the activity was still private; the insight line is added when it arrives.
 The scheduler checks every few minutes (`agent_events` job); the debounce starts after every
 derive.
 
-## Outgoing links (removed)
+## No outgoing links
 
-Until #182 (24-11-2026) VibeSynergy could also push events to webhooks: routines in an AI app,
-set up on the Coach page's settings at the time ("AI coach after a workout"), signed, with quiet hours and a
-daily limit per link. Nothing used them any more (the last delivery was on 6-11-2026); the AI
-coach inside VibeSynergy reacts to `activity.published` itself, and AI apps pull.
+VibeSynergy does not push events to webhooks. The AI coach inside VibeSynergy reacts to
+`activity.published` itself, and AI apps pull.
 
-On the first run after the upgrade the `agent_events` job drops the stored links and their
-secrets from the encrypted store once (audit `events.subscription.delete`, actor
-`vibesynergy`, the link's name only) and closes deliveries that were still waiting
-(`skipped`). The tables `agent_event`, `agent_event_delivery` and `agent_event_watch` stay,
-and so does the delivery history: old deliveries are no longer pruned, and an event they
-name stays with them.
+Stored outgoing links from older versions are dropped by the `agent_events` job, together
+with their secrets in the encrypted store, once (audit `events.subscription.delete`, actor
+`vibesynergy`, the link's name only); deliveries that were still waiting are closed
+(`skipped`). The tables `agent_event`, `agent_event_delivery` and `agent_event_watch` and
+the delivery history stay: old deliveries are not pruned, and an event they name stays with
+them.
 
 ## Related
 
