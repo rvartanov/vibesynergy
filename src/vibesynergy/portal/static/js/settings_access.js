@@ -31,6 +31,13 @@ function roleSelect(access, clientId, role, name, only) {
   return `<select class="btn" data-role-client="${esc(clientId)}" aria-label="${esc(t("Role of {app}", { app: name }))}">${options}</select>`;
 }
 
+// Per app (#319): may it apply plan changes you agreed to in the chat? Off by default; the
+// athlete's own agent writes directly anyway, so it has no switch.
+function chatApply(clientId, row, name) {
+  if (row.role === "own") return "";
+  return `<label class="check chat-apply"><input type="checkbox" data-chat-apply="${esc(clientId)}"${row.chat_apply ? " checked" : ""} aria-label="${esc(t("{app}: may apply plan changes I agreed to in the chat", { app: name }))}"> ${esc(t("May apply plan changes I agreed to in the chat"))}</label>`;
+}
+
 // Read from the rows of apps, tokens and share links: the lists show only what works.
 const ACCESS_VERBS = {
   "access.app_revoked": N("app access revoked"),
@@ -89,7 +96,7 @@ export function coachAppsHtml(access) {
   const appRows = apps.length
     ? apps.map((c) => `<tr>
         <td><input class="btn" data-rename-client="${esc(c.client_id)}" value="${esc(c.display_name || c.name || c.client_id)}" aria-label="${esc(t("Name for {app}", { app: c.name || c.client_id }))}"></td>
-        <td>${roleSelect(access, c.client_id, c.role, c.display_name || c.name || c.client_id)}</td>
+        <td>${roleSelect(access, c.client_id, c.role, c.display_name || c.name || c.client_id)}${chatApply(c.client_id, c, c.display_name || c.name || c.client_id)}</td>
         <td>${esc(c.redirect || "–")}</td>
         <td>${c.approved ? esc(ago(c.approved)) : `<span class="muted">${t("not approved")}</span>`}</td>
         <td><button class="btn" type="button" data-revoke="${esc(c.client_id)}" data-name="${esc(c.display_name || c.name || c.client_id)}">${t("Revoke")}</button></td>
@@ -98,7 +105,7 @@ export function coachAppsHtml(access) {
   const tokenRows = tokens.length
     ? tokens.map((row) => `<tr>
         <td>${esc(row.display_name || row.name)} <span class="sub">${esc(row.prefix)}</span>${row.stale ? ` <span class="chip warning">${esc(t("Not used for a long time"))}</span>` : ""}</td>
-        <td>${roleSelect(access, `pat:${row.id}`, row.role, row.display_name || row.name)}</td>
+        <td>${roleSelect(access, `pat:${row.id}`, row.role, row.display_name || row.name)}${chatApply(`pat:${row.id}`, row, row.display_name || row.name)}</td>
         <td>${esc((row.scopes || []).join(", "))}</td>
         <td>${row.expires_at ? esc(userDateTime(row.expires_at)) : "–"}</td>
         <td>${row.last_used ? esc(userDateTime(row.last_used)) : esc(t("not used yet"))}</td>
@@ -253,6 +260,18 @@ export function bindCoachApps(view, ctx, draw) {
         refresh(reply, t("Role saved."));
       } catch (error) {
         select.setAttribute("aria-invalid", "true");
+        const status = root.querySelector("[data-role-status]");
+        if (status) status.textContent = t(error.message);
+      }
+    });
+  });
+  view.querySelectorAll("[data-chat-apply]").forEach((box) => {
+    box.addEventListener("change", async () => {
+      try {
+        const reply = await post("mcp/chat_apply", { client_id: box.dataset.chatApply, on: box.checked });
+        refresh(reply, box.checked ? t("This app may now apply changes you agreed to in the chat.") : t("Changes from this app wait for you again."));
+      } catch (error) {
+        box.checked = !box.checked;
         const status = root.querySelector("[data-role-status]");
         if (status) status.textContent = t(error.message);
       }

@@ -22,8 +22,8 @@ provider or model, and the server enforces them for every write tool
 | Role | Coach entries | Plan tools (`vibesynergy_plan_*`) | intervals.icu writes (`vibesynergy_icu_*`) | KB, memory, publish, harness run, race priority |
 | --- | --- | --- | --- | --- |
 | `own`: the athlete's own agent | approved; a daily entry is the daily advice | written directly (`plan.write`) | written directly | allowed |
-| `primary`: the primary AI coach (exactly one; by default `coach-runner`, the AI coach inside VibeSynergy) | its daily entry is the daily advice | with `approval_id`: written; without: stored as a proposal, except a horizon fill (below) | need `approval_id`, else refused | allowed |
-| `advisory`: an advisory AI coach | notes and assessments; a daily entry is a **second opinion**; no `public_insight` | always stored as a proposal (`plan.propose` is enough) | refused | refused (use `vibesynergy_kb_propose_change`, a note) |
+| `primary`: the primary AI coach (exactly one; by default `coach-runner`, the AI coach inside VibeSynergy) | its daily entry is the daily advice | with `approval_id`: written; without: stored as a proposal, except a horizon fill or a change agreed in the chat (below) | need `approval_id`, else refused | allowed |
+| `advisory`: an advisory AI coach | notes and assessments; a daily entry is a **second opinion**; no `public_insight` | stored as a proposal (`plan.propose` is enough), unless the athlete agreed in the chat and allowed the app to apply that (below) | refused | refused (use `vibesynergy_kb_propose_change`, a note) |
 
 - **Defaults.** A local caller (stdio, the portal) is the athlete. Apps and tokens that
   were connected before roles existed keep `own`. A connection made later is `advisory`
@@ -33,8 +33,11 @@ provider or model, and the server enforces them for every write tool
   `Refused by this connection's role (advisory AI coach): vibesynergy_kb_upsert is not open
   to an advisory AI coach … Instead: suggest the change with vibesynergy_kb_propose_change`.
   Nothing is stored; the audit log has outcome `refused: …`.
-- **Proposals.** A plan tool that is not approved answers `{"written": false, "proposal":
-  {id, tool, arguments, reason, summary, status}, "note"}`. The athlete approves or rejects
+- **Proposals.** A plan tool that is not approved answers `{"status": "waiting",
+  "proposal_id", "link", "written": false, "proposal": {id, tool, arguments, reason, summary,
+  status}, "note"}` (#319). `link` is the portal path to that one proposal
+  (`#/inbox?proposal=<id>`, after `meta.portal_url`): tell the athlete; he signs in as usual
+  and approves it there. There is no link that approves by itself. The athlete approves or rejects
   it under Waiting for you (`POST /api/plan_proposals/<id>/approve|reject`); approving
   carries the stored call out in the proposer's name and copies it to intervals.icu. A
   proposal that could never be carried out (unknown session, steps not understood) is
@@ -47,6 +50,27 @@ provider or model, and the server enforces them for every write tool
   and the plan week of that day has a note
   (a week note is written by the athlete or with his approval). Everything else (changing,
   moving, skipping, week notes, targets) needs the reference. Not for an advisory AI coach.
+- **Agreed in the chat (#319).** Per app the athlete can switch on "May apply plan changes I
+  agreed to in the chat" (Settings → Sharing → Coach apps, `POST /api/mcp/chat_apply`; off by
+  default, only in his portal, audit `coach.chat_apply.set`). For such an app (primary or
+  advisory, `plan.propose` is enough) `vibesynergy_plan_session_set`, `_move`, `_skip`
+  (also `put_back`), `vibesynergy_plan_week_set` (note and targets) and
+  `vibesynergy_plan_target_set` take `athlete_confirmed: true`, `confirmation` (the athlete's
+  own words of agreement, at most 200 characters; required with `athlete_confirmed`) and
+  `idempotency_key`. The change is then applied at once: `{"status": "applied", "written":
+  true, "change_id", "version", "replay", "confirmation", "link": "#/inbox?change=<id>",
+  "undo": {"how", "call"}}`. One call is one change, applied once: the same key (or, without
+  a key, the same call the same day) returns the first result with `replay: true` and changes
+  nothing; the same key for another change is refused. The plan version and the coach feed's
+  "Plan change" say "agreed in chat with <app>" with his words (`meta.chat`); Waiting for you
+  lists it with Undo (`POST /api/plan_chat_changes/<id>/undo`). It stays a proposal, with
+  `held_because`, when the setting is off (`setting_off`), the words are not a clear yes
+  (`not_yes`), the change is season planning (`season`: a week's phase, kind or hours;
+  `beyond_horizon`) or in the past (`past`), a weekly target goes up (`target_up`), the day's
+  safety floor rules it out (`refuse`, or `flag` for a hard session; `safety_unknown` when
+  it cannot be read), or a plan revision is running (`revision`). Skipping a session is never
+  held back by the floor. Races, builder settings, thresholds, the knowledge base and
+  `vibesynergy_plan_revision_revert` are never applied from a chat (`tool`).
 - **Approval reference.** `approval_id` on the plan and intervals.icu write tools:
   `proposal:<id>` (approved by the athlete) or `reply:<id>` (his reply to a coach entry
   with an explicit yes such as 'akkoord' and no 'niet'/'no'), not older than 48 hours. A

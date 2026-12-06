@@ -293,6 +293,101 @@ def register(kit: ToolKit) -> None:
             return None
         return replan.running(rt)
 
+    def _chat(confirmed: bool, confirmation: str | None, key: str | None) -> dict[str, Any] | None:
+        if not confirmed:
+            return None
+        return {"confirmed": True, "confirmation": confirmation, "idempotency_key": key}
+
+    def _chat_apply(
+        name: str,
+        arguments: dict[str, Any],
+        reason: str,
+        approval_id: str | None,
+        chat: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, list[str]]:
+        """A change the athlete agreed to in the chat (#319): applied once when this app
+        may (its setting) and the checks allow it; else ``(None, why)`` and it becomes a
+        proposal as before. The athlete's own agent and an approval reference keep their
+        own path."""
+        from vibesynergy.mcp import identity, roles
+        from vibesynergy.query import chat_approval, horizon
+
+        role = roles.current(engine)
+        if role == roles.OWN or (approval_id or "").strip():
+            return None, []
+        try:
+            confirmation = chat_approval.clean_confirmation(chat.get("confirmation"))
+        except chat_approval.ChatError as exc:
+            raise ToolError(str(exc)) from exc
+        client = identity.current_connection().client
+        cleaned = {k: v for k, v in arguments.items() if v is not None}
+        author = current_author() or "mcp"
+        day = today()
+        try:  # a replay first: what was applied stays applied once, setting or not
+            key = chat_approval.key_for(name, cleaned, chat.get("idempotency_key"), day)
+            found = chat_approval.replay(engine, author, key, name, cleaned)
+        except chat_approval.ChatError as exc:
+            raise ToolError(str(exc)) from exc
+        if found is None and not chat_approval.enabled(engine, client):
+            return None, ["setting_off"]
+        if found is None:
+            why = chat_approval.blockers(
+                rt,
+                name,
+                cleaned,
+                confirmation=confirmation,
+                today=day,
+                horizon=horizon.window(rt.settings.data_dir, day),
+                revision_running=_revision_running() is not None,
+            )
+            if why:
+                return None, why
+            try:
+                found = chat_approval.apply(
+                    rt,
+                    tool=name,
+                    arguments=cleaned,
+                    reason=reason,
+                    confirmation=confirmation,
+                    key=key,
+                    author=author,
+                    app=chat_approval.app_name(engine, client, current_label()),
+                )
+            except chat_approval.ChatError as exc:
+                raise ToolError(str(exc)) from exc
+        else:
+            found = {**found, "replay": True}
+        result = found.get("result") or {}
+        return (
+            envelope(
+                {
+                    **result,
+                    "status": "applied",
+                    "written": True,
+                    "change_id": found["id"],
+                    "version": found.get("version"),
+                    "replay": bool(found.get("replay")),
+                    "confirmation": found.get("confirmation"),
+                    "link": f"#/inbox?change={found['id']}",
+                    "undo": {
+                        "how": "The athlete undoes it under Waiting for you (Undo on this "
+                        "change, at link). If he asks you to, send this call with his new "
+                        "agreement (athlete_confirmed, confirmation).",
+                        "call": found.get("undo"),
+                    },
+                    "note": (
+                        "Sent before with this idempotency key: nothing changed again. "
+                        if found.get("replay")
+                        else ""
+                    )
+                    + "Applied as agreed in the chat; the plan's change log shows your app, "
+                    "'agreed in chat' and the athlete's words. Tell the athlete it is done "
+                    "and that he can undo it.",
+                }
+            ),
+            [],
+        )
+
     def _plan_write(
         name: str,
         arguments: dict[str, Any],
@@ -300,13 +395,21 @@ def register(kit: ToolKit) -> None:
         approval_id: str | None,
         *,
         requested: bool = False,
+        chat: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """One plan tool call: written when it is approved for this connection's role,
-        else stored as a proposal (query.plan_proposals, #118)."""
+        else stored as a proposal (query.plan_proposals, #118). ``chat``: the athlete's
+        agreement in the chat (#319), applied at once when the app may and the checks
+        allow it."""
         from vibesynergy.mcp.scopes import scope_denied
         from vibesynergy.query import horizon, plan_model, plan_proposals
 
         author = current_author() or "mcp"
+        held_because: list[str] = []
+        if chat and chat.get("confirmed"):
+            applied, held_because = _chat_apply(name, arguments, reason, approval_id, chat)
+            if applied is not None:
+                return applied
         held = plan_proposals.gate(
             engine,
             name,
@@ -319,6 +422,16 @@ def register(kit: ToolKit) -> None:
             requested=requested,
         )
         if held is not None:
+            if held_because:
+                from vibesynergy.query import chat_approval
+
+                held["held_because"] = held_because
+                held["note"] = (
+                    "Not applied from the chat: "
+                    + chat_approval.held_text(held_because)
+                    + ". "
+                    + held["note"]
+                )
             return envelope(held)
         if "plan.write" not in current_scopes():
             raise ToolError(scope_denied("plan.write"))
@@ -366,6 +479,9 @@ def register(kit: ToolKit) -> None:
         approval_id: str | None = None,
         template_id: str | None = None,
         template_params: dict[str, float] | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Create or change one session in VibeSynergy's plan (only when vibesynergy_plan_model says
         source vibesynergy). description is intervals.icu step text (cue first, then steps);
@@ -391,7 +507,12 @@ def register(kit: ToolKit) -> None:
         move or skip it like any session, never on a hard day; a core and stability session
         (WeightTraining, slot core, template core_*) is light to moderate load with the same
         rules. The session reaches
-        Garmin from the plan itself, also when intervals.icu refuses its copy."""
+        Garmin from the plan itself, also when intervals.icu refuses its copy.
+        athlete_confirmed=true with confirmation (the athlete's own words of agreement, at
+        most 200 characters) and idempotency_key: a change he explicitly agreed to in this chat is
+        applied at once (status applied, change_id, undo) when he allowed this app to in
+        Settings and the safety checks pass; else it is a proposal (status waiting,
+        proposal_id, link) with held_because. Ask him first; never assume a yes."""
         from vibesynergy.query import workout_library, workout_method, workout_rerender
 
         template = None
@@ -432,6 +553,7 @@ def register(kit: ToolKit) -> None:
             },
             reason,
             approval_id,
+            chat=_chat(athlete_confirmed, confirmation, idempotency_key),
         )
 
     @tool(ICU_WRITE, "plan.write")
@@ -475,22 +597,40 @@ def register(kit: ToolKit) -> None:
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_session_move(
-        reason: str, session_id: str, date: str, approval_id: str | None = None
+        reason: str,
+        session_id: str,
+        date: str,
+        approval_id: str | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Move one planned session in VibeSynergy's plan to another day (only when
         vibesynergy_plan_model says source vibesynergy). Its intervals.icu copy moves within
         minutes. Keep the week's note and targets in step (COACH-5). approval_id: the
-        athlete's approval; without it an AI coach's move is stored as a proposal."""
+        athlete's approval; without it an AI coach's move is stored as a proposal.
+        athlete_confirmed=true with confirmation (the athlete's own words of agreement, at
+        most 200 characters) and idempotency_key: a change he explicitly agreed to in this chat is
+        applied at once (status applied, change_id, undo) when he allowed this app to in
+        Settings and the safety checks pass; else it is a proposal (status waiting,
+        proposal_id, link) with held_because. Ask him first; never assume a yes."""
         return _plan_write(
             "vibesynergy_plan_session_move",
             {"session_id": session_id, "date": date},
             reason,
             approval_id,
+            chat=_chat(athlete_confirmed, confirmation, idempotency_key),
         )
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_session_skip(
-        reason: str, session_id: str, approval_id: str | None = None, put_back: bool = False
+        reason: str,
+        session_id: str,
+        approval_id: str | None = None,
+        put_back: bool = False,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Take one planned session out of VibeSynergy's plan (only when vibesynergy_plan_model
         says source vibesynergy). Its intervals.icu copy is removed within minutes; the
@@ -499,11 +639,22 @@ def register(kit: ToolKit) -> None:
         day), and intervals.icu and Garmin get it again within minutes; refused with the
         reason when its day is past or it was changed or replaced since the skip.
         approval_id: the athlete's approval; without it an AI coach's change is stored as a
-        proposal."""
+        proposal.
+        athlete_confirmed=true with confirmation (the athlete's own words of agreement, at
+        most 200 characters) and idempotency_key: a change he explicitly agreed to in this chat is
+        applied at once (status applied, change_id, undo) when he allowed this app to in
+        Settings and the safety checks pass; else it is a proposal (status waiting,
+        proposal_id, link) with held_because. Ask him first; never assume a yes."""
         arguments: dict[str, Any] = {"session_id": session_id}
         if put_back:
             arguments["put_back"] = True
-        return _plan_write("vibesynergy_plan_session_skip", arguments, reason, approval_id)
+        return _plan_write(
+            "vibesynergy_plan_session_skip",
+            arguments,
+            reason,
+            approval_id,
+            chat=_chat(athlete_confirmed, confirmation, idempotency_key),
+        )
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_week_set(
@@ -515,6 +666,9 @@ def register(kit: ToolKit) -> None:
         hours: dict[str, float] | None = None,
         targets: dict[str, dict[str, float | None]] | None = None,
         approval_id: str | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Change one week of VibeSynergy's plan in one plan version (only when
         vibesynergy_plan_model says source vibesynergy): its note (intent and structure) and
@@ -524,12 +678,23 @@ def register(kit: ToolKit) -> None:
         sport ({"run": {"time_s": 12600}}; no values removes that target). Only what you give
         changes; note "" clears the note. It reaches intervals.icu within minutes. Change the
         week's sessions with it (COACH-5). approval_id: the athlete's approval; without it
-        an AI coach's change is stored as a proposal."""
+        an AI coach's change is stored as a proposal.
+        athlete_confirmed=true with confirmation (the athlete's own words of agreement, at
+        most 200 characters) and idempotency_key: a change he explicitly agreed to in this chat is
+        applied at once (status applied, change_id, undo) when he allowed this app to in
+        Settings and the safety checks pass; else it is a proposal (status waiting,
+        proposal_id, link) with held_because. Ask him first; never assume a yes."""
         arguments: dict[str, Any] = {"week": week, "note": note, "targets": targets}
         for key, value in (("phase", phase), ("kind", kind), ("hours", hours)):
             if value is not None:
                 arguments[key] = value
-        return _plan_write("vibesynergy_plan_week_set", arguments, reason, approval_id)
+        return _plan_write(
+            "vibesynergy_plan_week_set",
+            arguments,
+            reason,
+            approval_id,
+            chat=_chat(athlete_confirmed, confirmation, idempotency_key),
+        )
 
     @tool(READ, "read")
     def vibesynergy_plan_revisions(
@@ -565,14 +730,24 @@ def register(kit: ToolKit) -> None:
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_revision_revert(
-        reason: str, revision_id: int, approval_id: str | None = None
+        reason: str,
+        revision_id: int,
+        approval_id: str | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Undo a whole plan revision in one new plan version: every week, target and session
         it touched goes back to its state before; an item changed again since, or now in the
         past, is kept and listed. approval_id: the athlete's approval; without it an AI
-        coach's undo is stored as a proposal."""
+        coach's undo is stored as a proposal. A whole revision is never applied from a chat:
+        with athlete_confirmed it is still a proposal (held_because tool)."""
         return _plan_write(
-            "vibesynergy_plan_revision_revert", {"revision_id": revision_id}, reason, approval_id
+            "vibesynergy_plan_revision_revert",
+            {"revision_id": revision_id},
+            reason,
+            approval_id,
+            chat=_chat(athlete_confirmed, confirmation, idempotency_key),
         )
 
     @tool(WRITE, "coach.write")
@@ -770,12 +945,20 @@ def register(kit: ToolKit) -> None:
         distance_m: float | None = None,
         load: float | None = None,
         approval_id: str | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         """Set one weekly target in VibeSynergy's plan: sport (run, ride, swim, …) with time in
         seconds, distance in metres and/or load; none of them removes the target. Only when
         vibesynergy_plan_model says source vibesynergy; it reaches intervals.icu within minutes.
         approval_id: the athlete's approval; without it an AI coach's change is stored as a
-        proposal."""
+        proposal.
+        athlete_confirmed=true with confirmation (the athlete's own words of agreement, at
+        most 200 characters) and idempotency_key: a change he explicitly agreed to in this chat is
+        applied at once (status applied, change_id, undo) when he allowed this app to in
+        Settings and the safety checks pass; else it is a proposal (status waiting,
+        proposal_id, link) with held_because. Ask him first; never assume a yes."""
         return _plan_write(
             "vibesynergy_plan_target_set",
             {
@@ -787,6 +970,7 @@ def register(kit: ToolKit) -> None:
             },
             reason,
             approval_id,
+            chat=_chat(athlete_confirmed, confirmation, idempotency_key),
         )
 
     def _approved(name: str, approval_id: str | None) -> None:

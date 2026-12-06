@@ -1179,6 +1179,21 @@ ITEMS: tuple[Item, ...] = (
         "was before the skip, with the same rights as skipping. Refused with the reason on "
         "a past day or when the session changed or was replaced since.",
     ),
+    Item(
+        "319-chat-agreed",
+        "you",
+        'Settings → Sharing → Coach apps has, per app, "May apply plan changes I agreed to in '
+        'the chat". A change you said yes to in that chat is carried out at once and shows '
+        "under Waiting for you with Undo; what the safety rules hold back still waits for you.",
+    ),
+    Item(
+        "319-ai-chat-agreed",
+        "ai",
+        "Plan tools take athlete_confirmed with the athlete's words (confirmation) and an "
+        "idempotency_key: for an app he allowed, a change he agreed to in the chat applies once "
+        "(status applied, change_id, undo). Every proposal answers status waiting with its "
+        "proposal_id and link.",
+    ),
 )
 
 VERSION = RELEASES[0].version

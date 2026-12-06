@@ -54,7 +54,8 @@ plan builder), but using it with an AI coach is recommended.
   with an undo; changes without a basis wait for your approval.
 - **Any AI app over MCP.** 120 tools to read your data, write notes and coach entries and
   work on your plan. You choose per app what it may do (scopes) and its role: your own
-  agent, the primary AI coach or an advisory one for a second opinion.
+  agent, the primary AI coach or an advisory one for a second opinion. Per app you can also
+  let it carry out a plan change you agreed to in the chat, with an undo.
 - **Workouts worth sharing.** The AI coach writes each workout's insight and a short name. One
   tick publishes a block with the figures, the weather and an optional quote to Strava and
   Garmin, below your own text. Names, texts and gear can stay the same everywhere; your

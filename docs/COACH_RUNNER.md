@@ -163,7 +163,8 @@ connection"), enforced by the server:
   that has its note (filling the horizon), is written directly. It can never soften illness or real pain.
 - **The athlete's own agent** over MCP acts on his request: its writes are approved.
 - **An advisory AI coach** over MCP gives a second opinion: its daily entries are shown
-  beside the advice, its plan changes are always proposals, and where it differs from the
+  beside the advice, its plan changes are proposals (unless the athlete agreed to one in the
+  chat and allowed that app to apply it, #319), and where it differs from the
   primary in safety level or a session decision the runner gets it in `coach_team` and
   says in its reasons whether it follows it. The primary has the last word unless the
   athlete chooses.
