@@ -67,7 +67,7 @@ from mcp.server.auth.routes import create_auth_routes
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 from mcp.shared.auth import InvalidRedirectUriError, OAuthClientInformationFull, OAuthToken
 from pydantic import AnyHttpUrl, AnyUrl, TypeAdapter, ValidationError
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, or_, select, update
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
@@ -676,6 +676,22 @@ class VibeSynergyOAuthProvider:
         # foreign stored resource; new tokens are always bound to this MCP resource.
         return self._issue(client.client_id or "", narrowed, self.resource)
 
+    def _touch_client(self, client_id: str) -> None:
+        """Record the last MCP call of an app, at most once a minute (#345)."""
+        now = utc_now()
+        with self.engine.begin() as conn:
+            conn.execute(
+                update(oauth_client)
+                .where(
+                    oauth_client.c.client_id == client_id,
+                    or_(
+                        oauth_client.c.last_used_at.is_(None),
+                        oauth_client.c.last_used_at <= now - PAT_LAST_USED_INTERVAL,
+                    ),
+                )
+                .values(last_used_at=now)
+            )
+
     async def load_access_token(self, token: str) -> AccessToken | None:
         grant = self._load_grant(token, "access", None)
         if grant is None:
@@ -683,6 +699,7 @@ class VibeSynergyOAuthProvider:
         resource = grant["data"].get("resource") or self.resource
         if not _resource_matches(resource, self.resource):
             return None
+        self._touch_client(grant["client_id"])
         return AccessToken(
             token=token,
             client_id=grant["client_id"],
@@ -980,6 +997,7 @@ def list_clients(engine: Engine) -> list[dict[str, Any]]:
             "created": r.created_at,
             "approved": r.approved_at,
             "revoked": r.revoked_at,
+            "last_used": r.last_used_at,
         }
         for r in rows
     ]

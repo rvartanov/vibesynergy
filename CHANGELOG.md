@@ -13,6 +13,9 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Connected apps explain their role where you choose it (own agent, primary or advisory AI
+  coach, one plain line each) and show when each app or token was last used, or that it never
+  was, so unused connections are easy to revoke (#345).
 - An AI app can carry out a plan change you agreed to in the chat (#319). Under Settings →
   Sharing → Coach apps each app and token (other than your own agent) has "May apply plan
   changes I agreed to in the chat", off by default. With it on, a change you explicitly said

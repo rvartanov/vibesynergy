@@ -45,6 +45,20 @@ ROLE_LABELS: dict[str, str] = {
     PRIMARY: "Primary AI coach",
     ADVISORY: "Advisory AI coach",
 }
+# One line per role, in plain words, for the portal (Settings → Sharing) and the docs. Keep
+# it in step with ROLE_MAY below, which says the same to the model.
+ROLE_EXPLANATIONS: dict[str, str] = {
+    OWN: "Acts on your own request in a chat; what it writes counts as approved by you.",
+    PRIMARY: (
+        "Gives your daily advice; a plan change needs your approval first, unless you agreed "
+        "to it in the chat and allowed this app to apply that. There is always exactly one."
+    ),
+    ADVISORY: (
+        "Gives a second opinion next to the advice; its changes are proposals you approve "
+        "(a plan change you agreed to in the chat can apply at once if you allowed this app "
+        "to). It cannot change the knowledge base or the AI coach's memory."
+    ),
+}
 # Said to the model, in refusals and in the handbook.
 ROLE_NAMES: dict[str, str] = {
     OWN: "the athlete's own agent",

@@ -31,6 +31,16 @@ function roleSelect(access, clientId, role, name, only) {
   return `<select class="btn" data-role-client="${esc(clientId)}" aria-label="${esc(t("Role of {app}", { app: name }))}">${options}</select>`;
 }
 
+// One plain line under the role choice, from the server's one definition (mcp/roles.py).
+function roleExplanation(access, role) {
+  const item = (access.roles || []).find((entry) => entry.id === role);
+  return item && item.explanation ? `<span class="sub role-explain">${esc(t(item.explanation))}</span>` : "";
+}
+
+function lastUsed(when) {
+  return when ? t("Last used {when}", { when: ago(when) }) : t("Never used");
+}
+
 // Per app (#319): may it apply plan changes you agreed to in the chat? Off by default; the
 // athlete's own agent writes directly anyway, so it has no switch.
 function chatApply(clientId, row, name) {
@@ -95,8 +105,8 @@ export function coachAppsHtml(access) {
   const tokens = allTokens.filter((row) => !tokenEnded(row));
   const appRows = apps.length
     ? apps.map((c) => `<tr>
-        <td><input class="btn" data-rename-client="${esc(c.client_id)}" value="${esc(c.display_name || c.name || c.client_id)}" aria-label="${esc(t("Name for {app}", { app: c.name || c.client_id }))}"></td>
-        <td>${roleSelect(access, c.client_id, c.role, c.display_name || c.name || c.client_id)}${chatApply(c.client_id, c, c.display_name || c.name || c.client_id)}</td>
+        <td><input class="btn" data-rename-client="${esc(c.client_id)}" value="${esc(c.display_name || c.name || c.client_id)}" aria-label="${esc(t("Name for {app}", { app: c.name || c.client_id }))}"><span class="sub last-used">${esc(lastUsed(c.last_used))}</span></td>
+        <td>${roleSelect(access, c.client_id, c.role, c.display_name || c.name || c.client_id)}${roleExplanation(access, c.role)}${chatApply(c.client_id, c, c.display_name || c.name || c.client_id)}</td>
         <td>${esc(c.redirect || "–")}</td>
         <td>${c.approved ? esc(ago(c.approved)) : `<span class="muted">${t("not approved")}</span>`}</td>
         <td><button class="btn" type="button" data-revoke="${esc(c.client_id)}" data-name="${esc(c.display_name || c.name || c.client_id)}">${t("Revoke")}</button></td>
@@ -105,10 +115,10 @@ export function coachAppsHtml(access) {
   const tokenRows = tokens.length
     ? tokens.map((row) => `<tr>
         <td>${esc(row.display_name || row.name)} <span class="sub">${esc(row.prefix)}</span>${row.stale ? ` <span class="chip warning">${esc(t("Not used for a long time"))}</span>` : ""}</td>
-        <td>${roleSelect(access, `pat:${row.id}`, row.role, row.display_name || row.name)}${chatApply(`pat:${row.id}`, row, row.display_name || row.name)}</td>
+        <td>${roleSelect(access, `pat:${row.id}`, row.role, row.display_name || row.name)}${roleExplanation(access, row.role)}${chatApply(`pat:${row.id}`, row, row.display_name || row.name)}</td>
         <td>${esc((row.scopes || []).join(", "))}</td>
         <td>${row.expires_at ? esc(userDateTime(row.expires_at)) : "–"}</td>
-        <td>${row.last_used ? esc(userDateTime(row.last_used)) : esc(t("not used yet"))}</td>
+        <td><span class="last-used">${esc(lastUsed(row.last_used))}</span></td>
         <td><button class="btn" type="button" data-revoke-pat="${esc(row.id)}" data-name="${esc(row.display_name || row.name)}">${t("Revoke")}</button></td>
       </tr>`).join("")
     : `<tr><td colspan="6">${esc(t(allTokens.length ? N("No tokens have access now.") : N("No tokens yet.")))}</td></tr>`;
@@ -133,9 +143,7 @@ export function coachAppsHtml(access) {
       <div data-coach-roles>
         <p class="sub">${t("Each app and token has a role. It decides what the app may write, whatever its permissions.")}</p>
         <ul class="sub">
-          <li>${t("My own agent: works on your request in a conversation. What it writes counts as approved by you.")}</li>
-          <li>${t("Primary AI coach: gives your daily advice. A plan change needs your approval first. There is always exactly one.")}</li>
-          <li>${t("Advisory AI coach: gives a second opinion beside the advice, and proposals you approve. It never changes your plan.")}</li>
+          ${(access.roles || []).map((item) => `<li><strong>${esc(t(ROLE_LABELS[item.id] || item.label))}:</strong> ${esc(t(item.explanation || ""))}</li>`).join("")}
         </ul>
         ${runner}
         <p class="sub" data-role-status role="status"></p>
