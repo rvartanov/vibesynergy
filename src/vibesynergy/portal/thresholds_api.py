@@ -33,6 +33,8 @@ class SetValue(BaseModel):
     method: str = "manual"
     date_set: date | None = None
     activity_id: str | None = None
+    # For a power threshold: the device or power source it was measured with (#327).
+    power_source: str | None = None
     push: Push | None = None
 
 
@@ -96,6 +98,7 @@ def build_thresholds_router(rt: Runtime) -> APIRouter:
                 date_set=body.date_set,
                 activity_id=body.activity_id,
                 today=today(),
+                power_source=body.power_source,
             )
         except LookupError as exc:
             return bad(exc, 404)
