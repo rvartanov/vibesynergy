@@ -84,7 +84,6 @@ live yet, and there are no dates.
   connecting an AI app with your normal portal sign-in, without a separate passphrase ([#298](https://github.com/rvartanov/vibesynergy/issues/298));
   choosing the model and reasoning level per task ([#295](https://github.com/rvartanov/vibesynergy/issues/295), [#291](https://github.com/rvartanov/vibesynergy/issues/291)).
 - **Portal:** a new layout from the UI review ([#247](https://github.com/rvartanov/vibesynergy/issues/247));
-  one period picker for all charts ([#296](https://github.com/rvartanov/vibesynergy/issues/296));
   clearer alerts that say when something is resolved ([#224](https://github.com/rvartanov/vibesynergy/issues/224));
   written help ([#226](https://github.com/rvartanov/vibesynergy/issues/226)); everything in
   the language you chose ([#273](https://github.com/rvartanov/vibesynergy/issues/273));

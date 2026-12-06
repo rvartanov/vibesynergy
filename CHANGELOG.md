@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- One period picker for every page with charts (#296): the one the Health pages had, with
+  the same choices everywhere (7 days to 12 months, year to date, a year, all time or your
+  own dates). Training → Form uses it instead of its own range, and on Training →
+  Performance one choice now sets the period of the best efforts, the fitness markers and
+  the power curve. Each page remembers its last choice in this browser and keeps it in the
+  address, so it is still there when you come back. An older Form address with a range
+  opens the same past.
 - A strength step for an exercise your limit names now carries only your instruction for it
   ("RDL only to knee height, back neutral"), never the sentence describing the complaint,
   and is never cut off mid-instruction: when it is too long, whole instructions are left out

@@ -262,7 +262,7 @@ Details: [SOURCES.md](SOURCES.md).
 - **Projection to the races**: fitness and form per day if the plan is done as written, from
   each planned session's steps and intensity; the projected form on each race day.
 - **Training → Form** (#247, took in the former Training analysis; its old address
-  redirects): one row of choices for the page (range, sport, and folded away how load is
+  redirects): one row of choices for the page (the period, sport, and folded away how load is
   counted: VibeSynergy, heart-rate TRIMP, TSS or Garmin's load, with or without coaching),
   the fitness chart with the projection, the volume per week per sport, and the time in
   heart-rate, power and pace zones (counted from the streams with the zones of that day,
@@ -272,10 +272,16 @@ Details: [SOURCES.md](SOURCES.md).
   in transition or high risk, and the zone's name in the tooltip and the key; the same on
   the Vorm tile. `charts.js` has the shared range colours (`rangeColour`,
   `rangeVisualMap`) for the next charts.
-- **Training → Performance** (#247): best efforts per sport and period, the race
-  predictions, the fitness markers (VO2max running and cycling, fitness age over the last
-  12 months, `/api/fitness-markers`) and the power curve, closed until you open it because
-  it reads every power file.
+- **Training → Performance** (#247): best efforts per sport, the race predictions, the
+  fitness markers (VO2max running and cycling, fitness age, `/api/fitness-markers`) and the
+  power curve, closed until you open it because it reads every power file. One period
+  choice sets the period of the best efforts, the markers and the power curve (#296).
+- **One period picker** (#296): every page with charts (Training → Form and Performance,
+  Health → Recovery, Sleep, Body and Diary, Training → Activities, Insight → Metrics and
+  Correlations) chooses its period with the same picker: 7 days, this week, 2 weeks, a
+  month, 3 or 6 months, year to date, 12 months, all time, a calendar year or your own
+  dates. One choice sets every chart on the page; each page remembers its last choice in
+  this browser and keeps it in the address. A page leaves out a choice it cannot show.
 - **Zones & thresholds**: FTP, LTHR, max heart rate, threshold pace and CSS per sport, their
   zones, the history of each value with the test or race it came from (date and link),
   what Garmin and intervals.icu hold, the proposals from your tests and races and from the
