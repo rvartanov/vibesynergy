@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Plan builder guard (#290): an AI app that changes a training method, the season method or
+  the workout method (`vibesynergy_kb_upsert`, or a change it may apply without your
+  approval) now first has the plan builder build test seasons of that method with the new
+  text. When the change would break plans that work now, it is not applied: the upsert is
+  refused with the list, and a proposal waits for your approval with the check's result.
+  A change to the wording only, not the values, is not checked. For developers: a change to
+  a method text runs the plan audit in GitHub Actions, and the full audit runs weekly.
 - Limits (#332): Health → Complaints has a Limits section for things you train around for
   longer, apart from complaints that start and end. Write a limit in your own words;
   VibeSynergy shows how it understood it (exercises, until when) and you correct it by

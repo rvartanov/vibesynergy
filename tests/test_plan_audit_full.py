@@ -1,0 +1,102 @@
+"""#290 phase C: the full matrix of the plan builder audit, run weekly by
+``.github/workflows/plan-audit.yml`` (``VIBESYNERGY_AUDIT_FULL=1``) and skipped otherwise.
+
+The full set (``plan_audit.full``: the fast set plus a seeded sample of the whole cross
+product) runs per method on the same knowledge base as ``test_plan_audit.py``. Its known
+failures are kept here, apart from the fast set's ``KNOWN_FAILURES``: per method and
+invariant the number of failing cases. The run fails on a new failure (an invariant not
+listed for that method, or more failing cases than listed); a known one that fails in fewer
+cases or passes is only reported, so a builder fix never breaks the weekly run. With
+``VIBESYNERGY_AUDIT_OUT`` set, each method's report is written there as JSON (the workflow
+keeps it as an artifact). All athletes, races and moments are made up."""
+
+from __future__ import annotations
+
+import os
+from collections import defaultdict
+from pathlib import Path
+from typing import NamedTuple
+
+import pytest
+from test_plan_audit import DEFS, METHODS, SYNTHETIC
+
+from vibesynergy.query import plan_audit
+
+RUN = os.environ.get("VIBESYNERGY_AUDIT_FULL") == "1"
+
+
+class KnownFull(NamedTuple):
+    method: str
+    invariant: str
+    cases: int
+
+
+# KNOWN_FULL: the failures of the full set (fast set and the seeded sample) on the seed KB.
+# Lower or remove a line when a fix lands; the weekly run reports which ones went down.
+KNOWN_FULL: list[KnownFull] = []
+
+
+def _known() -> dict[tuple[str, str], int]:
+    return {(k.method, k.invariant): k.cases for k in KNOWN_FULL}
+
+
+@pytest.fixture(scope="module")
+def audit(tmp_path_factory):
+    with plan_audit.fresh_install(tmp_path_factory.mktemp("full"), missing=SYNTHETIC) as rt:
+        yield rt
+
+
+def compare(
+    method: str, found: dict[str, int], known: dict[tuple[str, str], int]
+) -> tuple[list[str], list[str]]:
+    """(new failures, known ones that went down) of one method's run."""
+    new, better = [], []
+    mine = {inv: n for (m, inv), n in known.items() if m == method}
+    for inv in sorted(set(found) | set(mine)):
+        now, was = found.get(inv, 0), mine.get(inv)
+        if was is None:
+            new.append(f"new failure {inv} in {now} cases")
+        elif now > was:
+            new.append(f"{inv}: {now} cases now, {was} known")
+        elif now < was:
+            better.append(f"{inv}: {now} cases now, {was} known (lower its line)")
+    return new, better
+
+
+@pytest.mark.skipif(not RUN, reason="the full matrix runs weekly (VIBESYNERGY_AUDIT_FULL=1)")
+@pytest.mark.parametrize("method", METHODS)
+def test_full_matrix_has_no_new_failures(audit, method: str) -> None:
+    cases = [c for c in plan_audit.full(DEFS) if c.method == method]
+    assert cases, f"no full cases for {method}"
+    outcomes = plan_audit.run(audit, cases)
+    out = os.environ.get("VIBESYNERGY_AUDIT_OUT")
+    if out:
+        Path(out).mkdir(parents=True, exist_ok=True)
+        (Path(out) / f"{method}.json").write_text(plan_audit.report_json(outcomes))
+    found: dict[str, int] = defaultdict(int)
+    for o in outcomes:
+        for inv in {f.invariant for f in o.failures}:
+            found[inv] += 1
+    new, better = compare(method, found, _known())
+    for line in better:
+        print(f"{method}: {line}")
+    lines = "\n".join(
+        f'    KnownFull("{method}", "{inv}", {n}),' for inv, n in sorted(found.items())
+    )
+    assert not new, "\n".join(new) + "\nKnown lines now:\n" + lines
+
+
+def test_the_full_known_list_is_well_formed() -> None:
+    """One line per method and invariant, of a season method, with failing cases."""
+    pairs = [(k.method, k.invariant) for k in KNOWN_FULL]
+    assert len(pairs) == len(set(pairs))
+    assert all(k.method in METHODS and k.cases > 0 for k in KNOWN_FULL)
+    assert pairs == sorted(pairs)
+
+
+def test_only_a_new_or_larger_failure_fails_the_full_run() -> None:
+    known = {("polarised", "week.hours"): 30, ("polarised", "intensity.split"): 5}
+    new, better = compare("polarised", {"week.hours": 30, "intensity.split": 3}, known)
+    assert new == [] and better == ["intensity.split: 3 cases now, 5 known (lower its line)"]
+    new, _ = compare("polarised", {"week.hours": 31, "day.load": 2}, known)
+    assert new == ["new failure day.load in 2 cases", "week.hours: 31 cases now, 30 known"]
