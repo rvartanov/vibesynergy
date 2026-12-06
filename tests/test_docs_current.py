@@ -39,7 +39,13 @@ USER_DOCS = [
     ROOT / "INSTALL.md",
     ROOT / "CONTRIBUTING.md",
     ROOT / "deploy" / "README.md",
-    *sorted((ROOT / "docs").rglob("*.md")),
+    # The knowledge-base seeds in docs/kb are article texts for the AI coach (#331), not
+    # user docs; their arrows are steps, not menu paths. The folder's README is a doc.
+    *sorted(
+        p
+        for p in (ROOT / "docs").rglob("*.md")
+        if p.parent != ROOT / "docs" / "kb" or p.name == "README.md"
+    ),
 ]
 LINK_DOCS = [*USER_DOCS, ROOT / "CHANGELOG.md", ROOT / "THIRD_PARTY.md"]
 

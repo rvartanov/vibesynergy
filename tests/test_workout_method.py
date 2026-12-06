@@ -63,8 +63,11 @@ def _z2_band(body: str, band: str, cue: str) -> str:
 
 def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
     seed = workout_method._seed_tables()
-    # Every template, the [mobility] table of the builder's defaults (#126) and [garmin_swim].
-    assert set(seed) == set(workout_library.BY_ID) | {
+    # Every template, the [mobility] table of the builder's defaults (#126) and [garmin_swim],
+    # plus the training methods' shared templates, each with its own structure (#253, #331).
+    shared = {tid for tid, v in seed.items() if isinstance(v, dict) and "structure" in v}
+    assert shared and not shared & set(workout_library.BY_ID)
+    assert set(seed) == set(workout_library.BY_ID) | shared | {
         workout_method.MOBILITY,
         workout_method.GARMIN_SWIM,  # the swim intensities on a Garmin watch (#244)
         workout_method.FIXED_KINDS,  # what a fixed moment counts as (#249)

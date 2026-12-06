@@ -189,10 +189,17 @@ def register(kit: ToolKit) -> None:
         rules: list[knowledge.KbRuleInput] | None = None,
         sources: list[knowledge.KbSourceInput] | None = None,
         revert_to: int | None = None,
+        layer: Literal["product", "private"] | None = None,
+        supplements: str | None = None,
     ) -> dict[str, Any]:
         """Write an article and, when sent, its rules and sources.
 
         Each change keeps the old version.
+
+        ``layer``: ``product`` (the default; the same for every install, from the repository)
+        or ``private`` (the athlete's own: agreements, limits, preferences, race notes). A
+        private article names in ``supplements`` the product article it adds to; it has its
+        own slug and its own rule ids and never replaces a product article or rule.
 
         Author comes from the connection. ``revert_to`` copies that article version forward.
         Omit rules or sources to leave them as they are.
@@ -229,8 +236,10 @@ def register(kit: ToolKit) -> None:
                 rules=[item.model_dump() for item in rules] if rules is not None else None,
                 sources=[item.model_dump() for item in sources] if sources is not None else None,
                 revert_to=revert_to,
+                layer=layer,
+                supplements=supplements,
             )
-        except LookupError as exc:
+        except (LookupError, knowledge.KnowledgeError) as exc:
             raise ToolError(str(exc)) from exc
         return envelope(saved)
 

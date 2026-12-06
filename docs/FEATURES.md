@@ -866,7 +866,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   context, and neither are its rules. It stays readable with its history in the archive
   under Coach → Working method → Knowledge, and you can bring it back. No article is the plan:
   the plan is VibeSynergy's own, and the booklet and the export print the rules of the
-  training method you chose (only rules in use). A fix of such a
+  training method you chose (only rules in use).
+  **Product and private (#331).** The knowledge base that ships with VibeSynergy (prompts,
+  working method, training methods, season and workout methods, reference tables and
+  evidence) is in the repository (`docs/kb/seeds.toml`); a new install gets all of it, and
+  `vibesynergy kb sync` brings a newer version with a three-way merge that keeps your own
+  edits and shows a conflict instead of overwriting (each change with an undo). Your own
+  additions go in a private article that names the product article it supplements; it never
+  replaces a product article or rule, and the booklet and the export print its rules after
+  the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.
+  A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
   from your own agent or primary AI coach, never from an advisory AI coach; Working method

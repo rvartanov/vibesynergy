@@ -1,10 +1,9 @@
 """#290 phase A: the plan builder audit on the seed knowledge base.
 
 The fast set of the option matrix (``plan_audit.fast``) runs per method against the seed
-texts in ``docs/plan-methods`` and the workout method's seed. There is no seed for the
-season method, so it is put together from the synthetic season-method snippets the other
-builder tests already use (limits, split, races, blocks and recent); no coaching value is
-typed here.
+texts in ``docs/plan-methods`` and the workout method's seed. The season method is put
+together from the synthetic season-method snippets the other builder tests already use
+(limits, split, races, blocks and recent); no coaching value is typed here.
 
 Every failure the audit finds today is listed in ``KNOWN_FAILURES``: per method and
 invariant the number of failing cases and a digest of their ids. The test is strict both
@@ -15,7 +14,6 @@ paste. All athletes, races and moments are made up."""
 from __future__ import annotations
 
 import hashlib
-import re
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
@@ -24,7 +22,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from test_long_sessions import KEY_LIMITS, LIMITS, SPLIT
-from test_plan_methods import DOCS, _additions
+from test_plan_methods import DOCS
 from test_race_blocks import BLOCKS, SEASON
 from test_recent_start import RECENT
 
@@ -34,16 +32,14 @@ SEASON_METHOD = SPLIT + LIMITS + KEY_LIMITS + SEASON + BLOCKS + RECENT
 
 
 def articles() -> list[dict[str, Any]]:
-    """The seed KB: the method articles, the workout method with the methods' shared
-    templates, and the synthetic season method."""
-    seed = workout_method.seed_body() or ""
-    end = list(re.finditer(r"^```[ \t]*$", seed, re.M))[-1]
+    """The seed KB: the method articles, the workout method (its seed holds the methods'
+    shared templates), and the synthetic season method."""
     out = [
         {
             "slug": "workout-method",
             "title": "Trainingsmethode",
             "topic": "workout-method",
-            "body_md": seed[: end.start()] + _additions() + seed[end.start() :],
+            "body_md": workout_method.seed_body() or "",
         },
         {
             "slug": "season-method",
@@ -177,7 +173,13 @@ KNOWN_FAILURES: list[Known] = [
     # friel
     Known("friel", "input.named", 3, "3eafd1bbf4", "F2 hours/taper outside the method, not named"),
     Known("friel", "intensity.split", 9, "830916ce2a", "F11 top intensity outside the tolerance"),
-    Known("friel", "long.reaches_distance", 1, "74efb17f4a", "F12 day preference not kept"),
+    Known(
+        "friel",
+        "long.reaches_distance",
+        2,
+        "ba174d55e1",
+        "F12 day preference not kept; the long-course ride split of the seed (#268, #331)",
+    ),
     Known("friel", "prefs.honoured", 3, "711a6b505c", "F12 day/time preference not kept"),
     Known(
         "friel",

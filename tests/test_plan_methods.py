@@ -32,24 +32,15 @@ RACE = date(2027, 5, 23)  # a Sunday, about 28 weeks on
 METHODS = sorted(p.stem[len("method-") :] for p in DOCS.glob("method-*.md"))
 
 
-def _additions() -> str:
-    text = (DOCS / "workout-method-additions.md").read_text(encoding="utf-8")
-    found = re.search(r"```toml\n(.*?)```", text, re.S)
-    assert found
-    return found.group(1)
-
-
 def _workout_kb(rt) -> None:
-    """The workout method with the shared templates of the methods (#253)."""
-    seed = workout_method.seed_body() or ""
-    end = list(re.finditer(r"^```[ \t]*$", seed, re.M))[-1]
-    body = seed[: end.start()] + _additions() + seed[end.start() :]
+    """The workout method from its seed, which holds the shared templates of the methods
+    (#253, #331)."""
     knowledge.upsert_article(
         rt.engine,
         slug="workout-method",
         title="Trainingsmethode",
         topic="workout-method",
-        body_md=body,
+        body_md=workout_method.seed_body() or "",
         author="athlete",
         status="active",
     )
@@ -130,15 +121,15 @@ def _shape(season: dict[str, Any]) -> list[Any]:
 
 def _friel_with_fixed_swims(rt) -> None:
     """The Friel article with the swim pattern of before #285: every swim its template's own
-    length (no shares) and no long-course swim pattern, as the builder's own pattern has it;
-    and without ``race_counts`` (#290 F9: a test as a hard day), which the builder of before
-    does not know."""
+    length (no shares) and no long-course swim or ride pattern (#268), as the builder's own
+    pattern has it; and without ``race_counts`` (#290 F9: a test as a hard day), which the
+    builder of before does not know."""
     out: list[str] = []
     table = ""
     for line in (DOCS / "method-friel.md").read_text(encoding="utf-8").splitlines():
         if line.startswith("["):
             table = line.strip()
-        if table == "[variants.long_course.pattern.swim]":
+        if table in ("[variants.long_course.pattern.swim]", "[variants.long_course.pattern.ride]"):
             continue
         if table == "[pattern.swim]":
             line = re.sub(r'(\[\d, "[a-z0-9]+"), [0-9.]+\]', r"\1]", line)

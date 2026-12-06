@@ -10,9 +10,10 @@ come from these places:
 2. Until it is archived, an active plan article of before the plan builder (slug
    ``*-plan``, ``knowledge.legacy_plan``): its rules in use, after the method's. The lint
    asks to archive it once what is unique in it has moved.
-3. **The athlete's own supplements** from the private layer (agreements, limits and race
-   notes, §11.7 of the #331 design). That layer is not built yet: ``private_supplements`` is
-   the hook and adds nothing until it is. Product text never holds them.
+3. **The athlete's own supplements** from the private layer (#331 step 3): the active rules
+   of the athlete's private articles, each of which names the product article it
+   supplements. They come after the product rules and never replace one. Product text never
+   holds them.
 """
 
 from __future__ import annotations
@@ -57,10 +58,28 @@ def _rule_texts(engine: Engine, ids: list[str]) -> list[dict[str, str]]:
 
 
 def private_supplements(engine: Engine, today: date) -> list[dict[str, str]]:
-    """The athlete's own additions to the plan's rules, from the private layer (#331, step
-    3 of the design: agreements, limits and race notes with their race and end date). Not
-    built yet, so nothing: no product article and no coach memory is read here."""
-    return []
+    """The athlete's own additions to the plan's rules (#331 step 3): the active rules of the
+    active private articles whose product article is in use, with ``article`` (the private
+    article) and ``supplements`` (the product article it adds to). Never a product rule.
+    ``today`` is for supplements that end (a race note's end date; §11.7 of the design)."""
+    product = kb_article.alias("product")
+    with engine.connect() as conn:
+        rows = conn.execute(
+            select(kb_rule.c.id, kb_rule.c.text, kb_article.c.slug, kb_article.c.supplements)
+            .join(kb_article, kb_article.c.id == kb_rule.c.article_id)
+            .join(product, product.c.slug == kb_article.c.supplements)
+            .where(
+                kb_rule.c.active.is_(True),
+                kb_article.c.layer == "private",
+                kb_article.c.status == "active",
+                product.c.layer == "product",
+                product.c.status == "active",
+            )
+            .order_by(kb_article.c.supplements, kb_article.c.slug, kb_rule.c.id)
+        ).all()
+    return [
+        {"id": r.id, "text": r.text, "article": r.slug, "supplements": r.supplements} for r in rows
+    ]
 
 
 def rules(
