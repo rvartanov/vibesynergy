@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- An update whose migration fails no longer restores the backup over data written during
+  the update: the restore is refused and the changed tables are named (#305).
 - The plan builder's choices follow from each other (#339). Your main race sets the sport
   (a trail race also the type), and the builder offers only training methods that fit the
   sport and distance, as the method's knowledge-base article says. When a choice no longer
