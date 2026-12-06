@@ -27,8 +27,11 @@ dag, en het advies noemt de ontbrekende regel. Dit is geen diagnose.
   blijft rust voor de hele dag.
 - `[regions.<lichaamsdeel>.spare.<sport>]`: een sessie van een rustende sport die het
   gebied ontziet en dus wel mag (alleen benen zwemmen bij een schouder). `words`: wat de
-  titel of beschrijving van zo'n sessie zegt; `nl` en `en`: hoe het advies haar noemt. Een
-  sport zonder deze tabel rust helemaal.
+  titel van zo'n sessie zegt, als hele woorden ("kick" telt niet in "Kick-off"); een titel
+  met een ontkenning ("no kick", "geen beenslag", "niet alleen benen") telt nooit. Heeft de
+  sessie een eigen veld `spares` (de lichaamsdelen die ze ontziet), dan geldt dat veld en
+  niet de titel. `nl` en `en`: hoe het advies haar noemt. Een sport zonder deze tabel rust
+  helemaal.
 - `[regions.<lichaamsdeel>.rehab]` (of de algemene `[rehab]`): `nl` en `en`, revalidatie- en
   mobiliteitswerk dat past.
 - `[resume]`: `nl` en `en`, wat waar moet zijn voordat de beperkte sporten terugkomen.
@@ -44,19 +47,33 @@ beperkt: ze zou het gebied kunnen belasten.
   alleen de sporten van het lichaamsdeel rusten, tot en met `max_pain`. De rest van de dag
   geen harde training, en het advies raadt een beoordeling aan.
 - **INJ-3** Nachtpijn die alleen optreedt bij op het gebied liggen en zakt bij een andere
-  houding (positioneel) maakt de dag niet tot rust. Nachtpijn die wekt ongeacht de houding,
-  constant is of van onbekende soort wel.
+  houding (positioneel) maakt de dag niet tot rust. Nachtpijn die wekt ongeacht de houding
+  of van onbekende soort wel, tenzij een beoordeling (INJ-4) die pijn dekt. Constante
+  nachtpijn is rustpijn: die geeft altijd rust voor de hele dag, ook met een beoordeling.
 - **INJ-4** Heeft een fysiotherapeut of arts de klacht beoordeeld met het oordeel
   "doortrainen" of "doortrainen en bepaalde bewegingen vermijden", dan maken uitstralende of
-  elektrische pijn en nachtpijn de dag niet meer tot rust. Het oordeel "rust" houdt de hele
-  dag rust. Rode vlaggen (ziek, een rode-vlag-notitie, pijn die het bewegen verandert, een
-  klacht die erger wordt) gaan altijd voor.
+  elektrische pijn en nachtpijn die wekt de dag niet meer tot rust; constante nachtpijn wel
+  (INJ-3). Het oordeel dekt alleen de klacht zoals die was tot en met de datum van de
+  beoordeling: een latere registratie die erger is (hogere score, nieuwe uitstralende of
+  nachtpijn, verloop "erger") wordt zonder het oordeel beoordeeld, en het advies zegt dat
+  het nieuw is sinds de beoordeling en opnieuw beoordeeld moet worden. Het oordeel "rust"
+  geeft rust voor de hele dag bij elke pijnscore, ook zonder registratie, tot het oordeel
+  wordt gewijzigd of beëindigd. Het oordeel versoepelt de regels: de sporter (portaal), zijn
+  eigen agent en de primaire AI coach leggen het vast; van een adviserende AI coach wordt
+  het een voorstel. Rode vlaggen (ziek, een rode-vlag-notitie, pijn die het bewegen
+  verandert, een klacht die erger wordt) gaan altijd voor.
 - **INJ-5** Een sessie van een rustende sport die het gebied ontziet zoals `spare` haar
   noemt, mag. Ze moet elke klacht ontzien die die sport laat rusten.
 - **INJ-6** Een eerdere periode (een bereik van scores sinds ongeveer een datum) zonder
-  nieuwere dagregistratie telt vandaag met haar hoogste score en een onbekend patroon.
+  nieuwere dagregistratie telt vandaag met haar hoogste score en een onbekend patroon. Een
+  periode verlaagt nooit iets: naast een dagregistratie geldt per veld de strengste van de
+  twee, ook als de periode later is ingevoerd.
 - **INJ-7** Een aangepaste workout noemt alleen de instructie ("Aangepast voor een klacht:
   zwemmen alleen als beenslagsets met een plank; zonder opdrukken"), nooit de klacht zelf.
+- **INJ-8** Onbekende pijn tijdens of na inspanning is nooit "geen pijn". Zijn beide
+  onbekend, maar is de pijn in rust bekend en laag en komt de pijn met tussenpozen, dan
+  rusten de sporten die het gebied belasten (de smalle uitkomst) en blijven de andere
+  sporten; het advies zegt dat onbekend is hoe het gebied op belasting reageert.
 
 ## Onderbouwing
 Interpretatie van VibeSynergy, met een ruime marge: een lichaamsdeel staat bij elke sport

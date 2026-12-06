@@ -146,7 +146,7 @@ within the same run. Nothing invalid is stored, mailed or shown.
 | Target day | `for_date` is today for `morning`, `injury`, `checkin`; today or tomorrow for `evening`. In a run, "today" is the run's day. |
 | Length | the summary is within the task's word limit × 1.5 (70 for the daily advice, 100 for test and kb, 150 for the reviews). |
 | Safety (daily advice) | `safety = {level, colour, reasons, override_reason?}`: a known level, the colour of that level, 1-5 reasons. |
-| Against the rules | a level milder than the rules' floor needs `override_reason`. The runner can never soften `sick`, `red_flag_note`, `pain_7`, `affects_movement`, `pain_worsening` or `pain_scoped` (#328), and never keeps a session in `floor.restricted_sessions`. |
+| Against the rules | a level milder than the rules' floor needs `override_reason`. The runner can never soften `sick`, `red_flag_note`, `pain_7`, `affects_movement`, `pain_worsening`, `pain_scoped` or `assessed_rest` (#328), and never keeps a session in `floor.restricted_sessions`. |
 | Task | `task` must be a registry task and write that task's entry type. |
 
 **Validity, not approval.** The contract checks form and validity: the schema, a consistent

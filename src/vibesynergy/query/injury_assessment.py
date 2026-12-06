@@ -25,11 +25,14 @@ Part two (#328):
   position) no longer rests the whole day by itself; night pain that wakes you whatever the
   position, is constant, or whose kind is unknown still does;
 - a **professional's assessment** with the verdict ``train`` or ``avoid`` clears radiating or
-  electric pain and night pain for the narrow case (``cleared``); the verdict ``rest`` keeps
-  the whole day. Red flags (illness, red-flag notes, pain that changes how you move, a
+  electric pain and night pain that wakes you (never constant night pain) for the narrow
+  case (``cleared``), only for what was there on its date: a later, worse entry is judged
+  without it (``assessment_stale``). The verdict ``rest`` rests the whole day at any score
+  until it is changed or ended (``assessed_rest``).
+  Red flags (illness, red-flag notes, pain that changes how you move, a
   complaint getting worse) and continuous, frequent, long or resting pain are never cleared;
-- an open **retrospective period** that is the newest information stands for today with its
-  highest score and an unknown pattern (so: strict);
+- an open **retrospective period** told after the latest entry never lowers anything: the
+  stricter of the two counts (its high score, with an unknown pattern, when higher);
 - the scoped outcome carries what the knowledge base adds: region-sparing sessions per sport
   (``spare``), exercise codes to leave out (``leave_out``) and rehab work (``rehab``).
 
@@ -53,7 +56,6 @@ WHY_ORDER = (
     "worse",
     "nerve",
     "not_movement",
-    "assessed_rest",
     "unknown",
 )
 # The words for each reason, keys of the i18n catalogue: "Pain 8/10 at rest, so rest today".
@@ -68,7 +70,6 @@ WHY_TEXT = {
     "worse": "that is getting worse",
     "nerve": "that radiates or feels electric",
     "not_movement": "that is not only with some movements",
-    "assessed_rest": "with a professional's advice to rest",
     "unknown": "whose pattern is not fully known",
 }
 # What a professional's verdict ``train`` or ``avoid`` may clear for the narrow case.
@@ -127,11 +128,14 @@ def strict_reasons(
     night = entry.get("pain_night")
     # Anything but an explicit "no" counts as pain at night, unless it is explicitly
     # positional (#328: only when lying on it, easing when changing position).
+    # A professional's verdict may clear night pain that wakes you; constant night pain is
+    # rest pain and is never cleared, nor is night pain of an unknown kind.
+    kind = entry.get("pain_night_kind")
     if (
         night is not None
         and night is not False
-        and entry.get("pain_night_kind") != "positional"
-        and "night" not in cleared
+        and kind != "positional"
+        and not ("night" in cleared and kind == "wakes")
     ):
         why.add("night")
     frequency, duration = entry.get("frequency"), entry.get("duration")
@@ -181,17 +185,27 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
         "body_part": item.get("body_part"),
         "pain": pain,
     }
-    span = item.get("span_now")
-    if isinstance(span, dict) and isinstance(span.get("pain_high"), int):
-        # An open retrospective period is the newest information: its highest score stands
-        # for today, its pattern unknown (#328). Never 0 for what was not said.
-        pain, entry = span["pain_high"], {}
-        base = {**base, "pain": pain, "span": _span_view(span)}
     assessment = item.get("assessment") if isinstance(item.get("assessment"), dict) else None
     verdict = (assessment or {}).get("verdict")
-    cleared = CLEARABLE if verdict in CLEARING_VERDICTS else frozenset()
     if assessment:
         base = {**base, "assessment": dict(assessment)}
+    if verdict == "rest":
+        # A professional said rest (#328): the whole day rests at any score, also without a
+        # pain entry, until the verdict is changed or ended. A hard rule (``assessed_rest``).
+        return {**base, "outcome": "whole_day", "why": [], "assessed_rest": True}
+    span = item.get("span_now")
+    if isinstance(span, dict) and isinstance(span.get("pain_high"), int):
+        # An open retrospective period told after the latest entry (#328). It never lowers
+        # anything: the stricter of the two counts, field by field. Its high score, when at
+        # least the entry's, stands with an unknown pattern (a period says nothing of it);
+        # a lower period leaves the entry, its score and its pattern as they are.
+        base = {**base, "span": _span_view(span)}
+        if pain is None or span["pain_high"] >= pain:
+            pain, entry = span["pain_high"], {}
+            base["pain"] = pain
+    cleared, stale = _clearance(entry, assessment, item.get("pain_log") or [], high)
+    if stale:
+        base = {**base, "assessment_stale": stale}
     worse = "worsening" in names or entry.get("course") == "worse"
     if pain is not None and pain >= high:
         if not structured(entry):
@@ -200,8 +214,6 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
         why = strict_reasons(entry, high, cleared)
         if worse and "worse" not in why:
             why.append("worse")
-        if verdict == "rest":
-            why.append("assessed_rest")
         if why:
             why = [w for w in WHY_ORDER if w in why]
             return {**base, "outcome": "whole_day", "why": why, "pattern_known": True}
@@ -252,6 +264,12 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
             out["night_positional"] = True
         if entry.get("functional"):
             out["functional"] = [str(f) for f in entry["functional"]]
+        # Unknown pain during or after exercise is never read as none (#328, INJ-8): the
+        # narrow outcome already rests every sport that loads the region; the advice says
+        # that how the region reacts to load is not known.
+        unknown_load = [n for n in ("pain_exercise", "pain_after") if entry.get(n) is None]
+        if unknown_load:
+            out["load_unknown"] = unknown_load
         cues = {lang: text for lang in ("en", "nl") if (text := cue(out, lang))}
         if cues:
             out["cue"] = cues
@@ -259,6 +277,38 @@ def assess(item: dict[str, Any], *, high: int, flag: int) -> dict[str, Any] | No
     if (pain is not None and pain >= flag) or "pain_above_3" in names or worse:
         return {**base, "outcome": "warning", "worse": worse}
     return None
+
+
+def _clearance(
+    entry: dict[str, Any], assessment: dict[str, Any] | None, log: list[dict[str, Any]], high: int
+) -> tuple[frozenset[str], str | None]:
+    """What a ``train`` or ``avoid`` verdict clears for ``entry`` (#328), and the verdict's
+    date when it has gone stale. A verdict covers what was there when it was given: an entry
+    dated after it that is worse than the last entry on or before it (a higher score, new
+    radiating or night pain, getting worse) is judged without the verdict."""
+    if not assessment or assessment.get("verdict") not in CLEARING_VERDICTS or not entry:
+        return frozenset(), None
+    on = str(assessment.get("on") or "")[:10]
+    when = str(entry.get("date") or "")[:10]
+    if not on or not when or when <= on:
+        return CLEARABLE, None
+    before = [e for e in log if str(e.get("date") or "")[:10] <= on]
+    ref = before[-1] if before else None
+    if not _worse(entry, ref, high):
+        return CLEARABLE, None
+    would = set(strict_reasons(entry, high)) - set(strict_reasons(entry, high, CLEARABLE))
+    return frozenset(), (on if would else None)
+
+
+def _worse(entry: dict[str, Any], ref: dict[str, Any] | None, high: int) -> bool:
+    """Whether ``entry`` is worse than ``ref`` (the last entry the verdict saw)."""
+    if ref is None or entry.get("course") == "worse":
+        return True
+    now, then = entry.get("pain"), ref.get("pain")
+    if isinstance(now, int) and isinstance(then, int) and now > then:
+        return True
+    new = set(strict_reasons(entry, high)) - set(strict_reasons(ref, high))
+    return bool(new & CLEARABLE)
 
 
 def cue(found: dict[str, Any], lang: str) -> str | None:
@@ -284,6 +334,17 @@ def cue(found: dict[str, Any], lang: str) -> str | None:
     if not parts:
         return None
     return tr("Adjusted for a complaint: {what}.", what="; ".join(parts))
+
+
+def from_span(found: dict[str, Any]) -> bool:
+    """Whether a whole-day outcome stands on an earlier period's score (unknown pattern)."""
+    span = found.get("span") or {}
+    return (
+        bool(span)
+        and not found.get("why")
+        and not found.get("pattern_known")
+        and span.get("pain_high") == found.get("pain")
+    )
 
 
 def _span_view(span: dict[str, Any]) -> dict[str, Any]:

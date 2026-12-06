@@ -273,6 +273,25 @@ def register(kit: ToolKit) -> None:
             "pain_night_kind": pain_night_kind,
             "functional": functional,
         }
+        extras = journal.injury_extras(
+            {
+                "onset_precision": onset_precision,
+                "assessed_by": assessed_by,
+                "assessed_on": assessed_on,
+                "assessed_verdict": assessed_verdict,
+                "assessed_advice": assessed_advice,
+                "period_start": period_start,
+                "period_precision": period_precision,
+                "period_end": period_end,
+                "period_pain_low": period_pain_low,
+                "period_pain_high": period_pain_high,
+                "period_note": period_note,
+            }
+        )
+        # The verdict loosens the injury rules (#328): through the same gate as
+        # vibesynergy_injury_assessment; an advisory AI coach's verdict becomes a proposal,
+        # the rest of the entry is saved.
+        assessment = extras.pop("assessment", None)
         out = journal.log_injury(
             engine,
             today=today(),
@@ -289,21 +308,67 @@ def register(kit: ToolKit) -> None:
             status=status,
             notes_text=notes,
             pattern={k: v for k, v in pattern.items() if v is not None} or None,
-            **journal.injury_extras(
-                {
-                    "onset_precision": onset_precision,
-                    "assessed_by": assessed_by,
-                    "assessed_on": assessed_on,
-                    "assessed_verdict": assessed_verdict,
-                    "assessed_advice": assessed_advice,
-                    "period_start": period_start,
-                    "period_precision": period_precision,
-                    "period_end": period_end,
-                    "period_pain_low": period_pain_low,
-                    "period_pain_high": period_pain_high,
-                    "period_note": period_note,
-                }
-            ),
+            **extras,
+        )
+        if assessment is not None:
+            held = _assessment_gate({"injury_id": out["id"], **assessment})
+            if held is not None:
+                out = {**out, "assessment_proposal": held}
+            else:
+                out = journal.log_injury(
+                    engine, today=today(), injury_id=out["id"], assessment=assessment
+                )
+        warnings = [f["message"] for f in out["flags"] if f["level"] in ("stop", "warn")]
+        return diary_changed(out, warnings=warnings)
+
+    def _assessment_gate(arguments: dict[str, Any]) -> dict[str, Any] | None:
+        """``None`` when this connection may record the verdict now (own agent, primary AI
+        coach), else the stored proposal (advisory AI coach)."""
+        from vibesynergy.mcp.identity import current_author, current_label
+        from vibesynergy.query import plan_proposals
+
+        return plan_proposals.gate(
+            engine,
+            journal.ASSESSMENT_TOOL,
+            arguments,
+            reason="A professional's assessment of a complaint",
+            approval_id=None,
+            author=current_author() or "mcp",
+            author_name=current_label(),
+        )
+
+    @tool(WRITE, "diary.write")
+    def vibesynergy_injury_assessment(
+        injury_id: str,
+        assessed_verdict: str,
+        assessed_by: str | None = None,
+        assessed_on: str | None = None,
+        assessed_advice: str | None = None,
+    ) -> dict[str, Any]:
+        """Record, change or end a professional's assessment of a complaint, only when the
+        user says one was made. assessed_verdict: train (keep training), avoid (keep
+        training, avoid the movements named), rest (the whole day rests at any pain score
+        until the verdict is changed or ended) or none (end the assessment).
+        assessed_by: physiotherapist or doctor; assessed_on: date (default today);
+        assessed_advice: their advice in the user's words. A train/avoid verdict only covers
+        the complaint as it was up to its date: a later, worse entry is judged without it.
+        It loosens the injury rules, so the athlete's own agent and the primary AI coach
+        record it at once; from an advisory AI coach it becomes a proposal the athlete
+        approves (Waiting for you). Red flags always win."""
+        extras = journal.injury_extras(
+            {
+                "assessed_by": assessed_by,
+                "assessed_on": assessed_on,
+                "assessed_verdict": assessed_verdict,
+                "assessed_advice": assessed_advice,
+            }
+        )
+        arguments = {"injury_id": injury_id, **(extras.get("assessment") or {})}
+        held = _assessment_gate(arguments)
+        if held is not None:
+            return envelope(held)
+        out = journal.log_injury(
+            engine, today=today(), injury_id=injury_id, assessment=extras.get("assessment")
         )
         warnings = [f["message"] for f in out["flags"] if f["level"] in ("stop", "warn")]
         return diary_changed(out, warnings=warnings)

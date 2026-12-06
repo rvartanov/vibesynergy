@@ -317,7 +317,7 @@ This check is about form and validity, not approval. What needs the athlete's ap
 follows from your role (§1): only the athlete's own agent acts on his request and needs no
 extra yes. An AI coach that acts on its own (the primary, an advisory AI coach) can never
 soften illness, a red-flag note, pain 7 or more, an injury that changes how the athlete
-moves, a complaint getting worse (`pain_worsening`) or the scoped refusal (`pain_scoped`,
+moves, a complaint getting worse (`pain_worsening`), a professional's advice to rest (`assessed_rest`) or the scoped refusal (`pain_scoped`,
 #328), and never gives `keep` to a session in `safety.floor.restricted_sessions`. Entries show which path and role wrote them (`meta.harness.via`: `runner` or `mcp`;
 `meta.harness.role`: `own`, `primary` or `advisory`).
 

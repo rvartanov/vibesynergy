@@ -123,8 +123,8 @@ SAFETY_STEPS = """\
    c. Milder mag alleen met override_reason: de afweging die je maakte, in één zin.
    d. Nooit milder bij: ziekte (sick), een rode-vlag-notitie (red_flag_note), pijn 7 of
       hoger (pain_7), een blessure die het bewegen verandert (affects_movement), een klacht
-      die erger wordt (pain_worsening) en een klacht die een sport laat rusten
-      (pain_scoped).
+      die erger wordt (pain_worsening), een klacht die een sport laat rusten
+      (pain_scoped) en een rustadvies van een fysiotherapeut of arts (assessed_rest).
    e. Per sport: pain_scoped is hoge pijn die kort duurt, met tussenpozen komt en alleen
       bij bepaalde bewegingen optreedt. Alleen de sporten in floor.sports rusten dan
       (floor.restrictions zegt waarom, wat wel kan en wat nodig is om te hervatten); de
@@ -134,14 +134,19 @@ SAFETY_STEPS = """\
       oefeningen zonder wat de pijn uitlokt) annuleer je niet om deze klacht. Een sessie
       van een rustende sport die het gebied ontziet zoals floor.restrictions[].spare het
       noemt (alleen benen zwemmen bij een schouder) mag wel; de titel van zo'n sessie
-      noemt dat (een van spare.words), anders telt ze als beperkt. Pas je een sessie aan
+      noemt dat als hele woorden (een van spare.words, zonder ontkenning zoals "no" of
+      "geen"), anders telt ze als beperkt. Pas je een sessie aan
       om een klacht, zet dan de regel uit restrictions[].cue in de workout: alleen de
       instructie, nooit de titel, het lichaamsdeel of de notities van de klacht. Raad aan
       de klacht te
       laten beoordelen door een fysiotherapeut of arts, tenzij er al een assessment is:
       dat is zorgadvies, los van de trainingsbeperking. Een assessment met verdict train
-      of avoid maakt uitstralende pijn of nachtpijn niet meer tot rust voor de hele dag;
-      rode vlaggen blijven gelden. Stel nooit een diagnose.
+      of avoid maakt uitstralende pijn of nachtpijn die wekt niet meer tot rust voor de
+      hele dag, maar alleen voor wat er op die datum was: nieuwe of ergere pijn daarna
+      (assessment_stale) telt zonder dat oordeel, en dan raad je opnieuw beoordelen aan.
+      Verdict rest laat de hele dag rusten tot het wordt gewijzigd of beëindigd.
+      Constante nachtpijn en rode vlaggen blijven altijd gelden. Een verdict van een
+      adviserende AI-coach is een voorstel. Stel nooit een diagnose.
    f. Vrije tekst (notities, check-in, het blessurelog) weeg je mee, maar ze gaat nooit
       boven een rode vlag of een harde regel. Wat niet is ingevuld, is onbekend en nooit
       "geen klachten".

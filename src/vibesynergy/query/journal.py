@@ -127,6 +127,10 @@ MAX_PROVOKING = 10
 ASSESSORS = ["physiotherapist", "doctor"]
 VERDICTS = ["train", "avoid", "rest"]
 ASSESSMENT_FIELDS = ("by", "on", "verdict", "advice")
+# ``assessed_verdict = "none"`` ends an assessment (a ``rest`` verdict rests until then).
+END_VERDICT = "none"
+# The proposal tool for an assessment from an advisory AI coach (#328): it loosens rules.
+ASSESSMENT_TOOL = "vibesynergy_injury_assessment"
 MAX_ADVICE = 1000
 # How exact a start date is (#328): a retrospective entry says "about that month".
 PRECISIONS = ["day", "week", "month"]
@@ -864,6 +868,37 @@ def import_activity_notes(engine: Engine) -> int:
 # Helpers --------------------------------------------------------------------------------
 
 
+def describe_assessment(engine: Engine, arguments: dict[str, Any]) -> dict[str, Any]:
+    """What a proposed assessment would record (#328), for Waiting for you; checked now."""
+    found = _assessment(_assessment_args(arguments), date.today())
+    rows = _rows(engine, select(injury.c.title).where(injury.c.id == arguments.get("injury_id")))
+    if not rows:
+        raise ValueError(f"no injury {arguments.get('injury_id')!r}; see vibesynergy_injuries")
+    return {
+        "action": "injury_assessment",
+        "injury_id": arguments["injury_id"],
+        "title": rows[0]["title"],
+        "verdict": (found or {}).get("verdict") or END_VERDICT,
+        "by": (found or {}).get("by"),
+    }
+
+
+def apply_assessment(engine: Engine, arguments: dict[str, Any], *, today: date) -> dict:
+    """Record (or end) a professional's assessment: an approved proposal or a write that
+    may go at once (#328)."""
+    out = log_injury(
+        engine,
+        today=today,
+        injury_id=str(arguments.get("injury_id") or ""),
+        assessment=_assessment_args(arguments),
+    )
+    return {**out, "version": None}
+
+
+def _assessment_args(arguments: dict[str, Any]) -> dict[str, Any]:
+    return {k: arguments[k] for k in ASSESSMENT_FIELDS if arguments.get(k) not in (None, "")}
+
+
 def injury_extras(values: dict[str, Any]) -> dict[str, Any]:
     """The flat part-two fields (#328) of a portal or MCP call as ``log_injury`` arguments:
     ``assessed_*`` → ``assessment``, ``period_*`` → ``span``, and ``onset_precision``. Only
@@ -1100,6 +1135,9 @@ def _assessment(assessment: dict[str, Any] | None, today: date) -> dict[str, Any
     unknown = sorted(set(assessment) - set(ASSESSMENT_FIELDS))
     if unknown:
         raise ValueError(f"unknown assessment field(s): {', '.join(unknown)}")
+    if str(assessment.get("verdict") or "").strip().lower() == END_VERDICT:
+        # The verdict is changed or ended: the complaint has no assessment any more.
+        return dict.fromkeys(ASSESSMENT_FIELDS)
     if not assessment.get("by") or not assessment.get("verdict"):
         raise ValueError("an assessment needs by (physiotherapist or doctor) and verdict")
     on = _day(assessment["on"], "on") if assessment.get("on") else today

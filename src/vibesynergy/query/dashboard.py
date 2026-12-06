@@ -898,9 +898,17 @@ def restriction_view(restrictions: list[dict[str, Any]], tr: Translator) -> list
     for found in restrictions or []:
         lines: list[str] = []
         title = found.get("title") or tr("A complaint")
-        if found["outcome"] == "scoped":
+        if found.get("assessed_rest"):
+            lines.append(
+                tr(
+                    "{title}: a physiotherapist or doctor advised rest, so the whole day "
+                    "rests until that advice is changed or ended.",
+                    title=title,
+                )
+            )
+        elif found["outcome"] == "scoped":
             lines.extend(_scoped_lines(found, title, tr))
-        elif found.get("span") and not found.get("why"):
+        elif injury_assessment.from_span(found):
             span = found["span"]
             lines.append(
                 tr(
@@ -952,6 +960,13 @@ def restriction_view(restrictions: list[dict[str, Any]], tr: Translator) -> list
             )
         if found["outcome"] != "scoped" and found.get("assessment"):
             lines.append(_assessment_line(found["assessment"], tr))
+        if found.get("assessment_stale"):
+            lines.append(
+                tr(
+                    "New since the assessment of {date}: have it assessed again.",
+                    date=format_user_date(date.fromisoformat(found["assessment_stale"][:10])),
+                )
+            )
         out.append(
             {
                 "injury_id": found.get("injury_id"),
@@ -1046,6 +1061,13 @@ def _scoped_lines(found: dict[str, Any], title: str, tr: Translator) -> list[str
             "physiotherapist."
         )
     )
+    if found.get("load_unknown"):
+        lines.append(
+            tr(
+                "How it reacts to load (during or after exercise) is unknown, so the sports "
+                "that load the region rest until that is known."
+            )
+        )
     if found.get("functional"):
         lines.append(tr("In daily life it limits: {what}.", what=", ".join(found["functional"])))
     if found.get("assessment"):
@@ -1248,7 +1270,8 @@ def _restricted(session: dict[str, Any], floor: dict[str, Any] | None) -> bool:
     if not floor or not floor.get("sports"):
         return False
     text = injury_method.sparing_text(session.get("title"), session.get("description"))
-    return safety_floor.session_level(floor, session.get("sport"), text) == "refuse"
+    spared = injury_method.session_spares(session)
+    return safety_floor.session_level(floor, session.get("sport"), text, spared) == "refuse"
 
 
 # Needs attention -----------------------------------------------------------------------

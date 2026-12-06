@@ -37,6 +37,8 @@ APPROVAL_HOURS = 48
 # approval still covers that change's follow-up writes (#304).
 USE_WINDOW = timedelta(hours=1)
 OPEN, APPROVED, REJECTED = "open", "approved", "rejected"
+# A professional's verdict on a complaint (#328): it loosens the injury rules.
+ASSESSMENT_TOOL = "vibesynergy_injury_assessment"
 PLAN_TOOLS = tuple(tool for tool, policy in roles.WRITE_POLICY.items() if policy == roles.PLAN)
 
 # The athlete's yes in a reply, and what turns it into a no.
@@ -289,6 +291,14 @@ def execute(
     plan follows through the revision path."""
     from vibesynergy.query import limits, plan_model
 
+    if tool == ASSESSMENT_TOOL:
+        from vibesynergy.core.timeutil import today_in
+        from vibesynergy.query import journal
+
+        zone = getattr(getattr(rt, "settings", None), "timezone", None)
+        return journal.apply_assessment(
+            engine, arguments, today=today_in(zone) if zone else utc_now().date()
+        )
     if tool in limits.TOOLS:
         from vibesynergy.core.timeutil import today_in
 
@@ -453,6 +463,10 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
 
     if tool in limits.TOOLS:  # a limit (#332): needs no plan
         return limits.describe(engine, tool, arguments, utc_now().date())
+    if tool == ASSESSMENT_TOOL:  # a professional's verdict on a complaint (#328)
+        from vibesynergy.query import journal
+
+        return journal.describe_assessment(engine, arguments)
     if tool == SETTINGS_TOOL:
         from vibesynergy.query import plan_builder
 
@@ -694,6 +708,8 @@ def gate(
         return None
     if role == roles.PRIMARY and tool in limits.TOOLS:
         return None  # a limit (#332): the primary AI coach writes it, named in its history
+    if role == roles.PRIMARY and tool == ASSESSMENT_TOOL:
+        return None  # a professional's verdict (#328): the primary AI coach records it
     if role == roles.PRIMARY and requested and (tool in RACE_TOOLS or tool == SETTINGS_TOOL):
         return None
     if role == roles.PRIMARY and (approval_id or "").strip():

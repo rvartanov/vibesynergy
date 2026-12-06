@@ -51,6 +51,7 @@ SAFETY_RULES = {
     # #328: high, short, movement-specific pain: its sports refuse, the day is flag.
     "pain_scoped": "flag",
     "pain_worsening": "flag",
+    "assessed_rest": "refuse",  # #328: a professional advised rest
     "red_flag_note": "refuse",
     "injury_warning": "flag",
     "sick": "refuse",

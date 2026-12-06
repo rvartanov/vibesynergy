@@ -208,7 +208,14 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
         )
         if found is None:
             continue
-        if found["outcome"] == "whole_day":
+        if found["outcome"] == "whole_day" and found.get("assessed_rest"):
+            hit(
+                "assessed_rest",
+                "refuse",
+                "A physiotherapist or doctor advised rest for a complaint, so rest today.",
+            )
+            restrictions.append(found)
+        elif found["outcome"] == "whole_day":
             if found.get("missing_rule"):
                 hit(
                     "pain_7",
@@ -218,7 +225,7 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
                     part=item.get("body_part"),
                     missing_rule=found["missing_rule"],
                 )
-            elif found.get("span") and not found.get("why"):
+            elif injury_assessment.from_span(found):
                 hit(
                     "pain_7",
                     "refuse",
@@ -254,7 +261,8 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
                 # A session of this sport that spares this complaint's region stays possible
                 # (#328); with several complaints it must spare every one of them. One
                 # without a sparing rule in the knowledge base cannot be spared.
-                entry["spare"].append((found.get("spare") or {}).get(sport))
+                kept = (found.get("spare") or {}).get(sport)
+                entry["spare"].append({**kept, "part": found.get("body_part")} if kept else None)
         if found["outcome"] == "warning":
             hit(
                 "injury_warning",
@@ -416,11 +424,18 @@ def sport_level(floor: dict[str, Any], sport: str | None) -> str:
     return stricter(level, entry["level"]) if entry else level
 
 
-def session_level(floor: dict[str, Any], sport: str | None, text: str | None) -> str:
+def session_level(
+    floor: dict[str, Any],
+    sport: str | None,
+    text: str | None,
+    structured: list[str] | None = None,
+) -> str:
     """The level for one session (#328): ``sport_level``, but a session of a resting sport
     whose title or description names a session that spares the region (from the knowledge
     base, ``[regions.<part>.spare.<sport>]``: leg-only swimming for a shoulder) gets the
-    day's level instead, when it spares every complaint that rests that sport."""
+    day's level instead, when it spares every complaint that rests that sport.
+    ``structured``: the session's own ``spares`` list (body parts), preferred over its title
+    (``injury_method.session_spares``)."""
     from vibesynergy.query import injury_method
     from vibesynergy.query.plan import family
 
@@ -431,7 +446,7 @@ def session_level(floor: dict[str, Any], sport: str | None, text: str | None) ->
     spare = entry.get("spare")
     if not spare or set(entry.get("rules") or []) != {"pain_scoped"}:
         return level
-    if all(injury_method.spares(item, text) for item in spare):
+    if all(injury_method.spares(item, text, structured) for item in spare):
         return floor.get("level") or "ok"
     return level
 
@@ -461,8 +476,17 @@ def _mark_note(mark: dict[str, Any], dropped: set[str]) -> dict[str, Any]:
 # Rules the AI advice may never soften (#88, #89): illness, red-flag notes and real pain.
 # #328: ``pain_scoped`` (high, short, movement-specific pain: the sports that load the region
 # rest, the day no hard work) and ``pain_worsening`` (a complaint getting worse) are hard too.
+# #328 part two: ``assessed_rest`` (a professional advised rest) is hard as well.
 HARD_RULES = frozenset(
-    {"sick", "red_flag_note", "pain_7", "affects_movement", "pain_scoped", "pain_worsening"}
+    {
+        "sick",
+        "red_flag_note",
+        "pain_7",
+        "affects_movement",
+        "pain_scoped",
+        "pain_worsening",
+        "assessed_rest",
+    }
 )
 COLOURS = {"ok": "green", "ease": "amber", "flag": "amber", "refuse": "red"}
 

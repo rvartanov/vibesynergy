@@ -336,7 +336,7 @@ provider or model, and the server enforces them for every write tool
   level, at least one reason; a level milder than the rules' needs `override_reason`).
   It is a check of form and validity, never of approval: what needs approval follows from
   the connection's role (see "Roles per connection"). The rule that `sick`,
-  `red_flag_note`, `pain_7`, `affects_movement`, `pain_worsening` and `pain_scoped` (#328)
+  `red_flag_note`, `pain_7`, `affects_movement`, `pain_worsening`, `pain_scoped` and `assessed_rest` (#328)
   can never be softened applies to every AI coach that acts on its own (the runner, the
   primary and an advisory AI coach), not to the athlete's own agent; such a coach can also
   never give `keep` to a session in the floor's `restricted_sessions` (its sport loads the
@@ -561,15 +561,25 @@ provider or model, and the server enforces them for every write tool
   `period_end` empty while it goes on, `period_pain_low`, `period_pain_high`, `period_note`;
   never invented daily scores) and `onset_precision` (`day`, `week`, `month`). Positional
   night pain no longer rests the whole day by itself; `train` or `avoid` clears radiating or
-  electric pain and night pain for the per-sport rule, `rest` keeps the whole day; red flags
-  are never cleared. An open period with no newer pain entry stands for today with its
-  highest score and an unknown pattern. `vibesynergy_injuries` returns `assessment`,
+  electric pain and night pain that wakes for the per-sport rule, never constant night pain,
+  and only for entries dated on or before `assessed_on`: a later, worse entry is judged
+  without it (`assessment_stale`). `rest` rests the whole day at any score
+  (`assessed_rest`, a hard rule) until the verdict is changed or ended; red flags are never
+  cleared. `vibesynergy_injury_assessment(injury_id, assessed_verdict, assessed_by?,
+  assessed_on?, assessed_advice?)` records, changes or ends (`none`) the verdict; it loosens
+  the rules, so it is a plan tool: the own agent and the primary AI coach write it, an
+  advisory AI coach's verdict (also through `vibesynergy_log_injury`, whose other fields are
+  saved) becomes a proposal (`assessment_proposal`). An open period with no newer pain entry
+  stands for today with its highest score and an unknown pattern; a period never lowers
+  today's entry. Unknown pain during or after exercise is never read as none
+  (`load_unknown`). `vibesynergy_injuries` returns `assessment`,
   `spans`, `span_now` and `onset_precision`; `injury_method.region` may carry `spare` (per
   resting sport the session that spares the region: `words` and its name), `leave_out`
   (exercise codes, named as in Limits) and `rehab`. A scoped restriction carries those and
   `cue` (`en`/`nl`): the line an adjusted workout carries, only the instruction. A session
-  whose title names a sparing session (one of `spare.words`) is not in
-  `restricted_sessions`; its description does not count.
+  whose title names a sparing session (one of `spare.words`, whole words, no negation such
+  as "no" or "geen") is not in `restricted_sessions`; its description does not count. A
+  session's own `spares` field (body parts), when present, wins over its title.
 - Limits (#332): `vibesynergy_limits` (read) lists the athlete's limits, active and ended,
   each with its text (the athlete's own words, the source), `reading` (what VibeSynergy
   understood: `sports` paused, `suggested_sports` (a pause read from the words that waits for

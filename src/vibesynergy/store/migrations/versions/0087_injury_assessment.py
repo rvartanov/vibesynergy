@@ -19,8 +19,8 @@ assessment, an approximate start and retrospective periods.
 Every column is nullable and nothing is filled in: existing complaints and entries keep
 their meaning, and unknown stays NULL, never 0.
 
-Revision ID: 0086
-Revises: 0085
+Revision ID: 0087
+Revises: 0086
 """
 
 import sqlalchemy as sa
@@ -28,8 +28,8 @@ from alembic import op
 
 from vibesynergy.store.types import UTCDateTime
 
-revision = "0086"
-down_revision = "0085"
+revision = "0087"
+down_revision = "0086"
 branch_labels = None
 depends_on = None
 

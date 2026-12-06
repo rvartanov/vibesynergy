@@ -155,11 +155,42 @@ def sparing_text(title: str | None, description: str | None) -> str:
     return str(title or "")
 
 
-def spares(spare: dict[str, Any] | None, text: str | None) -> bool:
-    """Whether a session's text (title and description) names a region-sparing session."""
+# A title with a negation never counts as sparing (#328 review): "no kick", "No pull buoy
+# today", "geen beenslag", "not legs only". Whole words, English and Dutch.
+NEGATIONS = frozenset({"no", "not", "without", "never", "skip", "geen", "niet", "zonder", "nooit"})
+
+
+def session_spares(row: dict[str, Any] | None) -> list[str] | None:
+    """The structured ``spares`` field of a planned session: the body parts it spares, set by
+    whoever wrote it. ``None`` when the session has none (then its title is read)."""
+    row = row or {}
+    found = row.get("spares")
+    if found is None and isinstance(row.get("extra"), dict):
+        found = row["extra"].get("spares")
+    if found is None:
+        return None
+    if isinstance(found, str):
+        found = [found]
+    return [str(p).strip().lower() for p in found if str(p).strip()]
+
+
+def spares(
+    spare: dict[str, Any] | None, text: str | None, structured: list[str] | None = None
+) -> bool:
+    """Whether a session spares a region. The session's structured ``spares`` list (body
+    parts) wins when present: it must name the region's part (``spare["part"]``). Else its
+    title must name a sparing session from the knowledge base as whole words ("kick" is not
+    in "Kick-off"), and a title with a negation ("no kick", "geen beenslag") never counts."""
+    spare = spare or {}
+    if structured is not None:
+        return bool(spare.get("part")) and spare["part"] in structured
     folded = (text or "").casefold()
-    words = (spare or {}).get("words") or []
-    return bool(folded) and any(re.search(rf"\b{re.escape(w)}", folded) for w in words)
+    if not folded or NEGATIONS & set(re.findall(r"[^\W_]+", folded)):
+        return False
+    words = spare.get("words") or []
+    return any(
+        re.search(rf"(?<![\w-]){re.escape(str(w).casefold())}(?![\w-])", folded) for w in words
+    )
 
 
 def lint(method: dict[str, Any] | None) -> list[str]:

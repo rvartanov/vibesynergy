@@ -118,6 +118,9 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_limit_add": PLAN,
     "vibesynergy_limit_change": PLAN,
     "vibesynergy_limit_end": PLAN,
+    # A professional's verdict loosens the injury rules (#328): the athlete's own agent and
+    # the primary AI coach set it at once; an advisory AI coach's verdict is a proposal.
+    "vibesynergy_injury_assessment": PLAN,
     "vibesynergy_activity_set_effort": OPEN,
     "vibesynergy_activity_set_coaching": OPEN,
     "vibesynergy_activity_set_purpose": OPEN,

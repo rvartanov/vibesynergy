@@ -198,6 +198,8 @@ def test_every_write_tool_has_a_role_policy(runtime) -> None:
     plan_tools |= set(plan_proposals.RACE_TOOLS)
     # The athlete's limits change the plan too (#332).
     plan_tools |= {"vibesynergy_limit_add", "vibesynergy_limit_change", "vibesynergy_limit_end"}
+    # A professional's verdict loosens the injury rules (#328).
+    plan_tools |= {"vibesynergy_injury_assessment"}
     assert plan_tools == set(plan_proposals.PLAN_TOOLS)
 
 
@@ -826,3 +828,66 @@ def test_an_advisory_ai_coach_never_fills_the_horizon_itself(rt) -> None:
         )
     )
     assert held["written"] is False and held["proposal"]["role"] == "advisory"
+
+
+# --- a professional's verdict loosens the injury rules (#328, review of #363) -----------------
+
+
+def _complaint(rt, client: str, **assessment):
+    return _data(
+        _call(
+            rt,
+            client,
+            FULL,
+            "vibesynergy_log_injury",
+            body_part="shoulder",
+            side="left",
+            pain=3,
+            **assessment,
+        )
+    )
+
+
+def test_an_advisory_coachs_verdict_is_a_proposal_the_rest_of_the_entry_is_saved(rt) -> None:
+    found = _complaint(rt, ADVISOR, assessed_by="physiotherapist", assessed_verdict="train")
+    assert found["latest_pain"] == 3 and found["assessment"] is None
+    held = found["assessment_proposal"]
+    assert held["written"] is False and held["proposal"]["tool"] == "vibesynergy_injury_assessment"
+    assert held["proposal"]["summary"]["action"] == "injury_assessment"
+    plan_proposals.approve(rt, held["proposal_id"])
+    stored = _data(_call(rt, OWN_AGENT, FULL, "vibesynergy_injuries"))
+    item = next(i for i in stored["injuries"] if i["id"] == found["id"])
+    assert item["assessment"]["verdict"] == "train"
+    # The dedicated tool from an advisory AI coach, too: ending it is a proposal.
+    end = _data(
+        _call(
+            rt,
+            ADVISOR,
+            FULL,
+            "vibesynergy_injury_assessment",
+            injury_id=found["id"],
+            assessed_verdict="none",
+        )
+    )
+    assert end["written"] is False and end["proposal"]["summary"]["verdict"] == "none"
+
+
+@pytest.mark.parametrize("who", ["own", "primary"])
+def test_the_own_agent_and_the_primary_coach_record_a_verdict_at_once(rt, who) -> None:
+    client = OWN_AGENT
+    if who == "primary":
+        client = "oa-coach"
+        roles.set_role(rt.engine, client, roles.PRIMARY)
+    found = _complaint(rt, client, assessed_by="doctor", assessed_verdict="rest")
+    assert found["assessment"]["verdict"] == "rest" and "assessment_proposal" not in found
+    ended = _data(
+        _call(
+            rt,
+            client,
+            FULL,
+            "vibesynergy_injury_assessment",
+            injury_id=found["id"],
+            assessed_verdict="none",
+        )
+    )
+    assert ended["assessment"] is None

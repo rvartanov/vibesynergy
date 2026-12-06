@@ -1230,7 +1230,8 @@ ITEMS: tuple[Item, ...] = (
         "period (period_start, period_end, period_pain_low, period_pain_high) and onset_precision. "
         "restrictions carry spare (sessions that spare the region), leave_out (exercise codes as "
         "in Limits) and cue, the instruction line for an adjusted workout; red flags stay hard "
-        "rules.",
+        "rules. vibesynergy_injury_assessment records or ends a professional's verdict; from an "
+        "advisory AI coach it is a proposal. A rest verdict (assessed_rest) is a hard rule.",
     ),
 )
 

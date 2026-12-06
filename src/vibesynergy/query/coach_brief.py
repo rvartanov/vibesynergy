@@ -180,8 +180,18 @@ def _restricted_sessions(floor: dict[str, Any], rows: list[dict[str, Any]]) -> l
         for row in rows
         if row.get("title")
         and row.get("status") not in ("done", "changed")
-        and safety_floor.session_level(floor, row.get("sport"), _session_text(row)) == "refuse"
+        and safety_floor.session_level(
+            floor, row.get("sport"), _session_text(row), _session_spares(row)
+        )
+        == "refuse"
     ]
+
+
+def _session_spares(row: dict[str, Any]) -> list[str] | None:
+    """The session's structured ``spares`` field (body parts), preferred over its title."""
+    from vibesynergy.query import injury_method
+
+    return injury_method.session_spares(row)
 
 
 def _session_text(row: dict[str, Any]) -> str:

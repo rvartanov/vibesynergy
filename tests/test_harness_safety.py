@@ -230,7 +230,7 @@ def test_the_rules_are_versioned():
     assert contract.parse_stamp("latest") is None
 
 
-RULES_DIGEST = "dce5610a7554"
+RULES_DIGEST = "40a5db503352"
 
 
 # The insight and the replan (#229) write no report: their own rules, tested with them.

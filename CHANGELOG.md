@@ -25,8 +25,15 @@ The short "What changed" the portal shows after an update is in
   knowledge-base article `injury-method`. Health → Complaints shows per complaint what
   today's rules make of it, and lets you add the assessment, what it limits in daily life,
   and an earlier period with a range of scores and an approximate start, without exact
-  dates or daily scores. AI apps: new fields on `vibesynergy_log_injury`; an adjusted workout
-  carries only the instruction ("Adjusted for a complaint: …"), never the complaint itself.
+  dates or daily scores. The assessment covers the complaint as it was on its date: newer,
+  worse pain is judged without it and you are asked to have it assessed again; constant
+  night pain always rests the day; "rest" rests every day, at any score, until you change or
+  end it. An earlier period never lowers today's pain, and unknown pain during or after
+  exercise is never read as none. A session only counts as sparing when its title names it
+  as whole words without "no" or "geen". AI apps: new fields on `vibesynergy_log_injury` and
+  the tool `vibesynergy_injury_assessment` (an advisory AI coach's verdict is a proposal);
+  an adjusted workout carries only the instruction ("Adjusted for a complaint: …"), never
+  the complaint itself.
 - An approval is used once (#304): your "akkoord" covers the change it was given for,
   with its week note, targets and linked workouts in the same run, and can no longer be
   used later by the AI coach for another change.

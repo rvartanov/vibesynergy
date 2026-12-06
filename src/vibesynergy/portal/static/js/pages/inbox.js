@@ -75,6 +75,18 @@ export function planChangeText(change) {
       return t("Read the limit “{text}” as: {what}.", { text: c.text || "", what: c.understood || "" });
     case "limit_end":
       return t("End the limit “{text}”.", { text: c.text || "" });
+    // A professional's verdict loosens the injury rules (#328): an advisory AI coach proposes it.
+    case "injury_assessment": {
+      const verdict =
+        c.verdict === "train"
+          ? t("keep training")
+          : c.verdict === "avoid"
+            ? t("keep training and avoid the movements named")
+            : t("rest");
+      return c.verdict === "none"
+        ? t("End the professional's assessment of “{title}”.", { title: c.title || "" })
+        : t("Record a professional's assessment of “{title}”: {verdict}.", { title: c.title || "", verdict });
+    }
     default:
       return t("A change to your plan.");
   }
