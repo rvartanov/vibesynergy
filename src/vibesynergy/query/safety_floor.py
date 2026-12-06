@@ -427,8 +427,8 @@ def session_level(floor: dict[str, Any], sport: str | None, text: str | None) ->
     level = sport_level(floor, sport)
     if level != "refuse" or (floor.get("level") or "ok") == "refuse":
         return level
-    entry = (floor.get("sports") or {}).get(family(sport) or "")
-    spare = (entry or {}).get("spare")
+    entry = (floor.get("sports") or {}).get(family(sport) or "") or {}
+    spare = entry.get("spare")
     if not spare or set(entry.get("rules") or []) != {"pain_scoped"}:
         return level
     if all(injury_method.spares(item, text) for item in spare):
