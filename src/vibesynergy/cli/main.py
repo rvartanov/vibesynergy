@@ -1212,8 +1212,11 @@ def db_upgrade(
         # With a backup from a moment ago, go back to it: a half-applied migration cannot
         # be run again, and every retry would otherwise back up the broken state.
         rt.engine.dispose()
-        if updater.restore_after_failed_migration(saved, rt.settings.db_path):
-            console.print("The database is back as it was before the migration.")
+        try:
+            if updater.restore_after_failed_migration(saved, rt.settings.db_path):
+                console.print("The database is back as it was before the migration.")
+        except updater.RestoreRefused as refused:
+            console.print(f"[yellow]{refused}[/] The backup is {saved}.")
         console.print(f"[red]Migration failed:[/] {type(exc).__name__}: {exc}")
         raise typer.Exit(1) from exc
     console.print(f"schema at {db.current_revision(rt.engine)}")
