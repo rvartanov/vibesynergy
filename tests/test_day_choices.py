@@ -1,12 +1,12 @@
-"""#290 F19, F33, F29: the builder's day choices per sport.
+"""#290 F19, F33, F29 (trimmed in #335): the builder's day choices.
 
-The general "hard days" and "longest session" are gone: their wish moves to the per-sport
-key and long-session days, on load and on save, idempotent. The form (and the plan notes)
-warn when chosen days contradict each other. A key session keeps to its sport's own days:
-it takes the day of an easy session of its sport rather than landing next to another
-sport's long session or the day after a long session. "At most sessions a day" counts the
-builder's own sessions: an easy or optional fixed moment takes no slot. The KB is the seed
-Friel method with synthetic limits (``test_plan_complete``); all settings are made up."""
+The general "longest session" moves to the long-session days, on load and on save,
+idempotent; the general "hard days" and the key-session days are no longer used since #335.
+The form (and the plan notes) warn when a chosen day is a rest day. A key swim keeps to the
+swim days: it takes the day of an easy swim rather than landing next to another sport's long
+session or the day after a long session. "At most sessions a day" counts the builder's own
+sessions: an easy or optional fixed moment takes no slot. The KB is the seed Friel method
+with synthetic limits (``test_plan_complete``); all settings are made up."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def _load(season: dict[str, Any], phase: str) -> list[dict[str, Any]]:
     return [w for w in season["weeks"] if w["phase"] == phase and w["kind"] == "load"]
 
 
-# --- F19: the old choices move to the per-sport days --------------------------------------------
+# --- F19: the old "longest session" moves to the long-session days ---------------------------
 
 OLD = {
     "ride_days": [2, 5],
@@ -50,30 +50,27 @@ OLD = {
 }
 
 
-def test_old_choices_move_to_the_per_sport_days_once() -> None:
+def test_the_old_longest_session_moves_to_the_long_session_days_once() -> None:
     new = plan_preferences.migrate(OLD, ("swim", "ride", "run"))
-    assert "hard_days" not in new and "longest" not in new
-    # Hard days within the sport's own days (Friday stays easy, so it goes when others remain).
-    assert new["key_ride_days"] == [5]
-    assert new["key_run_days"] == [1]
-    assert new["key_swim_days"] == [1, 5]  # no swim days: the hard days, without the easy one
-    # The weekend within the sport's own days; swimming has no long-session day.
-    assert new["long_ride_days"] == [5]
-    assert new["long_run_days"] == [6]
+    assert "longest" not in new
+    # The weekend for each sport with a long session; swimming has none.
+    assert new["long_ride_days"] == [5, 6]
+    assert new["long_run_days"] == [5, 6]
     assert "long_swim_days" not in new
-    assert new["key_time"] == ["morning"] and new["easy_days"] == [4]
+    # The hard days no longer become key days (#335): they stay as they were, unused.
+    assert new["hard_days"] == [1, 4, 5] and "key_run_days" not in new
     assert plan_preferences.migrate(new, ("swim", "ride", "run")) == new  # idempotent
 
 
-def test_a_per_sport_choice_already_there_wins() -> None:
-    old = {"hard_days": [1], "longest": "weekday", "key_run_days": [3], "long_run_days": [6]}
-    new = plan_preferences.migrate(old, ("run",))
-    assert new == {"key_run_days": [3], "long_run_days": [6]}
+def test_a_long_session_choice_already_there_wins() -> None:
+    old = {"longest": "weekday", "long_run_days": [6]}
+    assert plan_preferences.migrate(old, ("run",)) == {"long_run_days": [6]}
 
 
 def test_stored_settings_read_the_new_way_on_load_and_save(runtime) -> None:
     """Settings stored before #290 F19 (written straight to the file, as an old version
-    did) read without the old keys, for the plan's own sports only; the next save stores
+    did) read with the longest session moved, for the plan's own sports only; the choices no
+    longer used (#335) stay stored but the builder does not use them. The next save stores
     them so, and loading again changes nothing."""
     data_dir = runtime.settings.data_dir
     stored = prefs.load(data_dir)
@@ -84,10 +81,13 @@ def test_stored_settings_read_the_new_way_on_load_and_save(runtime) -> None:
     assert chosen == {
         "ride_days": [2, 5],
         "run_days": [1, 3, 6],
+        "hard_days": [1, 4, 5],
         "easy_days": [4],
         "key_time": ["morning"],
-        "key_run_days": [1],
-        "long_run_days": [6],
+        "long_run_days": [5, 6],
+    }
+    assert plan_preferences.stored({"sport": "run", "preferences": chosen}) == {
+        "long_run_days": [5, 6]
     }
     plan_builder.switch_mobility(data_dir, True)  # any save of the builder settings
     again = prefs.load(data_dir)["plan_builder"]["preferences"]
@@ -102,69 +102,27 @@ def test_validate_refuses_nothing_old_but_stores_it_the_new_way() -> None:
         plan_builder.validate({"preferences": {"longest": "sunday"}})
 
 
-def test_contradicting_day_choices_are_found() -> None:
+def test_a_long_session_or_swim_day_on_a_rest_day_is_found() -> None:
     p = {
-        "ride_days": [2, 5],
-        "key_ride_days": [4],
-        "easy_days": [4],
-        "run_days": [6],
-        "long_run_days": [6],
+        "swim_days": [0, 2],
+        "long_ride_days": [5],
+        "long_run_days": [6, 0],
+        "key_ride_days": [0],  # no longer used: not checked
+        "easy_days": [5],
     }
-    found = plan_preferences.conflicts(p, ("ride", "run"), [0])
+    found = plan_preferences.conflicts(p, ("swim", "ride", "run"), [0])
     assert found == [
-        {"kind": "key_easy", "sport": "ride", "days": [4]},
-        {"kind": "key_outside", "sport": "ride", "days": [4]},
-        {"kind": "only_long", "sport": "run", "days": [6]},
+        {"kind": "swim_rest", "sport": "swim", "days": [0]},
+        {"kind": "long_rest", "sport": "run", "days": [0]},
     ]
-    (note,) = plan_preferences.conflict_notes(p, ("ride", "run"), [0])
+    (note,) = plan_preferences.conflict_notes(p, ("swim", "ride", "run"), [0])
     assert note["kind"] == "preference_conflict"
-    assert (
-        "fietsen: een dag voor sleutelsessies is ook een dag die rustig blijft (vr)"
-        in (note["text"])
-    )
-    assert not plan_preferences.conflict_notes({"ride_days": [2]}, ("ride",), [])
+    assert "zwemmen: een zwemdag is een rustdag (ma)" in note["text"]
+    assert "lopen: een dag voor de lange sessie is een rustdag (ma)" in note["text"]
+    assert not plan_preferences.conflict_notes({"long_ride_days": [2]}, ("ride",), [0])
 
 
-# --- F33: a key session keeps to its sport's days -----------------------------------------------
-
-
-def test_the_key_ride_stays_off_the_day_after_the_long_ride(friel) -> None:
-    """Ride days Wednesday and Saturday, the old hard days Tuesday, Friday and Saturday,
-    Friday easy (the athlete's settings of before): after the move the key ride wants
-    Saturday, which the long ride holds. Wednesday would break the method's hard-day
-    spacing next to Tuesday's run key, so the key ride stays on Tuesday with the other key
-    sessions; never Sunday next to the long run, the day after the long ride. The notes name
-    the wish not kept, and the new invariant holds."""
-    _settings(
-        friel,
-        fixed=[],
-        preferences={
-            "ride_days": [2, 5],
-            "hard_days": [1, 4, 5],
-            "easy_days": [4],
-            "long_ride_days": [5],
-            "long_run_days": [6],
-        },
-    )
-    season = _draft(friel)
-    build = _load(season, "build")
-    assert build
-    for w in build:
-        keys = [s for s in w["sessions"] if s["sport"] == "ride" and s.get("role") == "key1"]
-        assert keys
-        for key in keys:
-            assert _weekday(key) not in (0, 4, 6), (w["start"], key["date"])
-    assert any(n.get("preference") == "key_ride_days" for n in season["notes"])
-    assert not [n for n in season["notes"] if n.get("kind") == "preference_conflict"]
-
-    class Case:
-        id = "f33"
-        fixed = ()
-
-        def settings(self) -> dict[str, Any]:
-            return plan_builder.chosen_settings(friel.settings.data_dir)
-
-    assert not plan_invariants._key_day(None, Case(), season, None, {})
+# --- F33: a key swim keeps to the swim days -----------------------------------------------------
 
 
 def _at(monday: date, d: int, sport: str, role: str, load: str = "easy") -> dict[str, Any]:
@@ -172,29 +130,27 @@ def _at(monday: date, d: int, sport: str, role: str, load: str = "easy") -> dict
     return {"date": day, "sport": sport, "role": role, "load": load, "name": f"{sport} {role}"}
 
 
-def test_a_key_session_takes_the_day_of_an_easy_session_of_its_sport() -> None:
-    """The key ride's chosen day (Saturday) holds the long ride; Wednesday, the other ride
-    day, holds an easy ride: the key ride takes Wednesday and the easy ride goes to a day
-    that fits it, not the other way round onto a day outside the ride days."""
+def test_a_key_swim_takes_the_swim_day_of_an_easy_swim() -> None:
+    """Wednesday is the swim day and holds an easy swim; Saturday holds the long ride. The
+    key swim (Monday, not a swim day) goes to Wednesday and the easy swim makes room, not the
+    other way round."""
     monday = date(2027, 3, 1)
-    week = plan_preferences.Week(
-        monday, {"ride_days": [2, 5], "key_ride_days": [5]}, doubles=False, limit=2, gap=2
-    )
+    week = plan_preferences.Week(monday, {"swim_days": [2]}, doubles=False, limit=2, gap=2)
     sessions = [
-        _at(monday, 2, "ride", "easy"),
+        _at(monday, 2, "swim", "easy"),
         _at(monday, 5, "ride", "long", "moderate"),
         _at(monday, 6, "run", "long", "moderate"),
-        _at(monday, 0, "ride", "key1", "hard"),
+        _at(monday, 0, "swim", "key1", "hard"),
         _at(monday, 0, "run", "easy"),
     ]
     out = plan_preferences.arrange(week, sessions)
     by_role = {(s["sport"], s["role"]): (date.fromisoformat(s["date"]) - monday).days for s in out}
-    assert by_role[("ride", "key1")] == 2
-    assert by_role[("ride", "easy")] != 2
+    assert by_role[("swim", "key1")] == 2
+    assert by_role[("swim", "easy")] != 2
     assert by_role[("ride", "long")] == 5
 
 
-def test_the_key_day_invariant_sees_a_key_after_the_long_ride() -> None:
+def test_the_key_day_invariant_sees_a_key_swim_after_the_long_ride() -> None:
     monday = date(2027, 3, 1)
 
     def at(d: int, sport: str, role: str, load: str = "easy") -> dict[str, Any]:
@@ -205,10 +161,10 @@ def test_the_key_day_invariant_sees_a_key_after_the_long_ride() -> None:
         "kind": "load",
         "races": [],
         "sessions": [
-            at(2, "ride", "easy"),
+            at(2, "swim", "easy"),
             at(5, "ride", "long", "moderate"),
             at(6, "run", "long", "moderate"),
-            at(6, "ride", "key1", "hard"),
+            at(6, "swim", "key1", "hard"),
         ],
     }
 
@@ -216,12 +172,12 @@ def test_the_key_day_invariant_sees_a_key_after_the_long_ride() -> None:
         id = "made-up"
 
         def settings(self) -> dict[str, Any]:
-            return {"sport": "triathlon", "preferences": {"ride_days": [2, 5]}}
+            return {"sport": "triathlon", "preferences": {"swim_days": [2, 6]}}
 
     found = plan_invariants._key_day(None, Case(), {"weeks": [week]}, None, {})
     assert [f.invariant for f in found] == ["prefs.key_day"]
-    week["sessions"][3] = at(2, "ride", "key1", "hard")
-    week["sessions"][0] = at(6, "ride", "easy")
+    week["sessions"][3] = at(2, "swim", "key1", "hard")
+    week["sessions"][0] = at(6, "swim", "easy")
     assert not plan_invariants._key_day(None, Case(), {"weeks": [week]}, None, {})
 
 

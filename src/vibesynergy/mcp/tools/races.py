@@ -164,7 +164,7 @@ def register(kit: ToolKit) -> None:
             found = plan_changes.preview(engine, rt.settings.data_dir, today(), edits)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
-        found["settings"] = plan_builder.chosen_settings(rt.settings.data_dir)
+        found.update(_shown(plan_builder.chosen_settings(rt.settings.data_dir)))
         return envelope(found)
 
     @tool(WRITE, "plan.write")
@@ -229,20 +229,20 @@ def register(kit: ToolKit) -> None:
         race block does not fit his hours or weeks: the goal lowered to finishing, or the
         whole block with the risk accepted; the preview's block warning lists the choices,
         moving the race to C or raising the hours are a race change and hours_min/max),
-        preferences (#270, the athlete's day and time preferences, all optional and soft:
-        the builder follows them when the method's spacing and hard-day rules, rest days,
-        races and fixed moments allow, else it takes the nearest day that fits and the
-        preview and revision entry say so; a fixed moment wins. Day keys, each a list of
-        weekdays 0-6, [] = no preference: swim_days, run_days, ride_days, long_run_days,
-        long_ride_days, brick_days, key_run_days, key_ride_days, key_swim_days, test_days,
-        open_water_days (the open-water swim in its season, KB [open_water] months),
-        easy_days (days that stay easy); time keys, each a list of morning|afternoon|evening
-        for days with two sessions: key_time, long_time, easy_time, swim_time, run_time,
-        ride_time, strength_time; max_per_day 1-4 (the builder's own sessions; an easy or
-        optional fixed moment takes no slot). The old hard_days and longest are moved to the
-        per-sport key and long days (#290). Keys you pass replace those keys; the others
-        stay). Only what you pass changes. These are the
-        athlete's choices: change them only when he asks. With requested_by_athlete and
+        preferences (#270, #335: the athlete's day preferences, all optional and soft: the
+        builder follows them when the method's spacing and hard-day rules, rest days, races
+        and fixed moments allow, else it takes the nearest day that fits and the preview and
+        revision entry say so; a fixed moment wins. swim_days, long_run_days and
+        long_ride_days, each a list of weekdays 0-6, [] = no preference (the brick follows
+        the long ride); max_per_day 1-4 (the builder's own sessions; an easy or optional
+        fixed moment takes no slot). The method places everything else: to move one
+        session use vibesynergy_plan_session_move. Choices no longer used (run_days,
+        ride_days, key and brick days, test_days, open_water_days, easy_days, hard_days and
+        every *_time) are ignored: echoed back unchanged they stay stored, [] or null
+        removes one, a new value is refused; preferences_unused in the reply lists the
+        stored ones. Keys you pass replace those keys; the others stay). Only what you pass
+        changes. These are the athlete's choices: change them only when he asks. With
+        requested_by_athlete and
         request_ref (his words, or comment:<id> of his comment on a revision) the athlete's
         own agent and the primary AI coach change it at once: the season plan is rebuilt
         from the first affected week as one revision, with a notice that quotes his
@@ -277,6 +277,10 @@ def register(kit: ToolKit) -> None:
             }.items()
             if v is not None
         }
+        if preferences:
+            preferences = _without_echoed(
+                preferences, plan_builder.chosen_settings(rt.settings.data_dir)
+            )
         for key, value in (("mobility", mobility), ("core", core), ("preferences", preferences)):
             if value is not None:
                 stored = plan_builder.chosen_settings(rt.settings.data_dir).get(key) or {}
@@ -318,7 +322,11 @@ def register(kit: ToolKit) -> None:
             today=today(),
             request=request,
         )
-        return envelope({**saved, **_followed(followed)})
+        shown = _shown({**plan_builder.chosen_settings(rt.settings.data_dir)})
+        out = {**saved, "settings": _shown(saved["settings"])["settings"], **_followed(followed)}
+        if shown["preferences_unused"]:
+            out["preferences_unused"] = shown["preferences_unused"]
+        return envelope(out)
 
     @tool(READ, "read")
     def vibesynergy_races(
@@ -514,3 +522,49 @@ def register(kit: ToolKit) -> None:
         its earlier values. Refused when the race changed after it (undo that one first). A
         reason is required; approval_id as for vibesynergy_race_add."""
         return _write("vibesynergy_race_revert", {"audit_id": audit_id}, reason, approval_id)
+
+
+def _shown(settings: dict[str, Any]) -> dict[str, Any]:
+    """Builder settings as an AI client sees them (#335): ``preferences`` only with the
+    choices still in use, and the stored ones no longer used in ``preferences_unused``
+    (ignored by the builder; pass one as [] to remove it)."""
+    from vibesynergy.query import plan_preferences
+
+    out = dict(settings)
+    found = out.get("preferences")
+    unused = plan_preferences.unused(found if isinstance(found, dict) else None)
+    if isinstance(found, dict):
+        out["preferences"] = plan_preferences.active(found)
+    return {"settings": out, "preferences_unused": unused}
+
+
+def _without_echoed(preferences: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
+    """The preferences an AI client passes, without the choices no longer used (#335) that
+    it only echoes back as stored: those stay as they are. [] or null removes one; a new
+    value for one is refused."""
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from vibesynergy.query import plan_preferences
+
+    before = stored.get("preferences") or {}
+    out = dict(preferences)
+    changed = []
+    for key in plan_preferences.UNUSED:
+        value = out.get(key)
+        if value in (None, [], ""):
+            continue
+        try:
+            same = plan_preferences.validate({key: value}).get(key) == before.get(key)
+        except ValueError:
+            same = False
+        if same:
+            del out[key]
+        else:
+            changed.append(key)
+    if changed:
+        raise ToolError(
+            "preferences no longer used (#335): "
+            + ", ".join(changed)
+            + "; the method places these sessions (vibesynergy_plan_session_move moves one)"
+        )
+    return out

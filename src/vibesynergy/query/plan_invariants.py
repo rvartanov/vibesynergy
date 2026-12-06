@@ -1386,7 +1386,7 @@ def _max_per_day(ctx, case, season, plan, kb) -> list[Failure]:
 def _key_day(ctx, case, season, plan, kb) -> list[Failure]:
     """A key session keeps to its sport's own days (#290 F33): not on the day of another
     sport's long session nor the day after a long session while another of the sport's
-    chosen days (``<sport>_days``) is free: not a rest day or a day that stays easy, no
+    chosen days (``<sport>_days``; since #335 only the swim days) is free: not a rest day, no
     key, long, brick, test or hard session on it, not the day after a long session, and the
     method's hard-day spacing kept. Weeks with a race are left to the race rules."""
     from vibesynergy.query import plan_preferences
@@ -1395,7 +1395,7 @@ def _key_day(ctx, case, season, plan, kb) -> list[Failure]:
     prefs = plan_preferences.stored(settings)
     if not prefs:
         return []
-    off = set(settings.get("rest_days") or []) | set(prefs.get("easy_days") or [])
+    off = set(settings.get("rest_days") or [])
     gap = max(plan.min_gap_days if plan is not None else 1, 1)
     out = []
     for w in season["weeks"]:

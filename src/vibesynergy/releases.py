@@ -1117,6 +1117,24 @@ ITEMS: tuple[Item, ...] = (
         "(method in vibesynergy_coach_state). The lint also names dead rule and article "
         "references and personal markers in product articles.",
     ),
+    Item(
+        "335-builder-fewer-days",
+        "you",
+        "The plan builder asks for fewer days: your swim days, the day of your long run and "
+        "long ride, and at most sessions a day. Your training method places the rest, and the "
+        "brick goes with the long ride. Choices you made before for the other days are "
+        "ignored now and named once; your next Save removes them. In the builder only one "
+        "section is open at a time.",
+    ),
+    Item(
+        "335-ai-builder-preferences",
+        "ai",
+        "vibesynergy_plan_settings_set takes fewer preferences: swim_days, long_run_days, "
+        "long_ride_days and max_per_day. run_days, ride_days, the key, brick, test and "
+        "open-water days, easy_days, hard_days and every *_time are ignored: sent back "
+        "unchanged they stay, a new value is refused, [] removes one. Replies list stored "
+        "ones in preferences_unused.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -153,7 +153,7 @@ as a side effect of a visual change. Moved pages redirect on load and keep their
 | Plan | `#/planning` | Week (#247): `h1` with a one-line hint and the week picker; the week against the plan; the watch line (one line when all is well, open with the sessions to check otherwise); the coming days with Move / Skip (`session_edit.js`, shared with the calendar) and a "Waiting for you" chip at a session a group training waits for. Races, the trend, the phases and the downloads live on Season; form on Training → Form |
 | Plan | `#/schedule` | Calendar: month or week grid (a phone opens on the week), the picked day's weather, done and planned sessions with Move / Skip; no day measurements (those are on Today) |
 | Plan | `#/planning/season` | Season: the weeks table; races and events as an accordion (one closed row each with summary, one open at a time, a new one opens with focus in its name, unsaved input asks before another row opens); plan against done; drafts; the latest revisions with Herstellen / Commentaar geven; downloads |
-| Plan | `#/planning/builder` | Build a plan: seven closed sections with a one-line summary (#270), weekday chips with "Geen voorkeur", fixed moments as an accordion; Save → preview → Doorvoeren / Opslaan als concept / Annuleren (#245) |
+| Plan | `#/planning/builder` | Build a plan: seven closed sections with a one-line summary (#270), one open at a time (#334), weekday chips with "Geen voorkeur", fixed moments as an accordion; Save → preview → Doorvoeren / Opslaan als concept / Annuleren (#245) |
 | Training | `#/coach` | Overview tab: messages from the coach, what the coach knows about you (read-only), morning and evening advice, week and block |
 | Training | `#/coach/settings` | Settings tab: advice language, detail and tone, notes for the coach, what to remember, coaching name rules. Saves as you edit. Tabs are page links with `aria-current` |
 | Health | `#/sleep` | Latest night, personal trend, coverage, estimate label |
@@ -298,6 +298,12 @@ screen on a phone, history, logs, per-item settings, and "more" sections. They u
   form is drawn only while open; the plan builder's fixed moments use a named `details` group. Gear uses a named `details` group too (`gear-items`): each
   item's form stays in the page while closed, so closing it never drops typed input, and it
   saves only with its Save button.
+- **Sections of a long form are an accordion too** (#334, the plan builder first): its seven
+  sections are one named group (`builder-sections`); opening one closes the others and,
+  when its title is out of sight, scrolls it to the top (`scrollOnOpen` in
+  `js/accordion.js`, only when the user opened it, never on a redraw). A closed section
+  keeps its one-line summary live. Nested groups (preference rows, fixed moments) have their
+  own names, so opening a row never closes the section it sits in.
 
 ## 5. Zones, charts and evidence
 
