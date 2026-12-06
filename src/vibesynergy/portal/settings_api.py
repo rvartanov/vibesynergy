@@ -403,10 +403,12 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     @router.post("/sources/{source_id}/disconnect")
     def source_disconnect(source_id: str) -> dict[str, Any]:
         if source_id == "runsynergy":
-            from vibesynergy.sources.runsynergy import feed, mcp_link
+            from vibesynergy.sources.runsynergy import feed, forget_mcp_data, mcp_link
 
             feed.clear(settings.secrets_dir)
             mcp_link.disconnect(mcp_link.store_for(settings.secrets_dir))
+            # Private results and messages go; the trainings stay as before #166.
+            forget_mcp_data(rt.sync, trainings=False)
             config_edit.apply_changes(
                 settings.config_path, {"sources": {"runsynergy": {"enabled": False}}}
             )

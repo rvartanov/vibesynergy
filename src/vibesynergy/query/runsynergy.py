@@ -17,6 +17,7 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy.sources.runsynergy import MESSAGE_DAYS
 from vibesynergy.store.schema import planned_item, runsynergy_item
 
 SOURCE = "runsynergy"
@@ -91,10 +92,14 @@ def results(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
     ]
 
 
-def messages(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
-    """Group messages and his talks with the group coach, newest first. Private."""
+def messages(
+    engine: Engine, start: date, end: date, *, today: date | None = None
+) -> list[dict[str, Any]]:
+    """Group messages and his talks with the group coach, newest first. Private. A message
+    is kept for :data:`MESSAGE_DAYS` days from its own date, also when no sync replaced it."""
+    oldest = (today or date.today()) - timedelta(days=MESSAGE_DAYS)
     out = []
-    for r in _items(engine, "message", start, end):
+    for r in _items(engine, "message", max(start, oldest), end):
         extra = r["extra"] or {}
         text = str(extra.get("text") or "")
         out.append(
@@ -127,7 +132,7 @@ def message_notices(engine: Engine, today: date) -> list[dict[str, Any]]:
             "text": m["text"],
             "link": "#/settings/sources",
         }
-        for m in messages(engine, start, today)
+        for m in messages(engine, start, today, today=today)
         if not m["mine"]
     ]
 

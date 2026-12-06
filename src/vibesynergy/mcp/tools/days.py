@@ -41,7 +41,7 @@ def register(kit: ToolKit) -> None:
         when = _date(date) if date else today()
         data = views.day(engine, when)
         found = runsynergy.for_day(engine, when) or {}
-        if messages := runsynergy.messages(engine, when, when):
+        if messages := runsynergy.messages(engine, when, when, today=today()):
             found["messages"] = messages
         if found:
             data["runsynergy"] = found

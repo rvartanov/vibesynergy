@@ -51,6 +51,20 @@ export function runsynergyConnectHtml(src) {
   </div>`;
 }
 
+// Only an https sign-in address (or one on this portal) is followed: the server checks it too,
+// this keeps a bad answer from sending the browser anywhere else.
+export function signInUrl(value, origin) {
+  if (!value) return null;
+  try {
+    const url = new URL(String(value || ""), origin);
+    if (url.username || url.password) return null;
+    if (url.protocol === "https:" || url.origin === origin) return url.href;
+  } catch {
+    // not an address
+  }
+  return null;
+}
+
 function bindMcp(box, status) {
   box.querySelector("[data-connect-runsynergy]")?.addEventListener("click", async (event) => {
     const go = event.currentTarget;
@@ -59,7 +73,9 @@ function bindMcp(box, status) {
     try {
       const server = box.querySelector("[name=runsynergy_server]")?.value.trim() || null;
       const { data } = await post("sources/runsynergy/mcp/connect", { server });
-      window.location.assign(data.url);
+      const url = signInUrl(data.url, window.location.origin);
+      if (!url) throw new Error("RunSynergy's sign-in addresses must start with https://");
+      window.location.assign(url);
     } catch (error) {
       status.textContent = t(error.message);
       go.disabled = false;

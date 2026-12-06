@@ -22,7 +22,7 @@ from vibesynergy.core.config import DEFAULT_PORTAL_PORT
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal.hosts import canonical_url
 from vibesynergy.runtime import Runtime
-from vibesynergy.sources.runsynergy import feed, mcp_link
+from vibesynergy.sources.runsynergy import feed, forget_mcp_data, mcp_link
 from vibesynergy.store.schema import audit_log
 
 log = logging.getLogger(__name__)
@@ -111,7 +111,12 @@ def build_runsynergy_router(rt: Runtime) -> APIRouter:
         mcp_link.disconnect(store())
         if was["linked"]:
             audit("runsynergy.mcp.unlinked", {"host": was["host"]})
-        if not feed.link(settings.secrets_dir):
+        has_link = feed.link(settings.secrets_dir) is not None
+        if was["linked"]:
+            forget_mcp_data(rt.sync, trainings=not has_link)
+        if has_link:  # the next snapshot holds the calendar link's trainings only
+            rt.jobs.enqueue("sync", {"source": "runsynergy"}, dedupe_key="sync:runsynergy")
+        else:
             config_edit.apply_changes(
                 settings.config_path, {"sources": {"runsynergy": {"enabled": False}}}
             )

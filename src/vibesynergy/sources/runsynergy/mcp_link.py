@@ -81,6 +81,20 @@ def _json(response: httpx2.Response) -> dict[str, Any]:
     return body if isinstance(body, dict) else {}
 
 
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def secure_url(value: Any) -> bool:
+    """An endpoint VibeSynergy may send a browser or a code to: https, or plain http on
+    this machine only (a local test server)."""
+    if not isinstance(value, str):
+        return False
+    parts = urlsplit(value)
+    if not parts.hostname or parts.username or parts.password:
+        return False
+    return parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in LOCAL_HOSTS)
+
+
 def discover(base: str, client: httpx2.Client) -> dict[str, Any]:
     """Where the MCP server, sign-in, token and revocation endpoints are."""
     try:
@@ -94,6 +108,8 @@ def discover(base: str, client: httpx2.Client) -> dict[str, Any]:
     needed = ("authorization_endpoint", "token_endpoint", "registration_endpoint")
     if not all(isinstance(auth.get(k), str) for k in needed):
         raise LinkError("no_mcp", "This address does not offer RunSynergy's MCP link")
+    if not all(secure_url(auth[k]) for k in needed):
+        raise LinkError("no_mcp", "RunSynergy's sign-in addresses must start with https://")
     if "S256" not in (auth.get("code_challenge_methods_supported") or ["S256"]):
         raise LinkError("no_mcp", "This RunSynergy does not support PKCE")
     scopes = meta.get("scopes_supported") or auth.get("scopes_supported") or []
@@ -104,7 +120,9 @@ def discover(base: str, client: httpx2.Client) -> dict[str, Any]:
         "authorization_endpoint": auth["authorization_endpoint"],
         "token_endpoint": auth["token_endpoint"],
         "registration_endpoint": auth["registration_endpoint"],
-        "revocation_endpoint": auth.get("revocation_endpoint"),
+        "revocation_endpoint": (
+            auth["revocation_endpoint"] if secure_url(auth.get("revocation_endpoint")) else None
+        ),
         "scope": " ".join(str(s) for s in scopes) or None,
     }
 

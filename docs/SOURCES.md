@@ -541,35 +541,45 @@ planned training itself; one you coach becomes a workout proposal for that day's
 RunSynergy's own MCP server (its maintained contract). VibeSynergy is the OAuth 2.1 client:
 it reads RunSynergy's discovery documents, registers itself once as a public app (dynamic
 client registration, no secret), and sends the browser to RunSynergy's sign-in with PKCE
-(S256) and `resource`. The user signs in with their own login and two-factor step;
+(S256) and `resource`. Sign-in, token and registration addresses from discovery must be
+https (plain http only on localhost, for tests); the page follows only an https sign-in
+address. The user signs in with their own login and two-factor step;
 RunSynergy sends the browser back to `/api/runsynergy/callback` on the portal (its own https
 address, else `http://localhost:<port>`). Tokens are kept in the encrypted secret store
 `runsynergy` (`mcp_server`, `mcp_client`, `mcp_tokens`, next to the calendar link `feed`).
 RunSynergy rotates refresh tokens and revokes the whole link when one is used twice, so a
 refresh runs under the store's file lock and saves the new pair before letting go (like
 Strava). A `401` refreshes once and retries. **Unlink RunSynergy** revokes the refresh token
-at RunSynergy and deletes the link here; the calendar link stays. Disconnecting the source
-ends both.
+at RunSynergy and deletes the link here; the calendar link stays. Its results and messages
+go at once (an empty snapshot replaces them); its trainings go with the next sync of the
+calendar link, or at once when there is no calendar link. Disconnecting the source ends
+both links and removes the results and messages; the trainings stay, as they did before.
 
 The sync reads RunSynergy's runner tools over the `mcp` client (streamable HTTP), one session
 per dataset, only for the running groups where `mijn_loopgroepen` lists the role `loper`:
 
 | dataset | tools | how often |
 |---|---|---|
-| `trainings` | `mijn_loopgroepen`, `mijn_vandaag`, `mijn_schema` (this week and the next two) | every sync (60 minutes) |
+| `trainings` | `mijn_loopgroepen`, `mijn_vandaag`, `mijn_schema` (the two weeks before this one, this week and the next two) | every sync (60 minutes) |
 | `results` | `mijn_resultaten` | at most every 6 hours (`min_age_minutes`) |
 | `messages` | `mijn_berichten` | at most every hour |
 
 `trainings` is one snapshot of both ways in. The calendar link wins: it carries the role per
 event and the parts of the training. A training from the MCP is added only when the
-calendar has nothing for that group on that day (same training number in the UID, or same
-kind), so the same training never shows twice; it gets `rol` `loper` and `via` `mcp`. When
-the MCP fails the calendar link still syncs (and the reverse), with a warning in the log.
+calendar has nothing for that group on that day (same training number in the UID, same
+kind, same start time or same title), so the same training never shows twice; it gets `rol`
+`loper` and `via` `mcp`. The two weeks back keep last week's trainings after Monday (the
+snapshot covers 14 days back and replaces all rows of the one before). When the MCP fails
+the calendar link still syncs, with a warning in the log. When the calendar link fails
+(for example `404`: stopped or renewed) the MCP part still comes in and the link's last copy
+is kept, but the sync still ends with the error (`CalendarLinkError`), so the sync status
+and the Sources card show it until the link works again.
 `results` and `messages` become `runsynergy_item` rows (migration 0089), replaced with every
 snapshot. The role per running group is read again on every sync and shown on the card; a
 role that ends takes its trainings, results and messages along on the next sync.
 
-Messages are private: they show under Waiting for you (the last 7 days, read only, never
+Messages are kept for 60 days from their own date. They are private: they show under
+Waiting for you (the last 7 days, read only, never
 marked as read in RunSynergy) and through the athlete's own MCP (`vibesynergy_day`), never in
 the AI coach's brief or a public text. Only the runner tools are read, so no other runner's
 data reaches VibeSynergy. Coach tools (RunSynergy step 2: his groups, today with attendance)

@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
-from runsynergy_mcp_fake import BASE, FakeRunSynergy
+from runsynergy_mcp_fake import BASE, FakeRunSynergy, week_item
 from sqlalchemy import select
 from test_runsynergy import _calendar, _event
 
@@ -359,3 +359,136 @@ def test_the_mcp_tool_views_carry_the_runsynergy_data(portal, fake) -> None:
     assert [g["via"] for g in planned["data"]["runsynergy_trainings"]] == ["mcp", "mcp"]
     calendar = call(rt, "vibesynergy_calendar", **span)
     assert len(calendar["data"]["runsynergy"]["group_trainings"]) == 2
+
+
+# -- review fixes ---------------------------------------------------------------------------
+
+
+def _calendar_gone(monkeypatch) -> None:
+    """RunSynergy no longer knows the calendar link (stopped or renewed)."""
+    import requests
+
+    def fail() -> None:
+        raise requests.HTTPError("404")
+
+    reply = SimpleNamespace(status_code=404, headers={}, content=b"", raise_for_status=fail)
+    monkeypatch.setattr(requests, "get", lambda url, headers, timeout: reply)
+
+
+def test_a_dead_calendar_link_still_shows_while_the_mcp_carries_on(
+    portal, fake, monkeypatch
+) -> None:
+    rt, client = portal
+    monday = _monday(rt)
+    feed.save(rt.settings.secrets_dir, LINK)
+    _serve_calendar(monkeypatch, _calendar(_coach_event(rt, monday + timedelta(days=1))))
+    _link(client, fake)
+    first = {r.dataset: r for r in rt.sync.sync("runsynergy", ["trainings"])}
+    assert first["trainings"].error is None
+    _calendar_gone(monkeypatch)
+    again = {r.dataset: r for r in rt.sync.sync("runsynergy", ["trainings"])}
+    error = again["trainings"].error or ""
+    assert "Calendar link" in error and "stopped or renewed" in error
+    # The MCP part kept working: its trainings are in, next to the link's last copy.
+    clubs = sorted((r["extra"]["club"], r["extra"].get("via")) for r in _trainings(rt))
+    assert ("Run group", "mcp") in clubs and ("Track group", None) in clubs
+    # ...and the Sources card shows the calendar link's error.
+    page = client.get("/api/settings").json()["data"]["sources"]
+    row = next(s for s in page if s["id"] == "runsynergy")
+    assert "Calendar link" in (row["login"]["error"] or "")
+    # Once the link works again the error goes.
+    _serve_calendar(monkeypatch, _calendar(_coach_event(rt, monday + timedelta(days=1))))
+    fixed = {r.dataset: r for r in rt.sync.sync("runsynergy", ["trainings"])}
+    assert fixed["trainings"].error is None
+
+
+def test_mcp_only_last_weeks_training_stays_after_monday(portal, fake, monkeypatch) -> None:
+    import vibesynergy.sources.runsynergy as source
+
+    rt, client = portal
+    monday = _monday(rt)
+    thursday = monday - timedelta(days=4)  # last week's Thursday
+    fake.weeks = {(monday - timedelta(days=7)).isoformat(): [week_item(40, thursday.isoformat())]}
+    _link(client, fake)
+    for today in (monday - timedelta(days=3), monday):  # a sync on Friday, then on Monday
+        monkeypatch.setattr(source, "today_in", lambda _zone, day=today: day)
+        results = {r.dataset: r for r in rt.sync.sync("runsynergy", ["trainings"])}
+        assert results["trainings"].error is None
+        assert [r["date"] for r in _trainings(rt)] == [thursday], today
+
+
+def test_a_calendar_copy_with_another_number_and_kind_shows_once(portal, fake, monkeypatch) -> None:
+    rt, client = portal
+    monday = _monday(rt)
+    test_day = monday + timedelta(days=10)
+    # The calendar link's copy of the Cooper test (MCP id 42, kind "test") carries another
+    # number and another kind; the same day and title tell it is the same training.
+    data = {
+        "v": 1,
+        "club": "Run group",
+        "rol": "loper",
+        "soort": "wedstrijd",
+        "datum": test_day.isoformat(),
+        "titel": "Coopertest",
+    }
+    copy = _event(f"rs-3-{test_day.isoformat()}-999@x", test_day.strftime("%Y%m%dT100000"), data)
+    feed.save(rt.settings.secrets_dir, LINK)
+    _serve_calendar(monkeypatch, _calendar(copy))
+    _link(client, fake)
+    rt.sync.sync("runsynergy", ["trainings"])
+    on_day = [r for r in _trainings(rt) if r["date"] == test_day]
+    assert len(on_day) == 1 and "via" not in on_day[0]["extra"]
+
+
+def test_a_calendar_copy_with_the_same_start_time_shows_once(portal, fake, monkeypatch) -> None:
+    rt, client = portal
+    today = _today(rt)
+    fake.today = today.isoformat()
+    fake.weeks = {_monday(rt).isoformat(): [week_item(41, today.isoformat(), titel="Heuvels")]}
+    fake.group_today = {"starttijd": "19:00", "afgelast": False}
+    # Another kind, number and title: only the start time tells it is the same training.
+    data = {"v": 1, "club": "Run group", "rol": "loper", "soort": "test", "titel": "X"}
+    copy = _event(f"rs-3-{today.isoformat()}-7@x", today.strftime("%Y%m%dT190000"), data)
+    feed.save(rt.settings.secrets_dir, LINK)
+    _serve_calendar(monkeypatch, _calendar(copy))
+    _link(client, fake)
+    rt.sync.sync("runsynergy", ["trainings"])
+    assert len([r for r in _trainings(rt) if r["date"] == today]) == 1
+
+
+def test_unlinking_takes_the_mcp_rows_along(portal, fake) -> None:
+    rt, client = portal
+    _link(client, fake)
+    rt.sync.sync("runsynergy")
+    assert _items(rt, "result") and _items(rt, "message") and _trainings(rt)
+    client.post("/api/sources/runsynergy/mcp/disconnect", headers=WRITE)
+    assert _items(rt, "result") == [] and _items(rt, "message") == []
+    assert _trainings(rt) == []  # no calendar link left to give them again
+
+
+def test_a_message_is_kept_for_sixty_days_from_its_own_date(portal, fake) -> None:
+    rt, client = portal
+    _link(client, fake)
+    rt.sync.sync("runsynergy")
+    today = _today(rt)
+    span = (today - timedelta(days=400), today + timedelta(days=400))
+    group = "Donderdag starten we bij de baan."  # written two days ago
+    assert group in {m["text"] for m in runsynergy.messages(rt.engine, *span, today=today)}
+    later = today + timedelta(days=source_message_days() - 1)
+    assert group not in {m["text"] for m in runsynergy.messages(rt.engine, *span, today=later)}
+
+
+def test_sign_in_addresses_must_be_https(portal, fake) -> None:
+    _, client = portal
+    fake.auth_extra = {"authorization_endpoint": "http://runsynergy.example.com/oauth/authorize"}
+    bad = client.post("/api/sources/runsynergy/mcp/connect", json={"server": BASE}, headers=WRITE)
+    assert bad.status_code == 400 and "https://" in bad.text
+    assert mcp_link.secure_url("http://localhost:8000/oauth/token")
+    assert not mcp_link.secure_url("http://runsynergy.example.com/oauth/token")
+    assert not mcp_link.secure_url("javascript:alert(1)")
+
+
+def source_message_days() -> int:
+    from vibesynergy.sources.runsynergy import MESSAGE_DAYS
+
+    return MESSAGE_DAYS

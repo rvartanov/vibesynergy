@@ -73,6 +73,8 @@ class FakeRunSynergy:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.token_requests: list[str] = []
         self.reject_next_access = False
+        self.auth_extra: dict[str, Any] = {}  # overrides in the sign-in discovery document
+        self.group_today: dict[str, Any] | None = None  # mijn_vandaag's group training
         # Made-up account: athlete in "Run group", coach in "Track group".
         self.clubs = [
             {"slug": "run-group", "naam": "Run group", "rollen": ["loper"], "groepen": ["Group A"]},
@@ -202,6 +204,7 @@ class FakeRunSynergy:
                 "code_challenge_methods_supported": ["S256"],
                 "token_endpoint_auth_methods_supported": ["none"],
                 "scopes_supported": ["mcp"],
+                **self.auth_extra,
             }
         )
 
@@ -354,7 +357,7 @@ class FakeRunSynergy:
             return {
                 "loopgroep": slug,
                 "datum": self.today,
-                "groepstraining": None,
+                "groepstraining": self.group_today,
                 "trainingen": [],
             }, False
         if name == "mijn_schema":

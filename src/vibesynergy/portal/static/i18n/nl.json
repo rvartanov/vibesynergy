@@ -4307,6 +4307,7 @@
  "Enter RunSynergy's address": "Vul het adres van RunSynergy in",
  "This address does not offer RunSynergy's MCP link": "Dit adres biedt de MCP-koppeling van RunSynergy niet",
  "This RunSynergy does not support PKCE": "Deze RunSynergy ondersteunt geen PKCE",
+ "RunSynergy's sign-in addresses must start with https://": "De aanmeldadressen van RunSynergy moeten met https:// beginnen",
  "RunSynergy did not accept VibeSynergy as an app": "RunSynergy nam VibeSynergy niet aan als app",
  "RunSynergy's MCP is not linked": "De MCP van RunSynergy is niet gekoppeld",
  "The sign-in came back from another server": "De aanmelding kwam terug van een andere server",

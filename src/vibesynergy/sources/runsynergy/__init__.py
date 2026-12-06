@@ -36,10 +36,16 @@ MCP_KEY = "mcp"
 PAST_DAYS = 14
 AHEAD_DAYS = 366
 MCP_WEEKS = 3  # this week and the next two: the runner's schedule read through the MCP
+MCP_PAST_WEEKS = 2  # and the two before, so the snapshot covers PAST_DAYS like the link
 RESULTS_MINUTES = 6 * 60
 MESSAGES_MINUTES = 60
 MESSAGE_DAYS = 60  # older messages are not kept
 RUNNER = "loper"
+
+
+class CalendarLinkError(ValueError):
+    """The calendar link failed while the MCP link still gave the runner's schedule: the sync
+    keeps what the MCP gave and still reports this, so the Sources card shows it."""
 
 
 class RunSynergySource(Source):
@@ -136,6 +142,7 @@ class RunSynergySource(Source):
             return
         snapshot: dict[str, Any] = {}
         problems: list[Exception] = []
+        calendar_problem: Exception | None = None
         if has_link:
             try:
                 found = self._fetch_ics(previous)
@@ -145,6 +152,7 @@ class RunSynergySource(Source):
                     snapshot.update(ics=found[0], etag=found[1])
             except Exception as exc:  # the MCP still gives the runner's schedule
                 problems.append(exc)
+                calendar_problem = exc
                 snapshot.update(ics=previous.get("ics"), etag=previous.get("etag"))
                 self._warn("calendar link", exc)
         try:
@@ -159,6 +167,12 @@ class RunSynergySource(Source):
         if not snapshot.get("ics") and not snapshot.get("mcp") and problems:
             raise problems[0]
         yield self._trainings_item(snapshot)
+        if calendar_problem is not None:
+            # What the MCP gave is in; the dead or failing link must still show (sync status,
+            # Sources card), or it would quietly serve its last copy forever.
+            raise CalendarLinkError(
+                f"Calendar link not read (the MCP link still works): {calendar_problem}"
+            ) from calendar_problem
 
     def _warn(self, what: str, exc: Exception) -> None:
         if self.ctx.log:
@@ -191,6 +205,16 @@ class RunSynergySource(Source):
         )
 
 
+def forget_mcp_data(sync, *, trainings: bool) -> None:
+    """Unlinking the MCP takes its rows along: results and messages at once (an empty
+    snapshot replaces them). ``trainings``: the trainings snapshot too, when no calendar link
+    is left to sync it again without the MCP part."""
+    for name in ("results", "messages"):
+        sync.tombstone(RunSynergySource.id, name, MCP_KEY)
+    if trainings:
+        sync.tombstone(RunSynergySource.id, "trainings", ITEM_KEY)
+
+
 # -- reading the MCP ------------------------------------------------------------------------
 
 
@@ -220,7 +244,9 @@ def coach_calls(clubs: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]
 
 
 def schedule(store, today: date) -> dict[str, Any]:
-    """The runner's schedule per group for :data:`MCP_WEEKS` weeks, and today."""
+    """The runner's schedule per group: :data:`MCP_PAST_WEEKS` weeks back, this week and the
+    weeks up to :data:`MCP_WEEKS`, and today. The weeks back keep last week's trainings in
+    the snapshot after Monday (the snapshot replaces all rows of the one before)."""
     from vibesynergy.sources.runsynergy import mcp_client
 
     clubs = _clubs(store)
@@ -228,7 +254,7 @@ def schedule(store, today: date) -> dict[str, Any]:
     calls: list[tuple[str, dict[str, Any]]] = []
     for club in _runner_clubs(clubs):
         calls.append(("mijn_vandaag", {"slug": club["slug"]}))
-        for n in range(MCP_WEEKS):
+        for n in range(-MCP_PAST_WEEKS, MCP_WEEKS):
             week = (monday + timedelta(weeks=n)).isoformat()
             calls.append(("mijn_schema", {"slug": club["slug"], "week": week}))
     answers = mcp_client.call(store, calls + coach_calls(clubs)) if calls else []
@@ -286,11 +312,42 @@ def _uid_key(uid: str) -> str | None:
     return parts[-1] if len(parts) >= 3 and parts[0] == "rs" and parts[-1].isdigit() else None
 
 
+def _title_key(value: Any) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+def _calendar_keys(group: str, day: date, item: feed.Training) -> set[tuple[str, date, str]]:
+    """What a calendar event can be recognised by in the MCP's schedule: its number, its kind,
+    its start time and its title (the number and the kind do not always match the MCP's)."""
+    keys = {(group, day, f"kind:{item.kind or 'groep'}")}
+    if number := _uid_key(item.uid):
+        keys.add((group, day, f"id:{number}"))
+    if item.start:
+        keys.add((group, day, f"start:{item.start}"))
+    for title in (item.summary, item.data.get("titel")):
+        if _title_key(title):
+            keys.add((group, day, f"title:{_title_key(title)}"))
+    return keys
+
+
+def _mcp_keys(group: str, day: date, item: dict[str, Any], start: str | None) -> set:
+    keys = {
+        (group, day, f"kind:{item.get('soort') or 'groep'}"),
+        (group, day, f"id:{item.get('id') or ''}"),
+    }
+    if start:
+        keys.add((group, day, f"start:{str(start)[:5]}"))
+    for title in (item.get("titel"), item.get("naam")):
+        if _title_key(title):
+            keys.add((group, day, f"title:{_title_key(title)}"))
+    return keys
+
+
 def _mcp_trainings(
     mcp: dict[str, Any], span: Window, seen: set[tuple[str, date, str]]
 ) -> list[PlannedItem]:
     """The runner's trainings from the MCP that the calendar link did not already give.
-    ``seen``: (group, day, number) and (group, day, kind) of every calendar event."""
+    ``seen``: the keys of every calendar event (:func:`_calendar_keys`); one match is enough."""
     names = {c["slug"]: str(c.get("naam") or c["slug"]) for c in mcp.get("clubs") or []}
     out: dict[str, PlannedItem] = {}
     for slug, weeks in (mcp.get("weeks") or {}).items():
@@ -308,11 +365,11 @@ def _mcp_trainings(
                 soort = str(item.get("soort") or "groep")
                 number = str(item.get("id") or "")
                 group = club.casefold()
-                if (group, day, number) in seen or (group, day, soort) in seen:
-                    continue  # the calendar link has it, with more detail
                 start = None
                 if soort == "groep" and today.get("datum") == day.isoformat():
                     start = group_today.get("starttijd")
+                if _mcp_keys(group, day, item, start) & seen:
+                    continue  # the calendar link has it, with more detail
                 key = f"mcp:{slug}:{number}:{day.isoformat()}"
                 out[key] = PlannedItem(
                     source_id=key,
@@ -341,15 +398,14 @@ def _mcp_trainings(
 
 def map_trainings(raw):
     snapshot = raw.json()
+    if snapshot.get("deleted"):  # the link was ended here (forget_mcp_data)
+        return
     span = Window.parse(snapshot["window"])
     seen: set[tuple[str, date, str]] = set()
     for item in feed.parse(snapshot["ics"], snapshot["timezone"]) if snapshot.get("ics") else []:
         if not span.start <= item.day <= span.end:
             continue
-        group = item.club.casefold()
-        if number := _uid_key(item.uid):
-            seen.add((group, item.day, number))
-        seen.add((group, item.day, item.kind or "groep"))
+        seen |= _calendar_keys(item.club.casefold(), item.day, item)
         yield PlannedItem(
             source_id=item.uid,
             date=item.day,
