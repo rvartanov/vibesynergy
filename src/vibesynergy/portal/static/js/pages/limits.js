@@ -4,7 +4,7 @@
 // text, and you correct it by changing the wording. Every change is kept (old and new
 // text, who, when, the plan revision it caused); an ended limit stays, folded away. A
 // pause of a whole sport read from the words waits for one tap (Confirm the pause). A
-// share link only reads limits: they change the plan.
+// share link with write access writes limits too; the history names the link.
 // Each limit is one closed row (one open at a time, #334); open, it shows the text, how it
 // was understood, a form to change the wording, one to end it, and its history.
 // Nothing saves while you type; a save redraws the page with that limit open.
@@ -24,12 +24,14 @@ const ACTIONS = {
 export const limitFormId = (item) => `limit-${String(item.id).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
 
 // Who made a change, in plain words: you in the portal, an AI app, the AI coach, the CLI.
-function who(author) {
-  if (author === "portal") return t("you, in the portal");
-  if (author === "client:coach-runner") return t("the AI coach");
-  if (author === "cli") return t("the command line");
-  if (String(author || "").startsWith("client:") || String(author || "").startsWith("pat:")) return t("an AI app");
-  return author || "";
+function who(author, name) {
+  const a = String(author || "");
+  if (a === "portal") return t("you, in the portal");
+  if (a === "client:coach-runner") return t("the AI coach");
+  if (a === "cli") return t("the command line");
+  if (a.startsWith("share:")) return name ? t("share link {name}", { name }) : t("a share link");
+  if (a.startsWith("client:") || a.startsWith("pat:")) return name || t("an AI app");
+  return a;
 }
 
 function summaryLine(item) {
@@ -49,7 +51,7 @@ function historyHtml(item) {
     const plan = h.revision
       ? ` · <a href="#/planning/season?revision=${encodeURIComponent(h.revision)}">${esc(t("plan revision {n}", { n: h.revision }))}</a>`
       : "";
-    return `<li><span class="sub">${esc(userDateTime(h.at))} · ${esc(who(h.author))}${plan}</span><br><b>${esc(what)}</b>${words ? `: ${words}` : ""}</li>`;
+    return `<li><span class="sub">${esc(userDateTime(h.at))} · ${esc(who(h.author, h.author_name))}${plan}</span><br><b>${esc(what)}</b>${words ? `: ${words}` : ""}</li>`;
   }).join("");
   return `<details class="collapsible limit-history" name="limit-history"><summary>${esc(t("History ({n})", { n: (item.history || []).length }))}</summary><ol class="plain limit-history-list">${rows}</ol></details>`;
 }

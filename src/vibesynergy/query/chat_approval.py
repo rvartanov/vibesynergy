@@ -13,8 +13,9 @@ athlete already agreed to the change in the chat, that second step only costs ti
   (``idempotency_key`` per author; a replay returns the first result and changes nothing,
   the same key for another change is refused, see #304).
 - Only the plan's own small changes (``CHAT_TOOLS``): a session set, moved, skipped or put
-  back, a week note and a weekly target. Never the builder settings, thresholds, races,
-  the athlete's limits (#332), the knowledge base, a whole revision or anything in Garmin
+  back, a week note and a weekly target, and the athlete's limits (``LIMIT_TOOLS``, #332:
+  added, changed or ended; undone with the plan revision it caused). Never the builder
+  settings, thresholds, races, the knowledge base, a whole revision or anything in Garmin
   itself.
 - **Safety first** (``blockers``): a change the checks hold back is still a proposal, with
   the reason returned: a day outside the plan horizon or in the past, the season layer of a
@@ -58,6 +59,13 @@ CHAT_TOOLS = (
     "vibesynergy_plan_week_set",
     "vibesynergy_plan_target_set",
 )
+# A limit (#332): its own words, so only the yes is checked; its undo is the revision's.
+LIMIT_TOOLS = (
+    "vibesynergy_limit_add",
+    "vibesynergy_limit_change",
+    "vibesynergy_limit_end",
+)
+REVERT_TOOL = "vibesynergy_plan_revision_revert"
 CONFIRMATION_LIMIT = 200
 KEY_LIMIT = 120
 NOTICE_DAYS = 7  # applied changes listed under Waiting for you (with Undo)
@@ -68,8 +76,8 @@ SETTING_LABEL = "May apply plan changes I agreed to in the chat"
 HELD = {
     "setting_off": "this app may not apply changes the athlete agreed to in the chat: he can "
     f"switch on '{SETTING_LABEL}' for it in Settings → Sharing → Coach apps",
-    "tool": "only a session set, moved, skipped or put back, a week note and a weekly target "
-    "can be applied from a chat; this change waits for the athlete",
+    "tool": "only a session set, moved, skipped or put back, a week note, a weekly target and "
+    "a limit can be applied from a chat; this change waits for the athlete",
     "not_yes": "the athlete's words do not read as an explicit yes",
     "season": "a week's phase, kind or hours is season planning",
     "past": "the day is in the past",
@@ -292,6 +300,8 @@ def blockers(
     """Why this change may not apply by itself (``HELD`` codes); empty when it may."""
     from vibesynergy.query import plan_model, plan_proposals
 
+    if tool in LIMIT_TOOLS:
+        return [] if plan_proposals.is_yes(confirmation) else ["not_yes"]
     if tool not in CHAT_TOOLS:
         return ["tool"]
     out: list[str] = []
@@ -468,6 +478,8 @@ def _undo_check(conn: Any, row: dict[str, Any], plan_id: str | None) -> str | No
         return "This change has no undo."
     if undo.get("plan_id") and undo["plan_id"] != plan_id:
         return "The plan was replaced since; this change cannot be undone any more."
+    if tool == REVERT_TOOL:
+        return None  # a limit's revision: the revert itself keeps what changed since
     if tool.startswith("vibesynergy_plan_session_"):
         found = _session(conn, str(args.get("session_id") or ""))
         if found is None or found["version"] != row["version"]:
@@ -660,13 +672,14 @@ def apply(
     from vibesynergy.query import plan_model, plan_proposals
 
     engine = rt.engine
-    if tool not in CHAT_TOOLS:
-        # Never a limit (#332), a builder setting or a race: those wait for the athlete.
+    limit = tool in LIMIT_TOOLS
+    if tool not in CHAT_TOOLS and not limit:
+        # Never a builder setting, a race or a whole revision: those wait for the athlete.
         raise ChatError(HELD["tool"])
     if not (reason or "").strip():
         raise ChatError("a reason is required")
     summary = plan_proposals.describe(engine, tool, arguments)
-    back = inverse(engine, tool, arguments)
+    back = None if limit else inverse(engine, tool, arguments)
     try:
         with engine.begin() as conn:
             ident = conn.execute(
@@ -693,12 +706,18 @@ def apply(
         return {**found, "replay": True}
     words = f"{reason.strip()} (agreed in chat with {app}: “{confirmation}”)"
     try:
-        out = plan_proposals.execute(engine, tool, arguments, author=author, reason=words)
+        out = plan_proposals.execute(engine, tool, arguments, author=author, reason=words, rt=rt)
     except Exception:
         with engine.begin() as conn:  # nothing applied: the key may be used again
             conn.execute(plan_chat_change.delete().where(plan_chat_change.c.id == ident))
         raise
     version = out.get("version")
+    if limit:
+        # A limit's "version" is the plan revision it caused: its undo reverts that
+        # revision, which also takes the limit back (limits.undo_revision).
+        if version:
+            back = {"tool": REVERT_TOOL, "arguments": {"revision_id": int(version)}}
+        version = None
     if (
         back is not None
         and tool == "vibesynergy_plan_session_set"

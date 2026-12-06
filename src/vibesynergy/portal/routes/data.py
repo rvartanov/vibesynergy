@@ -242,8 +242,14 @@ def register(kit: PortalKit) -> None:
             raise ValueError("the date is in the future")
         return diary_changed(journal.set_sleep_incomplete(engine, when, request.incomplete))
 
-    def _limit_saved(saved: dict[str, Any], lang: str) -> dict[str, Any]:
-        followed = limits.follow(rt, saved, author="portal", today=today())
+    def _limit_author(http: Request) -> str:
+        """Who writes a limit: the athlete in his portal, or the share link it came through
+        (``share:<id>``), so the history names the link."""
+        link = http.scope.get("vibesynergy_share")
+        return f"share:{link.id}" if link is not None else "portal"
+
+    def _limit_saved(saved: dict[str, Any], lang: str, author: str) -> dict[str, Any]:
+        followed = limits.follow(rt, saved, author=author, today=today())
         item = limits.get(engine, saved["limit"]["id"], today(), translator(lang))
         # When it would leave too little of the plan (a workout without any exercise, most
         # sessions paused), said in the athlete's language.
@@ -251,41 +257,40 @@ def register(kit: PortalKit) -> None:
         return diary_changed({**item, "plan": followed, "warnings": warnings})
 
     @router.post("/diary/limit")
-    def diary_limit_add(request: LimitRequest, lang: str = "en") -> dict[str, Any]:
+    def diary_limit_add(request: LimitRequest, http: Request, lang: str = "en") -> dict[str, Any]:
         """A new limit in the athlete's own words (#332); the plan follows at once."""
+        author = _limit_author(http)
         saved = limits.add(
             engine,
             request.text or "",
-            author="portal",
+            author=author,
             today=today(),
             injury_id=request.injury_id,
         )
-        return _limit_saved(saved, lang)
+        return _limit_saved(saved, lang, author)
 
     @router.post("/diary/limit/{limit_id}")
     def diary_limit_change(
-        limit_id: str, request: LimitRequest, lang: str = "en"
+        limit_id: str, request: LimitRequest, http: Request, lang: str = "en"
     ) -> dict[str, Any]:
         """Change a limit's wording (``action`` change, ``text``), confirm the sport pauses
         read from it (``action`` confirm: one tap, only then the plan leaves those sessions
         out) or end it (``action`` end, ``reason``: for an advised limit, who cleared it).
-        Kept in its history. Only the athlete himself: a share link reads limits, never
-        writes them."""
+        Kept in its history, with who: the athlete, or the share link it came through."""
+        author = _limit_author(http)
         if request.action == "confirm":
             saved = limits.change(
-                engine, limit_id, author="portal", today=today(), confirm_sports=True
+                engine, limit_id, author=author, today=today(), confirm_sports=True
             )
         elif request.action == "end":
             saved = limits.end(
-                engine, limit_id, author="portal", today=today(), reason=request.reason
+                engine, limit_id, author=author, today=today(), reason=request.reason
             )
         elif request.action in (None, "change"):
-            saved = limits.change(
-                engine, limit_id, author="portal", today=today(), text=request.text
-            )
+            saved = limits.change(engine, limit_id, author=author, today=today(), text=request.text)
         else:
             raise ValueError("action is change, confirm or end")
-        return _limit_saved(saved, lang)
+        return _limit_saved(saved, lang, author)
 
     @router.post("/diary/injury")
     def diary_injury(request: InjuryRequest) -> dict[str, Any]:

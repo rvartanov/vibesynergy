@@ -48,7 +48,6 @@ OWNER_ONLY = {
     ("POST", "/prefs"),
     ("POST", "/activity-effort"),  # the owner's own RPE
     ("POST", "/diary/sleep-incomplete"),  # marking a night is the owner's (#53)
-    ("POST", "/diary/limit"),  # a limit changes the plan: a link only reads limits (#332)
     ("POST", "/race-priority"),
     ("GET", "/activity-annotation-preview"),  # publishing to Strava/Garmin is the owner's
     ("GET", "/activity-publication-preview"),

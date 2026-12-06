@@ -557,14 +557,16 @@ provider or model, and the server enforces them for every write tool
   `exclude`, `adjust` or `allow` and `said` (his instruction), `until`, `review_on`, `kind`
   `advised` or `preference`), `understood` (the reading in words), `read_by` (`parser` or
   `ai`) and `history` (every change: old and new text and reading, who, when, the plan
-  `revision` it caused).
+  `revision` it caused; `author_name`: the app's or share link's name).
   `vibesynergy_limit_add(text, confirm_sports)`, `vibesynergy_limit_change(limit_id, text |
-  reading | confirm_sports)` and `vibesynergy_limit_end(limit_id, reason)` follow the plan's
-  rules, because a limit changes the plan: the athlete's own agent writes at once; an AI
-  coach's change is a proposal under Waiting for you (`status` `waiting`), the primary AI
-  coach's at once with `approval_id`. Never through a chat agreement (#319). One exception:
-  the primary AI coach may narrow a reading at once (fewer or narrower sports and exercises, a
-  milder action, an earlier end: a false positive dropped); anything wider is a proposal.
+  reading | confirm_sports)` and `vibesynergy_limit_end(limit_id, reason)` are plan tools
+  (`diary.write`): the athlete's own agent and the primary AI coach write at once, a
+  corrected reading included (wider or narrower); the history names the app and the plan
+  revision has undo. An advisory AI coach's change is a proposal under Waiting for you
+  (`status` `waiting`), or, with the athlete's chat setting for that app on (#319),
+  `athlete_confirmed`, `confirmation` and `idempotency_key` apply what he agreed to in the
+  chat at once; its undo reverts the plan revision it caused. A share link with write access
+  to the complaints or the diary writes limits too (history author `share:<id>`).
   The parser is careful: it never pauses a sport by itself (only `suggested_sports`), a
   qualifier ("from the floor", "with a barbell", "heavy") or a condition after an exercise
   makes it `adjust` instead of `exclude`, "X is fine" keeps X, and a "no" that is not about
@@ -580,8 +582,8 @@ provider or model, and the server enforces them for every write tool
   (`vibesynergy_plan_revision_revert`) also takes the limit back (history `undo`).
   Active limits are also in `vibesynergy_injuries` (`limits`) and
   `vibesynergy_coach_state` (`limits`) and in the AI coach's safety context.
-  `vibesynergy_limit_from_memory(item_id, apply)` (`coach.write`; the athlete's own agent,
-  or the primary AI coach with `approval_id`) moves a coach-memory constraint into a limit
+  `vibesynergy_limit_from_memory(item_id, apply)` (`coach.write`; the athlete's own agent
+  or the primary AI coach) moves a coach-memory constraint into a limit
   with its text word for word (`origin` `memory:<id>`), retires the memory item and lets the
   plan follow; without `apply` it is a dry run. An interrupted move finishes on the next
   call. The command line has the same: `vibesynergy limits list` and

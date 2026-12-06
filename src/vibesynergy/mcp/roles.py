@@ -113,7 +113,8 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_checkin": OPEN,
     "vibesynergy_sleep_check_set": OPEN,
     "vibesynergy_log_injury": OPEN,
-    # A limit changes the plan (#332): the plan's rules, never the chat agreement (#319).
+    # A limit changes the plan (#332): the primary AI coach writes it itself
+    # (plan_proposals.gate); an advisory one proposes or applies a chat agreement (#319).
     "vibesynergy_limit_add": PLAN,
     "vibesynergy_limit_change": PLAN,
     "vibesynergy_limit_end": PLAN,

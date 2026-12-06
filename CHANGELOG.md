@@ -21,9 +21,11 @@ The short "What changed" the portal shows after an update is in
   back): strength, mobility and core workouts leave out excluded exercises and say so, an
   exercise to take care with carries your words on its step, a paused sport gets no
   sessions until its date. Every change is kept with the plan revision it caused; an ended
-  limit stays in the history. A share link only reads limits. AI apps get
+  limit stays in the history, with who changed it: you, a share link with write access, or
+  an AI app by name. AI apps get
   `vibesynergy_limits`, `vibesynergy_limit_add`, `vibesynergy_limit_change` and
-  `vibesynergy_limit_end` (an AI coach's change is a proposal you approve), limits in
+  `vibesynergy_limit_end` (your primary AI coach writes at once with undo, an advisory one
+  proposes or applies what you agreed to in the chat when you let it), limits in
   `vibesynergy_injuries` and `vibesynergy_coach_state`, and `vibesynergy_limit_from_memory`
   (and `vibesynergy limits from-memory`) to move a coach-memory item into a limit word for
   word.

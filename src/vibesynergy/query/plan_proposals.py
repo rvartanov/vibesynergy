@@ -232,12 +232,16 @@ def execute(
     from vibesynergy.query import limits, plan_model
 
     if tool in limits.TOOLS:
+        from vibesynergy.core.timeutil import today_in
+
+        # The athlete's own date, not UTC: a limit starts, and its revision begins, on his day.
+        zone = getattr(getattr(rt, "settings", None), "timezone", None)
         return limits.execute(
             rt if rt is not None else engine,
             tool,
             arguments,
             author=author,
-            today=utc_now().date(),
+            today=today_in(zone) if zone else utc_now().date(),
             reason=reason,
         )
     if tool in RACE_TOOLS:
@@ -625,9 +629,13 @@ def gate(
     ``requested``: the athlete asked for this change himself (a builder setting, race or
     event, #245; the request is checked by the tool): the primary AI coach carries it out
     at once, his request being his yes. An advisory AI coach still proposes."""
+    from vibesynergy.query import limits
+
     role = roles.current(engine)
     if role == roles.OWN:
         return None
+    if role == roles.PRIMARY and tool in limits.TOOLS:
+        return None  # a limit (#332): the primary AI coach writes it, named in its history
     if role == roles.PRIMARY and requested and (tool in RACE_TOOLS or tool == SETTINGS_TOOL):
         return None
     if role == roles.PRIMARY and (approval_id or "").strip():

@@ -1206,10 +1206,11 @@ ITEMS: tuple[Item, ...] = (
         "332-ai-limits",
         "ai",
         "vibesynergy_limits, vibesynergy_limit_add, vibesynergy_limit_change and "
-        "vibesynergy_limit_end keep the athlete's limits with the plan's rights: an AI coach's "
-        "change is a proposal (the primary's at once with approval_id; it may narrow a reading "
-        "at once). Limits are in vibesynergy_injuries and vibesynergy_coach_state; "
-        "vibesynergy_limit_from_memory moves a coach-memory item into a limit word for word.",
+        "vibesynergy_limit_end keep the athlete's limits as plan tools: the primary AI coach "
+        "writes at once, a corrected reading included, named in the history and with undo; an "
+        "advisory one proposes, or applies a chat agreement when the app may. Limits are in "
+        "vibesynergy_injuries and vibesynergy_coach_state; vibesynergy_limit_from_memory moves "
+        "a coach-memory item into a limit word for word.",
     ),
 )
 

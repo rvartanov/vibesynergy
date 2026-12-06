@@ -37,6 +37,8 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/diary/note",
             "/diary/checkin",
             "/diary/injury",
+            "/diary/limit",
+            "/diary/limit/",
         ),
     },
     # The workout's photos and videos too (#114): never a removed one, never the original file.
@@ -77,8 +79,9 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
     "recovery": {"read": ("/recovery",)},
     "injuries": {
         "read": ("/injuries",),
-        # Limits (#332) change the plan: a link reads them, never writes them.
-        "write": ("/diary/injury",),
+        # Limits (#332) with the complaints: a link with write access writes them too, and
+        # the history names the link.
+        "write": ("/diary/injury", "/diary/limit", "/diary/limit/"),
     },
     "body": {"read": ("/body", "/body-summary")},
     "correlations": {"read": ("/correlate", "/catalog")},

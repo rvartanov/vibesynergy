@@ -223,13 +223,13 @@ export async function render(view, ctx) {
     <section class="card" aria-labelledby="complaints-now"><h2 id="complaints-now">${esc(t("Now ({n})", { n: open.length }))}</h2>
       ${open.length ? list(open) : `<p class="empty">${esc(t("Nothing hurts. Good."))}</p>`}</section>
     ${healed.length ? `<details class="card collapsible complaints-healed"${healed.some((i) => i.id === ctx.openId) ? " open" : ""}><summary>${esc(t("Healed ({n})", { n: healed.length }))}</summary>${list(healed)}</details>` : ""}
-    ${limitsHtml(data.limits || [], { canWrite: canWrite && !share, openId: ctx.openLimit })}
+    ${limitsHtml(data.limits || [], { canWrite, openId: ctx.openLimit })}
     <p class="sub">${esc(t(data.note))}</p>`;
   oneOpenPerGroup(view);
   for (const li of view.querySelectorAll(".complaint-item")) bindItem(li, view, ctx, state);
   if (canWrite) bindAdd(view, ctx, state);
-  // Limits change the plan (#332): only the athlete, never through a share link.
-  if (canWrite && !share) {
+  // Limits (#332) with the complaints: a share link with write access writes them too.
+  if (canWrite) {
     bindLimits(view, {
       post,
       dropForm,

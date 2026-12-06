@@ -292,11 +292,34 @@ def _date_after(words: str, text: str, today: date) -> date | None:
     return None
 
 
-def _clauses(text: str) -> list[str]:
+def _names_exercise(clause: str) -> bool:
+    low = clause.casefold()
+    return any(re.search(words, low) for words, _code, _label in _EXERCISES)
+
+
+def _clauses(text: str) -> list[tuple[str, str]]:
     """The text cut where a new thought starts: a full stop, comma, semicolon or line, and
-    "but" or "maar" ("and" joins: "no squats and lunges" is one thought). As written."""
-    parts = re.split(r"[;,\n]|\.(?:\s|$)|\b(?:but|maar)\b", text, flags=re.IGNORECASE)
-    return [" ".join(p.split()) for p in parts if p and p.strip()]
+    "but" or "maar" ("and" joins: "no squats and lunges" is one thought). As written.
+
+    Per clause also its **instruction**: the clause with what follows it in the same
+    sentence up to the next clause that names an exercise ("RDL only to knee height, back
+    neutral"). That is what a workout quotes for the exercise; a sentence that names no
+    exercise (the complaint itself) is never quoted."""
+    out: list[tuple[str, str]] = []
+    for sentence in re.split(r"[;\n]|\.(?:\s|$)", text):
+        parts = [
+            " ".join(p.split())
+            for p in re.split(r",|\b(?:but|maar)\b", sentence, flags=re.IGNORECASE)
+            if p and p.strip()
+        ]
+        for i, clause in enumerate(parts):
+            words = [clause]
+            for after in parts[i + 1 :]:
+                if _names_exercise(after):
+                    break
+                words.append(after)
+            out.append((clause, ", ".join(words)))
+    return out
 
 
 # What may follow a paused sport and still leave the whole sport paused: a period, nothing
@@ -309,10 +332,21 @@ _PERIOD_TAIL = re.compile(
 )
 
 
+SAID_MAX = 140
+
+
+def short(text: str, limit: int = SAID_MAX) -> str:
+    """At most ``limit`` characters, cut at a word, never in one."""
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:")
+    return cut + "…"
+
+
 def _said(clause: str) -> str:
-    """The athlete's instruction as a workout can quote it: short, no quote marks."""
-    words = re.sub(r"[\"“”\\]", "", clause).strip(" .")
-    return words if len(words) <= 80 else words[:77].rstrip() + "…"
+    """The athlete's instruction as a workout can quote it: no quote marks, at most
+    ``SAID_MAX`` characters, cut at a word."""
+    return short(re.sub(r"[\"“”\\]", "", clause).strip(" ."))
 
 
 def _sport_pause(folded: str, today: date) -> tuple[list[str], date | None]:
@@ -360,7 +394,7 @@ def parse(text: str, today: date) -> dict[str, Any]:
     suggested: list[str] = []
     before: date | None = None
     strength = {EXCLUDE: 2, ADJUST: 1, ALLOW: 0}
-    for clause in _clauses(text):
+    for clause, instruction in _clauses(text):
         low = _BENIGN.sub(" ", clause.casefold())
         care = bool(_CARE.search(low))
         allow = bool(_ALLOW.search(low))
@@ -383,14 +417,13 @@ def parse(text: str, today: date) -> dict[str, Any]:
                 else:
                     continue  # named without a request: nothing to do
                 known = exercises.get(code)
-                # The stricter reading wins when an exercise is named twice.
+                said = _said(instruction)
+                # The stricter reading wins when an exercise is named twice; with the same
+                # action both instructions are kept.
                 if known is None or strength[action] > strength[known["action"]]:
-                    exercises[code] = {
-                        "code": code,
-                        "label": label,
-                        "action": action,
-                        "said": _said(clause),
-                    }
+                    exercises[code] = {"code": code, "label": label, "action": action, "said": said}
+                elif strength[action] == strength[known["action"]] and said not in known["said"]:
+                    known["said"] = _said(f"{known['said']}; {said}")
                 break
         if named:
             continue
@@ -471,8 +504,10 @@ def check_reading(reading: Any) -> dict[str, Any]:
         if action not in (EXCLUDE, ADJUST, ALLOW):
             raise ValueError("reading.exercises: action is exclude, adjust or allow")
         said = item.get("said")
-        if said is not None and (not isinstance(said, str) or len(said) > 120):
-            raise ValueError("reading.exercises: said is the athlete's words, at most 120")
+        if said is not None and (not isinstance(said, str) or len(said) > 2 * SAID_MAX):
+            raise ValueError(
+                f"reading.exercises: said is the athlete's words, at most {2 * SAID_MAX}"
+            )
         label = str(item.get("label") or words or code)[:80]
         out = {"label": label, "action": action}
         if code:
@@ -605,42 +640,6 @@ def confirmed(reading: dict[str, Any], keep: list[str] | None = None) -> dict[st
 
 
 _STRICT = {EXCLUDE: 2, ADJUST: 1, ALLOW: 0}
-
-
-def _covers(old: dict[str, Any], new: dict[str, Any]) -> bool:
-    """Whether the old rule already holds the new one (same or wider exercise)."""
-    if new.get("label_contains") or old.get("label_contains"):
-        return (new.get("label_contains") or "").casefold() == (
-            old.get("label_contains") or ""
-        ).casefold() and (new.get("code") or "") == (old.get("code") or "")
-    code, pattern = str(new.get("code") or ""), str(old.get("code") or "")
-    return bool(pattern) and (code == pattern or code.startswith(pattern + "/"))
-
-
-def narrows(old: dict[str, Any], new: dict[str, Any]) -> bool:
-    """Whether ``new`` asks less than ``old`` or the same: fewer or narrower sports and
-    exercises, a milder action, an earlier end. An AI coach's correction of the reading
-    may do that at once (a false positive dropped); anything wider waits for the athlete.
-    Suggestions have no effect on the plan and are free."""
-    old, new = old or {}, new or {}
-    if not set(new.get("sports") or []) <= set(old.get("sports") or []):
-        return False
-    old_rules = [r for r in old.get("exercises") or [] if r["action"] != ALLOW]
-    for rule in new.get("exercises") or []:
-        if rule["action"] == ALLOW:
-            continue
-        if not any(
-            _covers(o, rule) and _STRICT[rule["action"]] <= _STRICT[o["action"]] for o in old_rules
-        ):
-            return False
-    new_allows = [r for r in new.get("exercises") or [] if r["action"] == ALLOW]
-    for kept in (r for r in old.get("exercises") or [] if r["action"] == ALLOW):
-        if not any(_covers(n, kept) for n in new_allows):
-            return False  # an exception taken away leaves more out
-    old_until, new_until = old.get("until"), new.get("until")
-    if old_until is not None and (new_until is None or new_until > old_until):
-        return False
-    return not (old.get("kind") == "advised" and new.get("kind") != "advised")
 
 
 def add(
@@ -925,10 +924,35 @@ def _history_out(row: dict[str, Any]) -> dict[str, Any]:
         "old_reading": row["old_reading"],
         "new_reading": row["new_reading"],
         "author": row["author"],
+        "author_name": None,
         "at": row["at"].isoformat(),
         "revision": row["revision"],
         "reason": row["reason"],
     }
+
+
+def author_names(engine: Engine, authors: set[str]) -> dict[str, str]:
+    """Who wrote a history row, by name: an AI app (``client:<id>``, ``pat:<id>``) by the
+    name the athlete gave it, a share link (``share:<id>``) by its title."""
+    from vibesynergy.query import chat_approval
+    from vibesynergy.store.schema import share_link
+
+    out: dict[str, str] = {}
+    links = sorted(a.removeprefix("share:") for a in authors if a.startswith("share:"))
+    if links:
+        with engine.connect() as conn:
+            for row in conn.execute(
+                select(share_link.c.id, share_link.c.title).where(share_link.c.id.in_(links))
+            ):
+                out[f"share:{row.id}"] = row.title
+    for author in authors:
+        if author == "client:coach-runner" or not author.startswith(("client:", "pat:")):
+            continue
+        client = author.removeprefix("client:")
+        name = chat_approval.app_name(engine, client)
+        if name and name != client:
+            out[author] = name
+    return out
 
 
 def listing(
@@ -953,9 +977,12 @@ def listing(
                 )
             ).mappings()
         ]
+    names = author_names(engine, {c["author"] for c in changes})
     by_limit: dict[str, list[dict[str, Any]]] = {}
     for c in changes:
-        by_limit.setdefault(c["limit_id"], []).append(_history_out(c))
+        item = _history_out(c)
+        item["author_name"] = names.get(c["author"])
+        by_limit.setdefault(c["limit_id"], []).append(item)
     out = [_out(r, by_limit.get(r["id"], []), today, tr) for r in rows]
     out.sort(key=lambda item: item["status"] != ACTIVE)
     return out
@@ -1091,8 +1118,8 @@ def filter_exercises(
                 cues.append(said)
         if not excluded:
             # The athlete's own words on that exercise's step, so the watch shows them.
-            step = f"{label}: {'; '.join(cues)}" if cues else f"{label} (!)"
-            kept.append({**exercise, "label": step[:100]})
+            step = f"{label}: {short('; '.join(cues))}" if cues else f"{label} (!)"
+            kept.append({**exercise, "label": step})
     return kept, list(touched.values())
 
 
@@ -1109,8 +1136,7 @@ def workout_lines(changed: list[dict[str, Any]], lang: str) -> list[str]:
         if item["adjusted"]:
             parts.append(tr("take care with {what}", what=", ".join(item["adjusted"])))
         said = "; ".join(item.get("said") or [])
-        if len(said) > 120:
-            said = said[:117].rstrip() + "…"
+        said = short(said, 2 * SAID_MAX)
         what = "; ".join(parts) + (f" (“{said}”)" if said else "")
         out.append(tr("Adjusted for your limit: {what}.", what=what))
     return out

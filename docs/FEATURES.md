@@ -767,8 +767,10 @@ Details: [SOURCES.md](SOURCES.md).
   warning when a limit would leave too little of the plan. Agreements and past days stay as
   they are. Every change is kept (old and new text, the reading, who, when and the plan
   revision it caused); an ended limit folds away and is never deleted. Ending a limit a
-  professional advised asks who cleared it. An AI coach's limit, change or end is a proposal
-  under Waiting for you; a share link only reads limits. One limit is open at a time.
+  professional advised asks who cleared it. Your own agent and your primary AI coach write
+  limits at once (named in the history, with undo); an advisory AI coach proposes, or applies
+  what you agreed to in the chat when you let that app. A share link with write access to
+  your complaints writes them too, named in the history. One limit is open at a time.
 - **Diary**: notes with dates and tags (e.g. sick, travel), linked to activities, and day by
   day your notes, morning check-ins (stay in VibeSynergy) and workouts; optional private copy
   of notes to intervals.icu. The check-in is made on Today or with +.

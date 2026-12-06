@@ -295,6 +295,33 @@ def test_render_leaves_out_an_excluded_exercise_and_says_why() -> None:
     assert "(“only to knee height”)" in careful["text"]
 
 
+def test_the_cue_is_the_instruction_that_names_the_exercise_never_the_complaint() -> None:
+    complaint = "My lower back gets stiff after long days at the desk"
+    words = (
+        f"{complaint}. No deadlift from the floor. "
+        "RDL only to knee height, back neutral and slow on the way down."
+    )
+    reading = limits.parse(words, TODAY)
+    rule = {"id": "lim_x", "text": words, "exercises": reading["exercises"]}
+    method_exercises = [
+        {"code": "DEADLIFT/ROMANIAN_DEADLIFT", "label": "Romanian deadlift"},
+        {"code": "DEADLIFT/BARBELL_DEADLIFT", "label": "Deadlift"},
+        {"code": "PLANK/PLANK", "label": "Plank"},
+    ]
+    kept, _changed = limits.filter_exercises(method_exercises, [rule])
+    steps = {e["code"]: e["label"] for e in kept}
+    rdl = steps["DEADLIFT/ROMANIAN_DEADLIFT"]
+    assert "only to knee height, back neutral and slow on the way down" in rdl
+    assert "…" not in rdl
+    assert "from the floor" in steps["DEADLIFT/BARBELL_DEADLIFT"]
+    assert steps["PLANK/PLANK"] == "Plank"
+    assert not any(complaint.casefold() in label.casefold() for label in steps.values())
+    assert not any("desk" in e.get("said", "") for e in reading["exercises"])
+    # Cut, when ever needed, at a word and not in it.
+    long = limits.short("word " * 60)
+    assert len(long) <= limits.SAID_MAX and long.endswith("word…")
+
+
 def test_a_long_limit_shows_its_instruction_not_its_start() -> None:
     method = workout_method.seed_method()
     template, params = _strength_template(method)
@@ -563,7 +590,7 @@ def test_the_complaints_page_shows_limits_understood_and_correctable(runtime) ->
 PUBLIC = "server.example.ts.net"
 
 
-def test_a_share_link_only_reads_limits_even_with_write(runtime) -> None:
+def test_a_share_link_with_write_access_writes_limits_named_in_the_history(runtime) -> None:
     from dataclasses import replace
 
     from vibesynergy.api.app import create_app
@@ -573,23 +600,35 @@ def test_a_share_link_only_reads_limits_even_with_write(runtime) -> None:
 
     for pages in (("injuries",), ("diary",)):
         writer = Share("y", "physio", pages, can_write=True)
-        assert writer.allows("GET", "/injuries")
-        assert not writer.allows("POST", "/diary/limit")
-        assert not writer.allows("POST", "/diary/limit/lim_1")
-        assert writer.allows("POST", "/diary/injury")  # complaints stay as they were
+        assert writer.allows("POST", "/diary/limit")
+        assert writer.allows("POST", "/diary/limit/lim_1")
+        reader = Share("z", "physio", pages, can_write=False)
+        assert not reader.allows("POST", "/diary/limit")
     settings = replace(runtime.settings, server={"public_url": f"https://{PUBLIC}"})
     rt = Runtime.open(settings)
     try:
         client = TestClient(create_app(rt, with_mcp=False), base_url=f"https://{PUBLIC}")
-        code, _ = share.create(rt.engine, "Physio", ["injuries"], can_write=True)
-        base = f"/vibesynergy/share/{code}"
         headers = {"x-vibesynergy": "portal", "origin": f"https://{PUBLIC}"}
-        assert client.get(f"{base}/api/injuries").status_code == 200
+        code, _ = share.create(rt.engine, "Physio", ["injuries"], can_write=False)
         refused = client.post(
-            f"{base}/api/diary/limit", json={"text": "no planks"}, headers=headers
+            f"/vibesynergy/share/{code}/api/diary/limit",
+            json={"text": "no planks"},
+            headers=headers,
         )
         assert refused.status_code == 403
-        assert limits.listing(rt.engine, TODAY) == []
+        code, link = share.create(rt.engine, "Physio", ["injuries"], can_write=True)
+        base = f"/vibesynergy/share/{code}"
+        added = client.post(f"{base}/api/diary/limit", json={"text": "no planks"}, headers=headers)
+        assert added.status_code == 200, added.text
+        item = added.json()["data"]
+        ended = client.post(
+            f"{base}/api/diary/limit/{item['id']}", json={"action": "end"}, headers=headers
+        )
+        assert ended.status_code == 200, ended.text
+        (listed,) = limits.listing(rt.engine, TODAY)
+        link_id = link["id"] if isinstance(link, dict) else link
+        assert [h["author"] for h in listed["history"]] == [f"share:{link_id}"] * 2
+        assert listed["history"][0]["author_name"] == "Physio"
     finally:
         rt.close()
 
@@ -614,7 +653,7 @@ def _data(result) -> dict:
     return result.structured_content["data"]
 
 
-def test_mcp_limit_tools_follow_the_plan_rules(runtime) -> None:
+def test_mcp_limit_rights_own_and_primary_direct_advisory_proposes(runtime) -> None:
     from vibesynergy.query import plan_proposals
 
     roles.set_role(runtime.engine, "oa-advisor", roles.ADVISORY)
@@ -626,75 +665,40 @@ def test_mcp_limit_tools_follow_the_plan_rules(runtime) -> None:
     )
     assert read_only.is_error and "isn't allowed" in read_only.content[0].text
 
-    # The athlete's own agent writes at once.
+    # The athlete's own agent and the primary AI coach write at once, named in the history.
     added = _data(_call(runtime, "oa-own", diary, "vibesynergy_limit_add", text="no planks"))
     assert added["understood"].startswith("Leave out planks")
+    lunges = _data(_call(runtime, "oa-primary", diary, "vibesynergy_limit_add", text="no lunges"))
+    assert lunges["status"] == "active"
+    assert lunges["history"][0]["author"] == "client:oa-primary"
 
-    # An advisory and a primary AI coach without approval: a proposal, nothing written.
-    for client in ("oa-advisor", "oa-primary"):
-        held = _data(_call(runtime, client, diary, "vibesynergy_limit_add", text="no lunges"))
-        assert held["status"] == "waiting" and held["written"] is False
-        assert held["proposal"]["summary"]["action"] == "limit_add"
-    assert [x["text"] for x in limits.listing(runtime.engine, TODAY)] == ["no planks"]
-    proposal = plan_proposals.pending(runtime.engine)[0]
-    approved = plan_proposals.approve(runtime, proposal["id"])
-    assert approved["status"] == "approved"
-    assert "no lunges" in [x["text"] for x in limits.listing(runtime.engine, TODAY)]
-
-    # The primary with an approval reference writes at once.
-    with_ref = _data(
-        _call(
-            runtime,
-            "oa-primary",
-            diary,
-            "vibesynergy_limit_end",
-            limit_id=added["id"],
-            approval_id=f"proposal:{proposal['id']}",
-        )
-    )
-    assert with_ref["status"] == "ended"
-
-    # Ending, and changing the words, by an AI coach without approval: a proposal.
-    lunges = next(x for x in limits.listing(runtime.engine, TODAY) if x["text"] == "no lunges")
-    held = _data(
-        _call(runtime, "oa-primary", diary, "vibesynergy_limit_end", limit_id=lunges["id"])
-    )
-    assert held["status"] == "waiting"
-    assert limits.get(runtime.engine, lunges["id"], TODAY)["status"] == "active"
-
-    # Reading corrections: the primary may narrow at once (lunges with care instead of
-    # left out); anything wider, and an advisory's narrowing, is a proposal.
-    narrower = {"exercises": [{"code": "LUNGE", "label": "lunges", "action": "adjust"}]}
-    corrected = _data(
+    # The primary corrects the reading at once, also one that asks less.
+    loosening = {"exercises": [], "until": (TODAY + timedelta(days=1)).isoformat()}
+    changed = _data(
         _call(
             runtime,
             "oa-primary",
             diary,
             "vibesynergy_limit_change",
             limit_id=lunges["id"],
-            reading=narrower,
+            reading=loosening,
         )
     )
-    assert (
-        corrected["read_by"] == "ai" and "take care with lunges" in corrected["understood"].lower()
+    assert changed["read_by"] == "ai" and changed["reading"]["exercises"] == []
+    history = limits.get(runtime.engine, lunges["id"], TODAY)["history"]
+    assert history[0]["action"] == "reading" and history[0]["author"] == "client:oa-primary"
+    assert history[0]["old_reading"]["exercises"]  # the old reading is kept
+    ended = _data(
+        _call(runtime, "oa-primary", diary, "vibesynergy_limit_end", limit_id=added["id"])
     )
-    wider = {
-        "exercises": [{"code": "LUNGE", "label": "lunges", "action": "exclude"}],
-        "sports": ["run"],
-    }
-    held = _data(
-        _call(
-            runtime,
-            "oa-primary",
-            diary,
-            "vibesynergy_limit_change",
-            limit_id=lunges["id"],
-            reading=wider,
-        )
-    )
-    assert held["status"] == "waiting"
-    assert limits.get(runtime.engine, lunges["id"], TODAY)["reading"]["sports"] == []
-    held = _data(
+    assert ended["status"] == "ended"
+
+    # An advisory AI coach: a proposal, nothing written until the athlete approves it.
+    held = _data(_call(runtime, "oa-advisor", diary, "vibesynergy_limit_add", text="no burpees"))
+    assert held["status"] == "waiting" and held["written"] is False
+    assert held["proposal"]["summary"]["action"] == "limit_add"
+    assert "no burpees" not in [x["text"] for x in limits.listing(runtime.engine, TODAY)]
+    held_change = _data(
         _call(
             runtime,
             "oa-advisor",
@@ -704,60 +708,98 @@ def test_mcp_limit_tools_follow_the_plan_rules(runtime) -> None:
             reading={"exercises": []},
         )
     )
-    assert held["status"] == "waiting"
+    assert held_change["status"] == "waiting"
+    assert plan_proposals.approve(runtime, held["proposal_id"])["status"] == "approved"
+    assert "no burpees" in [x["text"] for x in limits.listing(runtime.engine, TODAY)]
 
     listed = _data(_call(runtime, "oa-reader", frozenset({"read"}), "vibesynergy_limits"))
     assert listed["limits"][0]["history"][0]["author"].startswith("client:")
     injuries = _data(_call(runtime, "oa-reader", frozenset({"read"}), "vibesynergy_injuries"))
-    assert injuries["limits"][0]["text"] == "no lunges"
+    assert {x["text"] for x in injuries["limits"]} >= {"no lunges", "no burpees"}
     state = _data(_call(runtime, "oa-reader", frozenset({"read"}), "vibesynergy_coach_state"))
-    assert state["limits"][0]["id"] == lunges["id"]
+    assert lunges["id"] in [x["id"] for x in state["limits"]]
 
 
-def test_narrowing_is_only_less() -> None:
-    old = limits.check_reading(
-        {
-            "sports": ["swim"],
-            "exercises": [{"code": "SQUAT", "action": "exclude"}],
-            "until": "2027-01-31",
-        }
+def test_an_approved_limit_starts_on_the_athletes_own_day(runtime, monkeypatch) -> None:
+    from vibesynergy.core import timeutil
+    from vibesynergy.query import plan_proposals
+
+    zones: list[str] = []
+
+    def local_day(zone: str) -> date:
+        zones.append(zone)
+        return date(2027, 1, 1)  # already the next day where he lives
+
+    monkeypatch.setattr(timeutil, "today_in", local_day)
+    roles.set_role(runtime.engine, "oa-advisor", roles.ADVISORY)
+    held = _data(
+        _call(
+            runtime,
+            "oa-advisor",
+            frozenset({"read", "diary.write"}),
+            "vibesynergy_limit_add",
+            text="no planks",
+        )
     )
-    assert limits.narrows(old, {**old, "sports": []})
-    assert limits.narrows(old, {**old, "until": "2027-01-10"})
-    narrower = [{"code": "SQUAT/BARBELL_BACK_SQUAT", "action": "adjust", "label": "x"}]
-    assert limits.narrows(old, {**old, "exercises": narrower})
-    assert not limits.narrows(old, {**old, "sports": ["swim", "run"]})
-    assert not limits.narrows(old, {**old, "until": None})  # lasting is longer
-    assert not limits.narrows(old, {**old, "until": "2027-02-28"})
-    wider = [{"code": "LUNGE", "action": "exclude", "label": "lunges"}]
-    assert not limits.narrows(old, {**old, "exercises": [*old["exercises"], *wider]})
-    assert not limits.narrows({**old, "kind": "advised"}, {**old, "kind": None})
+    plan_proposals.approve(runtime, held["proposal_id"])
+    (item,) = limits.listing(runtime.engine, TODAY)
+    assert item["started_on"] == "2027-01-01"
+    assert runtime.settings.timezone in zones
 
 
-def test_a_limit_never_applies_through_a_chat_agreement(runtime) -> None:
+def test_a_limit_agreed_in_the_chat_applies_with_undo_when_the_app_may(runtime) -> None:
     from vibesynergy.query import chat_approval
 
-    found = chat_approval.blockers(
+    _settings(runtime)
+    _plan(runtime)
+    plan_builder.apply(
+        runtime.engine,
+        runtime.settings.data_dir,
+        TODAY,
+        reason="build",
+        author="client:coach-runner",
+        cause={"kind": "build"},
+        horizon_end=TODAY + timedelta(days=8),
+    )
+    roles.set_role(runtime.engine, "oa-advisor", roles.ADVISORY)
+    diary = frozenset({"read", "diary.write"})
+    agreed = {"athlete_confirmed": True, "confirmation": "yes, leave out squats"}
+    # The setting off: a proposal, with the reason.
+    held = _data(
+        _call(runtime, "oa-advisor", diary, "vibesynergy_limit_add", text="no squats", **agreed)
+    )
+    assert held["status"] == "waiting" and held["held_because"] == ["setting_off"]
+    assert limits.listing(runtime.engine, TODAY) == []
+    # Words that are no yes: still a proposal.
+    assert chat_approval.blockers(
         runtime,
         "vibesynergy_limit_add",
-        {"text": "no planks"},
-        confirmation="ja, doe maar",
+        {"text": "no squats"},
+        confirmation="maybe later",
         today=TODAY,
         horizon=(TODAY, TODAY + timedelta(days=8)),
-    )
-    assert found == ["tool"]
-    with pytest.raises(chat_approval.ChatError):
-        chat_approval.apply(
+    ) == ["not_yes"]
+    chat_approval.set_enabled(runtime.engine, "oa-advisor", True)
+    done = _data(
+        _call(
             runtime,
-            tool="vibesynergy_limit_add",
-            arguments={"text": "no planks"},
-            reason="agreed",
-            confirmation="ja",
-            key="k-1",
-            author="client:oa-primary",
-            app="App",
+            "oa-advisor",
+            diary,
+            "vibesynergy_limit_add",
+            text="no squats",
+            idempotency_key="k-1",
+            **agreed,
         )
-    assert limits.listing(runtime.engine, TODAY) == []
+    )
+    assert done["status"] == "applied" and done["written"] is True
+    (item,) = limits.listing(runtime.engine, TODAY)
+    assert item["status"] == "active" and item["history"][0]["author"] == "client:oa-advisor"
+    revision = item["history"][0]["revision"]
+    assert revision and done["undo"]["call"]["tool"] == "vibesynergy_plan_revision_revert"
+    # Undo reverts the revision it caused, which takes the limit back too.
+    chat_approval.undo(runtime, done["change_id"])
+    after = limits.get(runtime.engine, item["id"], TODAY)
+    assert after["status"] == "ended" and after["history"][0]["action"] == "undo"
 
 
 def test_a_coach_memory_item_moves_into_limits_word_for_word(runtime) -> None:
@@ -782,17 +824,16 @@ def test_a_coach_memory_item_moves_into_limits_word_for_word(runtime) -> None:
         apply=True,
     )
     assert refused.is_error and "Refused by this connection's role" in refused.content[0].text
-    # The primary AI coach needs the athlete's approval to move it.
+    # The primary AI coach may (shown here without applying it).
     roles.set_role(runtime.engine, "oa-primary", roles.PRIMARY)
-    unapproved = _call(
+    preview = _call(
         runtime,
         "oa-primary",
         frozenset({"read", "coach.write", "diary.write"}),
         "vibesynergy_limit_from_memory",
         item_id=item["id"],
-        apply=True,
     )
-    assert unapproved.is_error and "approval" in unapproved.content[0].text
+    assert _data(preview)["applied"] is False
     roles.set_role(runtime.engine, "oa-own", roles.OWN)
     no_scope = _call(
         runtime,

@@ -322,6 +322,8 @@ def register(kit: ToolKit) -> None:
         role = roles.current(engine)
         if role == roles.OWN or (approval_id or "").strip():
             return None, []
+        if role == roles.PRIMARY and name in limits.TOOLS:
+            return None, []  # the primary AI coach writes a limit itself (#332)
         try:
             confirmation = chat_approval.clean_confirmation(chat.get("confirmation"))
         except chat_approval.ChatError as exc:
@@ -403,11 +405,12 @@ def register(kit: ToolKit) -> None:
         *,
         requested: bool = False,
         chat: dict[str, Any] | None = None,
+        scope: str = "plan.write",
     ) -> dict[str, Any]:
         """One plan tool call: written when it is approved for this connection's role,
         else stored as a proposal (query.plan_proposals, #118). ``chat``: the athlete's
         agreement in the chat (#319), applied at once when the app may and the checks
-        allow it."""
+        allow it. ``scope``: the scope the write needs (a limit: diary.write)."""
         from vibesynergy.mcp.scopes import scope_denied
         from vibesynergy.query import horizon, plan_model, plan_proposals
 
@@ -440,12 +443,12 @@ def register(kit: ToolKit) -> None:
                     + held["note"]
                 )
             return envelope(held)
-        if "plan.write" not in current_scopes():
-            raise ToolError(scope_denied("plan.write"))
+        if scope not in current_scopes():
+            raise ToolError(scope_denied(scope))
         if (approval_id or "").strip():
             # The plan version says it carries the athlete's yes: a revision keeps it (#229).
             reason = f"{reason} (approved by the athlete, {(approval_id or '').strip()})"
-        if _revision_running() is not None:
+        if name not in limits.TOOLS and _revision_running() is not None:
             # A plan revision runs (#267): the change waits for it and is carried out when
             # it ends, on the plan it leaves.
             from vibesynergy.coach_runner import replan
@@ -470,9 +473,131 @@ def register(kit: ToolKit) -> None:
                     "send it again.",
                 }
             )
-        out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason)
+        out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason, rt=rt)
         plan_model.mirror_soon(rt.jobs)
-        return envelope(out)
+        warnings = out.pop("warnings", None) if name in limits.TOOLS else None
+        return envelope(out, warnings=warnings) if warnings else envelope(out)
+
+    # Limits (#332): lasting conditions to train around, next to the complaints. A limit
+    # changes the plan, so its writes are plan tools: the athlete's own agent and the
+    # primary AI coach write at once (the history names who, the plan revision has undo);
+    # an advisory AI coach proposes, or applies what the athlete agreed to in the chat when
+    # its app may (#319).
+
+    def _limit_write(
+        name: str,
+        arguments: dict[str, Any],
+        reason: str | None,
+        approval_id: str | None,
+        chat: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        cleaned = {k: v for k, v in arguments.items() if v is not None and v is not False}
+        return _plan_write(
+            name,
+            cleaned,
+            (reason or "").strip() or "the athlete's limit",
+            approval_id,
+            chat=chat,
+            scope="diary.write",
+        )
+
+    @tool(WRITE, "diary.write")
+    def vibesynergy_limit_add(
+        text: str,
+        injury_id: str | None = None,
+        confirm_sports: bool = False,
+        reason: str | None = None,
+        approval_id: str | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Add a limit in the athlete's own words, as one text: a request or a question
+        ("no overhead pressing for now, my shoulder needs rest"; "no runs until 15 March,
+        my physio's advice"). Only what he said. injury_id: the complaint it came from.
+        VibeSynergy reads the text (understood). A sport pause it reads is only a suggestion
+        until he confirms it: confirm_sports=true when he explicitly asked to pause that
+        sport. Rights: the athlete's own agent and the primary AI coach add it at once (the
+        history names your app); the plan follows as one revision with undo. An advisory AI
+        coach's limit is a proposal the athlete approves under Waiting for you (status
+        waiting), or, when he agreed in the chat and his setting lets your app apply such
+        changes, athlete_confirmed=true with confirmation (his own words of agreement) and
+        an idempotency_key applies it at once with undo. warnings say when it would leave
+        too little of the plan."""
+        return _limit_write(
+            "vibesynergy_limit_add",
+            {"text": text, "injury_id": injury_id, "confirm_sports": confirm_sports},
+            reason,
+            approval_id,
+            _chat(athlete_confirmed, confirmation, idempotency_key),
+        )
+
+    @tool(WRITE, "diary.write")
+    def vibesynergy_limit_change(
+        limit_id: str,
+        text: str | None = None,
+        reading: dict[str, Any] | None = None,
+        confirm_sports: bool = False,
+        reason: str | None = None,
+        approval_id: str | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Change a limit: text is a new wording by the athlete (read again), reading is
+        your corrected reading of his words, confirm_sports confirms the sport pauses
+        suggested from them. reading: {"sports": [run, ride, swim, strength, mobility,
+        core] it pauses, "suggested_sports": [...], "exercises": [{"code": a Garmin exercise
+        code or category such as PLYO, SQUAT or LUNGE/WALKING_LUNGE, or "label_contains":
+        words in the method's exercise label, "label", "action": "exclude", "adjust" or
+        "allow", "said": his words for it}], "until": YYYY-MM-DD or null, "review_on",
+        "kind": "advised", "preference" or null, "temporary", "note"}. Per limit the most
+        specific rule wins per exercise ("SQUAT exclude" with "SQUAT/GOBLET_SQUAT allow"
+        keeps the goblet squat). The text stays the source. Rights as for
+        vibesynergy_limit_add: the athlete's own agent and the primary AI coach change it at
+        once, a corrected reading included (the history keeps the old and new reading and
+        names your app); an advisory AI coach proposes or applies a chat agreement. The plan
+        follows as one revision with undo."""
+        if reading is not None:
+            try:
+                limits.check_reading(reading)  # refused now, not when the athlete approves it
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
+        return _limit_write(
+            "vibesynergy_limit_change",
+            {
+                "limit_id": limit_id,
+                "text": text,
+                "reading": reading,
+                "confirm_sports": confirm_sports,
+            },
+            reason,
+            approval_id,
+            _chat(athlete_confirmed, confirmation, idempotency_key),
+        )
+
+    @tool(WRITE, "diary.write")
+    def vibesynergy_limit_end(
+        limit_id: str,
+        reason: str | None = None,
+        approval_id: str | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """End a limit on the athlete's word. It stays in the history as ended, never
+        deleted. An advised limit ended before its date needs reason: who cleared it, or
+        that it is his own decision. Rights as for vibesynergy_limit_add. The plan follows:
+        the season is built again as the method has it; past sessions never change. There
+        is no separate return ramp: the revision's cause reaches the AI coach's replan run,
+        which eases a paused sport back in."""
+        return _limit_write(
+            "vibesynergy_limit_end",
+            {"limit_id": limit_id, "reason": reason},
+            reason,
+            approval_id,
+            _chat(athlete_confirmed, confirmation, idempotency_key),
+        )
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_session_set(
