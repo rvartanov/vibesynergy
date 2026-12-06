@@ -45,7 +45,9 @@ approval answers `written: false` and a `proposal`: the call is kept as it came 
 athlete approves or rejects it under Waiting for you. Approving carries it out; do not
 write it again. The primary AI coach writes directly only with `approval_id`:
 `proposal:<id>` (a proposal the athlete approved) or `reply:<id>` (his 'akkoord' reply to a
-coach entry), not older than 48 hours. A reference that does not hold is refused.
+coach entry), not older than 48 hours. A reference that does not hold is refused. One
+approval covers one change and its COACH-5 follow-up writes in the same run; it is not used
+again later for another change (#304).
 
 Every proposal answers `status: "waiting"`, its `proposal_id` and `link`, the portal path to
 that one proposal (`#/inbox?proposal=<id>` after `meta.portal_url`). Tell the athlete it waits
@@ -164,6 +166,7 @@ puts it in the stats block (no `publish` scope needed).
 | Method, plan rules, workout syntax, insight rules, evidence | Knowledge base (versioned) | `vibesynergy_coach_handbook` (index), `vibesynergy_kb_get`, `vibesynergy_kb_search` | `vibesynergy_kb_propose_change` (`plan.propose`); `vibesynergy_kb_upsert` (`coach.write`) only for your own working notes or when the athlete asked for the change |
 | The athlete's style and notes for the AI coach | Settings → AI coach | `vibesynergy_coach_state` | The athlete only |
 | Things to remember (availability, fixed moments, preferences, equipment) | Coach → Memory | `vibesynergy_coach_state` | The athlete, and you with `vibesynergy_coach_memory_write` for your own items |
+| Limits: what the athlete trains around for longer (exercises or a sport left out, until a date; #332). Not in coach memory: a lasting "no X" belongs here, a complaint that starts and ends in the injury log | Health → Complaints → Limits | `vibesynergy_limits`; also in `vibesynergy_injuries` and `vibesynergy_coach_state` (`limits`) | Plan tools: as the primary AI coach your `vibesynergy_limit_add` (his own words), `vibesynergy_limit_change` (a corrected `reading` too) and `vibesynergy_limit_end` apply at once, named in the history, with undo; as an advisory AI coach they are proposals he approves, or chat agreements (#319) when his setting lets your app. A sport pause read from his words is only `suggested_sports` until he confirms it. Respect every active limit in sessions you write and say so in the notes |
 | Your memory of decisions | The coach feed (`coach_decision_log`) | `vibesynergy_coach_entries` | `vibesynergy_coach_write` (`coach.write`) |
 | Thresholds and zones | VibeSynergy (confirmed values) | `vibesynergy_thresholds` | `vibesynergy_coach_threshold_propose` |
 | Data: recovery, activities, diary | VibeSynergy | `vibesynergy_today`, `vibesynergy_recovery`, `vibesynergy_activity`, `vibesynergy_notes`, `vibesynergy_injuries`, … | — |

@@ -13,7 +13,8 @@ import logging
 import re
 from typing import Any
 
-_KEY_SEGMENT = re.compile(r"(?<=/)[A-Za-z0-9_-]{20,}(?=/|$)")
+# A key segment may end in a file extension: a calendar feed is ``<key>.ics`` (#306).
+_KEY_SEGMENT = re.compile(r"(?<=/)[A-Za-z0-9_-]{20,}(?=(?:\.[A-Za-z0-9]+)?(?:/|$))")
 REDACTED = "[redacted]"
 
 

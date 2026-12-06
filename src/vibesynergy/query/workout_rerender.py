@@ -110,13 +110,20 @@ def _planned(engine: Engine, start: date) -> list[dict[str, Any]]:
         return [dict(r) for r in rows]
 
 
-def changes(engine: Engine, from_date: date, today: date) -> dict[str, Any]:
+def changes(
+    engine: Engine, from_date: date, today: date, *, only_limits: bool = False
+) -> dict[str, Any]:
     """What building the planned sessions from ``from_date`` again with the current method
-    would change. Nothing is written."""
-    from vibesynergy.query import plan_model
+    would change. Nothing is written. The athlete's limits in force on each session's day
+    apply (#332), so a workout adjusted for a limit stays adjusted.
+
+    ``only_limits``: only the sessions a limit changes now, or changed before (its line is
+    in the workout), so a limit's revision carries no change of the method itself."""
+    from vibesynergy.query import limits, plan_model
 
     start = max(from_date, date.fromordinal(today.toordinal() + 1))
     current = workout_method.load(engine)
+    in_force = limits.active_rows(engine)
     older: list[Method] | None = None
     out: list[dict[str, Any]] = []
     same, by_hand = 0, 0
@@ -134,10 +141,28 @@ def changes(engine: Engine, from_date: date, today: date) -> dict[str, Any]:
         params = dict(made.get("params") or {})
         if made["id"] == "swim_technique":
             params["week"] = row["date"].isocalendar()[1]
+        rules = limits.exercise_rules(in_force, row["date"])
         try:
-            fresh = workout_library.render(made["id"], lang, current, **params)
+            fresh = workout_library.render(made["id"], lang, current, limits=rules, **params)
+        except workout_library.EmptiedByLimits as exc:
+            if only_limits:  # nothing of it is left: the limit's revision drops it (#332)
+                out.append(
+                    {
+                        "session_id": row["id"],
+                        "date": row["date"].isoformat(),
+                        "sport": row["sport"],
+                        "name": row["name"],
+                        "remove": True,
+                        "limits": exc.changed,
+                    }
+                )
+            else:
+                by_hand += 1
+            continue
         except ValueError:
             by_hand += 1
+            continue
+        if only_limits and not fresh.get("limits") and not limits.touched(text):
             continue
         if older is None:
             older = workout_method.versions(engine)

@@ -18,6 +18,7 @@ from vibesynergy.cli.main import (
     console,
     jobs_app,
     kb_app,
+    limits_app,
     load_app,
     plan_app,
 )
@@ -444,4 +445,52 @@ def plan_audit_cmd(
         markup=False,
         highlight=False,
         soft_wrap=True,
+    )
+
+
+@limits_app.command("list")
+def limits_list(
+    ended: Annotated[bool, typer.Option("--ended", help="ended limits too")] = False,
+    config: ConfigOpt = None,
+) -> None:
+    """The athlete's limits: id, status, the text and how it was understood."""
+    from vibesynergy.core.timeutil import today_in
+    from vibesynergy.query import limits
+
+    rt = _runtime(config)
+    for item in limits.listing(rt.engine, today_in(rt.settings.timezone), include_ended=ended):
+        console.print(f"{item['id']} [{item['status']}] {item['text']}")
+        console.print(f"    understood as: {item['understood']}")
+
+
+@limits_app.command("from-memory")
+def limits_from_memory(
+    item_id: Annotated[str, typer.Argument(help="the coach-memory item's id")],
+    apply: Annotated[
+        bool, typer.Option("--apply", help="carry it out; without it only show")
+    ] = False,
+    config: ConfigOpt = None,
+) -> None:
+    """Move one coach-memory item into Limits (#332), its text word for word, and retire it
+    in memory (its undo stays in Coach → Memory). Without --apply it only shows what it
+    would do. The plan follows like any new limit: one revision with undo."""
+    from vibesynergy.core.timeutil import today_in
+    from vibesynergy.query import limits
+
+    rt = _runtime(config)
+    today = today_in(rt.settings.timezone)
+    try:
+        moved = limits.from_memory(rt.engine, item_id, author="cli", today=today, apply=apply)
+    except ValueError as exc:
+        _fail(str(exc))
+        return
+    console.print(f"memory item {item_id}: {moved['item']['text']}")
+    console.print(f"understood as: {limits.understood(moved['reading'])}")
+    if not moved.get("applied"):
+        console.print("Nothing written. Add --apply to move it.")
+        return
+    followed = limits.follow(rt, moved, author="cli", today=today) or {}
+    console.print(
+        f"Moved to limit {moved['limit']['id']}; plan revision: {followed.get('revision')}"
+        + (f" ({followed['error']})" if followed.get("error") else "")
     )
