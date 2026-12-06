@@ -696,7 +696,7 @@ def _expiring_tokens(rt: Any) -> list[Alert]:
     """Portal and email warning during the 7 days before a coach token expires."""
     from sqlalchemy import select
 
-    from vibesynergy.core.user_datetime import format_user_datetime
+    from vibesynergy.core.user_datetime import format_user_day_time
     from vibesynergy.store.schema import mcp_pat
 
     now = utc_now()
@@ -711,7 +711,7 @@ def _expiring_tokens(rt: Any) -> list[Alert]:
         if not (now < row.expires_at <= horizon):
             continue
         name = row.display_name or row.name
-        when = format_user_datetime(row.expires_at)
+        when = format_user_day_time(row.expires_at, tr.lang)
         text = tr(
             "{name} expires on {when}. Make a new token in Settings → Sharing → Coach apps.",
             name=name,

@@ -18,6 +18,8 @@ from xml.sax.saxutils import escape
 
 from sqlalchemy.engine import Engine
 
+from vibesynergy.core.user_datetime import format_user_date, format_user_short_day
+
 HEADERS = {
     "nl": ["Datum", "Week", "Fase", "Soort week", "Sport", "Naam", "Workout"],
     "en": ["Date", "Week", "Phase", "Week kind", "Sport", "Name", "Workout"],
@@ -259,17 +261,16 @@ def _lines(items: list[dict[str, Any]], lang: str, title: str) -> list[tuple[str
     for item in items:
         if not item.get("sport"):
             out.append(("F1", ""))
-            week = f"{item['date']}  {item.get('name', '')}  {item.get('phase', '')}"
+            monday = format_user_date(date.fromisoformat(item["date"]))
+            week = f"{monday}  {item.get('name', '')}  {item.get('phase', '')}"
             out.append(("F2", week.strip()))
             for para in str(item.get("workout") or "").splitlines():
                 for line in textwrap.wrap(para, CHARS - 2) or [""]:
                     out.append(("F1", "  " + line))
             continue
         day = date.fromisoformat(item["date"])
-        names = ["ma", "di", "wo", "do", "vr", "za", "zo"] if lang == "nl" else [
-            "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun",
-        ]  # fmt: skip
-        out.append(("F2", f"{names[day.weekday()]} {day:%d-%m}  {item['sport']}  {item['name']}"))
+        when = format_user_short_day(day, lang)
+        out.append(("F2", f"{when}  {item['sport']}  {item['name']}"))
         for para in str(item.get("workout") or "").splitlines():
             if para.strip().startswith("[garmin]"):
                 break  # the Garmin block is for the watch, not the page

@@ -274,7 +274,7 @@ def target_day(job: str, run_day: date) -> date:
 # --- one label for every advice (#138, #147) ---------------------------------------------------
 #
 # An advice is named after the day it is for, never the day its run was: the evening run of
-# Friday writes "Advice for tomorrow - Sat 21 Nov". When and why a version came is said in
+# Friday writes "Advice for tomorrow - Sat 21-11-2026". When and why a version came is said in
 # the athlete's words ("Updated 13:48, after your ride"), never with the runner's task.
 # The notice, the push, the mail, the report page, the Coach page, the start page and the
 # MCP all read it from one view (``query.advice_view``), so they cannot differ.
@@ -312,7 +312,7 @@ def entry_job(entry: dict[str, Any]) -> str | None:
 
 
 def day_label(day: date, today: date, tr: Translator = ENGLISH) -> str:
-    """The label "Advice for tomorrow - Sat 21 Nov": the day the advice is for, said from
+    """The label "Advice for tomorrow - Sat 21-11-2026": the day the advice is for, said from
     ``today``."""
     from vibesynergy.core.user_datetime import format_user_short_day
 

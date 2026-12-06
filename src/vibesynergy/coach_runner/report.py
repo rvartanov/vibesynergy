@@ -1,11 +1,11 @@
-"""The report mail: the coach entry's text, a subject like "Coach weekreview - zo 1 nov" (with
-an en dash), and a link to the report in the portal where the athlete can reply or approve a
+"""The report mail: the coach entry's text, a subject like "Coach weekreview - zo 1-11-2026"
+(with an en dash), and a link to the report in the portal where the athlete can reply or approve a
 proposal.
 
 A daily advice is named after the day it is for, not the day of its run (#138), and all its
 words come from one view (``query.advice_view``, #147): the evening run of Friday sends
-"Advies voor morgen - za 21 nov"; a later version "Advies voor vandaag bijgewerkt - za 21
-nov" with "Bijgewerkt 13:48, na je rit". The notice, the push, the mail, the report page, the
+"Advies voor morgen - za 21-11-2026"; a later version "Advies voor vandaag bijgewerkt -
+za 21-11-2026" with "Bijgewerkt 13:48, na je rit". The notice, the push, the mail, the report page, the
 Coach page and the start page say the same. Texts are cut on a sentence or word boundary,
 with "…" (``core.text.clip``). Only a new day's advice or a real change is pushed or mailed
 (``advice_view.notable``); a version that only reports is quiet.

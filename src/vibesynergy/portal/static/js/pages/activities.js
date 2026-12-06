@@ -7,8 +7,7 @@ import {
   isNum,
   km,
   number,
-  shortDate,
-  weekday,
+  shortDay,
   sourceName,
   sportName,
   timeOfDay,
@@ -169,7 +168,7 @@ function rowsHtml(activities, tz) {
       const speed = a.distance_m ? averageSpeed(a) : null;
       const rowAttrs = a.part_of ? ` class="is-part" data-part-of="${esc(a.part_of)}" hidden` : a.parts?.length ? ' class="is-multisport"' : "";
       return `<tr${rowAttrs}>
-        <td class="date"><span class="wide">${esc(weekday(a.local_date))} </span>${esc(shortDate(a.local_date))} <span class="sub act-time">${esc(timeOfDay(a.start_utc, tz))}</span></td>
+        <td class="date">${esc(shortDay(a.local_date))} <span class="sub act-time">${esc(timeOfDay(a.start_utc, tz))}</span></td>
         <td><span class="act-name">${a.part_of ? '<span class="part-mark" aria-hidden="true">↳ </span>' : ""}${sportChip(a.sport, sportText, { hideName: true })}<a href="#/activity/${encodeURIComponent(id)}">${esc(a.name || sportName(a.sport))}</a>${holder}</span></td>
         <td class="num">${esc(hoursMinutes(a.moving_s ?? a.elapsed_s))}</td>
         <td class="num">${a.distance_m ? esc(distanceText(a.sport, a.distance_m)) : "–"}</td>

@@ -20,7 +20,7 @@
 // sport the plan does not train yet asks whether to add it and with which method. Each
 // answer runs the preview again with that edit, and Doorvoeren carries out all of it.
 import { get, post } from "./api.js";
-import { dayMonth, esc, hoursMinutes, isNum, longDate, number, userDateTime } from "./format.js";
+import { esc, hoursMinutes, isNum, longDate, number, shortDate, shortDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 import { progressLine, refreshRevisionStatus, runningTitle } from "./revision_status.js";
 
@@ -39,15 +39,15 @@ function stateText(state) {
 }
 
 function weekName(week) {
-  return week.week != null ? t("Week {n}", { n: week.week }) : t("Week of {date}", { date: dayMonth(week.monday) });
+  return week.week != null ? t("Week {n}", { n: week.week }) : t("Week of {date}", { date: shortDate(week.monday) });
 }
 
 function sessionItems(list) {
   const out = [];
-  for (const s of list.added) out.push(t("Added: {name}, {date}", { name: s.name || "", date: dayMonth(s.date) }));
-  for (const s of list.moved) out.push(t("Moved: {name}, {from} to {date}", { name: s.name || "", from: dayMonth(s.from), date: dayMonth(s.date) }));
-  for (const s of list.changed) out.push(t("Changed: {name}, {date}", { name: s.name || "", date: dayMonth(s.date) }));
-  for (const s of list.removed) out.push(t("Taken out: {name}, {date}", { name: s.name || "", date: dayMonth(s.date) }));
+  for (const s of list.added) out.push(t("Added: {name}, {date}", { name: s.name || "", date: shortDay(s.date) }));
+  for (const s of list.moved) out.push(t("Moved: {name}, {from} to {date}", { name: s.name || "", from: shortDay(s.from), date: shortDay(s.date) }));
+  for (const s of list.changed) out.push(t("Changed: {name}, {date}", { name: s.name || "", date: shortDay(s.date) }));
+  for (const s of list.removed) out.push(t("Taken out: {name}, {date}", { name: s.name || "", date: shortDay(s.date) }));
   return out;
 }
 
@@ -65,7 +65,7 @@ function weeksHtml(data) {
   const rows = data.weeks.map((w) => {
     const same = JSON.stringify(w.before) === JSON.stringify(w.after);
     const state = same ? esc(stateText(w.after)) : `${esc(stateText(w.before))} → ${esc(stateText(w.after))}`;
-    return `<tr><th scope="row">${esc(weekName(w))}<div class="sub">${esc(dayMonth(w.monday))}</div></th>
+    return `<tr><th scope="row">${esc(weekName(w))}<div class="sub">${esc(shortDate(w.monday))}</div></th>
       <td>${state}</td><td>${esc(countsText(w.sessions) || "–")}</td></tr>`;
   }).join("");
   return `<h3 id="plan-preview-weeks">${esc(t("Per week"))}</h3>
@@ -86,12 +86,12 @@ function listsHtml(data) {
 function raceHtml(race) {
   const name = race.priority ? `${race.title} (${race.priority})` : race.title;
   const head = race.date
-    ? t("{name}, {date}", { name, date: dayMonth(race.date) })
+    ? t("{name}, {date}", { name, date: shortDay(race.date) })
     : t("{name}, taken out", { name });
   if (!race.changed) return `<li>${esc(head)}: ${esc(t("taper and recovery stay the same."))}</li>`;
   const weeks = race.weeks
     .filter((w) => JSON.stringify(w.before) !== JSON.stringify(w.after))
-    .map((w) => `<li>${esc(dayMonth(w.monday))}: ${esc(stateText(w.before))} → ${esc(stateText(w.after))}</li>`)
+    .map((w) => `<li>${esc(shortDate(w.monday))}: ${esc(stateText(w.before))} → ${esc(stateText(w.after))}</li>`)
     .join("");
   const was = race.priority_before && race.priority_before !== race.priority ? ` ${t("(was {letter})", { letter: race.priority_before })}` : "";
   return `<li>${esc(head + was)}${weeks ? `<ul>${weeks}</ul>` : ""}</li>`;
@@ -252,7 +252,7 @@ function hoursText(h) {
 }
 
 function weekRef(item) {
-  return item.week ? t("week {n}", { n: item.week }) : t("the week of {date}", { date: dayMonth(item.monday) });
+  return item.week ? t("week {n}", { n: item.week }) : t("the week of {date}", { date: shortDate(item.monday) });
 }
 
 /** The starting point of a build (``start_point``) in words, or "" when there is none. */
@@ -273,7 +273,7 @@ export function startPointText(sp) {
     const rec = sp.next_recovery;
     if (rec && rec.monday === first.monday) out += t(" (a recovery week)");
     else if (rec?.week) out += t(", recovery week {n} follows your rhythm", { n: rec.week });
-    else if (rec) out += t(", the recovery week of {date} follows your rhythm", { date: dayMonth(rec.monday) });
+    else if (rec) out += t(", the recovery week of {date} follows your rhythm", { date: shortDate(rec.monday) });
   }
   const extra = [];
   if (sp.race_recovery_weeks) extra.push(t("first {n} recovery week(s) after your race", { n: sp.race_recovery_weeks }));

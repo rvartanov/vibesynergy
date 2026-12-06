@@ -30,6 +30,8 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
+from vibesynergy.core.user_datetime import format_user_date
+
 AUDIENCES = ("you", "ai")
 
 
@@ -1320,5 +1322,5 @@ def stamp_changelog(text: str, version: str, day: date) -> str:
     body = after.lstrip("\n")
     empty = not body or body.startswith("## ")
     lines = "Small fixes behind the scenes.\n\n" if empty else ""
-    stamped = f"{heading}\n## {version} {DASH} {day.day}-{day.month}-{day.year}\n\n{lines}"
+    stamped = f"{heading}\n## {version} {DASH} {format_user_date(day)}\n\n{lines}"
     return before + stamped + body
