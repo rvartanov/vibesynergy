@@ -13,6 +13,15 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Charts by range (#218): a value past a limit takes the limit's colour (red, or orange for
+  a milder step) and a triangle or stripes, the limit is a dashed line, and the key and the
+  tooltip say what it means. Health → Recovery: resting heart rate 5 beats or more above
+  your own 60-day norm, and readiness at or under the low score; Health → Sleep: a night
+  under 6 hours; Health → Complaints: pain from 3 and from 7; Health → Body: blood pressure
+  from stage 1 and stage 2 (the dashed lines there now come from the same table as each
+  reading's category); and the readiness tile on the start page. The limits are the ones
+  the safety rules of the daily advice already use; a kind of data without one keeps one
+  colour.
 - Running power (#327): a run test with running power now also gives a running power
   threshold, from the same part of the test as the threshold pace, and running power zones,
   both as the training method in the knowledge base says (without them in the method there
