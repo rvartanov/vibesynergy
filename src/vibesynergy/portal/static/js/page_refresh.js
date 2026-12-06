@@ -36,9 +36,11 @@ export function mountPageRefresh(header, { refresh, dirty, extra = null }) {
   const show = () => {
     const { data, drawn, stale } = stamped;
     const time = bar.querySelector("[data-page-refresh-time]");
-    time.textContent = data ? t("Data from {time}", { time: data }) : "";
+    // No sync yet (a new install): the only time there is, when the page was drawn.
+    const shown = data ? t("Data from {time}", { time: data }) : drawn ? t("Updated {time}", { time: drawn }) : "";
+    time.textContent = shown;
     // When the page was drawn: in the tooltip, and after the time for screen readers.
-    time.title = drawn ? t("Page drawn at {time}", { time: drawn }) : "";
+    time.title = data && drawn ? t("Page drawn at {time}", { time: drawn }) : "";
     if (drawn) {
       const note = document.createElement("span");
       note.className = "visually-hidden";
@@ -48,8 +50,8 @@ export function mountPageRefresh(header, { refresh, dirty, extra = null }) {
     const link = bar.querySelector("[data-page-refresh-stale]");
     link.hidden = !stale;
     link.textContent = stale ? t("{source} {n} h old", { source: sourceName(stale.source), n: stale.hours }) : "";
-    bar.querySelector("[data-page-refresh-dot]").hidden = !data || !stale;
-    bar.querySelector("[data-page-refresh-dot2]").hidden = !data && !stale;
+    bar.querySelector("[data-page-refresh-dot]").hidden = !shown || !stale;
+    bar.querySelector("[data-page-refresh-dot2]").hidden = !shown && !stale;
   };
   const say = (text) => {
     bar.querySelector("[data-page-refresh-status]").textContent = text;
