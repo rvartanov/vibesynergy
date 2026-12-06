@@ -129,6 +129,8 @@ WRITE_POLICY: dict[str, str] = {
     # Notes and proposals: every AI coach.
     "vibesynergy_coach_write": ENTRY,
     "vibesynergy_coach_log": OPEN,
+    # Only the app's own entries (#80), so every AI coach may retract its own mistakes.
+    "vibesynergy_coach_retract": OPEN,
     "vibesynergy_coach_threshold_propose": OPEN,
     "vibesynergy_kb_propose_change": OPEN,
     # Rebuilds planned sessions after a workout-method change (#142): each one goes through

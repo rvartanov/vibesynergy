@@ -24,6 +24,7 @@ from vibesynergy.query import (
     workouts,
 )
 from vibesynergy.query import plan as plan_q
+from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.query.daily_coach import fixed_safety_summary
 from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import activity_unified, coach_decision_log
@@ -417,6 +418,7 @@ def _coach_entries(rt: Runtime) -> list[dict[str, Any]]:
                     # runner inside VibeSynergy (11-11: an MCP coach missed the runner's reports).
                     coach_decision_log.c.author.in_((author, RUNNER_AUTHOR)),
                     coach_decision_log.c.entry_type.in_(tuple(coach_workouts.COACH_ENTRY_TYPES)),
+                    not_retracted(),
                 )
                 .order_by(coach_decision_log.c.id.desc())
                 .limit(3)

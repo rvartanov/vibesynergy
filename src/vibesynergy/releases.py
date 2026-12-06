@@ -1233,6 +1233,21 @@ ITEMS: tuple[Item, ...] = (
         "rules. vibesynergy_injury_assessment records or ends a professional's verdict; from an "
         "advisory AI coach it is a proposal. A rest verdict (assessed_rest) is a hard rule.",
     ),
+    Item(
+        "80-retract",
+        "you",
+        "On the Coach page you can retract a message with a reason. It leaves the feed and "
+        "your AI coach's context, and stays in the history (Show retracted messages), struck "
+        "through, with who retracted it and why. You can undo it; nothing is deleted.",
+    ),
+    Item(
+        "80-ai-retract",
+        "ai",
+        "vibesynergy_coach_retract(entry_id, reason) retracts an entry the app wrote itself: "
+        "a new row, nothing deleted. A retracted entry leaves the feed, the brief and the "
+        "context and is no run of its task; vibesynergy_coach_entries(include_retracted=true) "
+        "lists it with who, when and why.",
+    ),
 )
 
 VERSION = RELEASES[0].version

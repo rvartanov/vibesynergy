@@ -24,6 +24,7 @@ from vibesynergy.portal.api import (
     ActivityInsightCorrection,
     ActivityPublishTick,
     ActivityPurposeRequest,
+    ActivitySectionRestore,
     ActivityTextRestore,
     ActivityTextsRequest,
     GearDefaultRequest,
@@ -311,10 +312,24 @@ def register(kit: PortalKit) -> None:
     @router.post("/activity-publish")
     def activity_publish_tick(request: ActivityPublishTick):
         """The Publish tick: the guarded publish or unpublish of the VibeSynergy section."""
-        from vibesynergy.query import workout_page
+        from vibesynergy.query import publication, workout_page
 
         try:
             done = workout_page.set_published(rt, request.id, request.publish)
+        except workout_page.NotPublishable as exc:
+            return JSONResponse(status_code=409, content={"error": str(exc), "code": exc.code})
+        except publication.Conflict as exc:
+            # The section changed on the platform (#228): said on the page, not a crash.
+            return JSONResponse(status_code=409, content={"error": str(exc), "code": "conflict"})
+        return envelope(done)
+
+    @router.post("/activity-publish/restore")
+    def activity_section_restore(request: ActivitySectionRestore):
+        """Put the VibeSynergy section back below the platform's current text (#228)."""
+        from vibesynergy.query import workout_page
+
+        try:
+            done = workout_page.restore_section(rt, request.id, request.destination)
         except workout_page.NotPublishable as exc:
             return JSONResponse(status_code=409, content={"error": str(exc), "code": exc.code})
         return envelope(done)
@@ -915,11 +930,19 @@ def register(kit: PortalKit) -> None:
         return envelope(search.search(rt, q[:200]))
 
     @router.get("/coach/feed")
-    def coach_feed_route(lang: str | None = None) -> dict[str, Any]:
+    def coach_feed_route(
+        lang: str | None = None, include_retracted: bool = False
+    ) -> dict[str, Any]:
         from vibesynergy import i18n
         from vibesynergy.query import advice_view, coach_replies
 
-        entries = coach_workouts.coach_feed(rt)
+        entries = coach_workouts.coach_feed(rt, include_retracted=include_retracted)
+        if include_retracted:
+            # The history shows a retracted entry struck through, with who, when and why (#80).
+            from vibesynergy.query import coach_retract
+
+            with engine.connect() as conn:
+                coach_retract.attach(conn, entries)
         replies = coach_replies.for_entries(engine, [e["id"] for e in entries if e.get("id")])
         # A daily advice in its one view (#147): the same label, stamp and colour state as
         # its notice, the start page and the report page.

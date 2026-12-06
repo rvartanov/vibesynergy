@@ -27,6 +27,7 @@ from vibesynergy.query import (
     training,
     views,
 )
+from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.store.schema import activity_unified, coach_decision_log, daily_unified
 
 log = logging.getLogger(__name__)
@@ -740,6 +741,7 @@ def _daily_entry_row(conn, day: date, kind: str):
                 coach_decision_log.c.entry_type == kind,
                 # Not an advisory AI coach's second opinion (#118): never the day's decision.
                 or_(role.is_(None), role != "advisory"),
+                not_retracted(),
             )
             .order_by(desc(coach_decision_log.c.id))
             .limit(1)
