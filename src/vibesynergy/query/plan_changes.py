@@ -486,6 +486,7 @@ def _warnings(flags: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "incomplete",
             "limits",
             "relocated",
+            "week_short",
             "preferences",
             "preference",
         ) and flag.get("text"):

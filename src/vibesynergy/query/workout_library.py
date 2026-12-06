@@ -275,11 +275,12 @@ def _s_strides(v: Values, minutes: float, reps: int, **_: Any) -> Steps:
 
 def _s_two_part(v: Values, minutes: float, block_minutes: float, **_: Any) -> Steps:
     """Warm-up, an easy part, then a block (race pace) to the end (#253). The session is
-    never longer than ``minutes`` (#290 R7): the block takes at most all of it, and the
-    warm-up gives way to the block when both do not fit."""
-    block = min(block_minutes, minutes)
+    never longer than ``minutes`` (#290 R7): the warm-up keeps its own minutes (``_two_part_block``
+    already made the block fit beside it), and only a session no longer than the warm-up
+    itself leaves one minute of block."""
     warm = v.minutes("warmup") if v.entry("warmup") else 0
-    warm = min(warm, max(minutes - block, 0))
+    warm = min(warm, max(minutes - 1, 0))
+    block = min(block_minutes, minutes - warm)
     out = [v.step("warmup", minutes=warm)] if warm > 0 else []
     first = max(minutes - warm - block, 0)
     if first > 0:
@@ -288,17 +289,19 @@ def _s_two_part(v: Values, minutes: float, block_minutes: float, **_: Any) -> St
     return out
 
 
-def _two_part_block(known: dict[str, Any], values: dict[str, Any], asked: bool) -> int:
+def _two_part_block(known: dict[str, Any], values: dict[str, Any], asked: bool, warm: float) -> int:
     """The block of a ``two_part`` session for the minutes asked (#290 R7). A block the
-    caller names is kept (at most the whole session); else the block keeps the share of the
-    session the template's own parameters give it (``block_minutes`` of ``minutes`` in the
-    KB), and never grows beyond the template's block."""
+    caller names is kept, else the block keeps the share of the session the template's own
+    parameters give it (``block_minutes`` of ``minutes`` in the KB) and never grows beyond
+    the template's block. Either way the template's warm-up (``warm``) stays: a block as
+    long as the session or longer is made shorter, the warm-up is not left out."""
     minutes = float(values["minutes"])
     block = float(values["block_minutes"])
     full = known.get("minutes")
     if not asked and isinstance(full, (int, float)) and full > 0:
         block = min(block, minutes * float(known["block_minutes"]) / float(full))
-    return max(1, round(min(block, minutes)))
+    room = minutes - min(warm, max(minutes - 1, 0))
+    return max(1, round(min(block, room)))
 
 
 # The step builder per ``structure`` of a template from the knowledge base (#253).
@@ -541,7 +544,10 @@ def render(
         if isinstance(value, float) and value.is_integer():
             values[key] = int(value)  # 75.0 over MCP is 75: "Duurrit Z2 75'"
     if found.build is _s_two_part and "minutes" in values and "block_minutes" in values:
-        values["block_minutes"] = _two_part_block(known, values, "block_minutes" in params)
+        warm = v.minutes("warmup") if v.entry("warmup") else 0
+        values["block_minutes"] = _two_part_block(
+            known, values, "block_minutes" in params, float(warm or 0)
+        )
     base = {
         "template": found.id,
         "sport": found.sport,

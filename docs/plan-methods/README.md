@@ -513,9 +513,16 @@ Next to the shape above:
   day over `sessions`, or with 2+ sessions over `week_share` of the week, gives its session
   `keep` names last to a day with room (by the same rules as any move), else makes it
   shorter (minutes only, not below the KB's minimum for it), else leaves it out. Fixed
-  moments stay. Each is named in the plan notes. Without the table (or a key of it) the
-  builder takes its labelled fallback (`DAY_LOAD_FALLBACK`, the seed values) and names
-  `day_load` as missing. The plan audit checks it (`day.load`, `hard.per_day`).
+  moments stay. Each is named in the plan notes. `keep` decides for the minutes too, and an
+  eased key session (its easier template) ranks as an easy one. A key or long session that
+  finds no day with room takes the place of sessions `keep` ranks lower on another day
+  (of equal ones only when they are shorter together); those then move, get shorter or go,
+  named. A week left under 80% of its target hours this way gets a note with planned and
+  target hours. Without the table (or a key of it) the builder takes its labelled fallback
+  (`DAY_LOAD_FALLBACK`, the seed values) and names `day_load` as missing; `hard` then comes
+  from the method's own pattern when `[addons.doubles]` is `includes` (the most key
+  sessions of one sport on one day: Norwegian's double threshold day keeps 2). The plan
+  audit checks it (`day.load`, `hard.per_day`, `day.keep_order`).
 - A `two_part` template (a long run with a race-pace block) asked for other minutes keeps
   the block's share of its own `params` (`block_minutes` of `minutes`), never more than its
   own block, and the session never runs longer than asked (#290 R7). A block the caller

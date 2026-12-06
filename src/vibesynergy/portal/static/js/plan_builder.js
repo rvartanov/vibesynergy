@@ -705,11 +705,13 @@ function draftHtml(d) {
     const split = Object.entries(w.sports).map(([sport, h]) => `${t(SPORT_NAMES[sport] || sport)} ${hoursMinutes(h * 3600)}`).join(" · ");
     const sessions = w.sessions.map((x) => `<li><span class="sub">${esc(weekday(x.date))}</span> ${esc(x.name)} <span class="sub">${esc(hoursMinutes(x.minutes * 60))}${x.fixed ? ` · ${esc(t(FIXED_NOTE[x.load] || "fixed"))}` : x.moved_for_fixed ? ` · ${esc(t("moved for a fixed moment"))}` : x.moved ? ` · ${esc(t("moved from a rest day"))}` : ""}${esc(placeNote(x))}</span></li>`).join("");
     const checks = (w.checks || []).length ? `<p class="sub" data-draft-checks>${esc(t("Not complete: {n} points, named in the notes.", { n: w.checks.length }))}</p>` : "";
+    // A week far below its target because full days left sessions out (#290).
+    const short = w.short ? `<p class="sub" data-draft-short>${esc(t("{planned} planned, the target is {target}: your training days could not hold every session.", { planned: hoursMinutes(w.short.planned * 3600), target: hoursMinutes(w.short.target * 3600) }))}</p>` : "";
     const now = w.current
       ? ` <span class="sub">· ${esc(t("now: {phase}, {hours}", { phase: w.current.phase || "–", hours: w.current.hours ? hoursMinutes(w.current.hours * 3600) : "–" }))}</span>`
       : "";
     return `<li><details class="collapsible"><summary><b>${esc(shortDate(w.start))}</b> · ${esc(t(PHASES[w.phase] || w.phase))}, ${esc(t(KINDS[w.kind] || w.kind))} · ${esc(hoursMinutes(total * 60))}${now}</summary>
-      <p class="sub">${esc(split)}</p>${checks}<ul class="plain">${sessions}</ul></details></li>`;
+      <p class="sub">${esc(split)}</p>${checks}${short}<ul class="plain">${sessions}</ul></details></li>`;
   }).join("");
   const start = startPointText(d.start_point);
   const blocks = (d.blocks || []).length

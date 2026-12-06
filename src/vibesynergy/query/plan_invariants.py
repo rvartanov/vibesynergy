@@ -124,6 +124,9 @@ INVARIANTS: dict[str, Invariant] = dict(
              "or more of the plan's own) more than its week_share of the week's minutes."),
         _inv("hard.per_day", ERROR, "week",
              "No day holds more hard sessions than the method's [day_load] hard (#290 R2)."),
+        _inv("day.keep_order", ERROR, "week",
+             "A key or long session a full day left out means no session the method's "
+             "[day_load] keep ranks lower stays in that week (#290)."),
         _inv("intensity.split", WARNING, "season",
              "Time per intensity class per phase is within the method's split and tolerance."),
         _inv("days.rest", ERROR, "week", "No training on the athlete's rest days."),
@@ -357,6 +360,7 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
         _endurance_once,
         _day_load,
         _hard_per_day,
+        _keep_order,
         _intensity_split,
         _rest_days,
         _race_days,
@@ -1272,6 +1276,59 @@ def _hard_per_day(ctx, case, season, plan, kb) -> list[Failure]:
             if n > most:
                 seen = f"{day}: {n} hard sessions, method {most}"
                 out.append(_fail("hard.per_day", case, w["start"], seen))
+    return out
+
+
+def _keep_order(ctx, case, season, plan, kb) -> list[Failure]:
+    """#290: a full day gives up the session its method keeps last. A key or long session
+    left out for a full day (``day_load``, ``day_hard``, ``day_minutes``) while a session
+    ``keep`` ranks lower stays in the same week is the wrong one given up (an eased key
+    session ranks as an easy one; fixed moments are the athlete's)."""
+    from vibesynergy.query import plan_builder
+
+    keep = [str(r) for r in _day_rules(plan)["keep"]]
+    per_day = int(_day_rules(plan)["hard"])
+
+    def rank(role: str) -> int:
+        role = role if role in keep else "easy"
+        return keep.index(role) if role in keep else len(keep)
+
+    out = []
+    for w in season["weeks"]:
+        if any(r.get("priority") == "B" for r in w.get("races") or []):
+            continue  # a B race's week moves nothing (#290 F30): it gets lighter instead
+        lost = [
+            c
+            for c in w.get("checks") or []
+            if c.get("kind") == "dropped"
+            and str(c.get("why") or "").startswith("day_")
+            and c.get("ranked", c.get("role")) in ("key1", "key2", "key3", "long")
+        ]
+        # A hard one that finds the week's hard days all taken has nowhere else to go:
+        # the method's number of hard days decides, not the order a day keeps.
+        limit = (
+            plan.per_week(w["method_phase"], w["phase"], w["kind"], w.get("week_kind"))
+            if plan is not None and "method_phase" in w
+            else None
+        )
+        hard = _hard_sessions(plan, w) if limit is not None else []
+        taken = len(hard) if per_day <= 1 else len({_day(s) for s in hard})
+        if limit is not None and taken >= limit:
+            lost = [c for c in lost if c.get("load") != "hard"]
+        if not lost:
+            continue
+        worst = max(
+            (
+                rank(plan_builder.keep_role(s))
+                for s in w["sessions"]
+                if not s.get("fixed") and s["sport"] not in ("mobility", "core")
+            ),
+            default=-1,
+        )
+        for c in lost:
+            if rank(str(c.get("ranked", c["role"]))) < worst:
+                seen = f"{c['date']}: {c['name']} left out, a session ranked lower stays"
+                out.append(_fail("day.keep_order", case, w["start"], seen))
     return out
 
 

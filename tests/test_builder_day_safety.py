@@ -193,6 +193,170 @@ def test_the_invariants_catch_a_stacked_day() -> None:
     assert not plan_invariants._day_load(None, case, season, None, {})  # pyright: ignore[reportPrivateUsage]
 
 
+# --- Which session a full day gives up (#290 review) -----------------------------------------
+
+
+def _friel(**more: Any) -> Case:
+    """Friel full distance, 20 weeks, 9-13 hours: the made-up athlete of the review."""
+    return Case("friel", "triathlon", "full", 20, (9.0, 13.0), **more)
+
+
+SAT_SUN = (0, 1, 2, 3, 4)
+
+
+def _load_weeks(season: dict[str, Any], phase: str | None = None) -> list[dict[str, Any]]:
+    return [
+        w for w in season["weeks"] if w["kind"] == "load" and (phase is None or w["phase"] == phase)
+    ]
+
+
+def _of(w: dict[str, Any], sport: str, role: str) -> list[dict[str, Any]]:
+    return [
+        s
+        for s in w["sessions"]
+        if s["sport"] == sport and s.get("role") == role and not s.get("fixed")
+    ]
+
+
+def _ratio(season: dict[str, Any]) -> float:
+    found = [
+        sum(s["minutes"] for s in w["sessions"] if not s.get("fixed")) / 60 / w["hours"]
+        for w in season["weeks"]
+        if w["hours"]
+    ]
+    return sum(found) / len(found)
+
+
+def test_an_eased_key_session_ranks_as_an_easy_one() -> None:
+    eased = {"sport": "run", "role": "key1", "load": "easy", "eased_for": "day_hard"}
+    assert plan_builder.keep_role(eased) == "easy"
+    assert plan_builder.keep_role({**eased, "eased_for": "day_minutes"}) == "key1"
+    assert plan_builder.keep_role({"sport": "strength"}) == "strength"
+
+
+def test_two_weekend_days_keep_the_long_ride_before_an_eased_run(kb) -> None:
+    """Friel full on Saturday and Sunday: a build week does not keep an eased run key and
+    leave the long ride out (it kept 4.7 of 12 hours)."""
+    season = _season(kb, _friel(rest_days=SAT_SUN))
+    build = _load_weeks(season, "build")
+    assert build
+    for w in build:
+        assert _of(w, "ride", "long"), w["start"]
+        assert not [s for s in w["sessions"] if plan_builder.keep_role(s) == "easy"], w["start"]
+    assert _ratio(season) >= 0.6
+
+
+def test_a_long_run_takes_the_place_of_an_easy_session_on_another_day(kb) -> None:
+    """Friel full on Tuesday, Thursday and Sunday: the long run is never left out while an
+    easy session stays in its week."""
+    season = _season(kb, _friel(rest_days=(0, 2, 4, 5)))
+    for w in _load_weeks(season, "build") + _load_weeks(season, "peak"):
+        assert _of(w, "run", "long"), w["start"]
+        assert _of(w, "ride", "long"), w["start"]
+
+
+def test_two_days_with_two_fixed_saturday_moments_still_ride(kb) -> None:
+    """Saturday holds the athlete's two moments, so Sunday is the only day with room: the
+    rides keep their place there (it left 4 rides in a whole Ironman season)."""
+    fixed = (
+        {"day": 5, "kind": "swim", "name": "Club swim", "minutes": 60, "time": "morning",
+         "load": "easy", "frequency": "weekly"},
+        {"day": 5, "kind": "run", "name": "Run group", "minutes": 60, "time": "evening",
+         "load": "easy", "frequency": "weekly"},
+    )  # fmt: skip
+    season = _season(kb, _friel(rest_days=SAT_SUN, fixed=fixed))
+    rides = [s for w in season["weeks"] for s in w["sessions"] if s["sport"] == "ride"]
+    assert len(rides) >= 15
+    strength = [s for w in season["weeks"] for s in w["sessions"] if s["sport"] == "strength"]
+    assert not strength, "strength ranks last and never takes the only free slot"
+
+
+def test_the_minutes_cap_gives_up_by_the_method_order(kb) -> None:
+    """Hansons on Tuesday and Friday: the key run with strides stays, an easy run gives
+    way (the cap took the longest candidate, so the key went and the easy 75' stayed)."""
+    season = _season(
+        kb, Case("hansons", "run", "marathon", 20, (6.0, 9.0), rest_days=(0, 2, 3, 5, 6))
+    )
+    for w in _load_weeks(season):
+        assert _of(w, "run", "key1"), w["start"]
+        dropped = [c for c in w["checks"] if c["kind"] == "dropped" and c.get("role") == "key1"]
+        assert not dropped, w["start"]
+
+
+def test_block_keeps_key1_before_strength_and_swims_in_the_hit_week(kb) -> None:
+    """Block triathlon: the base week's one hard slot goes to key1, not strength; the HIT
+    week keeps its swims and shares its hard sessions over the sports."""
+    case = Case("block", "triathlon", "olympic", 16, (8.0, 12.0), rhythm="block")
+    season = _season(kb, case)
+    first = season["weeks"][0]
+    keys = [s for s in first["sessions"] if s.get("role") == "key1" and s.get("load") == "hard"]
+    assert keys, [(s["sport"], s.get("role"), s.get("load")) for s in first["sessions"]]
+    assert not [s for s in first["sessions"] if s["sport"] == "strength" and s["load"] == "hard"]
+    hit = [w for w in season["weeks"] if w.get("week_kind") == "hit_week"]
+    assert hit
+    for w in hit:
+        assert [s for s in w["sessions"] if s["sport"] == "swim"], w["start"]
+        sports = {s["sport"] for s in _hard(w["sessions"])}
+        assert len(sports) >= 2, w["start"]
+
+
+def test_a_week_far_below_its_target_says_so(kb) -> None:
+    """A week the caps leave under 80% of its target hours gets one note with planned and
+    target hours; the draft week carries them for the portal."""
+    season = _season(kb, _friel(rest_days=SAT_SUN))
+    notes = [n for n in season["notes"] if n.get("kind") == "week_short"]
+    assert notes
+    weeks = {w["start"]: w for w in season["weeks"]}
+    assert len({n["week"] for n in notes}) == len(notes)
+    for n in notes:
+        w = weeks[n["week"]]
+        assert w["short"] == {"planned": n["planned"], "target": n["target"]}
+        assert n["planned"] < plan_builder.WEEK_SHORT * n["target"]
+        assert "gepland" in n["text"] and "doel" in n["text"]
+    # A week with every day free is near its target: no note.
+    full = _season(kb, _friel())
+    assert not [n for n in full["notes"] if n.get("kind") == "week_short"]
+
+
+def test_the_norwegian_fallback_keeps_the_double_threshold_day() -> None:
+    """Without ``[day_load]`` (the live KB until it syncs) the fallback reads the method's
+    own pattern: Norwegian (doubles ``includes``, two keys on one day) keeps two hard
+    sessions a day; a method without that keeps one."""
+    defn = DEFS["norwegian"]
+    data = {k: v for k, v in defn.data.items() if k != "day_load"}
+    rules, missing = plan_methods.SeasonPlan(defn, data, {}, None).day_load()
+    assert rules["hard"] == 2 and "day_load.hard" in missing
+    defn = DEFS["friel"]
+    data = {k: v for k, v in defn.data.items() if k != "day_load"}
+    assert plan_methods.SeasonPlan(defn, data, {}, None).day_load()[0]["hard"] == 1
+
+
+def test_the_keep_order_invariant_catches_a_long_session_given_up_first() -> None:
+    week = {
+        "start": "2026-11-16",
+        "hours": 10.0,
+        "kind": "load",
+        "phase": "build",
+        "method_phase": "build",
+        "races": [],
+        "sessions": [
+            {"date": "2026-11-21", "sport": "swim", "role": "easy", "minutes": 30, "load": "easy"},
+        ],
+        "checks": [
+            {"kind": "dropped", "sport": "ride", "role": "long", "date": "2026-11-21",
+             "why": "day_load", "name": "Long ride"},
+        ],
+    }  # fmt: skip
+    season = {"weeks": [week], "notes": []}
+    case = Case("friel", "triathlon", "full", 20, (9.0, 13.0))
+    defn = DEFS["friel"]
+    plan = plan_methods.SeasonPlan(defn, defn.data, {}, None)
+    found = plan_invariants._keep_order(None, case, season, plan, {})  # pyright: ignore[reportPrivateUsage]
+    assert [f.invariant for f in found] == ["day.keep_order"]
+    week["sessions"][0]["role"] = "key1"
+    assert not plan_invariants._keep_order(None, case, season, plan, {})  # pyright: ignore[reportPrivateUsage]
+
+
 # --- R7: race-pace blocks fit the minutes asked ----------------------------------------------
 
 
@@ -226,11 +390,26 @@ def test_a_race_pace_session_keeps_its_block_at_its_own_length_and_beyond(method
 def test_a_block_the_caller_names_is_kept_within_the_session(method) -> None:
     done = workout_library.render("run_mp", "nl", method, minutes=60, block_minutes=30)
     assert done["params"]["block_minutes"] == 30 and done["seconds"] == 60 * 60
+    # A named block as long as the session or longer: the warm-up stays, the block is
+    # shorter (the template's own warm-up of 10 minutes).
     short = workout_library.render("run_mp", "nl", method, minutes=20, block_minutes=30)
-    assert short["params"]["block_minutes"] == 20 and short["seconds"] == 20 * 60
+    assert short["params"]["block_minutes"] == 10 and short["seconds"] == 20 * 60
+    same = workout_library.render("run_mp", "nl", method, minutes=30, block_minutes=30)
+    assert same["params"]["block_minutes"] == 20 and same["seconds"] == 30 * 60
+    assert "Warm" in same["text"] or "warm" in same["text"].lower()
+
+
+@pytest.mark.parametrize("template", ["run_mp", "daniels_m"])
+@pytest.mark.parametrize("minutes", [12, 15, 25])
+def test_a_short_race_pace_session_keeps_its_warm_up(method, template, minutes) -> None:
+    """The block gives way to the template's warm-up, never the other way round."""
+    warm = method.values(template)["steps"]["warmup"]["minutes"]
+    done = workout_library.render(template, "nl", method, minutes=minutes)
+    assert done["params"]["block_minutes"] <= minutes - warm
+    assert done["seconds"] <= minutes * 60
 
 
 def test_the_matrix_has_the_new_invariants() -> None:
     found = plan_invariants.INVARIANTS
-    assert {"day.load", "hard.per_day"} <= set(found)
+    assert {"day.load", "hard.per_day", "day.keep_order"} <= set(found)
     assert {found["day.load"].severity, found["hard.per_day"].severity} == {"error"}

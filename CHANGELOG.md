@@ -20,8 +20,11 @@ The short "What changed" the portal shows after an update is in
   session unless the method says otherwise (the Norwegian double threshold day keeps two);
   block periodisation's HIT week has its five hard sessions in total, not five per sport,
   and its load weeks follow their own hard-day number. A long run with a race-pace block
-  (`run_mp`, `daniels_m`) asked for fewer minutes now gets a shorter block and never runs
-  longer than asked.
+  (`run_mp`, `daniels_m`) asked for fewer minutes now gets a shorter block, keeps its
+  warm-up and never runs longer than asked. A full day gives up the session the method keeps
+  last: an eased key session counts as an easy one, and a key or long session takes the
+  place of an easier session on another day before it is left out. A week that ends far
+  below its target hours this way says so in the notes.
 - An AI-coach insight written seconds after a workout was published now reaches Strava and
   Garmin (#228): the publish reads the description again instead of stopping for review.
   When the VibeSynergy section was removed or changed on Strava itself, the other platform

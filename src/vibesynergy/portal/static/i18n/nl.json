@@ -3848,6 +3848,8 @@
  "Only where the provider allows it (see below), only in the hours of your contact window, only when a next run is expected within the hour and keeping it costs less than writing it again.": "Alleen waar de aanbieder het toelaat (zie hieronder), alleen in de uren van je contactvenster, alleen als er binnen het uur een volgende run verwacht wordt en warm houden minder kost dan opnieuw schrijven.",
  "The coach runner shares one cached prompt prefix (tools, guide, stable athlete context) across tasks with a 1-hour TTL and keep-warm when cheaper; per-run context comes after it. vibesynergy_model_runs with model_id ai_coach returns the cost and cache report per task.": "De coachrunner deelt één gecachet promptbegin (tools, gids, vaste atleetcontext) over de taken, met een TTL van 1 uur en warm houden als dat goedkoper is; de context per run komt erna. vibesynergy_model_runs met model_id ai_coach geeft het kosten- en cacheverslag per taak.",
  "Not complete: {n} points, named in the notes.": "Niet compleet: {n} punten, genoemd in de meldingen.",
+ "{planned} planned, the target is {target}: your training days could not hold every session.": "{planned} gepland, het doel is {target}: niet elke training paste op je trainingsdagen.",
+ "Week of {week}: {planned} h planned, the target is {target} h. Your training days hold no more than your method puts on one day, so some sessions were left out (named in these notes).": "Week van {week}: {planned} u gepland, het doel is {target} u. Je trainingsdagen dragen niet meer dan je methode op één dag zet, dus vielen er trainingen weg (genoemd in deze meldingen).",
  "Strength days": "Krachtdagen",
  "fixed day": "vaste dag",
  "lighter version": "lichtere versie",

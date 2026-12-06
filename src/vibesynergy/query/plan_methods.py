@@ -743,8 +743,30 @@ class SeasonPlan:
                 out[key] = value
             else:
                 out[key] = fallback
+                if key == "hard":
+                    out[key] = max(int(fallback), self._pattern_hard_per_day())
                 missing.append(f"day_load.{key}")
         return out, missing
+
+    def _pattern_hard_per_day(self) -> int:
+        """The most key sessions of one sport the method's own pattern puts on one day, for
+        a method whose core is two sessions on a day (``[addons.doubles] mode = "includes"``,
+        the Norwegian double threshold day); else 1. What ``day_load`` takes for ``hard``
+        when the article has no ``[day_load]`` yet (#290): from the method's data, not a
+        value in code."""
+        if self.addon_mode("doubles") != "includes":
+            return 1
+        most = 1
+        for table in _dict(self.data.get("pattern")).values():
+            for key, rows in _dict(table).items():
+                if key in ("drop_order", "alternatives") or not isinstance(rows, list):
+                    continue
+                per_day: dict[int, int] = {}
+                for day, role, _ in _rows_of(rows) or []:
+                    if role in ("key1", "key2", "key3"):
+                        per_day[day] = per_day.get(day, 0) + 1
+                most = max(most, *per_day.values(), 1)
+        return most
 
     @property
     def min_gap_days(self) -> int:
