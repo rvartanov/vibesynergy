@@ -59,7 +59,7 @@ def test_the_portal_serves_the_explanations_and_the_page_shows_them(runtime) -> 
     finally:
         rt.close()
     js = (STATIC / "js" / "settings_access.js").read_text()
-    assert "roleExplanation(access, c.role)" in js and "roleExplanation(access, row.role)" in js
+    assert "role-explain-" in js and "aria-describedby" in js
     nl = (STATIC / "i18n" / "nl.json").read_text()
     for line in roles.ROLE_EXPLANATIONS.values():
         assert line.replace('"', '\\"') in nl, line

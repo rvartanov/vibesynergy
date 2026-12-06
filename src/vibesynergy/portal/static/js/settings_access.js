@@ -28,13 +28,7 @@ function roleSelect(access, clientId, role, name, only) {
     .filter((item) => !only || only.includes(item.id))
     .map((item) => `<option value="${esc(item.id)}"${item.id === role ? " selected" : ""}>${esc(t(ROLE_LABELS[item.id] || item.label))}</option>`)
     .join("");
-  return `<select class="btn" data-role-client="${esc(clientId)}" aria-label="${esc(t("Role of {app}", { app: name }))}">${options}</select>`;
-}
-
-// One plain line under the role choice, from the server's one definition (mcp/roles.py).
-function roleExplanation(access, role) {
-  const item = (access.roles || []).find((entry) => entry.id === role);
-  return item && item.explanation ? `<span class="sub role-explain">${esc(t(item.explanation))}</span>` : "";
+  return `<select class="btn" data-role-client="${esc(clientId)}" aria-label="${esc(t("Role of {app}", { app: name }))}" aria-describedby="role-explain-${esc(role)}">${options}</select>`;
 }
 
 function lastUsed(when) {
@@ -105,17 +99,17 @@ export function coachAppsHtml(access) {
   const tokens = allTokens.filter((row) => !tokenEnded(row));
   const appRows = apps.length
     ? apps.map((c) => `<tr>
-        <td><input class="btn" data-rename-client="${esc(c.client_id)}" value="${esc(c.display_name || c.name || c.client_id)}" aria-label="${esc(t("Name for {app}", { app: c.name || c.client_id }))}"><span class="sub last-used">${esc(lastUsed(c.last_used))}</span></td>
-        <td>${roleSelect(access, c.client_id, c.role, c.display_name || c.name || c.client_id)}${roleExplanation(access, c.role)}${chatApply(c.client_id, c, c.display_name || c.name || c.client_id)}</td>
+        <td><input class="btn" data-rename-client="${esc(c.client_id)}" value="${esc(c.display_name || c.name || c.client_id)}" aria-label="${esc(t("Name for {app}", { app: c.name || c.client_id }))}"></td>
+        <td>${roleSelect(access, c.client_id, c.role, c.display_name || c.name || c.client_id)}${chatApply(c.client_id, c, c.display_name || c.name || c.client_id)}</td>
         <td>${esc(c.redirect || "–")}</td>
-        <td>${c.approved ? esc(ago(c.approved)) : `<span class="muted">${t("not approved")}</span>`}</td>
+        <td>${c.approved ? esc(ago(c.approved)) : `<span class="muted">${t("not approved")}</span>`} <span class="sub last-used">· ${esc(lastUsed(c.last_used))}</span></td>
         <td><button class="btn" type="button" data-revoke="${esc(c.client_id)}" data-name="${esc(c.display_name || c.name || c.client_id)}">${t("Revoke")}</button></td>
       </tr>`).join("")
     : `<tr><td colspan="5">${esc(t(allApps.length ? N("No apps have access now.") : N("No apps have connected yet.")))}</td></tr>`;
   const tokenRows = tokens.length
     ? tokens.map((row) => `<tr>
         <td>${esc(row.display_name || row.name)} <span class="sub">${esc(row.prefix)}</span>${row.stale ? ` <span class="chip warning">${esc(t("Not used for a long time"))}</span>` : ""}</td>
-        <td>${roleSelect(access, `pat:${row.id}`, row.role, row.display_name || row.name)}${roleExplanation(access, row.role)}${chatApply(`pat:${row.id}`, row, row.display_name || row.name)}</td>
+        <td>${roleSelect(access, `pat:${row.id}`, row.role, row.display_name || row.name)}${chatApply(`pat:${row.id}`, row, row.display_name || row.name)}</td>
         <td>${esc((row.scopes || []).join(", "))}</td>
         <td>${row.expires_at ? esc(userDateTime(row.expires_at)) : "–"}</td>
         <td><span class="last-used">${esc(lastUsed(row.last_used))}</span></td>
@@ -143,7 +137,7 @@ export function coachAppsHtml(access) {
       <div data-coach-roles>
         <p class="sub">${t("Each app and token has a role. It decides what the app may write, whatever its permissions.")}</p>
         <ul class="sub">
-          ${(access.roles || []).map((item) => `<li><strong>${esc(t(ROLE_LABELS[item.id] || item.label))}:</strong> ${esc(t(item.explanation || ""))}</li>`).join("")}
+          ${(access.roles || []).map((item) => `<li id="role-explain-${esc(item.id)}"><strong>${esc(t(ROLE_LABELS[item.id] || item.label))}:</strong> ${esc(t(item.explanation || ""))}</li>`).join("")}
         </ul>
         ${runner}
         <p class="sub" data-role-status role="status"></p>

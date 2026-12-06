@@ -792,4 +792,3 @@ input.garmin-mark {
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
 }
-.role-explain, .last-used { display: block; margin-top: 4px; max-width: 34ch; }
