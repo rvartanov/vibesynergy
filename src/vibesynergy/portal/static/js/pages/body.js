@@ -2,7 +2,7 @@
 // readings. Weight and composition come from the scale, blood pressure from the monitor; one
 // source per measurement (the best one), so mirrored copies aren't counted twice.
 import { get } from "../api.js";
-import { alpha, mount, series, token, tooltipBase } from "../charts.js";
+import { alpha, crossedLimit, limitLines, limitWords, markLimits, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { esc, isNum, number, shortDate, userDateTime } from "../format.js";
 import { N, t } from "../i18n.js";
 import {
@@ -60,7 +60,7 @@ export async function render(view, { query, meta, stale }) {
     <section class="card">
       <h2>${t("Blood pressure")}</h2>
       ${bp.length ? `<div class="legend"><span><i style="background:var(--s8)"></i>${t("Systolic")}</span><span><i style="background:var(--s1)"></i>${t("Diastolic")}</span></div>
-        <div class="chart body-bp" role="img" aria-label="${esc(t("Blood pressure readings"))}"></div>${bpTable(bp, tz)}` : `<div class="empty">${t("No blood pressure readings in this period.")}</div>`}
+        <div class="chart body-bp" role="img" aria-label="${esc(t("Blood pressure readings"))}"></div>${bpKeyHtml(data.ranges)}${bpTable(bp, tz)}` : `<div class="empty">${t("No blood pressure readings in this period.")}</div>`}
     </section>`;
 
   bindPeriodPicker(view, {
@@ -77,7 +77,7 @@ export async function render(view, { query, meta, stale }) {
   });
   if (weights.length) weightChart(view.querySelector(".body-weight"), weights, tz);
   if (hasComposition) compositionChart(view.querySelector(".body-comp"), data.trend);
-  if (bp.length) bpChart(view.querySelector(".body-bp"), bp, tz);
+  if (bp.length) bpChart(view.querySelector(".body-bp"), bp, tz, data.ranges || {});
 }
 
 function select(name, options, current) {
@@ -202,23 +202,21 @@ function compositionChart(el, trendData) {
   });
 }
 
-function bpChart(el, bp, tz) {
+// Each reading past a hypertension stage (#218; the stages come from the server, the same
+// table as the readings' category) takes the stage's colour and a triangle, the stages are
+// dashed lines, and the tooltip names the stage.
+function bpChart(el, bp, tz, ranges) {
   const { x, y } = axisStyle();
   const point = (key) => bp.map((r) => [Date.parse(r.at), r[key]]);
-  const dots = (name, key, color) => ({
+  const dots = (name, key, color, range) => ({
     name,
     type: "line",
-    data: point(key),
+    data: markLimits(point(key), range, (d) => d[1]),
     symbolSize: 5,
+    showAllSymbol: true,
     lineStyle: { width: 1, color: alpha(token(color), 0.5) },
     itemStyle: { color: token(color) },
-  });
-  const threshold = (value) => ({
-    silent: true,
-    symbol: "none",
-    lineStyle: { color: token("msg-danger"), type: "dashed", opacity: 0.6 },
-    label: { color: token("muted"), fontSize: 11, position: "insideEndTop", formatter: t("high ≥ {value}", { value }) },
-    data: [{ yAxis: value }],
+    markLine: limitLines(range),
   });
   mount(el, {
     grid: { left: 44, right: 16, top: 12, bottom: 28 },
@@ -229,20 +227,31 @@ function bpChart(el, bp, tz) {
       trigger: "axis",
       formatter: (items) => {
         const r = bp[items[0].dataIndex];
-        return `<b>${esc(userDateTime(r.at, tz))}</b><br>${number(r.sys)}/${number(r.dia)} mmHg${isNum(r.pulse) ? ` · ${t("pulse {n}", { n: number(r.pulse) })}` : ""}`;
+        const words = limitWords(stricter(crossedLimit(r.sys, ranges["bp.systolic"]), crossedLimit(r.dia, ranges["bp.diastolic"])));
+        return `<b>${esc(userDateTime(r.at, tz))}</b><br>${number(r.sys)}/${number(r.dia)} mmHg${isNum(r.pulse) ? ` · ${t("pulse {n}", { n: number(r.pulse) })}` : ""}${words ? `<br>${esc(words)}` : ""}`;
       },
     },
     series: [
-      {
-        ...dots(t("Systolic"), "sys", "s8"),
-        markLine: threshold(140),
-      },
-      {
-        ...dots(t("Diastolic"), "dia", "s1"),
-        markLine: threshold(90),
-      },
+      dots(t("Systolic"), "sys", "s8", ranges["bp.systolic"]),
+      dots(t("Diastolic"), "dia", "s1", ranges["bp.diastolic"]),
     ],
   });
+}
+
+// Of two crossed limits, the one of the stricter tone (danger over warning).
+function stricter(a, b) {
+  if (!a || !b) return a || b;
+  return b.tone === "danger" && a.tone !== "danger" ? b : a;
+}
+
+// The key: each stage's colour, the triangle and where it starts, e.g. "from 140/90".
+function bpKeyHtml(ranges) {
+  const sys = ranges?.["bp.systolic"]?.limits || [];
+  const dia = ranges?.["bp.diastolic"]?.limits || [];
+  if (!sys.length || sys.length !== dia.length) return "";
+  return `<div class="legend key limit-key">${sys
+    .map((limit, i) => `<span><i style="background:${rangeColour(limit.tone)}"></i>▲ ${esc(limitWords(limit))} (${esc(t("from {value}", { value: `${limit.at}/${dia[i].at}` }))})</span>`)
+    .join("")}</div>`;
 }
 
 function bpTable(bp, tz) {
@@ -250,5 +259,5 @@ function bpTable(bp, tz) {
   return `<div class="table-wrap"><table><thead><tr><th>${t("Taken")}</th><th>${t("Blood pressure")}</th><th>${t("Pulse")}</th></tr></thead><tbody>${recent
     .map((r) => `<tr><th scope="row">${esc(userDateTime(r.at, tz))}</th><td>${number(r.sys)}/${number(r.dia)} mmHg</td><td>${isNum(r.pulse) ? `${number(r.pulse)} bpm` : "–"}</td></tr>`)
     .join("")}</tbody></table></div>
-    <p class="sub">${esc(t("The latest {n} of {total} readings in this period. Dashed lines: high blood pressure starts at 140 systolic or 90 diastolic.", { n: recent.length, total: number(bp.length) }))}</p>`;
+    <p class="sub">${esc(t("The latest {n} of {total} readings in this period.", { n: recent.length, total: number(bp.length) }))}</p>`;
 }
