@@ -22,6 +22,10 @@ The short "What changed" the portal shows after an update is in
   reading's category); and the readiness tile on the start page. The limits are the ones
   the safety rules of the daily advice already use; a kind of data without one keeps one
   colour.
+- Links sent before stop working (#310): when you change your password or log out
+  everywhere, unused login and reset links (and a mailed code) from before no longer work.
+  With a second step on, "Forgot your password?" stores your new password only after
+  that step; the steps you go through are the same.
 - Sign-in hardening (#306): a backup code for the second factor works once, also when two
   requests use it at the same moment, and the access log no longer shows the secret part of
   a calendar feed address.
