@@ -50,8 +50,10 @@ export function scrollOnOpen(root = document, selector = "details") {
       const box = summary.getBoundingClientRect();
       const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
       if (box.top >= pad && box.bottom <= window.innerHeight) return; // already in view
-      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      opened.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+      // Scroll the page itself, at once. Not scrollIntoView, smooth: on a phone that also
+      // moves the visual viewport (keyboard open, zoomed) and, in Firefox for Android, can
+      // leave the fixed bottom bar floating above the screen's edge until a reload.
+      window.scrollTo({ top: window.scrollY + box.top - pad, behavior: "instant" });
     });
   }, true);
 }

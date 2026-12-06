@@ -156,7 +156,7 @@ html { scroll-padding-top: 8rem; }
 .diary-entry { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
 .settings-datasets { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
 .analysis { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--space-3); }
-.analysis > *, .card, .filters, .filters label, .table-wrap { min-width: 0; }
+.analysis > *, .card, .filters, .filters label, .explorer .picked, .table-wrap { min-width: 0; }
 /* The period picker's range line sits under its select; align filter labels at the top
    so the other controls line up with the period select instead of with that line. */
 .filters { align-items: flex-start; }
@@ -603,7 +603,10 @@ table.activities td { vertical-align: middle; }
 .coach-entry > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .coach-archive [data-archive-type] { margin: var(--space-2) 0; }
 /* Gear (#247): an accordion, one closed row per item with its one-line summary. */
-.gear-list { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+/* One column that may shrink below its content's min-content width: an auto grid column grows
+   to the widest row's content (an open complaint's notes form is ~320px), and a page even 2px
+   wider than a phone moves the fixed bottom bar off the screen's bottom edge. */
+.gear-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .gear-row { background: var(--wash); border-radius: 8px; padding: 0 var(--space-3); }
 .gear-row > summary { font-weight: 400; }
 .gear-what { display: flex; flex-direction: column; min-width: 0; }

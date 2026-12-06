@@ -68,7 +68,7 @@ jobs:
           key: browser-tests-${{ hashFiles('tests/browser_helpers.py') }}
       # Populated portal, axe and keyboard. Own step so a missing browser fails here,
       # and the default pytest run above stays skipped and fast.
-      - run: uv run --with playwright pytest tests/test_portal_a11y.py tests/test_calendar_settings_a11y.py tests/test_coach_runner_a11y.py tests/test_login_a11y.py tests/test_bug_report_a11y.py tests/test_future_day_a11y.py tests/test_workout_page_a11y.py tests/test_workout_gear_a11y.py tests/test_workout_media_a11y.py tests/test_season_view_a11y.py tests/test_ical_feed_a11y.py tests/test_plan_preview_a11y.py tests/test_fixed_moments_a11y.py tests/test_recent_start_a11y.py tests/test_method_cards_a11y.py tests/test_race_blocks_a11y.py tests/test_unsaved_forms_a11y.py tests/test_builder_preferences_a11y.py tests/test_revision_progress_a11y.py tests/test_portal_nav_a11y.py tests/test_plan_home_a11y.py tests/test_training_home_a11y.py tests/test_health_home_a11y.py -q
+      - run: uv run --with playwright pytest tests/test_portal_a11y.py tests/test_calendar_settings_a11y.py tests/test_coach_runner_a11y.py tests/test_login_a11y.py tests/test_bug_report_a11y.py tests/test_future_day_a11y.py tests/test_workout_page_a11y.py tests/test_workout_gear_a11y.py tests/test_workout_media_a11y.py tests/test_season_view_a11y.py tests/test_ical_feed_a11y.py tests/test_plan_preview_a11y.py tests/test_fixed_moments_a11y.py tests/test_recent_start_a11y.py tests/test_method_cards_a11y.py tests/test_race_blocks_a11y.py tests/test_unsaved_forms_a11y.py tests/test_builder_preferences_a11y.py tests/test_builder_choices_a11y.py tests/test_revision_progress_a11y.py tests/test_portal_nav_a11y.py tests/test_plan_home_a11y.py tests/test_training_home_a11y.py tests/test_health_home_a11y.py -q
         env:
           VIBESYNERGY_A11Y_REQUIRED: "1"
       # Language/appearance and small-polish browser checks. Their own step, so a
@@ -79,7 +79,7 @@ jobs:
       # Phone start page: advice first, check-in next, keyboard and axe at 390x844; and
       # what the first load downloads (#208). Its own step, like the two above, so it
       # cannot go stale outside CI again.
-      - run: uv run --with playwright pytest tests/test_dashboard_phone.py tests/test_alert_click_dismiss.py tests/test_chart_fit_browser.py tests/test_first_load_browser.py -q
+      - run: uv run --with playwright pytest tests/test_dashboard_phone.py tests/test_phone_bottom_bar.py tests/test_alert_click_dismiss.py tests/test_chart_fit_browser.py tests/test_first_load_browser.py -q
         env:
           VIBESYNERGY_A11Y_REQUIRED: "1"
       # Settings tabs, start page blocks and the quick log (#209: these ran nowhere before).

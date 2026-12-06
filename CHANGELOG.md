@@ -38,6 +38,10 @@ The short "What changed" the portal shows after an update is in
   the frequency and days of `mobility` and `core` are no longer used: sent back unchanged
   they are ignored, a new value is refused, and replies list them in `preferences_unused`.
 
+- On a phone the menu bar stays on the bottom edge again. An opened complaint (its notes field)
+  or a long metric name made the page a few pixels wider than the screen, and the bar then
+  floated or slipped below the edge. Opening a section of the plan builder now scrolls the page
+  at once instead of smoothly.
 - The plan builder asks for fewer days (#335). "Voorkeuren" now holds only your swim days
   (also the days the pool is open) and the day of your long run and your long ride; rest
   days, strength days and fixed moments stay where they were. Your
