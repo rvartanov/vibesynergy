@@ -62,6 +62,9 @@ Small pull requests, one theme each; say in the description which checks you ran
   read-back, and never touch the athlete's own entries.
 - Tests use synthetic data only. Never commit real exports, FIT files, tokens or personal
   data.
+- Tests never read the real date or weekday: freeze the clock (a fixed `now`, or
+  monkeypatch the module's `utc_now`), so a test cannot start failing on a Monday or at a month
+  or season boundary.
 
 ## Communication rule
 
