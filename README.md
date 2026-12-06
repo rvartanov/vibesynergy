@@ -52,7 +52,7 @@ plan builder), but using it with an AI coach is recommended.
 - **A knowledge base you can read and correct.** The methods, workout values and coaching
   rules are articles under Coach → Working method. Every change shows what changed and why,
   with an undo; changes without a basis wait for your approval.
-- **Any AI app over MCP.** 125 tools to read your data, write notes and coach entries and
+- **Any AI app over MCP.** 126 tools to read your data, write notes and coach entries and
   work on your plan. You choose per app what it may do (scopes) and its role: your own
   agent, the primary AI coach or an advisory one for a second opinion. Per app you can also
   let it carry out a plan change you agreed to in the chat, with an undo.

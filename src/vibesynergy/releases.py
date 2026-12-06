@@ -1219,6 +1219,21 @@ ITEMS: tuple[Item, ...] = (
         "second step. Already logged in on that address? Then you only confirm what the app may "
         "do. The separate passphrase is only for an installation without a portal account.",
     ),
+    Item(
+        "80-retract",
+        "you",
+        "On the Coach page you can retract a message with a reason. It leaves the feed and "
+        "your AI coach's context, and stays in the history (Show retracted messages), struck "
+        "through, with who retracted it and why. You can undo it; nothing is deleted.",
+    ),
+    Item(
+        "80-ai-retract",
+        "ai",
+        "vibesynergy_coach_retract(entry_id, reason) retracts an entry the app wrote itself: "
+        "a new row, nothing deleted. A retracted entry leaves the feed, the brief and the "
+        "context and is no run of its task; vibesynergy_coach_entries(include_retracted=true) "
+        "lists it with who, when and why.",
+    ),
 )
 
 VERSION = RELEASES[0].version
