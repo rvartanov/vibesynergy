@@ -319,7 +319,17 @@ provider or model, and the server enforces them for every write tool
   with the changed lines only, the reason, the basis and the author, and the athlete can
   undo it or comment on it. A new proposal for the same target replaces the same author's proposal that
   is still waiting (status `superseded`), so the athlete only decides on the latest
-  wording. The athlete can also edit articles and rules directly (Coach → Working method); those versions have author `user` and show in Coach → Log with a diff and
+  wording. **The plan check** (#290): a new text for `method-*`, `season-method` or
+  `workout-method` that changes the values in its ```` ```toml ```` block (a wording change
+  is not checked) is first built into test seasons of made-up athletes
+  (`query/plan_gate.py`): the audit's fast cases of that method, or for the season and
+  workout method one case per method, with the current and the new text, in scratch
+  databases, within 180 s. A change that brings invariant failures the current text does
+  not have, a method that no longer reads, or a check that runs out of time is not applied:
+  `vibesynergy_kb_upsert` refuses it with the list, and a grounded or editorial proposal
+  waits for the athlete (`grounds.reason` / `editorial.reason` `plan_audit`; the result is
+  in `editorial.plan_audit` and in `meta.warnings`). The athlete's own approval and edits are
+  not checked. The athlete can also edit articles and rules directly (Coach → Working method); those versions have author `user` and show in Coach → Log with a diff and
   a revert. Articles with status `retired` are hidden from the portal views but stay
   readable and searchable here.
 - AI harness ([AI_HARNESS.md](AI_HARNESS.md)): `vibesynergy_harness_tasks` (`read`) lists
