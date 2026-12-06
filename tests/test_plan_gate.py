@@ -17,6 +17,7 @@ import pytest
 from mcp import Client
 from test_plan_audit import SYNTHETIC
 
+from vibesynergy.mcp import roles
 from vibesynergy.mcp.server import build_server
 from vibesynergy.query import knowledge, plan_audit, plan_gate
 
@@ -27,7 +28,7 @@ def _reverse() -> dict:
     return next(a for a in plan_audit.repo_articles() if a["slug"] == SLUG)
 
 
-BODY = _reverse()["body_md"]
+BODY = _reverse()["body_md"].strip()  # the KB keeps the text without its last newline
 # Made-up edits of the reverse method's values.
 BROKEN = BODY.replace("recovery_share = 0.65", "recovery_share = 1.6")
 COMMENT = BODY.replace("min_weeks = 10", "min_weeks = 10  # a made-up comment")
@@ -129,6 +130,7 @@ def install(runtime, monkeypatch):
         body_md=BODY,
         author="athlete",
     )
+    roles.set_role(runtime.engine, "own-agent", roles.OWN)
     monkeypatch.setattr(plan_gate, "TIMEOUT", 0.0)
     return runtime
 
@@ -203,5 +205,5 @@ def test_a_proposal_outside_the_values_keeps_its_old_path(install) -> None:
         requested_by_athlete=True,
         request_ref="'Made-up request.'",
     )
-    assert proposal["status"] == "applied"
+    assert proposal["status"] == "applied", (proposal["grounds"], proposal["editorial"])
     assert proposal["editorial"]["plan_audit"]["reason"] == "no_builder_values"
