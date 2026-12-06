@@ -21,6 +21,18 @@ The short "What changed" the portal shows after an update is in
   `vibesynergy_coach_entries(include_retracted=true)` lists them too. One message that
   never belonged on the feed (an app-development note from 17 November) is removed for
   good by this update, once.
+- An AI-coach insight written seconds after a workout was published now reaches Strava and
+  Garmin (#228): the publish reads the description again instead of stopping for review.
+  When the VibeSynergy section was removed or changed on Strava itself, the other platform
+  still gets the insight; the workout page says so and offers **Put the section back**,
+  which adds the section below the text that is there now. An edited section is never
+  overwritten.
+- Alerts that end are clearer (#224). The "resolved" message is one short sentence about what
+  is fine again (for example that your plan is copied to intervals.icu again), never the old
+  alert with its instruction. When you end an alert yourself, for instance by confirming a held
+  plan copy, you get no resolved message. Resolved alerts stay under "Waiting for you" for a
+  week, with when they started and how they ended.
+
 - An approval is used once (#304): your "akkoord" covers the change it was given for,
   with its week note, targets and linked workouts in the same run, and can no longer be
   used later by the AI coach for another change.

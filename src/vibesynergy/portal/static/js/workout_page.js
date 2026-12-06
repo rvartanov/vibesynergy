@@ -48,6 +48,20 @@ const STATE_TEXT = {
   unavailable: "",
 };
 
+const PLACE = { strava: "Strava", garmin: "Garmin" };
+
+// A section changed or removed on the platform itself (#228): never overwritten by itself;
+// you can put it back below the text that is there now.
+export function reviewHtml(p) {
+  return (p.needs_review || []).map((place) => {
+    const name = PLACE[place] || place;
+    return `<div class="wt-review">
+      <p class="sub error-text">${esc(t("The VibeSynergy section on {place} was changed or removed there, so VibeSynergy no longer updates it.", { place: name }))}</p>
+      <div class="ql-actions"><button class="btn" type="button" data-wt-put-back="${esc(place)}">${esc(t("Put the section back on {place}", { place: name }))}</button></div>
+    </div>`;
+  }).join("");
+}
+
 function publishHtml(p) {
   const disabled = p.state === "unavailable";
   const choice = p.default === "public" ? t("public") : t("only me");
@@ -57,6 +71,7 @@ function publishHtml(p) {
     <p class="sub" id="wt-publish-help">${esc(publishHelp(p))}</p>
     <p class="sub" id="wt-publish-state">${esc(t(STATE_TEXT[p.state] || ""))}
       ${esc(t("New workouts: {choice}.", { choice }))} <a href="#/settings/sync">${t("Change this in Settings")}</a></p>
+    ${reviewHtml(p)}
     <p class="sub" role="status" data-wt-publish-status></p>
   </section>`;
 }
@@ -287,7 +302,36 @@ export async function workoutTexts(el, id, { stale, tz, onName }) {
     }));
   };
 
+  const bindPutBack = () => {
+    el.querySelectorAll("[data-wt-put-back]").forEach((button) => button.addEventListener("click", async () => {
+      if (button.getAttribute("aria-disabled") === "true") return;
+      const place = button.dataset.wtPutBack;
+      const name = PLACE[place] || place;
+      const status = el.querySelector("[data-wt-publish-status]");
+      button.setAttribute("aria-disabled", "true");
+      status.classList.remove("error-text");
+      status.textContent = t("Publishing…");
+      try {
+        const reply = await post("activity-publish/restore", { id, destination: place });
+        if (stale() || !el.isConnected) return;
+        data = { ...data, publish: reply.data.publish };
+        el.querySelector(".wt-publish").outerHTML = publishHtml(data.publish);
+        bindPublish();
+        el.querySelector("[data-wt-publish]")?.focus();
+        el.querySelector("[data-wt-publish-status]").textContent = t("The section is back on {place}, below your text.", { place: name });
+      } catch (error) {
+        button.removeAttribute("aria-disabled");
+        status.classList.add("error-text");
+        const reason = error.code === "section_changed"
+          ? t("The section on {place} was edited, not removed. Remove what is left of it there, then try again.", { place: name })
+          : error.message;
+        status.textContent = t("Not published: {reason}", { reason });
+      }
+    }));
+  };
+
   const bindPublish = () => {
+    bindPutBack();
     const box = el.querySelector("[data-wt-publish]");
     if (!box) return;
     const status = el.querySelector("[data-wt-publish-status]");

@@ -24,6 +24,7 @@ from vibesynergy.portal.api import (
     ActivityInsightCorrection,
     ActivityPublishTick,
     ActivityPurposeRequest,
+    ActivitySectionRestore,
     ActivityTextRestore,
     ActivityTextsRequest,
     GearDefaultRequest,
@@ -311,10 +312,24 @@ def register(kit: PortalKit) -> None:
     @router.post("/activity-publish")
     def activity_publish_tick(request: ActivityPublishTick):
         """The Publish tick: the guarded publish or unpublish of the VibeSynergy section."""
-        from vibesynergy.query import workout_page
+        from vibesynergy.query import publication, workout_page
 
         try:
             done = workout_page.set_published(rt, request.id, request.publish)
+        except workout_page.NotPublishable as exc:
+            return JSONResponse(status_code=409, content={"error": str(exc), "code": exc.code})
+        except publication.Conflict as exc:
+            # The section changed on the platform (#228): said on the page, not a crash.
+            return JSONResponse(status_code=409, content={"error": str(exc), "code": "conflict"})
+        return envelope(done)
+
+    @router.post("/activity-publish/restore")
+    def activity_section_restore(request: ActivitySectionRestore):
+        """Put the VibeSynergy section back below the platform's current text (#228)."""
+        from vibesynergy.query import workout_page
+
+        try:
+            done = workout_page.restore_section(rt, request.id, request.destination)
         except workout_page.NotPublishable as exc:
             return JSONResponse(status_code=409, content={"error": str(exc), "code": exc.code})
         return envelope(done)
@@ -603,12 +618,15 @@ def register(kit: PortalKit) -> None:
     def plan_conflict_resume(mirror: str):
         """The athlete confirms the other app is stopped (#110): the mirror puts the plan
         back again, now for intervals.icu, at its next run for Garmin."""
+        from vibesynergy import alerts
         from vibesynergy.query import garmin_strength, inbox, plan_conflict, plan_model
 
         try:
             done = plan_conflict.resume(engine, mirror, by="athlete")
         except ValueError:
             return JSONResponse(status_code=404, content={"error": "not_found"})
+        # The alert ends by his own doing: no "resolved" message for it (#224).
+        alerts.note_athlete_resolved(settings, kind="plan_conflict", key=f"plan_conflict:{mirror}")
         if mirror == plan_conflict.INTERVALS:
             plan_model.mirror_soon(rt.jobs)
         elif mirror == plan_conflict.GARMIN:

@@ -215,6 +215,12 @@ class ActivityPublishTick(BaseModel):
     publish: bool
 
 
+class ActivitySectionRestore(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=3, max_length=200)
+    destination: Literal["strava", "garmin"]
+
+
 class ActivityPurposeRequest(BaseModel):
     id: str
     purpose: Literal["training", "recovery", "leisure", "coached_by_me", "race", "test"] | None = (
