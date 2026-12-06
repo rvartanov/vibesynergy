@@ -35,6 +35,7 @@ def test_approve_page_sign_in_and_confirm_on_a_phone(runtime):
         # The served app runs the MCP lifespan; the test client only registers and starts
         # requests (no lifespan of its own), against the same provider.
         client = TestClient(app, base_url=HOST, follow_redirects=False)
+
         async def served(scope, receive, send):
             # portal_server waits until /version names a build; the service has no such page.
             if scope["type"] == "http" and scope["path"] == "/version":

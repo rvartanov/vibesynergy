@@ -34,6 +34,10 @@ KEY = "q8Zk3vN0pX2wY7rT5uB1cD4eF6gH9jKmLnOaSbVc"
             "/vibesynergy/withings/callback?code=abc&state=def",
             "/vibesynergy/withings/callback?[redacted]",
         ),
+        # A calendar feed: the key with a file extension (#306).
+        (f"/vibesynergy/calendar/{KEY}.ics", "/vibesynergy/calendar/[redacted].ics"),
+        (f"/vibesynergy/calendar/{KEY}.ics?x=1", "/vibesynergy/calendar/[redacted].ics?[redacted]"),
+        ("/vibesynergy/static/app.js", "/vibesynergy/static/app.js"),
         ("/vibesynergy/health", "/vibesynergy/health"),
         ("/vibesynergy/strava/webhook", "/vibesynergy/strava/webhook"),
     ],

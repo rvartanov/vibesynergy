@@ -20,6 +20,16 @@ The short "What changed" the portal shows after an update is in
   what it may do. The separate passphrase is only used while there is no portal account; apps
   you approved before keep working. A new personal token in Settings is confirmed with your
   password.
+- An approval is used once (#304): your "akkoord" covers the change it was given for,
+  with its week note, targets and linked workouts in the same run, and can no longer be
+  used later by the AI coach for another change.
+- Links sent before stop working (#310): when you change your password or log out
+  everywhere, unused login and reset links (and a mailed code) from before no longer work.
+  With a second step on, "Forgot your password?" stores your new password only after
+  that step; the steps you go through are the same.
+- Sign-in hardening (#306): a backup code for the second factor works once, also when two
+  requests use it at the same moment, and the access log no longer shows the secret part of
+  a calendar feed address.
 - Limits (#332): Health → Complaints has a Limits section for things you train around for
   longer, apart from complaints that start and end. Write a limit in your own words;
   VibeSynergy shows how it understood it (exercises, until when) and you correct it by

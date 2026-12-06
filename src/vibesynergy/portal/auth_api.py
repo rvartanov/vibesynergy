@@ -222,7 +222,12 @@ def set_session_cookie(response: Response, request: Request, token: str) -> None
 
 
 def start_session(
-    rt, request: Request, account_id: int, *, pending_token: str | None = None
+    rt,
+    request: Request,
+    account_id: int,
+    *,
+    pending_token: str | None = None,
+    reset_hash: str | None = None,
 ) -> Step:
     """A password, link or code passed: a full session, or a wait for the second factor.
     Always a new token, never the one the browser brought (no session fixation)."""
@@ -233,11 +238,14 @@ def start_session(
     if pending_token is None and acc["mfa"] != "none":
         auth.end_session(engine, cookie_value(request.scope))
         token = auth.new_session(engine, account_id, mfa_ok=False, client=client, agent=agent)
+        if reset_hash is not None:
+            auth.hold_reset(rt.settings, token, reset_hash)
         if acc["mfa"] == "mail":
             code = auth.issue_token(engine, account_id, "mfa_mail", auth.CODE_TTL)
             _send(rt, request, "code", acc["email"], code=code)
         return Step("mfa", token, acc["mfa"])
     if pending_token is not None:
+        auth.finish_reset(engine, rt.settings, pending_token)  # a reset waiting for this factor
         token = auth.complete_mfa(engine, pending_token, client=client, agent=agent)
     else:
         auth.end_session(engine, cookie_value(request.scope))
@@ -337,9 +345,16 @@ def build_auth_router(rt) -> APIRouter:
     engine = rt.engine
 
     def finish(
-        request: Request, account_id: int, *, pending_token: str | None = None
+        request: Request,
+        account_id: int,
+        *,
+        pending_token: str | None = None,
+        reset_hash: str | None = None,
     ) -> JSONResponse:
-        step = start_session(rt, request, account_id, pending_token=pending_token)
+        """``reset_hash``: a reset's new password, stored once the second factor passed."""
+        step = start_session(
+            rt, request, account_id, pending_token=pending_token, reset_hash=reset_hash
+        )
         body: dict[str, Any] = {"next": step.next}
         if step.method:
             body["method"] = step.method
@@ -424,8 +439,11 @@ def build_auth_router(rt) -> APIRouter:
             return JSONResponse(
                 {"error": "This link has expired or was used. Ask for a new one."}, 401
             )
-        auth.set_password(engine, account_id, body.password)  # ends every session
         audit("auth.reset.used", request)
+        if acc["mfa"] != "none":
+            # The second factor first (#310): the new password is stored when it passes.
+            return finish(request, account_id, reset_hash=auth.hash_password(body.password))
+        auth.set_password(engine, account_id, body.password)  # ends every session and link
         return finish(request, account_id)
 
     # --- logged in (the gate lets /auth through, so each route checks the session) ---------
