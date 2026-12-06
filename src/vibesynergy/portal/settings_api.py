@@ -136,6 +136,7 @@ def _start_garmin_login(settings, email: str, password: str) -> str:
                     {"name": name, **({"id": profile_id} if profile_id is not None else {})},
                 )
             state["state"] = "connected"
+            alerts.note_athlete_resolved(settings, kind="login")  # his own fix: no "resolved"
         except Exception:
             state["state"] = "failed"
 
@@ -206,6 +207,10 @@ class PatCreate(BaseModel):
     display_name: str | None = Field(default=None, max_length=80)
     # The coach passphrase: a token grants access, so the tailnet alone is not enough.
     passphrase: str = Field(default="", max_length=1024)
+
+
+class AlertDismiss(BaseModel):
+    key: str = Field(max_length=200)
 
 
 class PatId(BaseModel):
@@ -354,6 +359,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         from vibesynergy.sources.intervals_icu import credentials
 
         credentials.save(settings.secrets_dir, request.api_key, request.athlete_id)
+        alerts.note_athlete_resolved(settings, kind="login")
         with rt.engine.begin() as conn:
             conn.execute(
                 audit_log.insert().values(
@@ -378,6 +384,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         from vibesynergy.sources.runsynergy import feed
 
         found = feed.save(settings.secrets_dir, request.url)
+        alerts.note_athlete_resolved(settings, kind="login")
         config_edit.apply_changes(
             settings.config_path, {"sources": {"runsynergy": {"enabled": True}}}
         )
@@ -785,6 +792,12 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         advice notice is made from its entry now, in the page's language (#147)."""
         return {"data": alerts.for_portal(settings, rt.engine, rt=rt, lang=lang)}
 
+    @router.post("/alerts/dismiss")
+    def alerts_dismiss(request: AlertDismiss) -> dict[str, Any]:
+        """The athlete dismissed an alert: if it ends later, that is his doing (#224)."""
+        alerts.note_athlete_resolved(settings, kind="dismissed", key=request.key)
+        return {"data": {"key": request.key}}
+
     @router.post("/alerts/test")
     def alerts_test() -> dict[str, Any]:
         """Send a test alert with the settings as saved (the config file, not the running
@@ -1183,6 +1196,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             )
         except IntegrityError as exc:
             raise ValueError("That name is already used.") from exc
+        alerts.note_athlete_resolved(settings, kind="token")  # the new token answers the warning
         payload = _mcp_payload()
         # The secret is in this response only. Later reads show the prefix.
         payload["token"] = token
@@ -1192,6 +1206,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     def revoke_pat(request: PatId) -> dict[str, Any]:
         if not mcp_oauth.revoke_personal_access_token(rt.engine, request.id):
             raise ValueError("No active token with that id.")
+        alerts.note_athlete_resolved(settings, kind="token", key=f"token:{request.id}")
         return {"data": _mcp_payload()}
 
     @router.post("/mcp/passphrase")

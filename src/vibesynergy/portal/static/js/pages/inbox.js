@@ -222,11 +222,22 @@ function noticeHtml(n) {
   return `<li${n.advice ? " data-advice-notice" : ""}><span class="chip ${n.advice ? "info" : "warning"}">${esc(n.advice ? t("Advice") : t("Notice"))}</span> <a href="${esc(n.link)}">${esc(noticeText(n))}</a></li>`;
 }
 
+// An alert that ended in the last week stays visible: what it was, when it started and when
+// and how it ended (#224).
+function resolvedHtml(item) {
+  const how = item.by === "athlete" ? t("You resolved it") : t("It ended by itself");
+  const started = item.since ? `${t("Started {when}", { when: userDateTime(item.since) })} · ` : "";
+  return `<li data-resolved-alert="${esc(item.key)}"><span class="chip info">${esc(t("Resolved"))}</span>
+    <span>${esc(item.title)}</span>
+    <span class="sub">${esc(item.text)} ${esc(started)}${esc(t("Ended {when}", { when: userDateTime(item.ended) }))} · ${esc(how)}</span></li>`;
+}
+
 export async function render(view, { stale }) {
   document.title = `${t("Waiting for you")} · VibeSynergy`;
   const [{ data }, alerts] = await Promise.all([get("inbox"), get("alerts").catch(() => null)]);
   if (stale()) return;
   const decisions = data.decisions || [];
+  const resolved = alerts?.data?.resolved || [];
   // A plan conflict has its own line with the confirmation (#110): not twice.
   // A plan conflict and a group training have their own line here: not twice.
   const notices = [...(data.notices || []), ...screenAlerts(alerts?.data).filter((a) => !["plan_conflict", "group_training"].includes(a.alertKind))];
@@ -236,7 +247,9 @@ export async function render(view, { stale }) {
       ${decisions.length ? `<ul class="inbox-list">${decisions.map(decisionHtml).join("")}</ul>` : `<p class="empty">${esc(t("Nothing waits for your decision."))}</p>`}</section>
     <section class="card" aria-labelledby="inbox-notices"><h2 id="inbox-notices">${esc(t("Notices ({n})", { n: notices.length }))}</h2>
       ${notices.length ? `<ul class="inbox-list">${notices.map(noticeHtml).join("")}</ul>` : `<p class="empty">${esc(t("All quiet."))}</p>`}
-      ${historyHtml(data.releases)}</section>`;
+      ${historyHtml(data.releases)}</section>
+    <section class="card" aria-labelledby="inbox-resolved" data-resolved-alerts><h2 id="inbox-resolved">${esc(t("Resolved in the last 7 days ({n})", { n: resolved.length }))}</h2>
+      ${resolved.length ? `<ul class="inbox-list">${resolved.map(resolvedHtml).join("")}</ul>` : `<p class="empty">${esc(t("Nothing was resolved in the last 7 days."))}</p>`}</section>`;
   // A plan proposal is decided here: approving carries it out (#118).
   const decide = (button, decision) => {
     button.addEventListener("click", async () => {
