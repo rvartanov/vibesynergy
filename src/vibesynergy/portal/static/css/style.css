@@ -527,6 +527,9 @@ input.btn.wide { width: 100%; }
    the top. */
 .coach-entry, .coach-today, .daily-review { min-width: 0; overflow-wrap: anywhere; }
 .coach-entry header { margin-bottom: 4px; }
+.coach-struck { text-decoration: line-through; opacity: 0.7; }
+.coach-entry-menu { margin-top: 6px; }
+.coach-entry-menu input { max-width: 100%; }
 /* Replies to a coach report (coach_replies.js). */
 .coach-replies { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
 .coach-replies textarea { width: 100%; max-width: var(--measure, 75ch); }

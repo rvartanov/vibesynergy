@@ -175,6 +175,10 @@ class CoachLogRevert(BaseModel):
     version: int
 
 
+class CoachRetract(BaseModel):
+    reason: str
+
+
 class ActivityEffortRequest(BaseModel):
     id: str
     rpe: int | None = None

@@ -52,6 +52,7 @@ from sqlalchemy import desc, insert, select
 from vibesynergy.core.timeutil import today_in, utc_now
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import safety_floor
+from vibesynergy.query.coach_retract import not_retracted
 from vibesynergy.store.schema import audit_log, coach_decision_log, coach_run
 
 log = logging.getLogger(__name__)
@@ -170,6 +171,7 @@ def _entries(rt, day: date, *, second: bool = False) -> list[dict[str, Any]]:
                     coach_decision_log.c.subject_id == 1,
                     coach_decision_log.c.for_date.in_((day, day - timedelta(days=1))),
                     coach_decision_log.c.entry_type.in_(ADVICE_ENTRY_TYPES),
+                    not_retracted(),
                 )
                 .order_by(desc(coach_decision_log.c.id))
                 .limit(80)

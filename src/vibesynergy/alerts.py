@@ -756,6 +756,7 @@ def _daily(rt: Any, since: datetime | None) -> list[Alert]:
     the alert is the note itself, not a generated review."""
     if not since:
         return []
+    from vibesynergy.query.coach_retract import not_retracted
     from vibesynergy.store.schema import coach_decision_log
 
     with rt.engine.connect() as conn:
@@ -769,6 +770,7 @@ def _daily(rt: Any, since: datetime | None) -> list[Alert]:
             .where(
                 coach_decision_log.c.entry_type == "morning",
                 coach_decision_log.c.at > since,
+                not_retracted(),
             )
             .order_by(coach_decision_log.c.id)
         ).all()
