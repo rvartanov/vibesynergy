@@ -17,7 +17,8 @@ steps to see it. Leave out real health data, tokens and personal details.
   the right permission (login, second step, passkeys, sessions, scopes, tokens). A passkey
   replaces the second step by design (#405); adding one needs a full login and the password,
   adding or removing one is mailed to the account, and `vibesynergy password-reset
-  --reset-mfa` removes every passkey along with the second step.
+  --reset-mfa` removes every passkey along with the second step and at once ends every session
+  and every passkey ceremony in progress.
 - Stored credentials leaking (they are meant to be encrypted and never sent back to a page).
 - Cross-site scripting, request forgery, injection, path traversal and similar flaws in the
   portal or the MCP server.

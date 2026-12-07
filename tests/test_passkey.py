@@ -515,3 +515,46 @@ def test_the_fido2_library_does_not_log_credential_ids():
     import logging
 
     assert logging.getLogger("fido2").getEffectiveLevel() >= logging.WARNING
+
+
+def test_junk_passkey_answers_do_not_slow_the_owner_elsewhere(runtime, app, account):
+    """A failed passkey counts against the visitor, never against the owner's address."""
+    stranger = TestClient(app, base_url=ORIGIN, client=("203.0.113.7", 50000))
+    owner = TestClient(app, base_url=ORIGIN, client=("198.51.100.9", 50000))
+    _login(owner)
+    device = SoftAuthenticator(ORIGIN)
+    _register(owner, device)
+    owner.post("/auth/logout", headers=WRITE)
+    for _ in range(auth.MAX_FAILURES_EMAIL + 5):
+        _signin(stranger, SoftAuthenticator(ORIGIN))
+    assert auth.email_wait(runtime.engine, EMAIL) == timedelta(0)
+    assert auth.lock_reason(runtime.engine, EMAIL, "198.51.100.9") is None
+    assert _signin(owner, device).json() == {"next": "done"}
+    owner.post("/auth/logout", headers=WRITE)
+    _login(owner)
+
+
+def test_recovery_ends_every_session_and_ceremony_at_once(runtime, app, account):
+    from typer.testing import CliRunner
+
+    from vibesynergy.cli.main import app as cli
+
+    thief = TestClient(app, base_url=ORIGIN)
+    _login(thief)
+    options = thief.post("/auth/passkey/register/start", json={"current": GOOD}, headers=WRITE)
+    signin = TestClient(app, base_url=ORIGIN)
+    signin.post("/auth/passkey/signin/start", json={}, headers=WRITE)
+    reset = CliRunner().invoke(cli, ["password-reset", "--reset-mfa", "--show"])
+    assert reset.exit_code == 0, reset.output
+    assert "Every device is logged out (1 sessions)" in reset.output
+    assert thief.get("/api/meta").status_code == 401
+    with runtime.engine.connect() as conn:
+        assert conn.execute(select(auth_passkey_challenge)).all() == []
+    # The ceremony started before the reset cannot be finished.
+    reply = thief.post(
+        "/auth/passkey/register",
+        json={"credential": SoftAuthenticator(ORIGIN).create(options.json()), "name": "x"},
+        headers=WRITE,
+    )
+    assert reply.status_code == 401
+    assert passkey.passkeys(runtime.engine, account["id"]) == []

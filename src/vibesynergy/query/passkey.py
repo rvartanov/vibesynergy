@@ -420,6 +420,12 @@ def remove_all(engine: Engine, account_id: int) -> int:
         ).rowcount
 
 
+def end_ceremonies(engine: Engine) -> int:
+    """Every passkey ceremony in progress stops (recovery from the command line)."""
+    with engine.begin() as conn:
+        return conn.execute(delete(auth_passkey_challenge)).rowcount
+
+
 def remove(engine: Engine, account_id: int, passkey_id: int) -> bool:
     """Forget a passkey. The password (and its second step) keep working."""
     with engine.begin() as conn:

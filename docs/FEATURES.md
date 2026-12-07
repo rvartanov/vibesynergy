@@ -16,7 +16,8 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   one with `vibesynergy login-link`. **Password reset from the terminal**:
   `vibesynergy password-reset` mails (or with `--show`, prints) a 15-minute one-time link to
   choose a new password without the old one, clears the login lockout and audits
-  `auth.reset.cli`; `--reset-mfa` also turns the second step off and removes every passkey (a
+  `auth.reset.cli`; `--reset-mfa` also turns the second step off, removes every passkey and logs out every
+  device at once (a
   plain reset says that passkeys keep working). Command line only (shell
   access is the proof), not in the portal or the AI apps.
 - **Login**: password, or a one-time link by mail; "Forgot your password?" by mail.

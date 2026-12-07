@@ -639,10 +639,10 @@ def build_auth_router(rt) -> APIRouter:
             )
         except passkey.PasskeyError as exc:
             if exc.kind != "expired":
-                auth.note_attempt(engine, acc["email"], client, False)
+                auth.note_client_attempt(engine, client, False)
             audit("auth.login.passkey", request, exc.kind)
             return ceremony_done(JSONResponse({"error": str(exc)}, 401))
-        auth.note_attempt(engine, acc["email"], client, True)
+        auth.note_client_attempt(engine, client, True)
         step = start_session(rt, request, account_id, passkey=True)
         return ceremony_done(_with_session(request, {"next": step.next}, step.token))
 
