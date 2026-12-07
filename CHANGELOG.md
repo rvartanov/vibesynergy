@@ -19,6 +19,17 @@ The short "What changed" the portal shows after an update is in
   is done at once with an Undo, the answer comes in as it is written, a Stop button ends it,
   and each answer shows its cost. What you type stays until you send it. AI apps read the
   conversation with `vibesynergy_chat_history`.
+- Concept plans for an AI coach (#382, second step), and two knowledge-base read tools (#83,
+  #81): an AI app opens a concept for a date range with your request, writes weeks and
+  sessions into it, checks it with the plan checks and shows the preview, all without
+  touching your plan, calendar or watch; applied, it is one plan revision with an entry,
+  undo and room for your comment (new tools `vibesynergy_plan_concept_open`, `_write`,
+  `_check`, `_submit`, `_discard` and `vibesynergy_plan_concept`). Agreements and sessions
+  you made yourself change only through a proposal; a concept kept for later stays usable
+  (what moved into the past is left out, and the preview says what changed in the plan
+  since), and with no plan yet a concept makes the first one. `vibesynergy_kb_rules` gives
+  the text of many rules in one call, `vibesynergy_kb_proposals` lists the knowledge-base
+  proposals, and each version of a text names the proposal it came from.
 - Published texts end with a fixed closing line (#325): every activity text VibeSynergy publishes on Strava or Garmin ends with a link to VibeSynergy and the slogan "Your data, your health, your potential." It is on from installation and cannot be switched off or edited, so the opening and closing line settings are removed. Texts already published change at their next publication; restoring your own text removes the block with the line. `vibesynergy_activity_publication_preview` shows it.
 - Plan checks on any plan (#382, first step): the checks the plan builder runs on its own
   draft now also run on the plan as it is stored, whoever made it. An AI app reads them with

@@ -129,7 +129,9 @@ def register(kit: ToolKit) -> None:
         )
 
     @tool(READ, "read")
-    def vibesynergy_coach_handbook(include_protocol: bool = True) -> dict[str, Any]:
+    def vibesynergy_coach_handbook(
+        include_protocol: bool = True, include_rule_text: bool = False
+    ) -> dict[str, Any]:
         """Read this first when you coach. The coach protocol (docs/COACH_PROTOCOL.md) for
         any AI coach: roles and what needs the athlete's akkoord, the morning, evening, weekly and
         insight runs, tool order, idempotency keys, privacy rules for public text, replies
@@ -144,7 +146,9 @@ def register(kit: ToolKit) -> None:
         primary AI coach or advisory AI coach), what that role may write, the author
         suffix for your idempotency keys and plan_horizon (the days, from today, that the
         AI coach adapts daily and may fill; the athlete sets it). include_protocol=false
-        returns only the index and protocol_version, for later runs.
+        returns only the index and protocol_version, for later runs. include_rule_text=true
+        puts each active rule's text in knowledge.rules, so one call gives every rule (or
+        read a selection with vibesynergy_kb_rules).
         """
         from vibesynergy.mcp import roles
 
@@ -154,6 +158,7 @@ def register(kit: ToolKit) -> None:
             engine,
             scopes=current_scopes(),
             include_protocol=include_protocol,
+            include_rule_text=include_rule_text,
             rt=rt,
             connection={
                 "role": role,
@@ -1086,13 +1091,7 @@ def register(kit: ToolKit) -> None:
         before today, an ended week, an agreement or the athlete's own session."""
         from vibesynergy.coach_runner import contract as harness_contract
         from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
-        from vibesynergy.query import (
-            plan_revision,
-            self_contained,
-            workout_library,
-            workout_method,
-            workout_rerender,
-        )
+        from vibesynergy.query import plan_concepts, plan_revision
 
         under = harness_contract.current_run()
         if not under or under.get("task") != "replan":
@@ -1103,73 +1102,12 @@ def register(kit: ToolKit) -> None:
             )
         if not (reason or "").strip():
             raise ToolError("a reason is required")
-        method = None
-        items: list[dict[str, Any]] = []
-        for raw in sessions or []:
-            if not isinstance(raw, dict):
-                raise ToolError("each session is an object")
-            ident = raw.get("session_id") or raw.get("id")
-            if raw.get("remove"):
-                if not ident:
-                    raise ToolError("a session to take out needs its session_id")
-                items.append({"id": str(ident), "remove": True})
-                continue
-            if not raw.get("date"):
-                raise ToolError("each session needs a date")
-            name = str(raw.get("name") or "").strip()
-            sport = raw.get("sport")
-            description = str(raw.get("description") or "")
-            template = None
-            if raw.get("template_id"):
-                if description.strip():
-                    raise ToolError("pass description or template_id, not both")
-                method = method or workout_method.load(engine)
-                try:
-                    built = workout_library.render(
-                        str(raw["template_id"]), "nl", method, **(raw.get("template_params") or {})
-                    )
-                except (TypeError, ValueError) as exc:
-                    raise ToolError(str(exc)) from exc
-                description = built["text"]
-                name = name or built["name"]
-                sport = sport or built["type"]
-                template = workout_rerender.stamp(built, method, "nl")
-            elif not description.strip():
-                raise ToolError("each session needs a description or a template_id")
-            if not name:
-                raise ToolError("each session needs a name")
-            try:
-                self_contained.refuse(description)
-            except ValueError as exc:
-                raise ToolError(str(exc)) from exc
-            items.append(
-                {
-                    "id": str(ident) if ident else None,
-                    "date": _date(str(raw["date"])),
-                    "name": name,
-                    "sport": sport,
-                    "description": description,
-                    "slot": raw.get("slot"),
-                    "template": template,
-                    "layer": "season",
-                }
+        try:
+            items, week_items, target_items = plan_concepts.parse_items(
+                engine, sessions=sessions, weeks=weeks, targets=targets
             )
-        week_items = []
-        for raw in weeks or []:
-            if not isinstance(raw, dict) or not raw.get("monday"):
-                raise ToolError("each week needs its monday")
-            week_items.append(
-                {"monday": _date(str(raw["monday"]))}
-                | {k: raw[k] for k in ("note", "phase", "kind", "hours") if k in raw}
-            )
-        target_items = []
-        for raw in targets or []:
-            if not isinstance(raw, dict) or not raw.get("monday") or not raw.get("sport"):
-                raise ToolError("each target needs its monday and sport")
-            target_items.append(
-                {"monday": _date(str(raw["monday"])), "sport": raw["sport"]}
-                | {k: raw.get(k) for k in ("time_s", "distance_m", "load")}
-            )
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         day = today()
         horizon_end = (
             _date(str(under["horizon_end"]))

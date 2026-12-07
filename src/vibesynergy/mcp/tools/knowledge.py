@@ -37,7 +37,9 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_kb_get(slug: str | None = None, rule_id: str | None = None) -> dict[str, Any]:
         """One article by slug, or one rule by id (for example HRV-2), with every older version.
         A slug an article had before still works (the answer carries the slug it has now).
-        Without either: the list of articles in use.
+        Without either: the list of articles in use. Each version in a history carries
+        proposal: the knowledge-base proposal it came from (id, decided_by, decided_at), or
+        null for a direct write. To read many rules' text at once use vibesynergy_kb_rules.
 
         An archived article is still read by its slug, with its history, for an audit or to
         bring it back; ``in_use`` is then false and nothing else (search, the handbook, the
@@ -51,6 +53,40 @@ def register(kit: ToolKit) -> None:
         except LookupError as exc:
             raise ToolError(str(exc)) from exc
         return envelope({"articles": knowledge.active_articles(engine)})
+
+    @tool(READ, "read")
+    def vibesynergy_kb_rules(
+        ids: list[str] | None = None,
+        article: str | None = None,
+        prefix: str | None = None,
+    ) -> dict[str, Any]:
+        """The text of the knowledge-base rules in use, many in one call: use it to read the
+        rules a decision or a plan rests on (for example every HRV, LOAD and TID rule)
+        instead of one vibesynergy_kb_get per rule. Per active rule of an article in use:
+        id, text, grade, version, article (its slug) and updated_at, without history (that
+        is vibesynergy_kb_get with rule_id). ids: these rules (any case); article: one article's
+        slug; prefix: ids that start with it ("HRV" gives HRV-1..n). Filters combine;
+        none gives every active rule. Sorted by id, at most 200 (truncated says there were
+        more). missing: ids you asked for that are not active or do not exist."""
+        return envelope(knowledge.rules(engine, ids=ids, article=article, prefix=prefix))
+
+    @tool(READ, "read")
+    def vibesynergy_kb_proposals(
+        status: Literal["pending", "approved", "applied", "rejected", "superseded"] | None = None,
+        target: str | None = None,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        """The knowledge-base change proposals, newest first: what was proposed, by whom,
+        and what became of it. Use it to follow up your own proposals (still pending,
+        approved, rejected) before you propose again. status: pending (waiting for the
+        athlete), approved (he approved it), applied (applied at once as grounded or
+        editorial), rejected or superseded; target: an article slug, a rule id or a source
+        id. Per proposal: id, kind, target, base_version, status, author, created_at,
+        decided_at, decided_by, rationale (cut to 300 characters) and summary (its changes
+        in one line). Each version in vibesynergy_kb_get names the proposal it came from."""
+        return envelope(
+            {"proposals": knowledge.proposals(engine, status=status, target=target, limit=limit)}
+        )
 
     @tool(READ, "read")
     def vibesynergy_coach_prompt(

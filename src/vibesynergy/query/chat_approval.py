@@ -16,7 +16,9 @@ athlete already agreed to the change in the chat, that second step only costs ti
   back, a week note and a weekly target, and the athlete's limits (``LIMIT_TOOLS``, #332:
   added, changed or ended; undone with the plan revision it caused). Never the builder
   settings, thresholds, races, the knowledge base, a whole revision or anything in Garmin
-  itself.
+  itself. The one exception is a concept plan the app built with the athlete (#382): its
+  submit applies as one revision with undo when this setting is on and the athlete's yes
+  is given (``vibesynergy_plan_concept_submit``).
 - **Safety first** (``blockers``): a change the checks hold back is still a proposal, with
   the reason returned: a day outside the plan horizon or in the past, the season layer of a
   week (phase, kind, hours), a higher weekly target, a session on a day whose safety floor
