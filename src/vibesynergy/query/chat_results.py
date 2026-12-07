@@ -10,25 +10,37 @@ the preview card of a concept, and the athlete's two answers to it.
 - ``apply``: **Doorvoeren**. The athlete applies the concept himself, through the portal's
   own authenticated route (never through the model): one plan revision with its entry,
   notice, undo and room for a comment (``plan_concepts.submit`` as his own act, so
-  agreements and his own sessions change with it).
-- ``keep``: **Concept**. The concept stays open and listed; the function ends in the chat.
+  agreements and his own sessions change with it). Only the version the card showed
+  (``version``), never while the AI coach is still answering; the choices he made in the
+  form go into the builder settings, so a later revision starts from them.
+- ``keep``: **Concept**. The concept stays open and listed as kept; the function ends.
+- ``set_aside``: the concept is discarded; nothing changes in the plan.
 
-Only concepts opened in the chat (``request_ref`` ``chat:<id>``) are handled here.
+Only concepts opened in the chat (``request_ref`` ``chat:<id>``) are handled here, and only
+the athlete applies them: their message is marked used when he keeps or applies one, and a
+run of the AI coach never submits them (``vibesynergy_plan_concept_submit``).
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
 from datetime import date
 from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import plan_concepts
-from vibesynergy.store.schema import chat_message
+from vibesynergy.store.schema import audit_log, chat_message
 from vibesynergy.store.schema import plan_revision as revision_table
 
+log = logging.getLogger(__name__)
+
 MAX_FINDINGS = 12
+KEEP = "plan.concept.keep"  # the athlete kept a concept made in the chat
 
 
 class ResultError(ValueError):
@@ -39,11 +51,73 @@ class ResultError(ValueError):
         self.code = code
 
 
+def made_in_chat(concept: dict[str, Any]) -> bool:
+    return str(concept.get("request_ref") or "").startswith("chat:")
+
+
 def _chat_concept(engine: Engine, concept_id: int) -> dict[str, Any]:
     found = plan_concepts.get(engine, concept_id)
-    if not str(found.get("request_ref") or "").startswith("chat:"):
+    if not made_in_chat(found):
         raise LookupError(f"concept {concept_id} was not made in the chat")
     return found
+
+
+def version(concept: dict[str, Any]) -> str:
+    """A short stamp of what the concept holds now: it changes with every write (its items,
+    range and title), also within one clock tick."""
+    body = json.dumps(
+        [
+            concept.get("items"),
+            concept.get("start"),
+            concept.get("end"),
+            concept.get("title"),
+            concept.get("updated_at"),
+        ],
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(body.encode()).hexdigest()[:16]
+
+
+def concept_version(engine: Engine, concept_id: int) -> str:
+    return version(plan_concepts.get(engine, concept_id))
+
+
+def _session_of(engine: Engine, concept: dict[str, Any]) -> int | None:
+    """The chat session the concept's request message is in."""
+    number = str(concept.get("request_ref") or "").partition(":")[2]
+    if not number.isdigit():
+        return None
+    with engine.connect() as conn:
+        return conn.execute(
+            select(chat_message.c.session_id).where(chat_message.c.id == int(number))
+        ).scalar()
+
+
+def _not_while_answering(engine: Engine, concept: dict[str, Any]) -> int | None:
+    session_id = _session_of(engine, concept)
+    if session_id is not None and chat_q.running(engine, session_id) is not None:
+        raise ResultError(
+            "The AI coach is still working on this concept: wait for its answer.", "busy"
+        )
+    return session_id
+
+
+def _sessions(*ids: int | None) -> list[int]:
+    return sorted({i for i in ids if i is not None})
+
+
+def is_kept(engine: Engine, concept_id: int) -> bool:
+    with engine.connect() as conn:
+        return (
+            conn.execute(
+                select(audit_log.c.id).where(
+                    audit_log.c.action == KEEP,
+                    audit_log.c.target == f"plan_concept:{int(concept_id)}",
+                )
+            ).first()
+            is not None
+        )
 
 
 def _sports(sessions: list[dict[str, Any]]) -> dict[str, int]:
@@ -103,6 +177,8 @@ def concept_card(
         "request": concept["request"],
         "start": concept["start"],
         "end": concept["end"],
+        "version": version(concept),
+        "kept": is_kept(engine, concept["id"]),
         "cost_usd": build_cost(engine, concept),
     }
     if concept["status"] == plan_concepts.SUBMITTED:
@@ -175,17 +251,33 @@ def concept_card(
 
 
 def apply(
-    rt, concept_id: int, *, today: date, horizon_end: date, session_id: int | None = None
+    rt,
+    concept_id: int,
+    *,
+    today: date,
+    horizon_end: date,
+    session_id: int | None = None,
+    shown: str | None = None,
 ) -> dict[str, Any]:
     """Doorvoeren: the athlete applies the concept himself, as one plan revision with its
-    entry, notice and undo. Raises ``ResultError`` (``revision_running``, ``not_open``) or
-    LookupError."""
+    entry, notice and undo. ``shown``: the version his card showed; another one is refused
+    (``changed``), as is a concept the AI coach is still answering on (``busy``). Raises
+    ``ResultError`` (also ``revision_running``, ``not_open``) or LookupError."""
     from vibesynergy.coach_runner import replan
     from vibesynergy.query import plan_model
 
     concept = _chat_concept(rt.engine, concept_id)
     if concept["status"] != plan_concepts.OPEN:
         raise ResultError(f"This concept is {concept['status']} already.", "not_open")
+    own_session = _not_while_answering(rt.engine, concept)
+    if session_id is not None and chat_q.running(rt.engine, session_id) is not None:
+        raise ResultError(
+            "The AI coach is still working on this concept: wait for its answer.", "busy"
+        )
+    if not shown or shown != version(concept):
+        raise ResultError(
+            "This concept changed after its preview was shown: look at it again.", "changed"
+        )
     if replan.running(rt) is not None:
         raise ResultError(
             "A plan revision is running now: apply this when it is done.", "revision_running"
@@ -205,33 +297,185 @@ def apply(
             "detail": {"concept": int(concept_id), "by": "athlete"},
         },
     )
+    plan_concepts.use_request(
+        rt.engine, concept.get("request_ref"), author="portal", concept_id=concept_id
+    )
     if out.get("revision"):
         plan_model.mirror_soon(rt.jobs)
-    if session_id is not None:
-        chat_q.end_function(rt.engine, session_id, concept_id)
+    saved = save_choices(rt, concept, today=today)
+    for sid in _sessions(session_id, own_session):
+        chat_q.end_function(rt.engine, sid, concept_id)
     return {
         "revision": out.get("revision"),
         "counts": out.get("counts"),
         "left_out": out.get("left_out"),
         "changed": bool(out.get("revision")),
+        "settings": saved,
     }
 
 
+# --- the form's choices into the builder settings ---------------------------------------------
+
+
+def form_answers(engine: Engine, concept: dict[str, Any]) -> dict[str, Any]:
+    """What the athlete answered in the form for this concept: his request message's form
+    and the answers he sent after it in the same session (later ones win)."""
+    number = str(concept.get("request_ref") or "").partition(":")[2]
+    if not number.isdigit():
+        return {}
+    with engine.connect() as conn:
+        start = conn.execute(
+            select(chat_message.c.session_id, chat_message.c.seq).where(
+                chat_message.c.id == int(number)
+            )
+        ).first()
+        if start is None:
+            return {}
+        rows = conn.execute(
+            select(chat_message.c.form)
+            .where(
+                chat_message.c.session_id == start.session_id,
+                chat_message.c.seq >= start.seq,
+                chat_message.c.role == chat_q.USER,
+            )
+            .order_by(chat_message.c.seq)
+        ).all()
+    out: dict[str, Any] = {}
+    for row in rows:
+        form = row.form if isinstance(row.form, dict) else {}
+        if form.get("function") == "plan" and isinstance(form.get("answers"), dict):
+            out.update({k: v for k, v in form["answers"].items() if v not in (None, "", [])})
+    return out
+
+
+HOURS_RANGES = {
+    "4": (2.0, 4.0),
+    "6": (4.0, 6.0),
+    "8": (6.0, 8.0),
+    "10": (8.0, 10.0),
+    "12": (10.0, 12.0),
+    "13": (12.0, 15.0),
+}
+
+
+def settings_change(answers: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
+    """The builder settings the answers stand for; only what he answered."""
+    from vibesynergy.coach_runner import functions
+    from vibesynergy.query import plan_builder
+
+    change: dict[str, Any] = {}
+    goal = answers.get("goal")
+    if goal == "none":
+        change["goal"] = {"none": True}
+    elif goal:
+        change["goal"] = {"race": str(goal)}
+    sports = answers.get("sports")
+    if isinstance(sports, list) and sports:
+        endurance = [s for s in sports if s in functions.ENDURANCE]
+        if set(endurance) == set(functions.ENDURANCE):
+            change["sport"] = "triathlon"
+        elif len(endurance) == 1 and endurance[0] in plan_builder.SPORTS:
+            change["sport"] = endurance[0]
+        change["strength"] = "strength" in sports
+        found = stored.get("mobility")
+        mobility: dict[str, Any] = dict(found) if isinstance(found, dict) else {}
+        change["mobility"] = {**mobility, "on": "mobility" in sports}
+    days = answers.get("days")
+    if isinstance(days, list) and len(days) >= plan_builder.MIN_TRAINING_DAYS:
+        change["training_days"] = sorted(int(d) for d in days)
+    hours = HOURS_RANGES.get(str(answers.get("hours") or ""))
+    if hours:
+        change["hours_min"], change["hours_max"] = hours
+    method = answers.get("method")
+    if method and method != functions.COACH_CHOOSES:
+        change["method"] = str(method)
+    return change
+
+
+def save_choices(rt, concept: dict[str, Any], *, today: date) -> list[str]:
+    """Write the choices he made for this concept into the builder settings (no revision
+    follows: the concept just applied is the plan). A choice the builder refuses next to
+    what is stored is left out. Returns the keys saved."""
+    from vibesynergy.query import plan_builder, plan_changes
+
+    data_dir = rt.settings.data_dir
+    change = settings_change(
+        form_answers(rt.engine, concept), plan_builder.chosen_settings(data_dir)
+    )
+    if not change:
+        return []
+    try:
+        plan_changes.save_settings(data_dir, change, engine=rt.engine, today=today)
+        return sorted(change)
+    except ValueError:
+        pass
+    saved = []
+    for key, value in change.items():  # one by one: keep what fits
+        try:
+            plan_changes.save_settings(data_dir, {key: value}, engine=rt.engine, today=today)
+            saved.append(key)
+        except ValueError as exc:
+            log.info("chat: builder setting %s from the form not saved: %s", key, exc)
+    return sorted(saved)
+
+
 def keep(engine: Engine, concept_id: int, *, session_id: int | None = None) -> dict[str, Any]:
-    """Concept: the concept stays open and listed, nothing changes in the plan; the function
-    ends in the chat."""
+    """Concept: the concept stays open and listed as kept, nothing changes in the plan; the
+    function ends in the chat. Its request message is used: no run applies it later."""
     concept = _chat_concept(engine, concept_id)
     if concept["status"] != plan_concepts.OPEN:
         raise ResultError(f"This concept is {concept['status']} already.", "not_open")
-    if session_id is not None:
-        chat_q.end_function(engine, session_id, concept_id)
+    own_session = _not_while_answering(engine, concept)
+    if not is_kept(engine, concept_id):
+        with engine.begin() as conn:
+            conn.execute(
+                audit_log.insert().values(
+                    at=utc_now(),
+                    actor="portal",
+                    action=KEEP,
+                    author="portal",
+                    target=f"plan_concept:{int(concept_id)}",
+                    detail={"concept": int(concept_id), "by": "athlete"},
+                )
+            )
+    plan_concepts.use_request(
+        engine, concept.get("request_ref"), author="portal", concept_id=concept_id
+    )
+    for sid in _sessions(session_id, own_session):
+        chat_q.end_function(engine, sid, concept_id)
     return {"id": concept["id"], "status": concept["status"], "title": concept["title"]}
 
 
+def set_aside(engine: Engine, concept_id: int, *, session_id: int | None = None) -> dict[str, Any]:
+    """Set aside: the concept is discarded, nothing changes in the plan."""
+    concept = _chat_concept(engine, concept_id)
+    if concept["status"] != plan_concepts.OPEN:
+        raise ResultError(f"This concept is {concept['status']} already.", "not_open")
+    own_session = _not_while_answering(engine, concept)
+    plan_concepts.discard(engine, concept_id, author="portal", own=True)
+    plan_concepts.use_request(
+        engine, concept.get("request_ref"), author="portal", concept_id=concept_id
+    )
+    for sid in _sessions(session_id, own_session):
+        chat_q.end_function(engine, sid, concept_id)
+    return {"id": concept["id"], "status": plan_concepts.DISCARDED}
+
+
 def kept(engine: Engine, limit: int = 5) -> list[dict[str, Any]]:
-    """The open concepts made in the chat, newest first: to show again."""
-    return [
-        {k: c.get(k) for k in ("id", "title", "start", "end", "created_at")}
-        for c in plan_concepts.listing(engine, plan_concepts.OPEN, limit=50)
-        if str(c.get("request_ref") or "").startswith("chat:")
-    ][:limit]
+    """The open concepts made in the chat, newest first: the ones he kept (``kept``, to show
+    again) and the ones left unfinished (a stop, an error or a ceiling; only to set aside).
+    The one the active function works on is not listed."""
+    session = chat_q.main_session(engine, create=False)
+    state = chat_q.active_function(session) if session else None
+    active = (state or {}).get("concept_id")
+    out = []
+    for c in plan_concepts.listing(engine, plan_concepts.OPEN, limit=50):
+        if not made_in_chat(c) or c["id"] == active:
+            continue
+        out.append(
+            {
+                **{k: c.get(k) for k in ("id", "title", "start", "end", "created_at")},
+                "kept": is_kept(engine, c["id"]),
+            }
+        )
+    return out[:limit]

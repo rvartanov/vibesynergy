@@ -11,7 +11,9 @@ with their choices and the prefill) and whether a turn can start; a message sent
 ``form`` makes that function active. ``POST /chat/function`` makes one active on a concept
 kept before (to show it again). ``GET /chat/concepts/{id}`` is a concept's preview card,
 ``POST /chat/concepts/{id}/apply`` applies it (Doorvoeren: the athlete himself, one plan
-revision with undo) and ``POST /chat/concepts/{id}/keep`` keeps it (Concept).
+revision with undo; only the version the card showed, never while the AI coach answers),
+``POST /chat/concepts/{id}/keep`` keeps it (Concept) and ``POST /chat/concepts/{id}/discard``
+sets it aside. Every refusal carries a ``code`` for the page to translate.
 """
 
 from __future__ import annotations
@@ -45,6 +47,13 @@ class FunctionStart(BaseModel):
 
     function: str
     concept_id: int | None = None
+
+
+class ApplyConcept(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The version the card showed: another one is refused (``changed``).
+    version: str
 
 
 def _error(message: str, status: int = 400, code: str | None = None) -> JSONResponse:
@@ -106,7 +115,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         except chat_q.Busy as exc:
             return _error(str(exc), 409, "busy")
         except chat_q.ChatError as exc:
-            return _error(str(exc))
+            return _error(str(exc), 400, exc.code)
         return {
             "data": {"message": chat_q.message_view(user), "answer": chat_q.message_view(answer)}
         }
@@ -168,7 +177,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         try:
             found = functions.form(rt, function_id, _today())
         except functions.FormError as exc:
-            return _error(str(exc), 404)
+            return _error(str(exc), 404, "no_function")
         session = chat_q.main_session(engine, create=False)
         return {
             "data": {
@@ -183,23 +192,29 @@ def build_chat_router(rt: Runtime) -> APIRouter:
     @router.post("/chat/function")
     def chat_function_start(body: FunctionStart) -> Any:
         """Make a function active in the main session, on a concept kept before (to show it
-        again and answer it in words). No model call."""
+        again and answer it in words): the athlete's own act. No model call."""
         from vibesynergy.coach_runner import functions
-        from vibesynergy.query import plan_concepts
+        from vibesynergy.query import chat_results, plan_concepts
 
         try:
             fn = functions.get(body.function)
         except functions.FormError as exc:
-            return _error(str(exc), 404)
+            return _error(str(exc), 404, "no_function")
         if body.concept_id is not None:
             try:
                 found = plan_concepts.get(engine, body.concept_id)
             except LookupError:
-                return _error("There is no such concept.", 404)
+                return _error("There is no such concept.", 404, "no_concept")
+            if not chat_results.made_in_chat(found):
+                return _error("There is no such concept.", 404, "no_concept")
             if found["status"] != plan_concepts.OPEN:
                 return _error("This concept was applied or set aside already.", 409, "not_open")
         session = chat_q.main_session(engine) or {}
-        state = chat_q.set_function(engine, session["id"], fn.id, concept_id=body.concept_id)
+        if chat_q.running(engine, session["id"]) is not None:
+            return _error("The AI coach is still answering your previous message.", 409, "busy")
+        state = chat_q.set_function(
+            engine, session["id"], fn.id, concept_id=body.concept_id, by=chat_q.BY_ATHLETE
+        )
         return {"data": {"active": state}}
 
     @router.get("/chat/concepts/{concept_id}")
@@ -213,13 +228,13 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                 engine, rt.settings.data_dir, concept_id, today=day, horizon_end=_horizon_end(day)
             )
         except LookupError:
-            return _error("There is no such concept.", 404)
+            return _error("There is no such concept.", 404, "no_concept")
         return {"data": {"concept": card}}
 
     @router.post("/chat/concepts/{concept_id}/apply")
-    def chat_concept_apply(concept_id: int) -> Any:
+    def chat_concept_apply(concept_id: int, body: ApplyConcept) -> Any:
         """Doorvoeren: the athlete applies the concept himself (one plan revision, with its
-        entry, notice and undo)."""
+        entry, notice and undo), the version his card showed."""
         from vibesynergy.query import chat_results
 
         day = _today()
@@ -231,29 +246,42 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                 today=day,
                 horizon_end=_horizon_end(day),
                 session_id=session["id"] if session else None,
+                shown=body.version,
             )
         except LookupError:
-            return _error("There is no such concept.", 404)
+            return _error("There is no such concept.", 404, "no_concept")
         except chat_results.ResultError as exc:
             return _error(str(exc), 409, exc.code)
         except ValueError as exc:
             return _error(str(exc), 409, "not_open")
         return {"data": done}
 
+    def _answer(action, concept_id: int) -> Any:
+        from vibesynergy.query import chat_results
+
+        session = chat_q.main_session(engine, create=False)
+        try:
+            done = action(engine, concept_id, session_id=session["id"] if session else None)
+        except LookupError:
+            return _error("There is no such concept.", 404, "no_concept")
+        except chat_results.ResultError as exc:
+            return _error(str(exc), 409, exc.code)
+        except ValueError as exc:
+            return _error(str(exc), 409, "not_open")
+        return {"data": {"concept": done}}
+
     @router.post("/chat/concepts/{concept_id}/keep")
     def chat_concept_keep(concept_id: int) -> Any:
         """Concept: keep it for later; nothing changes in the plan."""
         from vibesynergy.query import chat_results
 
-        session = chat_q.main_session(engine, create=False)
-        try:
-            done = chat_results.keep(
-                engine, concept_id, session_id=session["id"] if session else None
-            )
-        except LookupError:
-            return _error("There is no such concept.", 404)
-        except chat_results.ResultError as exc:
-            return _error(str(exc), 409, exc.code)
-        return {"data": {"concept": done}}
+        return _answer(chat_results.keep, concept_id)
+
+    @router.post("/chat/concepts/{concept_id}/discard")
+    def chat_concept_discard(concept_id: int) -> Any:
+        """Set aside: the concept is discarded; nothing changes in the plan."""
+        from vibesynergy.query import chat_results
+
+        return _answer(chat_results.set_aside, concept_id)
 
     return router

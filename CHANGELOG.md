@@ -14,13 +14,16 @@ The short "What changed" the portal shows after an update is in
 ## Unreleased
 
 - Make my plan in the chat (#382, step 3b): the plan builder page has a short request block
-  (your own words and a few prefilled choices: race or none, how long, sports, training days,
-  time a week, method or "let the AI coach choose"). Its button opens the chat, where your
-  AI coach makes a concept plan with you, checks it and shows a preview card with what
-  changes; **Carry out** (Doorvoeren) applies it as one plan revision with Undo, **Draft**
-  (Concept) keeps it for later. A reply in the chat reworks the same concept. In the chat the menu "What do you want
-  to do?" opens the same form, and asking in your own words works too. The old builder stays
-  as it is. A build gets its own per-answer limits (`chat_function_max_rounds`,
+  (your own words and a few choices: race or none, how long, sports, training days, time a
+  week, method or "let the AI coach choose"; only what you set in the builder is filled in).
+  Its button opens the chat, where your AI coach makes a concept plan with you, checks it
+  and shows a preview card with what changes; **Carry out** (Doorvoeren) applies exactly
+  that version as one plan revision with Undo and stores your choices in the builder
+  settings, **Draft** (Concept) keeps it for later, and a concept can be set aside. A reply
+  in the chat reworks the same concept. In the chat the menu "What do you want to do?" opens
+  the same form, and asking in your own words works too. A concept made in the chat is only
+  applied by you, never by a run of the AI coach. The old builder stays as it is. A build
+  you start gets its own per-answer limits (`chat_function_max_rounds`,
   `chat_function_max_output_tokens`, `chat_function_max_input_tokens`); the monthly limit
   still holds.
 - Chat with the AI coach (#382): the speech-bubble button at the top of every page opens one

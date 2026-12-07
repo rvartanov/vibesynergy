@@ -62,6 +62,7 @@ from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.query import chat as chat_q
+from vibesynergy.query import chat_results
 from vibesynergy.store.schema import coach_run
 
 log = logging.getLogger(__name__)
@@ -282,36 +283,46 @@ def function_tools(active: functions.Function | None) -> frozenset[str]:
     return CHAT_TOOLS | (active.tools if active is not None else frozenset())
 
 
-def function_guard(rt) -> Any:
-    """While a function is active: a concept is opened on the athlete's chat message
-    (``request_ref`` ``chat:<id>``), and the chat writes into or discards only concepts
-    opened in the chat."""
+def function_guard(rt, state: Any) -> Any:
+    """While a function is active: a concept is opened on the athlete's message that started
+    it (``request_ref`` ``chat:<message_id>``); the chat writes only into a concept of this
+    function (opened on that message, or the one it works on), and discards only such a
+    concept that the athlete did not keep. ``state()`` gives the function's state now."""
     from vibesynergy.query import plan_concepts
 
     def guard(name: str, arguments: dict[str, Any]) -> str | None:
+        now = state() or {}
+        own_ref = f"chat:{now.get('message_id')}"
         if name == "vibesynergy_plan_concept_open":
             ref = "".join(str(arguments.get("request_ref") or "").split())
-            if not ref.startswith("chat:"):
+            if ref != own_ref:
                 return (
-                    "Open the concept on the athlete's message: request_ref chat:<id>, the id "
-                    "shown above his message."
+                    f"Open the concept on the athlete's message that asked for it: request_ref "
+                    f"{own_ref}."
                 )
         elif name in ("vibesynergy_plan_concept_write", "vibesynergy_plan_concept_discard"):
             try:
                 found = plan_concepts.get(rt.engine, int(arguments.get("concept_id") or 0))
             except (LookupError, TypeError, ValueError):
                 return None  # the tool says it
-            if not str(found.get("request_ref") or "").startswith("chat:"):
+            mine = found.get("request_ref") == own_ref or found["id"] == now.get("concept_id")
+            if not mine or not chat_results.made_in_chat(found):
                 return (
-                    "This concept was not opened in the chat: open your own with "
+                    "This concept is not the one of this request: open your own with "
                     "vibesynergy_plan_concept_open."
                 )
+            if name == "vibesynergy_plan_concept_discard" and chat_results.is_kept(
+                rt.engine, found["id"]
+            ):
+                return "The athlete kept this concept: only he sets it aside."
         return None
 
     return guard
 
 
-def function_block(rt, fn: functions.Function, day: date, method: str | None = None) -> str:
+def function_block(
+    rt, fn: functions.Function, day: date, method: str | None = None, ref: str | None = None
+) -> str:
     """What the AI coach gets while a function is active, after the chat's own prompt: the
     goal, the function's prompt article and its context packs."""
     from vibesynergy.query import coach_prompts
@@ -324,9 +335,14 @@ def function_block(rt, fn: functions.Function, day: date, method: str | None = N
     except LookupError:
         instruction = ""
     packs = context.packs(rt, fn.context, day, method=method)
+    where = (
+        f"De request_ref van deze opdracht is {ref}.\n"
+        if ref
+        else "Het bericht van de atleet draagt zijn id (chat:<id>); dat is de request_ref.\n"
+    )
     return (
         f'<function id="{fn.id}">\nFunctie actief in dit gesprek: {fn.id}.\nDoel: {fn.goal}\n'
-        "Het bericht van de atleet draagt zijn id (chat:<id>); dat is de request_ref.\n"
+        f"{where}"
         f"{instruction}\n\nVooraf geladen context voor deze functie (stand van nu; haal meer "
         f"op met de tools):\n{packs['text']}\n</function>"
     )
@@ -449,14 +465,14 @@ def form_of(rt, form: Any) -> tuple[dict[str, Any], str]:
     AI coach. Returns (what the message keeps, the message's text when he wrote none).
     Raises ``chat_q.ChatError``."""
     if not isinstance(form, dict):
-        raise chat_q.ChatError("The form is an object.")
+        raise chat_q.ChatError("The form is an object.", "form")
     day = utc_now().astimezone(runner.zone(rt)).date()
     try:
         fn = functions.get(form.get("function"))
         built = fn.form(rt, day)
         answers = functions.clean_answers(fn, form.get("answers") or {}, built)
     except functions.FormError as exc:
-        raise chat_q.ChatError(str(exc)) from exc
+        raise chat_q.ChatError(str(exc), "form") from exc
     kept: dict[str, Any] = {
         "function": fn.id,
         "answers": {k: v for k, v in answers.items() if k != "request"},
@@ -469,9 +485,11 @@ def form_of(rt, form: Any) -> tuple[dict[str, Any], str]:
         try:
             found = plan_concepts.get(rt.engine, int(concept))
         except (LookupError, TypeError, ValueError) as exc:
-            raise chat_q.ChatError("There is no such concept.") from exc
+            raise chat_q.ChatError("There is no such concept.", "no_concept") from exc
+        if not str(found.get("request_ref") or "").startswith("chat:"):
+            raise chat_q.ChatError("There is no such concept.", "no_concept")
         if found["status"] != plan_concepts.OPEN:
-            raise chat_q.ChatError("This concept was applied or set aside already.")
+            raise chat_q.ChatError("This concept was applied or set aside already.", "not_open")
         kept["concept_id"] = int(concept)
     return kept, functions.request_text(fn, answers)
 
@@ -809,10 +827,17 @@ def turn(
     method = (form.get("answers") or {}).get("method")
     method = method if method and method != functions.COACH_CHOOSES else None
     live: dict[str, Any] = {"fn": _active(rt, session["id"])}
-    # Per concept, the index of its last write and of its last check in this turn: a result
-    # is shown only after the check on its last version.
-    written: dict[int, int] = {}
-    checked: dict[int, int] = {}
+
+    def state() -> dict[str, Any] | None:
+        return chat_q.active_function(chat_q.get_session(rt.engine, session["id"]))
+
+    # The higher ceilings of a function hold for a turn of a function the athlete started
+    # himself (his form, or a button); once raised they stay for the whole turn.
+    first = state() if live["fn"] is not None else None
+    live["raised"] = bool(first and first.get("by") == chat_q.BY_ATHLETE)
+    # Whether this turn did any of the function's work: a turn of ordinary chat after the
+    # result was shown ends the function (its larger context and tools go).
+    live["worked"] = False
 
     def setup() -> None:
         fn = live["fn"]
@@ -823,7 +848,7 @@ def turn(
             run=under,
             role=roles.OWN,
             max_result_chars=cfg.chat_tool_result_chars,
-            guard=function_guard(rt) if fn is not None else None,
+            guard=function_guard(rt, state) if fn is not None else None,
         )
         definitions = live["box"].definitions()
         prefix = caching.build_prefix(rt, FAMILY, definitions, day)
@@ -833,12 +858,14 @@ def turn(
         except prompts.PromptError as exc:
             raise runner.RunnerError(str(exc), retry=False) from exc
         if fn is not None:
-            system.append({"type": "text", "text": function_block(rt, fn, day, method)})
+            now = state() or {}
+            ref = f"chat:{now['message_id']}" if now.get("message_id") else None
+            system.append({"type": "text", "text": function_block(rt, fn, day, method, ref)})
         live["system"] = system
         live["prefix"] = prefix
 
     def ceilings() -> tuple[int, int, int]:
-        if live["fn"] is not None:
+        if live["raised"]:
             return (
                 cfg.chat_function_max_rounds,
                 cfg.chat_function_max_output_tokens,
@@ -857,7 +884,9 @@ def turn(
             current_fn = live["fn"]
             if current_fn is None or current_fn.id != fn.id:
                 chat_q.set_function(rt.engine, session["id"], fn.id, message_id=user["id"])
+                chat_q.mark_started(rt.engine, user["id"], fn.id)
             live["fn"] = fn
+            live["worked"] = True
             setup()
             ask = [
                 f.id
@@ -884,6 +913,7 @@ def turn(
         fn = live["fn"]
         if fn is None:
             return "No function is active: start one with chat_function_start.", True
+        live["worked"] = True
         if name == FUNCTION_END:
             chat_q.end_function(rt.engine, session["id"])
             live["fn"] = None
@@ -900,13 +930,16 @@ def turn(
             return "There is no such concept.", True
         if found["status"] != plan_concepts.OPEN:
             return f"Concept {concept_id} is {found['status']}: nothing to show.", True
-        if concept_id in written and checked.get(concept_id, -1) < written[concept_id]:
+        if not chat_results.made_in_chat(found):
+            return "This concept was not made in the chat.", True
+        last = (state() or {}).get("checked") or {}
+        if last.get("concept") != concept_id or last.get("version") != chat_results.version(found):
             return (
-                "Run vibesynergy_plan_concept_check on this concept first and weigh its "
-                "findings; then show it.",
+                "Run vibesynergy_plan_concept_check on this concept's last version first and "
+                "weigh its findings; then show it.",
                 True,
             )
-        chat_q.touch_function(rt.engine, session["id"], concept_id=concept_id)
+        chat_q.touch_function(rt.engine, session["id"], concept_id=concept_id, shown=concept_id)
         item["result"] = {"kind": fn.preview, "concept_id": concept_id}
         return json.dumps(
             {
@@ -1026,15 +1059,25 @@ def turn(
                     text, is_error = live["box"].call(name, block.get("input"))
                     item = tool_item(name, text, is_error)
                     concept = item.get("concept")
-                    if not is_error and isinstance(concept, int):
+                    if live["fn"] is not None and name in live["fn"].tools | set(live["fn"].checks):
+                        live["worked"] = True
+                    if not is_error and isinstance(concept, int) and live["fn"] is not None:
                         if name in (
                             "vibesynergy_plan_concept_open",
                             "vibesynergy_plan_concept_write",
                         ):
-                            written[concept] = calls
                             chat_q.touch_function(rt.engine, session["id"], concept_id=concept)
                         elif name == "vibesynergy_plan_concept_check":
-                            checked[concept] = calls
+                            # The version checked: a result shows only that version, also
+                            # in a later turn.
+                            chat_q.touch_function(
+                                rt.engine,
+                                session["id"],
+                                checked={
+                                    "concept": concept,
+                                    "version": chat_results.concept_version(rt.engine, concept),
+                                },
+                            )
                 tools.append(item)
                 lane.publish("tool_done", item)
                 results.append(
@@ -1056,6 +1099,11 @@ def turn(
     except Exception as exc:  # whatever broke, the turn and its run row are closed
         log.exception("chat: turn %s broke off", answer["id"])
         status, note, error = chat_q.FAILED, NOTE_ERROR, f"crashed ({type(exc).__name__})"
+    with contextlib.suppress(Exception):
+        after = state()
+        if after is not None and after.get("shown") and not live["worked"]:
+            # Ordinary chat after the result: the function and its context end here.
+            chat_q.end_function(rt.engine, session["id"])
     view = _close(rt, run, answer, lane, status, note, error, parts, tools, cost, rounds)
     log.info(
         "chat: turn %s %s after %d model calls, %d tools, $%.4f, %.1fs",

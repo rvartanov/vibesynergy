@@ -873,23 +873,29 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   read it with `vibesynergy_chat_history`.
 - **Make my plan in the chat** (#382): the plan builder page starts with a short request
   block: a field for what you want in your own words and, closed under one summary line, a
-  few choices filled in from your builder settings and races (the race you train for or none,
-  how long, sports, training days, time a week, the method or "let the AI coach choose"). A
-  choice that does not fit an earlier answer is greyed with the reason. Its button opens the
-  chat with "make my plan" active. Your AI coach reads the methods, your builder settings,
-  races, limits and complaints, recent training, fitness and your present plan; asks only
-  for what it still misses; then makes a concept plan, runs the plan checks on it and
-  reworks it until the points left are ones it can explain. The answer carries a preview
-  card: the weeks, sessions per sport, what changes against your present plan (or that this
-  becomes your first plan), the points left to weigh in plain words and what the build cost.
-  **Doorvoeren** applies it as one plan revision with its entry and Undo (the Undo shows in
-  the chat); **Concept** keeps it: it stays listed under the request block and can be shown
-  again. A reply in the chat reworks the same concept. In the chat the menu "What do you
-  want to do?" opens the same form above the message field, and asking in your own words
-  ("maak een schema voor …") works too. The AI coach never applies a concept itself: only
-  your button does. A build may take more steps than a normal answer (its own ceilings), and
-  the monthly cap still holds. Without an AI coach the block says so and links to the
-  setting; the builder below it works as before.
+  few choices (the race you train for or none, how long, sports, training days, time a
+  week, the method or "let the AI coach choose"). Only what you set in the builder yourself
+  is filled in; what you leave open, your AI coach works out. A choice that does not fit an
+  earlier answer is greyed with the reason. Its button opens the chat with "make my plan"
+  active. Your AI coach reads the methods, your builder settings, races, limits and
+  complaints, recent training, fitness and your present plan; asks only for what it still
+  misses; then makes a concept plan, runs the plan checks on it and reworks it until the
+  points left are ones it can explain. The answer carries a preview card: the weeks,
+  sessions per sport, what changes against your present plan (or that this becomes your
+  first plan), the points left to weigh in plain words and what the build cost.
+  **Doorvoeren** applies exactly the version the card shows, as one plan revision with its
+  entry and Undo (the Undo shows in the chat), and stores the choices you made in the form
+  in your builder settings, so a later revision starts from them; while the AI coach is
+  still answering it waits. **Concept** keeps it: it stays listed under the request block
+  and can be shown again. A concept left unfinished (stopped, or a limit reached) is listed
+  as "not finished"; **Opzijzetten** sets any of them aside. A reply in the chat reworks the
+  same concept; a message about something else ends the function. In the chat the menu
+  "What do you want to do?" opens the same form above the message field, and asking in your
+  own words ("maak een schema voor …") works too. The AI coach never applies a concept made
+  in the chat, also not in a scheduled run: only your button does. A build you start
+  yourself may take more steps than a normal answer (its own ceilings), and the monthly cap
+  still holds. Without an AI coach the block says so and links to the setting; the builder
+  below it works as before.
 - **Cache and cost** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,
   from how close your runs follow each other) and kept warm in your active hours only when a

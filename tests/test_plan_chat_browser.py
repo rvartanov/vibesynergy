@@ -22,7 +22,7 @@ from browser_helpers import axe_script, portal_server, require_browser, run_axe
 from test_chat_functions import DAY, freeze
 from tests_helpers import add_race
 
-from vibesynergy.coach_runner import runner
+from vibesynergy.coach_runner import functions, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
@@ -155,6 +155,9 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
     prefs.save(rt.settings.data_dir, {"language": "nl"})
     freeze(monkeypatch)
     add_race(rt.engine, "Example city run", DAY + timedelta(weeks=9), "A")
+    # His own builder choice fills the form; nothing else is prefilled.
+    race = functions.PLAN.form(rt, DAY)["options"]["goal"][0]["value"]
+    prefs.save(rt.settings.data_dir, {"plan_builder": {"goal": {"race": race}}})
     fake = Fake(rt)
     monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": fake)
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:

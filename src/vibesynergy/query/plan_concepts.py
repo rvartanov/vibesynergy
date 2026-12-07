@@ -318,6 +318,28 @@ def _ref_used(conn: Any, ref: str) -> bool:
     )
 
 
+def use_request(engine: Engine, ref: str | None, *, author: str, concept_id: int) -> bool:
+    """Mark the athlete's message behind ``ref`` as used, so no later submit rests on it
+    (one message, one change). Idempotent: False when it was used already or there is no
+    ref."""
+    if not ref:
+        return False
+    with engine.begin() as conn:
+        if _ref_used(conn, ref):
+            return False
+        conn.execute(
+            audit_log.insert().values(
+                at=utc_now(),
+                actor="portal",
+                action=REQUEST_USED,
+                author=author,
+                target=ref,
+                detail={"concept": int(concept_id)},
+            )
+        )
+    return True
+
+
 def request_usable(engine: Engine, ref: str | None) -> str | None:
     """Why the athlete's message behind ``ref`` cannot carry a submit at once, or None when
     it can: it must be his and checkable, at most ``APPROVAL_HOURS`` old (the window of an

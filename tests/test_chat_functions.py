@@ -45,7 +45,16 @@ def freeze(monkeypatch) -> None:
     from vibesynergy.mcp.tools import orientation
     from vibesynergy.query import plan_proposals
 
-    for module in (chat, runner, chat_q, timeutil, plan_proposals, plan_revision, plan_model):
+    for module in (
+        chat,
+        runner,
+        chat_q,
+        chat_results,
+        timeutil,
+        plan_proposals,
+        plan_revision,
+        plan_model,
+    ):
         monkeypatch.setattr(module, "utc_now", lambda: NOW)
     monkeypatch.setattr(plan_concepts, "utc_now", lambda: NOW)
     for module in (mcp_server, timeutil, orientation):
@@ -120,6 +129,17 @@ def build_script(rt, *, show=True):
     return steps
 
 
+def apply(client, concept_id, version=None):
+    """Doorvoeren as the card does it: with the version the card showed."""
+    if version is None:
+        version = client.get(f"/api/chat/concepts/{concept_id}").json()["data"]["concept"][
+            "version"
+        ]
+    return client.post(
+        f"/api/chat/concepts/{concept_id}/apply", json={"version": version}, headers=WRITE
+    )
+
+
 def send_form(rt, model, answers=None, text=""):
     form = {"function": "plan", "answers": answers or {"goal": "none", "period": "4"}}
     user, answer = chat.send(rt, text, None, form=form, client=model, background=False)
@@ -158,7 +178,11 @@ def test_the_plan_function_adds_only_its_pinned_concept_tools(rt):
         assert set(fn.checks) <= chat.CHAT_TOOLS
 
 
-def test_the_form_offers_few_choices_prefilled_and_greys_what_does_not_fit(rt):
+def test_the_form_offers_few_choices_and_prefills_only_what_the_athlete_chose(rt):
+    """Choices come with their options; only what the athlete set in the builder fills the
+    form (nothing the code picks is shown as his choice); the rest is left open."""
+    from vibesynergy.portal import prefs
+
     add_race(rt.engine, "Example city run", RACE_DAY, "A", sport="run")
     found = portal(rt).get("/api/chat/functions/plan").json()["data"]
     assert found["state"] == "off" and found["settings_link"] == "#/coach/settings"
@@ -177,10 +201,28 @@ def test_the_form_offers_few_choices_prefilled_and_greys_what_does_not_fit(rt):
     assert race["name"] == "Example city run" and race["priority"] == "A"
     assert next(o for o in options["period"] if o["value"] == "race")["needs"] == {"goal": "race"}
     assert options["method"][0]["value"] == functions.COACH_CHOOSES
-    assert found["prefill"]["goal"] == race["value"] and found["prefill"]["period"] == "race"
-    assert found["prefill"]["method"] == functions.COACH_CHOOSES
-    assert len(found["prefill"]["days"]) >= 2
-    assert portal(rt).get("/api/chat/functions/nope").status_code == 404
+    # Nothing chosen in the builder: nothing prefilled, not even the A race.
+    assert found["prefill"] == {"request": ""}
+    prefs.save(
+        rt.settings.data_dir,
+        {
+            "plan_builder": {
+                "goal": {"race": race["value"]},
+                "training_days": [1, 3, 5],
+                "hours_max": 7.0,
+                "strength": True,
+            }
+        },
+    )
+    found = portal(rt).get("/api/chat/functions/plan").json()["data"]
+    assert found["prefill"] == {
+        "request": "",
+        "goal": race["value"],
+        "sports": ["strength"],
+        "days": ["1", "3", "5"],
+        "hours": "8",
+    }
+    assert portal(rt).get("/api/chat/functions/nope").json()["code"] == "no_function"
 
 
 def test_answers_are_checked_against_the_options(rt):
@@ -208,6 +250,9 @@ def test_answers_are_checked_against_the_options(rt):
     }
     with pytest.raises(functions.FormError):
         functions.clean_answers(functions.PLAN, {"days": ["2"]}, built)
+    # Left open (nothing picked) is no answer: the coach works it out.
+    assert functions.clean_answers(functions.PLAN, {"days": [], "sports": []}, built) == {}
+    assert functions.PLAN.describe({}, built) == ""
     words = functions.PLAN.describe(clean, built)
     assert "geen wedstrijd" in words and "lopen, kracht" in words and "di, do" in words
 
@@ -262,11 +307,19 @@ def test_make_my_plan_from_the_form_builds_checks_and_shows_a_concept(rt):
 
 
 def test_doorvoeren_applies_the_concept_as_the_athletes_own_act_with_undo(rt):
+    from vibesynergy.query import plan_builder
+
     enable(rt)
-    send_form(rt, FakeModel(*build_script(rt)))
+    add_race(rt.engine, "Example city run", RACE_DAY, "A", sport="run")
+    race = functions.PLAN.form(rt, DAY)["options"]["goal"][0]["value"]
+    answers = {"goal": race, "sports": ["run", "strength"], "days": ["1", "3", "5"]}
+    send_form(rt, FakeModel(*build_script(rt)), {**answers, "hours": "6"})
     concept_id = last_concept(rt)
     client = portal(rt)
-    applied = client.post(f"/api/chat/concepts/{concept_id}/apply", headers=WRITE)
+    # Only the version the card showed is applied.
+    stale = apply(client, concept_id, "0" * 16)
+    assert stale.status_code == 409 and stale.json()["code"] == "changed"
+    applied = apply(client, concept_id)
     assert applied.status_code == 200, applied.json()
     revision = applied.json()["data"]["revision"]
     assert revision and plan_model.current_plan_id(rt.engine) == plan_concepts.FIRST_PLAN_ID
@@ -278,15 +331,68 @@ def test_doorvoeren_applies_the_concept_as_the_athletes_own_act_with_undo(rt):
             )
         ).one()
     assert audit.client_id == "portal" and audit.detail["by"] == "athlete"
+    # His choices are in the builder settings now: a later revision starts from them.
+    stored = plan_builder.chosen_settings(rt.settings.data_dir)
+    assert stored["goal"] == {"race": race} and stored["sport"] == "run"
+    assert stored["strength"] is True and stored["training_days"] == [1, 3, 5]
+    assert (stored["hours_min"], stored["hours_max"]) == (4.0, 6.0)
+    assert "method" not in stored  # not answered: not written
     card = client.get(f"/api/chat/concepts/{concept_id}").json()["data"]["concept"]
     assert card["status"] == "submitted" and card["revision"] == revision
     assert card["undone"] is False
-    again = client.post(f"/api/chat/concepts/{concept_id}/apply", headers=WRITE)
+    again = apply(client, concept_id, card["version"])
     assert again.status_code == 409 and again.json()["code"] == "not_open"
     # The undo shown in the chat is the revision's own.
     assert client.post(f"/api/plan/revisions/{revision}/revert", headers=WRITE).status_code == 200
     card = client.get(f"/api/chat/concepts/{concept_id}").json()["data"]["concept"]
     assert card["undone"] is True
+
+
+def test_nothing_is_applied_kept_or_set_aside_while_the_coach_answers(rt):
+    """Doorvoeren while a turn runs could apply a half-written concept: refused (busy)."""
+    enable(rt)
+    send_form(rt, FakeModel(*build_script(rt)))
+    concept_id = last_concept(rt)
+    client = portal(rt)
+    version = client.get(f"/api/chat/concepts/{concept_id}").json()["data"]["concept"]["version"]
+    session = chat_q.main_session(rt.engine)
+    chat_q.start_turn(rt.engine, session["id"], "Nog iets")  # an answer that is running
+    assert apply(client, concept_id, version).json()["code"] == "busy"
+    for path in ("keep", "discard"):
+        out = client.post(f"/api/chat/concepts/{concept_id}/{path}", headers=WRITE)
+        assert out.status_code == 409 and out.json()["code"] == "busy"
+    assert plan_concepts.get(rt.engine, concept_id)["status"] == "open"
+    assert plan_model.current_plan_id(rt.engine) is None
+
+
+def test_a_run_of_the_ai_coach_never_applies_a_concept_made_in_the_chat(rt):
+    """A scheduled run (the runner's client, primary) that submits a chat concept keeps it a
+    concept: fresh, and after the athlete kept it. Only his button applies it."""
+    from test_plan_concepts import _mcp
+
+    from vibesynergy.mcp import roles
+
+    enable(rt)
+    user, _ = send_form(rt, FakeModel(said("Waar wil je naartoe?")))
+    call = _mcp(rt, roles.PRIMARY, client=roles.RUNNER_CLIENT)
+    opened = call(
+        "vibesynergy_plan_concept_open",
+        start=MONDAY.isoformat(),
+        end=(MONDAY + timedelta(days=13)).isoformat(),
+        request_ref=f"chat:{user['id']}",
+    )["concept"]
+    call(
+        "vibesynergy_plan_concept_write",
+        concept_id=opened["id"],
+        sessions=[{**RUN, "date": (MONDAY + timedelta(days=1)).isoformat()}],
+    )
+    fresh = call("vibesynergy_plan_concept_submit", concept_id=opened["id"], reason="Made up.")
+    assert fresh["status"] == "concept" and "Doorvoeren" in fresh["note"]
+    assert portal(rt).post(f"/api/chat/concepts/{opened['id']}/keep", headers=WRITE).is_success
+    kept = call("vibesynergy_plan_concept_submit", concept_id=opened["id"], reason="Made up.")
+    assert kept["status"] == "concept"
+    assert plan_concepts.get(rt.engine, opened["id"])["status"] == "open"
+    assert plan_concepts.request_usable(rt.engine, f"chat:{user['id']}") is not None  # used
 
 
 def test_concept_keeps_it_listed_and_it_can_be_shown_again(rt):
@@ -299,12 +405,43 @@ def test_concept_keeps_it_listed_and_it_can_be_shown_again(rt):
     assert plan_concepts.get(rt.engine, concept_id)["status"] == "open"
     assert chat_q.active_function(chat_q.main_session(rt.engine)) is None
     listed = client.get("/api/chat/functions/plan").json()["data"]["kept"]
-    assert [c["id"] for c in listed] == [concept_id]
+    assert [(c["id"], c["kept"]) for c in listed] == [(concept_id, True)]
     shown = client.post(
         "/api/chat/function", json={"function": "plan", "concept_id": concept_id}, headers=WRITE
     )
-    assert shown.json()["data"]["active"]["concept_id"] == concept_id
+    active = shown.json()["data"]["active"]
+    assert active["concept_id"] == concept_id and active["by"] == chat_q.BY_ATHLETE
     assert chat.FUNCTION_RESULT in {d["name"] for d in chat.local_definitions(functions.PLAN)}
+    # While active, the AI coach may not set a kept concept aside.
+    model = FakeModel(
+        tool_use("vibesynergy_plan_concept_discard", {"concept_id": concept_id}, 1),
+        said("Dat mag ik niet."),
+    )
+    _, answer = chat.send(rt, "Weg ermee", None, client=model, background=False)
+    assert chat_q.get_message(rt.engine, answer["id"])["tools"][0]["ok"] is False
+    assert plan_concepts.get(rt.engine, concept_id)["status"] == "open"
+    # He sets it aside himself.
+    aside = client.post(f"/api/chat/concepts/{concept_id}/discard", headers=WRITE)
+    assert aside.status_code == 200
+    assert plan_concepts.get(rt.engine, concept_id)["status"] == plan_concepts.DISCARDED
+    assert client.get("/api/chat/functions/plan").json()["data"]["kept"] == []
+
+
+def test_a_concept_left_unfinished_is_listed_only_to_set_aside(rt):
+    """A build that hits its ceiling leaves an open concept; once the function is over it is
+    listed as not finished (no Show), and he can set it aside."""
+    rt.settings = replace(rt.settings, coach_runner={"chat_function_max_rounds": 2})
+    enable(rt)
+    _, answer = send_form(rt, FakeModel(*build_script(rt)))
+    assert answer["note"] == chat.NOTE_MAX_ROUNDS
+    concept_id = last_concept(rt)
+    client = portal(rt)
+    assert client.get("/api/chat/functions/plan").json()["data"]["kept"] == []  # in progress
+    chat_q.end_function(rt.engine, chat_q.main_session(rt.engine)["id"])
+    listed = client.get("/api/chat/functions/plan").json()["data"]["kept"]
+    assert [(c["id"], c["kept"]) for c in listed] == [(concept_id, False)]
+    assert client.post(f"/api/chat/concepts/{concept_id}/discard", headers=WRITE).is_success
+    assert plan_concepts.get(rt.engine, concept_id)["status"] == plan_concepts.DISCARDED
 
 
 def test_a_reply_in_words_reworks_the_same_concept(rt):
@@ -339,6 +476,32 @@ def test_a_reply_in_words_reworks_the_same_concept(rt):
     refused = rework.requests[2]["messages"][-1]["content"][0]
     assert refused["is_error"] and "check" in refused["content"]
     assert plan_concepts.get(rt.engine, concept_id)["counts"]["sessions"] == 2
+    # A turn of ordinary chat after the result ends the function: its context goes.
+    chat.send(rt, "Hoe slaap ik?", None, client=FakeModel(said("Goed.")), background=False)
+    assert chat_q.active_function(chat_q.main_session(rt.engine)) is None
+
+
+def test_a_result_needs_a_check_of_its_last_version_also_across_turns(rt):
+    """Checked in one turn, written in the next: the result is refused until it is checked
+    again."""
+    enable(rt)
+    send_form(rt, FakeModel(*build_script(rt, show=False)))
+    concept_id = last_concept(rt)
+    later = FakeModel(
+        tool_use(
+            "vibesynergy_plan_concept_write",
+            {
+                "concept_id": concept_id,
+                "sessions": [{**RUN, "date": (MONDAY + timedelta(days=4)).isoformat()}],
+            },
+            1,
+        ),
+        said("Even pauze."),
+    )
+    chat.send(rt, "Vrijdag ook", None, client=later, background=False)
+    show = FakeModel(tool_use("chat_function_result", {"concept_id": concept_id}, 1), said("."))
+    _, answer = chat.send(rt, "Laat zien", None, client=show, background=False)
+    assert chat_q.get_message(rt.engine, answer["id"])["tools"][0]["ok"] is False
 
 
 def test_the_coach_starts_the_function_and_asks_only_what_it_needs(rt):
@@ -373,11 +536,31 @@ def test_while_active_concepts_open_on_the_athletes_message_only(rt):
         ),
         said("Dat lukte niet."),
     )
-    _, answer = send_form(rt, model)
+    user, answer = send_form(rt, model)
     assert answer["tools"][0]["ok"] is False
     refused = model.requests[1]["messages"][-1]["content"][0]
-    assert "request_ref chat:<id>" in refused["content"]
+    assert f"request_ref chat:{user['id']}" in refused["content"]
     assert plan_concepts.listing(rt.engine, None) == []
+    # Another of his messages is not this function's request either.
+    other = FakeModel(
+        tool_use(
+            "vibesynergy_plan_concept_open",
+            {
+                "start": MONDAY.isoformat(),
+                "end": (MONDAY + timedelta(days=6)).isoformat(),
+                "request_ref": f"chat:{user['id'] + 2}",
+            },
+            1,
+        ),
+        said("Weer niet."),
+    )
+    _, answer = chat.send(rt, "En nu?", None, client=other, background=False)
+    assert chat_q.get_message(rt.engine, answer["id"])["tools"][0]["ok"] is False
+    assert plan_concepts.listing(rt.engine, None) == []
+    refused_card = portal(rt).post(
+        "/api/chat/function", json={"function": "plan", "concept_id": 999}, headers=WRITE
+    )
+    assert refused_card.status_code == 404 and refused_card.json()["code"] == "no_concept"
 
 
 def test_a_function_turn_has_its_own_higher_ceilings(rt):
@@ -400,6 +583,24 @@ def test_a_function_turn_has_its_own_higher_ceilings(rt):
         "type": "text",
         "text": chat.NOTE_LAST_ROUND,
     }
+
+
+def test_higher_ceilings_only_for_his_own_form_and_for_the_whole_turn(rt):
+    """Started by the coach itself: the chat's own ceilings. Started by his form and ended
+    in the turn: the higher ones hold until the turn ends."""
+    rt.settings = replace(
+        rt.settings, coach_runner={"chat_max_rounds": 2, "chat_function_max_rounds": 4}
+    )
+    enable(rt)
+    loop = [tool_use("vibesynergy_today", {}, n) for n in range(2, 8)]
+    by_coach = FakeModel(tool_use("chat_function_start", {"function": "plan"}, 1), *loop)
+    chat.send(rt, "Maak een schema", None, client=by_coach, background=False)
+    assert len(by_coach.requests) == 2
+    chat_q.end_function(rt.engine, chat_q.main_session(rt.engine)["id"])
+    ended = FakeModel(tool_use("chat_function_end", {}, 1), *loop)
+    _, answer = send_form(rt, ended)
+    assert len(ended.requests) == 4
+    assert chat_q.get_message(rt.engine, answer["id"])["note"] == chat.NOTE_MAX_ROUNDS
 
 
 def test_the_monthly_limit_holds_for_a_function_turn(rt):
@@ -435,7 +636,7 @@ def test_the_monthly_limit_holds_for_a_function_turn(rt):
     assert chat_q.get_message(rt.engine, answer["id"])["status"] == chat_q.BUDGET
 
 
-def test_a_function_is_over_after_two_days_without_use(rt, monkeypatch):
+def test_a_function_is_over_after_a_while_without_use(rt, monkeypatch):
     enable(rt)
     send_form(rt, FakeModel(said("Wat wil je precies?")))
     session = chat_q.main_session(rt.engine)
@@ -456,9 +657,8 @@ def test_results_only_for_concepts_made_in_the_chat(rt):
     )
     client = portal(rt)
     assert client.get(f"/api/chat/concepts/{concept['id']}").status_code == 404
-    assert (
-        client.post(f"/api/chat/concepts/{concept['id']}/apply", headers=WRITE).status_code == 404
-    )
+    assert apply(client, concept["id"], "x").status_code == 404
+    assert client.post(f"/api/chat/concepts/{concept['id']}/keep", headers=WRITE).status_code == 404
 
 
 def test_every_text_of_a_form_has_a_dutch_translation(rt):

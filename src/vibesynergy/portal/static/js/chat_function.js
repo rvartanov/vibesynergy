@@ -16,6 +16,22 @@ const COACH = "coach";
 const PHASES = { base: N("Base"), build: N("Build"), peak: N("Peak"), taper: N("Taper"), race: N("Race week"), recovery: N("Recovery") };
 const KINDS = { load: N("load week"), recovery: N("recovery week"), taper: N("taper"), race: N("race") };
 
+// What a refusal of the server means, by its code (never its English text).
+const ERRORS = {
+  busy: N("The AI coach is still working on this plan. Wait for its answer."),
+  changed: N("This plan changed after it was shown. Here is the newest version: look at it again."),
+  revision_running: N("A plan revision is running now: apply this when it is done."),
+  not_open: N("This concept was applied or set aside already."),
+  no_concept: N("This concept is not there any more."),
+  no_function: N("This part could not load right now."),
+  form: N("These choices could not be taken. Check them and send again."),
+};
+
+export function errorText(error) {
+  const known = error instanceof ApiError && ERRORS[error.code];
+  return t(known || "This part could not load right now.");
+}
+
 // --- the choices, and which fit --------------------------------------------------------------
 
 // The plan's sports as the methods name them: two or more endurance sports are a triathlon.
@@ -69,7 +85,7 @@ export function formSummary(data, answers) {
     days.length ? (days.length === 7 ? t("every day") : t("{n} days a week", { n: days.length })) : "",
     one("hours"),
     answers.method === COACH ? t("AI coach chooses the method") : one("method"),
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(" · ") || t("Nothing chosen: your AI coach works it out");
 }
 
 function fieldHtml(field, answers, prefix) {
@@ -242,6 +258,7 @@ export function cardNode(card, { onDone = () => {} } = {}) {
   node.append(el("p", "sub", t("From {start} to {end}", { start: shortDate(card.start), end: shortDate(card.end) })));
   const status = el("p", "sub fn-card-status");
   status.setAttribute("role", "status");
+  status.tabIndex = -1; // focus lands here after Draft
   if (card.status === "open") {
     openBody(card, node, `fn-card-${card.id}`);
     const actions = el("p", "actions");
@@ -255,7 +272,7 @@ export function cardNode(card, { onDone = () => {} } = {}) {
       apply.disabled = keep.disabled = true;
       status.textContent = t("Saving…");
       try {
-        const { data } = await post(`chat/concepts/${card.id}/${path}`);
+        const { data } = await post(`chat/concepts/${card.id}/${path}`, path === "apply" ? { version: card.version } : {});
         const fresh = await get(`chat/concepts/${card.id}`).then((r) => r.data.concept, () => null);
         const next = cardNode(fresh || { ...card, status: path === "apply" ? "submitted" : "open", revision: data.revision }, { onDone });
         if (path === "keep") next.querySelector(".fn-card-status").textContent = t("Kept as a draft. You find it again on the plan builder page.");
@@ -263,10 +280,19 @@ export function cardNode(card, { onDone = () => {} } = {}) {
         next.querySelector(path === "apply" ? "[data-fn-undo]" : ".fn-card-status")?.focus?.();
         onDone(path === "apply" ? t("Your plan is changed.") : t("Kept as a draft."));
       } catch (error) {
+        if (error instanceof ApiError && (error.code === "changed" || error.code === "not_open")) {
+          // What he saw is not what is there now: show the concept as it is.
+          const fresh = await get(`chat/concepts/${card.id}`).then((r) => r.data.concept, () => null);
+          if (fresh) {
+            const next = cardNode(fresh, { onDone });
+            next.querySelector(".fn-card-status").textContent = errorText(error);
+            node.replaceWith(next);
+            next.querySelector(".fn-card-status").focus();
+            return;
+          }
+        }
         apply.disabled = keep.disabled = false;
-        status.textContent = error instanceof ApiError && error.code === "revision_running"
-          ? t("A plan revision is running now: apply this when it is done.")
-          : t(error.message || "This part could not load right now.");
+        status.textContent = errorText(error);
         button.focus();
       }
     };
@@ -289,7 +315,7 @@ export function cardNode(card, { onDone = () => {} } = {}) {
           status.textContent = t("Your plan is back as it was.");
         } catch (error) {
           undo.disabled = false;
-          status.textContent = t(error.message || "This part could not load right now.");
+          status.textContent = errorText(error);
         }
       });
       node.append(undo);
@@ -325,9 +351,13 @@ export async function mountRequest(host, id = "plan") {
   }
   const answers = { ...data.prefill };
   const text = data.fields.find((f) => f.kind === "text");
-  const kept = (data.kept || []).map((c) => `<li>${esc(c.title)} <button class="btn small" type="button" data-fn-show="${esc(c.id)}">${esc(t("Show"))}</button></li>`).join("");
+  // Kept concepts can be shown again; one left unfinished (a stop, an error, a limit) can
+  // only be set aside.
+  const kept = (data.kept || []).map((c) => `<li data-fn-item="${esc(c.id)}">${esc(c.title)}${c.kept ? "" : ` <span class="sub">(${esc(t("not finished"))})</span>`}
+    ${c.kept ? `<button class="btn small" type="button" data-fn-show="${esc(c.id)}">${esc(t("Show"))}</button>` : ""}
+    <button class="btn small" type="button" data-fn-discard="${esc(c.id)}">${esc(t("Set aside"))}</button></li>`).join("");
   host.innerHTML = `<h2 id="fn-request-title">${esc(title)}</h2>
-    <p class="sub">${esc(t("Tell your AI coach what you want; it makes the plan with you in the chat, and you apply it or keep it as a concept."))}</p>
+    <p class="sub">${esc(t("Tell your AI coach what you want; it makes the plan with you in the chat, and you apply it or keep it as a concept."))} ${esc(t("What you leave open, your AI coach works out."))}</p>
     ${text ? fieldHtml(text, answers, "req") : ""}
     <details class="collapsible fn-choices" name="fn-request">
       <summary><span>${esc(t("Your choices"))}</span> <span class="sub" data-fn-summary></span></summary>
@@ -335,7 +365,7 @@ export async function mountRequest(host, id = "plan") {
     </details>
     <p class="actions"><button class="btn primary" type="button" data-fn-send>${esc(title)}</button></p>
     <p class="sub" role="status" data-fn-status></p>
-    ${kept ? `<h3>${esc(t("Kept concepts"))}</h3><ul class="fn-kept">${kept}</ul>` : ""}`;
+    ${kept ? `<h3>${esc(t("Concepts from the chat"))}</h3><ul class="fn-kept">${kept}</ul>` : ""}`;
   const say = (line) => { host.querySelector("[data-fn-status]").textContent = line || ""; };
   const summary = host.querySelector("[data-fn-summary]");
   const show = (a) => { summary.textContent = formSummary(data, a); };
@@ -346,6 +376,26 @@ export async function mountRequest(host, id = "plan") {
     askChat(event.currentTarget, { text: all.request || t("Make my plan with these choices."), form: { function: data.function.id, answers: all } });
   });
   host.addEventListener("click", async (event) => {
+    const aside = event.target.closest?.("[data-fn-discard]");
+    if (aside) {
+      aside.disabled = true;
+      try {
+        await post(`chat/concepts/${aside.dataset.fnDiscard}/discard`);
+        const item = aside.closest("li");
+        const list = item.parentElement;
+        item.remove();
+        say(t("Set aside: this concept changed nothing."));
+        if (!list.children.length) {
+          list.previousElementSibling?.remove();
+          list.remove();
+        }
+        host.querySelector("[data-fn-send]")?.focus();
+      } catch (error) {
+        aside.disabled = false;
+        say(errorText(error));
+      }
+      return;
+    }
     const button = event.target.closest?.("[data-fn-show]");
     if (!button) return;
     const { showConcept } = await import("./chat.js");

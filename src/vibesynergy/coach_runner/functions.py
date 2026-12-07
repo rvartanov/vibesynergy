@@ -114,7 +114,7 @@ PLAN_FIELDS = (
         "For how long?",
         "From next week. Up to the race includes the taper and the race week.",
     ),
-    Field("sports", "many", "Which sports belong in it?", "Pick at least one.", min=1),
+    Field("sports", "many", "Which sports belong in it?", "One or more.", min=1),
     Field("days", "many", "On which days do you train?", "The other days are rest days.", min=2),
     Field("hours", "one", "How much time a week, roughly?", "Your AI coach builds up to it."),
     Field(
@@ -132,24 +132,27 @@ PLAN_FIELDS = (
 )
 
 
-def _hours_bucket(value: Any) -> str:
+def _hours_bucket(value: Any) -> str | None:
     try:
         hours = float(value)
     except (TypeError, ValueError):
-        return "8"
+        return None
     return next((h for h in HOURS if hours <= float(h)), "13")
 
 
 def _sports_of(settings: dict[str, Any]) -> list[str]:
-    sport = settings.get("sport")
-    out = list(ENDURANCE) if sport == "triathlon" else [sport] if sport in ENDURANCE else []
+    """The sports in the athlete's own builder settings (only the keys he set)."""
+    out: list[str] = []
+    if "sport" in settings:
+        sport = settings["sport"]
+        out = list(ENDURANCE) if sport == "triathlon" else [sport] if sport in ENDURANCE else []
     if settings.get("strength"):
         out.append("strength")
     for key in ("mobility", "core"):
         found = settings.get(key)
         if isinstance(found, dict) and found.get("on") and "mobility" not in out:
             out.append("mobility")
-    return out or ["run"]
+    return out
 
 
 def plan_form(rt, today: date) -> dict[str, Any]:
@@ -167,12 +170,15 @@ def plan_form(rt, today: date) -> dict[str, Any]:
         settings.get("distance"),
         workout_method.load(rt.engine),
     )
-    goal = (settings.get("goal") or {}).get("race")
-    race_ids = {r["id"] for r in races}
-    if goal not in race_ids:
-        goal = next((r["id"] for r in races if r.get("priority") == "A"), None)
-    days = [int(d) for d in settings.get("training_days") or [] if str(d).isdigit()]
+    # Only what the athlete set himself (``chosen``) fills the form: nothing the code picks
+    # is shown as his choice; what is left open, the AI coach works out.
     chosen = set(found.get("chosen") or [])
+    own = {k: v for k, v in settings.items() if k in chosen}
+    race_ids = {r["id"] for r in races}
+    goal_setting = own.get("goal") if isinstance(own.get("goal"), dict) else {}
+    goal = goal_setting.get("race") if goal_setting.get("race") in race_ids else None
+    no_race = bool(goal_setting.get("none"))
+    days = [int(d) for d in own.get("training_days") or [] if str(d).isdigit()]
     options = {
         "goal": [
             {
@@ -211,18 +217,21 @@ def plan_form(rt, today: date) -> dict[str, Any]:
             if m["season"]
         ],
     }
-    prefill = {
-        "goal": goal or "none",
-        "period": "race" if goal else "12",
-        "sports": _sports_of(settings),
-        "days": [str(d) for d in sorted(days)] or [str(d) for d in range(7)],
-        "hours": _hours_bucket(settings.get("hours_max")),
-        "method": settings.get("method")
-        if "method" in chosen
-        and any(o["value"] == settings.get("method") for o in options["method"])
-        else COACH_CHOOSES,
-        "request": "",
-    }
+    prefill: dict[str, Any] = {"request": ""}
+    if goal:
+        prefill["goal"] = goal
+    elif no_race:
+        prefill["goal"] = "none"
+    sports = _sports_of(own)
+    if sports:
+        prefill["sports"] = sports
+    if days:
+        prefill["days"] = [str(d) for d in sorted(days)]
+    hours = _hours_bucket(own.get("hours_max"))
+    if hours:
+        prefill["hours"] = hours
+    if own.get("method") and any(o["value"] == own["method"] for o in options["method"]):
+        prefill["method"] = own["method"]
     return {"options": options, "prefill": prefill}
 
 
@@ -343,6 +352,8 @@ def clean_answers(fn: Function, answers: Any, built: dict[str, Any]) -> dict[str
         elif f.kind == "many":
             picked = [str(v) for v in raw] if isinstance(raw, list) else []
             kept = [v for v in dict.fromkeys(picked) if v in values]
+            if not kept:
+                continue  # left open: the coach works it out
             if len(kept) < f.min:
                 raise FormError(f"{f.label} Pick at least {f.min}.")
             out[f.id] = kept

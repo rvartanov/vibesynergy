@@ -40,7 +40,12 @@ MAX_PAGE_SIZE = 100
 
 
 class ChatError(ValueError):
-    """A message was not taken; plain English for the page to translate."""
+    """A message was not taken; plain English for the page to translate, and a ``code``
+    where the page has its own text for it."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class Busy(ChatError):
@@ -216,7 +221,7 @@ def start_turn(
         values: dict[str, Any] = {"last_used_at": now}
         if form and form.get("function"):
             values["function"] = _function_state(
-                form["function"], now, ids[0], form.get("concept_id")
+                form["function"], now, ids[0], form.get("concept_id"), BY_ATHLETE
             )
         conn.execute(update(chat_session).where(chat_session.c.id == session_id).values(**values))
         conn.execute(
@@ -236,11 +241,19 @@ def start_turn(
 
 # --- the function active in a session (#382 step 3b) -------------------------------------------
 
-FUNCTION_HOURS = 48  # a function not used for this long is over: the next message starts fresh
+# A function not used for this long is over: the next message is ordinary chat again.
+FUNCTION_HOURS = 2
+# Who started it: the athlete (his form, or a button) or the AI coach (in a turn).
+BY_ATHLETE = "athlete"
+BY_COACH = "coach"
 
 
 def _function_state(
-    function_id: str, now: Any, message_id: int | None, concept_id: Any = None
+    function_id: str,
+    now: Any,
+    message_id: int | None,
+    concept_id: Any = None,
+    by: str = BY_COACH,
 ) -> dict[str, Any]:
     return {
         "id": str(function_id),
@@ -248,6 +261,10 @@ def _function_state(
         "used": now.isoformat(),
         "message_id": message_id,
         "concept_id": int(concept_id) if concept_id else None,
+        "by": by,
+        # The concept and its version at the last check, and whether a result was shown.
+        "checked": None,
+        "shown": None,
     }
 
 
@@ -267,6 +284,30 @@ def active_function(session: Any, now: Any = None) -> dict[str, Any] | None:
     return dict(state)
 
 
+def mark_started(engine: Engine, message_id: int, function_id: str) -> None:
+    """Note on the athlete's message that the AI coach started a function on it (his form,
+    when he sent one, already says so)."""
+    with engine.begin() as conn:
+        conn.execute(
+            update(chat_message)
+            .where(chat_message.c.id == int(message_id), chat_message.c.form.is_(None))
+            .values(form={"started": str(function_id)})
+        )
+
+
+def function_request(engine: Engine, ref: Any) -> bool:
+    """Whether ``ref`` (``chat:<id>``) is a message of the athlete that started a function
+    in the chat: a concept resting on it only the athlete applies (#382)."""
+    kind, _, number = str(ref or "").partition(":")
+    if kind != "chat" or not number.isdigit():
+        return False
+    with engine.connect() as conn:
+        form = conn.execute(
+            select(chat_message.c.form).where(chat_message.c.id == int(number))
+        ).scalar()
+    return isinstance(form, dict) and bool(form.get("function") or form.get("started"))
+
+
 def set_function(
     engine: Engine,
     session_id: int,
@@ -274,11 +315,12 @@ def set_function(
     *,
     message_id: int | None = None,
     concept_id: Any = None,
+    by: str = BY_COACH,
 ) -> dict[str, Any] | None:
     """Make ``function_id`` the active function of the session (None: none is). The
-    concept it works on, when known, is kept with it."""
+    concept it works on, when known, is kept with it; ``by``: who started it."""
     now = utc_now()
-    state = _function_state(function_id, now, message_id, concept_id) if function_id else None
+    state = _function_state(function_id, now, message_id, concept_id, by) if function_id else None
     with engine.begin() as conn:
         conn.execute(
             update(chat_session).where(chat_session.c.id == session_id).values(function=state)

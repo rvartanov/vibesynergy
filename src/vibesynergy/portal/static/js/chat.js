@@ -339,12 +339,16 @@ async function hydrate() {
   for (const slot of slots) newest.set(slot.dataset.chatCard, slot);
   const { cardNode, formHtml, loadForm, bindForm } = await import("./chat_function.js");
   for (const slot of slots) {
-    if (slot.dataset.drawn) continue;
-    slot.dataset.drawn = "1";
+    // An older card of the same concept, also one drawn before: only the line, no buttons.
     if (newest.get(slot.dataset.chatCard) !== slot) {
-      slot.append(el("p", "sub", t("A newer version of this plan is shown further down.")));
+      if (slot.dataset.drawn !== "older") {
+        slot.dataset.drawn = "older";
+        slot.replaceChildren(el("p", "sub", t("A newer version of this plan is shown further down.")));
+      }
       continue;
     }
+    if (slot.dataset.drawn) continue;
+    slot.dataset.drawn = "1";
     try {
       const { data } = await get(`chat/concepts/${slot.dataset.chatCard}`);
       slot.replaceChildren(cardNode(data.concept, { onDone: say }));
@@ -519,6 +523,7 @@ async function sendMessage(text, form = null) {
   } catch (error) {
     if (error instanceof ApiError && error.code === "busy") say(t("The AI coach is still answering. Wait for it, or stop it."));
     else if (error instanceof ApiError && (error.code === "off" || error.code === "budget")) load();
+    else if (form) say((await import("./chat_function.js")).errorText(error));
     else say(t(error.message || "This part could not load right now."));
     return false;
   } finally {
@@ -553,13 +558,13 @@ async function openPanel(id) {
   try {
     data = await fn.loadForm(id);
   } catch (error) {
-    say(t(error.message || "This part could not load right now."));
+    say(fn.errorText(error));
     return;
   }
   const fields = data.fields.filter((f) => f.kind !== "text").map((f) => f.id);
   host.innerHTML = `<div class="chat-fn-head"><h3 id="chat-fn-title">${esc(t(data.function.title))}</h3>
       <button class="btn small" type="button" data-chat-fn-close>${esc(t("Without the form"))}</button></div>
-    <p class="sub">${esc(t("Your choices are filled in from what VibeSynergy knows. Add anything else in your own words below."))}</p>
+    <p class="sub">${esc(t("Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below."))}</p>
     <details class="collapsible fn-choices" name="chat-fn" open><summary><span>${esc(t("Your choices"))}</span> <span class="sub" data-fn-summary></span></summary>
     ${fn.formHtml(data, data.prefill, { fields, prefix: "panel" })}</details>`;
   const summary = host.querySelector("[data-fn-summary]");
@@ -629,7 +634,7 @@ export async function showConcept(from, id, conceptId) {
     toBottom();
     wrap.querySelector("button")?.focus();
   } catch (error) {
-    say(t(error.message || "This part could not load right now."));
+    say((await import("./chat_function.js")).errorText(error));
   }
 }
 
