@@ -1355,8 +1355,14 @@ ITEMS: tuple[Item, ...] = (
         "373-ai-dates",
         "ai",
         "Texts meant for people (notices, mail and push subjects, advice labels, group "
-        "training 'when') write dates as d-m-yyyy with a short weekday where the day "
+        "training 'when') write dates as dd-mm-yyyy with a short weekday where the day "
         'matters: "Thu 12-11-2026 19:30". Data fields stay ISO.',
+    ),
+    Item(
+        "387-dates-two-digits",
+        "you",
+        "Dates now always show two digits for the day and the month: 09-12-2026, and with a "
+        "weekday Wed 09-12-2026, in the portal, in mail and in push texts.",
     ),
     Item(
         "80-retract",

@@ -29,10 +29,10 @@ test("no card without news", () => {
   assert.equal(newsCardHtml(null), "");
 });
 
-test("the history under Notices has every version, the newest open, dates as d-m-yyyy", () => {
+test("the history under Notices has every version, the newest open, dates as dd-mm-yyyy", () => {
   const html = historyHtml(NEWS.releases);
   assert.equal((html.match(/<details/g) || []).length, 2);
   assert.match(html, /<details class="details" name="release-versions" open data-release="0\.1\.0-beta\.0\.3">/);
-  assert.match(html, /3-12-2026/);
+  assert.match(html, /03-12-2026/);
   assert.equal(historyHtml([]), "");
 });

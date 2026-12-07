@@ -175,7 +175,7 @@ def test_an_archive_in_the_drop_folder_is_imported_in_the_background(runtime, tm
     assert fill["status"] == "done" and fill["name"] == "Garmin account export"
     assert fill["file"].endswith("garmin-export.zip")
     # a summary of what the export brought: activities, their dates, days of daily data
-    assert fill["message"] == "done: 1 activity from 3-5-2020 to 3-5-2020, daily data for 1 day"
+    assert fill["message"] == "done: 1 activity from 03-05-2020 to 03-05-2020, daily data for 1 day"
     assert not export.exists()
     with runtime.engine.connect() as conn:
         assert conn.execute(select(activity.c.source_id)).scalars().all() == ["5000000001"]
