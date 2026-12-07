@@ -33,7 +33,7 @@
 import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { get } from "./api.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
+import { esc, hoursMinutes, shortDate, weekday, weekdayName } from "./format.js";
 import { N, locale, t } from "./i18n.js";
 import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
@@ -107,8 +107,7 @@ const FIXED_OFTEN = { weekly: N("every week"), biweekly: N("every other week"), 
 const KIND_NAMES = Object.fromEntries(FIXED_GROUPS.flatMap(([, items]) => items));
 
 function shortWeekday(day) {
-  // 1 January 2024 was a Monday; day 0 is Monday.
-  const name = new Date(Date.UTC(2024, 0, 1 + day)).toLocaleDateString(locale(), { weekday: "short", timeZone: "UTC" }).replace(/\.$/, "");
+  const name = weekdayName(day); // day 0 is Monday
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 

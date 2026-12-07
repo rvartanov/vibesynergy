@@ -56,6 +56,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.dialects.sqlite import insert
 
 from vibesynergy.core.timeutil import Window, utc_now
+from vibesynergy.core.user_datetime import format_user_time
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import measurement
 from vibesynergy.store.schema import checkin, raw_item, sleep_check, sleep_session
@@ -196,7 +197,7 @@ def _minutes_from_noon(moment: float, zone: ZoneInfo) -> float:
 
 
 def _clock(moment: float, zone: ZoneInfo) -> str:
-    return datetime.fromtimestamp(moment, zone).strftime("%H:%M")
+    return format_user_time(datetime.fromtimestamp(moment, zone))
 
 
 def _clock_from_noon(minutes: float) -> str:

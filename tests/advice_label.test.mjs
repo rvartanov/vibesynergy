@@ -17,7 +17,7 @@ import { shortDay } from "../src/vibesynergy/portal/static/js/format.js";
 const COLOUR = {
   entry_id: 1073,
   date: "2026-11-21",
-  label: "Advice for today – Sat 21 Nov",
+  label: "Advice for today – Sat 21-11-2026",
   stamp: "Updated 09:21, your night is in",
   state: "colour",
   colour: "amber",
@@ -41,7 +41,7 @@ const DONE = {
 };
 
 test("the short day reads like the server's (format_user_short_day)", () => {
-  assert.equal(shortDay("2026-11-21"), "Sat 21 Nov");
+  assert.equal(shortDay("2026-11-21"), "Sat 21-11-2026");
   assert.equal(shortDay(null), "—");
 });
 
@@ -83,7 +83,7 @@ test("an advice without a colour says why in a short line (#217)", () => {
 
 test("an entry's head is its label and stamp, with no run in it", () => {
   const head = viewHeadHtml(DONE);
-  assert.match(head, /data-advice-label="2026-11-21">Advice for today – Sat 21 Nov</);
+  assert.match(head, /data-advice-label="2026-11-21">Advice for today – Sat 21-11-2026</);
   assert.match(head, /Updated 12:48, after your workout/);
   assert.doesNotMatch(head, /run/);
   assert.equal(viewHeadHtml(null), "");
@@ -95,7 +95,7 @@ test("the report page: label, stamp, colour state, earlier versions; a replaced 
     { id: 1073, at: "2026-11-21T08:21:51Z", valid: true, colour: "amber", status: "replaced", advice: "Easy ride.", why: "your night is in" },
   ];
   const current = reportHeadHtml(DONE, versions);
-  assert.match(current, /<h2 data-advice-label="2026-11-21">Advice for today – Sat 21 Nov<\/h2>/);
+  assert.match(current, /<h2 data-advice-label="2026-11-21">Advice for today – Sat 21-11-2026<\/h2>/);
   assert.match(current, /Earlier versions \(1\)/);
   assert.match(current, /href="#\/coach\/report\/1073"/);
   assert.match(current, /your night is in/);
@@ -108,10 +108,10 @@ test("the report page: label, stamp, colour state, earlier versions; a replaced 
 });
 
 test("tomorrow's card: the view's label, colour, first line, stamp and the notice's link", () => {
-  const view = { ...COLOUR, label: "Advice for tomorrow – Sat 21 Nov", stamp: "Written 21:46, evening preview" };
+  const view = { ...COLOUR, label: "Advice for tomorrow – Sat 21-11-2026", stamp: "Written 21:46, evening preview" };
   const html = tomorrowAdviceHtml({ date: "2026-11-21", level: "amber", advice: "Morgen de rustige rit van 1u15.", entry_id: 1069, link: "#/coach/report/1069", view });
   assert.match(html, /data-advice-tomorrow="2026-11-21"/);
-  assert.match(html, /Advice for tomorrow – Sat 21 Nov/);
+  assert.match(html, /Advice for tomorrow – Sat 21-11-2026/);
   assert.match(html, /verdict amber/);
   assert.match(html, /Amber/);
   assert.match(html, /Morgen de rustige rit van 1u15\./);

@@ -1,9 +1,19 @@
-"""User-facing date and time formatting for the portal, reports and CLI.
+"""User-facing date and time formatting: the ONE place on the Python side (#373).
 
-Calendar dates and clock times use Dutch numeric notation (``1-12-2026``, ``13:45``)
-regardless of UI language. Clock times have no seconds; durations, laps and splits
-keep theirs (formatted elsewhere). Month and weekday names use the requested language when needed.
+Mail, push, notices, exports for reading and MCP texts meant for people use these helpers;
+machine formats (ISO in APIs, files, logs, MCP data fields) stay ISO. The portal's twin is
+``portal/static/js/format.js`` and gives the same output.
+
+* Dates are day-month-year, unpadded, in Dutch and English alike: ``12-11-2026``.
+* Clock times are ``19:30`` (24 h, no seconds; durations, laps and splits keep theirs and
+  are formatted elsewhere).
+* Where the day matters to the reader (a training, a planned session, a message, an alert)
+  the weekday goes in front: short in lists, subjects and tight rows (``do 12-11-2026 19:30``,
+  English ``Thu 12-11-2026 19:30``), in full where there is room (``donderdag 12-11-2026``).
+* Without a weekday where the day does not matter (a birth date, a version date, a log).
+
 Timestamps are shown in the given IANA zone (default Europe/Amsterdam).
+``tests/test_date_format_guard.py`` fails on ad-hoc date formatting elsewhere.
 """
 
 from __future__ import annotations
@@ -49,6 +59,11 @@ _WEEKDAY_SHORT = {
     "nl": ("ma", "di", "wo", "do", "vr", "za", "zo"),
 }
 
+_WEEKDAY_LONG = {
+    "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"),
+    "nl": ("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"),
+}
+
 
 def _lang(language: str) -> str:
     return "nl" if language.startswith("nl") else "en"
@@ -74,11 +89,31 @@ def format_user_month_year(value: date, language: str = "en") -> str:
     return f"{_MONTH_SHORT[lang][value.month - 1]} {value.year}"
 
 
+def format_user_weekday(value: date, language: str = "en", *, long: bool = False) -> str:
+    """The weekday alone: "do" / "Thu", or "donderdag" / "Thursday" with ``long``."""
+    names = _WEEKDAY_LONG if long else _WEEKDAY_SHORT
+    return names[_lang(language)][value.weekday()]
+
+
 def format_user_short_day(value: date, language: str = "en") -> str:
-    """Short weekday, day and month: "zo 1 nov" or "Sun 1 Nov" (mail subjects)."""
-    lang = _lang(language)
-    weekday = _WEEKDAY_SHORT[lang][value.weekday()]
-    return f"{weekday} {value.day} {_MONTH_SHORT[lang][value.month - 1]}"
+    """Short weekday and the date: "zo 1-11-2026" or "Sun 1-11-2026" (lists, subjects)."""
+    return f"{format_user_weekday(value, language)} {format_user_date(value)}"
+
+
+def format_user_long_day(value: date, language: str = "en") -> str:
+    """Full weekday and the date: "zondag 1-11-2026" or "Sunday 1-11-2026"."""
+    return f"{format_user_weekday(value, language, long=True)} {format_user_date(value)}"
+
+
+def format_user_day_time(
+    value: datetime, language: str = "en", timezone: str = DISPLAY_TZ, *, long: bool = False
+) -> str:
+    """A moment with its weekday: "do 12-11-2026 19:30" (or "donderdag ..." with ``long``)."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    local = value.astimezone(ZoneInfo(timezone))
+    day = format_user_long_day if long else format_user_short_day
+    return f"{day(local.date(), language)} {format_user_time(local)}"
 
 
 def format_user_local_time_hhmm(local: datetime) -> str:

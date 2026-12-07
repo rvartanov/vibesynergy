@@ -30,6 +30,8 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
+from vibesynergy.core.user_datetime import format_user_date
+
 AUDIENCES = ("you", "ai")
 
 
@@ -1273,6 +1275,21 @@ ITEMS: tuple[Item, ...] = (
         "do. The separate passphrase is only for an installation without a portal account.",
     ),
     Item(
+        "373-dates",
+        "you",
+        "Dates read the same everywhere: day-month-year (12-11-2026) and the time as 19:30."
+        " Where the day matters, such as a training, a planned session, a message or an "
+        "alert, the weekday comes first: short in lists (Thu 12-11-2026 19:30), in full "
+        "where there is room.",
+    ),
+    Item(
+        "373-ai-dates",
+        "ai",
+        "Texts meant for people (notices, mail and push subjects, advice labels, group "
+        "training 'when') write dates as d-m-yyyy with a short weekday where the day "
+        'matters: "Thu 12-11-2026 19:30". Data fields stay ISO.',
+    ),
+    Item(
         "80-retract",
         "you",
         "On the Coach page you can retract a message with a reason. It leaves the feed and "
@@ -1286,6 +1303,14 @@ ITEMS: tuple[Item, ...] = (
         "a new row, nothing deleted. A retracted entry leaves the feed, the brief and the "
         "context and is no run of its task; vibesynergy_coach_entries(include_retracted=true) "
         "lists it with who, when and why.",
+    ),
+    Item(
+        "296-period-picker",
+        "you",
+        "Every page with charts now chooses its period the same way, with the picker the "
+        "Health pages had: the same choices, from 7 days to all time or your own dates. "
+        "Training → Form and Performance use it too, one choice for all charts on the page, "
+        "and each page remembers what you chose last.",
     ),
 )
 
@@ -1395,5 +1420,5 @@ def stamp_changelog(text: str, version: str, day: date) -> str:
     body = after.lstrip("\n")
     empty = not body or body.startswith("## ")
     lines = "Small fixes behind the scenes.\n\n" if empty else ""
-    stamped = f"{heading}\n## {version} {DASH} {day.day}-{day.month}-{day.year}\n\n{lines}"
+    stamped = f"{heading}\n## {version} {DASH} {format_user_date(day)}\n\n{lines}"
     return before + stamped + body

@@ -24,6 +24,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
 
+from vibesynergy.core.user_datetime import format_user_date
+
 TABLE = "recent"
 # The keys of ``[recent]`` and what each must be. "share": a number from 0 to 1; "ramp": a
 # number of 0 or more; "weeks": a whole number of weeks; "flag": true or false; "pct": any
@@ -449,7 +451,7 @@ def _week_text(item: dict[str, Any]) -> str:
     if item.get("week"):
         return f"week {item['week']}"
     day = date.fromisoformat(item["monday"])
-    return f"de week van {day.day}-{day.month}"
+    return f"de week van {format_user_date(day)}"
 
 
 def line(info: dict[str, Any]) -> str:
