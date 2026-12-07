@@ -513,3 +513,24 @@ def test_a_scheduled_run_stopped_after_its_write_records_its_result(run_rt):
     assert result.status == "done" and result.stop == restart.NOTE
     assert len(model.requests) == 1
     assert runner.get_run(run_rt, "morning", RUN_DAY.isoformat())["harness"]["wrote"] is True
+
+
+def test_a_run_that_waited_for_a_model_runs_fresh(run_rt):
+    """A run skipped for want of a model (#421) runs once one is chosen: a free attempt,
+    without any earlier write marker, owned by this process."""
+    enable(run_rt)
+    row, _ = runner._claim(run_rt, "morning", RUN_DAY.isoformat(), RUN_DAY, "schedule")
+    with run_rt.engine.begin() as conn:
+        conn.execute(
+            update(coach_run)
+            .where(coach_run.c.id == row["id"])
+            .values(
+                status="skipped", stop_reason="no_model", entry_id=None, harness={"wrote": True}
+            )
+        )
+    _, may_run = runner._claim(run_rt, "morning", RUN_DAY.isoformat(), RUN_DAY, "schedule")
+    assert may_run
+    found = runner.get_run(run_rt, "morning", RUN_DAY.isoformat())
+    assert found["status"] == "running" and found["attempts"] == row["attempts"]
+    assert "wrote" not in found["harness"] and found["stop_reason"] is None
+    assert found["id"] in [r["id"] for r in restart.busy(run_rt.engine)]
