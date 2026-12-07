@@ -602,10 +602,10 @@ def test_portal_saves_the_link_without_showing_it_and_adopts(env, monkeypatch) -
 @pytest.mark.parametrize(
     ("lang", "start", "expected"),
     [
-        ("nl", "19:00", "di 17 nov, 19:00"),
-        ("en", "19:00", "Tue 17 Nov, 19:00"),
-        ("nl", None, "di 17 nov"),
-        ("en", None, "Tue 17 Nov"),
+        ("nl", "19:00", "di 17-11-2026 19:00"),
+        ("en", "19:00", "Tue 17-11-2026 19:00"),
+        ("nl", None, "di 17-11-2026"),
+        ("en", None, "Tue 17-11-2026"),
     ],
 )
 def test_a_proposal_says_its_day_and_time(lang, start, expected) -> None:
@@ -684,11 +684,11 @@ def test_the_notice_says_the_day_in_dutch_and_english(runtime) -> None:
         "same_day": [{"session_id": "s1", "name": "Kracht 30'", "sport": "WeightTraining"}],
     }
     nl = alerts.group_training_text(proposal, Translator("nl"))
-    assert nl.startswith("Groepstraining uit RunSynergy op di 17 nov, 19:00:")
+    assert nl.startswith("Groepstraining uit RunSynergy op di 17-11-2026 19:00:")
     assert "Kracht 30'" in nl
     en = alerts.group_training_text({**proposal, "start": None, "same_day": []}, Translator("en"))
     assert en == (
-        "Group training from RunSynergy on Tue 17 Nov: a workout for your Training geven "
+        "Group training from RunSynergy on Tue 17-11-2026: a workout for your Training geven "
         "session is ready to adopt."
     )
 
@@ -703,7 +703,7 @@ def test_the_notice_is_open_while_the_proposal_waits(runtime, monkeypatch) -> No
     )
     found = alerts._group_trainings(runtime, date(2026, 11, 16))
     assert [(a.kind, a.link) for a in found] == [("group_training", "#/inbox")]
-    assert "17 Nov, 19:00" in found[0].text
+    assert "17-11-2026 19:00" in found[0].text
     # Its identity ignores digits; the session id keeps its own.
     assert not any(ch.isdigit() for ch in found[0].key)
     assert alerts._identity(found[0].key) == found[0].key
@@ -738,6 +738,6 @@ def test_the_mcp_plan_view_has_the_proposal_with_its_date(runtime) -> None:
     assert (found["date"], found["start"], found["when"]) == (
         "2026-11-17",
         "19:00",
-        "Tue 17 Nov, 19:00",
+        "Tue 17-11-2026 19:00",
     )
     assert found["state"] == "proposed" and "past" in found and found["same_day"] == []

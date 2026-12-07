@@ -1028,16 +1028,19 @@ def fired(before: dict[str, Any] | None, after: dict[str, Any]) -> dict[str, dic
 
 def text(tr, info: dict[str, Any]) -> str:
     """One fired trigger as a line for the revision's cause."""
-    from vibesynergy.core.user_datetime import format_user_date
+    from vibesynergy.core.user_datetime import format_user_date, format_user_short_day
 
     d = _dict(info.get("data"))
     family = info.get("family")
+    lang = getattr(tr, "lang", "en")
 
-    def day(value: Any) -> str:
+    def day(value: Any, *, weekday: bool = False) -> str:
+        """A week's Monday as a date; a session's day with its weekday (#373)."""
         try:
-            return format_user_date(date.fromisoformat(str(value)))
+            when = date.fromisoformat(str(value))
         except ValueError:
             return str(value)
+        return format_user_short_day(when, lang) if weekday else format_user_date(when)
 
     if family == "partial_week":
         return tr(
@@ -1048,11 +1051,15 @@ def text(tr, info: dict[str, Any]) -> str:
         )
     if family == "missed_key":
         return tr(
-            "Key session missed: {name} on {date}", name=d.get("name"), date=day(d.get("date"))
+            "Key session missed: {name} on {date}",
+            name=d.get("name"),
+            date=day(d.get("date"), weekday=True),
         )
     if family == "extra_load":
         return tr(
-            "Unplanned extra load: {name} on {date}", name=d.get("name"), date=day(d.get("date"))
+            "Unplanned extra load: {name} on {date}",
+            name=d.get("name"),
+            date=day(d.get("date"), weekday=True),
         )
     if family == "injury_cleared":
         return tr("Injury cleared: {title}", title=d.get("title"))

@@ -680,7 +680,10 @@ def _move_icu_key_from_env(rt) -> None:
 @app.command()
 def serve(
     host: Annotated[str, typer.Option(help="Address to listen on.")] = "127.0.0.1",
-    port: Annotated[int, typer.Option(help="Port (the Funnel forwards /vibesynergy here).")] = 8448,
+    port: Annotated[
+        int | None,
+        typer.Option(help="Port of the service (default: [server] port in the config)."),
+    ] = None,
     worker: Annotated[bool, typer.Option(help="Run queued jobs in this process.")] = True,
     schedule: Annotated[bool, typer.Option(help="Queue periodic syncs ([schedule]).")] = True,
     portal: Annotated[
@@ -713,6 +716,8 @@ def serve(
     from vibesynergy.sync.scheduler import Scheduler
 
     rt = _runtime(config)
+    if port is None:
+        port = rt.settings.service_port
     _score_open_predictions(rt)
     _move_icu_key_from_env(rt)
     stop = threading.Event()
@@ -860,7 +865,7 @@ def mcp(
     if ctx.invoked_subcommand:
         return
     rt = _runtime(config)
-    base = rt.settings.public_url or "http://127.0.0.1:8448"
+    base = rt.settings.public_url or f"http://127.0.0.1:{rt.settings.service_port}"
     if url:
         if not rt.settings.public_url:
             _fail("Set [server] public_url first; OAuth needs the public address.")

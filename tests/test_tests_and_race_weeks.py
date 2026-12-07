@@ -40,6 +40,7 @@ from test_race_blocks import SEASON
 from test_recent_start import RECENT
 from tests_helpers import add_race
 
+from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.query import (
     knowledge,
     plan_builder,
@@ -335,7 +336,7 @@ def test_a_race_simulation_shortens_the_long_session_after_it(kb) -> None:  # no
     assert after[sunday] <= 0.7 * before[sunday] + 5
     assert all(after[d] == m for d, m in before.items() if d != sunday)
     (note,) = [f for f in out["flags"] if f.get("kind") == "race_sim"]
-    assert sunday.strftime("%d-%m") in note["text"]
+    assert format_user_date(sunday) in note["text"]
     # Without the rule the long run stays and the missing rule is named.
     _season_kb(kb, SEASON_KB)
     out = _apply(kb)

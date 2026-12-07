@@ -1573,7 +1573,7 @@ def register(kit: ToolKit) -> None:
         status (current, replaced or invalid), current_id, replaced_by} and its
         changed_because, the same thread as the start page and vibesynergy_today, and
         advice_view (#147): the one view every place shows: label (the day it is for,
-        "Advice for tomorrow - Sat 21 Nov"), stamp (when and why this version came,
+        "Advice for tomorrow - Sat 21-11-2026"), stamp (when and why this version came,
         "Updated 13:48, after your ride"), state (colour, or done once the day's sessions
         are done), verdict, recovery, notice and push, the same words as the notice.
         Newest first.
