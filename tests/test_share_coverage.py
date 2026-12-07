@@ -42,6 +42,9 @@ GROUP = {"dashboard": ("today", "calendar", "diary", "coach")}
 OWNER_ONLY = {
     ("GET", "/meta"),  # always allowed (share.ALWAYS)
     ("GET", "/prefs"),  # the owner's menu and blocks; a shared view uses the defaults
+    # One event with its repeat rule and workout (#424): only for the edit form, which a
+    # shared view never shows.
+    ("GET", "/races/x"),
     # A running plan revision's progress (#267): the owner's; a shared view shows no line.
     ("GET", "/plan/revision-status"),
     ("GET", "/weather"),  # a coming day's forecast on the day page: never in a shared view
