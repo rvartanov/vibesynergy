@@ -30,7 +30,7 @@ from vibesynergy.store.parquet import ParquetStore
 from vibesynergy.store.schema import activity_unified, zone_set
 
 if TYPE_CHECKING:
-    from vibesynergy.query.fitness_model import Zones
+    from vibesynergy.query.fitness_model import FormBands, Zones
 
 CURVE_DURATIONS = (5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600)
 FITNESS_METRICS = (
@@ -566,18 +566,10 @@ def training_load(
     ramp = None
     if len(rows) >= 8:
         ramp = round(rows[-1][2] - rows[-8][2], 1)
-    form = None
-    if last:
-        tsb = last[4]
-        form = (
-            "fresh"
-            if tsb > 5
-            else "neutral"
-            if tsb > -10
-            else "optimal training"
-            if tsb > -30
-            else "overreaching risk"
-        )
+    from vibesynergy.query import fitness_model
+
+    form_bands = fitness_model.bands(engine)
+    form = form_bands.label(last[4]) if last else None
     result = {
         "columns": ["date", "load", "ctl", "atl", "tsb"],
         "rows": rows,
@@ -592,6 +584,7 @@ def training_load(
         }
         if last
         else None,
+        "form_bands": form_bands.payload(),
         "load": load,
         "load_metric": {
             "trimp": "TRIMP (Banister) from duration and average heart rate",
@@ -610,11 +603,9 @@ def training_load(
         ),
     }
     # The five form zones for every load, on the knowledge base's bounds (#247).
-    from vibesynergy.query import fitness_model
-
     zones = fitness_model.zones(engine)
     if load == "vibesynergy":
-        return _with_row_zones(_vibesynergy_shape(result, zones), zones)
+        return _with_row_zones(_vibesynergy_shape(result, zones, form_bands), zones)
     if result["current"]:
         ctl, tsb = result["current"]["ctl"], result["current"]["tsb"]
         result["current"] = {
@@ -634,7 +625,11 @@ def _with_row_zones(result: dict[str, Any], found: Zones | None) -> dict[str, An
     return result
 
 
-def _vibesynergy_shape(result: dict[str, Any], found: Zones | None = None) -> dict[str, Any]:
+def _vibesynergy_shape(
+    result: dict[str, Any],
+    found: Zones | None,
+    form_bands: FormBands,
+) -> dict[str, Any]:
     """VibeSynergy's own model in the same shape as intervals.icu's fitness, so the
     Form tab, the dashboard and the coach read it unchanged."""
     from vibesynergy.query import fitness_model
@@ -664,7 +659,7 @@ def _vibesynergy_shape(result: dict[str, Any], found: Zones | None = None) -> di
             "tsb": tsb,
             "form_pct": fitness_model.form_pct(ctl, tsb),
             "form_zone": fitness_model.form_zone(ctl, tsb, found),
-            "form": fitness_model.legacy_form(tsb),
+            "form": form_bands.label(tsb),
             "source": "vibesynergy",
         }
     return {
@@ -720,6 +715,7 @@ def load_snapshot(rt, today: date) -> tuple[dict[str, Any], list[list[Any]]]:
         "form": current.get("form"),
         "form_zone": current.get("form_zone"),
         "form_pct": current.get("form_pct"),
+        "form_bands": result.get("form_bands"),
         "ctl_ramp_7d": current.get("ctl_ramp_7d"),
         "source": current.get("source"),
     }, result["rows"]
