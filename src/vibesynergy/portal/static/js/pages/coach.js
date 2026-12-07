@@ -1,5 +1,6 @@
 // The Coach page: Advice (coach notes, the active profile, daily and weekly reviews)
 // and the tabs Knowledge, Methods & rules, Memory, Change log and Settings.
+import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { dayDateTime, esc, longDate, shortDay, sportName, userDateTime } from "../format.js";
@@ -476,7 +477,7 @@ function coachDetailsHtml(entry, names) {
     bits.push(`${t(COACH_ADVICE_LABEL)}: ${esc((meta.coach_text || entry.entry_text).split("\n")[0])}`);
   }
   if (!bits.length) return "";
-  return `<details><summary>${t("Details")}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
+  return `<details name="coach-entry-details"><summary>${t("Details")} ${summarySpan(t("{n} facts", { n: bits.length }))}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
 }
 
 function retractorLabel(author, names) {
@@ -530,7 +531,7 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
         <button class="btn" type="button" data-retract-undo="${esc(String(entry.id))}">${esc(t("Undo retraction"))}</button></p>`
     : "";
   const menu = !entry.retracted && entry.id
-    ? `<details class="coach-entry-menu"><summary>${esc(t("Retract this message"))}</summary>
+    ? `<details class="coach-entry-menu" name="coach-retract"><summary>${esc(t("Retract this message"))}</summary>
         <label for="retract-reason-${esc(String(entry.id))}">${esc(t("Why should it go?"))}</label>
         <input class="btn" id="retract-reason-${esc(String(entry.id))}" type="text" maxlength="500" data-retract-reason>
         <button class="btn" type="button" data-retract="${esc(String(entry.id))}">${esc(t("Retract"))}</button>

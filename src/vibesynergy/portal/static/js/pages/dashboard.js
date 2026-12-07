@@ -2,6 +2,7 @@
 // advice and the plan, the check-in, recovery, form, the week, what is coming up, the day in
 // numbers and complaints, each folded to its key line, which you can reorder and hide.
 // #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Today → Diary).
+import { summarySpan, workoutLine } from "../accordion.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
 import { recoverySummaryText } from "../recovery_summary.js";
@@ -637,7 +638,7 @@ export function planHtml(sessions, shared) {
     });
     // Click a planned workout to open what it is, as in "This week" (18-11-2026).
     if (session.description) {
-      return `<li><details class="collapsible wp-details dash-workout"><summary>${withSportIcon(session.sport, esc(title))}${chip}</summary>${workoutHtml(session.description)}</details>${reason}${link ? `<span class="sub">${link.slice(3)}</span>` : ""}</li>`;
+      return `<li><details class="collapsible wp-details dash-workout" name="dash-workouts"><summary>${withSportIcon(session.sport, esc(title))}${chip} ${summarySpan(workoutLine(session.description))}</summary>${workoutHtml(session.description)}</details>${reason}${link ? `<span class="sub">${link.slice(3)}</span>` : ""}</li>`;
     }
     return `<li>${withSportIcon(session.sport, esc(title))}${chip}${link}${reason}</li>`;
   };

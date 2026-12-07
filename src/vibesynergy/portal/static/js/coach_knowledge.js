@@ -8,6 +8,7 @@
 // A grounded change (you asked for it, or it names a source, your data or a setting) does
 // not wait either (#236): Methods & rules lists it with what changed, why, an undo and a
 // comment, and marks the texts it changed.
+import { shortText, summarySpan } from "./accordion.js";
 import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
 import { linesHtml } from "./kb_diff.js";
 import { bindEditorial, lintCard } from "./kb_lint.js";
@@ -78,7 +79,7 @@ function proposalDiff(proposal) {
     .map((change) => `<h4>${esc(t(DIFF_FIELDS[change.field] || change.field))}</h4>${linesHtml(change.lines)}`);
   const full = changes.text || changes.body_md || changes.citation || "";
   if (full) {
-    parts.push(`<details data-full-text><summary>${esc(t("Show the full text"))}</summary><div class="kb-body">${esc(full)}</div></details>`);
+    parts.push(`<details name="kb-proposal-${esc(proposal.id)}" data-full-text><summary>${esc(t("Show the full text"))} ${summarySpan(shortText(full))}</summary><div class="kb-body">${esc(full)}</div></details>`);
   }
   return parts.join("");
 }
@@ -127,8 +128,8 @@ function proposalCard(proposal, { canDecide }) {
     <h3>${esc(proposalName(proposal))}</h3>
     ${proposalBody(proposal)}
     <p><strong>${esc(t("Why"))}</strong> ${esc(proposal.rationale)}</p>
-    <details>
-      <summary>${esc(t("Details"))}</summary>
+    <details name="kb-proposal-${esc(proposal.id)}">
+      <summary>${esc(t("Details"))} ${summarySpan(t("Version {version}", { version: proposal.base_version }))}</summary>
       <p class="sub">${esc(t("Version {version}", { version: proposal.base_version }))}</p>
     </details>
     ${canDecide ? `<div class="kb-actions">
@@ -336,7 +337,7 @@ function methodCard(article) {
   return `<article class="kb-method">
     <h3><a href="${articleHref("methods", article.slug)}">${esc(article.title)}</a>${mark}</h3>
     <p class="sub">${esc(meta.join(" · "))}</p>
-    ${rules.length ? `<details data-refresh-key="method-rules-${esc(article.slug)}"><summary>${esc(t("Rules"))} (${rules.length})</summary>
+    ${rules.length ? `<details name="method-rules" data-refresh-key="method-rules-${esc(article.slug)}"><summary>${esc(t("Rules"))} (${rules.length}) ${summarySpan(t("{n} rules", { n: rules.length }))}</summary>
       ${rules.map((rule) => ruleEditor(rule, { level: 4 })).join("")}
     </details>` : ""}
   </article>`;

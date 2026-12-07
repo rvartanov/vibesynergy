@@ -748,6 +748,10 @@ Details: [SOURCES.md](SOURCES.md).
   gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
   herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
   and reads it as `start_point` in `vibesynergy_plan_preview`.
+- **One open at a time, everywhere (#334)**: every set of sibling collapsibles in the portal is a named
+  `<details name>` group (`accordion.js`, bound once in `app.js`); opening one closes the others and scrolls it
+  into view, and a closed row shows a one-line summary. Alone-in-place collapsibles, the per-source tables under
+  Data (compared side by side) and a multisport's open parts are the listed exceptions.
 - **Gear**: shoes, bikes and the rest as an accordion (#247): each item one closed row with
   its distance against its lifetime and what needs attention, one open at a time; open, its
   details, your status, lifetime and note (kept with **Save**, never while you type; saving

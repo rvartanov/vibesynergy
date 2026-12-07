@@ -1,6 +1,7 @@
 // Settings → Sources → RunSynergy: the personal calendar link from RunSynergy (Mijn gegevens →
 // Agendalink). The link is a secret: it is stored encrypted on the server and the page only
 // learns whether one is set and its host. Saving switches the source on and reads it once.
+import { summarySpan } from "./accordion.js";
 import { post } from "./api.js";
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
@@ -11,7 +12,7 @@ export function runsynergyConnectHtml(src) {
   const summary = connected ? t("Change the RunSynergy calendar link") : t("Connect RunSynergy");
   return `<div data-source-connect data-runsynergy-connect data-autosave-skip>
     <p class="sub">${esc(t("The group trainings you give come from RunSynergy. Each one becomes a workout proposal for your Training geven session, with the times of the group schedule."))}</p>
-    <details${connected ? "" : " open"}><summary>${esc(summary)}</summary>
+    <details name="source-runsynergy"${connected ? "" : " open"}><summary>${esc(summary)} ${summarySpan(connected ? t("Connected") : t("Not connected"))}</summary>
     <label>${t("Calendar link")} <input class="btn" name="runsynergy_url" type="password" autocomplete="off" spellcheck="false" maxlength="600" placeholder="${esc(connected ? t("saved") : "https://…/agenda/….ics")}" aria-describedby="runsynergy-note"></label>
     <p class="sub" id="runsynergy-note">${esc(t("Find it in RunSynergy under My details → Calendar link. Anyone with the link can read your schedule, so it is kept encrypted."))}</p>
     <p><button class="btn primary" type="button" data-save-runsynergy>${t("Save link")}</button></p>

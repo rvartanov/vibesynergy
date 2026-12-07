@@ -24,11 +24,11 @@ test("a planned workout with a description opens like in This week", () => {
     ],
     null,
   );
-  assert.match(html, /<details class="collapsible wp-details dash-workout"><summary>/);
+  assert.match(html, /<details class="collapsible wp-details dash-workout" name="dash-workouts"><summary>/);
   assert.match(html, /Korte duurloop 40&#39;/);
   assert.match(html, /25m|25 min/);
   // Without a description it stays a plain line.
-  assert.equal((html.match(/dash-workout/g) || []).length, 1);
+  assert.equal((html.match(/dash-workout"/g) || []).length, 1);
 });
 
 test("a done workout keeps its link to the activity", () => {
