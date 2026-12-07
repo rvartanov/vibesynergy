@@ -21,6 +21,7 @@ from sqlalchemy import Engine, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query import chat_changes
 from vibesynergy.store.schema import audit_log, chat_message, chat_session, plan_chat_change
 
 MAIN = "main"
@@ -265,6 +266,7 @@ def message_view(row: Any) -> dict[str, Any]:
         "role": row["role"],
         "text": row["text"] or "",
         "tools": row["tools"] or [],
+        "changes": chat_changes.group(row["tools"]),
         "cost_usd": round(float(row["cost_usd"]), 4) if row["cost_usd"] is not None else None,
         "status": row["status"],
         "note": row["note"],
@@ -641,6 +643,7 @@ def _with_undone(engine: Engine, views: list[dict[str, Any]]) -> list[dict[str, 
             change = (item.get("undo") or {}).get("plan_chat_change")
             if change in undone:
                 item["undone"] = True
+        view["changes"] = chat_changes.group(view["tools"])
     return views
 
 
