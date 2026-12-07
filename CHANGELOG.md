@@ -31,6 +31,22 @@ The short "What changed" the portal shows after an update is in
   where, what was found, which knowledge-base rule or setting it rests on and whether it is
   worth a look or likely a problem. They inform and never block; a check that cannot be read
   reliably from a stored plan is listed as not checked, with why.
+- The knowledge base that comes with VibeSynergy is now in the repository, complete (#331):
+  the AI coach's prompts and working method, every training method, the season and workout
+  methods, the reference tables and the evidence with its rules and sources. A new install
+  gets all of it (`vibesynergy init`). `vibesynergy kb sync` brings a newer product text to
+  your install with a three-way merge: an article you did not edit follows the update, your
+  own edit is kept and merged, and a conflict is shown for you to decide; nothing of yours
+  is overwritten, and every change has an undo. Articles now have a layer: product, or
+  private for your own additions, which add to a product article and never replace one.
+  `vibesynergy kb check-seeds` checks the product texts for your own personal words.
+- One open collapsible at a time on every page (#334), not only in the plan builder: opening
+  a row closes the others in its set (settings cards, gear cards, workout details, history
+  lists, the coach log, the source cards and more) and scrolls it into view when its title is
+  out of sight. A closed row shows a one-line summary after its title. A collapsible that is
+  alone in its place stays as it was; the tables per source under Data keep several open to
+  compare, and a multisport's parts stay open. A test fails when a new `<details>` has no
+  group and is not on the list in `tests/test_accordion_groups.py`.
 - Share link address (#231): Settings → System → Addresses lets you set the public address
   and the own address, and choose which one share links use. Share links now also open on
   the own address, so VibeSynergy works on its own server with one domain and no

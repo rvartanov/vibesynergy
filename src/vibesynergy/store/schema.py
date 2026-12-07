@@ -1058,6 +1058,12 @@ kb_article = Table(
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
     Column("author", String, nullable=False),
+    # #331 step 3: ``product`` (seeded from docs/kb/seeds.toml) or ``private`` (the athlete's
+    # own; ``supplements`` names the product article it adds to). ``seed_base``: what the
+    # last seed sync wrote, the base of its three-way merge.
+    Column("layer", String, nullable=False, server_default="product"),
+    Column("supplements", String),
+    Column("seed_base", JSON),
     UniqueConstraint("slug", name="uq_kb_article_slug"),
     Index("ix_kb_article_topic", "topic"),
 )

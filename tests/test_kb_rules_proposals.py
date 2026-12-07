@@ -151,7 +151,7 @@ def test_migration_0090_links_existing_versions_without_guessing(tmp_path) -> No
     engine = create_engine(f"sqlite:///{tmp_path / 'm.sqlite'}")
     at = "2026-11-17T12:00:00.000000+00:00"
     try:
-        db.upgrade(engine, "0086")
+        db.upgrade(engine, "0087")
         with engine.begin() as conn:
             conn.execute(
                 text(
@@ -205,7 +205,7 @@ def test_migration_0090_links_existing_versions_without_guessing(tmp_path) -> No
         cfg = db._alembic_config()  # pyright: ignore[reportPrivateUsage]
         with engine.begin() as conn:
             cfg.attributes["connection"] = conn
-            command.downgrade(cfg, "0086")
+            command.downgrade(cfg, "0087")
         assert "plan_concept" not in inspect(engine).get_table_names()
         names = {c["name"] for c in inspect(engine).get_columns("kb_rule_revision")}
         assert "proposal_id" not in names

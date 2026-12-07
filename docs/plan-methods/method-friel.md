@@ -168,6 +168,15 @@ peak = [[1, "key1"], [5, "long", 1.0]]
 recovery = [[5, "long", 1.0]]
 taper = [[1, "easy", 0.4], [5, "easy", 0.6]]
 race = [[1, "easy"]]
+# Als de patroondag niet vrij is (vast moment, rustdag, de regel voor harde dagen), kiest de
+# bouwer eerst deze dagen, in deze volgorde (#268); anders de dichtstbijzijnde vrije dag.
+# Interpretatie: de sleuteltrainingen liefst midweek, ≥ 48 u van de lange training in het weekend.
+[pattern.run.alternatives]
+key1 = [3, 2, 4]
+long = [5]
+[pattern.ride.alternatives]
+key1 = [3, 2, 4]
+long = [6]
 # De zwemtrainingen delen de zwemuren van de week (het derde getal, #285), binnen
 # [limits.swim.*] van season-method; zonder getal houdt een training haar eigen lengte.
 # De verdeling is interpretatie van VS.
@@ -232,6 +241,15 @@ ease_to = "easier"
 
 [variants.long_course]
 applies = { triathlon = ["middle", "full"], swim = ["3800m", "5k"] }
+# Halve en hele afstand (#268): de fietsuren passen niet in één lange rit plus de
+# sleuteltraining. Een extra rustige rit midweek (donderdag) neemt een deel; de lange rit
+# blijft binnen [limits.ride.long] van season-method. Interpretatie van Friel's weekschema's
+# voor de lange afstand (drie ritten per week in basis en opbouw).
+[variants.long_course.pattern.ride]
+base = [[1, "key1"], [3, "easy", 0.3], [5, "long", 0.7]]
+build = [[1, "key1"], [3, "easy", 0.3], [5, "long", 0.7]]
+peak = [[1, "key1"], [3, "easy", 0.25], [5, "long", 0.75]]
+recovery = [[3, "easy", 0.4], [5, "long", 0.6]]
 # Halve en hele afstand (#285): een lange zwemtraining op woensdag die opbouwt tot ongeveer
 # de wedstrijdafstand ([limits.swim.long] van season-method), en in opbouw en piek een derde
 # zwemtraining op vrijdag. Interpretatie van Friel's weekschema's voor de lange afstand
@@ -252,7 +270,7 @@ action = "replan"
 
 ## Wat hier interpretatie is
 - De verdeling 60/40 tussen basis en opbouw, de verdelingen per fase en het aantal harde
-  dagen per fase: VS-keuzes binnen Friel's kader en TID-1..3.
+  dagen per fase: VS-keuzes binnen Friel's kader en TID-1..4.
 - De lengtes van Friel's perioden komen uit de jaarplanner van TrainingPeaks met Friels
   periodenamen; de exacte weekaantallen van Base 1–3 en Build 1–2 in het boek zijn niet
   online geverifieerd.

@@ -763,6 +763,10 @@ Details: [SOURCES.md](SOURCES.md).
   gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
   herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
   and reads it as `start_point` in `vibesynergy_plan_preview`.
+- **One open at a time, everywhere (#334)**: every set of sibling collapsibles in the portal is a named
+  `<details name>` group (`accordion.js`, bound once in `app.js`); opening one closes the others and scrolls it
+  into view, and a closed row shows a one-line summary. Alone-in-place collapsibles, the per-source tables under
+  Data (compared side by side) and a multisport's open parts are the listed exceptions.
 - **Gear**: shoes, bikes and the rest as an accordion (#247): each item one closed row with
   its distance against its lifetime and what needs attention, one open at a time; open, its
   details, your status, lifetime and note (kept with **Save**, never while you type; saving
@@ -943,7 +947,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   context, and neither are its rules. It stays readable with its history in the archive
   under Coach → Working method → Knowledge, and you can bring it back. No article is the plan:
   the plan is VibeSynergy's own, and the booklet and the export print the rules of the
-  training method you chose (only rules in use). A fix of such a
+  training method you chose (only rules in use).
+  **Product and private (#331).** The knowledge base that ships with VibeSynergy (prompts,
+  working method, training methods, season and workout methods, reference tables and
+  evidence) is in the repository (`docs/kb/seeds.toml`); a new install gets all of it, and
+  `vibesynergy kb sync` brings a newer version with a three-way merge that keeps your own
+  edits and shows a conflict instead of overwriting (each change with an undo). Your own
+  additions go in a private article that names the product article it supplements; it never
+  replaces a product article or rule, and the booklet and the export print its rules after
+  the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.
+  A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
   from your own agent or primary AI coach, never from an advisory AI coach; Working method

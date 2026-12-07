@@ -200,6 +200,6 @@ metrics = ["css"]
 
 ## Wat hier interpretatie is
 - Het seizoen voor een zwemrace, de weekpatronen, de verdeling bij twee beurten per week en
-  de lengtes van de sets (in `workout-method-additions.md`).
+  de lengtes van de sets (de zwemsjablonen in `workout-method`).
 - De verwachte vooruitgang is van Swim Smooth; VS gebruikt die alleen als uitleg bij een
   test, niet om een CSS te voorspellen.
