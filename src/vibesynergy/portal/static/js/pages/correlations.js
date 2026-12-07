@@ -5,19 +5,9 @@ import { get } from "../api.js";
 import { alpha, mount, series, token, tooltipBase } from "../charts.js";
 import { esc, isNum, metricLabel, number, shortDate, value } from "../format.js";
 import { N, t } from "../i18n.js";
-import {
-  apiParams,
-  bindPeriodPicker,
-  isoToday,
-  mergePeriodValue,
-  periodPickerHtml,
-  saveStored,
-  writePeriodQuery,
-} from "../period_picker.js";
+import { isoToday, pagePeriod } from "../period_picker.js";
 
-const STORAGE = "vibesynergy.period.correlations";
 const DEFAULT = { period: "last_12m" };
-const EXTRA = [["last_12m", N("12 months")], ["all", N("All time")]];
 const METHODS = [
   ["spearman", N("Spearman (ranks)")],
   ["pearson", N("Pearson (linear)")],
@@ -42,14 +32,15 @@ const DEFAULTS = { x: "sleep.duration", y: "hrv.night_avg", period: "last_12m", 
 
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
-  const periodValue = mergePeriodValue(query, STORAGE, { period: DEFAULTS.period }, { today });
+  const period = pagePeriod({ screen: "correlations", route: "#/correlations", query, today, defaultValue: { period: DEFAULTS.period } });
+  const periodValue = period.value;
   const state = Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, query.get(k) || v]));
   const [cat, reply] = await Promise.all([
     get("catalog"),
     get("correlate", {
       x: state.x,
       y: state.y,
-      ...apiParams(periodValue, today),
+      ...period.api(),
       lag: state.lag,
       method: state.method,
       exclude_tags: state.sick === "skip" ? "sick" : undefined,
@@ -75,7 +66,7 @@ export async function render(view, { query, meta, stale }) {
       <label>X ${metricSelect("x", cat.data.metrics, state.x, catalogue)}</label>
       <label>Y ${metricSelect("y", cat.data.metrics, state.y, catalogue)}</label>
       <label>${t("Y is")} ${select("lag", Array.from({ length: MAX_LAG + 1 }, (_, i) => [String(i), lagText(i)]), state.lag)}</label>
-      ${periodPickerHtml({ id: "period", value: periodValue, extra: EXTRA, today })}
+      ${period.html()}
       <label>${t("Method")} ${select("method", METHODS, state.method)}</label>
       <label>${t("Sick days")} ${select("sick", [["keep", N("Included")], ["skip", N("Left out (diary)")]], state.sick)}</label>
     </form>
@@ -90,23 +81,14 @@ export async function render(view, { query, meta, stale }) {
       <p class="sub">${t("The strongest lag can be chance, especially with fewer than about 30 days.")}</p>` : `<div class="empty">${t("Not enough days with both values for any lag yet. Pick a longer period.")}</div>`}
     </section>`;
 
-  const navigate = (period) => {
+  const navigate = (chosen) => {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(state)) if (value !== DEFAULTS[key]) params.set(key, value);
-    writePeriodQuery(params, period, { defaultValue: { period: DEFAULTS.period } });
+    period.write(params, chosen);
     const qs = params.toString();
     location.hash = `#/correlations${qs ? `?${qs}` : ""}`;
   };
-  bindPeriodPicker(view, {
-    id: "period",
-    value: periodValue,
-    extra: EXTRA,
-    today,
-    onChange: (next) => {
-      saveStored(STORAGE, next);
-      navigate(next);
-    },
-  });
+  period.bind(view, (next) => navigate(next));
   view.querySelectorAll("select").forEach((el) => {
     if (el.name?.startsWith("period-")) return;
     el.addEventListener("change", () => {

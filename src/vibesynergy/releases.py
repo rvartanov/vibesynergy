@@ -1310,6 +1310,14 @@ ITEMS: tuple[Item, ...] = (
         "athlete's daily limit on automatic advice updates. limited=false means no daily "
         "limit; only the monthly budget stops updates.",
     ),
+    Item(
+        "296-period-picker",
+        "you",
+        "Every page with charts now chooses its period the same way, with the picker the "
+        "Health pages had: the same choices, from 7 days to all time or your own dates. "
+        "Training → Form and Performance use it too, one choice for all charts on the page, "
+        "and each page remembers what you chose last.",
+    ),
 )
 
 VERSION = RELEASES[0].version
