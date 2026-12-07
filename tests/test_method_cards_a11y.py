@@ -42,7 +42,7 @@ def test_method_cards_by_keyboard(runtime):
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-builder]").wait_for()
         # The builder's sections are closed rows (#270), one open at a time (#334): Uren en
         # ritme for the taper's help line, then Methode by keyboard.

@@ -657,7 +657,7 @@ Details: [SOURCES.md](SOURCES.md).
   back unchanged is fine (it stays ignored), a new value is refused, and `[]` removes it.
   #339 adds at most sessions a day, two sessions on one day, the strength days and how
   often and on which days for mobility and core to these.
-- **The plan builder in sections** (#270, #334, #339): six closed rows with a one-line
+- **The plan builder in sections** (#270, #334, #339; on Plan settings since #417): six closed rows with a one-line
   summary, the first open: Doel en sport, Methode (with the strength, mobility and core
   ticks), Uren en trainingsdagen, Vaste momenten, Voorkeuren, Wedstrijden. They are one accordion: opening a section closes the
   others and, when its title is out of sight, scrolls it to the top; a closed section keeps
@@ -960,8 +960,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the page stays underneath. The AI coach knows the page you write from, today's advice
   and your races. What you ask it to change (a session, a week, a race, a setting, the
   knowledge base) is done at once as your own request, with its Undo in the answer; an
-  agreement goes to its memory, a complaint or note you mention can go in your diary. Each
-  thing it changed or wrote is a short line under the answer. A change that cannot be made
+  agreement goes to its memory, a complaint or note you mention can go in your diary. What it
+  changed or wrote in an answer is one collapsed line under it ("5 changes made", with a
+  count per kind when there are several kinds). Opened, each change is told in plain words
+  (the race and its date, the session and its day, the first words of a memory note, and
+  from what to what where that is short), with its own Undo and Comment; several writes to
+  the same thing in one answer are one entry showing the end result. "Undo everything from
+  this answer" shows only when every change can be undone there, with one confirmation. A
+  change that waits for you stays visible above the line; an answer that changed nothing
+  has no line. A change that cannot be made
   (a day in the past, beyond the plan) it explains; what the safety rules or your targets
   say about a change it tells you, and adapts or asks. The answer appears as it is written, a Stop button ends
   it, and closing the page loses nothing: the answer is there when you open the chat
@@ -978,15 +985,42 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   them (a short index, and it reads one when it needs to), and a separate conversation knows
   the main chat. **Set aside** hides one; it stays as it was under Set aside and **Bring
   back** returns it. Nothing is deleted.
-- **Make my plan in the chat** (#382): the plan builder page starts with a short request
-  block: a field for what you want in your own words and, closed under one summary line, a
-  few choices (the race you train for or none, how long, training days, time a week, the
-  method or "let the AI coach choose"; the sports only when you pick no race). Pick a race
-  and what VibeSynergy knows of it comes with it: its date sets the period, and its sport,
-  distance and goal time show under it instead of being asked. Only what you set yourself
-  (in the builder or with your races) is filled in; what you leave open, your AI coach works
-  out, and it is told what came from the race, from your settings or was chosen now. A
-  choice that does not fit an earlier answer is greyed with the reason and let go. Its
+- **Make my plan in the chat** (#382, one form since #417): Plan → Build a plan is one form.
+  First the choices, in closed groups with a one-line summary, one open at a time: Goal (the
+  race you train for or none, and how long), Sports (the sports only when you pick no race;
+  what you add: strength, mobility and core, or nothing extra), Days and time (training
+  days, time a week) and Method (a method or "let the AI coach choose"). Below them a small
+  field, "Anything to add?", for anything in your own words; then one **Make my plan**
+  button that sends the choices and your words together. The chat's own plan form and the
+  questions the AI coach asks there are the same form. Pick a race and what VibeSynergy knows
+  of it comes with it: its date sets the period, and its sport, distance and goal time show
+  under it instead of being asked. Only what you set yourself (in the builder or with your
+  races) is filled in; what you leave open, your AI coach works out, and it is told what came
+  from the race, from your settings or was chosen now. After every choice the form asks the
+  server what still fits (`POST /api/chat/functions/plan/fit`, one call for every field, from
+  the knowledge-base methods: their sports, `no_race`, hours a week and the add-ons they
+  leave out). An option that does not fit the answers before it is greyed (a dashed edge)
+  with its reason in a line under the field that the option is described by, stays
+  reachable by keyboard and cannot be chosen: a triathlon greys the methods not made for
+  one, a few hours a week greys a method that asks for more, "no race" leaves only the
+  stay-fit method, and a period longer than the time up to the race is greyed. A method is
+  judged by the plan builder's own check (`choice_problems`, the method's `sports` and
+  `distances`) on the settings the choices would save: the race's sport, and its distance
+  read from the race as the builder reads it. A race without a usable distance leaves every
+  method of its sport open; a duathlon greys a method whose sports cover none of the race's;
+  a race whose sports the data cannot tell leaves the methods open with a line that the AI
+  coach weighs the method. A saved fixed moment on a day you leave out is named under the
+  days (it stays in your week, also on a rest day). A later choice that no longer fits after
+  an earlier one changed is cleared with one short notice (a polite live region) that stays
+  until you close it or the next clearing replaces it, never kept or swapped for another;
+  the server refuses on sending exactly what the form greys, and the refusal names the
+  choice and its reason. The form waits for the answer to the last choice before it sends
+  (one call about 150 ms after a quick run of choices, the last one wins). When the concept
+  is applied the choices are saved whole: a goal race sets the plan's sport and distance
+  with it, and strength, mobility and core are each written as themselves (the form applied
+  unchanged leaves the settings as they were). The refresh never redraws a field, so what you typed and the focus stay. The
+  detailed builder settings (fixed moments, day preferences, race blocks and the rest) are on
+  their own page, Plan settings (`#/planning/builder/settings`), linked under the form. The
   button opens the chat with "make my plan"
   active. Your AI coach reads the methods, your builder settings, races, limits and
   complaints, recent training, fitness and your present plan; asks only for what it still
@@ -1328,7 +1362,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   settings: `[alerts] plan_conflict_repeats`, `plan_conflict_hours`,
   `plan_conflict_stop_after`. A Garmin put-back counts only when Garmin confirms the workout
   gone (#323); the update with #323 starts the Garmin count anew, so earlier false
-  put-backs neither keep this alert going nor stop the delivery.
+  put-backs neither keep this alert going nor stop the delivery. A race or event copy in
+  intervals.icu counts only when it changed after VibeSynergy's own last write (#427): a
+  copy intervals.icu merely reads back its own way (an event's sport on a note) is left as
+  it is and never raises this alert; the update with #427 drops such put-backs and lifts a
+  stop they caused.
 
 ## Settings
 

@@ -245,8 +245,13 @@ def test_an_outside_writer_on_a_race_copy_is_put_back_then_held(rt, monkeypatch)
             conn.execute(
                 update(icu_event)
                 .where(icu_event.c.id == copy["id"])
-                .values(name="Hacked", raw={**(raw or {}), "oauth_client_id": 99})
+                .values(
+                    name="Hacked",
+                    raw={**(raw or {}), "oauth_client_id": 99},
+                    updated=clock.at,  # changed after VibeSynergy's last write
+                )
             )
+        client.events[copy["id"]]["updated"] = clock.at.isoformat()
 
     for _ in range(3):
         hacked()
@@ -260,6 +265,181 @@ def test_an_outside_writer_on_a_race_copy_is_put_back_then_held(rt, monkeypatch)
     assert out["held"] == [ident] and out["updated"] == []
     plan_conflict.resume(rt.engine, "intervals")
     assert race_mirror.mirror(rt.engine, client, today=today)["put_back"] == [ident]
+
+
+class NoteIcu(FakeIcu):
+    """intervals.icu as it really reads its events back: a NOTE keeps no ``type``, and a
+    write that changes nothing leaves ``updated`` as it was."""
+
+    def create_event(self, body: dict[str, Any]) -> dict[str, Any]:
+        if body.get("category") == "NOTE":
+            body = {k: v for k, v in body.items() if k != "type"}
+        return super().create_event(body)
+
+    def update_event(self, ident: str, body: dict[str, Any]) -> dict[str, Any]:
+        current = self.events[str(ident)]
+        merged = {**current, **body}
+        if merged.get("category") == "NOTE":
+            merged.pop("type", None)
+        self.calls.append(("update", str(ident)))
+        if merged != current:
+            merged["updated"] = self._stamp()
+        self.events[str(ident)] = merged
+        return dict(merged)
+
+
+def _group_training(rt, client) -> tuple[str, Any]:
+    from test_race_events import _icu
+
+    _icu(rt, [])
+    today = _today(rt)
+    ident = race_events.add(
+        rt.engine,
+        {
+            "name": "Group training",
+            "kind": "group_training",
+            "date": today + timedelta(days=3),
+            "sport": "run",
+            "notes": "Warm-up together.",
+        },
+        reason="Weekly",
+        author="test",
+    )["race"]["id"]
+    assert race_mirror.mirror(rt.engine, client, today=today)["created"] == [ident]
+    _icu(rt, list(client.events.values()))  # the next sync reads the copy back
+    return ident, today
+
+
+def test_a_group_training_with_a_sport_is_never_put_back(rt, monkeypatch) -> None:
+    """#427: intervals.icu keeps no sport on a NOTE. That is no other app's change."""
+    clock = Clock(monkeypatch)
+    client = NoteIcu()
+    _ident, today = _group_training(rt, client)
+    (copy,) = client.events.values()
+    assert copy["category"] == "NOTE" and "type" not in copy
+    client.calls.clear()
+    for _ in range(4):
+        out = race_mirror.mirror(rt.engine, client, today=today)
+        assert out["unchanged"] == 1 and out["put_back"] == [] and out["updated"] == []
+        clock.later(minutes=1)
+    assert client.calls == []
+    assert plan_conflict.status(rt.engine) == [] and not plan_conflict.held(rt.engine, "intervals")
+
+
+def test_a_link_from_before_427_is_kept_without_a_write(rt) -> None:
+    """A link whose fingerprint still holds the sport is brought up to date, not rewritten."""
+    from vibesynergy.store.schema import plan_link, race
+
+    client = NoteIcu()
+    ident, today = _group_training(rt, client)
+    with rt.engine.connect() as conn:
+        row = dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
+    old = race_mirror.fingerprint({**race_mirror.desired(row), "type": "Run"})
+    with rt.engine.begin() as conn:
+        conn.execute(
+            update(plan_link)
+            .where(plan_link.c.session_id == f"race:{ident}")
+            .values(fingerprint=old, remote_version=None)
+        )
+    client.calls.clear()
+    out = race_mirror.mirror(rt.engine, client, today=today)
+    assert out["unchanged"] == 1 and out["put_back"] == [] and client.calls == []
+    with rt.engine.connect() as conn:
+        link = conn.execute(
+            select(plan_link).where(plan_link.c.session_id == f"race:{ident}")
+        ).one()
+    assert link.fingerprint == race_mirror.fingerprint(race_mirror.desired(row))
+    assert link.remote_version  # the copy's version, for the next comparison
+
+
+def test_a_copy_still_as_written_is_left_and_a_real_change_is_put_back(rt, monkeypatch) -> None:
+    """A difference in a copy nobody changed since VibeSynergy wrote it is intervals.icu's
+    own reading: logged, not rewritten, not counted. A newer copy is another app's change."""
+    clock = Clock(monkeypatch)
+    client = NoteIcu()
+    ident, today = _group_training(rt, client)
+    (copy,) = client.events.values()
+
+    def edit(**values: Any) -> None:
+        with rt.engine.begin() as conn:
+            conn.execute(update(icu_event).where(icu_event.c.id == copy["id"]).values(**values))
+
+    edit(description="Warm-up together .")  # read back differently, same version
+    client.calls.clear()
+    for _ in range(3):
+        out = race_mirror.mirror(rt.engine, client, today=today)
+        assert out["own_mismatch"] == [ident] and out["put_back"] == [] and out["updated"] == []
+        clock.later(minutes=1)
+    assert client.calls == [] and plan_conflict.status(rt.engine) == []
+    # Another app changes it: the copy is newer than VibeSynergy's write.
+    client.events[copy["id"]].update(name="Renamed elsewhere", updated=clock.at.isoformat())
+    edit(name="Renamed elsewhere", updated=clock.at)
+    out = race_mirror.mirror(rt.engine, client, today=today)
+    assert out["put_back"] == [ident] and out["updated"] == [ident]
+    assert client.events[copy["id"]]["name"] == "Group training"
+    with rt.engine.connect() as conn:
+        assert conn.execute(select(mirror_putback.c.item)).scalars().all() == [f"race:{ident}"]
+
+
+def test_migration_0096_releases_a_hold_made_by_own_writes_and_keeps_a_real_one(
+    tmp_path,
+) -> None:
+    from sqlalchemy import create_engine, text
+
+    from vibesynergy.store import db
+
+    now = datetime.now(UTC).replace(microsecond=0)
+    written = now - timedelta(minutes=10)
+
+    def setup(path, real: bool):
+        engine = create_engine(f"sqlite:///{tmp_path / path}")
+        db.upgrade(engine, "0095")
+        with engine.begin() as conn:
+            for item, version in (("race:a", written), ("race:b", written + timedelta(seconds=2))):
+                conn.execute(
+                    text(
+                        "INSERT INTO plan_link (session_id, target, remote_id, remote_version, "
+                        "fingerprint) VALUES (:item, 'intervals', :item, :version, 'fp')"
+                    ),
+                    {"item": item, "version": version.isoformat(timespec="seconds")},
+                )
+            for n in range(3):
+                at = (now - timedelta(minutes=3 - n)).isoformat(timespec="microseconds")
+                rows = [("race:a", written + timedelta(microseconds=98000))]
+                if real:
+                    # Changed by another app before each put-back, then written over again.
+                    rows.append(("race:b", written - timedelta(minutes=5 - n)))
+                for item, changed in rows:
+                    conn.execute(
+                        text(
+                            "INSERT INTO mirror_putback (mirror, item, name, run, at, "
+                            "changed_at, put_back) VALUES ('intervals', :item, 'Event', :at, "
+                            ":at, :changed, 1)"
+                        ),
+                        {"item": item, "at": at, "changed": changed.isoformat()},
+                    )
+            conn.execute(
+                text("INSERT INTO mirror_hold (mirror, held_at) VALUES ('intervals', :at)"),
+                {"at": now.isoformat()},
+            )
+        assert plan_conflict.held(engine, "intervals")
+        db.upgrade(engine)
+        return engine
+
+    false_alarm = setup("false.sqlite", real=False)
+    try:
+        assert not plan_conflict.held(false_alarm, "intervals")
+        assert plan_conflict.status(false_alarm, now=now) == []
+    finally:
+        false_alarm.dispose()
+    fight = setup("real.sqlite", real=True)
+    try:
+        assert plan_conflict.held(fight, "intervals")
+        with fight.connect() as conn:
+            items = set(conn.execute(text("SELECT item FROM mirror_putback")).scalars())
+        assert items == {"race:b"}
+    finally:
+        fight.dispose()
 
 
 # Garmin: a delivered workout another app keeps removing ------------------------------------

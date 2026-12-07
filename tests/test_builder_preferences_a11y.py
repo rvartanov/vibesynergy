@@ -95,7 +95,7 @@ def test_sections_and_preference_chips_by_keyboard(runtime):
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-builder]").wait_for()
 
         # Six sections, each a row with its summary; only the first is open.
