@@ -29,6 +29,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
+from vibesynergy.core.user_datetime import format_user_date
+
 SPORTS = ("run", "ride", "swim")
 DAY_KEYS = ("swim_days", "long_run_days", "long_ride_days")
 # Choices no longer used since #335: still read from stored settings (and refused when an
@@ -633,7 +635,7 @@ class Tally:
         )
         for (key, why), rows in sorted(self.missed.items(), key=lambda x: _key_order(x[0][0])):
             starts = [w for w, _ in rows]
-            weeks = ", ".join(date.fromisoformat(w).strftime("%d-%m") for w in starts[:6])
+            weeks = ", ".join(format_user_date(date.fromisoformat(w)) for w in starts[:6])
             weeks += " …" if len(starts) > 6 else ""
             to = {d for _, d in rows if d is not None}
             where = f"; die weken op {days_text(sorted(to), ', ')}" if to else ""

@@ -188,6 +188,18 @@ def test_planning_api_and_old_addresses(runtime, monkeypatch) -> None:
         # One form zone per day, so Training → Form colours the line by zone (#218).
         assert len(form["fitness"]["row_zones"]) == 42
         assert client.get("/api/form", params={"range": 7}).status_code == 400
+        # The shared period picker's choice (#296): the chart covers the period, trimmed to
+        # the first activity; a period that ends before today has no projection.
+        week = client.get("/api/form", params={"period": "last_7d"}).json()
+        assert [r[0] for r in week["data"]["fitness"]["rows"]][-1] == "2026-11-04"
+        # The seeded activities start on 31 October: the week is trimmed to them.
+        assert week["meta"]["period"] == {"start": "2026-10-31", "end": "2026-11-04"}
+        assert week["data"]["fitness"]["rows"][0][0] == "2026-10-31"
+        past = client.get("/api/form", params={"start": "2026-10-01", "end": "2026-10-14"})
+        past = past.json()["data"]
+        assert past["fitness"]["rows"][-1][0] == "2026-10-14"
+        assert past["projection"]["rows"] == []
+        assert client.get("/api/form", params={"period": "someday"}).status_code == 400
     finally:
         rt.close()
 
