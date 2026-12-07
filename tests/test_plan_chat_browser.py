@@ -208,7 +208,11 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
         assert "afbouw 3 weken" in block.locator('[data-detail-summary="rhythm"]').inner_text()
         assert run_axe(page) == []
         block.locator("[data-fn-text]").fill(WISH)
+        # What he chose and typed is kept for after a reload (#340) until the plan is made.
+        kept = "sessionStorage.getItem('vibesynergy-unsaved:plan-form')"
+        assert WISH in page.evaluate(f"JSON.parse({kept}).value.answers.request")
         send.click()
+        assert page.evaluate(kept) is None
 
         # The chat opens with the function active and the answer comes with its card.
         page.locator("dialog.chat-dialog[open]").wait_for(timeout=10000)

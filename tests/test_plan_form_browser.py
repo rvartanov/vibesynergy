@@ -15,7 +15,13 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import (
+    axe_script,
+    open_plan_group,
+    portal_server,
+    require_browser,
+    run_axe,
+)
 from test_chat_functions import DAY, freeze
 from test_plan_methods import _method_kb, _workout_kb
 from tests_helpers import add_race
@@ -231,5 +237,84 @@ def test_without_an_ai_coach_the_same_form_and_one_line(runtime, monkeypatch) ->
         assert page.locator("[data-fn-coachless] a").inner_text() == "AI-coach instellen"
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
+        assert not errors, errors
+        browser.close()
+
+
+def test_a_preferred_day_that_is_a_rest_day_is_warned_from_the_days_chips(
+    runtime, monkeypatch
+) -> None:
+    """The days you pick in "Days and time" decide the rest days; a day preference on one of
+    them is warned in Preferences, and the warning goes when the day is a training day again."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    rt = runtime
+    race = add_race(rt.engine, "Example city run", DAY + timedelta(weeks=20), "A", sport="run")
+    _open(
+        rt,
+        monkeypatch,
+        {
+            "goal": {"race": race},
+            "sport": "run",
+            "distance": "marathon",
+            "type": "road",
+            "method": "daniels",
+            "training_days": list(range(7)),
+            "preferences": {"long_run_days": [5]},
+        },
+    )
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        warning = "[data-pref-conflict-list]"
+        assert not page.locator(warning).count()
+        open_plan_group(page, "time")
+        saturday = page.locator("[data-fn-field='days'] [data-chip-value='5']")
+        saturday.click()
+        page.wait_for_function(f"() => document.querySelector('{warning}')", timeout=5000)
+        assert "rustdag (za)" in (page.locator(warning).text_content() or "")
+        saturday.click()
+        page.wait_for_function(f"() => !document.querySelector('{warning}')", timeout=5000)
+        assert not errors, errors
+        browser.close()
+
+
+def test_a_method_sets_the_test_weeks_tick_and_the_summary(runtime, monkeypatch) -> None:
+    """Choosing a method fills in its defaults: one that has no test weeks clears the tick
+    and the summary says so; one that has them ticks it again."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    rt = runtime
+    race = add_race(rt.engine, "Example city run", DAY + timedelta(weeks=20), "A", sport="run")
+    _open(
+        rt,
+        monkeypatch,
+        {
+            "goal": {"race": race},
+            "sport": "run",
+            "distance": "marathon",
+            "type": "road",
+            "method": "daniels",
+            "tests": True,
+            "training_days": list(range(7)),
+        },
+    )
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        summary = page.locator("[data-detail-summary='tests']")
+        tick = page.locator("[name='tests']")
+        assert tick.is_checked() and summary.inner_text().startswith("Testweken")
+        open_plan_group(page, "method")
+        page.locator("[data-fn-field='method'] [data-chip-value='pfitzinger']").click()
+        page.wait_for_function("() => !document.querySelector(\"[name='tests']\").checked")
+        assert summary.inner_text().startswith("Geen testweken"), summary.inner_text()
+        page.locator("[data-fn-field='method'] [data-chip-value='daniels']").click()
+        page.wait_for_function("() => document.querySelector(\"[name='tests']\").checked")
+        assert summary.inner_text().startswith("Testweken"), summary.inner_text()
         assert not errors, errors
         browser.close()

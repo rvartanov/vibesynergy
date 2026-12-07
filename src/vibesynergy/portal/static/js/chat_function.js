@@ -15,9 +15,11 @@
 // and Concept; everything is set as text, never as HTML.
 import { scrollOnOpen, oneOpenPerGroup } from "./accordion.js";
 import { ApiError, get, post } from "./api.js";
+import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { DAYS, chipValues, chipsHtml, shortWeekday, toggleChip } from "./chips.js";
 import { esc, hoursMinutes, shortDate, sportName } from "./format.js";
 import { N, language, t } from "./i18n.js";
+import { returning } from "./view_memory.js";
 
 const COACH = "coach";
 const PHASES = { base: N("Base"), build: N("Build"), peak: N("Peak"), taper: N("Taper"), race: N("Race week"), recovery: N("Recovery") };
@@ -372,6 +374,12 @@ export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {},
     changed(readAnswers(root, data, prefix, base));
     later();
   }, { signal: root.fnBinding.signal });
+  // Choices put back from kept input (#340): the option state and the follow-ups are asked again.
+  root.addEventListener("fn-recheck", () => {
+    goal = readAnswers(root, data, prefix, base).goal;
+    changed(readAnswers(root, data, prefix, base));
+    later();
+  }, { signal: root.fnBinding.signal });
   if (data.fit) {
     // Opening the form: the saved choices that no longer fit show as not chosen, greyed with
     // their reason; nothing is announced and nothing moves.
@@ -575,6 +583,28 @@ function planSport(data, answers) {
   return sports.length === 1 ? sports[0] : null;
 }
 
+// The form's input, kept in this tab (#340, dirty_forms.js): what the chips say and what was
+// typed, with the plan settings' part, and what the saved settings were then.
+const KEPT = "plan-form";
+
+// Put kept answers back on the form's fields; the one in focus keeps what it holds.
+function putAnswers(root, data, prefix, answers) {
+  for (const field of data.fields) {
+    const value = answers?.[field.id];
+    if (value === undefined) continue;
+    if (field.kind === "text") {
+      const box = root.querySelector(`[data-fn-text][name="${field.id}"]`);
+      if (box && box !== document.activeElement) box.value = value || "";
+      continue;
+    }
+    const picked = new Set(Array.isArray(value) ? value : value ? [value] : []);
+    for (const chip of root.querySelectorAll(`[data-chips="${prefix}-${field.id}"] [data-chip-value]`)) {
+      chip.setAttribute("aria-pressed", String(picked.has(chip.dataset.chipValue)));
+    }
+    root.querySelector(`[data-chips="${prefix}-${field.id}"] [data-chip-none]`)?.setAttribute("aria-pressed", String(!picked.size));
+  }
+}
+
 export async function mountRequest(host, id = "plan") {
   let data;
   try {
@@ -598,21 +628,58 @@ export async function mountRequest(host, id = "plan") {
   const say = (line) => { host.querySelector("[data-fn-status]").textContent = line || ""; };
   // The choices work at once; the settings groups join them when they have loaded.
   let details = null;
-  let shown = bindForm(host, data, { prefix: "req", base: answers, say, changed: (now) => { shown = now; details?.sport(planSport(data, now)); } });
+  let touched = false; // you changed something here: only then is the input kept
+  const keep = () => {
+    if (!touched || !host.isConnected) return;
+    keepUnsaved(KEPT, { answers: readAnswers(host, data, "req", answers), details: details?.state() ?? null, base: keptBase() });
+    markDirty(KEPT);
+    host.querySelector(`[data-unsaved-restore="${KEPT}"]`)?.remove(); // you started anew
+  };
+  const keptBase = () => JSON.stringify([data.prefill, details?.base ?? null]);
+  // What the other choices say: the sport, the days left out and the method's defaults.
+  const follow = (now) => {
+    details?.sport(planSport(data, now));
+    details?.days(now.days);
+    details?.method(now.method);
+  };
+  let shown = bindForm(host, data, { prefix: "req", base: answers, say, changed: (now) => { shown = now; follow(now); keep(); } });
+  host.dataset.dirtyKey = KEPT;
+  host.addEventListener("input", () => { touched = true; keep(); });
+  host.addEventListener("change", () => { touched = true; keep(); });
   const groups = host.querySelector("[data-fn-groups]");
   const { mountDetails } = await import("./plan_builder.js");
   details = await mountDetails(host, groups.lastElementChild, "req-groups");
   if (!host.isConnected) return;
-  details?.sport(planSport(data, shown));
+  follow(shown);
+  const kept = storedUnsaved(KEPT);
+  if (kept?.answers) {
+    const restore = (focus) => {
+      putAnswers(host, data, "req", kept.answers);
+      details?.restore(kept.details);
+      host.dispatchEvent(new Event("fn-recheck"));
+      touched = true;
+      markDirty(KEPT);
+      say(t("Your unsaved choices are back."));
+      if (focus) host.querySelector("[data-fn-field] button, [data-fn-text]")?.focus();
+    };
+    const same = JSON.stringify({ a: kept.answers, d: kept.details }) === JSON.stringify({ a: readAnswers(host, data, "req", answers), d: details?.state() ?? null });
+    if (same) dropUnsaved(KEPT);
+    // Back from another app after the browser threw the page away: it stays as you left it,
+    // when the saved settings are still the ones it was typed over; else it asks first (#266).
+    else if (returning() && kept.base === keptBase()) restore(false);
+    else offerRestore(host, KEPT, { onRestore: () => restore(true), onDiscard: () => host.querySelector("[data-fn-field] button")?.focus() });
+  }
   host.querySelector("[data-fn-send]").addEventListener("click", async (event) => {
     const button = event.currentTarget;
     await settled(host); // the option state of the last choice first
     const all = readAnswers(host, data, "req", answers);
     const own = details ? { details: details.read(all.goal) } : {};
+    const done = () => { touched = false; dropUnsaved(KEPT); }; // carried out: nothing to keep
     if (data.state) {
-      await makeConcept(button, data, { ...all, ...own }, say);
+      if (await makeConcept(button, data, { ...all, ...own }, say)) done();
       return;
     }
+    done();
     const { askChat } = await import("./chat.js");
     askChat(button, { text: all.request || t("Make my plan with these choices."), form: { function: data.function.id, answers: { ...all, ...own } } });
   });
@@ -653,8 +720,10 @@ async function makeConcept(button, data, answers, say) {
     const { outcomeText, previewChange } = await import("./plan_preview.js");
     const result = await previewChange({ edits: [{ subject: "settings", settings: found.settings }, ...races], opener: button });
     say(result.action === "cancel" ? "" : outcomeText(result));
+    return result.action !== "cancel";
   } catch (error) {
     const { changeProblem } = await import("./plan_preview.js");
     say(error instanceof ApiError && error.code === "form" ? errorText(error) : t("Not saved: {error}", { error: changeProblem(error) }));
+    return false;
   }
 }

@@ -2,10 +2,10 @@
 
 Choosing a triathlon as the main race leaves no sport to choose (the race decides it) and
 greys the methods that do not fit, with the reason on the option; "no race" asks for the
-sports to stay fit in. One open group at a time, axe clean, nothing sideways. (#340, the
-unsaved input that came back after the browser threw a page away, belonged to the former
-settings form with its Save button; the one plan form has neither.) A throwaway portal with
-synthetic data."""
+sports to stay fit in. One open group at a time, axe clean, nothing sideways. Coming back
+(#340): a page the browser threw away returns with the open group, the scroll position and the
+unsaved choices and text, without asking; opened anew it asks first (the kept input goes when
+the plan is made: tests/test_plan_chat_browser.py). A throwaway portal with synthetic data."""
 
 import json
 
@@ -18,6 +18,21 @@ from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 
 pytestmark = pytest.mark.integration
+
+# Stands in for Chrome's document.wasDiscarded on the next load only (a test cannot make the
+# browser discard a tab).
+DISCARDED = """
+try {
+  if (sessionStorage.getItem('test-discarded')) {
+    sessionStorage.removeItem('test-discarded');
+    Object.defineProperty(Document.prototype, 'wasDiscarded', { get: () => true });
+  }
+} catch {}
+"""
+SAT = "[data-fn-field='days'] [data-chip-value='5']"
+TESTS = "[data-plan-detail='tests'] [name='tests']"
+TEXT = "[data-fn-text]"
+KEY = "vibesynergy-unsaved:plan-form"
 
 
 def test_the_main_race_sets_the_sport_and_no_race_asks_for_sports(runtime):
@@ -70,6 +85,96 @@ def test_the_main_race_sets_the_sport_and_no_race_asks_for_sports(runtime):
             assert not violations, json.dumps(violations, indent=2)
             wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             assert wide <= 1, f"the page scrolls sideways at {width}px"
+        assert not errors, errors
+        context.close()
+        browser.close()
+
+
+def _open_groups(page) -> list[str]:
+    return page.evaluate(
+        "() => [...document.querySelectorAll('[data-plan-request] details.fn-group[open]')]"
+        ".map(d => d.dataset.fnGroup || d.dataset.planDetail)"
+    )
+
+
+def _load(page, base) -> None:
+    page.goto(f"{base}/#/planning/builder")
+    page.locator("[data-plan-details]").wait_for(timeout=20000)
+
+
+def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
+    """#340: the phone threw the page away while you were in another app; the next load of
+    the same page puts back the open group, where you scrolled and what you chose and typed,
+    without asking. Opening the page again asks first."""
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    _season(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 390, "height": 700})
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        _load(page, base)
+        was = page.locator(SAT).get_attribute("aria-pressed")
+        open_plan_group(page, "time")
+        # A group that opens scrolls itself into view one frame later (accordion.js): let
+        # that frame pass, or it can move the page after the scroll below.
+        page.evaluate(
+            "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+        )
+        page.locator(SAT).click()
+        flipped = "false" if was == "true" else "true"
+        assert page.locator(SAT).get_attribute("aria-pressed") == flipped
+        open_plan_group(page, "tests")
+        page.locator(TESTS).evaluate("el => el.click()")
+        ticked = page.locator(TESTS).is_checked()
+        page.locator(TEXT).fill("No pool on Fridays")
+        open_plan_group(page, "time")
+        page.wait_for_function(
+            "() => { window.scrollTo(0, 300); return Math.abs(window.scrollY - 300) < 2; }"
+        )
+
+        # Another app, and the browser drops the page; coming back loads it anew. Chrome
+        # says so with document.wasDiscarded, which a test can only stand in for.
+        page.add_init_script(DISCARDED)
+        page.evaluate("sessionStorage.setItem('test-discarded', '1')")
+        page.goto("about:blank")
+        _load(page, base)
+        page.wait_for_function(
+            f"() => document.querySelector(\"{SAT}\")?.ariaPressed === '{flipped}'",
+            timeout=5000,
+        )
+        assert _open_groups(page) == ["time"], _open_groups(page)
+        page.wait_for_function("() => Math.abs(window.scrollY - 300) < 40", timeout=5000)
+        assert page.locator(TESTS).is_checked() == ticked
+        assert page.locator(TEXT).input_value() == "No pool on Fridays"
+        assert not page.locator("[data-unsaved-restore]").count()
+
+        # Opening the page again without a discard asks first, and the groups start as drawn.
+        page.goto("about:blank")
+        _load(page, base)
+        prompt = page.locator("[data-unsaved-restore='plan-form']")
+        prompt.wait_for(timeout=5000)
+        assert _open_groups(page) == ["goal"], _open_groups(page)
+        assert page.locator(SAT).get_attribute("aria-pressed") == was
+        prompt.locator("[data-unsaved-yes]").click()
+        page.wait_for_function(
+            f"() => document.querySelector(\"{SAT}\")?.ariaPressed === '{flipped}'",
+            timeout=5000,
+        )
+        assert page.locator(TEXT).input_value() == "No pool on Fridays"
+        assert page.locator(TESTS).is_checked() == ticked
+        assert not page.locator("[data-unsaved-restore]").count()
+
+        # Typing in a field never draws it again under you: the restore leaves it be.
+        page.locator(TEXT).focus()
+        page.keyboard.type(" and no hills")
+        assert page.locator(TEXT).input_value() == "No pool on Fridays and no hills"
+        kept = page.evaluate(f"JSON.parse(sessionStorage.getItem('{KEY}')).value.answers.request")
+        assert kept == "No pool on Fridays and no hills"
         assert not errors, errors
         context.close()
         browser.close()

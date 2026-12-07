@@ -977,7 +977,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   what you add: strength, mobility and core, or nothing extra), Days and time (training
   days, time a week) and Method (a method or "let the AI coach choose"). Below them a small
   field, "Anything to add?", for anything in your own words; then one **Make my plan**
-  button that sends the choices and your words together. The chat's own plan form and the
+  button that sends the choices and your words together. What you chose and typed is kept in
+  the tab (`sessionStorage`, the helper of the other forms): after the browser drops the
+  page it comes back as you left it, after a reload by hand it asks first, and it goes when
+  you make the plan. Choosing a method sets the test weeks, rhythm and taper, and the days
+  you leave out are the rest days the day preferences are checked against. The chat's own
+  plan form and the
   questions the AI coach asks there are the same form. Pick a race and what VibeSynergy knows
   of it comes with it: its date sets the period, and its sport, distance and goal time show
   under it instead of being asked. Only what you set yourself (in the builder or with your

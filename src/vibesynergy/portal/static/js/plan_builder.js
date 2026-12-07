@@ -1153,12 +1153,50 @@ export async function mountDetails(root, after, name) {
     redrawFixed(fixed, add ? fixed.length - 1 : null);
     holder.querySelector(add ? "[data-fixed]:last-of-type [name=fixed_kind]" : "[data-fixed-add]")?.focus();
   });
+  // What this part of the form holds, for after a reload (#340): the settings it sends, the
+  // method they were filled in for and the race priorities picked.
+  const state = () => ({ settings: { ...detailsOf(holder, { ...data, settings: s }, null).settings, method: s.method }, picks: picksOf(holder) });
+  let picked = {};
+  const drawBody = (key) => {
+    const body = holder.querySelector(`[data-detail-body="${key}"]`);
+    // A field you are in is never drawn again under you.
+    if (!body || body.contains(document.activeElement)) return;
+    body.innerHTML = detailBodies(s, { ...data, season_races: withPicks(data.season_races, picked) }, null)[key];
+  };
   return {
     read: (goal) => detailsOf(holder, { ...data, settings: s }, goal),
+    // What the saved settings were when this was typed over them: kept input only comes
+    // back silently over the same ones.
+    base: fingerprint([data.settings, (data.season_races || []).map((r) => [r.id, r.priority])]),
+    state,
+    restore: (kept) => {
+      if (!kept?.settings) return;
+      s = { ...s, ...kept.settings };
+      picked = kept.picks || {};
+      for (const [key] of DETAILS) drawBody(key);
+      summarise();
+    },
     sport: (sport) => {
       if (!sport || sport === s.sport) return;
       s = { ...now(), sport };
       holder.querySelector('[data-detail-body="prefs"]').innerHTML = prefsHtml(s, data.choices, null);
+      summarise();
+    },
+    // The training days the form's choices say: the days left out are rest days, which the
+    // day preferences are checked against.
+    days: (days) => {
+      const next = (days || []).map(Number).sort((a, b) => a - b);
+      if (JSON.stringify(next) === JSON.stringify(s.training_days)) return;
+      s = { ...now(), training_days: next };
+      summarise();
+    },
+    // Choosing a method fills in its defaults (#253): the tick for test weeks, the rhythm
+    // and the taper follow it.
+    method: (method) => {
+      if (!method || method === s.method) return;
+      s = withMethodDefaults({ ...now(), method }, data.choices);
+      drawBody("tests");
+      drawBody("rhythm");
       summarise();
     },
   };
