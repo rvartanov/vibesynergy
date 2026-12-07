@@ -308,13 +308,13 @@ a.week-day:hover { background: var(--wash); }
 }
 .dash-block-title { margin: 0 0 var(--space-2); }
 /* A start-page tile (dash_tile.js, #168): one row of the "dash-tiles" accordion. Closed, its
-   title and one line of key figures, cut with an ellipsis so nothing runs sideways; open, the
+   title and one line of key figures (a `[data-summary]`, cut with an ellipsis by the rule below); open, the
    line gives way to the details. The chevron is the one of .collapsible. */
 .dash-fold > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); min-height: var(--control); }
 .dash-fold > summary::-webkit-details-marker { display: none; }
 .dash-fold > summary > .dash-tile-title { grid-column: 1; margin: 0; }
 .dash-fold > summary::after { grid-column: 2; grid-row: 1 / span 2; }
-.dash-tile-line { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); font-weight: 400; }
+.dash-tile-line { grid-column: 1; color: var(--secondary); font-weight: 400; }
 .dash-tile-line:empty, .dash-fold[open] > summary > .dash-tile-line { display: none; }
 .dash-tile-body { margin-top: var(--space-2); }
 .dash-today .dash-tile-line { color: var(--ink); font-weight: 600; }
@@ -597,7 +597,7 @@ table.activities td { vertical-align: middle; }
 .collapsible[open] > summary::after, .dash-fold[open] > summary::after { transform: rotate(180deg); }
 .collapsible > summary .sub { font-weight: 400; }
 /* A one-line summary after the title (#334) stays on that line, cut with an ellipsis, so a closed row keeps its height. */
-.collapsible > summary > [data-summary] { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.collapsible > summary > [data-summary], .dash-fold > summary > [data-summary] { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .collapsible > summary::after, .dash-fold > summary::after { transition: none; } }
 
 

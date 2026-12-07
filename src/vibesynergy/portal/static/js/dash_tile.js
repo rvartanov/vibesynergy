@@ -1,6 +1,7 @@
 // One tile on the start page (#168, #230): a named `<details>` in the group "dash-tiles",
 // so only one tile is open at a time (accordion.js, the same as every other accordion).
-// Closed, a tile shows its title and one live line with its key figures; open, its details.
+// Closed, a tile shows its title and one live line with its key figures (the row summary of
+// accordion.js: `.sub` with `data-summary`); open, its details.
 // Which tile is open is not remembered between visits (the athlete's choice on #168): the
 // page opens with today's advice, a link with `?section=<tile>` opens that tile instead, and
 // a redraw of the same page keeps the one you had open.
@@ -20,7 +21,7 @@ export function tileHtml({ id, title, titleId, line = "", lineHtml = null, body,
   const shown = lineHtml ?? esc(line);
   return `<section class="card dash-tile ${className}" aria-labelledby="${esc(titleId)}">
     <details class="dash-fold" name="${TILE_GROUP}" data-tile="${esc(id)}" data-open-key="dash-tile-${esc(id)}"${open ? " open" : ""}>
-      <summary><h2 id="${esc(titleId)}" class="dash-tile-title${kicker ? " dash-kicker" : ""}">${esc(title)}</h2><span class="dash-tile-line" data-tile-line>${shown}</span></summary>
+      <summary><h2 id="${esc(titleId)}" class="dash-tile-title${kicker ? " dash-kicker" : ""}">${esc(title)}</h2><span class="sub dash-tile-line" data-summary data-tile-line>${shown}</span></summary>
       <div class="dash-tile-body">${body}</div>
     </details>
   </section>`;

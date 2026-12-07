@@ -8,7 +8,7 @@ test("a tile is a named details: a summary with its heading and one line, then t
   const html = tileHtml({ id: "recovery", title: "Recovery", titleId: "dash-recovery-title", className: "dash-recovery", line: "All <normal>", body: "<p>details</p>" });
   assert.ok(html.includes(`<details class="dash-fold" name="${TILE_GROUP}" data-tile="recovery"`), html);
   assert.ok(html.includes('aria-labelledby="dash-recovery-title"'));
-  assert.ok(/<summary><h2 id="dash-recovery-title"[^>]*>Recovery<\/h2><span class="dash-tile-line" data-tile-line>All &lt;normal&gt;<\/span><\/summary>/.test(html), html);
+  assert.ok(/<summary><h2 id="dash-recovery-title"[^>]*>Recovery<\/h2><span class="sub dash-tile-line" data-summary data-tile-line>All &lt;normal&gt;<\/span><\/summary>/.test(html), html);
   assert.ok(html.includes('<div class="dash-tile-body"><p>details</p></div>'));
   // Closed unless asked; html for the line is taken as it is (already escaped).
   assert.ok(!html.includes(" open"));
