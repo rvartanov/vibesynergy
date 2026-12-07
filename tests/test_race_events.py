@@ -383,8 +383,14 @@ def test_the_mirror_copies_changes_and_removes_and_intervals_edits_never_come_ba
         conn.execute(
             update(icu_event)
             .where(icu_event.c.id == copy["id"])
-            .values(name="Hacked", category="RACE_C", date=day + timedelta(days=1))
+            .values(
+                name="Hacked",
+                category="RACE_C",
+                date=day + timedelta(days=1),
+                updated=datetime(2027, 1, 1, tzinfo=UTC),  # changed after VibeSynergy's write
+            )
         )
+    client.events[copy["id"]]["updated"] = "2027-01-01T00:00:00+00:00"
     before = _row(rt, ident)
     assert call(rt, "vibesynergy_races")["data"]["items"][0]["name"] == "Autumn marathon by the sea"
     out = race_mirror.mirror(rt.engine, client, today=today)

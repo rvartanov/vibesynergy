@@ -25,11 +25,20 @@ The short "What changed" the portal shows after an update is in
   light, medium or heavy model and a thinking level) and says so when your choice is clearly
   below it; **Use for all tasks** and **Recommended model for every task** show what would
   change before they apply it. No model is chosen for you any more: a task with nothing
-  chosen shows the suggested model and skips with one plain line until you choose. A model
+  chosen shows the suggested model and skips with one plain line until you choose, and a run
+  skipped that way still runs once you choose within its time window. A model
   that left the provider's list stays chosen with a note; only a provider without any list
   gets a text field. An update changes nothing any task runs on: a task that ran on a model
   level gets exactly that level's model and thinking level as its own. Costs follow Google's
-  prices and OpenRouter's reported cost, and the cost report groups by task and model.
+  prices and OpenRouter's reported cost, and the cost report groups by task and model. An
+  answer whose provider reports no usage counts toward the monthly limit at the highest known
+  price instead of as free.
+- A group training or other event with a sport no longer makes VibeSynergy think another
+  app keeps changing your plan in intervals.icu (#427). intervals.icu keeps no sport on such
+  an event, and VibeSynergy took that for someone else's change, wrote the event again on
+  every run and after a few runs stopped putting your plan back. Now a copy only counts as
+  changed by another app when it really changed after VibeSynergy wrote it. If your
+  intervals.icu copy was stopped by this false alarm, the update lifts the stop by itself.
 - The chat shows what your AI coach changed in an answer as one collapsed line ("5 changes made") instead of a stack of identical lines (#423). Opened, each change says what it is (the race and its date, the session and its day, the first words of a memory note, and from what to what), with its own Undo and Comment; several writes to the same thing become one entry, and "Undo everything from this answer" appears where every change can be undone. A change waiting for you stays visible above the line.
 - Making a plan in the chat no longer stops halfway with "this answer reached its length
   limit" (#382): your AI coach's answers have no length limit of their own any more. An

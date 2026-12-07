@@ -8,6 +8,12 @@ migration 0053 or matched by the dedupe) gets no second copy, and that event is 
 is. A change made in intervals.icu to one of its own copies is put back at the next run and
 never read into VibeSynergy. Garmin is never written.
 
+A difference only counts as another app's change when the copy changed after VibeSynergy's
+last write (its ``updated`` version is newer than the one stored in ``plan_link``, #427). A
+copy still as VibeSynergy wrote it that differs anyway is intervals.icu's own reading of it:
+it is left as it is, logged, and never counted as a put-back. A ``NOTE`` carries no sport:
+intervals.icu does not keep ``type`` on a note, so it is neither sent nor compared.
+
 Only races and events that are not over yet are copied; past ones stay as they are. It runs
 with the plan mirror (``plan_model.run_mirror``): after a sync and soon after every write.
 """
@@ -69,12 +75,14 @@ def desired(r: dict[str, Any], tr: Translator = ENGLISH) -> dict[str, Any]:
     """The intervals.icu event a race or event should have."""
     is_race = (r.get("kind") or "race") == "race"
     letter = r.get("priority") if is_race else None
+    category = f"RACE_{letter}" if letter in ("A", "B", "C") else "NOTE"
     out: dict[str, Any] = {
-        "category": f"RACE_{letter}" if letter in ("A", "B", "C") else "NOTE",
+        "category": category,
         "name": r["name"],
         "date": r["date"],
         "end": (r["end_date"] + timedelta(days=1)) if r.get("end_date") else None,
-        "type": _ICU_SPORT.get(r.get("sport") or ""),
+        # intervals.icu reads a NOTE back without its type (#427): only a race carries one.
+        "type": _ICU_SPORT.get(r.get("sport") or "") if category != "NOTE" else None,
         "description": description(r, tr),
     }
     return out
@@ -135,7 +143,7 @@ def mirror(
     A copy another app changed is put back and noted in ``plan_conflict`` (#110), with the
     plan's sessions under the same mirror; while it is held, it is left as it is."""
     from vibesynergy.query import icu_plan, plan_conflict
-    from vibesynergy.query.icu_plan import version_token
+    from vibesynergy.query.icu_plan import version_token, versions_match
 
     today = today or date.today()
     run = run or utc_now().isoformat(timespec="microseconds")
@@ -148,6 +156,7 @@ def mirror(
         "errors": [],
         "put_back": [],
         "held": [],
+        "own_mismatch": [],
     }
     stopped = not dry_run and plan_conflict.held(engine, plan_conflict.INTERVALS)
     put_back: list[dict[str, Any]] = []
@@ -215,13 +224,22 @@ def mirror(
                 continue
             want = desired(r, tr)
             fp = fingerprint(want)
+            version = version_token(copy["updated"], copy["raw"] or {}) if copy else None
             if copy is not None and _cached_shape(copy) == want:
-                if (link is None or link.fingerprint != fp) and not dry_run:
-                    _remember(engine, ident, copy["id"], None, fp)
+                stale = link is None or link.fingerprint != fp or link.remote_version != version
+                if stale and not dry_run:
+                    _remember(engine, ident, copy["id"], version, fp)
                 out["unchanged"] += 1
                 continue
-            # The copy is as VibeSynergy last wrote it, yet differs: another app changed it.
+            # VibeSynergy last wrote this version of the race, yet the copy differs.
             restoring = copy is not None and link is not None and link.fingerprint == fp
+            written = link.remote_version if restoring and link is not None else None
+            if written and versions_match(written, version or ""):
+                # Nobody changed the copy since that write: intervals.icu reads it back its own
+                # way. No put-back, no alert, and no rewrite every run (#427).
+                out["own_mismatch"].append(ident)
+                continue
+            # The copy changed after VibeSynergy's last write: another app changed it.
             if restoring and stopped:
                 out["held"].append(ident)
                 continue
@@ -269,6 +287,13 @@ def mirror(
         except Exception as exc:  # one failed race must not stop the others
             log.warning("race mirror: %s failed: %s", ident, exc)
             out["errors"].append({"race_id": ident, "error": str(exc)[:300]})
+    if out["own_mismatch"]:
+        log.warning(
+            "race mirror: %s copies differ from VibeSynergy's version although nothing changed "
+            "them since its last write; left as they are: %s",
+            len(out["own_mismatch"]),
+            ", ".join(out["own_mismatch"]),
+        )
     out["put_back"] = [p["item"].removeprefix("race:") for p in put_back]
     if put_back:
         plan_conflict.record(engine, plan_conflict.INTERVALS, put_back, run=run, rules=rules)
