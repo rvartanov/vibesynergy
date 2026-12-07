@@ -634,6 +634,21 @@ Details: [SOURCES.md](SOURCES.md).
   method, `--json` a machine-readable report. It reads the installed database read-only and
   builds in a scratch copy of the KB; nothing is written to your plan. The fast set runs in
   the tests on the seed KB, with today's known failures listed there.
+- **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
+  whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
+  MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A
+  finding names the week, day and session, says what was found (English and Dutch), the
+  knowledge-base rule or setting it rests on and a severity for information only ("worth a
+  look" or "likely a problem"). Nothing is blocked, refused or changed. What cannot be read
+  reliably from a stored plan (a hand-written session's role, a week without a kind) is
+  skipped and listed as not checked, never guessed.
+- **Concept plans** (#382): an AI coach builds or reshapes a stretch of the plan as a
+  concept first. It keeps your request and choices, starts from the plan as it is or from an
+  empty range, and is written, checked with the plan checks and shown as a preview (per week
+  what is added, changed, moved or taken out) without touching your plan, calendar or watch.
+  Applied, it is one plan revision with an entry, a notice, undo and room for your comment;
+  until then it stays a concept. Your agreements and the sessions you made yourself change
+  only through a proposal you approve, unless you apply the concept yourself.
 - **Workout lengths and long sessions** (#290): a workout never has a step without a length (a
   session too short for its warm-up and cool-down is one easy step; the smallest main part
   is `min_minutes` in the workout method). Key sessions keep the length of their structure
@@ -756,6 +771,10 @@ Details: [SOURCES.md](SOURCES.md).
   gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
   herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
   and reads it as `start_point` in `vibesynergy_plan_preview`.
+- **One open at a time, everywhere (#334)**: every set of sibling collapsibles in the portal is a named
+  `<details name>` group (`accordion.js`, bound once in `app.js`); opening one closes the others and scrolls it
+  into view, and a closed row shows a one-line summary. Alone-in-place collapsibles, the per-source tables under
+  Data (compared side by side) and a multisport's open parts are the listed exceptions.
 - **Gear**: shoes, bikes and the rest as an accordion (#247): each item one closed row with
   its distance against its lifetime and what needs attention, one open at a time; open, its
   details, your status, lifetime and note (kept with **Save**, never while you type; saving
@@ -936,7 +955,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   context, and neither are its rules. It stays readable with its history in the archive
   under Coach → Working method → Knowledge, and you can bring it back. No article is the plan:
   the plan is VibeSynergy's own, and the booklet and the export print the rules of the
-  training method you chose (only rules in use). A fix of such a
+  training method you chose (only rules in use).
+  **Product and private (#331).** The knowledge base that ships with VibeSynergy (prompts,
+  working method, training methods, season and workout methods, reference tables and
+  evidence) is in the repository (`docs/kb/seeds.toml`); a new install gets all of it, and
+  `vibesynergy kb sync` brings a newer version with a three-way merge that keeps your own
+  edits and shows a conflict instead of overwriting (each change with an undo). Your own
+  additions go in a private article that names the product article it supplements; it never
+  replaces a product article or rule, and the booklet and the export print its rules after
+  the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.
+  A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
   from your own agent or primary AI coach, never from an advisory AI coach; Working method
@@ -950,10 +978,13 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   change with **Herstellen** (the previous version back) and **Commentaar geven** (a comment
   your AI coach reads at its next knowledge-base care run, and may answer or follow up). A
   plan revision on the coach feed has the same two buttons.
+  An AI coach reads the text of many rules in one call (`vibesynergy_kb_rules`), lists the
+  knowledge-base proposals and what became of them (`vibesynergy_kb_proposals`), and sees
+  per version of a text the proposal it came from and who approved it.
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 126 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 135 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an
@@ -996,6 +1027,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   page still shows your AI coach's insight and says why. Nothing is written to intervals.icu: it
   would pass the text on to Strava and overwrite yours there (#160); intervals.icu reads
   your activities itself.
+- **Closing line** (#325): VibeSynergy's block always ends with one fixed line, the link to
+  VibeSynergy and its slogan "Your data, your health, your potential." (in English whatever
+  the language). It is on from installation and is not a setting: it cannot be switched off
+  or edited, and neither can the opening line. Nothing follows it. A text published earlier
+  gets the line at its next publication; restoring your own text removes the whole block,
+  line included. The publication preview shows the text exactly as it will be published.
 - **Workout texts** (#114): every workout has its own name, public text and private text in
   VibeSynergy, with every change kept (when, from VibeSynergy, Strava, Garmin or the AI
   coach) and older versions restorable. They start from your notes and your own Strava and
@@ -1075,6 +1112,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   page says so, and the texts keep syncing.
 - **Share links** (Settings → Sharing): read-only views of chosen pages, optionally with diary
   writing.
+- **The address share links use** (#231, Settings → System → Addresses): the public address
+  (`[server] public_url`, the default) or the own address (`canonical_url`), saved as
+  `[server] share_links = "public" | "own"`. Both addresses, also editable there (https,
+  no path, applied after a restart), serve every link without a login through the same
+  share guard and tile limit, so existing links keep working after a switch. Before saving,
+  an address that resolves only to a private or CGNAT range (or not at all) gets a warning;
+  the choice stays the athlete's. Settings → Sharing shows the address new links start
+  with. OAuth redirects, webhooks and the MCP endpoint stay on the public address. Install
+  without Tailscale: [INSTALL.md](../INSTALL.md#own-server-without-tailscale).
 
 ## Alerts
 

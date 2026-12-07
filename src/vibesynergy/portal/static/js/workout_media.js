@@ -5,6 +5,7 @@
 // stays on Strava and Garmin and can be put back from the history.
 //
 // A shared page shows the photos only (no buttons, no history, never a removed photo).
+import { summarySpan } from "./accordion.js";
 import { get, post, upload, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -87,7 +88,7 @@ function historyHtml(d, tz) {
     const which = h.number ? ` · ${h.kind === "video" ? t("video {n}", { n: h.number }) : t("photo {n}", { n: h.number })}` : "";
     return `<li><div class="sub">${esc(what)}${esc(which)} · <time datetime="${esc(h.at)}">${esc(userDateTime(h.at, tz))}</time></div></li>`;
   }).join("");
-  return `<details class="wt-history" data-wm-history><summary>${esc(t("History ({n})", { n: rows.length }))}</summary>
+  return `<details class="wt-history" name="wt-history" data-wm-history><summary>${esc(t("History ({n})", { n: rows.length }))} ${summarySpan(rows.length ? t("Latest: {when}", { when: userDateTime(rows[0].at, tz) }) : t("Removed photos and videos"))}</summary>
     ${back ? `<h3>${esc(t("Removed photos and videos"))}</h3><ul class="wm-grid" role="list">${back}</ul>` : ""}
     <ol class="wt-versions">${changes}</ol></details>`;
 }

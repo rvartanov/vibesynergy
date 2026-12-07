@@ -31,6 +31,7 @@ import { addDays, esc, isNum, number, userDate, userDateTime } from "../format.j
 import { N, t } from "../i18n.js";
 import { isoToday, pagePeriod, queryHasPeriodKeys } from "../period_picker.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
+import { shortText, summarySpan } from "../accordion.js";
 import { athleteProfile } from "../athlete_profile.js";
 import {
   METRIC_NAMES,
@@ -296,7 +297,7 @@ function proposalsCard(proposals) {
     <ul class="zones-proposal-list">${proposals.map((p) => `<li>
       <p><strong>${withSportIcon(p.sport, esc(sportLabel(p.sport)))} · ${esc(t(METRIC_NAMES[p.metric] || p.metric))}: ${esc(valueText(p.metric, p.value))}</strong>
         <span class="sub">${esc(methodLine(p))}</span>${powerSourceText(p)}${sourceLink(p)}</p>
-      ${p.summary ? `<details><summary>${esc(t("Why"))}</summary><p>${esc(p.summary)}</p></details>` : ""}
+      ${p.summary ? `<details name="zones-why"><summary>${esc(t("Why"))} ${summarySpan(shortText(p.summary))}</summary><p>${esc(p.summary)}</p></details>` : ""}
       <div class="zones-actions">
         <button class="btn primary" type="button" data-accept="${esc(String(p.id))}" data-sport="${esc(p.sport)}">${esc(t("Take over"))}</button>
         <button class="btn" type="button" data-dismiss="${esc(String(p.id))}">${esc(t("Ignore"))}</button>
@@ -329,7 +330,7 @@ export function sportCard(sport, data = {}, { open = false } = {}) {
   const titleId = `zones-${sport.sport}-title`;
   return `<section class="card zones-sport" data-sport-card="${esc(sport.sport)}" data-sport="${sportKey(sport.sport)}" aria-labelledby="${titleId}">
     <h2 id="${titleId}"><span class="sport-icon">${sportIcon(sport.sport)}</span>${esc(name)}</h2>
-    <p class="zones-summary">${esc(summaryLine(sport))}</p>
+    <p class="zones-summary" data-summary>${esc(summaryLine(sport))}</p>
     ${mismatchNotice(sport)}
     <details class="collapsible zones-more" name="zones-sports"${open ? " open" : ""}><summary>${esc(t("Zones, change and history"))}</summary>
     <div class="table-wrap"><table class="zones-values">

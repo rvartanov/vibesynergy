@@ -1,6 +1,7 @@
 // One week against the plan, per sport: the weekly goal, what is done and what is
 // still planned, and per workout planned against actual. The start page shows this week;
 // the planning page can use the same pieces for any week. Data: query/week_progress.py.
+import { summarySpan, workoutLine } from "./accordion.js";
 import { effortLabel } from "./effort.js";
 import { esc, hoursMinutes, isNum, km, longDate, number, sportName, weekday } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -143,7 +144,7 @@ function sessionHtml(session, { linkActivities }) {
   const text = lines ? "" : actualText(session);
   // What the planned workout is, folded open on demand (8-11).
   const details = session.description && session.in_plan
-    ? `<details class="collapsible wp-details"><summary>${esc(t("Workout details"))}</summary>${workoutHtml(session.description)}</details>`
+    ? `<details class="collapsible wp-details" name="wp-workouts"><summary>${esc(t("Workout details"))} ${summarySpan(workoutLine(session.description))}</summary>${workoutHtml(session.description)}</details>`
     : "";
   const fit = session.in_plan && session.actual ? ` ${complianceChip(session.compliance, session.compliance_source)}` : "";
   return `<li class="wp-session">${chip(session.status, session.comparison)}${fit} <span class="wp-body"><span class="wp-day" title="${esc(longDate(session.date))}">${esc(day)}</span> ${name}${lines}${text ? `<span class="sub wp-actual">${esc(text)}</span>` : ""}${details}</span></li>`;
@@ -161,7 +162,7 @@ function sportHtml(sport, sessions, options) {
     : "";
   const body = done || planned ? `${done}${planned}` : `<p class="sub">${t("Nothing this week yet.")}</p>`;
   return `<li class="wp-sport" data-family="${esc(sport.family || "other")}" data-sport="${sportKey(sport.family)}">
-    <details>
+    <details name="wp-sports">
       <summary>
         <span class="wp-name"><span class="sport-icon">${sportIcon(sport.family)}</span>${esc(familyName(sport.family))}</span>
         ${barHtml(sport)}

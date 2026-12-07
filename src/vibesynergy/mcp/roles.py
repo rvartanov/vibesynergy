@@ -143,6 +143,14 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_plan_target_set": PLAN,
     # Undoing a whole plan revision (#229) is a plan change like the others.
     "vibesynergy_plan_revision_revert": PLAN,
+    # Concept plans (#382): staging changes nothing, so every role may open, write and
+    # discard one; submitting is decided in its handler like every plan change (the own
+    # agent at once, the primary AI coach on the athlete's request or approval, else it
+    # stays a concept), and agreements or the athlete's own sessions become proposals.
+    "vibesynergy_plan_concept_open": PLAN,
+    "vibesynergy_plan_concept_write": PLAN,
+    "vibesynergy_plan_concept_submit": PLAN,
+    "vibesynergy_plan_concept_discard": PLAN,
     # A comment on a plan revision: a note, every role.
     "vibesynergy_revision_comment": OPEN,
     # A comment on any applied change (#236), or the answer to one: a note, every role.

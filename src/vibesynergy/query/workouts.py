@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import statistics
 from datetime import date, timedelta
+from functools import cache
 from importlib.metadata import version
 from typing import Any
 
@@ -762,7 +763,14 @@ def _index_exercise_rows(rows: list[dict[str, str]]) -> tuple[dict[tuple[str, st
 
 
 def _load_catalog() -> tuple[dict[tuple[str, str], str], dict[str, Any]]:
-    """Labels plus the catalog reference. Repeated category/variant rows collapse."""
+    """Labels plus the catalog reference. Repeated category/variant rows collapse. Read
+    once per process (the catalog is the installed package's); the reference is a copy."""
+    labels, reference = _catalog()
+    return labels, dict(reference)
+
+
+@cache
+def _catalog() -> tuple[dict[tuple[str, str], str], dict[str, Any]]:
     from garminconnect.exercises import CATEGORIES, EXERCISES
 
     labels, duplicates, fingerprint = _index_exercise_rows(EXERCISES)

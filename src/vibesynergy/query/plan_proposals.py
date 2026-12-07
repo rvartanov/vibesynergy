@@ -80,45 +80,57 @@ def _use(engine: Engine, reference: str, author: str) -> None:
     change's COACH-5 follow-up writes (its week note, targets, linked workouts) in the same
     run go with it. A later run, or an AI coach over MCP after ``USE_WINDOW``, may not use
     it again for another change."""
+    with engine.begin() as conn:
+        use_in(conn, reference, author)
+
+
+def use_in(conn: Any, reference: str, author: str, *, record: bool = True) -> None:
+    """``_use`` in the caller's transaction: the approval is only taken when that
+    transaction commits (a concept plan's submit, #382)."""
     run = _run_key()
     now = utc_now()
-    with engine.begin() as conn:
-        first = (
-            conn.execute(
-                select(audit_log.c.at, audit_log.c.author, audit_log.c.detail)
-                .where(audit_log.c.action == "plan.approval.used", audit_log.c.target == reference)
-                .order_by(audit_log.c.id)
-            )
-            .mappings()
-            .first()
+    first = (
+        conn.execute(
+            select(audit_log.c.at, audit_log.c.author, audit_log.c.detail)
+            .where(audit_log.c.action == "plan.approval.used", audit_log.c.target == reference)
+            .order_by(audit_log.c.id)
         )
-        if first is None:
-            conn.execute(
-                audit_log.insert().values(
-                    at=now,
-                    actor="mcp",
-                    action="plan.approval.used",
-                    author=author,
-                    target=reference,
-                    detail={"reference": reference, "run": run},
-                )
-            )
+        .mappings()
+        .first()
+    )
+    if first is None:
+        if not record:
             return
-        same = first["author"] == author and (
-            (first["detail"] or {}).get("run") == run
-            if run is not None
-            else (first["detail"] or {}).get("run") is None and now - first["at"] <= USE_WINDOW
-        )
-        if not same:
-            raise ApprovalError(
-                f"Refused: the approval in {reference} was already used for another change. "
-                "Without approval_id this change is stored as a proposal. Nothing was changed."
+        conn.execute(
+            audit_log.insert().values(
+                at=now,
+                actor="mcp",
+                action="plan.approval.used",
+                author=author,
+                target=reference,
+                detail={"reference": reference, "run": run},
             )
+        )
+        return
+    same = first["author"] == author and (
+        (first["detail"] or {}).get("run") == run
+        if run is not None
+        else (first["detail"] or {}).get("run") is None and now - first["at"] <= USE_WINDOW
+    )
+    if not same:
+        raise ApprovalError(
+            f"Refused: the approval in {reference} was already used for another change. "
+            "Without approval_id this change is stored as a proposal. Nothing was changed."
+        )
 
 
-def check_approval(engine: Engine, approval_id: str, *, author: str = "mcp") -> dict[str, Any]:
+def check_approval(
+    engine: Engine, approval_id: str, *, author: str = "mcp", take: bool = True
+) -> dict[str, Any]:
     """The approval a reference points at, or an ``ApprovalError`` saying what is wrong.
-    Using it takes it (``_use``): it cannot be used again later for another change."""
+    Using it takes it (``_use``): it cannot be used again later for another change.
+    ``take=False`` only checks it (also that it is not used yet); the caller takes it
+    with ``use_in`` once its change is really made."""
     text = (approval_id or "").strip()
     kind, _, ident = text.partition(":")
     if kind not in ("proposal", "reply") or not ident.strip().isdigit():
@@ -163,8 +175,13 @@ def check_approval(engine: Engine, approval_id: str, *, author: str = "mcp") -> 
             "approval is no approval: leave approval_id out and the change is stored as a "
             "new proposal."
         )
-    _use(engine, f"{kind}:{number}", author)
-    return {"kind": kind, "id": number, "at": at.isoformat()}
+    reference = f"{kind}:{number}"
+    if take:
+        _use(engine, reference, author)
+    else:
+        with engine.connect() as conn:
+            use_in(conn, reference, author, record=False)
+    return {"kind": kind, "id": number, "at": at.isoformat(), "reference": reference}
 
 
 def require_approval(

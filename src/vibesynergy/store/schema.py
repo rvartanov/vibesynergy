@@ -1058,6 +1058,12 @@ kb_article = Table(
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
     Column("author", String, nullable=False),
+    # #331 step 3: ``product`` (seeded from docs/kb/seeds.toml) or ``private`` (the athlete's
+    # own; ``supplements`` names the product article it adds to). ``seed_base``: what the
+    # last seed sync wrote, the base of its three-way merge.
+    Column("layer", String, nullable=False, server_default="product"),
+    Column("supplements", String),
+    Column("seed_base", JSON),
     UniqueConstraint("slug", name="uq_kb_article_slug"),
     Index("ix_kb_article_topic", "topic"),
 )
@@ -1074,6 +1080,8 @@ kb_article_revision = Table(
     Column("status", String, nullable=False),
     Column("author", String, nullable=False),
     Column("created_at", UTCDateTime, nullable=False),
+    # The proposal this version came from (#81); null for a direct write.
+    Column("proposal_id", String),
 )
 kb_rule = Table(
     "kb_rule",
@@ -1099,6 +1107,8 @@ kb_rule_revision = Table(
     Column("active", Boolean, nullable=False),
     Column("author", String, nullable=False),
     Column("created_at", UTCDateTime, nullable=False),
+    # The proposal this version came from (#81); null for a direct write.
+    Column("proposal_id", String),
 )
 kb_source = Table(
     "kb_source",
@@ -1126,6 +1136,8 @@ kb_source_revision = Table(
     Column("verified_at", UTCDateTime),
     Column("author", String, nullable=False),
     Column("created_at", UTCDateTime, nullable=False),
+    # The proposal this version came from (#81); null for a direct write.
+    Column("proposal_id", String),
 )
 kb_proposal = Table(
     "kb_proposal",
@@ -1476,6 +1488,41 @@ plan_draft = Table(
     Column("author", String, nullable=False),
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
+)
+
+# Concept plans (#382): a staged plan for a date range that an AI session writes, checks
+# and submits. ``items`` holds the weeks, targets and sessions it would change, in the shape
+# ``plan_revision.apply`` takes; ``base`` says whether the range starts from the stored plan
+# (``stored``) or empty (``empty``: stored sessions, week fields and targets of the range it
+# does not write are cleared on submit, see ``plan_concepts._inputs``). Nothing reads it
+# for the plan, the calendar or a device: it changes nothing until it is submitted as one
+# plan revision (``revision_id``). ``status``: open, submitted or discarded.
+plan_concept = Table(
+    "plan_concept",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("plan_id", String, nullable=False),
+    Column("start", Date, nullable=False),
+    Column("end", Date, nullable=False),
+    Column("status", String, nullable=False),
+    Column("base", String, nullable=False),
+    Column("title", String, nullable=False),
+    Column("request", Text),
+    # The athlete's own message the request rests on (``comment:<id>``, ``reply:<id>``,
+    # ``chat:<id>``); the plan version when the concept was opened (null: no plan yet, the
+    # submit makes the first one) and the session ids, Mondays and targets of the range then.
+    Column("request_ref", String),
+    Column("plan_version", Integer),
+    Column("snapshot", JSON),
+    Column("choices", JSON),
+    Column("items", JSON, nullable=False),
+    Column("author", String, nullable=False),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+    Column("submitted_at", UTCDateTime),
+    Column("revision_id", Integer),
+    Column("result", JSON),
+    Index("ix_plan_concept_status", "status"),
 )
 
 # Where a session lives outside VibeSynergy (intervals.icu event, Garmin workout) and its sync
