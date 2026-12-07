@@ -1,0 +1,19 @@
+# A picture set for the tests only (#300): drawn for them, not shipped, not shown to anyone.
+id = "test-line"
+name = "Test line drawings"
+licence = "CC0 1.0"
+licence_url = "https://creativecommons.org/publicdomain/zero/1.0/"
+credit = "Test drawings"
+source_url = "https://example.test/exercise-sets/test-line"
+version = "1"
+style = "Stick figures, start and end position"
+
+[[exercises.goblet_squat]]
+file = "goblet_squat-1.svg"
+alt.nl = "Rechtop staan met het gewicht voor de borst"
+alt.en = "Standing tall with the weight at the chest"
+
+[[exercises.goblet_squat]]
+file = "goblet_squat-2.svg"
+alt.nl = "Diep gezakt, knieën boven de tenen"
+alt.en = "Squatting deep, knees over the toes"

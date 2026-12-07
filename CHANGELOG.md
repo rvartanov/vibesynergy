@@ -13,6 +13,14 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Exercise pictures (#300, part 2): an exercise's explanation can show one or two pictures
+  from a picture set shipped with the app, with a credit line and the set's licence. Picture
+  sets are modules (a directory with a `set.toml` under `src/vibesynergy/exercise_sets/`),
+  found without code changes; Settings → System chooses between them when more than one is
+  installed, and `vibesynergy_exercises` returns the pictures. A check holds every set to its
+  licence, known exercise ids, files inside the set, allowed formats and sizes, and
+  `tools/import_exercise_pictures.py` turns a downloaded set into a module. No picture set
+  is included yet.
 - Exercise library (#300, part 1): every exercise in a strength, core or mobility workout
   opens in place to its explanation: the main point, how to do it, common mistakes, an
   easier and a harder version and when to take care, in Dutch and English. The 67 exercises

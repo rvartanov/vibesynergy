@@ -1,6 +1,7 @@
 // The exercise library in a workout's step list (#300): every exercise row is a collapsed
-// details row that opens in place to its explanation (the main cue first, how to do it,
-// common mistakes, a lighter and a harder variant, when to take care). The library is
+// details row that opens in place to its explanation (the main cue first, the pictures of
+// the active picture set when it has them, how to do it, common mistakes, a lighter and a
+// harder variant, when to take care). The library is
 // knowledge-base content (exercises-* articles); the server reads it and sends the Garmin
 // codes and names an exercise line is matched on (query/exercise_library.py), so this file
 // only applies that one rule. The library is fetched once, on the first row opened.
@@ -9,6 +10,8 @@ import { esc } from "./format.js";
 import { t } from "./i18n.js";
 
 let pending = null;
+// Another picture set chosen in Settings: the next row opened reads the library again.
+if (typeof window !== "undefined") window.addEventListener("vibesynergy-exercise-pictures", () => { pending = null; });
 
 // The library in the portal's language, or null when it cannot be read (a later open tries
 // again).
@@ -48,13 +51,28 @@ export function resolveExercise(library, code, label) {
 
 const items = (lines, tag) => `<${tag}>${(lines || []).map((line) => `<li>${esc(line)}</li>`).join("")}</${tag}>`;
 
-// One entry's explanation, advice first: the cue, what it is for, the steps, then the rest.
-// The picture comes with #300 part 2 (entry.image).
-export function explanationHtml(entry) {
+// An entry's pictures from the active picture set (#300 part 2), with one credit line: who
+// made them and the set's licence. Lazy-loaded in a fixed square, so the text does not jump
+// when a picture arrives; served by this server only (api/exercises/pictures/...).
+export function picturesHtml(pictures, set) {
+  if (!pictures?.length) return "";
+  const frames = pictures.map((p) => `<span class="exercise-picture-frame"><img class="exercise-picture" src="api/${esc(p.src)}" alt="${esc(p.alt)}" width="160" height="160" loading="lazy" decoding="async"></span>`).join("");
+  const credits = [...new Set(pictures.map((p) => p.credit).filter(Boolean))].join("; ");
+  const label = t(pictures.length > 1 ? "Pictures: {credit}" : "Picture: {credit}", { credit: credits });
+  const licence = set?.licence
+    ? ` · ${set.licence_url ? `<a href="${esc(set.licence_url)}" target="_blank" rel="noopener noreferrer">${esc(set.licence)}</a>` : esc(set.licence)}`
+    : "";
+  return `<figure class="exercise-pictures"><div class="exercise-picture-row" data-count="${pictures.length}">${frames}</div><figcaption class="sub">${esc(label)}${licence}</figcaption></figure>`;
+}
+
+// One entry's explanation, advice first: the cue, what it is for, the pictures, the steps,
+// then the rest.
+export function explanationHtml(entry, set = null) {
   const fact = (label, text) => (text ? `<dt>${esc(label)}</dt><dd>${esc(text)}</dd>` : "");
   return [
     `<p class="exercise-cue"><b>${esc(t("Key point"))}:</b> ${esc(entry.cue)}</p>`,
     entry.summary ? `<p>${esc(entry.summary)}</p>` : "",
+    picturesHtml(entry.pictures, set),
     `<p class="exercise-head"><b>${esc(t("How to do it"))}</b></p>`,
     items(entry.steps, "ol"),
     `<p class="exercise-head"><b>${esc(t("Common mistakes"))}</b></p>`,
@@ -75,7 +93,15 @@ async function fill(details) {
     return;
   }
   const entry = resolveExercise(library, details.dataset.exerciseCode, details.dataset.exerciseLabel);
-  body.innerHTML = entry ? explanationHtml(entry) : `<p class="sub">${esc(t("No explanation for this exercise yet."))}</p>`;
+  body.innerHTML = entry ? explanationHtml(entry, library.picture_set) : `<p class="sub">${esc(t("No explanation for this exercise yet."))}</p>`;
+  // A picture that does not load leaves no empty box; the credit goes with the last one.
+  for (const img of body.querySelectorAll("img.exercise-picture")) {
+    img.addEventListener("error", () => {
+      const figure = img.closest(".exercise-pictures");
+      img.closest(".exercise-picture-frame")?.remove();
+      if (figure && !figure.querySelector("img")) figure.remove();
+    }, { once: true });
+  }
   body.dataset.filled = "1";
 }
 

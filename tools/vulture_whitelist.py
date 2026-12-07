@@ -96,6 +96,7 @@ _.icu_checkin_push
 # --- Used outside src: tools/ scripts and the i18n guard --------------------------------
 
 _.usual_window  # tools/sleep_check_replay.py
+_.check_set  # tools/import_exercise_pictures.py
 _.UI_STRINGS  # the i18n catalogue guard reads the OAuth page's strings
 
 # --- Known leftovers: no caller in src, not part of #202 ---------------------------------

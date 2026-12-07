@@ -1,0 +1,145 @@
+"""An exercise's pictures in its explanation (#300 part 2), at 390 px in a phone-sized Chrome.
+
+The two test picture sets (stick figures drawn for the tests, tests/fixtures/exercise_sets)
+stand in for an installed set. A strength session on a fixed day; its goblet squat opens to
+the explanation with both pictures: loaded from the portal itself, with alt text, in a fixed
+square on light paper in light and dark, the credit line with the licence below, nothing
+pushed sideways, axe clean. Settings → System offers the choice between the two sets and
+"No pictures", and the choice saves at once. Synthetic data only; the day is fixed."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from browser_helpers import AXE_TAGS, axe_script, portal_server, require_browser
+from test_exercise_info_browser import AXE, DAY, PHONE, WIDTH, _plan, _tap
+
+from vibesynergy.portal import prefs
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import exercise_pictures
+
+pytestmark = pytest.mark.integration
+
+FIXTURES = Path(__file__).parent / "fixtures" / "exercise_sets"
+LOADED = """(row) => [...row.querySelectorAll('img.exercise-picture')].map((img) => ({
+  done: img.complete && img.naturalWidth > 0, alt: img.alt, lazy: img.loading,
+  src: new URL(img.src).origin === location.origin,
+  w: img.parentElement.getBoundingClientRect().width,
+  h: img.parentElement.getBoundingClientRect().height,
+  paper: getComputedStyle(img.parentElement).backgroundColor,
+}))"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_an_exercise_shows_its_pictures_on_a_phone(runtime, monkeypatch, scheme) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    monkeypatch.setattr(exercise_pictures, "ROOT", FIXTURES)
+    _plan(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl", "exercise_pictures": "test-line"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(
+            viewport=PHONE, is_mobile=True, has_touch=True, color_scheme=scheme
+        )
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/schedule?view=week&date={DAY.isoformat()}")
+        workouts = page.locator("details.sched-details")
+        workouts.first.wait_for(timeout=15000)
+        strength = workouts.filter(has=page.locator('[data-exercise-code="SQUAT/GOBLET_SQUAT"]'))
+        _tap(strength.locator(":scope > summary"))
+        row = strength.locator("details.exercise-info").first
+        _tap(row.locator(":scope > summary"))
+        figure = row.locator("figure.exercise-pictures")
+        figure.wait_for(timeout=10000)
+        figure.evaluate("(el) => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+        page.wait_for_function(
+            "() => [...document.querySelectorAll('img.exercise-picture')]"
+            ".every((i) => i.complete && i.naturalWidth > 0)",
+            timeout=10000,
+        )
+        shown = row.evaluate(LOADED)
+        assert len(shown) == 2, shown
+        assert [p["alt"] for p in shown] == [
+            "Rechtop staan met het gewicht voor de borst",
+            "Diep gezakt, knieën boven de tenen",
+        ]
+        for picture in shown:
+            assert picture["done"] and picture["src"] and picture["lazy"] == "lazy"
+            assert abs(picture["w"] - picture["h"]) < 1 and picture["w"] > 80, picture
+            assert picture["paper"] == "rgb(255, 255, 255)", picture  # light paper, also dark
+        caption = figure.locator("figcaption").inner_text()
+        assert caption.startswith("Afbeeldingen: Test drawings") and "CC0 1.0" in caption
+        # The cue stays first; the pictures come before the steps.
+        assert row.locator("[data-exercise-body]").inner_text().startswith("Let op:")
+        assert page.evaluate(WIDTH) == PHONE["width"]
+        violations = page.evaluate(AXE, [".sched-details[open]", AXE_TAGS])
+        assert violations == [], violations
+
+        # A row of an exercise this set has no picture for shows no empty box.
+        other = strength.locator("details.exercise-info").nth(2)
+        _tap(other.locator(":scope > summary"))
+        other.locator(".exercise-cue").wait_for(timeout=10000)
+        assert other.locator("figure, img").count() == 0
+        assert errors == []
+        browser.close()
+
+
+def test_settings_offers_the_picture_sets_and_saves_at_once(runtime, monkeypatch) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    monkeypatch.setattr(exercise_pictures, "ROOT", FIXTURES)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/settings/system")
+        section = page.locator("[data-exercise-pictures]")
+        section.wait_for(timeout=15000)
+        choice = section.locator("select[name=exercise_pictures]")
+        assert choice.input_value() == "test-dots"  # the first installed set by default
+        labels = choice.locator("option").all_inner_texts()
+        assert labels == [
+            "Test dot drawings (CC0 1.0)",
+            "Test line drawings (CC0 1.0)",
+            "No pictures",
+        ]
+        choice.select_option("none")
+        page.wait_for_function(
+            "() => document.querySelector('[data-exercise-pictures-status]')"
+            ".textContent === 'Saved.'",
+            timeout=10000,
+        )
+        assert prefs.load(runtime.settings.data_dir)["exercise_pictures"] == "none"
+        assert page.evaluate(WIDTH) == PHONE["width"]
+        violations = page.evaluate(AXE, ["[data-exercise-pictures]", AXE_TAGS])
+        assert violations == [], violations
+        assert errors == []
+        browser.close()
+
+
+def test_settings_shows_no_choice_with_one_set(runtime, monkeypatch, tmp_path) -> None:
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    root = tmp_path / "sets"
+    root.mkdir()
+    (root / "test-line").symlink_to(FIXTURES / "test-line", target_is_directory=True)
+    monkeypatch.setattr(exercise_pictures, "ROOT", root)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_context(viewport=PHONE).new_page()
+        page.goto(f"{base}/#/settings/system")
+        page.locator("[data-about-host] [data-about]").wait_for(timeout=15000)
+        page.wait_for_load_state("networkidle")
+        assert page.locator("[data-exercise-pictures]").count() == 0
+        browser.close()
