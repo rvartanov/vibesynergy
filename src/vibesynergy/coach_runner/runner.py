@@ -40,13 +40,13 @@ from vibesynergy.coach_runner import (
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
     PLAN,
-    SIGNED_OUT,
     AnthropicClient,
     ModelClient,
     ModelError,
     OpenAICompatClient,
     ResponsesClient,
     request_options,
+    token_failure,
 )
 from vibesynergy.coach_runner.model import capabilities as model_capabilities
 from vibesynergy.coach_runner.tools import (
@@ -663,8 +663,9 @@ def signed_in_client(rt, provider: str) -> ModelClient | None:
         if cfg["api"] == "responses":
             return ResponsesClient(cfg["base_url"], token)
         return AnthropicClient(token=token, base_url=cfg.get("base_url") or None)
-    except ValueError as exc:  # the sign-in ended (refresh refused): sign in again
-        raise RunnerError(SIGNED_OUT, retry=False) from exc
+    except ValueError as exc:  # no token: signed out, or the provider was not reachable
+        failure = token_failure(exc)
+        raise RunnerError(str(failure), retry=failure.retry) from exc
 
 
 def run_cost(provider: str, model: Any, counts: dict[str, int], model_name: str | None) -> float:

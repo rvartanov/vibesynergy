@@ -19,17 +19,51 @@ from starlette.testclient import TestClient
 
 AUTH = "https://auth.example.test"
 API = "https://api.example.test/v1"
-ISSUED = "oaiapp_madeup123"
+ISSUED = "oaiapp_madeup123"  # the registration of the first made-up account
 
 
-def jwt(claims: dict[str, Any]) -> str:
+def _part(value: bytes) -> str:
     import base64
 
-    def part(value: dict[str, Any]) -> str:
-        raw = json.dumps(value).encode()
-        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
 
-    return f"{part({'alg': 'none'})}.{part(claims)}.sig"
+
+class Signer:
+    """A made-up RSA key that signs ID tokens (RS256) and publishes itself as a JWKS."""
+
+    def __init__(self) -> None:
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
+        self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        self.kid = secrets.token_hex(6)
+
+    def jwks(self) -> dict[str, Any]:
+        numbers = self.key.public_key().public_numbers()
+
+        def b64int(value: int) -> str:
+            return _part(value.to_bytes((value.bit_length() + 7) // 8, "big"))
+
+        return {
+            "keys": [
+                {
+                    "kty": "RSA",
+                    "kid": self.kid,
+                    "alg": "RS256",
+                    "use": "sig",
+                    "n": b64int(numbers.n),
+                    "e": b64int(numbers.e),
+                }
+            ]
+        }
+
+    def sign(self, claims: dict[str, Any], *, alg: str = "RS256") -> str:
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+
+        head = _part(json.dumps({"alg": alg, "kid": self.kid, "typ": "JWT"}).encode())
+        body = _part(json.dumps(claims).encode())
+        signature = self.key.sign(f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
+        return f"{head}.{body}.{_part(signature)}"
 
 
 def signin_config() -> dict[str, Any]:
@@ -55,8 +89,15 @@ class FakeProvider:
             "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
         )
         self.replies: list[Any] = []  # what /responses streams, one per call
+        self.signer = Signer()
+        self.account = "user-1"  # who signs in at the fake's sign-in page
+        self.registrations: dict[str, str] = {"user-1": ISSUED}  # account -> issued client id
+        self.id_token_claims: dict[str, Any] = {}  # extra or changed claims, for the tests
+        self.token_error: tuple[str, int] | None = None  # (error, status) for every token call
         self.app = Starlette(
             routes=[
+                Route("/.well-known/openid-configuration", self.discovery),
+                Route("/jwks", self.jwks),
                 Route("/authorize", self.authorize),
                 Route("/token", self.token, methods=["POST"]),
                 Route("/revoke", self.revoke, methods=["POST"]),
@@ -70,33 +111,52 @@ class FakeProvider:
 
     # -- OAuth ------------------------------------------------------------------------------
 
+    async def discovery(self, request: Request) -> Response:
+        return JSONResponse({"issuer": AUTH, "jwks_uri": f"{AUTH}/jwks"})
+
+    async def jwks(self, request: Request) -> Response:
+        return JSONResponse(self.signer.jwks())
+
     async def authorize(self, request: Request) -> Response:
         q = request.query_params
         assert q["code_challenge_method"] == "S256" and q["response_type"] == "code"
         code = secrets.token_urlsafe(12)
-        client_id = ISSUED if q["client_id"] == "dynamic_agent_client" else q["client_id"]
+        dynamic = q["client_id"] == "dynamic_agent_client"
+        if dynamic:  # each account gets its own registration of the app
+            self.registrations[self.account] = f"oaiapp_{secrets.token_hex(4)}"
+            if self.account == "user-1":
+                self.registrations["user-1"] = ISSUED
+        own = self.registrations.get(self.account)
+        # A registration of another account comes back as this account's own (or a new one).
+        other = q["client_id"] in self.registrations.values() and q["client_id"] != own
+        if other and not own:
+            own = self.registrations[self.account] = f"oaiapp_{secrets.token_hex(4)}"
+        client_id = own if dynamic or other else q["client_id"]
         self.codes[code] = {
+            "account": self.account,
             "client_id": client_id,
             "challenge": q["code_challenge"],
             "redirect_uri": q["redirect_uri"],
             "nonce": q.get("nonce", ""),
         }
         back = {"code": code, "state": q["state"], "scope": self.grant_scope}
-        if q["client_id"] == "dynamic_agent_client":
+        if dynamic or other:
             back["client_id"] = client_id
         return RedirectResponse(f"{q['redirect_uri']}?{urlencode(back)}", status_code=302)
 
-    def _tokens(self, client_id: str, nonce: str = "") -> dict[str, Any]:
+    def _tokens(self, client_id: str, nonce: str = "", account: str = "user-1") -> dict[str, Any]:
         access, refresh = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
         self.access_tokens = {access}
         self.refresh_tokens = {refresh}
-        claims = {"iss": AUTH, "aud": client_id, "exp": time.time() + 3600, "sub": "user-1"}
+        claims = {"iss": AUTH, "aud": client_id, "exp": time.time() + 3600, "sub": account}
         if nonce:
             claims["nonce"] = nonce
+        claims.update(self.id_token_claims)
+        claims = {k: v for k, v in claims.items() if v is not None}
         return {
             "access_token": access,
             "refresh_token": refresh,
-            "id_token": jwt(claims),
+            "id_token": self.signer.sign(claims),
             "token_type": "Bearer",
             "expires_in": 3600,
             "scope": self.grant_scope,
@@ -108,6 +168,8 @@ class FakeProvider:
 
         form = dict(await request.form())
         self.token_forms.append(form)
+        if self.token_error:
+            return JSONResponse({"error": self.token_error[0]}, status_code=self.token_error[1])
         if form["grant_type"] == "authorization_code":
             found = self.codes.pop(form["code"], None)
             digest = hashlib.sha256(form.get("code_verifier", "").encode()).digest()
@@ -119,7 +181,7 @@ class FakeProvider:
                 or found["client_id"] != form["client_id"]
             ):
                 return JSONResponse({"error": "invalid_grant"}, status_code=400)
-            return JSONResponse(self._tokens(found["client_id"], found["nonce"]))
+            return JSONResponse(self._tokens(found["client_id"], found["nonce"], found["account"]))
         if form["grant_type"] == "refresh_token":
             if form["refresh_token"] not in self.refresh_tokens:
                 return JSONResponse({"error": "refresh_token_reused"}, status_code=400)
@@ -195,22 +257,29 @@ class RequestsAdapter:
 
     def __init__(self, fake: FakeProvider) -> None:
         self.client = TestClient(fake.app, base_url=API)
+        self.calls: list[dict[str, Any]] = []
+        self.replies: list[_Reply] = []
 
-    def __call__(self, url, json=None, headers=None, timeout=None, stream=False):
-        reply = self.client.post(url, json=json, headers=headers)
-        return _Reply(reply)
+    def __call__(self, url, json=None, headers=None, **kwargs):
+        self.calls.append(kwargs)
+        reply = _Reply(self.client.post(url, json=json, headers=headers))
+        self.replies.append(reply)
+        return reply
 
 
 class _Reply:
     def __init__(self, reply) -> None:
         self.status_code = reply.status_code
         self._reply = reply
+        self.closed = False
 
     def json(self):
         return self._reply.json()
 
-    def iter_lines(self, decode_unicode=True):
-        yield from self._reply.text.splitlines()
+    def iter_content(self, chunk_size=1):
+        body = self._reply.content
+        for at in range(0, len(body), chunk_size):
+            yield body[at : at + chunk_size]
 
     def close(self) -> None:
-        pass
+        self.closed = True

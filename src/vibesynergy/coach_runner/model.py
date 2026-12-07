@@ -188,7 +188,7 @@ class AnthropicClient:
                 try:
                     self._bearer = self._token(rejected=self._bearer)
                 except ValueError as exc:
-                    raise ModelError(SIGNED_OUT, retry=False) from exc
+                    raise token_failure(exc) from exc
                 self._client = self._with_token(self._bearer)
                 return fn()
         except (sdk.AuthenticationError, sdk.PermissionDeniedError) as exc:
@@ -216,6 +216,19 @@ PLAN_LIMIT = (
     "Your plan's usage limit for the AI coach is reached. Check your usage with the provider."
 )
 BROKE_OFF = "the answer broke off before it was complete"
+SIGNIN_UNREACHABLE = (
+    "The provider's sign-in could not be checked just now. It is tried again later."
+)
+
+
+def token_failure(exc: Exception) -> ModelError:
+    """A signed-in token that could not be had: a provider that could not be reached (or
+    answered oddly) is tried again later; a refused or missing link means sign in again."""
+    if getattr(exc, "code", "") in ("network", "token_failed"):
+        return ModelError(SIGNIN_UNREACHABLE, retry=True)
+    return ModelError(SIGNED_OUT, retry=False)
+
+
 PLAN_NOT_ELIGIBLE = "This account's plan cannot be used by the AI coach. Use an API key instead."
 PLAN_UNAVAILABLE = (
     "The provider could not check your plan's usage just now. It is tried again later."
@@ -456,6 +469,8 @@ class ResponsesClient:
     """
 
     NAMESPACE = "coach"
+    DEADLINE_S = 900.0  # one whole answer, however slowly it streams
+    MAX_LINE = 1_000_000  # one server-sent event line, in bytes
 
     def __init__(self, base_url: str, token: TokenSource, *, http=None) -> None:
         import requests
@@ -622,13 +637,32 @@ class ResponsesClient:
         label = f" ({code})" if code.replace("_", "").isalnum() else ""
         return ModelError(f"API error {status}{label}", retry=status >= 500 or status == 0)
 
-    @staticmethod
-    def _events(response) -> Any:
+    @classmethod
+    def _lines(cls, response) -> Any:
+        """The lines of the stream, refusing one longer than ``MAX_LINE`` and a stream that
+        runs past ``DEADLINE_S``."""
+        import time
+
+        deadline = time.monotonic() + cls.DEADLINE_S
+        buffer = b""
+        for chunk in response.iter_content(chunk_size=16384):
+            buffer += chunk.encode() if isinstance(chunk, str) else chunk
+            while b"\n" in buffer:
+                line, buffer = buffer.split(b"\n", 1)
+                if len(line) > cls.MAX_LINE or time.monotonic() > deadline:
+                    raise ModelError(BROKE_OFF, retry=True)
+                yield line.rstrip(b"\r").decode("utf-8", "replace")
+            if len(buffer) > cls.MAX_LINE or time.monotonic() > deadline:
+                raise ModelError(BROKE_OFF, retry=True)
+        if buffer:
+            yield buffer.decode("utf-8", "replace")
+
+    @classmethod
+    def _events(cls, response) -> Any:
         """The server-sent events of a streamed answer, as dicts."""
         import json
 
-        for raw in response.iter_lines(decode_unicode=True):
-            line = raw if isinstance(raw, str) else raw.decode("utf-8", "replace")
+        for line in cls._lines(response):
             if not line.startswith("data:"):
                 continue
             payload = line[5:].strip()
@@ -662,16 +696,22 @@ class ResponsesClient:
             }
             try:
                 response = self._http(
-                    self._url, json=body, headers=headers, timeout=600, stream=True
+                    self._url,
+                    json=body,
+                    headers=headers,
+                    timeout=(15, 300),
+                    stream=True,
+                    allow_redirects=False,  # the token goes to this address only
                 )
             except self._requests.RequestException as exc:
                 raise ModelError("could not reach the API", retry=True) from exc
             status = getattr(response, "status_code", 200)
             if status == 401 and not refreshed:
                 refreshed = True
+                self._close(response)
                 self._bearer = self._signed_in(self._bearer)
                 continue
-            if status >= 400:
+            if status >= 300:
                 try:
                     found = response.json()
                 except (ValueError, AttributeError):
@@ -689,14 +729,24 @@ class ResponsesClient:
                     dropped = True  # leave the field out that the plan path does not take
                     body.pop(top)
                     continue
+                self._close(response)
                 raise self._error(status, found)
-            return self._read(response, on_text, stop)
+            try:
+                return self._read(response, on_text, stop)
+            finally:
+                self._close(response)
+
+    @staticmethod
+    def _close(response) -> None:
+        close = getattr(response, "close", None)
+        if callable(close):
+            close()
 
     def _signed_in(self, rejected: str | None) -> str:
         try:
             return self._token(rejected=rejected)
-        except ValueError as exc:  # OAuthError: no link, or the refresh was refused
-            raise ModelError(SIGNED_OUT, retry=False) from exc
+        except ValueError as exc:  # OAuthError: no link, a refused refresh, or unreachable
+            raise token_failure(exc) from exc
 
     def _read(self, response, on_text, stop) -> dict[str, Any]:
         texts: list[str] = []
@@ -708,9 +758,7 @@ class ResponsesClient:
                 if delta:
                     on_text(delta)
                 if stop is not None and stop():
-                    close = getattr(response, "close", None)
-                    if callable(close):
-                        close()
+                    self._close(response)
                     text = "".join(texts)
                     content = [{"type": "text", "text": text}] if text else []
                     return {

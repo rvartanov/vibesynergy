@@ -4596,7 +4596,8 @@
  "Unlinked here. To end the access at the provider too, disconnect VibeSynergy in your account settings there.": "Hier ontkoppeld. Om de toegang ook bij de aanbieder te beëindigen, koppel je VibeSynergy los in je accountinstellingen daar.",
  "Sign-in is not set up for this provider": "Inloggen is voor deze aanbieder niet ingesteld",
  "The sign-in came back for another registration": "Het inloggen kwam terug voor een andere registratie",
- "The sign-in came back with an ID token for someone else": "Het inloggen kwam terug met de gegevens van iemand anders",
+ "The provider sent no ID token": "De aanbieder stuurde geen identiteitsbewijs mee",
+ "No issuer is set to check the ID token against": "Er is geen uitgever ingesteld om het identiteitsbewijs mee te controleren",
  "Paste the whole address from the address bar after signing in": "Plak na het inloggen het hele adres uit de adresbalk",
  "Not signed in to this provider": "Niet ingelogd bij deze aanbieder",
  "Log in first": "Log eerst in",
@@ -4605,5 +4606,6 @@
  "Your plan's usage limit for the AI coach is reached. Check your usage with the provider.": "De gebruikslimiet van je abonnement voor de AI-coach is bereikt. Bekijk je gebruik bij de aanbieder.",
  "This account's plan cannot be used by the AI coach. Use an API key instead.": "Het abonnement van dit account kan niet door de AI-coach worden gebruikt. Gebruik een API-sleutel.",
  "The provider could not check your plan's usage just now. It is tried again later.": "De aanbieder kon het gebruik van je abonnement nu niet controleren. Het wordt later opnieuw geprobeerd.",
+ "The provider's sign-in could not be checked just now. It is tried again later.": "Het inloggen bij de aanbieder kon nu niet worden gecontroleerd. Het wordt later opnieuw geprobeerd.",
  "Your AI coach can run on your own plan with a provider instead of an API key, where the provider allows it: Settings → AI coach → AI providers → Sign in. Runs on it show as included in your plan, and Unlink ends it.": "Je AI-coach kan op je eigen abonnement bij een aanbieder draaien in plaats van op een API-sleutel, waar de aanbieder dat toestaat: Instellingen → AI-coach → AI-aanbieders → Inloggen. Runs daarop staan als inbegrepen in je abonnement, en Ontkoppelen beëindigt het."
 }

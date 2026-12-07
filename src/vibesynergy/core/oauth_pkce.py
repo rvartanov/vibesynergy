@@ -12,6 +12,8 @@ VibeSynergy signs in to other services in more than one place: RunSynergy's MCP
 - a valid access token, refreshed under the secret store's file lock shortly before it
   expires or when the provider just refused the current one, so two processes never race a
   rotating refresh token;
+- an OpenID Connect ID token checked: RS256 signature against the provider's published keys
+  (JWKS, found through its discovery document and cached), issuer, audience, expiry, nonce;
 - revocation at the provider, best effort.
 
 Codes, verifiers and tokens never leave the encrypted secret store: not to a page, a log line,
@@ -23,7 +25,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import secrets as pysecrets
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
@@ -111,7 +115,8 @@ def begin(
         "created": time.time(),
         **(extra or {}),
     }
-    store.set(name, pending)
+    with store.lock(name):
+        store.set(name, pending)
     return {**pending, "challenge": challenge}
 
 
@@ -127,36 +132,50 @@ def take_pending(
 ) -> dict[str, Any]:
     """The pending attempt for ``state``, used up whatever happens next. Refused when there
     is none, the state differs, it is older than ``ttl_s``, it was made for another redirect
-    address, or (``check_session``) another portal session started it."""
-    pending = store.get(name)
-    store.delete(name)  # one use
+    address, or (``check_session``) another portal session started it. A request from
+    another session (or none) is refused without using the attempt up, so it cannot cancel
+    the athlete's own sign-in. Read and removed under the store's lock: one use, also across
+    processes."""
+    with store.lock(name):
+        pending = store.get(name)
+        if (
+            check_session
+            and isinstance(pending, dict)
+            and not hmac.compare_digest(str(pending.get("session") or ""), session_tag(session_id))
+        ):
+            raise OAuthError("state_invalid", "This sign-in has expired; start again")
+        store.delete(name)  # one use
     if (
         not isinstance(pending, dict)
         or not state
         or not hmac.compare_digest(str(pending.get("state") or ""), state)
         or time.time() - float(pending.get("created") or 0) > ttl_s
         or (redirect_uri is not None and pending.get("redirect_uri") != redirect_uri)
-        or (
-            check_session
-            and not hmac.compare_digest(str(pending.get("session") or ""), session_tag(session_id))
-        )
     ):
         raise OAuthError("state_invalid", "This sign-in has expired; start again")
     return pending
 
 
+# Token endpoint errors that mean the grant itself is gone: sign in again. Anything else
+# (a broken request, an unknown client, a server error) leaves the link as it is.
+REAUTH_ERRORS = ("invalid_grant", "invalid_refresh_token", "refresh_token_")
+
+
 def token_request(
     url: str, form: dict[str, str], client: httpx2.Client, *, who: str = "The provider"
 ) -> dict[str, Any]:
-    """One form POST to a token endpoint. A refused grant is ``reauth`` (sign in again)."""
+    """One form POST to a token endpoint. A refused grant is ``reauth`` (sign in again); a
+    provider that cannot be reached is ``network``; any other refusal ``token_failed``."""
+    if not secure_url(url):
+        raise OAuthError("token_failed", f"{who} has no secure token address")
     try:
         reply = client.post(url, data=form)
     except httpx2.HTTPError:
         raise OAuthError("network", f"{who} could not be reached") from None
     body = json_body(reply)
     if reply.status_code != 200 or not body.get("access_token"):
-        if reply.status_code in (400, 401) or str(body.get("error") or "").startswith(
-            ("invalid_grant", "invalid_refresh_token", "refresh_token_", "token_expired")
+        if reply.status_code in (400, 401) and str(body.get("error") or "").startswith(
+            REAUTH_ERRORS
         ):
             raise OAuthError("reauth", "Sign in again")
         raise OAuthError("token_failed", f"{who} did not hand out a token")
@@ -195,11 +214,13 @@ def access_token(
     rejected: str | None = None,
     margin_s: float = REFRESH_MARGIN_S,
     missing: OAuthError | None = None,
+    drop_on_reauth: bool = False,
 ) -> str:
     """A valid access token from the token set ``name``. Refreshed (and saved, with the
     rotated refresh token) under the store's lock when it is about to expire, or when the
     provider just ``rejected`` this one. ``refresh`` gets the token set and returns the token
-    response; it raises ``OAuthError`` when the refresh is refused."""
+    response; it raises ``OAuthError`` when the refresh is refused. ``drop_on_reauth``: a
+    refused grant also deletes the token set, inside the same lock."""
     with store.lock(name):
         tokens = store.get(name)
         if not isinstance(tokens, dict) or not tokens.get("access_token"):
@@ -208,9 +229,14 @@ def access_token(
         # Another process may have refreshed already: only a rejected *current* token counts.
         if fresh and (rejected is None or rejected != tokens["access_token"]):
             return str(tokens["access_token"])
-        if not tokens.get("refresh_token"):
-            raise OAuthError("reauth", "Sign in again")
-        return str(save_tokens(store, name, refresh(tokens), tokens)["access_token"])
+        try:
+            if not tokens.get("refresh_token"):
+                raise OAuthError("reauth", "Sign in again")
+            return str(save_tokens(store, name, refresh(tokens), tokens)["access_token"])
+        except OAuthError as exc:
+            if drop_on_reauth and exc.code == "reauth":
+                store.delete(name)
+            raise
 
 
 def revoke(
@@ -229,3 +255,118 @@ def revoke(
     except httpx2.HTTPError:
         return False
     return reply.status_code == 200
+
+
+# -- ID tokens -------------------------------------------------------------------------------
+
+KEYS_TTL_S = 3600
+_keys_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+_keys_url_cache: dict[str, tuple[float, str]] = {}
+_keys_lock = threading.Lock()
+
+
+def _b64(value: str) -> bytes:
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+
+def _get_json(url: str, client: httpx2.Client, who: str) -> dict[str, Any]:
+    if not secure_url(url):
+        raise OAuthError("token_failed", f"{who} has no secure key address")
+    try:
+        reply = client.get(url)
+    except httpx2.HTTPError:
+        raise OAuthError("network", f"{who} could not be reached") from None
+    if reply.status_code != 200:
+        raise OAuthError("token_failed", f"{who} did not publish its keys")
+    return json_body(reply)
+
+
+def jwks_uri(issuer: str, client: httpx2.Client, *, who: str = "The provider") -> str:
+    """The key address from the issuer's discovery document (cached with the keys)."""
+    url = issuer.rstrip("/") + "/.well-known/openid-configuration"
+    with _keys_lock:
+        found = _keys_url_cache.get(url)
+        if found and time.time() - found[0] < KEYS_TTL_S:
+            return found[1]
+    doc = _get_json(url, client, who)
+    keys_url = str(doc.get("jwks_uri") or "")
+    if str(doc.get("issuer") or "").rstrip("/") != issuer.rstrip("/") or not secure_url(keys_url):
+        raise OAuthError("token_failed", f"{who} published another issuer or no keys")
+    with _keys_lock:
+        _keys_url_cache[url] = (time.time(), keys_url)
+    return keys_url
+
+
+def _keys(url: str, client: httpx2.Client, who: str, *, fresh: bool) -> list[dict[str, Any]]:
+    with _keys_lock:
+        found = _keys_cache.get(url)
+        if not fresh and found and time.time() - found[0] < KEYS_TTL_S:
+            return found[1]
+    keys = [k for k in _get_json(url, client, who).get("keys") or [] if isinstance(k, dict)]
+    with _keys_lock:
+        _keys_cache[url] = (time.time(), keys)
+    return keys
+
+
+def _verify_rs256(jwk: dict[str, Any], signed: bytes, signature: bytes) -> bool:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    try:
+        key = rsa.RSAPublicNumbers(
+            int.from_bytes(_b64(str(jwk["e"])), "big"), int.from_bytes(_b64(str(jwk["n"])), "big")
+        ).public_key()
+        key.verify(signature, signed, padding.PKCS1v15(), hashes.SHA256())
+    except (InvalidSignature, KeyError, ValueError, TypeError):
+        return False
+    return True
+
+
+def verify_id_token(
+    token: str,
+    *,
+    keys_url: str,
+    issuer: str,
+    client_id: str,
+    nonce: str,
+    client: httpx2.Client,
+    who: str = "The provider",
+) -> dict[str, Any]:
+    """The claims of an ID token whose RS256 signature checks out against the provider's
+    published keys, for this issuer, this client, not expired, with this attempt's nonce.
+    Anything else is refused (``token_failed``): fail closed."""
+    refused = OAuthError("token_failed", f"{who} sent an ID token that does not check out")
+    try:
+        head_b64, body_b64, sig_b64 = token.split(".")
+        header = json.loads(_b64(head_b64))
+        claims = json.loads(_b64(body_b64))
+        signature = _b64(sig_b64)
+    except ValueError:
+        raise refused from None
+    if not isinstance(header, dict) or not isinstance(claims, dict) or header.get("alg") != "RS256":
+        raise refused
+    signed = f"{head_b64}.{body_b64}".encode()
+    kid = header.get("kid")
+    for fresh in (False, True):  # an unknown key id: the provider may have rotated its keys
+        keys = [
+            k
+            for k in _keys(keys_url, client, who, fresh=fresh)
+            if k.get("kty") == "RSA" and (kid is None or k.get("kid") == kid)
+        ]
+        if keys:
+            break
+    if not any(_verify_rs256(k, signed, signature) for k in keys):
+        raise refused
+    audience = claims.get("aud")
+    audiences = audience if isinstance(audience, list) else [audience]
+    if (
+        str(claims.get("iss") or "").rstrip("/") != issuer.rstrip("/")
+        or client_id not in audiences
+        or not isinstance(claims.get("exp"), int | float)
+        or float(claims["exp"]) < time.time()
+        or not nonce
+        or not hmac.compare_digest(str(claims.get("nonce") or ""), nonce)
+    ):
+        raise refused
+    return claims

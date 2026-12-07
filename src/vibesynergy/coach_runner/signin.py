@@ -25,8 +25,6 @@ learns only linked or not, when it was linked and last used, and whether a sign-
 
 from __future__ import annotations
 
-import base64
-import json
 import logging
 import time
 import uuid
@@ -65,6 +63,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "token_url": "https://auth.openai.com/api/accounts/oauth/token",
         "revocation_url": "https://auth.openai.com/api/accounts/oauth/revoke",
         "issuer": "https://auth.openai.com",
+        "jwks_uri": "",  # from the issuer's discovery document
         "scopes": "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
         "required_scope": "chatgpt.tokens.use.direct",
         "resource": "https://api.openai.com/v1",
@@ -81,6 +80,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "token_url": "",
         "revocation_url": "",
         "issuer": "",
+        "jwks_uri": "",
         "scopes": "",
         "required_scope": "",
         "resource": "",
@@ -98,6 +98,7 @@ SETTABLE = (
     "token_url",
     "revocation_url",
     "issuer",
+    "jwks_uri",
     "scopes",
     "resource",
     "base_url",
@@ -150,11 +151,10 @@ def missing(rt, provider: str) -> str | None:
     for key in ("authorize_url", "token_url"):
         if not oauth_pkce.secure_url(cfg.get(key)):
             return "no_endpoints"
-    if (
-        cfg["api"] == "messages"
-        and cfg.get("base_url")
-        and not oauth_pkce.secure_url(cfg["base_url"])
-    ):
+    for key in ("base_url", "revocation_url", "jwks_uri"):
+        if cfg.get(key) and not oauth_pkce.secure_url(cfg[key]):
+            return "no_endpoints"
+    if cfg["api"] == "responses" and not cfg.get("base_url"):
         return "no_endpoints"
     return None
 
@@ -231,34 +231,24 @@ def start(rt, provider: str, *, session_id: str | None, page_origin: str | None)
     return {"url": f"{cfg['authorize_url']}?{urlencode(params)}", "mode": mode}
 
 
-def _claims(id_token: str) -> dict[str, Any]:
-    """The claims of an ID token. Its signature is not checked: the token came straight from
-    the provider's token endpoint over TLS, which OpenID Connect Core 3.1.3.7 accepts in place
-    of the signature for the code flow. Issuer, audience, expiry and nonce are checked."""
-    try:
-        payload = id_token.split(".")[1]
-        payload += "=" * (-len(payload) % 4)
-        found = json.loads(base64.urlsafe_b64decode(payload))
-    except (IndexError, ValueError):
-        return {}
-    return found if isinstance(found, dict) else {}
-
-
-def _check_id_token(cfg: dict[str, Any], body: dict[str, Any], client_id: str, nonce: str) -> None:
+def _check_id_token(
+    cfg: dict[str, Any], body: dict[str, Any], client_id: str, nonce: str, http: httpx2.Client
+) -> dict[str, Any]:
+    """The verified claims of the ID token (signature against the provider's published keys,
+    issuer, audience, expiry, nonce); {} when the sign-in asked for none. Fail closed: an
+    ID token that cannot be checked is refused."""
     token = body.get("id_token")
     if not token:
-        return
-    claims = _claims(str(token))
-    audience = claims.get("aud")
-    audiences = audience if isinstance(audience, list) else [audience]
-    issuer = str(cfg.get("issuer") or "").rstrip("/")
-    if (
-        (issuer and str(claims.get("iss") or "").rstrip("/") != issuer)
-        or client_id not in audiences
-        or float(claims.get("exp") or 0) < time.time()
-        or ("nonce" in claims and claims.get("nonce") != nonce)
-    ):
-        raise OAuthError("token_failed", "The sign-in came back with an ID token for someone else")
+        if "openid" in str(cfg.get("scopes") or "").split():
+            raise OAuthError("token_failed", "The provider sent no ID token")
+        return {}
+    issuer = str(cfg.get("issuer") or "")
+    if not issuer:
+        raise OAuthError("token_failed", "No issuer is set to check the ID token against")
+    keys_url = str(cfg.get("jwks_uri") or "") or oauth_pkce.jwks_uri(issuer, http)
+    return oauth_pkce.verify_id_token(
+        str(token), keys_url=keys_url, issuer=issuer, client_id=client_id, nonce=nonce, client=http
+    )
 
 
 def _audit(rt, action: str, provider: str, extra: dict[str, Any] | None = None) -> None:
@@ -306,6 +296,10 @@ def complete(
         # Kept before the exchange, so a retry signs in again instead of registering anew.
         store.set(_client_doc(provider), {"client_id": client_id, "at": time.time()})
     elif returned and returned != client_id:
+        # Another account (with its own registration) signed in: forget the kept client id,
+        # so the next attempt registers again instead of failing the same way for good.
+        if cfg["registration"] == "dynamic":
+            store.delete(_client_doc(provider))
         raise OAuthError("state_invalid", "The sign-in came back for another registration")
     form = {
         "grant_type": "authorization_code",
@@ -320,21 +314,22 @@ def complete(
     http = client or oauth_pkce.http_client()
     try:
         body = oauth_pkce.token_request(cfg["token_url"], form, http)
+        claims = _check_id_token(cfg, body, client_id, str(pending.get("nonce") or ""), http)
     finally:
         if own:
             http.close()
-    _check_id_token(cfg, body, client_id, str(pending.get("nonce") or ""))
     granted = set(str(body.get("scope") or "").split())
     if cfg.get("required_scope") and body.get("scope") and cfg["required_scope"] not in granted:
         raise OAuthError("no_plan", "Using your plan was not allowed in the sign-in")
-    if cfg["registration"] == "static":
-        store.set(_client_doc(provider), {"client_id": client_id, "at": time.time()})
+    # The account is the ID token's subject; the registration is kept with it.
+    account = str(claims.get("sub") or "")
+    store.set(_client_doc(provider), {"client_id": client_id, "sub": account, "at": time.time()})
     with store.lock(_tokens_doc(provider)):
         oauth_pkce.save_tokens(
             store,
             _tokens_doc(provider),
             body,
-            keep={"client_id": client_id, "linked_at": utc_now().isoformat()},
+            keep={"client_id": client_id, "sub": account, "linked_at": utc_now().isoformat()},
         )
     _audit(rt, "coach_runner.signin.linked", provider)
     _forget_model_list(rt, provider)
@@ -389,10 +384,10 @@ def access_token(rt, provider: str, *, rejected: str | None = None, client=None)
             refresh,
             rejected=rejected,
             missing=OAuthError("not_linked", "Not signed in to this provider"),
+            drop_on_reauth=True,  # a refused grant ends the link, inside the lock
         )
     except OAuthError as exc:
         if exc.code == "reauth":
-            store.delete(_tokens_doc(provider))
             _audit(rt, "coach_runner.signin.expired", provider)
         raise
     _mark_used(rt, provider)
@@ -439,6 +434,9 @@ def unlink(rt, provider: str, client: httpx2.Client | None = None) -> dict[str, 
         was = bool(tokens)
         store.delete(_tokens_doc(provider))
         store.delete(_used_doc(provider))
+        if cfg["registration"] == "dynamic":
+            # The next sign-in registers again, so it may be another account.
+            store.delete(_client_doc(provider))
     if was:
         _audit(rt, "coach_runner.signin.unlinked", provider, {"revoked": revoked})
         _forget_model_list(rt, provider)

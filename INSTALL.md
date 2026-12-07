@@ -156,8 +156,8 @@ usage* to open-source and locally hosted apps (a preview;
 VibeSynergy registers itself at the first sign-in and gets its own client id from OpenAI; no
 id of another product is used. What to know:
 
-- It needs a ChatGPT plan that allows this (Plus or Pro), and your consent to "use your
-  ChatGPT plan" in the sign-in. The AI coach's use then counts against that plan, with the
+- It needs a ChatGPT plan that allows it, and your consent to "use your ChatGPT plan" in
+  the sign-in. The AI coach's use then counts against that plan, with the
   limits you set at [chatgpt.com/settings/usage](https://chatgpt.com/settings/usage); the
   cost report shows those runs as "included in your plan", and the monthly dollar limit
   covers API-key runs only.
@@ -174,7 +174,7 @@ id of another product is used. What to know:
 - To switch it off: `[coach_runner.signin.openai] enabled = false` in the config.
 
 **Anthropic: not offered to other apps.** Anthropic does not allow other apps to offer
-sign-in with a Claude account or to use Free, Pro, Max or Ultra plan credentials, unless
+sign-in with a Claude account or to use Claude plan credentials, unless
 Anthropic approved that beforehand
 ([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
 [Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview)). VibeSynergy ships
@@ -189,9 +189,14 @@ client_id = "<the client id Anthropic issued to you>"
 authorize_url = "https://…"
 token_url = "https://…"
 revocation_url = "https://…"   # optional
+issuer = "https://…"           # needed when the sign-in returns an ID token
+jwks_uri = "https://…"         # optional: else found through the issuer's discovery document
 scopes = "…"
 base_url = "https://…"         # optional: another API address
 ```
+
+An ID token from the sign-in is only accepted when its signature checks out against the
+provider's published keys and it names this issuer, this client and this sign-in attempt.
 
 The same keys can override OpenAI's defaults (`client_id` for a client id you requested from
 OpenAI, the endpoints for a test server). xAI offers no sign-in to other apps; it takes a key.
