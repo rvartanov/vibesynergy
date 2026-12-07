@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- On your phone the Today and Diary tabs now sit above the page on both, in the same place,
+  instead of below Today.
 - Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the
   models your provider offers, fetched with your own key, newest first with their names,
   with a refresh button and when the list was fetched. When the provider can't be reached
