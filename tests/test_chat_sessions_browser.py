@@ -147,19 +147,19 @@ def test_the_model_levels_in_the_settings(rt) -> None:
         assert "claude-test-heavy-9" in heavy.locator("[data-level-line]").inner_text()
 
         # A task shows its own model fields only for "own".
-        weekly = page.locator("details.coach-task:has([name=task-level-weekly])")
-        weekly.locator(":scope > summary").click()
-        own = page.locator("[data-own-fields=weekly]")
+        task = page.locator("details.coach-task:has([name=task-level-morning])")
+        task.locator(":scope > summary").click()
+        own = page.locator("[data-own-fields=morning]")
         assert own.is_hidden()
-        page.select_option("[name=task-level-weekly]", "own")
+        page.select_option("[name=task-level-morning]", "own")
         assert own.is_visible()
-        page.select_option("[name=task-level-weekly]", "heavy")
+        page.select_option("[name=task-level-morning]", "heavy")
         page.wait_for_function(
             "() => document.querySelector('[data-runner-status]').textContent === 'Opgeslagen.'",
             timeout=10000,
         )
         page.wait_for_timeout(600)
-        assert runner_settings.load(rt).tasks["weekly"]["level"] == "heavy"
+        assert runner_settings.load(rt).tasks["morning"]["level"] == "heavy"
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
         assert not errors, errors
