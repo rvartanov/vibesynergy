@@ -76,7 +76,7 @@ One current advice per target day. The fixed advice run is the morning task at 0
 the check-in, a note, pain or an injury, a workout, the plan for that day or the next, a
 reply) makes a new version: compared by value against the inputs the newest run started
 from, after a wait of 5 minutes without changes (a note or pain at once), within a daily
-maximum (default 4, with its cost in Settings → AI coach; at the maximum the rules give the
+maximum (the tick box "Limit updates to n per day", default on with 10, #169; unticked there is no daily limit and only the monthly budget stops runs; its cost shows in Settings → AI coach; at the maximum the rules give the
 advice with the reason `limit`). The injury check and check-in reaction run from these
 triggers. Every version stays; only a change of colour, safety level or a session decision
 is mailed. Details: [COACH_RUNNER.md](COACH_RUNNER.md#continuous-advice-90).

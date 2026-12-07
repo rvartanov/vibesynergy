@@ -1297,6 +1297,20 @@ ITEMS: tuple[Item, ...] = (
         "lists it with who, when and why.",
     ),
     Item(
+        "169-update-limit",
+        "you",
+        'Settings → AI coach has a tick box "Limit updates to n per day", on by default with '
+        "10. A number you saved before stays. Untick it and there is no daily limit: only "
+        "your monthly budget stops updates, and quick changes still make one update.",
+    ),
+    Item(
+        "169-ai-update-limit",
+        "ai",
+        "vibesynergy_coach_state has update_limit (limited, max_runs, runs_today): the "
+        "athlete's daily limit on automatic advice updates. limited=false means no daily "
+        "limit; only the monthly budget stops updates.",
+    ),
+    Item(
         "296-period-picker",
         "you",
         "Every page with charts now chooses its period the same way, with the picker the "
