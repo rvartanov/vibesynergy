@@ -596,8 +596,10 @@ Details: [SOURCES.md](SOURCES.md).
   never restricts the sport: a name that says triathlon in whole words ("halve triathlon",
   "Ironman") preselects it, any other name only shows "the name suggests …" (swimrun and
   aquathlon suggest nothing). "No race (stay fit)" is a goal too; it
-  needs a method with `no_race = true`, and until one exists (#287) the builder says so and
-  cannot save it.
+  needs a method with `no_race = true`. The stay-fit method (`method-stayfit`, #287) is one:
+  varied, fitness-focused training over one or more sports in blocks of three or four
+  weeks, with strength and mobility, no peak and no taper. The AI coach makes the plan
+  from it in the chat; its evidence is the article `evidence-stay-fit`.
 - **Training days** (#339): you pick the days you train (at least two) instead of the rest
   days; the others are rest days, and stored rest days are read as the other days. Your
   method places the sessions; two on one day only when the method allows it

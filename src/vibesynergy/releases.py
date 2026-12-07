@@ -1481,6 +1481,23 @@ ITEMS: tuple[Item, ...] = (
         "the text; the publication opener and closer settings are removed.",
     ),
     Item(
+        "287-stay-fit",
+        "you",
+        'With "No race" the plan builder now offers Stay fit: varied training over one or '
+        "more sports, mostly easy with one harder session a week, strength twice a week "
+        "and mobility, in blocks of three or four weeks with a new theme each, without a "
+        "peak. Ask the AI coach in the chat to make the plan.",
+    ),
+    Item(
+        "287-ai-stay-fit",
+        "ai",
+        "The knowledge base has method-stayfit (no_race = true) and evidence-stay-fit with "
+        "the rules FIT-1 to FIT-8: how to plan without a goal race (weekly structures for 3 "
+        "to 7 days and several sports, themed blocks, strength and mobility, progress "
+        "without a race, moving to a race method). Read them with vibesynergy_kb_get or "
+        "vibesynergy_kb_rules.",
+    ),
+    Item(
         "399-sign-in",
         "you",
         "Your AI coach can run on your own plan with a provider instead of an API key, where "
