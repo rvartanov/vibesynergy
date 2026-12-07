@@ -5,19 +5,9 @@ import { get } from "../api.js";
 import { alpha, crossedLimit, limitLines, limitWords, markLimits, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { esc, isNum, number, shortDate, userDateTime } from "../format.js";
 import { N, t } from "../i18n.js";
-import {
-  apiParams,
-  bindPeriodPicker,
-  isoToday,
-  mergePeriodValue,
-  periodPickerHtml,
-  saveStored,
-  writePeriodQuery,
-} from "../period_picker.js";
+import { isoToday, pagePeriod } from "../period_picker.js";
 
-const STORAGE = "vibesynergy.period.body";
 const DEFAULT = { period: "last_12m" };
-const EXTRA = [["last_12m", N("12 months")], ["all", N("All time")]];
 const TREND_DAYS = 7; // the weight trend: average of the weigh-ins in the last 7 days
 const COMPOSITION = [
   ["body.fat_mass", N("Fat mass"), "s2"],
@@ -27,8 +17,8 @@ const DAY_MS = 86400000;
 
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
-  const value = mergePeriodValue(query, STORAGE, DEFAULT, { today });
-  const reply = await get("body", apiParams(value, today));
+  const period = pagePeriod({ screen: "body", route: "#/body", query, today, defaultValue: DEFAULT });
+  const reply = await get("body", period.api());
   if (stale()) return;
   document.title = `${t("Body")} · VibeSynergy`;
   const { data, meta: replyMeta } = reply;
@@ -45,7 +35,7 @@ export async function render(view, { query, meta, stale }) {
   view.innerHTML = `
     <div class="page-head"><h1>${t("Body")}</h1>
       <div class="sub">${esc(shortDate(replyMeta.period.start))} – ${esc(shortDate(replyMeta.period.end))}</div></div>
-    <form class="filters">${periodPickerHtml({ id: "period", value, extra: EXTRA, today })}</form>
+    <form class="filters">${period.html()}</form>
     ${tilesHtml(data, bp, tz)}
     <section class="card">
       <h2>${t("Weight")}</h2>
@@ -63,18 +53,7 @@ export async function render(view, { query, meta, stale }) {
         <div class="chart body-bp" role="img" aria-label="${esc(t("Blood pressure readings"))}"></div>${bpKeyHtml(data.ranges)}${bpTable(bp, tz)}` : `<div class="empty">${t("No blood pressure readings in this period.")}</div>`}
     </section>`;
 
-  bindPeriodPicker(view, {
-    id: "period",
-    value,
-    extra: EXTRA,
-    today,
-    onChange: (next) => {
-      saveStored(STORAGE, next);
-      const params = writePeriodQuery(new URLSearchParams(), next, { defaultValue: DEFAULT });
-      const qs = params.toString();
-      location.hash = `#/body${qs ? `?${qs}` : ""}`;
-    },
-  });
+  period.bind(view);
   if (weights.length) weightChart(view.querySelector(".body-weight"), weights, tz);
   if (hasComposition) compositionChart(view.querySelector(".body-comp"), data.trend);
   if (bp.length) bpChart(view.querySelector(".body-bp"), bp, tz, data.ranges || {});

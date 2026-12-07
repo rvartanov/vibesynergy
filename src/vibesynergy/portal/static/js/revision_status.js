@@ -1,7 +1,7 @@
 // A plan revision in progress, live (#267). After Doorvoeren the season is revised in three
 // steps: the plan builder, then the AI coach's fine-tuning, then the copy to intervals.icu
 // and from there Garmin. One small line says where it is, "Revising the plan… (step 2 of 3:
-// the AI coach is fine-tuning)", next to "Updated · Refresh" in the header, on the plan
+// the AI coach is fine-tuning)", next to "Data from … · Refresh" in the header, on the plan
 // pages and in the builder. It ends with "Plan revised" and a link to the revision, for a
 // few minutes. One poll serves every line: every few seconds while a revision runs, every
 // half minute otherwise, never while the page is hidden. The header line is the polite live

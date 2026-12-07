@@ -7,20 +7,11 @@ import { dropForm, keepForms } from "../dirty_forms.js";
 import { esc, hoursMinutes, km, shortDate, sourceName, sportName, tagName } from "../format.js";
 import { tagChip } from "../symbols.js";
 import { N, t } from "../i18n.js";
-import {
-  apiParams,
-  bindPeriodPicker,
-  mergePeriodValue,
-  periodPickerHtml,
-  saveStored,
-  writePeriodQuery,
-} from "../period_picker.js";
+import { pagePeriod } from "../period_picker.js";
 import { oneOpenPerGroup } from "../accordion.js";
 import { noteActivityHtml } from "./day.js";
 
-const STORAGE = "vibesynergy.period.diary";
 const DEFAULT = { period: "last_1m" };
-const EXTRA = [["all", N("All time")]];
 const KEEP = "diary";
 const CHECKIN_LABELS = {
   sleep_quality: [N("Sleep quality"), N("poor"), N("good")],
@@ -51,10 +42,10 @@ export async function render(view, ctx) {
   const share = meta?.data?.share;
   const write = !share || share.can_write;
   const today = meta.data.today;
-  const value = mergePeriodValue(query, STORAGE, DEFAULT, { today });
+  const period = pagePeriod({ screen: "diary", route: "#/diary", query, today, defaultValue: DEFAULT });
   const q = (query.get("q") || "").trim().slice(0, 200);
   const kind = ["note", "checkin"].includes(query.get("kind")) ? query.get("kind") : "";
-  const params = { ...apiParams(value, today), ...(q ? { q, ...(kind ? { kind } : {}) } : {}) };
+  const params = { ...period.api(), ...(q ? { q, ...(kind ? { kind } : {}) } : {}) };
   const reply = await get("diary", params);
   if (stale()) return;
   document.title = `${t("Diary")} · ${t("Today")} · VibeSynergy`;
@@ -71,7 +62,7 @@ export async function render(view, ctx) {
       <button class="btn" type="submit">${esc(t("Search"))}</button>
       ${q ? `<a class="btn" href="#/diary${periodOnly(query)}">${esc(t("Clear search"))}</a>` : ""}
     </form>
-    <form class="filters">${periodPickerHtml({ id: "period", value, extra: EXTRA, today })}</form>
+    <form class="filters">${period.html()}</form>
     ${write ? noteFormHtml(data, today) : ""}
     <div class="flash" role="status"></div>
     <section class="card" aria-labelledby="diary-days"><h2 id="diary-days">${esc(q ? t("Search results") : t("Day by day"))}</h2>
@@ -90,17 +81,7 @@ export async function render(view, ctx) {
     const qs = next.toString();
     location.hash = `#/diary${qs ? `?${qs}` : ""}`;
   });
-  bindPeriodPicker(view, {
-    id: "period",
-    value,
-    extra: EXTRA,
-    today,
-    onChange: (next) => {
-      saveStored(STORAGE, next);
-      const qs = writePeriodQuery(new URLSearchParams(query), next, { defaultValue: DEFAULT }).toString();
-      location.hash = `#/diary${qs ? `?${qs}` : ""}`;
-    },
-  });
+  period.bind(view);
   if (!write) return;
 
   const flash = (message, tone = "success") => {

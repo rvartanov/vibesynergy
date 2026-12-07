@@ -18,7 +18,7 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, func, select
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.mcp.identity import current_author, current_connection
@@ -262,6 +262,11 @@ def revert(
             "Check-ins are no longer copied to intervals.icu, so that copy can't be undone here."
         )
     with engine.connect() as conn:
+        earlier = _earlier_revert(conn, audit_id)
+        if earlier is not None:
+            # One undo per log entry (#312): a second undo of a delete would add the session
+            # to intervals.icu twice. The repeat gets the first undo's result.
+            return earlier
         raw_id = _calendar_raw_id(conn)
     if before is None and isinstance(after, dict):
         event_id = str(after.get("id") or detail.get("event_id"))
@@ -316,6 +321,46 @@ def revert(
         day=_day(stored.get("start_date_local"), date.today()),
         extra={"reverts": audit_id},
     )
+
+
+def _earlier_revert(conn, audit_id: int) -> dict[str, Any] | None:
+    """The result of an undo already done for that log entry, if any."""
+    found = (
+        conn.execute(
+            select(audit_log.c.id, audit_log.c.detail)
+            .where(
+                audit_log.c.actor == PLAN_ACTOR,
+                audit_log.c.action == "icu.revert",
+                audit_log.c.outcome == "ok",
+                func.json_extract(audit_log.c.detail, "$.reverts") == audit_id,
+            )
+            .order_by(audit_log.c.id)
+            .limit(1)
+        )
+        .mappings()
+        .first()
+    )
+    if found is None:
+        return None
+    detail = found["detail"] or {}
+    after = detail.get("after")
+    before = detail.get("before")
+    version = None
+    if isinstance(after, dict):
+        version = version_token(_updated(after.get("updated")), after)
+    return {
+        "event_id": str(detail.get("event_id")),
+        "external_id": _external(after, before),
+        "version": version,
+        "audit_id": found["id"],
+        "action": "icu.revert",
+        "repeat": True,
+    }
+
+
+def gone(client: IntervalsIcuClient, event_id: str) -> bool:
+    """intervals.icu confirms the event no longer exists (HTTP 404)."""
+    return bool(event_id) and not _still_there(client, event_id)
 
 
 def _require_current(client: IntervalsIcuClient, row: dict, expected: str) -> None:

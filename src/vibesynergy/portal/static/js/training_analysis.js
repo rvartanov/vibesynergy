@@ -273,15 +273,17 @@ function spansMonth(changes) {
 
 /** VO2max and fitness age over the last 12 months, from Garmin. The race predictions have
  * their own card (with Garmin's next to VibeSynergy's), so they are not repeated here. */
-export async function mountMarkers(host, { stale }) {
-  const reply = await get("fitness-markers", { period: "last_365d" });
+/** VO2max and fitness age over the page's period (`periodParams`, the shared picker's API
+ * parameters, #296). */
+export async function mountMarkers(host, { periodParams, stale }) {
+  const reply = await get("fitness-markers", periodParams);
   if (stale() || !host.isConnected) return;
   const m = reply.data.markers || {};
   const vo2 = latest(m["fitness.vo2max.run"]);
   const ride = latest(m["fitness.vo2max.ride"]);
   const age = latest(m["fitness.fitness_age"]);
   if (!vo2 && !ride && !age) {
-    host.innerHTML = `<p class="empty">${esc(t("No VO2max or fitness age from Garmin in the last 12 months."))}</p>`;
+    host.innerHTML = `<p class="empty">${esc(t("No VO2max or fitness age from Garmin in this period."))}</p>`;
     return;
   }
   const facts = [
@@ -290,8 +292,8 @@ export async function mountMarkers(host, { stale }) {
     age && [t("Fitness age"), t("{n} years", { n: number(age.value, 1) })],
   ].filter(Boolean);
   host.innerHTML = `<div class="facts">${facts.map(([label, value]) => `<div>${esc(label)}<b>${esc(value)}</b></div>`).join("")}</div>
-    ${spansMonth(m["fitness.vo2max.run"]) ? `<div class="chart vo2" role="img" aria-label="${esc(t("Running VO2max over the last 12 months"))}"></div>` : ""}
-    <p class="sub">${esc(t("Latest values from Garmin in the last 12 months."))}</p>`;
+    ${spansMonth(m["fitness.vo2max.run"]) ? `<div class="chart vo2" role="img" aria-label="${esc(t("Running VO2max over the chosen period"))}"></div>` : ""}
+    <p class="sub">${esc(t("Latest values from Garmin in this period."))}</p>`;
   const el = host.querySelector(".vo2");
   if (el) vo2Chart(el, m["fitness.vo2max.run"], reply.meta.period);
 }
@@ -316,12 +318,6 @@ export const CURVE_SPORTS = [
   ["cycl", N("Cycling")],
   ["run", N("Running")],
 ];
-export const CURVE_PERIODS = [
-  ["last_90d", N("Last 90 days")],
-  ["last_365d", N("Last 12 months")],
-  ["this_year", N("This year")],
-  ["all", N("All time")],
-];
 
 function duration(seconds) {
   if (seconds < 60) return `${seconds} s`;
@@ -331,10 +327,10 @@ function duration(seconds) {
 
 /** Best average power per duration for one sport and period; reads every power stream, so
  * it only loads when asked (its card is closed until opened). */
-export async function loadCurve(host, { sport, period, stale }) {
+export async function loadCurve(host, { sport, periodParams, stale }) {
   host.innerHTML = `<p class="loading" role="status">${esc(t("Reading power data… (a long period takes a while)"))}</p>`;
   try {
-    const reply = await get("power_curve", { period, sport });
+    const reply = await get("power_curve", { ...periodParams, sport });
     if (stale() || !host.isConnected) return;
     curveHtml(host, reply.data);
   } catch (error) {
