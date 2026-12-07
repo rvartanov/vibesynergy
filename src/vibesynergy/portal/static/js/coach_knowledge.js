@@ -8,6 +8,7 @@
 // A grounded change (you asked for it, or it names a source, your data or a setting) does
 // not wait either (#236): Methods & rules lists it with what changed, why, an undo and a
 // comment, and marks the texts it changed.
+import { shortText, summarySpan } from "./accordion.js";
 import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
 import { linesHtml } from "./kb_diff.js";
 import { bindEditorial, lintCard } from "./kb_lint.js";
@@ -78,7 +79,7 @@ function proposalDiff(proposal) {
     .map((change) => `<h4>${esc(t(DIFF_FIELDS[change.field] || change.field))}</h4>${linesHtml(change.lines)}`);
   const full = changes.text || changes.body_md || changes.citation || "";
   if (full) {
-    parts.push(`<details data-full-text><summary>${esc(t("Show the full text"))}</summary><div class="kb-body">${esc(full)}</div></details>`);
+    parts.push(`<details name="kb-proposal-${esc(proposal.id)}" data-full-text><summary>${esc(t("Show the full text"))} ${summarySpan(shortText(full))}</summary><div class="kb-body">${esc(full)}</div></details>`);
   }
   return parts.join("");
 }
@@ -127,8 +128,8 @@ function proposalCard(proposal, { canDecide }) {
     <h3>${esc(proposalName(proposal))}</h3>
     ${proposalBody(proposal)}
     <p><strong>${esc(t("Why"))}</strong> ${esc(proposal.rationale)}</p>
-    <details>
-      <summary>${esc(t("Details"))}</summary>
+    <details name="kb-proposal-${esc(proposal.id)}">
+      <summary>${esc(t("Details"))} ${summarySpan(t("Version {version}", { version: proposal.base_version }))}</summary>
       <p class="sub">${esc(t("Version {version}", { version: proposal.base_version }))}</p>
     </details>
     ${canDecide ? `<div class="kb-actions">
@@ -336,7 +337,7 @@ function methodCard(article) {
   return `<article class="kb-method">
     <h3><a href="${articleHref("methods", article.slug)}">${esc(article.title)}</a>${mark}</h3>
     <p class="sub">${esc(meta.join(" · "))}</p>
-    ${rules.length ? `<details data-refresh-key="method-rules-${esc(article.slug)}"><summary>${esc(t("Rules"))} (${rules.length})</summary>
+    ${rules.length ? `<details name="method-rules" data-refresh-key="method-rules-${esc(article.slug)}"><summary>${esc(t("Rules"))} (${rules.length}) ${summarySpan(t("{n} rules", { n: rules.length }))}</summary>
       ${rules.map((rule) => ruleEditor(rule, { level: 4 })).join("")}
     </details>` : ""}
   </article>`;
@@ -373,6 +374,7 @@ async function renderArticle(view, tab, slug, { stale, share }) {
   body.innerHTML = `
     <p><a href="#/coach/${tab}">${esc(t("Back to the list"))}</a></p>
     ${archived ? `<p class="notice info" role="status">${esc(t("This article is archived. Your coach pages no longer show it."))}</p>` : ""}
+    ${changesCard(article.changes, { canAct: !share || share.can_write })}
     <section class="card" data-article aria-labelledby="kb-article-text" data-version="${esc(String(article.version))}">
       <h2 id="kb-article-text">${esc(t("Article"))}</h2>
       <p class="sub">${esc([article.topic, statusLabel(article.status), gradeLabel(article.evidence_grade), t("Changed {when}", { when: userDateTime(article.updated_at) })].join(" · "))}</p>
@@ -395,6 +397,11 @@ async function renderArticle(view, tab, slug, { stale, share }) {
         ? `<ul class="kb-list">${sources.map(sourceLine).join("")}</ul>`
         : `<p class="empty">${esc(t("No sources on this article."))}</p>`}
     </section>`;
+  // A push about a change opens this page: its Restore and comment work here too (#262).
+  bindChangeEntries(body, async () => {
+    if (stale() || !view.isConnected) return;
+    await reload();
+  });
   if (readOnly) return;
   const card = body.querySelector("[data-article]");
   const statusEl = card.querySelector("[data-status]");

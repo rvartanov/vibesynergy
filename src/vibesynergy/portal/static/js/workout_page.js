@@ -10,6 +10,7 @@
 // The insight follows your texts (#114): when a text changes after it, your AI coach writes
 // it again; you can also correct it here (private). The page says when it is being written
 // and keeps every earlier insight.
+import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -85,7 +86,7 @@ function lockHtml(lock) {
 function historyHtml(field, versions, tz, lock = null) {
   const mine = versions.filter((v) => v.field === field);
   if (!mine.length) {
-    return `<details class="wt-history"><summary>${t("History")}</summary><p class="sub">${t("No earlier versions yet. Your first change keeps what was there.")}</p></details>`;
+    return `<details class="wt-history" name="wt-history"><summary>${t("History")} ${summarySpan(t("No earlier versions"))}</summary><p class="sub">${t("No earlier versions yet. Your first change keeps what was there.")}</p></details>`;
   }
   // A version that lost to a later change (the sync) is never the current one.
   const latest = mine.find((v) => v.kind !== "overwritten") || mine[0];
@@ -104,7 +105,7 @@ function historyHtml(field, versions, tz, lock = null) {
     return `<li><div class="sub">${esc(label)} · <time datetime="${esc(v.at)}">${esc(when)}</time>${locks}</div>
       <div class="wt-version-text">${text}</div>${action}</li>`;
   }).join("");
-  return `<details class="wt-history"><summary>${esc(t("History ({n})", { n: mine.length }))}</summary><ol class="wt-versions">${rows}</ol></details>`;
+  return `<details class="wt-history" name="wt-history"><summary>${esc(t("History ({n})", { n: mine.length }))} ${summarySpan(t("Latest: {when}", { when: userDateTime(mine[0].at, tz) }))}</summary><ol class="wt-versions">${rows}</ol></details>`;
 }
 
 function textField(field, current, limit, versions, tz) {
@@ -153,13 +154,13 @@ function insightVersionsHtml(versions, tz) {
     const text = v.text ? esc(v.text) : `<span class="muted">${esc(t("(withdrawn)"))}</span>`;
     return `<li><div class="sub">${esc(t(SOURCE.ai))} · <time datetime="${esc(v.at)}">${esc(userDateTime(v.at, tz))}</time></div><div class="wt-version-text">${text}</div></li>`;
   }).join("");
-  return `<details class="wt-history"><summary>${esc(t("Earlier insights ({n})", { n: earlier.length }))}</summary><ol class="wt-versions">${rows}</ol></details>`;
+  return `<details class="wt-history" name="wt-history"><summary>${esc(t("Earlier insights ({n})", { n: earlier.length }))} ${summarySpan(t("Latest: {when}", { when: userDateTime(earlier[0].at, tz) }))}</summary><ol class="wt-versions">${rows}</ol></details>`;
 }
 
 function correctionsHtml(corrections, tz) {
   if (!corrections?.length) return "";
   const rows = corrections.map((v) => `<li><div class="sub"><time datetime="${esc(v.at)}">${esc(userDateTime(v.at, tz))}</time></div><div class="wt-version-text">${esc(v.text)}</div></li>`).join("");
-  return `<details class="wt-history"><summary>${esc(t("Your corrections ({n})", { n: corrections.length }))}</summary><ol class="wt-versions">${rows}</ol></details>`;
+  return `<details class="wt-history" name="wt-history"><summary>${esc(t("Your corrections ({n})", { n: corrections.length }))} ${summarySpan(t("Latest: {when}", { when: userDateTime(corrections[0].at, tz) }))}</summary><ol class="wt-versions">${rows}</ol></details>`;
 }
 
 export function insightHtml(data, tz) {

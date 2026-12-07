@@ -212,6 +212,18 @@ def test_the_health_home_by_keyboard(runtime):
             assert page.locator("#diary-note").is_hidden()
             assert page.evaluate("() => document.activeElement?.hasAttribute('data-note-open')")
 
+            # Search (#336): parts of words, any case; the match is marked; one result open.
+            page.locator("[data-diary-search] [name=q]").fill("BUSY wee")
+            page.locator("[data-diary-search] [type=submit]").click()
+            page.locator(".diary-hits").wait_for()
+            assert page.locator(".diary-hits mark").first.inner_text().lower() == "busy wee"
+            assert page.locator("[data-diary-days] details").count() == 1
+            assert page.evaluate("() => document.documentElement.scrollWidth <= innerWidth")
+            _clean(page, width)
+            page.get_by_role("link", name="Zoekopdracht wissen").click()
+            page.locator(".diary-hits").wait_for(state="detached")
+            page.locator("[data-diary-days] .diary-history").wait_for()
+
             assert not errors, errors
             context.close()
         browser.close()

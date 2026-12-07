@@ -85,7 +85,7 @@ function entryHtml(entry, names) {
   const fields = (entry.fields || []).map((field) => t(FIELDS[field] || field)).join(", ");
   const key = `${entry.kind}:${entry.target}:${entry.version}`;
   return `<li class="coach-log-entry">
-    <details data-log="${esc(key)}" data-kind="${esc(entry.kind)}" data-target="${esc(entry.target)}" data-version="${entry.version}" data-latest="${entry.latest ? "1" : ""}">
+    <details name="coach-log" data-log="${esc(key)}" data-kind="${esc(entry.kind)}" data-target="${esc(entry.target)}" data-version="${entry.version}" data-latest="${entry.latest ? "1" : ""}">
       <summary><span class="coach-log-what">${esc(entryTitle(entry))}</span>
         <span class="sub">${esc(t("Version {version}", { version: entry.version }))} · ${esc(who(entry.author, names))} · ${esc(userDateTime(entry.at))}${fields ? ` · ${esc(fields)}` : ""}</span></summary>
       <div data-diff><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>

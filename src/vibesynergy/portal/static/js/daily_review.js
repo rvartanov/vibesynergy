@@ -1,4 +1,5 @@
 // Shared rendering for morning decisions and evening reviews (Coach, Dashboard, Day).
+import { summarySpan } from "./accordion.js";
 import { earlierAdviceStatus, savedAdviceRole } from "./coaching_presentation.js";
 import { esc, longDate, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -130,7 +131,7 @@ function detailsHtml(kind, entry, key = kind) {
       ? `<p>${esc(t("Training block from {start} to {end}.", { start: longDate(entry.period.start), end: longDate(entry.period.end) }))}</p>`
       : `<p>${esc(t("Week of {start} to {end}.", { start: longDate(entry.period.start), end: longDate(entry.period.end) }))}</p>`
     : "";
-  return `<details data-refresh-key="daily-details-${key}"><summary>${t("Details")}</summary>
+  return `<details name="daily-review" data-refresh-key="daily-details-${key}"><summary>${t("Details")} ${summarySpan(t("Saved: {when}", { when: userDateTime(entry.advice.completed_at) }))}</summary>
     ${kind === "morning" && advice.decision ? `<p>${t("Decision")}: ${t(DAILY_DECISIONS[advice.decision] || advice.decision)}</p>` : ""}
     ${period}
     <p>${t("Saved")}: ${esc(userDateTime(entry.advice.completed_at))}</p>
@@ -155,7 +156,7 @@ function reviewBody(kind, entry, key = kind, { earlierInline = false } = {}) {
     // The dashboard puts the whole earlier block behind one disclosure (proposal).
     if (earlierInline) return `<p class="sub" role="status">${esc(text)}</p>${adviceBodyHtml(kind, entry)}`;
     return `<p role="status">${esc(text)}</p>
-      <details data-refresh-key="daily-earlier-${key}"><summary>${t("Earlier advice")}</summary>
+      <details name="daily-review" data-refresh-key="daily-earlier-${key}"><summary>${t("Earlier advice")} ${summarySpan(t("Saved before newer data arrived"))}</summary>
         ${adviceBodyHtml(kind, entry)}
       </details>`;
   }
@@ -251,8 +252,8 @@ export function dashboardCoachingHtml(plan) {
   // summary says what it is; the "saved before newer data" note sits inside it.
   const earlier = savedAdviceRole(plan.primary.entry) === "earlier";
   const primary = earlier
-    ? `<details class="daily-review-collapsed" data-refresh-key="dash-coaching-earlier">
-        <summary>${esc(t("Earlier advice"))}: ${esc(plan.primary.heading)}</summary>
+    ? `<details class="daily-review-collapsed" name="dash-coaching" data-refresh-key="dash-coaching-earlier">
+        <summary>${esc(t("Earlier advice"))}: ${esc(plan.primary.heading)} ${summarySpan(t("Saved before newer data arrived"))}</summary>
         ${dailyKindHtml(plan.primary.kind, plan.primary.entry, {
           headingId: "dash-coaching-primary",
           wrapSection: false,
@@ -266,8 +267,8 @@ export function dashboardCoachingHtml(plan) {
       wrapSection: false,
     });
   const secondary = plan.secondary
-    ? `<details class="daily-review-collapsed">
-        <summary>${esc(plan.secondary.heading)}</summary>
+    ? `<details class="daily-review-collapsed" name="dash-coaching">
+        <summary>${esc(plan.secondary.heading)} ${summarySpan(plan.secondary.entry?.advice?.completed_at ? t("Saved: {when}", { when: userDateTime(plan.secondary.entry.advice.completed_at) }) : t("Not saved yet"))}</summary>
         ${dailyKindHtml(plan.secondary.kind, plan.secondary.entry, {
           headingId: "dash-coaching-secondary",
           wrapSection: false,
