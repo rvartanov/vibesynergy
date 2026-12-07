@@ -225,8 +225,9 @@ def test_the_coach_tool_makes_one_series_and_every_reader_sees_its_dates(rt) -> 
     desired, _ = calendar_mirror.load_desired(rt.engine, today)
     keys = [d.origin_id for d in desired if "event:" in d.origin_id]
     assert keys and all(f"{ident}@" in k for k in keys)
-    # The replan's fingerprint sees the series (a change to it rebuilds the plan).
-    assert ident in replan._races(replan._race_rows(rt, today))  # pyright: ignore[reportPrivateUsage]
+    # An event that is no race never rebuilds the plan (#424): not in the replan's
+    # fingerprint.
+    assert ident not in replan._races(replan._race_rows(rt, today))  # pyright: ignore[reportPrivateUsage]
 
 
 def test_the_mirror_copies_eight_weeks_and_removes_a_skipped_date(rt) -> None:
@@ -330,11 +331,11 @@ def test_only_this_one_this_and_following_and_all_with_undo(rt) -> None:
 
 
 def test_the_kind_decides_the_effect() -> None:
-    method = {"events": {"holiday": {"train": True}, "group_training": {"load": "easy"}}}
+    method = {"events": {"camp": {"train": True}, "group_training": {"load": "easy"}}}
     effect = race_events.effect
     assert effect({"kind": "unavailable"}, method)["blocks_day"] is True
     assert effect({"kind": "unavailable"}, method)["counts_as_load"] is False
-    assert effect({"kind": "holiday"}, method)["blocks_day"] is False
+    assert effect({"kind": "camp"}, method)["blocks_day"] is False
     assert effect({"kind": "camp"}, {"events": {"camp": {"train": False}}})["blocks_day"] is True
     giving = effect({"kind": "group_training", "duration_min": 75}, method)
     assert giving == {

@@ -136,9 +136,9 @@ def test_several_edits_in_a_few_minutes_give_one_replan(rt) -> None:
     assert replan.due(rt, cfg, now) is None
     first = add_race(rt.engine, "Hometown 10K", _today(rt) + timedelta(days=40), "B")
     assert replan.due(rt, cfg, now) is None  # waits for a quiet moment
-    second = add_race(
-        rt.engine, "Run group camp", _today(rt) + timedelta(days=50), None, kind="camp"
-    )
+    second = add_race(rt.engine, "Hometown half", _today(rt) + timedelta(days=50), "C")
+    # An event that is no race never rebuilds the plan (#424): not in the replan.
+    add_race(rt.engine, "Run group camp", _today(rt) + timedelta(days=45), None, kind="camp")
     assert replan.due(rt, cfg, now + timedelta(minutes=2)) is None
     item = replan.due(rt, cfg, now + timedelta(minutes=8))
     assert item is not None and item["job"] == "replan" and item["trigger"] == "replan"

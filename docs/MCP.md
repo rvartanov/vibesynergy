@@ -449,7 +449,8 @@ favicon of the connector's site instead, is up to the app.
   `not_checked`, or null when there is nothing to compare) and `rpe`; `vibesynergy_today`
   and `vibesynergy_week` give `planned` and `done` as one line each per session.
 - Races and events (#91): VibeSynergy is the only source of races and of the other events
-  that matter to the plan (kind `group_training`, `camp`, `holiday`, `unavailable`, `other`).
+  that matter to the plan (kind `group_training`, `camp`, `unavailable`, `other`; `unavailable` is "not available": the
+  athlete is not planned on its days, its name says why, such as a holiday).
   - `vibesynergy_races(start?, end?, kind?)` (`read`): every race and event from today on (or
     the window) with all fields, its `id`, the Garmin and intervals.icu `copies` it is
     linked to, and `changes`: the latest writes with their `audit_id`. A repeating event

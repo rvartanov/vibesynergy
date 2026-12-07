@@ -53,7 +53,7 @@ task switched off in Coach → Settings. Its notice waits for the contact window
 1. The cause and the first affected week from the pending changes (``cause_of``,
    ``first_affected``): a race or event added, changed or removed (with its name and
    priority), a settings change, an injury start, a missed week, a comment.
-2. When the builder's own inputs changed (races, events, settings), ``plan_builder.apply``
+2. When the builder's own inputs changed (races, settings), ``plan_builder.apply``
    from that week: the one engine rebuilds the season layer from there and merges it with
    past days, agreements and hand edits, as one plan revision with the cause and its feed
    entry. That revision stands whatever the AI coach does next.
@@ -161,13 +161,16 @@ def _race_rows(rt, today: date) -> list[dict[str, Any]]:
                     | race.c.repeat.isnot(None)
                     | (race.c.occurrence >= today)
                 )
+                # Only races rebuild the season (#424): an event that is no race changes
+                # the days it takes out itself (``plan_changes.event_sessions``).
+                .where(race.c.kind == "race")
                 .order_by(race.c.date, race.c.id)
             ).mappings()
         ]
 
 
 def _races(rows: list[dict[str, Any]]) -> dict[str, str]:
-    """One hash per race or event that is not over yet (a deleted one included)."""
+    """One hash per race that is not over yet (a deleted one included)."""
     out = {}
     for row in rows:
         values = [*(row[k] for k in RACE_FIELDS), row["deleted_at"] is not None]

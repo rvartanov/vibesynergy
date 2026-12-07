@@ -448,6 +448,8 @@ def register(kit: PortalKit) -> None:
                 name=request.name,
                 description=request.description,
                 author="portal",
+                sport=request.sport,
+                minutes=request.duration_min,
             )
         )
 

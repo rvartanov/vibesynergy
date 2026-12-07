@@ -178,10 +178,80 @@ def check_all(engine: Engine, edits: Any) -> list[dict[str, Any]]:
     return sorted(out, key=lambda e: e["subject"] != SETTINGS)
 
 
-def reshapes(engine: Engine, edit: dict[str, Any]) -> bool:
-    """Whether an edit can change the season plan (else it saves without a preview)."""
+def _kinds(engine: Engine, edit: dict[str, Any]) -> tuple[str | None, str | None]:
+    """A race edit's kind before (None for an addition) and after (None for a delete)."""
     from vibesynergy.query import race_events
 
+    current = race_events.get(engine, edit["id"]) if edit.get("id") else None
+    before = ((current or {}).get("kind") or RACE) if current else None
+    if edit["action"] == "delete":
+        return before, None
+    return before, (edit.get("values") or {}).get("kind") or before or RACE
+
+
+def event_edit(engine: Engine, edit: dict[str, Any]) -> bool:
+    """An edit of an event that is no race, before and after (#424): it never rebuilds the
+    season. Its load counts from then on; only a kind without training on its days takes
+    the planned sessions of those days out (``event_sessions``)."""
+    if edit["subject"] != RACE:
+        return False
+    return RACE not in _kinds(engine, edit)
+
+
+def _blocks(engine: Engine, edit: dict[str, Any]) -> bool:
+    """Whether the event after the edit is one without training on its days."""
+    from vibesynergy.query import season_method
+
+    after = _kinds(engine, edit)[1]
+    return after is not None and not season_method.trains_on(season_method.load(engine), after)
+
+
+def event_sessions(engine: Engine, today: date, ids: set[str]) -> list[dict[str, Any]]:
+    """The planned sessions, from tomorrow, on the days of the events ``ids`` (a series id
+    covers its dates) that have no training on their days (#424): each taken out
+    (``{"id", "remove": True}``, for ``plan_revision.apply``). Other days stay as they are.
+    Reads the races as they are now, or as ``races.pending`` has them."""
+    from vibesynergy.query import plan_model, races
+    from vibesynergy.store.schema import plan_session
+
+    plan_id = plan_model.current_plan_id(engine)
+    if plan_id is None or not ids:
+        return []
+    tomorrow = today + timedelta(days=1)
+    with engine.connect() as conn:
+        planned = [
+            dict(r)
+            for r in conn.execute(
+                select(plan_session.c.id, plan_session.c.date).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.status == "planned",
+                    plan_session.c.date >= tomorrow,
+                )
+            ).mappings()
+        ]
+    if not planned:
+        return []
+    last = max(r["date"] for r in planned)
+    days: set[date] = set()
+    for row in races.event_rows(engine, tomorrow, last, today=today):
+        mine = row.get("race_id") in ids or row.get("series_id") in ids
+        if not mine or not (row.get("effect") or {}).get("blocks_day"):
+            continue
+        end = date.fromisoformat(row["extra"]["end"])
+        day = row["date"]
+        while day < end:
+            days.add(day)
+            day += timedelta(days=1)
+    return [{"id": r["id"], "remove": True} for r in planned if r["date"] in days]
+
+
+def reshapes(engine: Engine, edit: dict[str, Any]) -> bool:
+    """Whether an edit can change the season plan (else it saves without a preview). An
+    event that is no race changes the plan only when it takes days out (#424)."""
+    from vibesynergy.query import race_events
+
+    if event_edit(engine, edit) and (edit["action"] == "delete" or not _blocks(engine, edit)):
+        return False
     if edit["subject"] == SETTINGS or edit["action"] in ("add", "delete"):
         return True
     if edit.get("scope") in ("following", "all"):
@@ -589,6 +659,20 @@ def _new_sports(engine: Engine, season: dict[str, Any], current: dict[str, Any])
     return out
 
 
+def _summarise(out: dict[str, Any], done: dict[str, Any]) -> None:
+    """The counts and the per-week lines of a dry run, into the preview ``out``."""
+    from vibesynergy.query import plan_revision
+
+    out["counts"] = done["counts"]
+    listed = 0
+    for item in map(_pair_moves, plan_revision.week_summary(done["changes"])):
+        has = any(item[k] for k in ("added", "moved", "changed", "removed"))
+        out["weeks"].append(_week_line(item, sessions=has and listed < LIST_WEEKS))
+        listed += 1 if has else 0
+        for k in out["sessions"]:
+            out["sessions"][k] += len(item[k])
+
+
 def preview(
     engine: Engine,
     data_dir: Any,
@@ -627,6 +711,33 @@ def preview(
         "new_sports": [],
         "horizon_end": horizon_end.isoformat(),
     }
+    if all(event_edit(engine, e) for e in checked):
+        # Events only (#424): the season stays; a day you are not available loses its
+        # sessions, and nothing else changes.
+        ids = {r["id"] for r in rows if r["row"] is not None}
+        with races.pending(rows):
+            gone = event_sessions(engine, today, ids)
+        if not out["plan"]:
+            return out
+        try:
+            done = plan_revision.apply(
+                engine,
+                reason="preview",
+                author="preview",
+                cause={"kind": "event"},
+                today=today,
+                horizon_end=horizon_end,
+                sessions=gone,
+                dry_run=True,
+            )
+        except (LookupError, ValueError) as exc:
+            out["error"] = str(exc)
+            return out
+        _summarise(out, done)
+        mondays = [w["monday"] for w in out["weeks"]]
+        out["from_day"] = min(mondays) if mondays else (today + timedelta(days=1)).isoformat()
+        out["warnings"] = _warnings(done["flags"])
+        return out
     before = plan_builder.chosen_settings(data_dir)
     out["warnings"] = _unused_preferences(before, chosen)
     before_races = races.rows(engine, today, since=today)
@@ -659,16 +770,8 @@ def preview(
             return out
         now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
-    out["counts"] = done["counts"]
     out["start_point"] = (done.get("season") or {}).get("start_point")
-    summary = plan_revision.week_summary(changes)
-    listed = 0
-    for item in map(_pair_moves, summary):
-        has = any(item[k] for k in ("added", "moved", "changed", "removed"))
-        out["weeks"].append(_week_line(item, sessions=has and listed < LIST_WEEKS))
-        listed += 1 if has else 0
-        for k in out["sessions"]:
-            out["sessions"][k] += len(item[k])
+    _summarise(out, done)
     out["races"] = _race_windows(engine, changes, before_races, after_races)
     out["warnings"] = _unused_preferences(before, chosen) + _warnings(done["flags"])
     _choice_edits(out["warnings"], now, rows)
@@ -856,6 +959,56 @@ def limit_sessions(
     return out
 
 
+def _no_race(engine: Engine, ident: str, before: dict[str, Any] | None) -> bool:
+    """A saved change of an event that was no race before and is none now (#424)."""
+    from vibesynergy.query import race_events
+
+    now = race_events.get(engine, ident)
+    kinds = {(s or {}).get("kind") or RACE for s in (before, now) if s is not None}
+    return bool(kinds) and RACE not in kinds
+
+
+def _apply_sessions(
+    engine: Engine,
+    today: date,
+    sessions: list[dict[str, Any]],
+    *,
+    reason: str,
+    author: str,
+    cause: dict[str, Any],
+    horizon_end: date,
+    revision: int | None,
+) -> dict[str, Any]:
+    """Session changes as one revision with undo, or into ``revision`` (a replan run's);
+    ``{"revision", "error"}``."""
+    from vibesynergy.query import plan_revision
+
+    try:
+        if revision:
+            plan_revision.amend(
+                engine,
+                revision,
+                reason=reason,
+                author=author,
+                today=today,
+                horizon_end=horizon_end,
+                sessions=sessions,
+            )
+            return {"revision": revision, "error": None}
+        done = plan_revision.apply(
+            engine,
+            reason=reason,
+            author=author,
+            cause=cause,
+            today=today,
+            horizon_end=horizon_end,
+            sessions=sessions,
+        )
+    except (LookupError, ValueError) as exc:
+        return {"revision": None, "error": str(exc)}
+    return {"revision": done.get("revision"), "error": None, "counts": done.get("counts")}
+
+
 def follow(
     rt: Any,
     *,
@@ -918,6 +1071,32 @@ def follow(
         cause["request"] = request
     run = harness_contract.current_run() or {}
     in_replan = run.get("task") == replan.TASK
+    events = [ident for ident, before in races or [] if _no_race(engine, ident, before)]
+    if events and len(events) == len(races or []) and not settings and not limits:
+        # Events only (#424): the season is not rebuilt and no replan is queued; a day you
+        # are not available loses its sessions, in one revision with undo.
+        gone = event_sessions(engine, today, set(events))
+        if gone and plan_model.current_plan_id(engine):
+            into = int(run["revision"]) if in_replan and run.get("revision") else None
+            out.update(
+                _apply_sessions(
+                    engine,
+                    today,
+                    gone,
+                    reason=reason,
+                    author=author,
+                    cause=cause,
+                    horizon_end=horizon.window(data_dir, today)[1],
+                    revision=into,
+                )
+            )
+            out["taken_out"] = len(gone)
+            if in_replan and out["revision"] and not run.get("revision"):
+                run["revision"] = out["revision"]
+            jobs = getattr(rt, "jobs", None)
+            if out["revision"] and jobs is not None:
+                plan_model.mirror_soon(jobs)
+        return out
     behind = None if in_replan else replan.running(rt)
     if behind is not None:
         out["behind"] = replan.hold(

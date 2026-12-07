@@ -24,7 +24,6 @@ const PRIORITY = { A: N("A race"), B: N("B race"), C: N("C race") };
 const EVENT_KINDS = {
   group_training: N("Group training"),
   camp: N("Training camp"),
-  holiday: N("Holiday"),
   unavailable: N("Not available"),
   other: N("Other event"),
 };

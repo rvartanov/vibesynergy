@@ -150,8 +150,3 @@ export function askCoachText(item) {
     minutes: s.duration_min ?? "",
   });
 }
-
-/** The first text of a hand-made workout: its name, then one timed step of its minutes. */
-export function workoutDraft(item) {
-  return `${item.name}\n\n- ${item.session?.duration_min || 60}m`;
-}

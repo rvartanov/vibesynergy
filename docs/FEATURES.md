@@ -505,8 +505,8 @@ Details: [SOURCES.md](SOURCES.md).
   rule stays off and is named (`replan.triggers_off`).
 - **Races and events, added, changed and deleted** (#91): Plan → Season → "Races and
   events" lists your races (countdown, priority, projected race-day form) and your other
-  events (group training, training camp, holiday, not available, other, over one or more
-  days), with an "Add race or event" form and Edit and Delete per row; a delete can be undone
+  events (group training, training camp, not available with its reason such as a holiday
+  or work, other, over one or more days), with an "Add race or event" form and Edit and Delete per row; a delete can be undone
   at once. AI apps use `vibesynergy_race_add`, `vibesynergy_event_add`,
   `vibesynergy_race_update`, `vibesynergy_race_delete`, `vibesynergy_race_revert` and
   `vibesynergy_races`, each write with a reason and undoable. One check for both (name, date,
@@ -537,9 +537,14 @@ Details: [SOURCES.md](SOURCES.md).
   it, and **Workout** is a second row for its sport and minutes. An open repeating event
   lists its next dates: **Change** opens that date with the choice of only this date, this
   and later dates, or all dates; while its workout is empty, **Make one** opens a small form
-  for the workout's steps (planned on that day, so it goes to your watch with the plan) and
-  **Ask the AI coach** opens the chat with the request written out, not sent. Deleting a
-  whole repeating event says "Delete all dates" and shows the preview as its one check.
+  with its sport, minutes and one line on what it is (planned on that day, so it goes to your
+  watch with the plan) and **Ask the AI coach** opens the chat with the request written out,
+  not sent. An event that is no race never rebuilds your plan: adding, changing, repeating
+  or deleting it saves at once, with Undo, and its load counts from then on. Only **Not
+  available** (you are not planned on its days; the name is the reason, such as a holiday)
+  first shows the preview of the sessions on its own days that go; carrying it out takes out
+  just those, as one revision with its own undo. A change of "this and later dates" is undone
+  with one Undo. A race change keeps its preview of the whole season.
 - **Workout library from the method**: run, ride, swim and strength templates whose every
   coaching value (cadence band, cues, % FTP and zones, warm-up and cool-down minutes,
   distances, exercises, names) is the knowledge-base article `workout-method` (Coach →

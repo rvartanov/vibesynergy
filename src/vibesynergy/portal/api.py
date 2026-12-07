@@ -255,12 +255,14 @@ class RaceForm(BaseModel):
 
 
 class RaceWorkout(BaseModel):
-    """The workout of an event, made by hand in the portal (#424): its name and its steps
-    (intervals.icu text)."""
+    """The workout of an event, made by hand in the portal (#424): its sport, minutes and a
+    line on what it is ("Make one"), or its name and steps (intervals.icu text)."""
 
     model_config = ConfigDict(extra="forbid")
     name: str = Field(default="", max_length=200)
     description: str = Field(default="", max_length=8000)
+    sport: str | None = Field(default=None, max_length=20)
+    duration_min: int | None = None
 
 
 class RaceRevert(BaseModel):

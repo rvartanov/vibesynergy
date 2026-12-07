@@ -1,11 +1,12 @@
 """The events editor for repeating events (#424), like an item in a phone calendar: a new
 event starts with name, kind, date, time and duration; "Herhalen" is one closed row whose
 summary says the pattern and opens the days and the end only when asked (one open row at a
-time); saving goes through the preview. An open repeating event lists its next dates, each
-with Wijzigen (only that date, this and later dates, or all) and, while its workout is empty,
-Zelf maken (a small form that plans the workout on that day) and Vraag de AI-coach (the chat
-opens with the request written out, not sent). Axe clean and no sideways scroll at 1280 and
-390 px. A throwaway portal with synthetic data."""
+time); an event saves at once with undo, and only "Niet beschikbaar" goes through the
+preview of its own days. An open repeating event lists its next dates, each with Wijzigen
+(only that date, this and later dates, or all) and, while its workout is empty, Maak er een
+(sport, minutes and one line; it plans the workout on that day) and Vraag de AI-coach (the
+chat opens with the request written out, not sent). Axe clean and no sideways scroll at 1280
+and 390 px. A throwaway portal with synthetic data."""
 
 import json
 from datetime import timedelta
@@ -125,14 +126,15 @@ def test_the_events_editor(runtime, monkeypatch):
             page.keyboard.press("Escape")
             page.wait_for_function("() => !document.querySelector('dialog.chat-dialog[open]')")
 
-            # Zelf maken: a small form with the name and a first step of its minutes.
+            # Maak er een: a small form with the sport, the minutes and one line.
             make = panel.locator(f"[data-workout-make='{series}@{first.isoformat()}']")
             _press(page, make)
             made = panel.locator("form[data-workout-form]")
             made.wait_for()
-            assert "- 60m" in made.locator("textarea").input_value()
+            assert made.locator("select[name=sport]").input_value() == "ride"
+            assert made.locator("input[name=duration_min]").input_value() == "60"
             _clean(page, width)
-            made.locator("textarea").fill("Easy ride with the group\n\n- 60m Z2 HR")
+            made.locator("input[name=description]").fill("Easy ride with the group")
             _press(page, made.get_by_role("button", name="Opslaan"))
             card.locator("[data-race-status]").get_by_text("Training gemaakt").wait_for()
             with runtime.engine.connect() as conn:
@@ -191,22 +193,62 @@ def test_the_events_editor(runtime, monkeypatch):
             session_box = form.locator("details[data-session-box]")
             _press(page, session_box.locator("summary"))
             assert session_box.evaluate("d => d.open") and not repeat.evaluate("d => d.open")
+            # The control sits right before its label, at the start (#424).
+            check = form.locator("input[name=session_on]").bounding_box()
+            label = form.locator("label:has(> input[name=session_on])").bounding_box()
+            assert check and label and check["x"] - label["x"] < 4
+            assert abs(check["y"] + check["height"] / 2 - (label["y"] + label["height"] / 2)) < 8
             _clean(page, width)
+            # An event that is no race saves at once, with undo: no preview, plan untouched.
+            with runtime.engine.connect() as conn:
+                sessions = conn.execute(select(plan_session)).all()
+            _press(page, form.get_by_role("button", name="Opslaan"))
+            card.locator("[data-race-status] [data-race-undo]").wait_for()
+            assert not page.locator("dialog.plan-preview-dialog[open]").count()
+            with runtime.engine.connect() as conn:
+                assert conn.execute(select(plan_session)).all() == sessions
+            card.locator(".race-row", has_text="Strength class").wait_for()
+            (added,) = [r for r in _rows(runtime) if r["name"] == "Strength class"]
+            assert added["repeat"]["interval"] == 2 and len(added["repeat"]["byday"]) == 2
+            assert added["repeat"]["until"] == until.isoformat()
+            assert added["duration_min"] == 45 and added["end_date"] is None
+            _clean(page, width)
+
+            # Niet beschikbaar: the name is an optional reason; the preview shows only the
+            # sessions of that day, and carrying it out takes out just those.
+            with runtime.engine.connect() as conn:
+                planned = conn.execute(
+                    select(plan_session.c.date).where(
+                        plan_session.c.status == "planned", plan_session.c.date > today
+                    )
+                ).all()
+            away = min(d for (d,) in planned)
+            _press(page, card.locator("[data-race-add]"))
+            page.wait_for_function(FOCUS_NAME)
+            form = card.locator("form[data-race-form]")
+            form.locator("#race-kind").select_option("unavailable")
+            assert form.locator("label[for=race-name]").inner_text() == "Reden (niet verplicht)"
+            assert form.locator("#race-name-hint").is_visible()
+            assert form.locator("details[data-session-box]").is_hidden()
+            form.locator("#race-date").fill(away.isoformat())
             _press(page, form.get_by_role("button", name="Opslaan"))
             page.wait_for_function(
                 "() => document.activeElement?.id === 'plan-preview-title'", timeout=30000
             )
+            shown = page.locator("dialog.plan-preview-dialog").inner_text()
+            assert "[" not in shown, shown  # no knowledge-base keys
             _clean(page, width)
             _press(page, page.locator("dialog.plan-preview-dialog [data-preview-apply]"))
             page.wait_for_function(
                 "() => !document.querySelector('dialog.plan-preview-dialog')?.open",
                 timeout=60000,
             )
-            card.locator(".race-row", has_text="Strength class").wait_for()
-            (added,) = [r for r in _rows(runtime) if r["name"] == "Strength class"]
-            assert added["repeat"]["interval"] == 2 and len(added["repeat"]["byday"]) == 2
-            assert added["repeat"]["until"] == until.isoformat()
-            assert added["duration_min"] == 45 and added["end_date"] is None
+            card.locator(".race-row", has_text="Niet beschikbaar").wait_for()
+            with runtime.engine.connect() as conn:
+                left = conn.execute(
+                    select(plan_session.c.date).where(plan_session.c.status == "planned")
+                ).all()
+            assert away not in {d for (d,) in left}
             _clean(page, width)
             assert not errors, errors
             context.close()

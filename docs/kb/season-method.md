@@ -184,9 +184,6 @@ recovery_days = [
 # zwemmen 2:30/100 m, triathlon gemiddeld over de drie onderdelen ~20 km/u).
 minutes_per_km = { run = 6.0, ride = 2.2, swim = 25.0, triathlon = 3.0 }
 
-[events.holiday]
-train = true
-
 [events.camp]
 train = true
 

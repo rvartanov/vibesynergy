@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Events no longer rebuild your plan (#424): saving a group training, a camp or another
+  event that is no race keeps every planned session as it is, saves at once with Undo, and
+  its load counts from then on. "Holiday" is now "Not available", with an optional reason
+  (holiday, work, …): you are not planned on those days, and the preview shows only the
+  sessions on those days that go. Changing "this and later dates" takes one Undo. "Make
+  one" asks the sport, the minutes and one line on what the workout is. In forms, a
+  checkbox or radio button now sits right before its label.
 - Making a repeating event in the portal (#424) works like a phone calendar: name, kind,
   date, time and minutes first, and one "Repeat" row that opens the days and the end only
   when you want them. An open repeating event lists its next dates, each with Change (only

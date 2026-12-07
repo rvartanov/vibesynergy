@@ -136,7 +136,9 @@ html { scroll-padding-top: 8rem; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field label, .cal-list legend { font-size: 14px; color: var(--ink); }
 .field input, .field select { width: 100%; min-width: 0; }
-.field .check input { width: auto; }
+/* A checkbox or radio sits at the start, right before its own label, in every form (#424). */
+.field input:is([type="checkbox"], [type="radio"]), .field .check input { width: auto; flex: none; margin: 0; }
+.field label:has(> input:is([type="checkbox"], [type="radio"])) { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--space-2); min-height: var(--control); text-align: start; }
 .password-row { display: flex; gap: 8px; align-items: stretch; }
 .password-row input { flex: 1; }
 .cal-list { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin: 12px 0; }
@@ -445,7 +447,6 @@ a.week-day:hover { background: var(--wash); }
 .race-form .event-rows { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
 .race-form .event-rows[hidden], .race-form [data-repeat-more][hidden], .race-form [data-session-more][hidden] { display: none; }
 .race-form .event-ends, .race-form .event-scope { display: grid; gap: var(--space-2); margin-top: var(--space-3); border: 0; padding: 0; }
-.race-form .event-ends label, .race-form .event-scope label { display: flex; gap: var(--space-2); align-items: center; min-height: var(--control); }
 .event-dates { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; }
 .event-dates li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; padding: var(--space-2) 0; border-top: 1px solid var(--subtle); }
 .event-date-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

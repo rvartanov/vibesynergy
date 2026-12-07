@@ -1,7 +1,7 @@
 """Races and events: add, change, delete and undo, for the MCP and the portal (#91).
 
 VibeSynergy is the only source of races and of the other events that matter to the plan
-(a group training, a camp, a holiday, a time you are not available). They live in the
+(a group training, a camp, a time you are not available, such as a holiday). They live in the
 ``race`` table (``kind`` says which); intervals.icu gets a copy (``race_mirror``) and a
 change made there never comes back. Garmin is read only: its events are matched, never
 written.
@@ -29,7 +29,11 @@ from vibesynergy.query import race_series, races
 from vibesynergy.store.schema import audit_log, coach_decision_log, icu_event, planned_item, race
 
 RACE = races.RACE
-EVENT_KINDS = ("group_training", "camp", "holiday", "unavailable", "other")
+# ``unavailable``: you are not planned on its days; its name says why (a holiday, work).
+EVENT_KINDS = ("group_training", "camp", "unavailable", "other")
+# Kinds that went, and the kind they are now: a holiday is a time you are not available
+# (the owner's rule of 07-12-2026, migration 0099).
+OLD_KINDS = {"holiday": "unavailable"}
 KINDS = (RACE, *EVENT_KINDS)
 SPORTS = races.SPORTS
 PRIORITIES = races.PRIORITIES
@@ -145,6 +149,7 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
         merged["distance_m"] = _distance({"distance_m": merged.get("distance_m")})
     row: dict[str, Any] = {}
     kind = str(merged.get("kind") or RACE).strip().lower()
+    kind = OLD_KINDS.get(kind, kind)
     if kind not in KINDS:
         raise RaceError(f"kind must be one of {', '.join(KINDS)}")
     row["kind"] = kind
@@ -595,7 +600,7 @@ def _from_snapshot(snap: dict[str, Any]) -> dict[str, Any]:
     for key in ("date", "end_date"):
         value = out[key]
         out[key] = date.fromisoformat(str(value)) if value else None
-    out["kind"] = out["kind"] or RACE
+    out["kind"] = OLD_KINDS.get(out["kind"] or RACE, out["kind"] or RACE)
     return out
 
 
@@ -608,8 +613,10 @@ def _record(
     before: dict[str, Any] | None,
     after: dict[str, Any] | None,
     extra: dict[str, Any] | None = None,
+    feed: bool = True,
 ) -> int:
-    """The revertable snapshot (``audit_log``) and one "Plan change" on the coach feed."""
+    """The revertable snapshot (``audit_log``) and one "Plan change" on the coach feed
+    (without ``feed``: the other half of a change that has its own entry)."""
     ident = (after or before or {})["id"]
     now = utc_now()
     audit_id = conn.execute(
@@ -634,6 +641,8 @@ def _record(
         .returning(audit_log.c.id)
     ).scalar_one()
     shown = after or before or {}
+    if not feed:
+        return int(audit_id)
     noun = "race" if (shown.get("kind") or RACE) == RACE else "event"
     verb = {"add": "add", "update": "change", "delete": "delete", "revert": "change"}[action]
     if action == "revert":
@@ -767,7 +776,13 @@ def _scope(scope: str | None, name: str) -> str:
 
 
 def _set_rule(
-    conn: Any, series: dict[str, Any], rule: dict[str, Any] | None, *, why: str, author: str
+    conn: Any,
+    series: dict[str, Any],
+    rule: dict[str, Any] | None,
+    *,
+    why: str,
+    author: str,
+    feed: bool = True,
 ) -> int:
     """Store a series' new rule (a skipped date, a new end) as one change with undo."""
     conn.execute(
@@ -781,6 +796,7 @@ def _set_rule(
         author=author,
         before=_snapshot(series),
         after=_snapshot(stored),
+        feed=feed,
     )
 
 
@@ -849,7 +865,7 @@ def _change_occurrence(
         "until": (day - timedelta(days=1)).isoformat(),
         "exdates": [d for d in rule.get("exdates") or [] if d < day.isoformat()],
     }
-    ended = _set_rule(conn, series, ending, why=why, author=author)
+    ended = _set_rule(conn, series, ending, why=why, author=author, feed=False)
     base = {k: series.get(k) for k in FIELDS}
     base.update({"date": day, "repeat": {**rule, "exdates": later}})
     merged = {**base, **{k: v for k, v in values.items() if v is not None}}
@@ -875,7 +891,19 @@ def _change_occurrence(
     )
     stored = dict(conn.execute(select(race).where(race.c.id == new_id)).mappings().one())
     audit_id = _record(
-        conn, action="add", reason=why, author=author, before=None, after=_snapshot(stored)
+        conn,
+        action="add",
+        reason=why,
+        author=author,
+        before=None,
+        after=_snapshot(stored),
+        extra={"with": ended},
+    )
+    # One change, one undo: the end of the series knows the new one too.
+    conn.execute(
+        update(audit_log)
+        .where(audit_log.c.id == ended)
+        .values(detail={**_audit(conn, ended)["detail"], "with": audit_id})
     )
     return {
         "race": public(stored),
@@ -1050,61 +1078,81 @@ def pending_rows(
 def revert(engine: Engine, audit_id: int, *, reason: str, author: str) -> dict[str, Any]:
     """Undo one race or event change (its ``audit_id``): an add is deleted, a delete comes
     back, a change gets its earlier values. Refused when the race changed after it (undo
-    that later change first) or when it would make a duplicate."""
+    that later change first) or when it would make a duplicate. A change of "this date and
+    the ones after it" (#424) is two writes (the series ends, a new one starts) and one undo:
+    either one undoes both."""
     why = _reason(reason)
     with engine.begin() as conn:
-        found = (
-            conn.execute(
-                select(audit_log).where(audit_log.c.id == int(audit_id), audit_log.c.actor == ACTOR)
-            )
-            .mappings()
-            .first()
-        )
-        if found is None:
-            raise RaceError(f"there is no race or event change {audit_id}")
-        detail = found["detail"] or {}
-        if not detail.get("revertable"):
-            raise RaceError(f"change {audit_id} cannot be undone")
-        before, after = detail.get("before"), detail.get("after")
-        ident = (after or before or {}).get("id")
-        current = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
-        if current is None:
-            raise RaceError(f"there is no race or event {ident!r}")
-        current = dict(current)
-        now_snap = None if current["deleted_at"] is not None else _snapshot(current)
-        if _comparable(now_snap) != _comparable(after):
-            raise RaceError(
-                f"{current['name']} changed after change {audit_id}: undo the later change first",
-                "changed_since",
-                name=current["name"],
-            )
-        if before is None:
-            conn.execute(update(race).where(race.c.id == ident).values(deleted_at=utc_now()))
-        else:
-            row = _from_snapshot(before)
-            same = _duplicate(conn, row, ident)
-            if same is not None:
-                raise _twice(same, "undoing would make it twice")
-            conn.execute(
-                update(race)
-                .where(race.c.id == ident)
-                .values(deleted_at=None, updated_at=utc_now(), **row)
-            )
-        stored = dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
-        new_id = _record(
-            conn,
-            action="revert",
-            reason=why,
-            author=author,
-            before=now_snap,
-            after=None if before is None else _snapshot(stored),
-            extra={"reverts": int(audit_id)},
-        )
+        first = _audit(conn, audit_id)
+        partner = (first["detail"] or {}).get("with")
+        pair: set[int] = {int(audit_id), *([int(partner)] if partner else [])}
+        ids: list[int] = sorted(pair, reverse=True)
+        done = [_revert_on(conn, i, why=why, author=author, feed=i == int(audit_id)) for i in ids]
+    stored = done[-1][0]  # with a pair: the series that ended is the one that is back
+    new_id = done[ids.index(int(audit_id))][1]
     return {
         "race": public(stored),
         "audit_id": new_id,
         "reverts": int(audit_id),
     }
+
+
+def _audit(conn: Any, audit_id: int) -> Any:
+    found = (
+        conn.execute(
+            select(audit_log).where(audit_log.c.id == int(audit_id), audit_log.c.actor == ACTOR)
+        )
+        .mappings()
+        .first()
+    )
+    if found is None:
+        raise RaceError(f"there is no race or event change {audit_id}")
+    return found
+
+
+def _revert_on(
+    conn: Any, audit_id: int, *, why: str, author: str, feed: bool = True
+) -> tuple[dict[str, Any], int]:
+    detail = _audit(conn, audit_id)["detail"] or {}
+    if not detail.get("revertable"):
+        raise RaceError(f"change {audit_id} cannot be undone")
+    before, after = detail.get("before"), detail.get("after")
+    ident = (after or before or {}).get("id")
+    current = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    if current is None:
+        raise RaceError(f"there is no race or event {ident!r}")
+    current = dict(current)
+    now_snap = None if current["deleted_at"] is not None else _snapshot(current)
+    if _comparable(now_snap) != _comparable(after):
+        raise RaceError(
+            f"{current['name']} changed after change {audit_id}: undo the later change first",
+            "changed_since",
+            name=current["name"],
+        )
+    if before is None:
+        conn.execute(update(race).where(race.c.id == ident).values(deleted_at=utc_now()))
+    else:
+        row = _from_snapshot(before)
+        same = _duplicate(conn, row, ident)
+        if same is not None:
+            raise _twice(same, "undoing would make it twice")
+        conn.execute(
+            update(race)
+            .where(race.c.id == ident)
+            .values(deleted_at=None, updated_at=utc_now(), **row)
+        )
+    stored = dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
+    new_id = _record(
+        conn,
+        action="revert",
+        reason=why,
+        author=author,
+        before=now_snap,
+        after=None if before is None else _snapshot(stored),
+        extra={"reverts": int(audit_id)},
+        feed=feed,
+    )
+    return stored, new_id
 
 
 def _comparable(snap: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -1222,13 +1270,23 @@ _SESSION_TYPE = {
 
 
 def make_workout(
-    engine: Engine, ident: str, *, name: str, description: str, author: str
+    engine: Engine,
+    ident: str,
+    *,
+    name: str,
+    description: str,
+    author: str,
+    sport: str | None = None,
+    minutes: int | None = None,
 ) -> dict[str, Any]:
     """Fill the empty workout of an event (or of one date of a repeating one): a planned
     session of its sport on that day, written by hand (no template), so a plan rebuild
     keeps it and it is delivered like every planned session. ``description`` is
-    intervals.icu step text. Raises ``RaceError`` when there is no such event, it carries no
-    workout, the day is past, or there is no plan VibeSynergy leads."""
+    intervals.icu step text; with ``minutes`` it is one line on what the workout is, and
+    the steps are one timed step of those minutes ("Make one" in the portal). ``sport`` or
+    ``minutes`` other than the event's own change its workout first (that date only). Raises
+    ``RaceError`` when there is no such event, it carries no workout, the day is past, or
+    there is no plan VibeSynergy leads. ``name`` empty: the event's name."""
     from vibesynergy.query import plan_model, self_contained
 
     current = get(engine, ident)
@@ -1239,12 +1297,24 @@ def make_workout(
     session = current.get("session")
     if not session:
         raise RaceError("this event carries no workout")
-    if not (name or "").strip():
-        raise RaceError("a name is required")
+    name = (name or "").strip() or str(current.get("name") or "")
     if not (description or "").strip():
         raise RaceError("the workout needs its steps")
     if plan_model.leading_plan(engine) is None:
         raise RaceError("there is no plan VibeSynergy leads yet: make a plan first", "no_plan")
+    if minutes is not None:
+        line = " ".join(description.split())
+        description = f"{line}\n\n- {_minutes(minutes, 'duration_min', 5)}m"
+    wanted = {
+        "sport": sport or session["sport"],
+        "duration_min": minutes or session.get("duration_min"),
+    }
+    if wanted != {k: session.get(k) for k in wanted}:
+        scope = "one" if current.get("series_id") else None
+        change(
+            engine, ident, {"session": wanted}, reason="workout made", author=author, scope=scope
+        )
+        session = wanted
     try:
         self_contained.refuse(description)
     except ValueError as exc:

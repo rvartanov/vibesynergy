@@ -207,7 +207,7 @@ def event_rows(
     until: date | None = None,
     today: date | None = None,
 ) -> list[dict[str, Any]]:
-    """VibeSynergy's other events (#91: a group training, a camp, a holiday, a time you are
+    """VibeSynergy's other events (#91: a group training, a camp, a time you are
     not available) that touch ``since`` to ``until``, as calendar rows (``is_race`` false).
     A multi-day event carries ``extra.end`` (the day after its last day) and ``all_day``.
     A repeating event gives one row per date (``source_id`` its occurrence id,
