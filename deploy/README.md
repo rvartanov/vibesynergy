@@ -70,8 +70,14 @@ starts a transient user unit, `vibesynergy-update` (`systemd-run --user`), that 
 `uv tool upgrade vibesynergy`, applies the migrations and restarts the service; because it
 runs outside the service it survives that restart. Only when the portal login is off does it
 ask for your account's password (or the coach passphrase, without an account); it is
-audited (`portal.update.start`), and is refused while an update or a job runs or when there
-is nothing new. A container or a git checkout cannot update itself this way; the page says
+audited (`portal.update.start`), and is refused while an update, a job or an AI coach turn
+runs or when there is nothing new. `vibesynergy update` itself waits up to 15 minutes for a
+running AI coach turn (`--no-wait`: refuse at once; `--force`: restart under it). When the
+service stops while a turn runs, the turn ends at its next safe point (after its current
+model response and tool round, at most about 70 seconds) and stores what it made, inside
+systemd's stop timeout of 90 seconds (`TimeoutStopSec` in `vibesynergy.service`). A
+container gets 10 seconds from `docker stop` by default; give it `--time 90`
+(`stop_grace_period: 90s` in Compose) for the same. A container or a git checkout cannot update itself this way; the page says
 what to do instead (pull the new image; `git pull`, `uv sync`, `vibesynergy db upgrade` and a
 restart). Legacy: a server run from a checkout that has its own
 `vibesynergy-autodeploy.service` user unit (not shipped here) gets the button too, and it
