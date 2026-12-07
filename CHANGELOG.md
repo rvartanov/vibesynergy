@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- A job no longer stays "running" for ever (#413) after the database was briefly locked: the
+  worker puts such a job back in the queue (or marks it dead after its last attempt) and
+  retries its own writes a few times; a job whose worker is gone is released on the next
+  poll. `vibesynergy update` names the job that holds it up, with its start time, and goes
+  on when that job's worker no longer exists.
 - Exercise pictures (#300, part 2): an exercise's explanation can show one or two pictures
   from a picture set shipped with the app, with a credit line and the set's licence. Picture
   sets are modules (a directory with a `set.toml` under `src/vibesynergy/exercise_sets/`),

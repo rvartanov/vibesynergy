@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
+import functools
+import logging
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, delete, func, select, update
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import job
+
+log = logging.getLogger(__name__)
+
+# The engine already waits ``busy_timeout`` for a lock. A longer lock (a backup, a report)
+# still must not strand a job, so the queue's own writes are retried a few times (#413).
+LOCK_RETRIES = 5
+LOCK_WAIT_SECONDS = 1.0
 
 BACKOFF_BASE = timedelta(seconds=30)
 BACKOFF_MAX = timedelta(hours=1)
@@ -33,6 +43,27 @@ class Job:
 
 def backoff(attempts: int) -> timedelta:
     return min(BACKOFF_BASE * 2 ** (attempts - 1), BACKOFF_MAX)
+
+
+def _is_locked(exc: BaseException) -> bool:
+    return isinstance(exc, OperationalError) and "locked" in str(exc).lower()
+
+
+def retry_locked(fn):
+    """Retry a queue write a few times with a short wait while SQLite says it is locked."""
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        for attempt in range(LOCK_RETRIES):
+            try:
+                return fn(*args, **kwargs)
+            except OperationalError as exc:
+                if not _is_locked(exc) or attempt == LOCK_RETRIES - 1:
+                    raise
+                log.warning("database is locked; retrying %s (%s)", fn.__name__, attempt + 1)
+                time.sleep(LOCK_WAIT_SECONDS)
+
+    return wrapper
 
 
 class JobQueue:
@@ -71,6 +102,7 @@ class JobQueue:
         except IntegrityError:
             return None
 
+    @retry_locked
     def claim(
         self,
         worker_id: str,
@@ -106,9 +138,11 @@ class JobQueue:
             ).first()
         return Job(*row) if row else None
 
+    @retry_locked
     def complete(self, job_id: int) -> None:
         self._finish(job_id, status="done", finished_at=utc_now(), last_error=None)
 
+    @retry_locked
     def fail(self, job_id: int, error: str) -> None:
         with self._engine.connect() as conn:
             attempts, max_attempts = conn.execute(
@@ -125,6 +159,7 @@ class JobQueue:
                 last_error=error,
             )
 
+    @retry_locked
     def defer(self, job_id: int, run_after: datetime, error: str) -> None:
         """Re-queue a job for later without using up an attempt (e.g. a rate limit)."""
         with self._engine.begin() as conn:
@@ -140,16 +175,67 @@ class JobQueue:
                 )
             )
 
-    def requeue_abandoned(self, owner_alive: Callable[[str | None], bool | None]) -> int:
-        """Recover a provably dead local owner; age alone never proves a job abandoned."""
+    def running(self) -> list[dict[str, Any]]:
+        """The jobs marked running, oldest first (id, kind, started_at, locked_by)."""
+        with self._engine.connect() as conn:
+            rows = conn.execute(
+                select(job.c.id, job.c.kind, job.c.started_at, job.c.locked_by)
+                .where(job.c.status == "running")
+                .order_by(job.c.started_at, job.c.id)
+            ).all()
+        return [dict(r._mapping) for r in rows]
+
+    @retry_locked
+    def requeue_abandoned(
+        self,
+        owner_alive: Callable[[str | None], bool | None],
+        *,
+        orphaned: Callable[[int, str | None], bool] | None = None,
+    ) -> int:
+        """Recover a provably dead local owner; age alone never proves a job abandoned.
+
+        ``orphaned(job_id, owner)`` marks a job whose owner is alive but is not working on
+        it (the worker's loop failed after it claimed the job). That counts as a failed
+        attempt: the job is queued again, or ``dead`` once it has used ``max_attempts``."""
         with self._engine.connect() as conn:
             running = conn.execute(
-                select(job.c.id, job.c.locked_by, job.c.started_at).where(job.c.status == "running")
+                select(
+                    job.c.id,
+                    job.c.locked_by,
+                    job.c.started_at,
+                    job.c.attempts,
+                    job.c.max_attempts,
+                ).where(job.c.status == "running")
             ).all()
         recovered = 0
         for row in running:
-            if owner_alive(row.locked_by) is not False:
+            dead = owner_alive(row.locked_by) is False
+            if not dead and not (orphaned and orphaned(row.id, row.locked_by)):
                 continue
+            if dead:
+                values: dict[str, Any] = {
+                    "status": "queued",
+                    "locked_by": None,
+                    "run_after": utc_now(),
+                    "attempts": func.max(0, job.c.attempts - 1),
+                    "last_error": "Recovered after worker process ended",
+                }
+            else:
+                error = "Released: the worker lost track of this job"
+                if row.attempts >= row.max_attempts:
+                    values = {
+                        "status": "dead",
+                        "finished_at": utc_now(),
+                        "locked_by": None,
+                        "last_error": error,
+                    }
+                else:
+                    values = {
+                        "status": "queued",
+                        "locked_by": None,
+                        "run_after": utc_now() + backoff(row.attempts),
+                        "last_error": error,
+                    }
             with self._engine.begin() as conn:
                 recovered += conn.execute(
                     update(job)
@@ -159,13 +245,7 @@ class JobQueue:
                         job.c.locked_by == row.locked_by,
                         job.c.started_at == row.started_at,
                     )
-                    .values(
-                        status="queued",
-                        locked_by=None,
-                        run_after=utc_now(),
-                        attempts=func.max(0, job.c.attempts - 1),
-                        last_error="Recovered after worker process ended",
-                    )
+                    .values(**values)
                 ).rowcount
         return recovered
 
@@ -222,6 +302,7 @@ class JobQueue:
         with self._engine.connect() as conn:
             return [dict(r._mapping) for r in conn.execute(query)]
 
+    @retry_locked
     def _finish(self, job_id: int, **values: Any) -> None:
         with self._engine.begin() as conn:
             conn.execute(update(job).where(job.c.id == job_id).values(**values))
