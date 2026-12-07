@@ -142,7 +142,7 @@ encrypted. Withings is connected from the command line: `vibesynergy auth within
 History and files:
 
 ```bash
-vibesynergy backfill garmin --start 2015-01-01    # Garmin history, month by month
+vibesynergy backfill garmin --start 2020-01-01    # Garmin history, month by month
 vibesynergy import garmin-export <export.zip>     # a Garmin account export
 vibesynergy import strava-export <export.zip>     # a Strava account archive
 vibesynergy import files <folder>                 # FIT, GPX or TCX files
