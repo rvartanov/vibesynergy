@@ -25,7 +25,7 @@ import pytest
 from browser_helpers import (
     axe_script,
     layout_settled,
-    open_section,
+    open_plan_group,
     portal_server,
     require_browser,
     run_axe,
@@ -1762,10 +1762,10 @@ def test_change_entry_keyboard(portal, browser, axe) -> None:
 
 @pytest.mark.parametrize("key", ["mobility", "core"])
 def test_plan_builder_light_tick_keyboard(portal, browser, axe, key) -> None:
-    """Mobility (#126) and core (#250) in the plan builder by keyboard only (#339): one tick
-    in the method section, always there; the space bar ticks it and keeps the focus, Save and
-    Doorvoeren store it as on (how often and which days follow the method), and axe stays
-    clean at desktop and phone width."""
+    """Mobility (#126) and core (#250) in the one plan form by keyboard only (#339, #433): a
+    chip among the extras in the sports group, always there; the space bar turns it on and
+    keeps the focus, how often and which days are no longer asked, and axe stays clean at
+    desktop and phone width."""
     findings: list[dict] = []
     where = f"builder {key}"
     context = _context(browser, axe, "nl", "light", 1280, 900)
@@ -1783,12 +1783,12 @@ def test_plan_builder_light_tick_keyboard(portal, browser, axe, key) -> None:
           });
         }"""
     )
-    _open(page, portal.base, "#/planning/builder/settings")
-    tick = page.locator(f'[name="{key}_on"]')
+    _open(page, portal.base, "#/planning/builder")
+    chip = page.locator(f"[data-fn-field='extras'] [data-chip-value='{key}']")
     try:
-        page.locator("[data-builder]").wait_for(timeout=8000)
-        open_section(page, "method")
-        tick.wait_for(timeout=8000)
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        open_plan_group(page, "sports")
+        chip.wait_for(timeout=8000)
     except Exception as exc:
         findings.append({"where": where, "error": str(exc)})
         context.close()
@@ -1798,66 +1798,23 @@ def test_plan_builder_light_tick_keyboard(portal, browser, axe, key) -> None:
     for gone in (f"{key}_per_week", f"{key}_placement", f"{key}_minutes"):
         if page.locator(f'[name="{gone}"]').count():
             findings.append({"where": where, "still shown": gone})
-    if tick.is_disabled():
+    if chip.get_attribute("aria-disabled") == "true":
         findings.append({"where": where, "tick": "disabled without an exclusion"})
-    if not tab_until(page, f"() => document.activeElement?.name === '{key}_on'", steps=120):
+    focused = f"() => document.activeElement?.dataset?.chipValue === '{key}'"
+    if not tab_until(page, focused, steps=120):
         findings.append({"where": where, "missing": "tick not reached by Tab"})
     else:
         page.keyboard.press("Space")
         try:
             page.wait_for_function(
-                f"() => document.activeElement?.name === '{key}_on'"
-                " && document.activeElement.checked",
+                f"() => document.activeElement?.dataset?.chipValue === '{key}'"
+                " && document.activeElement.getAttribute('aria-pressed') === 'true'",
                 timeout=8000,
             )
         except Exception:
             findings.append({"where": where, "focus": "lost after ticking"})
-        if not tab_until(
-            page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=80
-        ):
-            findings.append({"where": where, "missing": "Save not reached"})
-        page.keyboard.press("Enter")
-        try:
-            page.wait_for_function(
-                "() => document.activeElement?.id === 'plan-preview-title'", timeout=15000
-            )
-        except Exception:
-            findings.append(
-                {
-                    "where": where,
-                    "missing": "preview dialog focus",
-                    "status": page.locator("[data-builder-status]").inner_text(),
-                }
-            )
-        page.keyboard.press("Tab")
-        page.keyboard.press("Enter")
-        stored: dict = {}
-        for _ in range(40):
-            stored = page.evaluate(
-                """async (key) => {
-                  const r = await fetch('/api/plan/builder',
-                    {headers: {'X-VibeSynergy': 'portal'}});
-                  return (await r.json()).data.settings[key] || {};
-                }""",
-                key,
-            )
-            if stored == {"on": True}:
-                break
-            page.wait_for_timeout(200)
-        else:
-            findings.append({"where": f"{where} saved", "stored": stored})
-    # The stored value shows on the API before the page is done: the revision may still run
-    # behind the modal preview, then the dialog closes and the builder redraws and hands the
-    # focus back to Save. Axe measures the page, so wait until that has ended (#393): a
-    # modal dialog still open, or a redraw half way, covers the "Methode" row.
-    try:
-        page.wait_for_function(
-            """() => !document.querySelector('dialog.plan-preview-dialog')?.open
-              && document.activeElement?.hasAttribute('data-builder-save')""",
-            timeout=15000,
-        )
-    except Exception:
-        findings.append({"where": f"{where} saved", "missing": "dialog closed, Save focused"})
+    # The chip fades to its pressed colour; axe measures the colour it ends on.
+    page.evaluate("() => Promise.all(document.getAnimations().map((a) => a.finished))")
     layout_settled(page, 1280)
     violations = run_axe(page)
     if violations:

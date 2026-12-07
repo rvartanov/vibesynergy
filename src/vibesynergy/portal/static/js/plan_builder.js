@@ -1107,8 +1107,12 @@ export async function mountDetails(root, after, name) {
     <div class="fn-group-body" data-detail-body="${key}">${bodies[key]}</div></details>`).join("");
   after.after(holder);
   const now = () => ({ ...s, ...detailsOf(holder, { ...data, settings: s }, null).settings });
-  const summarise = () => {
+  const summarise = (target) => {
     const shown = now();
+    // A closed moment's own summary follows what you change in it.
+    const row = target?.closest?.("[data-fixed]");
+    const line = row?.querySelector("[data-fixed-summary]");
+    if (line && shown.fixed[Number(row.dataset.fixed)]) line.textContent = fixedSummary(shown.fixed[Number(row.dataset.fixed)]);
     const fresh = detailSummaries(shown, { ...data, settings: shown });
     for (const el of holder.querySelectorAll("[data-detail-summary]")) el.textContent = fresh[el.dataset.detailSummary] ?? "";
     for (const el of holder.querySelectorAll("[data-pref-summary]")) el.textContent = prefChoice(el.dataset.prefSummary, shown.preferences?.[el.dataset.prefSummary]);
@@ -1123,7 +1127,7 @@ export async function mountDetails(root, after, name) {
     holder.querySelector('[data-detail-body="fixed"]').innerHTML = fixedSectionHtml(s, data.choices, open);
     summarise();
   };
-  holder.addEventListener("input", summarise);
+  holder.addEventListener("input", (event) => summarise(event.target));
   holder.addEventListener("change", (event) => {
     const row = event.target?.closest?.("[data-fixed]");
     const name = event.target?.name;
@@ -1135,7 +1139,7 @@ export async function mountDetails(root, after, name) {
       holder.querySelector(`[data-fixed="${i}"] [name="${name}"]`)?.focus();
       return;
     }
-    summarise();
+    summarise(event.target);
   });
   holder.addEventListener("click", (event) => {
     if (toggleChip(event)) return;
