@@ -488,7 +488,7 @@ function headerHtml(d, zone, { date, today, showBoard }) {
   const warning = showBoard ? syncWarning(d.delivery) : "";
   const tune = showBoard ? tuneUpHtml(d.supporting) : "";
   const race = showBoard ? raceLine(d) : "";
-  const title = capitalise(isToday ? longDate(date).replace(/\s\d{4}$/, "") : longDate(date));
+  const title = capitalise(longDate(date));
   const next = `<a class="btn" href="${dayHref(addDays(date, 1), today)}" aria-label="${esc(t("Next day"))}">›</a>`;
   return `<header class="dash-head">
     <div class="dash-head-text">

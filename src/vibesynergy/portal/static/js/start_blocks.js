@@ -2,7 +2,7 @@
 // pages/dashboard.js places them (each in a tile of dash_tile.js); the numbers come from the
 // portal API (vibesynergy.query.start_page).
 import { get, post } from "./api.js";
-import { addDays, dayMonth, esc, number, sportName, weekday } from "./format.js";
+import { addDays, esc, number, shortDay, sportName } from "./format.js";
 import { t } from "./i18n.js";
 import { withSportIcon } from "./symbols.js";
 import { workoutRefHtml } from "./workout_ref.js";
@@ -13,7 +13,7 @@ import { DEFAULT_ORDER, moveVisible, orderChange, toggleHidden, togglePinned } f
 function dayName(date, today) {
   if (date === today) return t("Today");
   if (date === addDays(today, 1)) return t("Tomorrow");
-  return `${weekday(date)} ${dayMonth(date)}`;
+  return shortDay(date);
 }
 
 /** The next seven days of planned workouts and races. Resolves to the tile's closed line:

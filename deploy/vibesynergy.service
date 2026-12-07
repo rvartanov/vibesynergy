@@ -12,7 +12,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/vibesynergy serve --host 127.0.0.1 --port 8448
+ExecStart=%h/.local/bin/vibesynergy serve --host 127.0.0.1
 Restart=on-failure
 RestartSec=10
 # Only the owner can read what the service writes.

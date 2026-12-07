@@ -24,6 +24,6 @@ if [ "${1:-serve}" = "serve" ]; then
   else
     vibesynergy db upgrade --backup
   fi
-  exec vibesynergy serve --host 0.0.0.0 --port 8448 --portal-host 0.0.0.0 "$@"
+  exec vibesynergy serve --host 0.0.0.0 --portal-host 0.0.0.0 "$@"
 fi
 exec vibesynergy "$@"
