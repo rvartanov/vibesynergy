@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import date as date_type
 from typing import Any, Literal
 
@@ -288,6 +289,26 @@ def register(kit: ToolKit) -> None:
             raise ToolError(str(exc)) from exc
         return envelope(saved)
 
+    def _chat_turn() -> bool:
+        """Whether this call belongs to a turn of the built-in chat (#382)."""
+        from vibesynergy.coach_runner import contract as harness_contract
+
+        return (harness_contract.current_run() or {}).get("task") == "chat"
+
+    def _prompt_article(kind: str, target: str, article_slug: str | None) -> bool:
+        """Whether the change is to an AI coach prompt article (``coach-prompt-*``)."""
+        slugs = [article_slug or ""]
+        if kind == "article":
+            slugs.append(target)
+        elif kind == "rule":
+            with contextlib.suppress(LookupError, ValueError):
+                slugs.append(knowledge.get_rule(engine, target)["article"]["slug"])
+        return any(
+            knowledge.canonical_slug(str(slug or "").strip()).startswith("coach-prompt-")
+            for slug in slugs
+            if slug
+        )
+
     @tool(WRITE, "plan.propose")
     def vibesynergy_kb_propose_change(
         kind: Literal["article", "rule", "source"],
@@ -365,6 +386,12 @@ def register(kit: ToolKit) -> None:
             "verified_at": verified_at,
             "article_slug": article_slug,
         }
+        # From the built-in chat (#382) a change to an AI coach prompt (the scheduled runs'
+        # and the chat's own) never applies at once: it waits for the athlete, whatever
+        # flags the call carries.
+        held_prompt = _chat_turn() and _prompt_article(kind, target, article_slug)
+        if held_prompt:
+            editorial, requested_by_athlete, request_ref, basis = False, False, None, None
         try:
             proposal = knowledge.propose_change(
                 engine,
@@ -392,6 +419,11 @@ def register(kit: ToolKit) -> None:
                     str(grounds.get("reason")), str(grounds.get("reason"))
                 )
                 + ". It waits for the athlete's approval."
+            )
+        if held_prompt:
+            warnings.append(
+                "A change to an AI coach prompt asked for in the chat waits for the "
+                "athlete's approval; tell him where he finds it."
             )
         check = proposal.get("editorial") or {}
         gate = check.get("plan_audit") or {}

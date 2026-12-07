@@ -103,6 +103,20 @@ topic = "coach-prompts"
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-chat"
+file = "coach-prompts/chat.md"
+title = "Opdracht gesprek met de AI-coach"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-chat-summary"
+file = "coach-prompts/chat-summary.md"
+title = "Opdracht samenvatting van het gesprek met de AI-coach"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
 slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 title = "Werkwijze AI-coach"

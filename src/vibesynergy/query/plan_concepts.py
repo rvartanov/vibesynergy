@@ -250,14 +250,28 @@ def _reply_text(engine: Engine, number: int) -> Message | None:
     return None if row is None else (row.text, row.updated_at or row.at)
 
 
-# How each kind of ``request_ref`` is checked: the message must exist and be the athlete's.
-# ``chat:<id>`` (the chat window, #382 step 3) has no stored messages yet: add its check
-# here once it has (text and time); until then a chat reference is kept but not verified.
+def _chat_text(engine: Engine, number: int) -> Message | None:
+    """The athlete's own message in the chat with the AI coach (#382, role ``user``), else
+    None."""
+    from vibesynergy.store.schema import chat_message
+
+    with engine.connect() as conn:
+        row = conn.execute(
+            select(chat_message.c.text, chat_message.c.created_at).where(
+                chat_message.c.id == number, chat_message.c.role == "user"
+            )
+        ).first()
+    return None if row is None else (row.text, row.created_at)
+
+
+# How each kind of ``request_ref`` is checked: the message must exist and be the athlete's
+# (a comment, a reply, or his message in the chat with the AI coach, #382).
 # Every kind then follows the same two rules for applying at once (``request_usable``):
 # the message is at most ``APPROVAL_HOURS`` old, and one message carries one submit.
 VERIFY: dict[str, Callable[[Engine, int], Message | None]] = {
     "comment": _comment_text,
     "reply": _reply_text,
+    "chat": _chat_text,
 }
 REF_KINDS = ("comment", "reply", "chat")
 
@@ -277,8 +291,7 @@ def _ref(value: Any) -> str | None:
 
 def request_message(engine: Engine, ref: str | None) -> dict[str, Any] | None:
     """The athlete's own message a ``request_ref`` points at, checked: ``{"ref", "text"}``
-    when it exists and he wrote it; None when it cannot be checked (a kind without a check
-    yet, such as ``chat``) or is not his."""
+    when it exists and he wrote it; None when it cannot be checked or is not his."""
     if not ref:
         return None
     kind, _, number = ref.partition(":")
@@ -378,7 +391,7 @@ def open_concept(
 ) -> dict[str, Any]:
     """A new concept for ``start``..``end`` (days after today). ``request``: what was
     asked; ``request_ref``: the athlete's own message it rests on (``comment:<id>``,
-    ``reply:<id>``, ``chat:<id>``; a comment or reply must exist and be his, and gives the
+    ``reply:<id>``, ``chat:<id>``; the message must exist and be his, and gives the
     request's words when ``request`` is empty); ``choices``: the preset choices of the
     request, as given. Without a plan the concept makes the first one when it is submitted."""
     import json

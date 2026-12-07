@@ -60,8 +60,8 @@ def register(kit: ToolKit) -> None:
 
         request: what was asked, in the athlete's own words. request_ref: the athlete's own
         message it rests on: comment:<id> (his comment on a change), reply:<id> (his reply
-        in the coach feed) or chat:<id>; a comment or reply must exist and be his, and its
-        text is the request when request is empty. choices: the preset choices of the
+        in the coach feed) or chat:<id> (his message in the chat); it must exist and be his,
+        and its text is the request when request is empty. choices: the preset choices of the
         request as given (sport, goal, days, anything). start_from: "stored" (default)
         starts from the stored plan of the range, so only what you write changes; "empty"
         starts blank: on submit every planned session of the range after today that you do

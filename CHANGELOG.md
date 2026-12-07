@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Chat with the AI coach (#382): the speech-bubble button at the top of every page opens one
+  ongoing conversation with your AI coach (full screen on a phone, a side panel on a
+  computer). Ask about your training, your plan or how you feel; what you ask it to change
+  is done at once with an Undo, the answer comes in as it is written, a Stop button ends it,
+  and each answer shows its cost. What you type stays until you send it. AI apps read the
+  conversation with `vibesynergy_chat_history`.
 - Mobility in the knowledge base (#292, first part): an evidence article with grades and
   sources, a mobility method (dose, a table of which kind of mobility suits which kind of
   session, progression over the season, when not to stretch) and fourteen new mobility

@@ -41,10 +41,11 @@ def test_runner_jobs_come_from_the_registry():
         "checkin",
         "insight",
         "replan",
+        "chat",
     )
-    # Every model task but the insight and the replan (#229: the revision is its output)
-    # writes a report.
-    assert JOBS[:-2] == REPORT_JOBS
+    # Every model task but the insight, the replan (#229: the revision is its output) and
+    # the chat (#382: its answer is the chat message) writes a report.
+    assert JOBS[:-3] == REPORT_JOBS
     assert runner.ENTRY_TYPES == {
         "morning": "morning",
         "evening": "evening",

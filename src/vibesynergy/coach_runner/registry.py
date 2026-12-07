@@ -313,6 +313,31 @@ TASKS: tuple[Task, ...] = (
         "decision of 01-12-2026). Off unless [coach_runner] replan = true.",
     ),
     Task(
+        id="chat",
+        title="Chat with the AI coach",
+        # #382 step 3a: the main chat session. Not a queued job: a message starts a turn in
+        # its own lane and the answer streams back (coach_runner.chat).
+        triggers=(Trigger("manual", "a message in the chat"),),
+        # A chat answer is plain text to the athlete in the chat, not a report entry.
+        contract=Contract(None),
+        prompt="chat",
+        chain=("day_thread",),
+        writes=(
+            "an answer in the chat",
+            "what the athlete asks in the chat, through the normal tools (log and undo)",
+            "agreements in the AI coach's memory",
+            "a knowledge-base change he asks for, applied with undo",
+        ),
+        approval=(),
+        # Its tools are an explicit list (coach_runner.chat.CHAT_TOOLS); diary.write only for
+        # a note and a complaint the athlete tells about.
+        scopes=("plan.propose", "diary.write"),
+        notes="What the athlete asks in the chat is his own request: the writes run as his own "
+        "agent's (mcp.roles OWN), so nothing waits in an approval queue; the tools' own "
+        "checks stay. One turn at a time per session; a ceiling on tool rounds and output "
+        "per turn; the monthly limit holds.",
+    ),
+    Task(
         id="catch_up",
         title="Catch up a missed report",
         triggers=(Trigger("event", "coach.run_missed"),),
