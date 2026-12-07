@@ -1,0 +1,1401 @@
+# The product knowledge base (#331): one entry per article that ships with VibeSynergy.
+#
+# `vibesynergy kb sync` brings these articles to an install: a missing article is created; an
+# article the install did not edit follows the seed; an edited one is merged three-way (the
+# seed, the seed it was last synced with, the article now) and a conflict is reported, never
+# overwritten. See docs/kb/README.md.
+#
+# Product text only: no names, places, races, dates, groups or ids of a real person. The
+# athlete's own additions live in private articles in the install (layer `private`), never here.
+# `file` is relative to docs/. Rules and sources are listed under their article.
+
+# --- The AI coach: routine prompts and working method ---
+
+[[article]]
+slug = "coach-prompt-morning"
+file = "coach-prompts/morning.md"
+title = "Routine-opdracht ochtend"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-evening"
+file = "coach-prompts/evening.md"
+title = "Routine-opdracht avond"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-weekly"
+file = "coach-prompts/weekly.md"
+title = "Routine-opdracht weekreview"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-monthly"
+file = "coach-prompts/monthly.md"
+title = "Routine-opdracht maandrapport"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-block"
+file = "coach-prompts/block.md"
+title = "Routine-opdracht blokreview"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-race"
+file = "coach-prompts/race.md"
+title = "Routine-opdracht race-brief"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-test"
+file = "coach-prompts/test.md"
+title = "Routine-opdracht testevaluatie"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-thresholds"
+file = "coach-prompts/thresholds.md"
+title = "Routine-opdracht drempelcheck"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-kb"
+file = "coach-prompts/kb.md"
+title = "Routine-opdracht onderhoud kennisbank"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-injury"
+file = "coach-prompts/injury.md"
+title = "Routine-opdracht blessurecheck"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-checkin"
+file = "coach-prompts/checkin.md"
+title = "Routine-opdracht reactie op de check-in"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-insight"
+file = "coach-prompts/insight.md"
+title = "Routine-opdracht inzicht na training"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "coach-prompt-replan"
+file = "coach-prompts/replan.md"
+title = "Routine-opdracht schema herzien"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
+slug = "ai-coach-loop"
+file = "kb/ai-coach-loop.md"
+title = "Werkwijze AI-coach"
+topic = "coach-loop"
+grade = "C"
+
+[[article.rules]]
+id = "COACH-1"
+grade = "C"
+text = "De AI-coach is de enige coach. VibeSynergy is de enige planbron: de AI-coach wijzigt het plan alleen via de plantools van VibeSynergy (vibesynergy_plan_*, en vibesynergy_revision_tune in de taak \"Schema herzien\"); intervals.icu heeft alleen een kopie en wordt nooit als plan gelezen of rechtstreeks als plan beschreven."
+
+[[article.rules]]
+id = "COACH-2"
+grade = "C"
+text = "Elke dagelijkse beslissing verwijst naar KB-regels en actuele data; geen besluit op HRV alleen (HRV-4)."
+
+[[article.rules]]
+id = "COACH-3"
+grade = "C"
+text = "Alles wordt opgebouwd vanuit de methode van het plan (method-<naam>, season-method, workout-method) en de vaste regels van de kennisbank. Persoonlijke afspraken (instellingen van de planbouwer, coachgeheugen) zijn een extra laag: ze mogen kiezen of versmallen binnen dat kader en gelden alleen als ze geen grote of gevaarlijke conflicten geven. Veiligheidsregels (pijn, ziekte, bot- en hartklachten, HRV- en LOAD-signalen, privacy) gaan altijd voor. Botst een afspraak met de methode of een regel, pas haar dan niet toe en meld het conflict in één zin: welke afspraak, welke regel, wat er gebeurde. Bij verschil tussen een routine-opdracht en de kennisbank geldt de nieuwste kennisbankversie."
+
+[[article.rules]]
+id = "COACH-4"
+grade = "C"
+text = "Elke routine-run controleert eerst de sync (vibesynergy_sync_status) en schrijft altijd precies één coach-entry; de weekreview meldt ontbrekende ochtend- of avondentries."
+
+[[article.rules]]
+id = "COACH-5"
+grade = "C"
+text = "Bij elke workoutwijziging gaan in dezelfde actie mee: de eigen beschrijving/cues, gekoppelde workouts (brick-rit/-loop, Garmin-multisport) en de weeknotitie en weekdoelen van die week. Inconsistenties lost de AI-coach zelf op en meldt ze."
+
+[[article]]
+slug = "activity-insight-rules"
+file = "kb/activity-insight-rules.md"
+title = "AI-inzicht bij publicaties (Strava/Garmin)"
+topic = "coach-loop"
+grade = "C"
+
+[[article.rules]]
+id = "INS-1"
+grade = "C"
+text = "Elk inzicht beoordeelt de activiteit op micro- (doel/uitvoering), meso- (fase/schema) of macroniveau (voortgang richting de wedstrijden uit de wedstrijdregistratie); kies wat het meest zegt, 1-2 zinnen, persoonlijke coachtoon."
+
+[[article.rules]]
+id = "INS-2"
+grade = "C"
+text = "Nooit HRV, slaap, readiness, rusthartslag, gewicht, bloeddruk, pijn/blessure/ziekte, dagboek- of check-in-inhoud of medische uitspraken in een openbaar inzicht. Wat al openbaar is mag genoemd worden, maar duiden in plaats van voorlezen (max 1-2 getallen die het oordeel dragen)."
+
+[[article.rules]]
+id = "INS-3"
+grade = "C"
+text = "Herhaal het statistiekblok niet en gebruik geen emoji's; bij twijfel geen inzicht. Eén alinea van ~250 tekens (max 300). Schrijf als vibesynergy_coach_write(entry_type=activity_assessment, activity_id=<id>, public_insight=<tekst>); het nieuwste entry per activiteit telt."
+
+[[article]]
+slug = "intervals-icu-workout-authoring"
+file = "kb/intervals-icu-workout-authoring.md"
+title = "intervals.icu: workouts bouwen voor Garmin en trainingsapps"
+topic = "intervals-icu"
+grade = "C"
+
+[[article.rules]]
+id = "ICU-1"
+grade = "C"
+text = "Elke geplande training is een WORKOUT-event met gestructureerde stappen (duur eerst, doel erna). Kracht en pilates krijgen daarnaast altijd een [garmin]-blok met Garmins eigen oefeningen (houdingen op tijd, per kant waar nodig) of een pilates-regel, zodat ze met echte stappen op Garmin staan."
+
+[[article.rules]]
+id = "ICU-2"
+grade = "C"
+text = "Fietsdoelen altijd in %FTP (werkt in de gangbare trainingsapps), loopdoelen in %LTHR of HR-zone, MTB op HR. Zwemmen: label Licht (RPE 3-4) / Middel (RPE 5-6) / Zwaar (RPE 7-8) als cue per stap plus een pace-zone voor de belasting (Licht = Z1 Pace, Middel = Z2 Pace, Zwaar = Z3-Z4 Pace), bijv. '- Licht 400mtr Z1 Pace'. Zonder geteste CSS: uitvoering op gevoel; met een geteste CSS op pace volgens die CSS."
+
+[[article.rules]]
+id = "ICU-3"
+grade = "C"
+text = "Gedetailleerde workouts maximaal 9 dagen vooruit; verder alleen weeknotities met fase, focus en uren per sport."
+
+[[article.rules]]
+id = "ICU-4"
+grade = "C"
+text = "Een eigen wijziging van de AI-coach in een dagelijkse run aan het afgesproken plan is een voorstel, tot de atleet akkoord geeft. Herzieningen van het seizoensschema (na een wedstrijd, evenement, blessure, gemiste week of opmerking op een herziening) en wijzigingen waar de atleet zelf om vraagt gelden direct, zichtbaar met melding, herstellen en commentaar. Elke schrijfactie krijgt een reden in het coachlog. Geen wijziging (dus geen apart akkoord): dag 9 invullen volgens de weeknotitie (ICU-3) en de onderdelen die volgens COACH-5 meebewegen."
+
+[[article.rules]]
+id = "ICU-5"
+grade = "C"
+text = "Zones: hartslag volgens Friel op LTHR, fietsvermogen volgens Coggan op FTP, zwemmen op CSS. De geldende drempels staan in vibesynergy_thresholds (alleen bevestigde waarden; intervals.icu en Garmin krijgen een kopie als de atleet dat bij overnemen kiest): lees ze live, nooit een vast getal. Na een test eerst een voorstel; de atleet neemt het over."
+
+[[article.rules]]
+id = "ICU-6"
+grade = "C"
+text = "Doelen relatief schrijven (zone, %FTP, %LTHR, zone-bereik), geen vaste watt/bpm in de workout: intervals.icu rekent ze bij de sync om naar vaste bpm/watt op Garmin, en na een drempelwijziging rekent het geplande workouts vanzelf opnieuw. Doelen tussen zones mogen (bijv. Z2-Z3 HR, 75-85%, 88-94% sweet spot); vast tempo voor lopen/zwemmen mag. Een trainingsapp rekent met zijn eigen FTP: die moet gelijk zijn aan intervals.icu."
+
+[[article.sources]]
+id = "kbsrc_01M670GRH1F767KANB94VWE52X"
+citation = "Intervals.icu forum — Workout Builder Syntax Quick Guide"
+url = "https://forum.intervals.icu/t/workout-builder-syntax-quick-guide/123701"
+
+[[article.sources]]
+id = "kbsrc_01M670GRH4MF10J3BZ450TH0XG"
+citation = "Intervals.icu forum — MyWhoosh integration (sync van geplande workouts, %FTP vereist)"
+url = "https://forum.intervals.icu/t/mywhoosh-integration/79532"
+
+[[article.sources]]
+id = "kbsrc_01M670GRH6D5YD5DA0J01E511Y"
+citation = "zonepace.cc — intervals.icu workout format reference"
+url = "https://zonepace.cc/intervals-workout-format"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0TFHPZ8F060BM8SCFY8N"
+citation = "Intervals.icu forum — Workout Builder Syntax Quick Guide."
+url = "https://forum.intervals.icu/t/workout-builder-syntax-quick-guide/123701"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0TFKBZDAGAEGTDM8C9EQ"
+citation = "Intervals.icu forum — MyWhoosh integration."
+url = "https://forum.intervals.icu/t/mywhoosh-integration/79532"
+
+# --- Training methods and the plan builder ---
+
+[[article]]
+slug = "method-8020"
+file = "plan-methods/method-8020.md"
+title = "Methode: 80/20 Endurance (Fitzgerald)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-block"
+file = "plan-methods/method-block.md"
+title = "Methode: Blokperiodisering"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-coggan"
+file = "plan-methods/method-coggan.md"
+title = "Methode: Coggan (vermogen, sweetspot-basis)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-css"
+file = "plan-methods/method-css.md"
+title = "Methode: CSS-zwemmen (Swim Smooth)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-daniels"
+file = "plan-methods/method-daniels.md"
+title = "Methode: Daniels (VDOT)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-friel"
+file = "plan-methods/method-friel.md"
+title = "Methode: Friel (klassieke periodisering)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-hansons"
+file = "plan-methods/method-hansons.md"
+title = "Methode: Hansons (cumulatieve vermoeidheid)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-lydiard"
+file = "plan-methods/method-lydiard.md"
+title = "Methode: Lydiard (eerst de basis)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-maf"
+file = "plan-methods/method-maf.md"
+title = "Methode: MAF / lage hartslag (Maffetone)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-norwegian"
+file = "plan-methods/method-norwegian.md"
+title = "Methode: Noorse methode (dubbele drempel, op lactaat)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-pfitzinger"
+file = "plan-methods/method-pfitzinger.md"
+title = "Methode: Pfitzinger (Advanced Marathoning)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-polarised"
+file = "plan-methods/method-polarised.md"
+title = "Methode: Gepolariseerd (Seiler, 80/20 in sessies)"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-pyramidal"
+file = "plan-methods/method-pyramidal.md"
+title = "Methode: Piramidaal"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-reverse"
+file = "plan-methods/method-reverse.md"
+title = "Methode: Omgekeerde periodisering"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "plan-builder-help"
+file = "plan-methods/plan-builder-help.md"
+title = "Uitleg bij de keuzes in de planbouwer"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "season-method"
+file = "kb/season-method.md"
+title = "Seizoensmethode: regels van de seizoenslaag"
+topic = "season-method"
+grade = "C"
+
+# --- Workouts ---
+
+[[article]]
+slug = "workout-method"
+file = "workout-method.md"
+title = "Trainingsmethode: waarden van de workoutbibliotheek"
+topic = "workout-method"
+grade = "C"
+
+[[article]]
+slug = "swim-technique-drills"
+file = "kb/swim-technique-drills.md"
+title = "Zwemtechniek: drills per weekfocus, met eigen materiaal"
+topic = "swim"
+grade = "C"
+
+[[article.rules]]
+id = "SWIMTECH-1"
+grade = "C"
+text = "De techniekzwemsessie heeft één focus per week, in een rotatie van vijf weken (balans/rotatie, catch, buitenzwemmen, ademhaling, slaglengte); elke drill staat bij naam in de workout."
+
+[[article.rules]]
+id = "SWIMTECH-2"
+grade = "C"
+text = "Hooguit één of twee stukken materiaal per drill; paddles kort en alleen zonder schouderklachten."
+
+[[article.rules]]
+id = "SWIMTECH-3"
+grade = "C"
+text = "Voor triatlon komen buitenzwemvaardigheden (kijken, Tarzan, start in diep water, keren zonder muur) elke vijf weken een hele sessie terug, en vaker richting het seizoen."
+
+[[article.sources]]
+id = "kbsrc_01M6ZRJJ4AXQSQAR183FM02A26"
+citation = "Newsome, P. & Young, A. (2012). Swim Smooth: The Complete Coaching System for Swimmers and Triathletes. Wiley."
+
+[[article.sources]]
+id = "kbsrc_01M6ZRJJ4DRQQSD9DZ0QZJQ281"
+citation = "Laughlin, T. (2004). Total Immersion: The Revolutionary Way to Swim Better, Faster, and Easier. Simon & Schuster."
+
+[[article.sources]]
+id = "kbsrc_01M6ZRJJ4G83MM2SVMHNY6ET8V"
+citation = "Maglischo, E. W. (2003). Swimming Fastest. Human Kinetics."
+
+[[article.sources]]
+id = "kbsrc_01M6ZRJJ4JWC002J0HQXZD5EXN"
+citation = "Friel, J. (2016). The Triathlete's Training Bible (4th ed.). VeloPress."
+
+# --- Reference and safety ---
+
+[[article]]
+slug = "form-zones"
+file = "kb/form-zones.md"
+title = "Vorm: de vijf zones van vorm"
+topic = "training-load"
+grade = "B"
+
+[[article]]
+slug = "injury-method"
+file = "kb/injury-method.md"
+title = "Blessuremethode: welke sporten een lichaamsdeel belasten"
+topic = "injury-method"
+grade = "C"
+
+[[article]]
+slug = "swim-data-quality"
+file = "kb/swim-data-quality.md"
+title = "Zwemdata: betrouwbaarheid en artefacten"
+topic = "swim"
+grade = "C"
+
+[[article.rules]]
+id = "SWIMDQ-1"
+grade = "C"
+text = "Zwemwaarden behandelen als mogelijk artefact als een herhaling ≥10 s/100 m sneller is dan het eigen sessiegemiddelde van de laatste 8 weken, als 'snel' samengaat met een hartslag die bij rustig zwemmen hoort, of als er laps van 0 m of extreem kort in zitten. Niet gebruiken voor drempels of conclusies zonder bevestiging van de atleet. Na de CSS-test is de nieuwe CSS het referentiepunt."
+
+# --- Evidence ---
+
+[[article]]
+slug = "evidence-adult-onset-swimming"
+file = "kb/evidence-adult-onset-swimming.md"
+title = "Adult-onset swimmers in triathlon"
+topic = "adult-onset-swimming"
+grade = "C"
+
+[[article.rules]]
+id = "SWIM-1"
+grade = "C"
+text = "Bij een triatlon met een lange zwemafstand: na de eerste opbouwweken van Base tot de taper minstens 3 zwembeurten per week: één techniek (drills + korte herhalingen), één CSS/drempel, één duur. De duursessie bouwt op naar de wedstrijdafstand aan één stuk (hele afstand: 3,8–4,2 km), uiterlijk 6 weken voor de A-wedstrijd. Extra beschikbare tijd → bij voorkeur een 4e korte techniekbeurt: vaak en kort werkt beter voor techniek dan zelden en lang."
+
+[[article.rules]]
+id = "SWIM-2"
+grade = "D"
+text = "Zwemvolume stijgt per week hooguit ~15–20 % (vuistregel). Schouderpijn tijdens of na het zwemmen → volume omlaag, geen paddles, slag laten bekijken. Pijn die blijft, erger wordt of 's nachts opspeelt → stoppen met zwemmen en naar fysio of huisarts."
+
+[[article.rules]]
+id = "SWIM-3"
+grade = "C"
+text = "Openwater met wetsuit en oriënteren 1×/week zodra het openwaterseizoen begint. Vóór een B-wedstrijd met openwaterzwemmen minstens 2 OW-sessies, waarvan één ≥1,5 km. Vóór een hele triatlon minstens 2 doorlopende OW-zwemmen ≥3 km. Altijd met begeleiding of zwemboei; bij koud water (<16 °C) korter en geleidelijk wennen."
+
+[[article.rules]]
+id = "SWIM-4"
+grade = "B"
+text = "CSS-test (400 + 200 m) op de testmomenten van het schema (elke 6–9 weken). CSS ligt iets boven het echte drempeltempo: lange drempelsets op CSS + 2–5 s/100 m. Nieuwe CSS pas overnemen na controle van de lap-data (SWIMDQ-1)."
+
+[[article.sources]]
+id = "kbsrc_01M5W4A446R8WPYKAGRCP8R3AS"
+citation = "Toussaint HM, Beek PJ. Sports Med 1992;13:8–24. doi:10.2165/00007256-199213010-00002"
+doi = "10.2165/00007256-199213010-00002"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4A44C4M5W22J3A5JGA26H"
+citation = "Millet GP et al. Int J Sports Med 2002;23:99–104. doi:10.1055/s-2002-20126"
+doi = "10.1055/s-2002-20126"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4A44EGJT758WDVJ3AVYF9"
+citation = "Wakayoshi K et al. Int J Sports Med 1992;13:367–371. doi:10.1055/s-2007-1021282"
+doi = "10.1055/s-2007-1021282"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4A44HAWEVZHBKSABA5F23"
+citation = "Chatard JC, Millet G. Sports Med 1996;22:70–75. doi:10.2165/00007256-199622020-00002"
+doi = "10.2165/00007256-199622020-00002"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SKHHTCMEMW2BA1YYCZC"
+citation = "Lee TD, Genovese ED. Distribution of practice in motor skill acquisition: learning and performance effects reconsidered. Res Q Exerc Sport 1988;59:277–287."
+doi = "10.1080/02701367.1988.10609373"
+url = "https://doi.org/10.1080/02701367.1988.10609373"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SKJBG5JKJT3690PHB49"
+citation = "Friel J. The Triathlete's Training Bible, 4th ed. Boulder: VeloPress, 2016 (methodeboek)."
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SKK2034QF669SQ98X8Z"
+citation = "Soligard T, Schwellnus M, Alonso JM, et al. How much is too much? (Part 1) International Olympic Committee consensus statement on load in sport and risk of injury. Br J Sports Med 2016;50:1030–1041."
+doi = "10.1136/bjsports-2016-096581"
+url = "https://doi.org/10.1136/bjsports-2016-096581"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SKNGHQMQGBEHY8SQ07R"
+citation = "Dekerle J, Pelayo P, Clipet B, et al. Critical swimming speed does not represent the speed at maximal lactate steady state. Int J Sports Med 2005;26:524–530."
+doi = "10.1055/s-2004-821227"
+url = "https://doi.org/10.1055/s-2004-821227"
+
+[[article]]
+slug = "evidence-alternative-swim-strokes"
+file = "kb/evidence-alternative-swim-strokes.md"
+title = "Alternatieve zwemslagen voor langeafstandstriatlon"
+topic = "swim"
+grade = "C"
+
+[[article]]
+slug = "evidence-brick-training"
+file = "kb/evidence-brick-training.md"
+title = "Brick training"
+topic = "brick-training"
+grade = "D"
+
+[[article.rules]]
+id = "BRICK-1"
+grade = "C"
+text = "Base: een korte brickloop (10–20 min rustig, Z1–Z2) na de lange rit mag en telt als duurwerk. Build/Peak: 1 brick per week, brickloop 15–45 min op IM-inspanning of rustiger; de eerste 10 min bewust rustig."
+
+[[article.rules]]
+id = "BRICK-2"
+grade = "D"
+text = "In de laatste 10 weken voor een hele triatlon (A) 2–3 lange bricks: lange rit (4–5,5 u, met racetempo-blokken) + loop 30–45 min; de laatste uiterlijk 14 dagen voor de race."
+
+[[article.rules]]
+id = "BRICK-3"
+grade = "C"
+text = "Use bricks to rehearse full fuelling and transitions."
+
+[[article.rules]]
+id = "BRICK-4"
+grade = "C"
+text = "De rit van een brick heeft een warming-up maar geen cooling down: tot het eind in de doelzone en direct over naar de loop. Bouw hem met het sjabloon ride_brick uit vibesynergy_workout_library."
+
+[[article.sources]]
+id = "kbsrc_01M5W4B3MD8GD3PBBN0GXQEKZJ"
+citation = "Bonacci J et al. J Sci Med Sport 2010;13:460–464. doi:10.1016/j.jsams.2010.02.002"
+doi = "10.1016/j.jsams.2010.02.002"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4B3MEG9S5V1DJRVK58NN6"
+citation = "Millet GP, Vleck VE. Br J Sports Med 2000;34:384–390. doi:10.1136/bjsm.34.5.384"
+doi = "10.1136/bjsm.34.5.384"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T3M5T9GYE9EAAY3ESK4"
+citation = "Rico Bini R, Canal Jacques T, Hunter J, Figueiredo P. Biomechanical and physiological implications to running after cycling and strategies to improve cycling to running transition: a systematic review. J Sci Med Sport 2022;25:861–866."
+doi = "10.1016/j.jsams.2022.07.006"
+url = "https://doi.org/10.1016/j.jsams.2022.07.006"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T3M5T9GYE9EAAY3ESK5"
+citation = "Costa RJS, Miall A, Khoo A, et al. Gut-training: the impact of two weeks repetitive gut-challenge during exercise on gastrointestinal status, glucose availability, fuel kinetics, and running performance. Appl Physiol Nutr Metab 2017;42:547–557."
+doi = "10.1139/apnm-2016-0453"
+url = "https://doi.org/10.1139/apnm-2016-0453"
+
+[[article]]
+slug = "evidence-concurrent-strength"
+file = "kb/evidence-concurrent-strength.md"
+title = "Concurrent strength training for endurance"
+topic = "concurrent-strength"
+grade = "B"
+
+[[article.rules]]
+id = "STR-1"
+grade = "B"
+text = "Base: 2× kracht per week: één zware sessie op een harde dag (3–5 × 4–6, ≥80 % 1RM; benen, heup, romp) en één lichte/onderhoud (zelfde oefeningen, RPE 6–7). Een tweede zware sessie alleen op een dag die in het plan al een harde dag is (STR-2, TID-3: max 2 harde dagen, 40+ liefst ≥72 u ertussen), nooit op een rustige dag. Build: 1× zwaar met weinig sets (2–3 × 3–5) is genoeg om de winst te houden. Peak 1× licht. Geen kracht in de 10 dagen voor een A-wedstrijd van lange duur en de 3 dagen voor een B-wedstrijd of een lange C-wedstrijd (≥3 u). Fasen volgens de methode (bijv. AA → MT → MS → SM); de belasting hierboven geldt voor de MS-fase, in AA/MT volgt de dosering de methode. Heupdominant: een variant die de atleet met een neutrale rug kan uitvoeren (bijv. de Roemeense deadlift, zakken tot waar de rug neutraal blijft); persoonlijke grenzen komen uit de privélaag (limits)."
+
+[[article.rules]]
+id = "STR-2"
+grade = "C"
+text = "Kracht op een harde dag: na de kwaliteitssessie, liefst ≥6 u later. Geen zware beenkracht de dag vóór een sleutelsessie. Zo blijven rustige dagen rustig."
+
+[[article.rules]]
+id = "STR-3"
+grade = "C"
+text = "Altijd kuit- en voetwerk, 2×/week: zware kuitheffen met gestrekte en gebogen knie (3 × 8–15, langzaam), balans op één been en voetspieren. Bij kuit- of voetklachten de dosering omlaag maar niet schrappen: pijn tijdens ≤3/10 en de volgende ochtend niet erger."
+
+[[article.rules]]
+id = "STR-4"
+grade = "C"
+text = "Elke krachtsessie begint met een volledige warming-up, in deze volgorde: (1) 5–8 min rustig cardio (fietsen of roeien, RPE 3–4); (2) 2–3 oefeningen activatie en mobiliteit voor de gewrichten van de hoofdoefening, elk 1 set, eigen gewicht (squat: bilbrug, heupopener in uitvalspas, goblet squat met pauze onderin; deadlift/RDL: bilbrug, hip hinge met stok, vierpotersstand rug bol/hol); (3) oplopende opwarmsets van de eerste hoofdoefening (lege stang → ±50 % → ±75 % van het werkgewicht, aflopende herhalingen). Een tweede hoofdoefening krijgt 1–2 eigen opwarmsets. Korter mag alleen als de sessie binnen een uur na een andere training komt; dan vervalt (1), niet (2) en (3). Verandert de context van een krachtsessie (een sessie ervoor of erna wordt verplaatst, geschrapt of toegevoegd), dan beoordeelt de coach de warming-up opnieuw en noemt hij dat in de reden van de wijziging."
+
+[[article.sources]]
+id = "kbsrc_01M5W4BA321EZ6AE7TRXRMNBJ8"
+citation = "Balsalobre-Fernández C et al. J Strength Cond Res 2016;30:2361–2368. doi:10.1519/JSC.0000000000001316"
+doi = "10.1519/JSC.0000000000001316"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BA33AA3WK3TA9N7K8Y4S"
+citation = "Blagrove RC et al. Sports Med 2018;48:1117–1149. doi:10.1007/s40279-017-0835-7"
+doi = "10.1007/s40279-017-0835-7"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BA33AA3WK3TA9N7K8Y4T"
+citation = "Rønnestad BR et al. Eur J Appl Physiol 2010;110:1269–1282. doi:10.1007/s00421-010-1622-4"
+doi = "10.1007/s00421-010-1622-4"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BA34FVDAXD60B4RSQJ5T"
+citation = "Wilson JM et al. J Strength Cond Res 2012;26:2293–2307. doi:10.1519/JSC.0b013e31823a3e2d"
+doi = "10.1519/JSC.0b013e31823a3e2d"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BA34FVDAXD60B4RSQJ5V"
+citation = "Schumann M et al. Sports Med 2022;52:601–612. doi:10.1007/s40279-021-01587-7"
+doi = "10.1007/s40279-021-01587-7"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T6AJMW6ZHBC16NBNAFE"
+citation = "Llanos-Lagos C, Ramirez-Campillo R, Moran J, Sáez de Villarreal E. Effect of strength training programs in middle- and long-distance runners' economy at different running speeds: a systematic review with meta-analysis. Sports Med 2024;54:895–932."
+doi = "10.1007/s40279-023-01978-y"
+url = "https://doi.org/10.1007/s40279-023-01978-y"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T6C4EY690349TWPC9CY"
+citation = "Eihara Y, Takao K, Sugiyama T, et al. Heavy resistance training versus plyometric training for improving running economy and running time trial performance: a systematic review and meta-analysis. Sports Med Open 2022;8:138."
+doi = "10.1186/s40798-022-00511-1"
+url = "https://doi.org/10.1186/s40798-022-00511-1"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T6D5Y07J2SSTA0D497F"
+citation = "Rønnestad BR, Mujika I. Optimizing strength training for running and cycling endurance performance: a review. Scand J Med Sci Sports 2014;24:603–612."
+doi = "10.1111/sms.12104"
+url = "https://doi.org/10.1111/sms.12104"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T6FSA8CWX02MR61Y2T6"
+citation = "Seiler S. What is best practice for training intensity and duration distribution in endurance athletes? Int J Sports Physiol Perform 2010;5:276–291."
+doi = "10.1123/ijspp.5.3.276"
+url = "https://doi.org/10.1123/ijspp.5.3.276"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T6GE00F9SYCA62PAQ4R"
+citation = "Lauersen JB, Bertelsen DM, Andersen LB. The effectiveness of exercise interventions to prevent sports injuries: a systematic review and meta-analysis of randomised controlled trials. Br J Sports Med 2014;48:871–877."
+doi = "10.1136/bjsports-2013-092538"
+url = "https://doi.org/10.1136/bjsports-2013-092538"
+
+[[article]]
+slug = "evidence-heat"
+file = "kb/evidence-heat.md"
+title = "Heat"
+topic = "heat"
+grade = "B"
+
+[[article.rules]]
+id = "HEAT-1"
+grade = "B"
+text = "A-wedstrijd: is er kans op ≥25 °C (seizoensverwachting ~4 weken vooraf, daarna de 10-daagse), dan een hitteblok van 10–14 dagen in de laatste 3–4 weken. Bij voorkeur na een rustige training: sauna 20–30 min of heet bad (40 °C, 30–40 min), 3–5×/week; laatste keer 2–5 dagen voor de race. Altijd drinken. Minderen of stoppen bij duizeligheid, slecht slapen of duidelijk slechter herstel (HRV/rusthartslag)."
+
+[[article.rules]]
+id = "HEAT-2"
+grade = "B"
+text = "In de hitte (≥25 °C, of benauwd): drinken en natrium volgens het eigen zweetplan (FUEL-3), zonder zwaarder te worden. Vermogen/tempo 3–8 % lager (meer bij hoge luchtvochtigheid), met hartslag en gevoel als bovengrens. Koelen (ijs, nat, schaduw) waar het kan."
+
+[[article.sources]]
+id = "kbsrc_01M5W4BDHCNEWV5BQEKD0W71KS"
+citation = "Périard JD, Racinais S, Sawka MN. Scand J Med Sci Sports 2015;25(S1):20–38. doi:10.1111/sms.12408"
+doi = "10.1111/sms.12408"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BDHDRR81N6RMYCRA1EDF"
+citation = "Racinais S et al. Br J Sports Med 2015;49:1164–1173. doi:10.1136/bjsports-2015-094915"
+doi = "10.1136/bjsports-2015-094915"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BDHDRR81N6RMYCRA1EDG"
+citation = "Zurawlew MJ et al. Scand J Med Sci Sports 2016;26:745–754. doi:10.1111/sms.12638"
+doi = "10.1111/sms.12638"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SNZYN2R09RN0S09FABB"
+citation = "Racinais S, Hosokawa Y, Akama T, et al. IOC consensus statement on recommendations and regulations for sport events in the heat. Br J Sports Med 2023;57:8–25."
+doi = "10.1136/bjsports-2022-105942"
+url = "https://doi.org/10.1136/bjsports-2022-105942"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SP0S4Z294VD65MJGX1Q"
+citation = "Scoon GSM, Hopkins WG, Mayhew S, Cotter JD. Effect of post-exercise sauna bathing on the endurance performance of competitive male runners. J Sci Med Sport 2007;10:259–262."
+doi = "10.1016/j.jsams.2006.06.009"
+url = "https://doi.org/10.1016/j.jsams.2006.06.009"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SP0S4Z294VD65MJGX1R"
+citation = "Daanen HAM, Racinais S, Périard JD. Heat acclimation decay and re-induction: a systematic review and meta-analysis. Sports Med 2018;48:409–430."
+doi = "10.1007/s40279-017-0808-x"
+url = "https://doi.org/10.1007/s40279-017-0808-x"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SP1BKC2MYPK6276088W"
+citation = "McCubbin AJ, Allanson BA, Caldwell Odgers JN, et al. Sports Dietitians Australia position statement: nutrition for exercise in hot environments. Int J Sport Nutr Exerc Metab 2020;30:83–98."
+doi = "10.1123/ijsnem.2019-0300"
+url = "https://doi.org/10.1123/ijsnem.2019-0300"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SP1BKC2MYPK6276088X"
+citation = "Périard JD, Eijsvogels TMH, Daanen HAM. Exercise under heat stress: thermoregulation, hydration, performance implications, and mitigation strategies. Physiol Rev 2021;101:1873–1979."
+doi = "10.1152/physrev.00038.2020"
+url = "https://doi.org/10.1152/physrev.00038.2020"
+
+[[article]]
+slug = "evidence-hrv-guided-training"
+file = "kb/evidence-hrv-guided-training.md"
+title = "HRV-guided training"
+topic = "hrv-guided-training"
+grade = "B"
+
+[[article.rules]]
+id = "HRV-1"
+grade = "C"
+text = "Basislijn = persoonlijk gemiddelde ± SD van ln(RMSSD) over de laatste 60 dagen, van hetzelfde apparaat en dezelfde (nacht)meting. Normaalband = basislijn ± 0,5 SD. Vergelijk het 7-daags voortschrijdend gemiddelde met die band, niet één nacht. Na een wissel van horloge of meetmethode: 3–4 weken nieuwe basislijn; tot dan HRV alleen als bijsignaal."
+
+[[article.rules]]
+id = "HRV-2"
+grade = "B"
+text = "7-daags gemiddelde onder de band → de kwaliteitssessie wordt rustige duur of rust (TID-4); rustige duur mag blijven als slaap, gevoel en rusthartslag goed zijn. Eén lage nacht bij goed gevoel en verder normale signalen → rustig tot middel trainen en morgen opnieuw kijken. Twee lage nachten op rij met slecht gevoel of slechte slaap → ook rustig."
+
+[[article.rules]]
+id = "HRV-3"
+grade = "C"
+text = "7-daags HRV-gemiddelde onder de band én rusthartslag > basislijn + 1 SD gedurende ≥3 dagen, of ≥3 dagen achter elkaar slecht gevoel, slechte slaap of zware benen → rest van de week herstel (geen kwaliteit, volume −40–50 %) en de atleet vragen naar ziekte, stress en eten (REDS-1). Na 5–7 dagen herstel nog niet beter → huisarts."
+
+[[article.rules]]
+id = "HRV-4"
+grade = "B"
+text = "Never decide on HRV alone: combine with RHR, sleep, readiness, check-in (stress/soreness/mood) and context (alcohol, illness, travel tags)."
+
+[[article.rules]]
+id = "HRV-5"
+grade = "C"
+text = "Opvallend hoge HRV (7-daags gemiddelde boven de band) samen met hoge rusthartslag, zware benen of slechte slaap is geen groen licht: behandel het als HRV-2 (kwaliteit eruit). Hoge HRV met goed gevoel en normale rusthartslag is gewoon goed nieuws."
+
+[[article.sources]]
+id = "kbsrc_01M5W4ASQB08TMJG4NENYQ9V8Q"
+citation = "Kiviniemi AM et al. Eur J Appl Physiol 2007;101:743–751. doi:10.1007/s00421-007-0552-2"
+doi = "10.1007/s00421-007-0552-2"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4ASQC6BSAF3AEVD2SSQXQ"
+citation = "Vesterinen V et al. Med Sci Sports Exerc 2016;48:1347–1354. doi:10.1249/MSS.0000000000000910"
+doi = "10.1249/MSS.0000000000000910"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4ASQC6BSAF3AEVD2SSQXR"
+citation = "Javaloyes A, Sarabia JM, Lamberts RP, Moya-Ramon M. Training prescription guided by heart-rate variability in cycling. Int J Sports Physiol Perform 2019;14:23–32. doi:10.1123/ijspp.2018-0122"
+doi = "10.1123/ijspp.2018-0122"
+url = "https://doi.org/10.1123/ijspp.2018-0122"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4ASQD7Z0EVQNZZCHV8CM9"
+citation = "Plews DJ et al. Eur J Appl Physiol 2012;112:3729–3741. doi:10.1007/s00421-012-2354-4"
+doi = "10.1007/s00421-012-2354-4"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4ASQE8NQKWSA6ENTBJHPW"
+citation = "Plews DJ et al. Sports Med 2013;43:773–781. doi:10.1007/s40279-013-0071-8"
+doi = "10.1007/s40279-013-0071-8"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4ASQF4TTQKAKXT2APZYQ7"
+citation = "Granero-Gallegos A et al. Int J Environ Res Public Health 2020;17:7999. doi:10.3390/ijerph17217999"
+doi = "10.3390/ijerph17217999"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4ASQGEX7EDVCBDFYZ3GB2"
+citation = "Düking P et al. J Sci Med Sport 2021;24:1180–1192 (systematic review). doi:10.1016/j.jsams.2021.04.012"
+doi = "10.1016/j.jsams.2021.04.012"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4ASQH5H43H6XYEN8B1TKJ"
+citation = "Medellín Ruiz JP et al. Appl Sci 2020;10:8532 (meta-analysis). doi:10.3390/app10238532"
+doi = "10.3390/app10238532"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0S8XXDW9M28JSHBZN9PJ"
+citation = "Manresa-Rocamora A, Sarabia JM, Javaloyes A, Flatt AA, Moya-Ramón M. Heart rate variability-guided training for enhancing cardiac-vagal modulation, aerobic fitness, and endurance performance: a methodological systematic review with meta-analysis. Int J Environ Res Public Health 2021;18:10299."
+doi = "10.3390/ijerph181910299"
+url = "https://doi.org/10.3390/ijerph181910299"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0S8ZPHPPJTYYZMG290ED"
+citation = "Soligard T, Schwellnus M, Alonso JM, et al. How much is too much? (Part 1) International Olympic Committee consensus statement on load in sport and risk of injury. Br J Sports Med 2016;50:1030–1041."
+doi = "10.1136/bjsports-2016-096581"
+url = "https://doi.org/10.1136/bjsports-2016-096581"
+
+[[article]]
+slug = "evidence-intensity-distribution"
+file = "kb/evidence-intensity-distribution.md"
+title = "Training intensity distribution (polarised vs pyramidal)"
+topic = "intensity-distribution"
+grade = "B"
+
+[[article.rules]]
+id = "TID-1"
+grade = "B"
+text = "Base en Build: ≥80 % van de weektijd onder LT1, geteld in tijd (niet in sessies). Praktisch telt hartslag Z1–Z2 (Friel) en fietsvermogen Z1–Z2 als 'onder LT1'; Z3 en hoger niet. In Peak mag het door de racetempo-blokken (TID-2) iets lager uitvallen (~75 %). Zwemtijd telt mee."
+
+[[article.rules]]
+id = "TID-2"
+grade = "C"
+text = "Base: piramidaal (vooral Z1–Z2, wat tempo/sweet spot, weinig Z5). Laatste 8–10 weken voor een A-wedstrijd van lange afstand: racetempo-blokken op wedstrijdinspanning (hele triatlon: fiets ~65–75 % FTP, zie PACE-1) in de lange rit, opgebouwd volgens de methode (bijv. 2×60' → 3×60' → 2×90' → 3 u), en kort in de brickloop. Specifiek boven ideologie: polariseren is geen doel op zich."
+
+[[article.rules]]
+id = "TID-3"
+grade = "C"
+text = "Hooguit 2 harde dagen per week, ≥48 u ertussen (40+: liefst ≥72 u, MAST-2). Een harde dag mag twee kwaliteitsonderdelen hebben (bijv. fietskwaliteit + zware kracht); zware kracht op een harde dag telt niet als extra harde dag. Een wedstrijd of test telt als harde dag; in die week vervalt een andere."
+
+[[article.rules]]
+id = "TID-4"
+grade = "B"
+text = "When HRV/readiness suppressed, the hard session is the first thing dropped (links HRV-2)."
+
+[[article.sources]]
+id = "kbsrc_01M5W4BMKCQT66EF6Y9137SW8Q"
+citation = "Stöggl T, Sperlich B. Front Physiol 2015. doi:10.3389/fphys.2015.00295"
+doi = "10.3389/fphys.2015.00295"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BMKD4XAFFTGQTZJT56M6"
+citation = "Seiler S. IJSPP 2010;5:276–291. doi:10.1123/ijspp.5.3.276"
+doi = "10.1123/ijspp.5.3.276"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BMKD4XAFFTGQTZJT56M7"
+citation = "Oliveira PS, Boppre G, Fonseca H. Sports Med 2024. doi:10.1007/s40279-024-02034-z"
+doi = "10.1007/s40279-024-02034-z"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BMKEYW95QFY5N3CSQ5NZ"
+citation = "Rosenblat MA et al. J Strength Cond Res 2019;33:3491–3500. doi:10.1519/JSC.0000000000002618"
+doi = "10.1519/JSC.0000000000002618"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BMKF38CE7H8E6KPZH1BA"
+citation = "Filipas L et al. Scand J Med Sci Sports 2022;32:498–511. doi:10.1111/sms.14101"
+doi = "10.1111/sms.14101"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SECF6KZB6767B7Y4DXF"
+citation = "Friel J. The Triathlete's Training Bible, 4th ed. Boulder: VeloPress, 2016 (methodeboek)."
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SED7V3T1PJYC4Q4TP8Y"
+citation = "Friel J. Fast After 50: How to Race Strong for the Rest of Your Life. Boulder: VeloPress, 2015 (methodeboek)."
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SED7V3T1PJYC4Q4TP8Z"
+citation = "Borges N, Reaburn P, Driller M, Argus C. Age-related changes in performance and recovery kinetics in masters athletes: a narrative review. J Aging Phys Act 2016;24:149–157."
+doi = "10.1123/japa.2015-0021"
+url = "https://doi.org/10.1123/japa.2015-0021"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SEEM5FBCGGMH39D3G3X"
+citation = "Kiviniemi AM, Hautala AJ, Kinnunen H, Tulppo MP. Endurance training guided individually by daily heart rate variability measurements. Eur J Appl Physiol 2007;101:743–751."
+doi = "10.1007/s00421-007-0552-2"
+url = "https://doi.org/10.1007/s00421-007-0552-2"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SEEM5FBCGGMH39D3G3Y"
+citation = "Javaloyes A, Sarabia JM, Lamberts RP, Moya-Ramon M. Training prescription guided by heart-rate variability in cycling. Int J Sports Physiol Perform 2019;14:23–32."
+doi = "10.1123/ijspp.2018-0122"
+url = "https://doi.org/10.1123/ijspp.2018-0122"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SEFHGPN43Y2XC699BRD"
+citation = "Manresa-Rocamora A, Sarabia JM, Javaloyes A, Flatt AA, Moya-Ramón M. Heart rate variability-guided training for enhancing cardiac-vagal modulation, aerobic fitness, and endurance performance: a methodological systematic review with meta-analysis. Int J Environ Res Public Health 2021;18:10299."
+doi = "10.3390/ijerph181910299"
+url = "https://doi.org/10.3390/ijerph181910299"
+
+[[article]]
+slug = "evidence-long-course-fuelling-pacing"
+file = "kb/evidence-long-course-fuelling-pacing.md"
+title = "Long-course triathlon fuelling and pacing"
+topic = "long-course-fuelling-pacing"
+grade = "B"
+
+[[article.rules]]
+id = "FUEL-1"
+grade = "B"
+text = "Raceplan hele triatlon: fiets 80–100 g koolhydraten per uur (glucose/maltodextrine + fructose), lopen 60–80 g/u. Boven 90 g/u alleen als dat in training zonder maagklachten lukt. Opbouwen in Build/Peak (FUEL-2); op de racedag geen nieuwe producten."
+
+[[article.rules]]
+id = "FUEL-2"
+grade = "B"
+text = "Darmtraining: elke lange rit ≥3 u in Build/Peak met racevoeding; begin rond 60 g/u en verhoog elke 1–2 weken met ~10 g tot het raceplan (FUEL-1). Elke 1–2 weken ook een lange loop of brickloop met racevoeding. Maagklachten (0–10) noteren."
+
+[[article.rules]]
+id = "FUEL-3"
+grade = "B"
+text = "Zweettest in Build (naakt wegen voor en na 1 u, drinken meetellen): één keer koel, één keer warm. Doel in de race: niet meer dan ~2–3 % gewicht verliezen en nooit zwaarder worden. Natrium (vaak 300–600 mg/u, meer bij veel zout zweet) en drinken (meestal 400–800 ml/u) uit de test afleiden en in lange sessies oefenen."
+
+[[article.rules]]
+id = "FUEL-4"
+grade = "B"
+text = "Laatste 36–48 u voor een A-wedstrijd van lange duur (zoals een hele triatlon) koolhydraten stapelen: 8–12 g/kg/dag (richtlijn 10–12; 8–10 is prima als meer niet lukt), vezelarm en vertrouwd eten. Ontbijt 2–4 u voor de start met 1–3 g/kg. Een keer uitproberen vóór een lange training in Build."
+
+[[article.rules]]
+id = "PACE-1"
+grade = "C"
+text = "Fiets een hele triatlon op een vooraf bepaald vermogen (~65–75 % FTP; de precieze waarde uit de lange ritten in Build) met een hartslagplafond. Eerste 30 min ~5–10 % onder dat doel. Op hellingen en in tegenwind niet boven ~85 % FTP (sweet spot). Zo gelijkmatig mogelijk rijden."
+
+[[article.rules]]
+id = "PACE-2"
+grade = "C"
+text = "Lopen: als gepland vanaf de eerste post wandelen (10–30 s, eten en drinken). Eerste 10 km met een hartslagplafond (loop-Z2 volgens de geldende drempels), ook als het makkelijk voelt. Pas na ~30 km eventueel versnellen."
+
+[[article.sources]]
+id = "kbsrc_01M5W4BYWADY408N4GRY19BBWV"
+citation = "Jeukendrup A. Sports Med 2014;44(Suppl 1):S25–33. doi:10.1007/s40279-014-0148-z"
+doi = "10.1007/s40279-014-0148-z"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BYWBBFZY4Q6DVTKVWECY"
+citation = "Viribay A et al. Nutrients 2020;12:1367. doi:10.3390/nu12051367"
+doi = "10.3390/nu12051367"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BYWCS406DRVP5M1ZF5AW"
+citation = "Podlogar T et al. Eur J Appl Physiol 2022;122:2393–2401. doi:10.1007/s00421-022-05019-w"
+doi = "10.1007/s00421-022-05019-w"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BYWDJYP91K0Z9W9T51W1"
+citation = "Costa RJS et al. Appl Physiol Nutr Metab 2017;42:547–557. doi:10.1139/apnm-2016-0453"
+doi = "10.1139/apnm-2016-0453"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BYWEX96WS80E1HDHB3JF"
+citation = "Cox GR et al. J Appl Physiol 2010;109:126–134. doi:10.1152/japplphysiol.00950.2009"
+doi = "10.1152/japplphysiol.00950.2009"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BYWEX96WS80E1HDHB3JG"
+citation = "Hew-Butler T et al. Clin J Sport Med 2015;25:303–320. doi:10.1097/JSM.0000000000000221"
+doi = "10.1097/JSM.0000000000000221"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BYWFZP0G5B463AR1P2Z6"
+citation = "McCubbin AJ et al. Int J Sport Nutr Exerc Metab 2020;30:83–98. doi:10.1123/ijsnem.2019-0300"
+doi = "10.1123/ijsnem.2019-0300"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BYWG1SZ7VJ070MSV8BHV"
+citation = "Abbiss CR, Laursen PB. Sports Med 2008;38:239–252. doi:10.2165/00007256-200838030-00004"
+doi = "10.2165/00007256-200838030-00004"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4BYWHC4M35N0YHX4V232J"
+citation = "Guest NS et al. JISSN 2021;18:1. doi:10.1186/s12970-020-00383-4"
+doi = "10.1186/s12970-020-00383-4"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T9HCYA75HRYR9D69GWQ"
+citation = "Podlogar T, Wallis GA. New horizons in carbohydrate research and application for endurance athletes. Sports Med 2022;52(Suppl 1):5–23."
+doi = "10.1007/s40279-022-01757-1"
+url = "https://doi.org/10.1007/s40279-022-01757-1"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T9JPF4B7MTWT159BKVJ"
+citation = "Burke LM, Hawley JA, Wong SHS, Jeukendrup AE. Carbohydrates for training and competition. J Sports Sci 2011;29(Suppl 1):S17–S27."
+doi = "10.1080/02640414.2011.585473"
+url = "https://doi.org/10.1080/02640414.2011.585473"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T9KF3383YWFPRAJ1QDA"
+citation = "Thomas DT, Erdman KA, Burke LM. Position of the Academy of Nutrition and Dietetics, Dietitians of Canada, and the American College of Sports Medicine: nutrition and athletic performance. J Acad Nutr Diet 2016;116:501–528."
+doi = "10.1016/j.jand.2015.12.006"
+url = "https://doi.org/10.1016/j.jand.2015.12.006"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T9MHHZVPB8G02543F9K"
+citation = "Allen H, Coggan AR, McGregor S. Training and Racing with a Power Meter, 3rd ed. Boulder: VeloPress, 2019 (methodeboek)."
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T9ND21ZS8X0CJY5KMDP"
+citation = "Friel J. The Triathlete's Training Bible, 4th ed. Boulder: VeloPress, 2016 (methodeboek)."
+
+[[article.sources]]
+id = "kbsrc_wu2015"
+citation = "Wu SSX, Peiffer JJ, Brisswalter J, Nosaka K, Lau WY, Abbiss CR. Pacing strategies during the swim, cycle and run disciplines of sprint, Olympic and half-Ironman triathlons. Eur J Appl Physiol 2015;115:1147–1154."
+doi = "10.1007/s00421-014-3096-2"
+url = "https://doi.org/10.1007/s00421-014-3096-2"
+verified_at = "2026-11-06"
+
+[[article]]
+slug = "evidence-masters-athletes"
+file = "kb/evidence-masters-athletes.md"
+title = "Masters athletes (40+): recovery and strength"
+topic = "masters-athletes"
+grade = "C"
+
+[[article.rules]]
+id = "MAST-1"
+grade = "B"
+text = "Kracht volgens STR-1 (één regel voor kracht). Extra voor 40+: kracht het hele jaar doorzetten, in Peak 1× licht; nooit langer dan 2 weken zonder kracht, behalve rond wedstrijden en in de laatste 10 dagen voor een A-wedstrijd van lange duur."
+
+[[article.rules]]
+id = "MAST-2"
+grade = "C"
+text = "40+: tussen harde dagen ≥48 u, liefst ≥72 u. Laad/herstel 2:1 vanaf Base 2; 3:1 alleen als de herstelsignalen goed blijven. Het ritme en de herstelweken komen uit de methode en de instellingen. Bij twijfel beslissen readiness, HRV en gevoel."
+
+[[article.rules]]
+id = "MAST-3"
+grade = "C"
+text = "Het hele jaar wat korte snelheid houden: 1×/week strides of korte heuvelsprints (bijv. 6× 15–20 s) in een rustige loop of rit, ook in Base; dat telt niet als harde dag."
+
+[[article.rules]]
+id = "MAST-4"
+grade = "B"
+text = "Eiwit ~1,6 g/kg/dag (tot ~2,0 in zware blokken of bij gewichtsverlies), verdeeld over ~4 momenten van ~0,4 g/kg (≈30–40 g), waarvan één binnen 2 u na de training en één vóór het slapen (bijv. kwark)."
+
+[[article.rules]]
+id = "MAST-5"
+grade = "C"
+text = "Waarschuwingssignalen van hart of bloedsomloop (pijn of druk op de borst, ongewone kortademigheid, hartkloppingen of onregelmatige hartslag, duizeligheid of flauwvallen tijdens of na inspanning) → direct stoppen, niet doortrainen, dezelfde dag de huisarts bellen; bij pijn op de borst 112. Koorts of ziek over het hele lichaam → niet trainen; na koorts eerst 1–2 koortsvrije dagen, dan rustig opbouwen."
+
+[[article.sources]]
+id = "kbsrc_01M5W4C4HX468GD2XJCSDAB0BJ"
+citation = "Reaburn P, Dascombe B. Endurance performance in masters athletes. Eur Rev Aging Phys Act 2008;5:31–42 (narrative review; with Borges et al. 2016, listed separately)."
+doi = "10.1007/s11556-008-0029-2"
+url = "https://doi.org/10.1007/s11556-008-0029-2"
+
+[[article.sources]]
+id = "kbsrc_01M5W4C4HYFK00H3C56M3D81QQ"
+citation = "Fell J, Williams AD. J Aging Phys Act 2008;16:97–115. doi:10.1123/japa.16.1.97"
+doi = "10.1123/japa.16.1.97"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4C4HZXKBTSGCKPQH7RC5N"
+citation = "Tanaka H, Seals DR. J Physiol 2008;586:55–63. doi:10.1113/jphysiol.2007.141879"
+doi = "10.1113/jphysiol.2007.141879"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4C4J0MADNVEBC8CJFXSJG"
+citation = "Rønnestad BR, Mujika I. Scand J Med Sci Sports 2014;24:603–612. doi:10.1111/sms.12104"
+doi = "10.1111/sms.12104"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4C4J1YBCQMA1DP720Y0R0"
+citation = "Moore DR et al. J Gerontol A 2015;70:57–62. doi:10.1093/gerona/glu103"
+doi = "10.1093/gerona/glu103"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T0R7VK0N0HAFW5CVFXB"
+citation = "Friel J. Fast After 50: How to Race Strong for the Rest of Your Life. Boulder: VeloPress, 2015 (methodeboek)."
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T0SVAD3AHK612NHYPGA"
+citation = "Borges N, Reaburn P, Driller M, Argus C. Age-related changes in performance and recovery kinetics in masters athletes: a narrative review. J Aging Phys Act 2016;24:149–157."
+doi = "10.1123/japa.2015-0021"
+url = "https://doi.org/10.1123/japa.2015-0021"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T0T4EBF1G86X5CCANA2"
+citation = "Morton RW, Murphy KT, McKellar SR, et al. A systematic review, meta-analysis and meta-regression of the effect of protein supplementation on resistance training-induced gains in muscle mass and strength in healthy adults. Br J Sports Med 2018;52:376–384."
+doi = "10.1136/bjsports-2017-097608"
+url = "https://doi.org/10.1136/bjsports-2017-097608"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T0V66P07P79WV2HRCMX"
+citation = "Kouw IWK, Holwerda AM, Trommelen J, et al. Protein ingestion before sleep increases overnight muscle protein synthesis rates in healthy older men: a randomized controlled trial. J Nutr 2017;147:2252–2261."
+doi = "10.3945/jn.117.254532"
+url = "https://doi.org/10.3945/jn.117.254532"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T0XFRAHN04FY3F4QFAX"
+citation = "Doering TM, Reaburn PR, Phillips SM, Jenkins DG. Postexercise dietary protein strategies to maximize skeletal muscle repair and remodeling in masters endurance athletes: a review. Int J Sport Nutr Exerc Metab 2016;26:168–178."
+doi = "10.1123/ijsnem.2015-0102"
+url = "https://doi.org/10.1123/ijsnem.2015-0102"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T0YHQR9CHYZRAFKZX2M"
+citation = "Abdulla J, Nielsen JR. Is the risk of atrial fibrillation higher in athletes than in the general population? A systematic review and meta-analysis. Europace 2009;11:1156–1159."
+doi = "10.1093/europace/eup197"
+url = "https://doi.org/10.1093/europace/eup197"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T0ZH4SC2CNF9XH38SNV"
+citation = "Andersen K, Farahmand B, Ahlbom A, et al. Risk of arrhythmias in 52 755 long-distance cross-country skiers: a cohort study. Eur Heart J 2013;34:3624–3631."
+doi = "10.1093/eurheartj/eht188"
+url = "https://doi.org/10.1093/eurheartj/eht188"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0T1083J7EFKHEKN0K3K5"
+citation = "Newman W, Parry-Williams G, Wiles J, et al. Risk of atrial fibrillation in athletes: a systematic review and meta-analysis. Br J Sports Med 2021;55:1233–1238."
+doi = "10.1136/bjsports-2021-103994"
+url = "https://doi.org/10.1136/bjsports-2021-103994"
+
+[[article]]
+slug = "evidence-red-s"
+file = "kb/evidence-red-s.md"
+title = "Relative Energy Deficiency in Sport (RED-S)"
+topic = "red-s"
+grade = "C"
+
+[[article.rules]]
+id = "REDS-1"
+grade = "C"
+text = "Gewicht (Withings, 7-daags gemiddelde) daalt >2 % in 4 weken in een zware periode, samen met lage readiness, aanhoudende moeheid, vaker ziek of minder zin → energiebalans bespreken: vraag naar eten rond de trainingen en in totaal. Houdt het aan of komen er botklachten bij → huisarts of sportarts (REDs-check)."
+
+[[article.rules]]
+id = "REDS-2"
+grade = "C"
+text = "Elke sessie >90 min met koolhydraten (≥30–60 g/u; lange ritten in Build/Peak volgens FUEL-2). Koolhydraten afstemmen op de training (meer op zware dagen), maar niet structureel minderen of nuchter trainen om af te vallen."
+
+[[article.rules]]
+id = "REDS-3"
+grade = "C"
+text = "Pijn op één plek op het bot, die erger wordt bij lopen of springen of ook in rust of 's nachts voelbaar is → vandaag stoppen met lopen (fietsen of zwemmen alleen als dat pijnvrij is) en naar huisarts of sportarts. Pas weer lopen na hun akkoord."
+
+[[article.sources]]
+id = "kbsrc_01M5W4C88VEF424BCDMCE3AEPN"
+citation = "Mountjoy M et al. Br J Sports Med 2023;57:1073–1097. doi:10.1136/bjsports-2023-106994"
+doi = "10.1136/bjsports-2023-106994"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4C88WF49F4V22BVTSV5GT"
+citation = "Heikura IA et al. Int J Sport Nutr Exerc Metab 2018;28:403–411. doi:10.1123/ijsnem.2017-0313"
+doi = "10.1123/ijsnem.2017-0313"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SXDRJKQMW42819RY7C9"
+citation = "Stellingwerff T, Mountjoy M, McCluskey WT, et al. Review of the scientific rationale, development and validation of the IOC REDs Clinical Assessment Tool: V.2 (CAT2). Br J Sports Med 2023;57:1109–1121."
+doi = "10.1136/bjsports-2023-106914"
+url = "https://doi.org/10.1136/bjsports-2023-106914"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SXGGSA5FP2BZJNVSS1P"
+citation = "Podlogar T, Wallis GA. New horizons in carbohydrate research and application for endurance athletes. Sports Med 2022;52(Suppl 1):5–23."
+doi = "10.1007/s40279-022-01757-1"
+url = "https://doi.org/10.1007/s40279-022-01757-1"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SXHRTP5D94N5P21QZW6"
+citation = "Burke LM, Hawley JA, Wong SHS, Jeukendrup AE. Carbohydrates for training and competition. J Sports Sci 2011;29(Suppl 1):S17–S27."
+doi = "10.1080/02640414.2011.585473"
+url = "https://doi.org/10.1080/02640414.2011.585473"
+
+[[article]]
+slug = "evidence-sleep"
+file = "kb/evidence-sleep.md"
+title = "Sleep"
+topic = "sleep"
+grade = "B"
+
+[[article.rules]]
+id = "SLEEP-1"
+grade = "B"
+text = "Build/Peak: streef naar ≥8 u in bed (7–9 u slaap). Na een korte nacht helpt een dutje van 20–30 min of vroeger naar bed. In het avondbericht alleen een bedtijdtip als de training van morgen of de slaap van de laatste dagen daarom vraagt."
+
+[[article.rules]]
+id = "SLEEP-2"
+grade = "C"
+text = "Minder dan 6 u slaap → vandaag geen hoge intensiteit: de kwaliteitssessie wordt rustige duur of schuift op. Twee nachten op rij <6 u → ook de duur korter. Uitzondering: wedstrijddag (een slechte nacht vóór een race is normaal en kost weinig)."
+
+[[article.rules]]
+id = "SLEEP-3"
+grade = "C"
+text = "Volg de regelmaat van de bedtijd (spreiding over 14 dagen). Wisselt die sterk (>1 u), dan in het weekbericht één korte tip. Regelmaat helpt herstel; het blijft een tip en verandert het plan niet."
+
+[[article.sources]]
+id = "kbsrc_01M5W4CD1Q64KY071ZFZDWA96P"
+citation = "Mah CD et al. Sleep 2011;34:943–950. doi:10.5665/SLEEP.1132"
+doi = "10.5665/SLEEP.1132"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CD3HNF183NP5YB9ESXT4"
+citation = "Fullagar HHK et al. Sports Med 2015;45:161–186. doi:10.1007/s40279-014-0260-0"
+doi = "10.1007/s40279-014-0260-0"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CD4C8AZ2BADS1J0T622P"
+citation = "Craven J et al. Sports Med 2022;52:2669–2690. doi:10.1007/s40279-022-01706-y"
+doi = "10.1007/s40279-022-01706-y"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CD5KVEZAX9FFAHV7DHFH"
+citation = "Walsh NP et al. Br J Sports Med 2021;55:356–368. doi:10.1136/bjsports-2020-102025"
+doi = "10.1136/bjsports-2020-102025"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SRDX6ZQQ57AT50D4JSZ"
+citation = "Windred DP, Burns AC, Lane JM, et al. Sleep regularity is a stronger predictor of mortality risk than sleep duration: a prospective cohort study. Sleep 2024;47:zsad253."
+doi = "10.1093/sleep/zsad253"
+url = "https://doi.org/10.1093/sleep/zsad253"
+
+[[article.sources]]
+id = "kbsrc_milewski2014"
+citation = "Milewski MD, Skaggs DL, Bishop GA, et al. Chronic lack of sleep is associated with increased sports injuries in adolescent athletes. J Pediatr Orthop 2014;34:129–133."
+doi = "10.1097/BPO.0000000000000151"
+url = "https://doi.org/10.1097/BPO.0000000000000151"
+verified_at = "2026-11-06"
+
+[[article]]
+slug = "evidence-tapering"
+file = "kb/evidence-tapering.md"
+title = "Tapering"
+topic = "tapering"
+grade = "A"
+
+[[article.rules]]
+id = "TAPER-1"
+grade = "A"
+text = "A-race (lange afstand): taper van 14–21 dagen; volume progressief −40–60 %, intensiteit houden met korte racetempo-prikkels en een paar korte snellere stukken, frequentie ~80 % (elke sport blijft 2–3×/week). Geen nieuwe trainingsvormen of materiaal in de taper."
+
+[[article.rules]]
+id = "TAPER-2"
+grade = "C"
+text = "B-race: mini-taper van 4–7 dagen; weekvolume inclusief de wedstrijd ~−30 % (de training zelf dus ~−60 %), 1–2 korte racetempoprikkels, laatste zware sessie ~5 dagen ervoor. Daarna herstel volgens season-method (races.B)."
+
+[[article.rules]]
+id = "TAPER-3"
+grade = "C"
+text = "C-race: geen echte taper; de wedstrijd vervangt de zwaarste sessie van de week. Bij een lange C-race (≥3 u) wel 2–3 rustige dagen ervoor zonder kracht en daarna herstel volgens ULTRA-1/2."
+
+[[article.rules]]
+id = "TAPER-4"
+grade = "C"
+text = "Hele triatlon (A): laatste lange rit (≥5 u) 14–21 dagen ervoor, laatste lange loop (≥2 u) ~21 dagen ervoor, laatste lange brick ≥14 dagen ervoor (BRICK-2); daarna alleen kortere sessies met racetempo."
+
+[[article.sources]]
+id = "kbsrc_01M5W4CK1CPAKAQ64AZ87B66TT"
+citation = "Bosquet L et al. Med Sci Sports Exerc 2007;39:1358–1365. doi:10.1249/mss.0b013e31806010e0"
+doi = "10.1249/mss.0b013e31806010e0"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CK1GNATQCVFX2273CSXG"
+citation = "Wang Z et al. PLoS One 2023;18:e0282838. doi:10.1371/journal.pone.0282838"
+doi = "10.1371/journal.pone.0282838"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CK1KNBCT73FEVBM1J8J5"
+citation = "Mujika I, Padilla S. Med Sci Sports Exerc 2003;35:1182–1187. doi:10.1249/01.MSS.0000074448.73931.11"
+doi = "10.1249/01.MSS.0000074448.73931.11"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0STW5P5E13ZRTZ3HFFFQ"
+citation = "Friel J. The Triathlete's Training Bible, 4th ed. Boulder: VeloPress, 2016 (methodeboek)."
+
+[[article.sources]]
+id = "kbsrc_01M6BY0STXZ447WAMJ007VHXAX"
+citation = "Borges N, Reaburn P, Driller M, Argus C. Age-related changes in performance and recovery kinetics in masters athletes: a narrative review. J Aging Phys Act 2016;24:149–157."
+doi = "10.1123/japa.2015-0021"
+url = "https://doi.org/10.1123/japa.2015-0021"
+
+[[article]]
+slug = "evidence-training-load-injury"
+file = "kb/evidence-training-load-injury.md"
+title = "Training load, ACWR and injury"
+topic = "training-load-injury"
+grade = "C"
+
+[[article.rules]]
+id = "LOAD-1"
+grade = "B"
+text = "ACWR en CTL-opbouw alleen als beschrijvend signaal, nooit als harde grens voor het plan. De vaste veiligheidschecks in VibeSynergy (o.a. de ACWR-vlag) blijven gelden: een vlag betekent kijken naar herstel, pijn en sessiepieken (LOAD-2), niet automatisch minder."
+
+[[article.rules]]
+id = "LOAD-2"
+grade = "B"
+text = "Lopen: een loop is hooguit ~10 % langer (afstand, of duur bij trail/hoogtemeters) dan de langste loop van de laatste 30 dagen. Wedstrijden uit het plan zijn uitgezonderd, maar tellen niet als basis voor de volgende training. Fietsen en zwemmen: lange sessie per keer hooguit ~15–20 % langer (vuistregel, geen bewijs)."
+
+[[article.rules]]
+id = "LOAD-3"
+grade = "C"
+text = "Richtlijn voor de fitness-opbouw (CTL in intervals.icu): ~3–5 punten per week in Base, hooguit ~5–7 in Build. Meer dan 7 alleen bij goede HRV, rusthartslag en slaap en zonder pijn, en niet twee weken achter elkaar. Herstelweken laten CTL bewust zakken; dat is geen terugval."
+
+[[article.rules]]
+id = "LOAD-4"
+grade = "C"
+text = "Count life stress (check-in stress, work, other commitments such as coaching others) as load when deciding."
+
+[[article.sources]]
+id = "kbsrc_01M5W4CSCQ8TCS95PXSW1K97DD"
+citation = "Gabbett TJ. Br J Sports Med 2016;50:273–280. doi:10.1136/bjsports-2015-095788"
+doi = "10.1136/bjsports-2015-095788"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CSCRT64J69CVASR52CDP"
+citation = "Impellizzeri FM et al. IJSPP 2020;15:907–913. doi:10.1123/ijspp.2019-0864"
+doi = "10.1123/ijspp.2019-0864"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CSCRT64J69CVASR52CDQ"
+citation = "Impellizzeri FM et al. Sports Med 2021;51:581–592. doi:10.1007/s40279-020-01378-6"
+doi = "10.1007/s40279-020-01378-6"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CSCSXZYDE8C3QZ9FY0WH"
+citation = "Lolli L et al. Br J Sports Med 2019;53:921–922. doi:10.1136/bjsports-2017-098110"
+doi = "10.1136/bjsports-2017-098110"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CSCTSD92P0EHKHR06X55"
+citation = "Soligard T et al. Br J Sports Med 2016;50:1030–1041. doi:10.1136/bjsports-2016-096581"
+doi = "10.1136/bjsports-2016-096581"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CSCTSD92P0EHKHR06X56"
+citation = "Frandsen JSB et al. Br J Sports Med 2025. doi:10.1136/bjsports-2024-109380"
+doi = "10.1136/bjsports-2024-109380"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SBSMM591YM11NPAVQ44"
+citation = "Friel J. The Triathlete's Training Bible, 4th ed. Boulder: VeloPress, 2016 (methodeboek)."
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SBTYNJECPJ470A3MPHY"
+citation = "Allen H, Coggan AR, McGregor S. Training and Racing with a Power Meter, 3rd ed. Boulder: VeloPress, 2019 (methodeboek)."
+
+[[article]]
+slug = "evidence-ultra-recovery"
+file = "kb/evidence-ultra-recovery.md"
+title = "Recovery after ultras and marathons"
+topic = "ultra-recovery"
+grade = "C"
+
+[[article.rules]]
+id = "ULTRA-1"
+grade = "C"
+text = "Na een trail/ultra of wedstrijd van ≥3,5 u of ≥35 km: ≥3 dagen niet lopen; 7 dagen geen intensiteit; eerste loop rustig ≤45 min pas als spierpijn ≤2/5 is, trap aflopen pijnvrij gaat en HRV in de band is. Rustig fietsen en zwemmen mag vanaf dag 1–2."
+
+[[article.rules]]
+id = "ULTRA-2"
+grade = "D"
+text = "Vuistregel: ~1 rustige dag per 10 km wedstrijd vóór de eerste kwaliteitsloop, maar nooit minder dan 7 dagen (ULTRA-1); bij veel hoogtemeters of lange afdalingen langer. Rustig fietsen en zwemmen kan eerder."
+
+[[article.rules]]
+id = "ULTRA-3"
+grade = "D"
+text = "Back-to-back long races <3 weeks apart: treat second as C race at most; extend recovery."
+
+[[article.rules]]
+id = "ULTRA-4"
+grade = "C"
+text = "Use readiness + soreness + check-in to clear return, not HRV alone (autonomic recovery (HRV) is usually faster than muscular recovery: HRV normal ≠ legs recovered)."
+
+[[article.sources]]
+id = "kbsrc_01M5W4CZ2SAHFT2MHD9SVH5XBA"
+citation = "Hoffman MD, Krishnan E. PLoS One 2014;9:e83867. doi:10.1371/journal.pone.0083867"
+doi = "10.1371/journal.pone.0083867"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CZ2TG0MDQB0GWEQ8QRJT"
+citation = "Millet GY et al. PLoS One 2011;6:e17059. doi:10.1371/journal.pone.0017059"
+doi = "10.1371/journal.pone.0017059"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M5W4CZ2VHBRN25AQSD005YTC"
+citation = "Bernat-Adell MD et al. J Strength Cond Res 2021;35:2206–2213. doi:10.1519/JSC.0000000000003167"
+doi = "10.1519/JSC.0000000000003167"
+verified_at = "2026-10-26"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SGZ2P370M2P31G5TH1A"
+citation = "Hoffman MD, Badowski N, Chin J, Stuempfle KJ, Parise CA. Determinants of recovery from a 161-km ultramarathon. J Sports Sci 2017;35:669–677."
+doi = "10.1080/02640414.2016.1183808"
+url = "https://doi.org/10.1080/02640414.2016.1183808"
+
+[[article.sources]]
+id = "kbsrc_01M6BY0SH0PZB383GCYZERK9KF"
+citation = "Saugy J, Place N, Millet GY, et al. Alterations of neuromuscular function after the world's most challenging mountain ultra-marathon. PLoS One 2013;8:e65596. (Tor des Géants.)"
+doi = "10.1371/journal.pone.0065596"
+url = "https://doi.org/10.1371/journal.pone.0065596"

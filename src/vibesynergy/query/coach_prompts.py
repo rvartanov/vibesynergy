@@ -53,7 +53,12 @@ _LEADING_COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.DOTALL)
 
 
 def seed_dir() -> Path:
-    """``docs/coach-prompts`` in the checkout the service runs from."""
+    """``docs/coach-prompts``: the copy the wheel carries, else the checkout's (#331)."""
+    from vibesynergy.query import kb_seeds
+
+    root = kb_seeds.seed_root()
+    if root is not None:
+        return root / "coach-prompts"
     return Path(__file__).resolve().parents[3] / "docs" / "coach-prompts"
 
 
