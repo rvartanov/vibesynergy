@@ -6,19 +6,9 @@ import { get } from "../api.js";
 import { alpha, mount, series, token, tooltipBase } from "../charts.js";
 import { clock, esc, isNum, metricLabel, monthYear, number, parseDay, shortDate, userDate, value } from "../format.js";
 import { locale, N, t } from "../i18n.js";
-import {
-  apiParams,
-  bindPeriodPicker,
-  isoToday,
-  mergePeriodValue,
-  periodPickerHtml,
-  saveStored,
-  writePeriodQuery,
-} from "../period_picker.js";
+import { isoToday, pagePeriod } from "../period_picker.js";
 
-const STORAGE = "vibesynergy.period.metrics";
 const DEFAULT = { period: "last_3m" };
-const EXTRA = [["all", N("All time")]];
 const GRANULARITIES = [
   ["", N("Automatic")],
   ["day", N("Days")],
@@ -53,7 +43,7 @@ const MAX_METRICS = 4; // the categorical colours stay distinguishable up to fou
 
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
-  const periodValue = mergePeriodValue(query, STORAGE, DEFAULT, { today });
+  const period = pagePeriod({ screen: "metrics", route: "#/metrics", query, today, defaultValue: DEFAULT });
   const state = {
     metrics: query.getAll("m").length ? query.getAll("m").slice(0, MAX_METRICS) : DEFAULT_METRICS,
     granularity: query.get("g") || "",
@@ -63,7 +53,7 @@ export async function render(view, { query, meta, stale }) {
   };
   const params = {
     metrics: state.metrics,
-    ...apiParams(periodValue, today),
+    ...period.api(),
     granularity: state.granularity,
     compare: state.compare,
   };
@@ -86,7 +76,7 @@ export async function render(view, { query, meta, stale }) {
         .join("")}
         ${state.metrics.length < MAX_METRICS ? `<label>${t("Add a metric")} ${metricSelect(cat.data.metrics, state.metrics, catalogue)}</label>` : ""}
       </div>
-      ${periodPickerHtml({ id: "period", value: periodValue, extra: EXTRA, today })}
+      ${period.html()}
       <label>${t("Group by")} ${select("g", GRANULARITIES, state.granularity)}</label>
       <label>${t("Smoothing")} ${select("smooth", SMOOTHING, state.smooth, granularity !== "day")}</label>
       <label>${t("Compare with")} ${select("compare", COMPARES, state.compare)}</label>
@@ -100,7 +90,7 @@ export async function render(view, { query, meta, stale }) {
     <section class="card">${statsHtml(state.metrics, data, catalogue)}</section>
     <details class="card"><summary>${t("Data table")}</summary>${tableHtml(state.metrics, data, catalogue)}</details>`;
 
-  bind(view, state, periodValue, today);
+  bind(view, state, period);
   const el = view.querySelector(".explorer-chart");
   const input = prepare(state.metrics, data, smoothDays);
   const span = [time(reply.meta.period.start), time(reply.meta.period.end)];
@@ -149,28 +139,20 @@ function metricSelect(metrics, chosen, catalogue) {
   return `<select class="btn" name="add"><option value="">${t("Choose…")}</option>${options}</select>`;
 }
 
-function bind(view, state, periodValue, today) {
+function bind(view, state, period) {
+  const periodValue = period.value;
   const form = view.querySelector("form");
-  const go = (period, metrics = state.metrics) => {
+  const go = (chosen, metrics = state.metrics) => {
     const p = new URLSearchParams();
     metrics.forEach((m) => p.append("m", m));
-    writePeriodQuery(p, period, { defaultValue: DEFAULT });
+    period.write(p, chosen);
     if (state.granularity) p.set("g", state.granularity);
     if (state.smooth !== "0") p.set("smooth", state.smooth);
     if (state.compare) p.set("compare", state.compare);
     if (state.layout !== "panels") p.set("layout", state.layout);
     location.hash = `#/metrics?${p}`;
   };
-  bindPeriodPicker(view, {
-    id: "period",
-    value: periodValue,
-    extra: EXTRA,
-    today,
-    onChange: (next) => {
-      saveStored(STORAGE, next);
-      go(next);
-    },
-  });
+  period.bind(view, (next) => go(next));
   form.addEventListener("change", (event) => {
     if (event.target.name?.startsWith("period-")) return;
     const f = new FormData(form);

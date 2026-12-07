@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- One period picker for every page with charts (#296): the one the Health pages had, with
+  the same choices everywhere (7 days to 12 months, year to date, a year, all time or your
+  own dates). Training → Form uses it instead of its own range, and on Training →
+  Performance one choice now sets the period of the best efforts, the fitness markers and
+  the power curve. Each page remembers its last choice in this browser and keeps it in the
+  address, so it is still there when you come back. An older Form address with a range
+  opens the same past.
 - Dates read the same everywhere (#373): day-month-year (`12-11-2026`) and the time as
   `19:30`, on every page, in mail and push texts and in the plan export. Where the day matters
   (a training, a planned session, a message, an alert) the weekday comes first: short in lists

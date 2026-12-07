@@ -1,4 +1,7 @@
-// Shared period picker: presets, custom range, URL encoding and resolvePeriod (mirrors vibesynergy.query.periods).
+// The one period picker of every chart page (#296): presets, custom range, URL encoding,
+// the remembered choice per screen and resolvePeriod (mirrors vibesynergy.query.periods).
+// A page never builds its own period control: it calls pagePeriod() (or, for a form field,
+// periodPickerHtml/bindPeriodPicker) and leaves out with `omit` what it cannot show.
 import { addDays, esc, shortDate, userDate } from "./format.js";
 import { N, t } from "./i18n.js";
 
@@ -7,7 +10,10 @@ export const EARLIEST = "2000-01-01";
 
 /** @typedef {{ period?: string, start?: string, end?: string }} PeriodValue */
 
-const BACKWARD_PRESET_ROWS = [
+/** The period values of every chart page, in this order (Health's set, #296). A new option
+ * goes here and appears on every page at once; a page that cannot show one leaves it out
+ * with `omit`. "year" opens a second choice with the year; "custom" two dates. */
+export const PERIOD_PRESETS = [
   ["last_7d", N("7 days")],
   ["week", N("This week")],
   ["last_14d", N("2 weeks")],
@@ -15,9 +21,15 @@ const BACKWARD_PRESET_ROWS = [
   ["last_3m", N("3 months")],
   ["last_6m", N("6 months")],
   ["ytd", N("Year to date")],
+  ["last_12m", N("12 months")],
+  ["all", N("All time")],
   ["year", N("Year")],
   ["custom", N("Custom range")],
 ];
+
+/** Fetching data from a source "since 2000" makes no sense: the sync and history forms leave
+ * "All time" out. */
+export const NO_ALL_TIME = ["all"];
 
 const FORWARD_PRESET_ROWS = [
   ["next_7d", N("7 days")],
@@ -90,13 +102,14 @@ function mondayOf(iso) {
   return formatIso(new Date(d.getTime() - row * DAY_MS));
 }
 
-function presetRows(extra = [], direction = "backward") {
-  const base = direction === "forward" ? FORWARD_PRESET_ROWS : BACKWARD_PRESET_ROWS;
-  return [...base.slice(0, -2), ...extra, ...base.slice(-2)];
+/** The presets a picker offers: the shared list without what the page leaves out. */
+export function presetRows(omit = [], direction = "backward") {
+  const base = direction === "forward" ? FORWARD_PRESET_ROWS : PERIOD_PRESETS;
+  return base.filter(([id]) => id === "custom" || !omit.includes(id));
 }
 
-function presetIds(extra = [], direction = "backward") {
-  return new Set(presetRows(extra, direction).map(([id]) => id));
+function presetIds(omit = [], direction = "backward") {
+  return new Set(presetRows(omit, direction).map(([id]) => id));
 }
 
 export function isNamedPeriod(period) {
@@ -208,12 +221,12 @@ function restorePeriodPickerFocus(root, id) {
 /** Value returned from bindPeriodPicker (exported for tests). */
 export function computePickerValue(current, customInputs, opts, today = isoToday()) {
   let v = { ...(current || {}) };
-  const extra = opts.extra || [];
+  const omit = opts.omit || [];
   const direction = opts.direction || "backward";
-  let state = displayState(v, today, extra, direction);
+  let state = displayState(v, today, omit, direction);
   if (state.mode === "custom" && customInputs) {
     v = { start: customInputs.start, end: customInputs.end };
-    state = displayState(v, today, extra, direction);
+    state = displayState(v, today, omit, direction);
   }
   const resolved = resolvePeriod(
     v.start || v.end ? v : valueForResolve(state, today),
@@ -259,8 +272,8 @@ function normalizePeriodToken(period) {
 /**
  * UI mode for the picker: preset id, optional year, optional custom dates.
  */
-export function displayState(value, today, extra = [], direction = "backward") {
-  const ids = presetIds(extra, direction);
+export function displayState(value, today, omit = [], direction = "backward") {
+  const ids = presetIds(omit, direction);
   const v = value || {};
   if (v.start && v.end) return { mode: "custom", start: v.start, end: v.end, year: today.slice(0, 4) };
   let period = normalizePeriodToken(v.period || "");
@@ -436,12 +449,12 @@ function valueForResolve(state, today) {
 function periodPickerMarkup(opts) {
   const today = opts.today || isoToday();
   const direction = opts.direction || "backward";
-  const extra = opts.extra || [];
-  const presets = presetRows(extra, direction);
+  const omit = opts.omit || [];
+  const presets = presetRows(omit, direction);
   const years = opts.years?.length
     ? [...opts.years]
     : defaultYears(today, { firstYear: opts.firstYear, selected: opts.value?.period });
-  const state = displayState(opts.value, today, extra, direction);
+  const state = displayState(opts.value, today, omit, direction);
   if (state.mode === "year" && state.year) {
     const y = Number(state.year);
     if (!years.includes(y)) years.push(y);
@@ -485,7 +498,7 @@ function periodPickerMarkup(opts) {
 }
 
 /**
- * @param {{ id: string, value: PeriodValue, years?: number[], firstYear?: number, extra?: [string, string][], direction?: string, accessibleName?: string, maxDays?: number, min?: string, max?: string, today?: string }} opts
+ * @param {{ id: string, value: PeriodValue, years?: number[], firstYear?: number, omit?: string[], direction?: string, accessibleName?: string, maxDays?: number, min?: string, max?: string, today?: string }} opts
  */
 export function periodPickerHtml(opts) {
   const inner = periodPickerMarkup(opts);
@@ -523,7 +536,7 @@ function showValidation(box, id, message, startInput, endInput, rangeOpts = {}) 
 
 /**
  * @param {HTMLElement} root
- * @param {{ id: string, value: PeriodValue, years?: number[], firstYear?: number, extra?: [string, string][], direction?: string, accessibleName?: string, maxDays?: number, min?: string, max?: string, today?: string, onChange: (v: PeriodValue) => void }} opts
+ * @param {{ id: string, value: PeriodValue, years?: number[], firstYear?: number, omit?: string[], direction?: string, accessibleName?: string, maxDays?: number, min?: string, max?: string, today?: string, onChange: (v: PeriodValue) => void }} opts
  * @returns {{ value: () => PeriodValue, validate: () => string }}
  */
 export function bindPeriodPicker(root, opts) {
@@ -629,7 +642,7 @@ export function bindPeriodPicker(root, opts) {
       return computePickerValue(current, customInputs, opts, today);
     },
     validate: () => {
-      const state = displayState(current, today, opts.extra || [], opts.direction || "backward");
+      const state = displayState(current, today, opts.omit || [], opts.direction || "backward");
       if (state.mode !== "custom") return "";
       const el = box();
       if (!el) return "";
@@ -641,5 +654,72 @@ export function bindPeriodPicker(root, opts) {
       if (!message) current = { start, end };
       return message;
     },
+  };
+}
+
+/** The key a screen's last period is kept under in this browser. */
+export function periodStorageKey(screen) {
+  return `vibesynergy.period.${screen}`;
+}
+
+/** A period the page leaves out (or a broken one) gives way to the page's default. */
+export function allowedPeriod(value, defaultValue, omit = []) {
+  const period = (value?.period || "").toLowerCase();
+  if (period && omit.includes(normalizePeriodToken(period))) return defaultValue;
+  if (period && !value.start && !value.end && !isNamedPeriod(period)) return defaultValue;
+  return value || defaultValue;
+}
+
+/** The page's address with this period: the page's other choices stay, the period keys are
+ * replaced, a default period is left out. */
+export function periodHash(route, query, value, defaultValue) {
+  const params = writePeriodQuery(new URLSearchParams(query || ""), value, { defaultValue });
+  const qs = params.toString();
+  return `${route}${qs ? `?${qs}` : ""}`;
+}
+
+/**
+ * The one period choice of a chart page (#296, interface rule 22: one picker sets the period
+ * for every chart on the page). The period comes from the address, else from the last choice
+ * on this screen in this browser, else from the page's default; a choice is remembered and
+ * written into the address, so it survives leaving the page and coming back.
+ *
+ * @param {{ screen: string, route: string, query?: URLSearchParams, today?: string,
+ *   defaultValue: PeriodValue, omit?: string[] }} opts
+ */
+export function pagePeriod({ screen, route, query, today = isoToday(), defaultValue, omit = [] }) {
+  const storageKey = periodStorageKey(screen);
+  const value = allowedPeriod(
+    mergePeriodValue(query || new URLSearchParams(), storageKey, defaultValue, { today }),
+    defaultValue,
+    omit,
+  );
+  return {
+    value,
+    /** start/end or period for the API. */
+    api: () => apiParams(value, today),
+    /** The dates the period covers. */
+    range: () => resolvePeriod(value, today),
+    html: () => periodPickerHtml({ id: "period", value, omit, today }),
+    /** Write the period into `params` (for a page that builds its own address). */
+    write: (params, next = value) => writePeriodQuery(params, next, { defaultValue }),
+    /**
+     * Wire the picker. A choice is remembered for this screen, then `go(next)` runs; without
+     * `go` the page's address gets the new period and keeps its other choices.
+     * @param {HTMLElement} view
+     * @param {(next: PeriodValue) => void} [go]
+     */
+    bind: (view, go) =>
+      bindPeriodPicker(view, {
+        id: "period",
+        value,
+        omit,
+        today,
+        onChange: (next) => {
+          saveStored(storageKey, next);
+          if (go) go(next);
+          else location.hash = periodHash(route, query, next, defaultValue);
+        },
+      }),
   };
 }
