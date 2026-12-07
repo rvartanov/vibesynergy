@@ -778,7 +778,7 @@ a.foot-link { display: inline-flex; align-items: center; }
 /* The plan form (#417): the choices in closed groups, the free text small and quiet below. */
 .fn-groups { display: grid; gap: var(--space-1); min-width: 0; }
 .fn-group { border-top: 1px solid var(--line); padding: var(--space-1) 0; min-width: 0; }
-.fn-request .fn-groups > .fn-group:first-child { border-top: 0; }
+.fn-groups > .fn-group:first-of-type { border-top: 0; }
 .fn-group-body { padding-bottom: var(--space-2); min-width: 0; }
 /* The line that says a choice moved after the athlete's own change (#417), below its group. */
 .fn-changes { display: grid; gap: var(--space-1); }
@@ -989,10 +989,10 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 /* The plan builder in sections (#270): each a closed row with a one-line summary, the
    first open; weekday choices as toggle chips; Save always in reach at the bottom. */
 .builder-section { border-top: 1px solid var(--line); }
-.builder-section:first-of-type { border-top: 0; }
+.builder-section:first-of-type, .builder-section[hidden] + .builder-section { border-top: 0; }
 .builder-section > summary { flex-wrap: wrap; column-gap: var(--space-2); padding: var(--space-2) 0; }
 .builder-section-title { font-size: var(--type-h2); line-height: var(--leading-h2); }
-.builder-section > summary .sub { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; color: var(--secondary); }
+.builder-section > summary .sub { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; color: var(--secondary); }
 .builder-section-body { padding: 0 0 var(--space-4); }
 .builder-section-body > h3 { margin: var(--space-4) 0 var(--space-2); }
 .pref-rows { display: grid; gap: var(--space-2); }
