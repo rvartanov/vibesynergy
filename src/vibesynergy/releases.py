@@ -1559,6 +1559,13 @@ ITEMS: tuple[Item, ...] = (
         "dropdown of the provider's current list, with its thinking level and a "
         "recommendation; the chat has its own lines for the plan and the summary.",
     ),
+    Item(
+        "422-update-waits",
+        "you",
+        "An update waits until your AI coach has finished an answer or report. If the app "
+        "restarts anyway, what your AI coach made is kept, the chat says so, and a plan you "
+        "asked for goes on by itself.",
+    ),
 )
 
 VERSION = RELEASES[0].version

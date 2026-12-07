@@ -15,6 +15,9 @@ Type=simple
 ExecStart=%h/.local/bin/vibesynergy serve --host 127.0.0.1
 Restart=on-failure
 RestartSec=10
+# On a stop a running AI coach turn ends at its next safe point and stores what it made
+# (at most about 70 seconds); systemd's default of 90 seconds covers that.
+TimeoutStopSec=90
 # Only the owner can read what the service writes.
 UMask=0077
 NoNewPrivileges=true
