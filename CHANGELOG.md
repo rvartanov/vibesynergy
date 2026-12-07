@@ -55,6 +55,13 @@ The short "What changed" the portal shows after an update is in
 - On your phone an opened planned workout on Today no longer pushes the page wider than the
   screen: long text wraps inside the card, the list shows one bullet per row, and the section
   names and "free" steps of a workout read in your language.
+- Exercise library (#300, part 1): every exercise in a strength, core or mobility workout
+  opens in place to its explanation: the main point, how to do it, common mistakes, an
+  easier and a harder version and when to take care, in Dutch and English. The 67 exercises
+  live in four knowledge-base articles (`exercises-strength`, `-core`, `-mobility`,
+  `-activation`); `vibesynergy_exercises(exercise=...)` gives the AI coach the same entry.
+  The calendar's day list no longer pushes the page sideways on a phone when a workout has a
+  long summary.
 - A new, empty chat with the AI coach now starts with a short introduction of what you can ask,
   with example questions you can press to put them in the message field (nothing is sent).
 - The knowledge base has three new methods for the AI coach, each with its evidence and

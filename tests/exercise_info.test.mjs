@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { explanationHtml, normalize, resolveExercise } from "../src/vibesynergy/portal/static/js/exercise_info.js";
+
+// The shape /api/exercises/library sends (exercise_library.portal), made up.
+const ENTRY = {
+  id: "plank",
+  name: "Forearm plank",
+  summary: "A firm trunk.",
+  cue: "Line from head to heels <b>",
+  steps: ["Lie on your front.", "Lift."],
+  mistakes: ["Sagging hips."],
+  lighter: "On your knees.",
+  harder: "Lift a foot.",
+  careful: "Back pain: shorter holds.",
+  area: "trunk",
+  equipment: "mat",
+};
+const LIBRARY = {
+  entries: { plank: ENTRY, single_leg_balance: { ...ENTRY, id: "single_leg_balance" } },
+  codes: { "PLANK/PLANK": "plank" },
+  names: [
+    ["op een been staan", "single_leg_balance"],
+    ["plank", "plank"],
+  ],
+  no_code: ["cooldown", "rest", "timed", "warmup"],
+};
+
+test("names compare without case, accents or extra spaces, as the server does", () => {
+  assert.equal(normalize("  Op  één Been staan "), "op een been staan");
+});
+
+test("a line resolves by its Garmin code, else by the start of its label at a word boundary", () => {
+  assert.equal(resolveExercise(LIBRARY, "PLANK/PLANK", "whatever")?.id, "plank");
+  assert.equal(resolveExercise(LIBRARY, "timed", "Op één been staan: knie licht gebogen")?.id, "single_leg_balance");
+  assert.equal(resolveExercise(LIBRARY, "timed", "Planken op een bal"), null);
+  assert.equal(resolveExercise(LIBRARY, "timed", "Plank"), LIBRARY.entries.plank);
+  assert.equal(resolveExercise(LIBRARY, "UNKNOWN/CODE", ""), null);
+  assert.equal(resolveExercise(null, "PLANK/PLANK", "Plank"), null);
+});
+
+test("the explanation puts the cue first and escapes everything", () => {
+  const html = explanationHtml(ENTRY);
+  assert.ok(html.startsWith('<p class="exercise-cue"><b>Key point:</b> Line from head to heels &lt;b&gt;</p>'));
+  assert.match(html, /<ol><li>Lie on your front\.<\/li><li>Lift\.<\/li><\/ol>/);
+  assert.match(html, /<dt>Easier<\/dt><dd>On your knees\.<\/dd><dt>Harder<\/dt><dd>Lift a foot\.<\/dd><dt>Take care<\/dt>/);
+  assert.doesNotMatch(html, /<b>$|<script/);
+});

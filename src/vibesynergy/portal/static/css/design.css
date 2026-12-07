@@ -385,6 +385,21 @@ a.week-day:hover { background: var(--wash); }
 .workout-steps, .workout-exercises { margin: var(--space-1) 0 0; padding-left: 1.25em; }
 .workout-steps li, .workout-exercises li { margin: 2px 0; }
 .workout-steps .zone-badge { margin: 0 2px; }
+/* An exercise row (#300, exercise_info.js): closed, the name and below it its sets, reps and
+   rest; open, the explanation from the exercise library. The name wraps, so a long label
+   never pushes the page sideways on a phone. */
+.workout-exercises .exercise-info > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); font-weight: 400; }
+.workout-exercises .exercise-info > summary > .exercise-name { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+.workout-exercises .exercise-info > summary > .sub { grid-column: 1; }
+.workout-exercises .exercise-info > summary::after { grid-column: 2; grid-row: 1 / span 2; }
+.workout-exercises .exercise-info[open] > summary > .exercise-name { font-weight: 600; }
+.exercise-explain { padding: 0 0 var(--space-2); max-width: var(--measure); overflow-wrap: anywhere; }
+.exercise-explain p { margin: var(--space-1) 0 0; }
+.exercise-explain ol, .exercise-explain ul { margin: var(--space-1) 0 0; padding-left: 1.25em; }
+.exercise-explain .exercise-head { margin-top: var(--space-2); }
+.exercise-facts { display: grid; grid-template-columns: minmax(0, 1fr); margin: var(--space-2) 0 0; }
+.exercise-facts dt { font-weight: 600; margin-top: var(--space-1); }
+.exercise-facts dd { margin: 0; }
 .plan-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .plan-day h3 { margin-top: var(--space-3); }
 .plan-session { padding: var(--space-2) 0; border-top: 1px solid var(--subtle); }
@@ -837,6 +852,10 @@ a.foot-link { display: inline-flex; align-items: center; }
 .sched-panel h3 { margin: var(--space-3) 0 var(--space-1); font-size: 0.95rem; }
 .sched-list { display: grid; gap: var(--space-2); }
 .sched-entry { display: flex; gap: var(--space-2); border-left: 4px solid var(--sport-edge, var(--line)); padding-left: var(--space-2); }
+/* An entry and its text column may shrink: a closed workout's one-line summary is cut, not
+   pushed sideways on a phone. */
+.sched-entry { min-width: 0; }
+.sched-entry > div { flex: 1 1 auto; min-width: 0; }
 .sched-entry.is-planned { border-left-style: dashed; }
 /* A skipped session (#330): a dotted edge and a muted, struck title; Put back below it. */
 .sched-entry.is-skipped, .plan-session.is-skipped[data-sport] { border-left-style: dotted; }
