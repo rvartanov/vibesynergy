@@ -1519,6 +1519,12 @@ ITEMS: tuple[Item, ...] = (
         " by id, name or Garmin code; without it, it lists the library. The library is the "
         "knowledge-base articles exercises-strength, -core, -mobility and -activation.",
     ),
+    Item(
+        "405-passkeys",
+        "you",
+        "You can log in with a passkey: Face ID, a fingerprint or your device's PIN. Add one "
+        "in Settings → Account; it replaces the second step, and your password keeps working.",
+    ),
 )
 
 VERSION = RELEASES[0].version

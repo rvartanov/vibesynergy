@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from vibesynergy.portal.auth_gate import COOKIE, auth_required, cookie_value
-from vibesynergy.query import auth
+from vibesynergy.query import auth, passkey
 
 
 class _Body(BaseModel):
@@ -63,6 +63,22 @@ class Recheck(_Body):
 class SessionId(_Body):
     id: str
 
+
+class PasskeyAnswer(_Body):
+    credential: dict[str, Any]
+
+
+class PasskeyNew(_Body):
+    credential: dict[str, Any]
+    name: str = ""
+
+
+class PasskeyId(_Body):
+    id: int
+
+
+PASSKEY_COOKIE = "vs_passkey"
+PASSKEY_PATH = "/auth/passkey"
 
 # What a refused attempt says: this address is locked, or the email asks for a short wait.
 _LOCKED = {
@@ -178,6 +194,36 @@ TEXT = {
             "new password and log out everywhere (Settings → Account).",
         ),
     },
+    "passkey_added": {
+        "nl": (
+            "Nieuwe toegangssleutel bij VibeSynergy",
+            "Er is net een toegangssleutel (passkey) toegevoegd aan je VibeSynergy-account: "
+            "{name}, vanaf {client}. Daarmee kun je inloggen zonder wachtwoord en tweede stap."
+            "\n\nWas jij dit niet? Verwijder hem in Instellingen → Account, kies een nieuw "
+            "wachtwoord en log overal uit.",
+        ),
+        "en": (
+            "New passkey for VibeSynergy",
+            "A passkey was just added to your VibeSynergy account: {name}, from {client}. It "
+            "logs in without the password and the second step.\n\nWasn't this you? Remove it "
+            "in Settings → Account, choose a new password and log out everywhere.",
+        ),
+    },
+    "passkey_removed": {
+        "nl": (
+            "Toegangssleutel verwijderd bij VibeSynergy",
+            "Er is net een toegangssleutel (passkey) verwijderd uit je VibeSynergy-account: "
+            "{name}, vanaf {client}. Je wachtwoord en tweede stap werken gewoon."
+            "\n\nWas jij dit niet? Kies een nieuw wachtwoord en log overal uit "
+            "(Instellingen → Account).",
+        ),
+        "en": (
+            "Passkey removed from VibeSynergy",
+            "A passkey was just removed from your VibeSynergy account: {name}, from {client}. "
+            "Your password and second step keep working.\n\nWasn't this you? Choose a new "
+            "password and log out everywhere (Settings → Account).",
+        ),
+    },
 }
 
 
@@ -228,14 +274,17 @@ def start_session(
     *,
     pending_token: str | None = None,
     reset_hash: str | None = None,
+    passkey: bool = False,
 ) -> Step:
     """A password, link or code passed: a full session, or a wait for the second factor.
-    Always a new token, never the one the browser brought (no session fixation)."""
+    Always a new token, never the one the browser brought (no session fixation). A passkey
+    replaces the second step (#405): it is something you have, unlocked by something you
+    are or know."""
     engine = rt.engine
     acc = auth.account(engine)
     assert acc is not None
     client, agent = _client(request), request.headers.get("user-agent", "")
-    if pending_token is None and acc["mfa"] != "none":
+    if pending_token is None and acc["mfa"] != "none" and not passkey:
         auth.end_session(engine, cookie_value(request.scope))
         token = auth.new_session(engine, account_id, mfa_ok=False, client=client, agent=agent)
         if reset_hash is not None:
@@ -250,7 +299,7 @@ def start_session(
     else:
         auth.end_session(engine, cookie_value(request.scope))
         token = auth.new_session(engine, account_id, mfa_ok=True, client=client, agent=agent)
-    audit_event(rt, "auth.login", request)
+    audit_event(rt, "auth.login.passkey" if passkey else "auth.login", request)
     _send(rt, request, "new_login", acc["email"], client=client or "?")
     return Step("password" if not acc["password_hash"] else "done", token)
 
@@ -497,6 +546,7 @@ def build_auth_router(rt) -> APIRouter:
             else None,
             "mail_configured": mailer.configured(rt.settings),
             "sessions": auth.sessions(engine, current.account_id, token),
+            "passkeys": passkey.passkeys(engine, current.account_id),
         }
 
     @router.post("/auth/totp/start")
@@ -527,5 +577,120 @@ def build_auth_router(rt) -> APIRouter:
     def end_one(body: SessionId, request: Request) -> dict[str, Any]:
         _, current = me(request)
         return {"ended": auth.end_session_by_prefix(engine, current.account_id, body.id)}
+
+    # --- passkeys (#405) ---------------------------------------------------------------------
+    # Each ceremony is bound to this browser by its own short-lived cookie, and its origin
+    # and relying-party id come from the config (query/passkey.py). The writes go through
+    # the same portal header and same-origin check as every other route (PortalGuard).
+
+    def ceremony(request: Request, cookie: str, options: dict[str, Any]) -> JSONResponse:
+        response = JSONResponse(options)
+        response.set_cookie(
+            PASSKEY_COOKIE,
+            cookie,
+            max_age=int(passkey.CHALLENGE_TTL.total_seconds()),
+            httponly=True,
+            secure=_secure(request),
+            samesite="strict",
+            path=PASSKEY_PATH,
+        )
+        return response
+
+    def security_mail(request: Request, kind: str, name: str) -> None:
+        """Like the mail on a new login: a passkey is a full way in, so adding or removing
+        one is told to the account's address."""
+        acc = auth.account(engine)
+        if acc is not None:
+            _send(rt, request, kind, acc["email"], name=name, client=_client(request) or "?")
+
+    def ceremony_done(response: JSONResponse) -> JSONResponse:
+        response.delete_cookie(PASSKEY_COOKIE, path=PASSKEY_PATH)
+        return response
+
+    @router.post("/auth/passkey/signin/start")
+    def passkey_signin_start(request: Request) -> JSONResponse:
+        client = _client(request)
+        if auth.lock_reason(engine, "", client) == "client" or not auth.ceremony_allowed(
+            engine, client
+        ):
+            return JSONResponse({"error": _LOCKED["client"]}, 429)
+        try:
+            cookie, options = passkey.begin_signin(
+                engine, rt.settings, request.headers.get("origin")
+            )
+        except passkey.PasskeyError as exc:
+            return JSONResponse({"error": str(exc)}, 400)
+        return ceremony(request, cookie, options)
+
+    @router.post("/auth/passkey/signin")
+    def passkey_signin(body: PasskeyAnswer, request: Request) -> JSONResponse:
+        """A passkey instead of the password and its second step, with the same brake on
+        failed attempts and the same audit log."""
+        acc = auth.account(engine)
+        if acc is None:
+            return ceremony_done(JSONResponse({"error": passkey.NOT_KNOWN}, 401))
+        client = _client(request)
+        if reason := auth.lock_reason(engine, acc["email"], client):
+            audit("auth.login.passkey", request, "locked")
+            return ceremony_done(JSONResponse({"error": _LOCKED[reason]}, 429))
+        try:
+            account_id = passkey.finish_signin(
+                engine, request.cookies.get(PASSKEY_COOKIE), body.credential
+            )
+        except passkey.PasskeyError as exc:
+            if exc.kind != "expired":
+                auth.note_client_attempt(engine, client, False)
+            audit("auth.login.passkey", request, exc.kind)
+            return ceremony_done(JSONResponse({"error": str(exc)}, 401))
+        auth.note_client_attempt(engine, client, True)
+        step = start_session(rt, request, account_id, passkey=True)
+        return ceremony_done(_with_session(request, {"next": step.next}, step.token))
+
+    @router.post("/auth/passkey/register/start")
+    def passkey_register_start(body: Recheck, request: Request) -> JSONResponse:
+        """Adding a passkey: only in a full session (so past the second step when that is
+        on) and with the password again, like every change to how you log in."""
+        _, current = me(request)
+        recheck(request, body.current)
+        acc = auth.account(engine)
+        assert acc is not None
+        cookie, options = passkey.begin_register(
+            engine, rt.settings, request.headers.get("origin"), acc, current.id
+        )
+        return ceremony(request, cookie, options)
+
+    @router.post("/auth/passkey/register")
+    def passkey_register(body: PasskeyNew, request: Request) -> JSONResponse:
+        _, current = me(request)
+        try:
+            added = passkey.finish_register(
+                engine,
+                request.cookies.get(PASSKEY_COOKIE),
+                current.id,
+                current.account_id,
+                body.credential,
+                body.name,
+            )
+        except passkey.PasskeyError as exc:
+            audit("auth.passkey.add", request, exc.kind)
+            return ceremony_done(JSONResponse({"error": str(exc)}, 400))
+        audit("auth.passkey.add", request)
+        security_mail(request, "passkey_added", added["name"])
+        return ceremony_done(JSONResponse(added))
+
+    @router.post("/auth/passkey/remove")
+    def passkey_remove(body: PasskeyId, request: Request) -> dict[str, Any]:
+        """One confirmation on the page (rule 15). The password and its second step stay,
+        so removing the last passkey never locks you out."""
+        _, current = me(request)
+        name = next(
+            (p["name"] for p in passkey.passkeys(engine, current.account_id) if p["id"] == body.id),
+            "",
+        )
+        removed = passkey.remove(engine, current.account_id, body.id)
+        if removed:
+            audit("auth.passkey.remove", request)
+            security_mail(request, "passkey_removed", name)
+        return {"removed": removed}
 
     return router

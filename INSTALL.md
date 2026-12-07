@@ -106,6 +106,27 @@ Never publish port 8447 without HTTPS. The login needs a
 secure connection (or the computer itself), so it won't work over plain `http://` from
 another device. See [deploy/README.md](deploy/README.md).
 
+### Passkeys and the address
+
+A passkey (Settings → Account) belongs to the address you added it on: the host name in the
+browser's address bar. VibeSynergy takes that name only when it is one of the names in the
+config (localhost, the own address, the tailnet name, `[portal] hosts`, `[server] aliases`),
+never from an unchecked request, and checks the exact address again when the passkey is used.
+Passkeys need `https://`, or `http://localhost` on the computer itself; on plain `http://` on
+another name the browser does not offer them, and the login page says so.
+
+- Reach the portal on more than one name? A passkey added on one name works only there. Add
+  one per name you use, or use one name for logging in.
+- All names under one domain (`vs.example.org`, `app.example.org`)? Set
+  `[portal] passkey_rp_id = "example.org"` before adding passkeys: then one passkey works on
+  every name under it. It must be a domain you own, not a shared suffix such as `ts.net`.
+- Change the address (or `passkey_rp_id`) later? Passkeys made for the old name stop working
+  on the new one. Log in with your password and second step, remove the old passkeys and add
+  new ones. Nothing else changes.
+
+Adding or removing a passkey sends a mail to the account's address (when mail is set up), like
+a new login does.
+
 ## Own server without Tailscale
 
 On a VPS or your own server with a domain, one name can do everything: logins, webhooks,
@@ -206,8 +227,8 @@ OpenAI, the endpoints for a test server). xAI offers no sign-in to other apps; i
 | What you see | What to do |
 |---|---|
 | The link says it expired or was used | Make a new one: `vibesynergy login-link` (container: `docker exec -it vibesynergy vibesynergy login-link`). |
-| Forgot your password | "Forgot your password?" on the login page (needs mail set up), a new login link as above, or `vibesynergy password-reset` (container: `docker exec -it vibesynergy vibesynergy password-reset`): mails a 15-minute link to choose a new password without the old one, or prints it when mail is not set up (`--show` always prints it). It also clears the login lockout. |
-| Locked out of the second step too (lost phone and backup codes) | `vibesynergy password-reset --reset-mfa`: as above, and the second step is turned off; set it up again in Settings → Account after logging in. Without `--reset-mfa` the second step is still asked after the new password. |
+| Forgot your password | "Forgot your password?" on the login page (needs mail set up), a new login link as above, or `vibesynergy password-reset` (container: `docker exec -it vibesynergy vibesynergy password-reset`): mails a 15-minute link to choose a new password without the old one, or prints it when mail is not set up (`--show` always prints it). It also clears the login lockout. Passkeys keep working after a plain reset (the command says so). |
+| Locked out of the second step too (lost phone and backup codes), or a device with a passkey lost | `vibesynergy password-reset --reset-mfa`: as above, the second step is turned off, every passkey is removed (a passkey is a full way in) and every device is logged out at once; set them up again in Settings → Account after logging in. Without `--reset-mfa` the second step is still asked after the new password, and passkeys keep working. |
 | Login keeps asking again from another device | You're on plain `http://`: use HTTPS (see above). |
 | `serve` refuses to start: old database | `vibesynergy db upgrade`, then start again. |
 | Port 8447 already in use | Container: change the left side of `127.0.0.1:8447:8447` (and use that port in the login link too). uv: `[portal] port = 8457` in the config. |

@@ -24,6 +24,7 @@ adds a dependency or vendors/adapts outside code must update this file.**
 | recurring-ical-events | 3.8.2 | LGPL-3.0-or-later | https://github.com/niccokunzmann/python-recurring-ical-events |
 | alembic | 1.20.0 | MIT | https://alembic.sqlalchemy.org |
 | fastapi | 0.141.1 | MIT | https://github.com/fastapi/fastapi |
+| fido2 | 2.2.1 | BSD-2-Clause (bundles the Public Suffix List, MPL-2.0, used unmodified; a few files Apache-2.0) | https://github.com/Yubico/python-fido2 |
 | fitdecode | 0.11.0 | MIT | https://github.com/polyvertex/fitdecode |
 | mcp | 2.2.0 | MIT | https://github.com/modelcontextprotocol/python-sdk |
 | garminconnect | 0.3.20 | MIT | https://github.com/cyberjunky/python-garminconnect |
