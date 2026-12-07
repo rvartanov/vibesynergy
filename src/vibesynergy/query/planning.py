@@ -385,6 +385,7 @@ def _fitness_part(fitness: dict[str, Any]) -> dict[str, Any]:
         "source": fitness["source"],
         "days_by_source": fitness["days_by_source"],
         "row_zones": fitness.get("row_zones", []),
+        "form_bands": fitness.get("form_bands"),
     }
 
 
