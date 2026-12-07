@@ -4915,6 +4915,10 @@ def merge(
                 stamp = workout_rerender.stamp(
                     {"template": s["template"], "params": s.get("params") or {}}, method, "nl"
                 )
+                if s.get("block"):
+                    # A race block's session (#254) is no pattern session of the week: the
+                    # stored plan keeps that, so a check reads it as the draft does (#408).
+                    stamp["block"] = s["block"]
             out["sessions"].append(
                 {
                     "id": ident,

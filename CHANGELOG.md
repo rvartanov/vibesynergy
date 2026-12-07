@@ -21,6 +21,9 @@ The short "What changed" the portal shows after an update is in
   easy pace at the same heart rate, an occasional simple test, strength). Its evidence, with
   grades and sources, is the knowledge-base article `evidence-stay-fit`; run
   `vibesynergy kb sync --apply` to get both articles.
+- The plan check on a saved plan now agrees with the check on the draft for a season with a B or C
+  race in another sport (#408): the short sessions of that race's block are no longer reported
+  as too short for an easy run. A plan saved before this update gets the fix at its next change.
 - Sign in instead of pasting a key (#399): Settings → AI coach → AI providers → OpenAI
   has **Sign in**. Your AI coach then runs on your ChatGPT plan instead of API credits; the run
   log and cost report say "included in your plan". On another device than the server you
