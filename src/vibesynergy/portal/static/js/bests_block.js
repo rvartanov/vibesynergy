@@ -1,5 +1,5 @@
-// Best efforts: per sport or all together over a chosen period, with choosers that
-// save both. Used by the start page and by Training → Fitness → Best efforts.
+// Best efforts: per sport or all together over the page's period, with a sport chooser that
+// saves its choice. Used by Training → Performance.
 import { get, post } from "./api.js";
 import { clock, esc, number, shortDate, sportName } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -7,12 +7,6 @@ import { speedText } from "./sport_units.js";
 
 // Best running efforts ----------------------------------------------------------------------
 
-const BEST_PERIODS = [
-  ["last_90d", N("Last 90 days")],
-  ["last_365d", N("Last 12 months")],
-  ["this_year", N("This year")],
-  ["all", N("All time")],
-];
 const BEST_NAMES = { 400: "400 m", 1000: "1 km", 1609.34: N("Mile"), 5000: "5 km", 10000: "10 km", 21097.5: N("Half marathon") };
 
 const BEST_SPORTS = [
@@ -23,33 +17,28 @@ const BEST_SPORTS = [
   ["all", N("All sports together")],
 ];
 
-/** Best efforts over the saved period and sport, with choosers that save both. */
-export function mountBests(host, { period, sport, canSave, stale, linkActivities = true }) {
-  const chosen = BEST_PERIODS.some(([id]) => id === period) ? period : BEST_PERIODS[0][0];
+/** Best efforts over the page's period (`periodParams`: the shared period picker's API
+ * parameters, #296) and the saved sport, with a sport chooser that saves its choice. */
+export function mountBests(host, { periodParams, sport, canSave, stale, linkActivities = true }) {
   const chosenSport = BEST_SPORTS.some(([id]) => id === sport) ? sport : "run";
   host.innerHTML = `
     <div class="dash-bests-choice">
       <label class="dash-bests-period">${t("Sport")}
         <select class="btn" data-bests-sport>${BEST_SPORTS.map(([id, label]) => `<option value="${id}"${id === chosenSport ? " selected" : ""}>${esc(t(label))}</option>`).join("")}</select>
       </label>
-      <label class="dash-bests-period">${t("Period")}
-        <select class="btn" data-bests-period>${BEST_PERIODS.map(([id, label]) => `<option value="${id}"${id === chosen ? " selected" : ""}>${esc(t(label))}</option>`).join("")}</select>
-      </label>
     </div>
     <p class="sub" data-bests-range aria-live="polite"></p>
     <div data-bests-table><div class="loading" role="status">${t("Reading activities…")}</div></div>`;
-  const select = host.querySelector("[data-bests-period]");
   const sportSelect = host.querySelector("[data-bests-sport]");
   const load = async () => {
-    const wanted = select.value;
     const wantedSport = sportSelect.value;
     const table = host.querySelector("[data-bests-table]");
     table.innerHTML = `<div class="loading" role="status">${t("Reading activities…")}</div>`;
     try {
       const data = wantedSport === "run"
-        ? (await get("best-runs", { period: wanted })).data
-        : (await get("bests", { sport: wantedSport, period: wanted })).data;
-      if (stale() || !host.isConnected || select.value !== wanted || sportSelect.value !== wantedSport) return;
+        ? (await get("best-runs", periodParams)).data
+        : (await get("bests", { sport: wantedSport, ...periodParams })).data;
+      if (stale() || !host.isConnected || sportSelect.value !== wantedSport) return;
       host.querySelector("[data-bests-range]").textContent = t("From {start} to {end}.", {
         start: shortDate(data.start),
         end: shortDate(data.end),
@@ -59,10 +48,6 @@ export function mountBests(host, { period, sport, canSave, stale, linkActivities
       if (!stale() && host.isConnected) table.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
     }
   };
-  select.addEventListener("change", () => {
-    load();
-    if (canSave) post("prefs", { changes: { best_runs_period: select.value } }).catch(() => {});
-  });
   sportSelect.addEventListener("change", () => {
     load();
     if (canSave) post("prefs", { changes: { best_sport: sportSelect.value } }).catch(() => {});

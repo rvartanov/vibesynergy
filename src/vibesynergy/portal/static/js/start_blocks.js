@@ -2,7 +2,7 @@
 // folding a tile to its key line. pages/dashboard.js places them; the numbers come from the
 // portal API (vibesynergy.query.start_page).
 import { get, post } from "./api.js";
-import { addDays, dayMonth, esc, number, sportName, weekday } from "./format.js";
+import { addDays, esc, number, shortDay, sportName } from "./format.js";
 import { t } from "./i18n.js";
 import { withSportIcon } from "./symbols.js";
 import { workoutRefHtml } from "./workout_ref.js";
@@ -13,7 +13,7 @@ import { BLOCKS, DEFAULT_ORDER, isFolded, moveVisible, orderChange, toggleHidden
 function dayName(date, today) {
   if (date === today) return t("Today");
   if (date === addDays(today, 1)) return t("Tomorrow");
-  return `${weekday(date)} ${dayMonth(date)}`;
+  return shortDay(date);
 }
 
 // Folded, the tile keeps the next three days; open, the week.

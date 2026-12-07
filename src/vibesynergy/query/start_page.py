@@ -155,11 +155,20 @@ _bests_cache: dict[tuple, dict[str, Any]] = {}
 _bests_lock = Lock()
 
 
-def best_runs_window(engine: Engine, period: str, today: date) -> Window:
-    if period not in BEST_RUN_PERIODS:
-        raise ValueError(f"period: one of {', '.join(BEST_RUN_PERIODS)}")
-    window = periods.resolve(period, today=today)
-    if period == "all":
+def best_runs_window(
+    engine: Engine,
+    period: str | None,
+    today: date,
+    start: str | None = None,
+    end: str | None = None,
+) -> Window:
+    """The dates best efforts cover: one of BEST_RUN_PERIODS (the start page's choices) or any
+    period of the portal's shared period picker, or ``start``/``end`` (Training →
+    Performance, #296). It never reaches past today; all time starts at the first stream."""
+    window = periods.resolve(period, start, end, today=today, default=BEST_RUN_PERIODS[0])
+    if window.end > today:
+        window = Window(min(window.start, today), today)
+    if (period or "").lower() == "all" and not (start or end):
         with engine.connect() as conn:
             first = conn.execute(
                 select(func.min(activity_unified.c.local_date)).where(
@@ -170,11 +179,19 @@ def best_runs_window(engine: Engine, period: str, today: date) -> Window:
     return window
 
 
-def best_runs(engine: Engine, parquet: ParquetStore, period: str, today: date) -> dict[str, Any]:
-    """Fastest running times (400 m to the half marathon) within one of BEST_RUN_PERIODS,
-    with the dates the period covers. Reading every run's stream is slow over all time, so
-    the answer is kept until an activity in the period is added or changes."""
-    window = best_runs_window(engine, period, today)
+def best_runs(
+    engine: Engine,
+    parquet: ParquetStore,
+    period: str | None,
+    today: date,
+    start: str | None = None,
+    end: str | None = None,
+) -> dict[str, Any]:
+    """Fastest running times (400 m to the half marathon) within a period (see
+    ``best_runs_window``), with the dates the period covers. Reading every run's stream is
+    slow over all time, so the answer is kept until an activity in the period is added or
+    changes."""
+    window = best_runs_window(engine, period, today, start, end)
     t = activity_unified
     with engine.connect() as conn:
         count, changed = conn.execute(
@@ -193,7 +210,7 @@ def best_runs(engine: Engine, parquet: ParquetStore, period: str, today: date) -
             _bests_cache[key] = cached
     return {
         **cached,
-        "period": period,
+        "period": period if not (start or end) else "custom",
         "periods": list(BEST_RUN_PERIODS),
         "start": str(window.start),
         "end": str(window.end),
@@ -204,15 +221,22 @@ BEST_SPORTS = ("run", "bike", "swim", "other", "all")
 
 
 def bests(
-    engine: Engine, parquet: ParquetStore, sport: str, period: str, today: date
+    engine: Engine,
+    parquet: ParquetStore,
+    sport: str,
+    period: str | None,
+    today: date,
+    start: str | None = None,
+    end: str | None = None,
 ) -> dict[str, Any]:
-    """Best efforts for one sport, or all sports together, within one of BEST_RUN_PERIODS: the same
-    numbers as ``vibesynergy_bests`` (overview), cached like ``best_runs``."""
+    """Best efforts for one sport, or all sports together, within a period (see
+    ``best_runs_window``): the same numbers as ``vibesynergy_bests`` (overview), cached like
+    ``best_runs``."""
     from vibesynergy.query import bests as bests_q
 
     if sport not in BEST_SPORTS:
         raise ValueError(f"sport: one of {', '.join(BEST_SPORTS)}")
-    window = best_runs_window(engine, period, today)
+    window = best_runs_window(engine, period, today, start, end)
     t = activity_unified
     with engine.connect() as conn:
         count, changed = conn.execute(
@@ -231,7 +255,7 @@ def bests(
             _bests_cache[key] = cached
     return {
         **cached,
-        "period": period,
+        "period": period if not (start or end) else "custom",
         "periods": list(BEST_RUN_PERIODS),
         "sports": list(BEST_SPORTS),
         "start": str(window.start),

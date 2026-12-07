@@ -7,19 +7,10 @@ import { dropForm, keepForms } from "../dirty_forms.js";
 import { esc, hoursMinutes, km, shortDate, sourceName, sportName, tagName } from "../format.js";
 import { tagChip } from "../symbols.js";
 import { N, t } from "../i18n.js";
-import {
-  apiParams,
-  bindPeriodPicker,
-  mergePeriodValue,
-  periodPickerHtml,
-  saveStored,
-  writePeriodQuery,
-} from "../period_picker.js";
+import { pagePeriod } from "../period_picker.js";
 import { noteActivityHtml } from "./day.js";
 
-const STORAGE = "vibesynergy.period.diary";
 const DEFAULT = { period: "last_1m" };
-const EXTRA = [["all", N("All time")]];
 const KEEP = "diary";
 const CHECKIN_LABELS = {
   sleep_quality: [N("Sleep quality"), N("poor"), N("good")],
@@ -50,8 +41,8 @@ export async function render(view, ctx) {
   const share = meta?.data?.share;
   const write = !share || share.can_write;
   const today = meta.data.today;
-  const value = mergePeriodValue(query, STORAGE, DEFAULT, { today });
-  const params = apiParams(value, today);
+  const period = pagePeriod({ screen: "diary", route: "#/diary", query, today, defaultValue: DEFAULT });
+  const params = period.api();
   const reply = await get("diary", params);
   if (stale()) return;
   document.title = `${t("Diary")} · ${t("Health")} · VibeSynergy`;
@@ -59,23 +50,13 @@ export async function render(view, ctx) {
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Diary"))}</h1>
       <p class="sub">${esc(t("Your notes and check-ins, day by day, with the workouts of each day."))}</p></div></div>
     <p class="sub">${esc(t("Check in on Today or with +."))} ${esc(t("Pain and complaints:"))} <a href="#/injuries">${esc(t("Health → Complaints"))}</a></p>
-    <form class="filters">${periodPickerHtml({ id: "period", value, extra: EXTRA, today })}</form>
+    <form class="filters">${period.html()}</form>
     ${write ? noteFormHtml(data, today) : ""}
     <div class="flash" role="status"></div>
     <section class="card" aria-labelledby="diary-days"><h2 id="diary-days">${esc(t("Day by day"))}</h2>
       <div data-diary-days>${historyHtml(data, write)}</div></section>`;
 
-  bindPeriodPicker(view, {
-    id: "period",
-    value,
-    extra: EXTRA,
-    today,
-    onChange: (next) => {
-      saveStored(STORAGE, next);
-      const qs = writePeriodQuery(new URLSearchParams(query), next, { defaultValue: DEFAULT }).toString();
-      location.hash = `#/diary${qs ? `?${qs}` : ""}`;
-    },
-  });
+  period.bind(view);
   if (!write) return;
 
   const flash = (message, tone = "success") => {

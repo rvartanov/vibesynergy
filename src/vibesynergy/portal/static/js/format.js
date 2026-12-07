@@ -85,8 +85,17 @@ export function value(v, unit) {
 }
 
 // Dates ---------------------------------------------------------------------------------
-// User-facing: Dutch numeric d-m-yyyy and HH:mm (clock times have no seconds; durations,
-// laps and splits keep them); weekday/month names follow UI language.
+// The ONE place for dates and times on screen (#373); core/user_datetime.py is its twin on the
+// server and gives the same output. Pages never format a date themselves
+// (tests/test_date_format_guard.py checks that).
+// - Day-month-year, unpadded, in Dutch and English alike: "12-11-2026"; clock "19:30" (no
+//   seconds; durations, laps and splits keep them).
+// - Where the day matters (a training, a planned session, a message, an alert) the weekday goes
+//   in front: shortDay / dayDateTime in lists and tight rows ("do 12-11-2026 19:30", English
+//   "Thu 12-11-2026 19:30"), longDate / dayDateTime(…, {long: true}) where there is room
+//   ("donderdag 12-11-2026").
+// - userDate / userDateTime without a weekday where the day does not matter (a birth date, a
+//   version date, a log line).
 export const USER_TZ_DEFAULT = "Europe/Amsterdam";
 
 // A missing or malformed day gives an invalid Date, never an exception: one absent date must
@@ -155,14 +164,20 @@ export function userDateTime(isoTimestamp, timeZone = USER_TZ_DEFAULT) {
   return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
 }
 
-// "2026-09-25" -> "Friday 25 September 2026" (EN) / "vrijdag 25 september 2026" (NL)
+// A moment with its weekday: "do 12-11-2026 19:30"; { long: true } gives "donderdag …".
+export function dayDateTime(isoTimestamp, timeZone = USER_TZ_DEFAULT, { long = false } = {}) {
+  if (!isoTimestamp) return "–";
+  const instant = new Date(isoTimestamp);
+  if (Number.isNaN(instant.getTime())) return MISSING_DAY;
+  const p = instantParts(instant, timeZone);
+  const iso = `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+  return `${long ? longDate(iso) : shortDay(iso)} ${p.hour}:${p.minute}`;
+}
+
+// "2026-09-25" -> "Friday 25-9-2026" (EN) / "vrijdag 25-9-2026" (NL)
 export function longDate(iso) {
   if (!validDay(iso)) return MISSING_DAY;
-  const d = parseDay(iso);
-  const weekdayName = d.toLocaleDateString(locale(), { weekday: "long", timeZone: "UTC" });
-  const monthName = d.toLocaleDateString(locale(), { month: "long", timeZone: "UTC" });
-  const [y, m, day] = String(iso).slice(0, 10).split("-").map(Number);
-  return `${weekdayName} ${day} ${monthName} ${y}`;
+  return `${weekday(iso, { long: true })} ${userDate(iso)}`;
 }
 
 export function monthName(iso, width = "long") {
@@ -180,36 +195,35 @@ export function shortDate(iso) {
   return userDate(iso);
 }
 
-export function weekday(iso) {
-  if (!validDay(iso)) return MISSING_DAY;
-  return parseDay(iso).toLocaleDateString(locale(), { weekday: "short", timeZone: "UTC" });
-}
-
-export function dayMonth(iso) {
-  if (!validDay(iso)) return MISSING_DAY;
-  const d = parseDay(iso);
-  const monthName = d.toLocaleDateString(locale(), { month: "short", timeZone: "UTC" });
-  const day = Number(String(iso).slice(8, 10));
-  return `${day} ${monthName}`;
-}
-
-// The same short day as the server's (core/user_datetime.py, format_user_short_day), so a
-// label on a page reads exactly like the notice and the mail: "za 21 nov" / "Sat 21 Nov".
-const SHORT_WEEKDAYS = {
-  en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-  nl: ["ma", "di", "wo", "do", "vr", "za", "zo"],
-};
-const SHORT_MONTHS = {
-  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-  nl: ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"],
+// Weekday names, Monday first as in Python (core/user_datetime.py has the same lists).
+const WEEKDAYS = {
+  short: {
+    en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    nl: ["ma", "di", "wo", "do", "vr", "za", "zo"],
+  },
+  long: {
+    en: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    nl: ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"],
+  },
 };
 
+// A weekday by number, 0 = Monday: "ma" / "Mon", or "maandag" / "Monday" with { long: true }.
+export function weekdayName(index, { long = false } = {}) {
+  const lang = language() === "nl" ? "nl" : "en";
+  return WEEKDAYS[long ? "long" : "short"][lang][((index % 7) + 7) % 7];
+}
+
+// The weekday of a day alone: "do" / "Thu" (a week strip, a calendar head).
+export function weekday(iso, { long = false } = {}) {
+  if (!validDay(iso)) return MISSING_DAY;
+  return weekdayName((parseDay(iso).getUTCDay() + 6) % 7, { long });
+}
+
+// The same short day as the server's (format_user_short_day), so a label on a page reads
+// exactly like the notice and the mail: "za 21-11-2026" / "Sat 21-11-2026".
 export function shortDay(iso) {
   if (!validDay(iso)) return MISSING_DAY;
-  const lang = language() === "nl" ? "nl" : "en";
-  const d = parseDay(iso);
-  const weekdayIndex = (d.getUTCDay() + 6) % 7; // Monday first, as in Python
-  return `${SHORT_WEEKDAYS[lang][weekdayIndex]} ${d.getUTCDate()} ${SHORT_MONTHS[lang][d.getUTCMonth()]}`;
+  return `${weekday(iso)} ${userDate(iso)}`;
 }
 
 export function timeOfDay(isoTimestamp, timeZone = USER_TZ_DEFAULT) {

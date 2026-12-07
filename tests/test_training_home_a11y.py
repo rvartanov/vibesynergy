@@ -126,9 +126,10 @@ def test_the_training_home_by_keyboard(runtime):
             assert page.locator(".form-more").get_attribute("open") is None  # counting folded
             assert "Trainingsanalyse" not in view.inner_text()
             _clean(page, width)
-            page.locator("#form-range").focus()
-            page.keyboard.press("ArrowDown")  # 3 months -> 6 months
-            page.wait_for_function("() => location.hash === '#/zones/form?range=182'")
+            # The shared period picker (#296): 3 months -> 6 months by keyboard.
+            page.locator(".form-filters [name=period-preset]").focus()
+            page.keyboard.press("ArrowDown")
+            page.wait_for_function("() => location.hash === '#/zones/form?period=last_6m'")
             page.locator(".form-chart svg").first.wait_for(timeout=20000)
 
             # Performance: best efforts, predictions, markers, and the power curve on demand.
