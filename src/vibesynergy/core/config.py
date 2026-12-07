@@ -31,6 +31,7 @@ _RETIRED_SOURCES_WARNED: set[tuple[str, str]] = set()  # (config table, source i
 
 UNITS = ("metric", "imperial")
 DEFAULT_PORTAL_PORT = 8447  # [portal] port when the config does not set one
+DEFAULT_SERVICE_PORT = 8448  # [server] port (API, webhooks, MCP) when the config does not set one
 DEFAULT_CALENDAR_LOOKAHEAD_MONTHS = 12
 MAX_CALENDAR_LOOKAHEAD_MONTHS = 60
 
@@ -73,6 +74,12 @@ class Settings:
         OAuth redirects and webhooks are served under ``<public_url>/vibesynergy/``."""
         url = self.server.get("public_url")
         return str(url).rstrip("/") if url else None
+
+    @property
+    def service_port(self) -> int:
+        """Port of the service (API, webhooks, MCP): ``[server] port``. The one place that
+        knows the default; ``serve`` and the local MCP address both read it from here."""
+        return int(self.server.get("port", DEFAULT_SERVICE_PORT))
 
     @property
     def db_path(self) -> Path:
@@ -359,6 +366,9 @@ def _validate(settings: Settings) -> None:
     if url and not str(url).startswith("https://"):
         raise ConfigError("[server] public_url must start with https://")
     _check_addresses(settings.server)
+    service_port = settings.server.get("port", DEFAULT_SERVICE_PORT)
+    if not isinstance(service_port, int) or not 0 < service_port < 65536:
+        raise ConfigError(f"[server] port must be a port number, got {service_port!r}")
     port = settings.portal.get("port", DEFAULT_PORTAL_PORT)
     if not isinstance(port, int) or not 0 < port < 65536:
         raise ConfigError(f"[portal] port must be a port number, got {port!r}")
