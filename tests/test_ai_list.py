@@ -664,3 +664,171 @@ def test_settings_saved_before_the_rule_keep_running_on_what_they_ran_on(rt) -> 
     after = runner_settings.load(rt)
     assert {task: runner_settings.choice(after, task) for task in runner_settings.TASKS} == before
     assert "choice_version" not in runner_settings.store(rt).get(runner_settings.SETTINGS_DOC)
+
+
+# -- usage, stop reasons and streamed tool calls (review of #421) ----------------------------
+
+
+def _streamed(events: list[dict]):
+    """A fake streaming post that answers with ``events`` and keeps the body it was sent."""
+    lines = "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n"
+    sent: list[dict] = []
+
+    class Stream:
+        status_code = 200
+
+        def __init__(self):
+            self.headers = {"content-type": "text/event-stream"}
+
+        @staticmethod
+        def iter_content(chunk_size=None):
+            yield lines.encode()
+
+    def post(url, json, headers, timeout, stream=False):
+        sent.append(json)
+        return Stream()
+
+    return post, sent
+
+
+QUESTION = {"model": "m", "max_tokens": 100, "messages": [{"role": "user", "content": "Hoi"}]}
+
+
+@pytest.mark.parametrize("provider", ["openai", "xai", "google", "openrouter"])
+def test_a_streamed_call_asks_every_hosted_provider_for_its_usage(provider) -> None:
+    post, sent = _streamed([{"choices": [{"delta": {"content": "Ja."}, "finish_reason": "stop"}]}])
+    client = OpenAICompatClient(
+        "https://api.example.test/v1", "made-up-key", http=post, provider=provider, streaming=True
+    )
+    client.stream(QUESTION, lambda _text: None)
+    assert sent[0]["stream_options"] == {"include_usage": True}
+
+
+def test_an_answer_without_usage_is_counted_high_never_as_nothing(caplog) -> None:
+    caplog.set_level(logging.WARNING)
+    post, _ = _streamed(
+        [{"choices": [{"delta": {"content": "Rustig aan."}, "finish_reason": "stop"}]}]
+    )
+    client = OpenAICompatClient(
+        "https://api.example.test/v1", "made-up-key", http=post, provider="google", streaming=True
+    )
+    answer = client.stream(QUESTION, lambda _text: None)
+    usage = answer["usage"]
+    assert usage["input_tokens"] > 0 and usage["output_tokens"] > 0
+    dearest = pricing.dearest()
+    assert usage["cost_usd"] == pytest.approx(
+        (usage["input_tokens"] * dearest["input"] + usage["output_tokens"] * dearest["output"])
+        / 1_000_000
+    )
+    assert "answered without usage" in caplog.text
+    # An answer with usage is left as it is; a local server costs nothing and is not counted.
+    post, _ = _streamed(
+        [{"choices": [{"delta": {"content": "Ja."}, "finish_reason": "stop"}],
+          "usage": {"prompt_tokens": 7, "completion_tokens": 2}}]
+    )  # fmt: skip
+    reported = OpenAICompatClient(
+        "https://api.example.test/v1", "k", http=post, provider="google", streaming=True
+    ).stream(QUESTION, lambda _text: None)
+    assert reported["usage"] == {
+        "input_tokens": 7,
+        "output_tokens": 2,
+        "cache_read_input_tokens": 0,
+    }
+    post, _ = _streamed([{"choices": [{"delta": {"content": "Ja."}, "finish_reason": "stop"}]}])
+    local = OpenAICompatClient(
+        "http://127.0.0.1:1/v1", None, http=post, provider="local", streaming=True
+    ).stream(QUESTION, lambda _text: None)
+    assert "cost_usd" not in local["usage"]
+
+
+@pytest.mark.fresh_install
+def test_the_cap_stops_a_provider_that_never_reports_usage(rt) -> None:
+    from datetime import date
+
+    runner_settings.set_api_key(rt, "sk-ant-made-up-key")
+    runner_settings.set_api_key(rt, GOOGLE_KEY, provider="google")
+    runner_settings.save(
+        rt,
+        {
+            "enabled": True,
+            "monthly_cap_usd": 1,
+            "tasks": {"morning": {"provider": "google", "model": "gemini-9-test-pro"}},
+        },
+    )
+
+    def call(n: int) -> dict:
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "content": "x"
+                        * 120_000,  # about 60k tokens out: past $1 at the dearest price
+                        "tool_calls": [
+                            {
+                                "id": f"call-{n}",
+                                "type": "function",
+                                "function": {"name": "vibesynergy_thresholds", "arguments": "{}"},
+                            }
+                        ],
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        }  # and never any usage
+
+    http = Http(*(call(n) for n in range(6)))
+    client = OpenAICompatClient(
+        runner_settings.PROVIDER_URLS["google"], GOOGLE_KEY, http=http, provider="google"
+    )
+    day = date(2026, 3, 2)
+    result = runner.run(rt, "morning", day.isoformat(), day, client=client)
+    assert result.status == "budget" and result.stop == "monthly_cap"
+    assert len(http.calls) == 1  # counted high after the first answer: no second call
+
+
+def test_tool_calls_that_end_on_stop_still_run() -> None:
+    body = {
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call-1",
+                            "type": "function",
+                            "function": {"name": "vibesynergy_today", "arguments": "{}"},
+                        }
+                    ],
+                },
+                "finish_reason": "stop",
+            }
+        ]
+    }
+    assert OpenAICompatClient.from_openai(body)["stop_reason"] == "tool_use"
+    text_only = {"choices": [{"message": {"content": "Klaar."}, "finish_reason": "stop"}]}
+    assert OpenAICompatClient.from_openai(text_only)["stop_reason"] == "end_turn"
+
+
+def test_streamed_parallel_tool_calls_without_index_stay_apart() -> None:
+    def piece(**call):
+        return {"choices": [{"delta": {"tool_calls": [call]}}]}
+
+    post, _ = _streamed(
+        [
+            piece(id="call_a", function={"name": "vibesynergy_today", "arguments": '{"a"'}),
+            piece(function={"arguments": ": 1}"}),  # no index, no id: goes on call_a
+            piece(id="call_b", function={"name": "vibesynergy_week", "arguments": "{}"}),
+            {"choices": [{"delta": {}, "finish_reason": "tool_calls"}],
+             "usage": {"prompt_tokens": 5, "completion_tokens": 5}},
+        ]
+    )  # fmt: skip
+    client = OpenAICompatClient(
+        "https://api.example.test/v1", "k", http=post, provider="openrouter", streaming=True
+    )
+    calls = [
+        b for b in client.stream(QUESTION, lambda _t: None)["content"] if b["type"] == "tool_use"
+    ]
+    assert [(c["id"], c["name"], c["input"]) for c in calls] == [
+        ("call_a", "vibesynergy_today", {"a": 1}),
+        ("call_b", "vibesynergy_week", {}),
+    ]

@@ -138,7 +138,40 @@ def test_task_rows_at_phone_width(runtime):
             texts = morning.locator("select[data-pick=model] option").all_inner_texts()
             assert texts == ["Kies een model", "gpt-made-up-5", "gpt-made-up-5-mini"]
             assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
+            # Back to a provider with a suggestion: preselected, still not saved until
+            # it is confirmed.
             provider.select_option("anthropic")
+            assert model.input_value() == "claude-made-up-sonnet-2"
+            assert morning.locator("[data-pick=confirm]").is_visible()
+            page.wait_for_timeout(300)
+            assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            morning.locator("[data-pick=use]").click()
+            page.wait_for_function(SAVED)
+            assert _chosen(runtime, "morning")[1] == "claude-made-up-sonnet-2"
+            assert morning.locator("[data-pick=confirm]").is_hidden()
+
+            # A list that arrives while the dropdown is in use does not redraw it under
+            # the athlete; it is drawn again once the focus has left it.
+            model.focus()
+            page.evaluate(
+                "document.querySelector('[data-task-card=morning] select[data-pick=model]')"
+                ".dataset.mark = 'in-use'"
+            )
+            page.evaluate("document.querySelector('[data-models-refresh=anthropic]').click()")
+            page.wait_for_function(
+                "() => /ververs/i.test(document.querySelector('[data-runner-status]').textContent)"
+            )
+            assert page.evaluate(
+                "document.activeElement.dataset.mark === 'in-use'"
+                " && document.activeElement.isConnected"
+            )
+            provider.focus()
+            page.wait_for_function(
+                "() => !document.querySelector("
+                "'[data-task-card=morning] select[data-pick=model][data-mark]')"
+            )
+            assert model.input_value() == "claude-made-up-sonnet-2"
 
             # A saved model that left the list stays chosen, with its note.
             evening = page.locator("[data-task-card=evening]")

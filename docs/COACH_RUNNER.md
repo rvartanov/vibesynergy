@@ -642,7 +642,11 @@ provider is an adapter and tests run on a scripted fake with no network.
 - **Per month:** the cap (default **$95**, `[coach_runner] monthly_cap_usd`, the portal
   value wins). Cost is computed from every response's `usage` with the model's list
   price (`coach_runner/pricing.py`; a model without a listed price counts at the dearest
-  one, to stop in time, and a local server costs nothing). Usage is stored after every turn, so a crashed run still counts. The cap is checked
+  one, to stop in time, and a local server costs nothing). A streamed call asks every
+  hosted provider for its usage (`stream_options.include_usage`); an answer that still
+  comes without usage counts high, never as free: what was sent and what came back at
+  about two characters a token, at the dearest known price, with a warning in the log
+  (`model.with_usage`). Usage is stored after every turn, so a crashed run still counts. The cap is checked
   before each turn. At **80 %** and **100 %** VibeSynergy warns once per month by mail and in
   the log; at 100 % runs stop (recorded as `budget`) until the next month or a higher cap.
   The Console's own spend limit on the workspace is the hard backstop.
@@ -807,6 +811,10 @@ when the chosen model is of a lighter kind or the thinking level is lower. A mod
 (`catalog.kinds`) comes from its family or tier in the id (Haiku, Sonnet, Opus; Flash-Lite,
 Flash, Pro; mini, nano, the fast variants), else in a list with prices (OpenRouter) from its
 price within the list; where neither tells, the model has no kind and nothing is guessed.
+The suggestion (`catalog.suggest`) is never an extreme tier (a `max` or `ultra` variant, deep
+research, a `-pro` tier of a family that is not itself called Pro), a `:free` variant, or a
+model priced at more than twice the cheapest of its kind in the same list
+(`catalog.extreme`, `DEAR_FACTOR`); such models keep their kind and can still be chosen.
 **Use for all tasks** copies a row's provider, model and thinking level to every task, and
 **Recommended model for every task** sets each task to the newest model of its recommended
 kind in that provider's list, with the recommended thinking level fitted to the model; both
@@ -819,7 +827,8 @@ with the suggestion preselected in the dropdown and marked "(recommended)" (`cat
 the newest model of the recommended kind) and **Use this model**; nothing is saved until the
 athlete confirms or changes it. A task whose choice has no model is claimed once as
 `skipped` with `stop_reason` `no_model` and the plain line `settings.NO_MODEL`, logged once,
-so the scheduler does not try it again that day; the chat says the AI coach is not set up.
+so the scheduler does not try it every tick; once a model is chosen while its time window is
+still open, it runs after all (`runner.may_retry`). The chat says the AI coach is not set up.
 Settings saved before this rule (a saved document without `choice_version`) keep running on
 what they ran on: where nothing was chosen that is `settings.LEGACY_MODEL` on Anthropic, the
 one model id left in the code, used for those installs only. Saving such a document does
@@ -831,10 +840,13 @@ heavy) that tasks pointed to. The first load after the update rewrites the store
 once (`settings._upgrade`, marked `tasks_version` 2) and changes nothing that runs: a task
 that pointed to a level gets exactly that level's provider, model and thinking level as its
 own; a task with its own choice keeps it; a task saved before the levels keeps what it ran
-on; **Plan in the chat** gets the heavy level's and **Chat summary** the light level's. A
-thinking level equal to the task's default is stored as the default, so it follows
-`effort` in `[coach_runner]` as before. The old level names (also `standard`) are read once
-and the levels are dropped. `chat_message.level` went in migration 0096.
+on; **Plan in the chat** gets the heavy level's and **Chat summary** the light level's. The
+thinking level each task ran on is stored as it is (`effort` in `[coach_runner]` included),
+so a later change of `effort` changes nothing an upgraded task runs on. A model name that
+version did not know ran on its one model and still does; a model saved without a provider
+ran on Anthropic. The old level names (also `standard`) are read once and the levels are
+dropped. The upgrade reads and writes the document under its lock (`settings._locked`, as
+every save does), so a save made meanwhile is upgraded, never overwritten. `chat_message.level` went in migration 0097.
 
 **The chat.** An ordinary turn runs on **Chat**; a function the athlete started that
 declares `plan_chat` ("make my plan") runs on **Plan in the chat** from its first turn; a
@@ -914,8 +926,7 @@ Within a chat turn a switch to another model of the same provider is refused whi
 thinks, as with Claude (a thought signature belongs to its model).
 
 A level the model does not take is fitted down to the nearest one it does (`catalog.resolve`),
-so a stored choice never fails a run. Defaults: the level's (above); for a task with its own
-model, `medium` for the morning and evening advice, the injury check, the check-in reaction
+so a stored choice never fails a run. Defaults per task: `medium` for the morning and evening advice, the injury check, the check-in reaction
 and the chat, `low` for the line under a public activity, `high` for every other task. An
 `effort` in `[coach_runner]` of config.toml is every task's default
 instead, as before. The level is not part of the shared cached prefix: the tools and system

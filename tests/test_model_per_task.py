@@ -6,13 +6,17 @@ Synthetic settings documents and made-up model lists only; no provider is reache
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import date, datetime
+
 import pytest
 
-from vibesynergy.coach_runner import catalog, chat, functions, registry, runner
+from vibesynergy.coach_runner import catalog, chat, functions, registry, runner, schedule
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.settings import LEGACY_MODEL, LEGACY_PROVIDER
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import coach_runner as runner_q
+from vibesynergy.runtime import Runtime
 
 pytestmark = pytest.mark.fresh_install  # the real rule for settings from before the choice
 
@@ -37,46 +41,95 @@ def _runs_on(rt, task: str) -> tuple[str, str, str]:
 # --- the upgrade from the model levels -------------------------------------------------------
 
 
-def test_a_task_that_pointed_to_a_level_gets_exactly_that_level(runtime) -> None:
-    _doc(
-        runtime,
-        {
-            "choice_version": 1,
-            "levels": {
-                "light": {"provider": "anthropic", "model": HAIKU, "reasoning": ""},
-                "medium": {"provider": "openai", "model": "gpt-made-up-9", "reasoning": "low"},
-                "heavy": {"provider": "anthropic", "model": OPUS, "reasoning": "max"},
-            },
-            "tasks": {
-                "morning": {"level": "medium"},
-                "replan": {"level": "heavy"},
-                "insight": {"level": "light"},
-                "chat": {"level": "medium", "on": False},
-            },
+# A document as #382 step 3c saved it (no ``choice_version``: that came with #421). The
+# expected values are what that version's own code ran each task on (checked against it).
+LEVELS_DOC = {
+    "levels": {
+        "light": {"provider": "anthropic", "model": HAIKU, "reasoning": ""},
+        "medium": {"provider": "openai", "model": "gpt-made-up-9", "reasoning": "low"},
+        "heavy": {"provider": "anthropic", "model": OPUS, "reasoning": ""},
+    },
+    "tasks": {
+        "morning": {"level": "medium"},
+        "replan": {"level": "heavy"},
+        "insight": {"level": "light"},
+        "evening": {
+            "level": "own",
+            "provider": "xai",
+            "model": "grok-made-up-9",
+            "reasoning": "high",
         },
+        "chat": {"level": "medium", "on": False},
+    },
+}
+
+
+def _with_effort(runtime, effort: str | None):
+    return Runtime.open(
+        replace(runtime.settings, coach_runner={"effort": effort} if effort else {})
     )
-    assert _runs_on(runtime, "morning") == ("openai", "gpt-made-up-9", "low")
-    assert _runs_on(runtime, "replan") == ("anthropic", OPUS, "max")
-    # The light level's default thinking (low) is the insight's own default: stored as "".
-    assert _runs_on(runtime, "insight") == ("anthropic", HAIKU, "low")
-    # The chat's own lines: the heavy and the light level.
-    assert _runs_on(runtime, "plan_chat") == ("anthropic", OPUS, "max")
-    assert _runs_on(runtime, "chat_summary") == ("anthropic", HAIKU, "low")
-    # A task without a saved level pointed to its own one (weekly: medium).
-    assert _runs_on(runtime, "weekly") == ("openai", "gpt-made-up-9", "low")
-    stored = _stored(runtime)
-    assert "levels" not in stored
-    assert stored["tasks_version"] == runner_settings.TASKS_VERSION
-    assert all("level" not in spec for spec in stored["tasks"].values())
-    assert stored["tasks"]["chat"]["on"] is False
-    assert stored["tasks"]["insight"]["reasoning"] == ""
+
+
+@pytest.mark.parametrize(
+    ("effort", "expected"),
+    [
+        (
+            None,
+            {
+                "morning": ("openai", "gpt-made-up-9", "low"),
+                "replan": ("anthropic", OPUS, "high"),
+                "insight": ("anthropic", HAIKU, "low"),
+                "evening": ("xai", "grok-made-up-9", "high"),
+                "plan_chat": ("anthropic", OPUS, "high"),
+                "chat_summary": ("anthropic", HAIKU, "low"),
+                # Without a saved level: on its level only when that ran exactly what it
+                # ran before; else, as here, on the one model of then.
+                "weekly": (LEGACY_PROVIDER, LEGACY_MODEL, "high"),
+                "checkin": (LEGACY_PROVIDER, LEGACY_MODEL, "medium"),
+            },
+        ),
+        (
+            # config.toml's ``effort`` was every default level then.
+            "high",
+            {
+                "morning": ("openai", "gpt-made-up-9", "low"),
+                "insight": ("anthropic", HAIKU, "high"),
+                "chat_summary": ("anthropic", HAIKU, "high"),
+                "checkin": (LEGACY_PROVIDER, LEGACY_MODEL, "high"),
+            },
+        ),
+    ],
+)
+def test_a_task_that_pointed_to_a_level_gets_exactly_that_level(runtime, effort, expected):
+    rt = _with_effort(runtime, effort)
+    try:
+        _doc(rt, LEVELS_DOC)
+        for task, ran in expected.items():
+            assert _runs_on(rt, task) == ran, task
+        stored = _stored(rt)
+        assert "levels" not in stored
+        assert stored["tasks_version"] == runner_settings.TASKS_VERSION
+        assert all("level" not in spec for spec in stored["tasks"].values())
+        assert stored["tasks"]["chat"]["on"] is False
+    finally:
+        rt.close()
+
+
+def test_a_later_change_of_effort_changes_nothing_an_upgraded_task_runs_on(runtime) -> None:
+    _doc(runtime, LEVELS_DOC)
+    before = {task: _runs_on(runtime, task) for task in runner_settings.TASKS}
+    assert all(spec["reasoning"] for spec in _stored(runtime)["tasks"].values())
+    rt = _with_effort(runtime, "xhigh")
+    try:
+        assert {task: _runs_on(rt, task) for task in runner_settings.TASKS} == before
+    finally:
+        rt.close()
 
 
 def test_a_task_with_its_own_choice_keeps_it(runtime) -> None:
     _doc(
         runtime,
         {
-            "choice_version": 1,
             "levels": {"medium": {"provider": "anthropic", "model": SONNET, "reasoning": ""}},
             "tasks": {
                 "evening": {
@@ -89,8 +142,32 @@ def test_a_task_with_its_own_choice_keeps_it(runtime) -> None:
         },
     )
     assert _runs_on(runtime, "evening") == ("xai", "grok-made-up-9", "high")
-    # A level not saved in a document that saved levels has nothing (a new install's).
-    assert _runs_on(runtime, "replan")[1] == ""
+    # A level the document did not save ran on the one model of then.
+    assert _runs_on(runtime, "replan") == (LEGACY_PROVIDER, LEGACY_MODEL, "high")
+    # A task never saved stayed on the one model, as its level ran on another.
+    assert _runs_on(runtime, "morning") == (LEGACY_PROVIDER, LEGACY_MODEL, "medium")
+
+
+def test_a_model_name_that_version_did_not_know_ran_on_its_one_model(runtime) -> None:
+    _doc(runtime, {"enabled": True, "models": {"coach": "not-a-known-model"}})
+    assert _runs_on(runtime, "morning") == (LEGACY_PROVIDER, LEGACY_MODEL, "medium")
+    _doc(runtime, {"models": {"coach": "claude-sonnet-5", "insight": "some-unknown-name"}})
+    assert _runs_on(runtime, "weekly") == ("anthropic", "claude-sonnet-5", "high")
+    assert _runs_on(runtime, "insight") == ("anthropic", LEGACY_MODEL, "low")
+
+
+def test_a_model_saved_without_a_provider_ran_on_the_one_provider(runtime) -> None:
+    _doc(runtime, {"tasks": {"insight": {"model": HAIKU}}})
+    assert _runs_on(runtime, "insight") == (LEGACY_PROVIDER, HAIKU, "low")
+
+
+def test_an_upgrade_never_overwrites_a_save_made_meanwhile(runtime) -> None:
+    _doc(runtime, {"enabled": False, "tasks": {"morning": {"level": "medium"}}})
+    stale = _stored(runtime)  # read by one process before another saved
+    runner_settings.save(runtime, {"monthly_cap_usd": 60.0})
+    found = runner_settings._upgraded(runtime, stale)
+    assert found["monthly_cap_usd"] == 60.0
+    assert _stored(runtime)["monthly_cap_usd"] == 60.0
 
 
 def test_an_empty_document_stays_empty_and_chooses_nothing(runtime) -> None:
@@ -125,7 +202,7 @@ def test_a_half_set_document_from_before_the_choice_keeps_what_it_ran_on(runtime
 
 
 def test_the_upgrade_runs_once(runtime) -> None:
-    _doc(runtime, {"choice_version": 1, "tasks": {"morning": {"level": "medium"}}})
+    _doc(runtime, {"tasks": {"morning": {"level": "medium"}}})
     runner_settings.load(runtime)
     first = _stored(runtime)
     runner_settings.load(runtime)
@@ -245,3 +322,65 @@ def test_the_summary_falls_back_to_the_chat_model(runtime, monkeypatch) -> None:
     )
     found = chat._summary_model(runtime, runner_settings.load(runtime), None)
     assert found is not None and found[1] == HAIKU and found[3] == "chat_summary"
+
+
+# --- the suggestion leaves extreme tiers out ---------------------------------------------------
+
+
+def test_the_suggestion_is_never_an_extreme_tier_or_a_free_variant() -> None:
+    for model in ("gpt-9-pro", "o9-pro", "vendor/gpt-9-codex-max", "x/opus-9:free", "m-ultra"):
+        assert catalog.extreme(model), model
+    assert not catalog.extreme("gemini-9-pro") and not catalog.extreme("claude-opus-9")
+    newest_first = [
+        {"id": "openai/gpt-9-codex-max"},
+        {"id": "anthropic/claude-opus-9:free"},
+        {"id": "openai/gpt-9-pro"},
+        {"id": "anthropic/claude-opus-9"},
+    ]
+    assert catalog.suggest(newest_first, "heavy") == "anthropic/claude-opus-9"
+    # Far dearer than the cheapest of its kind in the same list: not the suggestion.
+    priced = [
+        {"id": "vendor/opus-dear", "price": {"input": 60.0}},
+        {"id": "vendor/opus-normal", "price": {"input": 5.0}},
+    ]
+    assert catalog.suggest(priced, "heavy") == "vendor/opus-normal"
+    # Only extreme ones: no suggestion, no guess.
+    assert catalog.suggest([{"id": "gpt-9-pro"}], "heavy") is None
+
+
+# --- a run skipped for want of a model ---------------------------------------------------------
+
+
+class _Answer:
+    """A model that answers once, in plain text."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict] = []
+
+    def create(self, request: dict) -> dict:
+        self.requests.append(request)
+        return {
+            "content": [{"type": "text", "text": "Klaar."}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 10, "output_tokens": 2},
+        }
+
+
+def test_a_run_skipped_for_want_of_a_model_runs_once_one_is_chosen(runtime) -> None:
+    runner_settings.set_api_key(runtime, "sk-ant-made-up-retry-key")
+    runner_settings.save(runtime, {"enabled": True})
+    day = date(2026, 3, 2)  # a Monday
+    zone = runner.zone(runtime)
+    at = datetime(2026, 3, 2, 7, 30, tzinfo=zone)
+    assert runner.run(runtime, "morning", day.isoformat(), day).status == "skipped"
+    jobs = [r["job"] for r in schedule.due_runs(runtime, at)]
+    assert "morning" not in jobs  # nothing chosen yet: not tried every tick
+    runner_settings.save(
+        runtime, {"tasks": {"morning": {"provider": "anthropic", "model": SONNET}}}
+    )
+    assert "morning" in [r["job"] for r in schedule.due_runs(runtime, at)]
+    model = _Answer()
+    result = runner.run(runtime, "morning", day.isoformat(), day, client=model)
+    assert result.status != "skipped" and model.requests
+    row = runner.get_run(runtime, "morning", day.isoformat())
+    assert row is not None and row["model"] == SONNET and row["stop_reason"] != "no_model"

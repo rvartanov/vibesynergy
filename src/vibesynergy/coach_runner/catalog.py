@@ -31,6 +31,8 @@ from typing import Any
 
 from vibesynergy.core.timeutil import utc_now
 
+from . import pricing
+
 log = logging.getLogger(__name__)
 
 CACHE_DOC = "model_lists"
@@ -83,6 +85,15 @@ KIND_NAMES = (
     ("heavy", _part("opus|pro|ultra|large|max")),
     ("medium", _part("sonnet|flash|medium")),
 )
+# Tiers above a provider's normal heavy model (a "max" or "ultra" variant, deep research, a
+# "-pro" reasoning tier on a family that is not itself called Pro) and free variants (rate
+# limited, ``:free`` on OpenRouter): they keep their kind but are never the suggestion. A
+# model priced at more than ``DEAR_FACTOR`` times the cheapest of its kind in the same list
+# is left out of the suggestion too.
+EXTREME = _part("max|ultra|deep-research")
+_PRO = _part("pro")
+PRO_FAMILIES = re.compile(r"(^|/)gemini-", re.IGNORECASE)  # where Pro is the normal heavy one
+DEAR_FACTOR = 2.0
 # Models in an OpenAI-format list that cannot hold a conversation (embeddings, speech,
 # images): left out of the picker.
 NOT_CHAT = re.compile(
@@ -639,15 +650,42 @@ def kinds(models: list[dict[str, Any]]) -> dict[str, str]:
     return out
 
 
+def extreme(model: str) -> bool:
+    """Whether a model is a tier above the normal ones, or a free variant (``EXTREME``)."""
+    model = model or ""
+    if model.lower().endswith(":free") or EXTREME.search(model):
+        return True
+    return bool(_PRO.search(model)) and not PRO_FAMILIES.search(model)
+
+
+def _input_price(m: dict[str, Any]) -> float | None:
+    price = m.get("price") if isinstance(m.get("price"), dict) else None
+    price = price or pricing.BY_MODEL.get(str(m.get("id") or ""))
+    cost = (price or {}).get("input")
+    if isinstance(cost, int | float) and not isinstance(cost, bool) and cost > 0:
+        return float(cost)
+    return None
+
+
 def suggest(models: list[dict[str, Any]], kind: str) -> str | None:
     """The model the page suggests for a task that recommends ``kind``: the newest of that
-    kind in the fetched list (newest first). None when no model of that kind can be told:
-    no guess. Only a suggestion: nothing runs on it until the athlete chooses it."""
+    kind in the fetched list (newest first), leaving out extreme tiers and free variants
+    (``extreme``) and a model priced far above the cheapest of its kind (``DEAR_FACTOR``).
+    None when no such model can be told: no guess. Only a suggestion: nothing runs on it
+    until the athlete chooses it."""
     sorts = kinds(models)
-    for m in models:
-        model = str(m.get("id") or "")
-        if model and sorts.get(model) == kind:
-            return model
+    found = [
+        m
+        for m in models
+        if m.get("id") and sorts.get(str(m["id"])) == kind and not extreme(str(m["id"]))
+    ]
+    known = [p for p in (_input_price(m) for m in found) if p is not None]
+    ceiling = min(known) * DEAR_FACTOR if len(known) > 1 else None
+    for m in found:
+        price = _input_price(m)
+        if ceiling is not None and price is not None and price > ceiling:
+            continue
+        return str(m["id"])
     return None
 
 

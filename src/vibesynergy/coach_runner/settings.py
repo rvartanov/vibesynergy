@@ -11,8 +11,11 @@ whether one is set, and when it changed).
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
+import threading
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -110,6 +113,8 @@ REASONING_CHOICES = ("off", *EFFORTS)
 # provider, model and thinking level, "Plan in the chat" the heavy one and "Chat summary" the
 # light one, so nothing that runs changes. ``TASKS_VERSION`` marks an upgraded document.
 TASKS_VERSION = 2
+# The models an older version knew by kind of run; any other saved name ran on its one model.
+_OLD_MODELS = ("claude-opus-5-5", "claude-sonnet-5", "claude-haiku-4-5-20251001")
 _OLD_LEVELS = ("light", "medium", "heavy")
 _OLD_TASK_LEVELS = {
     "insight": "light",
@@ -516,8 +521,8 @@ def _upgrade(doc: dict[str, Any], effort: str | None) -> dict[str, Any]:
     """A settings document of before #421 with every task's own choice: a task that pointed
     to a model level gets that level's provider, model and thinking level, a task with its
     own choice keeps it, "Plan in the chat" gets the heavy level and "Chat summary" the light
-    one. A thinking level equal to the task's default is stored as "" (the default), so it
-    follows config.toml's ``effort`` as before. The levels are dropped afterwards."""
+    one. The thinking level each ran on is stored as it is, never as "" (the default), so a
+    later change of config.toml's ``effort`` changes nothing. The levels are dropped."""
     legacy = _legacy(doc)
     models = _models(doc.get("models"), legacy)
     saved = doc.get("tasks") if isinstance(doc.get("tasks"), dict) else {}
@@ -526,11 +531,13 @@ def _upgrade(doc: dict[str, Any], effort: str | None) -> dict[str, Any]:
     for task in TASKS:
         mine = saved.get(task) if isinstance(saved.get(task), dict) else {}
         ran = _old_ran_on(task, mine, levels, models, effort, legacy)
-        default = effort or DEFAULT_REASONING.get(task, DEFAULT_EFFORT)
+        # The level it ran on, written out: a later change of config.toml's ``effort``
+        # must not change what an upgraded task runs on.
         spec: dict[str, Any] = {
-            "provider": ran["provider"],
+            # A model saved without a provider ran on the one provider of then.
+            "provider": ran["provider"] or (LEGACY_PROVIDER if ran["model"] else ""),
             "model": ran["model"],
-            "reasoning": "" if ran["reasoning"] == default else ran["reasoning"],
+            "reasoning": ran["reasoning"],
         }
         if task in EVENT_TASKS:
             spec["on"] = mine.get("on") is not False
@@ -541,12 +548,40 @@ def _upgrade(doc: dict[str, Any], effort: str | None) -> dict[str, Any]:
     return out
 
 
+_held = threading.local()
+
+
+@contextlib.contextmanager
+def _locked(rt) -> Iterator[None]:
+    """The settings document's lock, across processes (``SecretStore.lock``): a read,
+    change and write of it never crosses another. Taken again in the same thread it is
+    already held."""
+    if getattr(_held, "depth", 0):
+        _held.depth += 1
+        try:
+            yield
+        finally:
+            _held.depth -= 1
+        return
+    with store(rt).lock(SETTINGS_DOC):
+        _held.depth = 1
+        try:
+            yield
+        finally:
+            _held.depth = 0
+
+
 def _upgraded(rt, doc: dict[str, Any]) -> dict[str, Any]:
-    """The settings document in today's form, upgraded and stored once when it is older."""
+    """The settings document in today's form, upgraded and stored once when it is older.
+    Under the lock and read again, so a save made meanwhile is upgraded, never overwritten."""
     if not doc or doc.get("tasks_version") == TASKS_VERSION:
         return doc
-    new = _upgrade(doc, _set_effort(rt))
-    store(rt).set(SETTINGS_DOC, new)
+    with _locked(rt):
+        doc = store(rt).get(SETTINGS_DOC) or {}
+        if not doc or doc.get("tasks_version") == TASKS_VERSION:
+            return doc
+        new = _upgrade(doc, _set_effort(rt))
+        store(rt).set(SETTINGS_DOC, new)
     return new
 
 
@@ -561,8 +596,13 @@ def _models(saved: Any, legacy: bool = True) -> dict[str, str]:
     from vibesynergy.coach_runner import MODEL_KINDS
 
     saved = saved if isinstance(saved, dict) else {}
-    fallback = LEGACY_MODEL if legacy else ""
-    return {kind: saved[kind] if _model_name(saved.get(kind)) else fallback for kind in MODEL_KINDS}
+    if legacy:
+        # As those versions read it: a name outside their own list ran on the one model.
+        return {
+            kind: saved[kind] if saved.get(kind) in _OLD_MODELS else LEGACY_MODEL
+            for kind in MODEL_KINDS
+        }
+    return {kind: saved[kind] if _model_name(saved.get(kind)) else "" for kind in MODEL_KINDS}
 
 
 def _schedule(saved: Any, version: Any = SCHEDULE_VERSION) -> dict[str, dict[str, Any]]:
@@ -692,7 +732,13 @@ def _audit(rt, action: str, fields: list[str], actor: str) -> None:
 
 
 def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSettings:
-    """Save the switch, the cap and/or the schedule. Switching on needs a stored key."""
+    """Save the switch, the cap and/or the schedule. Switching on needs a stored key. Read,
+    changed and written under the document's lock (``_locked``)."""
+    with _locked(rt):
+        return _save(rt, changes, actor=actor)
+
+
+def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
     unknown = set(changes) - {
         "enabled",
         "monthly_cap_usd",
@@ -856,10 +902,11 @@ def clear_api_key(rt, *, provider: str = "anthropic", actor: str = "portal") -> 
 
 def switch_off_without_access(rt) -> None:
     """After a key or a link is removed: switch the runner off when nothing is left."""
-    doc = dict(store(rt).get(SETTINGS_DOC) or {})
-    if doc.get("enabled") and not has_access(rt, doc):
-        doc["enabled"] = False
-        store(rt).set(SETTINGS_DOC, doc)
+    with _locked(rt):
+        doc = dict(store(rt).get(SETTINGS_DOC) or {})
+        if doc.get("enabled") and not has_access(rt, doc):
+            doc["enabled"] = False
+            store(rt).set(SETTINGS_DOC, doc)
 
 
 def state(rt) -> dict[str, Any]:

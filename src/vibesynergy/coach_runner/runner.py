@@ -274,9 +274,10 @@ def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[di
             fresh = conn.execute(select(coach_run).where(coach_run.c.id == run_id)).mappings()
             return dict(fresh.one()), True
         row = dict(row)
-        if row["status"] in ("done", "skipped"):
+        waited = waiting_for_model(row)  # skipped until a model was chosen: now it may run
+        if row["status"] in ("done", "skipped") and not waited:
             return row, False
-        budget_retry = row["status"] == "budget"
+        budget_retry = row["status"] == "budget" or waited
         if not budget_retry and row["attempts"] >= MAX_ATTEMPTS:
             if row["status"] != "failed":  # a crash on the last attempt
                 conn.execute(
@@ -299,6 +300,9 @@ def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[di
                 trigger=trigger,
                 updated_at=now,
                 error=None,
+                # A run that waited for a model runs on the one chosen since.
+                **({"model": model_for(runner_settings.load(rt), job)} if waited else {}),
+                **({"stop_reason": None} if waited else {}),
             )
         )
         row.update(status="running")
@@ -825,9 +829,32 @@ def run(
     return result
 
 
+def waiting_for_model(row: dict[str, Any] | None) -> bool:
+    """A run skipped because its task had no model (``_no_model``): it runs once one is
+    chosen, still inside its window (``schedule.due_runs``)."""
+    return bool(row) and row["status"] == "skipped" and row.get("stop_reason") == "no_model"
+
+
+def may_retry(rt, row: dict[str, Any] | None) -> bool:
+    """Whether a run already kept for today may run again: one stopped by the monthly limit
+    (the limit was raised), or one that waited for a model that is now chosen."""
+    if row is None:
+        return False
+    if row["status"] == "budget":
+        return True
+    if not waiting_for_model(row):
+        return False
+    cfg = runner_settings.load(rt)
+    return runner_settings.chosen(runner_settings.choice(cfg, row["job"]))
+
+
 def _no_model(rt, job: str, run_key: str, for_date: date, trigger: str) -> RunResult:
     """No model is chosen for the task yet (a new install): the run is kept as skipped with
-    one plain line, so it is not tried again every tick and the settings page says why."""
+    one plain line, so it is not tried again every tick and the settings page says why. Once
+    a model is chosen it runs after all (``may_retry``)."""
+    existing = get_run(rt, job, run_key)
+    if existing is not None and waiting_for_model(existing):
+        return RunResult(status="skipped", run_id=existing["id"], error=runner_settings.NO_MODEL)
     row, may_run = _claim(rt, job, run_key, for_date, trigger)
     if may_run:
         _save(

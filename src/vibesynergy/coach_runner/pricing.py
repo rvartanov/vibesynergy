@@ -69,6 +69,16 @@ BY_MODEL.update(
 COUNTERS = ("input", "output", "cache_write", "cache_read")
 
 
+def dearest() -> dict[str, float]:
+    """The highest known price per counter, over every model in ``BY_MODEL``: for an answer
+    whose provider said nothing of what it used, so the monthly cap counts it high."""
+    found = dict(PER_MTOK)
+    for listed in BY_MODEL.values():
+        for key, value in listed.items():
+            found[key] = max(found.get(key, 0.0), value)
+    return found
+
+
 def prices(model: str | None, listed: Mapping[str, float] | None = None) -> dict[str, float]:
     """USD per million tokens for ``model``: ``listed`` (the provider's own list price,
     OpenRouter) when given, else ``BY_MODEL``; an unknown model gets the dearest, to stop in

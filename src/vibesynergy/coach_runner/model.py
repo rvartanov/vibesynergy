@@ -135,6 +135,63 @@ def estimate(body: Any, asked: int | None) -> dict[str, int]:
 
 UNKNOWN_OUTPUT = 16_000  # the output counted for a lost call that asked for no number
 
+_USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_read_input_tokens",
+    "cache_creation_input_tokens",
+)
+
+
+def _reported(usage: Any) -> bool:
+    """Whether an answer's ``usage`` says anything: a token count above 0 or a cost."""
+    if not isinstance(usage, dict):
+        return False
+    if isinstance(usage.get("cost_usd"), int | float):
+        return True
+    for key in _USAGE_KEYS:
+        try:
+            if int(usage.get(key) or 0) > 0:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
+def with_usage(answer: dict[str, Any], body: Any, provider: str = "") -> dict[str, Any]:
+    """An answer whose provider reported no usage, counted high instead of as nothing (a
+    run must never be free to the monthly cap): what was sent and what came back, at about
+    two characters a token, at the dearest known price, as a reported cost. A warning is
+    logged. An answer with usage is returned as it is."""
+    import json
+    import logging
+
+    if _reported(answer.get("usage")):
+        return answer
+    from . import pricing
+
+    produced = 0
+    for block in answer.get("content") or []:
+        if block.get("type") == "text":
+            produced += len(block.get("text") or "")
+        elif block.get("type") == "tool_use":
+            produced += len(json.dumps(block.get("input") or {}, default=str))
+        else:
+            produced += len(json.dumps(block, default=str))
+    sent = len(json.dumps(body, default=str)) // 2 + 1
+    written = produced // 2 + 1
+    price = pricing.dearest()
+    cost = (sent * price["input"] + written * price["output"]) / 1_000_000
+    logging.getLogger(__name__).warning(
+        "coach runner: %s answered without usage; counted high (%d in, %d out, $%.4f)",
+        provider or "the provider",
+        sent,
+        written,
+        cost,
+    )
+    usage = {"input_tokens": sent, "output_tokens": written, "cost_usd": cost}
+    return {**answer, "usage": usage, "usage_estimated": True}
+
 
 # What a request asks per response when the model's own output limit is not known (#382
 # step 3c): the Messages API needs a number, so it asks high; a model with a lower limit
@@ -233,9 +290,9 @@ class AnthropicClient:
             with contextlib.suppress(Exception):
                 exc.usage = seen[0].current_message_snapshot.usage.to_dict()
             raise
-        if found is None:
+        if found is None:  # stopped before the message began: nothing came back
             return {"role": "assistant", "content": [], "stop_reason": STOPPED, "usage": {}}
-        return found if isinstance(found, dict) else found.to_dict()
+        return with_usage(found if isinstance(found, dict) else found.to_dict(), request)
 
     def _call(self, fn: Callable[[], Any]) -> Any:
         sdk = self._sdk
@@ -495,6 +552,10 @@ class OpenAICompatClient:
             content.append(block)
         finish = choice.get("finish_reason")
         stop = {"tool_calls": "tool_use", "length": "max_tokens"}.get(finish or "", "end_turn")
+        if stop == "end_turn" and any(b["type"] == "tool_use" for b in content):
+            # Some providers end a turn with tool calls on "stop": the calls still need
+            # running and answering, as in ``ResponsesClient``.
+            stop = "tool_use"
         usage = data.get("usage") or {}
         details = usage.get("prompt_tokens_details") or {}
         try:
@@ -543,7 +604,9 @@ class OpenAICompatClient:
         asked = request.get("max_tokens")
         if self._streaming:
             body["stream"] = True
-            if self._provider in ("openai", "xai"):
+            if self._provider != "local":
+                # Without it a streamed answer ends without usage (OpenAI, xAI, Google and
+                # OpenRouter all take it); a local server may not know the field.
                 body["stream_options"] = {"include_usage": True}
         try:
             if self._streaming:
@@ -581,8 +644,8 @@ class OpenAICompatClient:
         kind = str((getattr(response, "headers", None) or {}).get("content-type") or "")
         try:
             if self._streaming and "event-stream" in kind:
-                return self._read_stream(response, on_text, stop)
-            answer = self.from_openai(response.json())
+                return self._counted(self._read_stream(response, on_text, stop), body)
+            answer = self._counted(self.from_openai(response.json()), body)
         except self._requests.RequestException as exc:
             raise ModelError(
                 BROKE_OFF, retry=True, usage=estimate(body, asked), cost_unknown=True
@@ -597,6 +660,11 @@ class OpenAICompatClient:
             if block.get("type") == "text":
                 on_text(block["text"])
         return answer
+
+    def _counted(self, answer: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
+        """The answer, counted high when the provider left out its usage (``with_usage``);
+        a local server costs nothing, so its answer stays as it is."""
+        return answer if self._provider == "local" else with_usage(answer, body, self._provider)
 
     @staticmethod
     def _read_stream(
@@ -620,7 +688,7 @@ class OpenAICompatClient:
                     _merge_details(details, delta["reasoning_details"])
                 for call in delta.get("tool_calls") or []:
                     found = calls.setdefault(
-                        int(call.get("index") or 0), {"id": None, "name": "", "arguments": ""}
+                        _slot(calls, call), {"id": None, "name": "", "arguments": ""}
                     )
                     fn = call.get("function") or {}
                     found["id"] = call.get("id") or found["id"]
@@ -651,6 +719,22 @@ class OpenAICompatClient:
         return OpenAICompatClient.from_openai(
             {"choices": [{"message": message, "finish_reason": finish}], "usage": usage}
         )
+
+
+def _slot(calls: dict[int, dict[str, Any]], call: dict[str, Any]) -> int:
+    """Which streamed tool call a piece belongs to: its ``index``. A provider that leaves
+    the index out (some send each parallel call whole) gets a new slot whenever a new
+    ``id`` arrives, so two calls are never glued together; a piece without index or id
+    goes on the last call."""
+    index = call.get("index")
+    if index is not None and not isinstance(index, bool):
+        with contextlib.suppress(TypeError, ValueError):
+            return int(index)
+    last = max(calls) if calls else -1
+    found = call.get("id")
+    if last < 0 or (found and calls[last]["id"] not in (None, found)):
+        return last + 1
+    return last
 
 
 def _merge_details(into: list[Any], pieces: list[Any]) -> None:

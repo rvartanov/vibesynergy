@@ -294,7 +294,8 @@ def test_anthropic_list_goes_through_the_sdk(monkeypatch) -> None:
 
 
 def test_settings_saved_before_keep_working(rt) -> None:
-    """Tasks saved before #291 have no level: they load with the default."""
+    """Tasks saved before #291 have no level: they load with the default, written out by
+    the upgrade (#421) so a later change of ``effort`` changes nothing."""
     runner_settings.store(rt).set(
         runner_settings.SETTINGS_DOC,
         {"tasks": {"weekly": {"provider": "anthropic", "model": "claude-sonnet-5"}}},
@@ -303,7 +304,7 @@ def test_settings_saved_before_keep_working(rt) -> None:
     assert cfg.tasks["weekly"] == {
         "provider": "anthropic",
         "model": "claude-sonnet-5",
-        "reasoning": "",
+        "reasoning": "high",
     }
     assert runner_settings.reasoning_choice(cfg, "weekly") == "high"
     assert runner_settings.reasoning_choice(cfg, "morning") == "medium"

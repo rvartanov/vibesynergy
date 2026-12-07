@@ -864,14 +864,17 @@ function bindTasks(el, data, say, redraw) {
       }
       focus?.focus();
     };
-    // The model picker (bound first) has filled the new provider's model, or emptied it when
-    // the provider has no list: then it waits for a name.
+    // The model picker (bound first) has filled the new provider's suggestion, or emptied the
+    // model when the provider has no list. That is a suggestion, not a choice: nothing is
+    // saved until "Use this model" or a model picked from the list.
     pick(slot, "provider").addEventListener("change", () => {
-      if (pick(slot, "model").value.trim()) save();
-      else say(t("Choose a model"));
+      slot.dataset.unsaved = "";
+      pick(slot, "confirm").hidden = false;
+      if (!pick(slot, "model").value.trim()) say(t("Choose a model"));
     });
     pick(slot, "reasoning").addEventListener("change", () => {
-      if (pick(slot, "model").value.trim()) save();
+      // A level for a saved model saves; for a suggestion it waits for the confirmation.
+      if (!("unsaved" in slot.dataset) && pick(slot, "model").value.trim()) save();
     });
     slot.addEventListener("change", (event) => {
       if (event.target.matches?.('select[data-pick="model"]') && event.target.value) save();
@@ -979,10 +982,12 @@ function bindSignin(el, data, say, redraw) {
   const note = (provider) => el.querySelector(`[data-signin-note="${provider}"]`);
   const finishLink = (next, provider) => {
     refreshed.delete(provider); // a new account has its own list of models
-    redraw(next);
-    const status = el.querySelector("[data-runner-status]");
-    status.textContent = t(SIGNIN_OUTCOME.ok);
-    status.focus();
+    whenIdle(el, () => {
+      redraw(next);
+      const status = el.querySelector("[data-runner-status]");
+      status.textContent = t(SIGNIN_OUTCOME.ok);
+      status.focus();
+    });
   };
   const stopWith = (provider, message) => {
     const line = note(provider);
@@ -1083,6 +1088,22 @@ function bindSignin(el, data, say, redraw) {
   }
 }
 
+// Runs `fn` now, or, while a control `fn` draws again (`fields` inside `scope`) has the
+// focus, once the focus has left it: a list or sign-in that arrives never redraws a control
+// in use.
+function whenIdle(scope, fn, fields = "select, input, textarea") {
+  const busy = () => {
+    const active = document.activeElement;
+    return active && scope.contains(active) && active.matches(fields);
+  };
+  if (!busy()) {
+    fn();
+    return;
+  }
+  const field = document.activeElement;
+  field.addEventListener("focusout", () => setTimeout(() => scope.isConnected && whenIdle(scope, fn, fields)), { once: true });
+}
+
 // The model picker (#295, #291): a provider's list for the model field, the reasoning levels
 // of the chosen model, and the refresh of a list. Lists older than a few hours are fetched
 // again in the background once per page load; the field is never redrawn while typed in.
@@ -1145,7 +1166,8 @@ function bindModelPicker(el, data, say) {
     const state = el.querySelector(`[data-models-state="${provider}"]`);
     if (state) state.textContent = listStateText(list);
     for (const slot of slots()) {
-      if (pick(slot, "provider").value === provider) update(slot, { rebuild: true });
+      // A control in use is never drawn again under the athlete: it waits until left.
+      if (pick(slot, "provider").value === provider) whenIdle(slot, () => update(slot, { rebuild: true }), '[data-pick="model"], [data-pick="reasoning"]');
     }
   };
   const fetchList = async (provider, force) => {
