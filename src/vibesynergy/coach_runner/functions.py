@@ -60,8 +60,8 @@ class Function:
     checks: tuple[str, ...]  # the tools whose result the coach reads before showing it
     preview: str  # how the result is shown in the chat: "plan_concept"
     request: str  # the message when the athlete sends the form without words (English)
-    # The model level its turns start on (#382 step 3c): light, standard or heavy.
-    level: str = "standard"
+    # The model level its turns start on (#382 step 3c): light, medium or heavy.
+    level: str = "medium"
 
 
 # --- "Make my plan" ------------------------------------------------------------------------

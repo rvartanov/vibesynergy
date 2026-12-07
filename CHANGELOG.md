@@ -17,9 +17,9 @@ The short "What changed" the portal shows after an update is in
   separate conversations with your AI coach next to the main chat, in the same chat window
   (making a plan works there too); the main chat knows what you discussed in them, and a
   conversation can be set aside and brought back (nothing is deleted). Settings → AI coach
-  has three model levels, light, standard and heavy, each a model with a reasoning level;
-  every task runs on one (or keeps its own model), and your settings from before carry over
-  without loss. In the chat your AI coach starts on standard and goes up to heavy itself
+  has three model levels, light, medium and heavy, each a model with a reasoning level;
+  every task runs on one (or keeps its own model), and an update changes nothing any task
+  runs on. In the chat your AI coach starts on medium and goes up to heavy itself
   when a question needs it; making a plan runs on heavy. Each answer's cost line shows its
   level, and the cost report groups by level. For AI apps, `vibesynergy_chat_history` takes
   a `session_id` and lists the sessions with `list_sessions`.

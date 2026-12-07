@@ -308,6 +308,14 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             return _error("This conversation is set aside: bring it back first.", 409, "set_aside")
         if chat_q.running(engine, session["id"]) is not None:
             return _error("The AI coach is still answering your previous message.", 409, "busy")
+        if body.concept_id is not None and any(
+            sid != session["id"] for sid in chat_q.concept_sessions(engine, body.concept_id)
+        ):
+            return _error(
+                "This concept is open in another conversation: go on with it there.",
+                409,
+                "elsewhere",
+            )
         # The function rests on the concept's own request message, so writing into it and
         # answering a question form work as when it was made.
         number = str(found.get("request_ref") or "").partition(":")[2]
@@ -337,7 +345,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         return {"data": {"concept": card}}
 
     @router.post("/chat/concepts/{concept_id}/apply")
-    def chat_concept_apply(concept_id: int, body: ApplyConcept, session: int | None = None) -> Any:
+    def chat_concept_apply(concept_id: int, body: ApplyConcept) -> Any:
         """Doorvoeren: the athlete applies the concept himself (one plan revision, with its
         entry, notice and undo), the version his card showed. ``session_id``: the session the
         card is shown in (else the main one); never while the AI coach answers there."""

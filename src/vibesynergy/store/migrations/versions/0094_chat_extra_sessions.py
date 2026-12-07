@@ -4,7 +4,7 @@
   and from the main session's index; restored by clearing it), or null. Sessions are never
   deleted: plan concepts and changes refer to their messages.
 - ``chat_message.level``: the model level an answer of the AI coach ran on (light,
-  standard, heavy, or own: a model chosen for the chat itself), or null.
+  medium, heavy, or own: a model chosen for the chat itself), or null.
 
 Revision ID: 0094
 Revises: 0093

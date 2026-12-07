@@ -94,10 +94,11 @@ DEFAULT_REASONING = {
 REASONING_CHOICES = ("off", *EFFORTS)
 # Three model levels (#382 step 3c): each a provider, a model and a reasoning level. Every
 # task points to a level instead of carrying its own model: light for short routine work,
-# standard for the daily advice, the reviews and the chat, heavy for building or revising a
+# medium for the daily advice, the reviews and the chat, heavy for building or revising a
 # plan. A task may keep its own choice instead (``OWN``), as every task had before levels;
 # the chat picks its level per turn itself (``coach_runner.chat``).
-LEVELS = ("light", "standard", "heavy")
+MEDIUM = "medium"
+LEVELS = ("light", MEDIUM, "heavy")
 OWN = "own"
 TASK_LEVELS = {
     "insight": "light",
@@ -105,12 +106,12 @@ TASK_LEVELS = {
     "catch_up": "light",
     "replan": "heavy",
     "block": "heavy",
-}  # every other task: standard
-LEVEL_REASONING = {"light": "low", "standard": "medium", "heavy": "high"}
+}  # every other task: medium
+LEVEL_REASONING = {"light": "low", "medium": "medium", "heavy": "high"}
 # Settings saved before the levels have none: each level starts from the model of the task
 # that fits it best, and a task whose model and reasoning match its level's points to it;
 # any other keeps its own choice, so nothing chosen is lost.
-LEVEL_SEEDS = {"light": "insight", "standard": "chat", "heavy": "replan"}
+LEVEL_SEEDS = {"light": "insight", "medium": "chat", "heavy": "replan"}
 MAX_CAP_USD = 1000.0
 EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 DEFAULT_SCHEDULE: dict[str, dict[str, Any]] = {
@@ -211,6 +212,7 @@ def load(rt) -> RunnerSettings:
     cfg = rt.settings.coach_runner or {}
     saved = store(rt).get(SETTINGS_DOC) or {}
     effort = str(cfg.get("effort") or DEFAULT_EFFORT)
+    set_effort = _set_effort(rt)
     linked = _linked(rt)
     return RunnerSettings(
         linked=linked,
@@ -226,8 +228,8 @@ def load(rt) -> RunnerSettings:
         or any(linked.values()),
         schedule=_schedule(saved.get("schedule"), saved.get("schedule_version")),
         models=(models := _models(saved.get("models"))),
-        levels=(levels := _levels(saved.get("levels"), saved.get("tasks"), models)),
-        tasks=_tasks(saved.get("tasks"), models, levels),
+        levels=(levels := _levels(saved.get("levels"), saved.get("tasks"), models, set_effort)),
+        tasks=_tasks(saved.get("tasks"), models, levels, set_effort),
         keys={p: bool(api_key(rt, p)) for p in PROVIDERS},
         local_url=saved.get("local_url") or None,
         advice=_advice(saved.get("advice")),
@@ -260,6 +262,12 @@ def load(rt) -> RunnerSettings:
             )
         ),
     )
+
+
+def _set_effort(rt) -> str | None:
+    """config.toml's ``effort`` when it sets a valid one: then every default level."""
+    effort = (rt.settings.coach_runner or {}).get("effort")
+    return str(effort) if effort in EFFORTS else None
 
 
 def _linked(rt) -> dict[str, bool]:
@@ -309,7 +317,7 @@ def choice(cfg: RunnerSettings, task: str) -> dict[str, str]:
     """What a task runs on: its level's provider, model and reasoning, or its own choice
     (``level`` ``own``)."""
     spec = cfg.tasks.get(task) or {}
-    level = spec.get("level") or TASK_LEVELS.get(task, "standard")
+    level = spec.get("level") or TASK_LEVELS.get(task, MEDIUM)
     if level in LEVELS:
         return level_choice(cfg, level)
     return {
@@ -392,10 +400,22 @@ def _own(mine: dict[str, Any], default: str) -> dict[str, str]:
     }
 
 
-def _levels(saved: Any, tasks: Any, models: dict[str, str]) -> dict[str, dict[str, str]]:
-    """The three model levels. Saved ones as saved; before any was saved, each starts from
-    the task that fits it best (``LEVEL_SEEDS``), with the level's default reasoning."""
+def _old_reasoning(task: str, effort: str | None) -> str:
+    """The reasoning level a task without its own choice ran on before the levels: config's
+    ``effort`` when set, else the task's default (#291)."""
+    return effort or DEFAULT_REASONING.get(task, DEFAULT_EFFORT)
+
+
+def _levels(
+    saved: Any, tasks: Any, models: dict[str, str], effort: str | None = None
+) -> dict[str, dict[str, str]]:
+    """The three model levels. Saved ones as saved (a level saved as "standard" before it
+    was renamed is medium); before any was saved, each starts from what the task that fits
+    it best (``LEVEL_SEEDS``) ran on, its reasoning included, so that task keeps running on
+    exactly that."""
     saved = saved if isinstance(saved, dict) else {}
+    if "standard" in saved and MEDIUM not in saved:
+        saved = {**saved, MEDIUM: saved["standard"]}
     tasks = tasks if isinstance(tasks, dict) else {}
     out = {}
     for level in LEVELS:
@@ -403,45 +423,59 @@ def _levels(saved: Any, tasks: Any, models: dict[str, str]) -> dict[str, dict[st
         if isinstance(mine, dict):
             out[level] = _own(mine, _default_level(level, models)["model"])
             continue
-        seed = tasks.get(LEVEL_SEEDS[level])
-        if isinstance(seed, dict) and not saved:
-            found = _own(seed, _default_level(level, models)["model"])
-            out[level] = {**found, "reasoning": ""}
-        else:
+        if saved:
             out[level] = _default_level(level, models)
+            continue
+        seed_task = LEVEL_SEEDS[level]
+        seed = tasks.get(seed_task) if isinstance(tasks.get(seed_task), dict) else {}
+        found = _own(seed, models["insight" if seed_task == "insight" else "coach"])
+        ran_on = found["reasoning"] or _old_reasoning(seed_task, effort)
+        # "" when that is the level's own default: the level then follows config's effort.
+        default = effort or LEVEL_REASONING[level]
+        out[level] = {**found, "reasoning": "" if ran_on == default else ran_on}
     return out
 
 
-def _migrated_level(task: str, mine: dict[str, Any], own: dict[str, str], levels: dict) -> str:
-    """The level of a task saved before the levels: its level when its model and reasoning
-    match it, else its own choice (nothing chosen is lost)."""
-    level = TASK_LEVELS.get(task, "standard")
-    if not any(mine.get(key) for key in ("provider", "model", "reasoning")):
-        return level
+def _migrated_level(
+    task: str, own: dict[str, str], levels: dict[str, dict[str, str]], effort: str | None
+) -> str:
+    """The level of a task saved before the levels (or never saved): its level only when
+    that runs on exactly the provider, model and reasoning level the task ran on before,
+    old defaults included; else its own choice, so an upgrade changes nothing that runs."""
+    level = TASK_LEVELS.get(task, MEDIUM)
     spec = levels[level]
-    same = (own["provider"], own["model"]) == (spec["provider"], spec["model"])
-    if same and own["reasoning"] in ("", spec.get("reasoning") or LEVEL_REASONING[level]):
-        return level
-    return OWN
+    before = (own["provider"], own["model"], own["reasoning"] or _old_reasoning(task, effort))
+    after = (
+        spec["provider"],
+        spec["model"],
+        spec.get("reasoning") or effort or LEVEL_REASONING[level],
+    )
+    return level if before == after else OWN
 
 
 def _tasks(
-    saved: Any, models: dict[str, str], levels: dict[str, dict[str, str]] | None = None
+    saved: Any,
+    models: dict[str, str],
+    levels: dict[str, dict[str, str]] | None = None,
+    effort: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Per task its model level (#382 step 3c) and its own provider, model and reasoning
-    level (used when ``level`` is ``own``); without a choice, the task's default level.
-    Settings saved before #291 have no reasoning level and load with the default; settings
-    saved before the levels get one (``_migrated_level``)."""
+    level (used when ``level`` is ``own``; its "" is the task's old default). Settings saved
+    before #291 have no reasoning level and load with the default; a task saved before the
+    levels, or never saved, gets one (``_migrated_level``). ``effort`` is config.toml's
+    ``effort`` when it sets one."""
     saved = saved if isinstance(saved, dict) else {}
-    levels = levels or _levels(None, saved, models)
+    levels = levels or _levels(None, saved, models, effort)
     out = {}
     for task in TASKS:
         mine = saved.get(task) if isinstance(saved.get(task), dict) else {}
         default = models["insight" if task == "insight" else "coach"]
         own = _own(mine, default)
         level = mine.get("level")
+        if level == "standard":  # its name before it was renamed
+            level = MEDIUM
         if level not in (*LEVELS, OWN):
-            level = _migrated_level(task, mine, own, levels)
+            level = _migrated_level(task, own, levels, effort)
         out[task] = {"level": level, **own}
         if task in EVENT_TASKS:
             out[task]["on"] = mine.get("on") is not False
@@ -602,8 +636,9 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
         # Settings from before the levels: the levels and each task's level are kept as
         # they load now, so a change of a level cannot move a task that kept its own.
         models = _models(doc.get("models"))
-        doc["levels"] = _levels(None, doc.get("tasks"), models)
-        doc["tasks"] = _tasks(doc.get("tasks"), models, doc["levels"])
+        effort = _set_effort(rt)
+        doc["levels"] = _levels(None, doc.get("tasks"), models, effort)
+        doc["tasks"] = _tasks(doc.get("tasks"), models, doc["levels"], effort)
     if "enabled" in changes:
         enabled = changes["enabled"]
         if not isinstance(enabled, bool):
@@ -638,7 +673,9 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
         value = changes["levels"]
         if not isinstance(value, dict) or set(value) - set(LEVELS):
             raise RunnerSettingsError("Unknown setting.")
-        current_levels = _levels(doc.get("levels"), doc.get("tasks"), _models(doc.get("models")))
+        current_levels = _levels(
+            doc.get("levels"), doc.get("tasks"), _models(doc.get("models")), _set_effort(rt)
+        )
         for level, spec in value.items():
             if not isinstance(spec, dict) or set(spec) - {"provider", "model", "reasoning"}:
                 raise RunnerSettingsError("Unknown setting.")
@@ -649,7 +686,10 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
         if not isinstance(value, dict) or set(value) - set(TASKS):
             raise RunnerSettingsError("Unknown setting.")
         models = _models(doc.get("models"))
-        current = _tasks(doc.get("tasks"), models, _levels(doc.get("levels"), None, models))
+        effort = _set_effort(rt)
+        current = _tasks(
+            doc.get("tasks"), models, _levels(doc.get("levels"), None, models, effort), effort
+        )
         for task, spec in value.items():
             allowed = {"level", "provider", "model", "reasoning"} | (
                 {"on"} if task in EVENT_TASKS else set()
@@ -662,7 +702,7 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
             if level is None and {"provider", "model", "reasoning"} & set(spec):
                 level = OWN  # a model chosen for the task itself (as before the levels)
             if level is not None and level not in (*LEVELS, OWN):
-                raise RunnerSettingsError("Choose light, standard, heavy or an own model.")
+                raise RunnerSettingsError("Choose light, medium, heavy or an own model.")
             own = {k: spec[k] for k in ("provider", "model", "reasoning") if k in spec}
             mine = current[task]
             if own:

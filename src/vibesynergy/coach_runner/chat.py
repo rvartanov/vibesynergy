@@ -35,12 +35,14 @@ main session's context of now carries a short index of the extra sessions (title
 used, the start of the rolling summary), and an extra session's the main session's;
 ``vibesynergy_chat_history`` reads one session's summary and messages on demand.
 
-**Model levels** (#382 step 3c). A turn starts on the chat task's level (standard by
-default), or on the level the active function declares (heavy for "make my plan"). The AI
-coach may raise it to heavy for the rest of the turn through its own tool (``chat_level``)
-when the request needs hard weighing; code never decides that from the message. The level
-an answer ran on is kept with it and in its run record (``harness.level``), and shown in its
-cost line. The higher ceilings of a function hold only for a function the athlete started.
+**Model levels** (#382 step 3c). A turn starts on the chat task's level (medium by
+default), or on the level a function the athlete started declares (heavy for "make my
+plan"). The AI coach may raise it to heavy through its own tool (``chat_level``) when the
+request needs hard weighing; code never decides that from the message. Within the turn when
+that is clean (``clean_switch``), else from the next turn. The level an answer ran on is
+kept with it and in its run record (``harness.level``, ``harness.segments``), and shown in
+its cost line. The higher ceilings of a function hold only for a function the athlete
+started.
 
 Logging: which turn ran, how it ended, tokens and cost. The chat text never goes to the log
 or the audit log; it stays in the database and goes only to the configured provider.
@@ -237,7 +239,7 @@ LOCAL_TOOLS = frozenset({FUNCTION_START, FUNCTION_RESULT, FUNCTION_END})
 # The chat's own tool to go up a model level for the rest of a turn (#382 step 3c).
 LEVEL_TOOL = "chat_level"
 HEAVY = "heavy"
-LEVEL_RANK = {"light": 0, "standard": 1, runner_settings.OWN: 1, HEAVY: 2}
+LEVEL_RANK = {"light": 0, "medium": 1, runner_settings.OWN: 1, HEAVY: 2}
 NOTE_LAST_ROUND = (
     "(Dit is de laatste stap van deze beurt: rond af en zeg in een paar regels waar je staat "
     "en wat er nog komt.)"
@@ -323,13 +325,45 @@ def level_definitions(level: str) -> list[dict[str, Any]]:
     ]
 
 
-def start_level(cfg, fn: functions.Function | None) -> dict[str, str]:
-    """The model level a turn starts on: the active function's own level, when it declares
-    a higher one, else the chat task's (its level, or its own model)."""
+def start_level(cfg, fn: functions.Function | None, *, raise_next: bool = False) -> dict[str, str]:
+    """The model level a turn starts on. ``fn``: a function the athlete started himself
+    (his form or a button); its own level holds when it declares a higher one. A function
+    the AI coach started stays on the chat's level unless it goes up. ``raise_next``: the
+    previous turn went up to heavy but could not switch within it (``clean_switch``).
+    Else the chat task's level, or its own model."""
     base = runner_settings.choice(cfg, TASK)
+    if raise_next and LEVEL_RANK.get(base["level"], 1) < LEVEL_RANK[HEAVY]:
+        return runner_settings.level_choice(cfg, HEAVY)
     if fn is not None and LEVEL_RANK.get(fn.level, 1) > LEVEL_RANK.get(base["level"], 1):
         return runner_settings.level_choice(cfg, fn.level)
     return base
+
+
+def clean_switch(now: dict[str, Any], heavy: dict[str, Any]) -> bool:
+    """Whether a turn can go on with the heavy level's client in the middle of its tool loop.
+    The turn's messages are in the Messages shape; within one provider and one thinking
+    setting they carry nothing the other model cannot take. Another provider, or thinking
+    switched on or off, would get parts it does not take (thinking blocks, the other
+    provider's cache hints) or miss one it needs (a model with thinking wants the assistant
+    step it continues to start with a thinking block). Thinking blocks are also signed by
+    the model that wrote them, so two models that both think do not share a tool loop
+    either. Then the raise holds from the next turn (``raise_next``)."""
+    if now["pick"]["provider"] != heavy["pick"]["provider"]:
+        return False
+    thinks = "thinking" in now["options"], "thinking" in heavy["options"]
+    if thinks[0] != thinks[1]:
+        return False
+    return not thinks[0] or now["pick"]["model"] == heavy["pick"]["model"]
+
+
+def raise_next(rt, session_id: int, before_id: int) -> bool:
+    """Whether the AI coach's last answer in the session, before ``before_id``, went up to
+    heavy for the next turn (``clean_switch``)."""
+    last = chat_q.last_answer(rt.engine, session_id, before_id)
+    return any(
+        isinstance(item, dict) and item.get("tool") == LEVEL_TOOL and item.get("next_turn")
+        for item in (last or {}).get("tools") or []
+    )
 
 
 def function_tools(active: functions.Function | None) -> frozenset[str]:
@@ -877,7 +911,14 @@ def turn(
     the next message before the rolling summary is rewritten."""
     cfg = runner_settings.load(rt)
     # The model level this turn starts on (#382 step 3c); the AI coach may go up to heavy.
-    pick = start_level(cfg, _active(rt, session["id"]))
+    # A function's own level holds only for a function the athlete started himself.
+    begun = chat_q.active_function(chat_q.get_session(rt.engine, session["id"]))
+    by_athlete = bool(begun and begun.get("by") == chat_q.BY_ATHLETE)
+    pick = start_level(
+        cfg,
+        _active(rt, session["id"]) if by_athlete else None,
+        raise_next=raise_next(rt, session["id"], answer["id"]),
+    )
     provider = pick["provider"]
     model_name = pick["model"]
     day = utc_now().astimezone(runner.zone(rt)).date()
@@ -895,6 +936,9 @@ def turn(
     harness: dict[str, Any] = {"level": pick["level"]}
     # What the calls run on now; ``raise_level`` changes it for the rest of the turn.
     on: dict[str, Any] = {"pick": pick, "client": None, "options": {}}
+    # What each level spent, when a turn went up within it: the row's cost is split over
+    # them (``caching.report``).
+    segments: list[dict[str, Any]] = []
 
     def spend(usage: Any, stop_reason: str | None = None) -> None:
         nonlocal cost
@@ -902,9 +946,18 @@ def turn(
         for key in pricing.COUNTERS:
             totals[key] += counts[key]
         now_on = on["pick"]
-        cost += runner.run_cost(now_on["provider"], on["client"], counts, now_on["model"])
+        spent = runner.run_cost(now_on["provider"], on["client"], counts, now_on["model"])
+        cost += spent
         if getattr(on["client"], "billing", None) == "plan":
             harness["billing"] = "plan"
+        if segments:
+            part = segments[-1]
+            part["turns"] += 1
+            for key in pricing.COUNTERS:
+                part[f"{key}_tokens"] += counts[key]
+            part["cost_usd"] = round(part["cost_usd"] + spent, 6)
+            if len(segments) > 1:
+                harness["segments"] = segments
         _save_run(
             rt,
             run["id"],
@@ -991,8 +1044,8 @@ def turn(
             )
         return cfg.chat_max_rounds, cfg.chat_max_output_tokens, cfg.chat_max_input_tokens
 
-    def use(chosen: dict[str, str]) -> None:
-        """Run the next calls on ``chosen`` (a model level): its client, model and reasoning."""
+    def prepare(chosen: dict[str, str]) -> dict[str, Any]:
+        """What calls on ``chosen`` (a model level) run with: its client, model and reasoning."""
         prov, name = chosen["provider"], chosen["model"]
         if not cfg.usable(prov) and client is None:
             raise runner.RunnerError(f"no key for the {chosen['level']} level", retry=False)
@@ -1002,11 +1055,27 @@ def turn(
         # The level's reasoning (#291), fitted to what the model takes (#295).
         spec = catalog.reasoning(rt, prov, name)
         reasoning = catalog.resolve(spec, chosen["reasoning"])
-        on.update(
-            pick=chosen,
-            client=found,
-            options=request_options(prov, name, reasoning, spec),
-            reasoning=reasoning,
+        return {
+            "pick": chosen,
+            "client": found,
+            "options": request_options(prov, name, reasoning, spec),
+            "reasoning": reasoning,
+        }
+
+    def use(ready: dict[str, Any]) -> None:
+        """Run the next calls on ``ready`` (``prepare``)."""
+        on.update(ready)
+        chosen = ready["pick"]
+        segments.append(
+            {
+                "level": chosen["level"],
+                "provider": chosen["provider"],
+                "model": chosen["model"],
+                "reasoning": ready["reasoning"],
+                "turns": 0,
+                **{f"{key}_tokens": 0 for key in pricing.COUNTERS},
+                "cost_usd": 0.0,
+            }
         )
 
     def raise_level(args: dict[str, Any], item: dict[str, Any]) -> tuple[str, bool]:
@@ -1016,15 +1085,29 @@ def turn(
         if on["pick"]["level"] == HEAVY:
             return json.dumps({"level": HEAVY, "note": "Already on the heavy level."}), False
         try:
-            use(runner_settings.level_choice(cfg, HEAVY))
+            ready = prepare(runner_settings.level_choice(cfg, HEAVY))
         except runner.RunnerError as exc:
             log.info("chat: the heavy level is not usable: %s", exc)
             return "The heavy level cannot be used now: go on with this level.", True
+        live["definitions"] = [d for d in live["definitions"] if d.get("name") != LEVEL_TOOL]
+        if not clean_switch(on, ready):
+            # Another provider or thinking setting: this turn's tool loop stays on its
+            # level, and the next turn of this conversation starts on heavy.
+            harness["raise_next"] = True
+            item.update(level=HEAVY, next_turn=True)
+            return json.dumps(
+                {
+                    "level": HEAVY,
+                    "note": "The heavy level takes over from the next turn of this "
+                    "conversation. Finish this turn on the level you are on, or end it here "
+                    "and say that you go on in your next answer.",
+                }
+            ), False
+        use(ready)
         harness["level"] = HEAVY
         harness["reasoning"] = on.get("reasoning")
         harness["raised"] = True
         item["level"] = HEAVY
-        live["definitions"] = [d for d in live["definitions"] if d.get("name") != LEVEL_TOOL]
         return json.dumps({"level": HEAVY, "note": "The rest of this turn runs on it."}), False
 
     def local(name: str, arguments: Any, item: dict[str, Any]) -> tuple[str, bool]:
@@ -1108,7 +1191,7 @@ def turn(
         ), False
 
     try:
-        use(pick)
+        use(prepare(pick))
         stamp = prompts.harness_stamp(rt.settings, TASK, rt.engine)
         under["stamp"] = stamp
         cached = "prompt_cache" in model_capabilities(provider, model_name)
@@ -1349,7 +1432,8 @@ def summary_prompt(rt) -> str | None:
 def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bool:
     """Fold the messages older than the newest ``chat_history`` into the session's rolling
     summary, once more than ``SUMMARY_SLACK`` lie beyond that window. One call without tools,
-    on the light model level (no reasoning: it is a plain summary). Its cost is its own
+    on the light model level, or the chat's own model when light cannot run
+    (``_summary_model``; no reasoning: it is a plain summary). Its cost is its own
     ``coach_run`` row. True when the summary was rewritten."""
     session = chat_q.get_session(rt.engine, session_id)
     if session is None:
@@ -1372,21 +1456,17 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
         text = (row["text"] or "").strip()
         if text:
             lines.append(f"{who}: {text}")
-    light = runner_settings.level_choice(cfg, "light")
-    provider, model_name = light["provider"], light["model"]
-    if client is None and not cfg.usable(provider):
+    found = _summary_model(rt, cfg, client)
+    if found is None:
         return False
-    try:
-        model = runner._client(rt, client, provider)
-    except runner.RunnerError:
-        return False
+    provider, model_name, model, level = found
     day = utc_now().astimezone(runner.zone(rt)).date()
     through = int(fold[-1]["seq"])
     try:
         with _LOCK:
             run = _new_run(rt, f"summary-{session_id}-{through}", day, model_name)
             _SUMMARIES.add(run["id"])
-        _save_run(rt, run["id"], harness={"level": "light", "job": SUMMARY_JOB})
+        _save_run(rt, run["id"], harness={"level": level, "job": SUMMARY_JOB})
     except Exception:  # the same fold already ran (another turn got here first)
         return False
     try:
@@ -1396,6 +1476,42 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
     finally:
         with _LOCK:
             _SUMMARIES.discard(run["id"])
+
+
+_WARNED: set[str] = set()
+
+
+def _warn_once(key: str, message: str, *args: Any) -> None:
+    """A warning in the log, once per process for each ``key``."""
+    if key not in _WARNED:
+        _WARNED.add(key)
+        log.warning(message, *args)
+
+
+def _summary_model(rt, cfg, client: ModelClient | None) -> tuple[str, str, Any, str] | None:
+    """(provider, model, client, level) for the rolling summary: the light level, or the chat's own
+    model when the light level cannot run (no key, a client that cannot be made), with a
+    warning in the log once. None, also logged, when neither can."""
+    tried: list[str] = []
+    for picked in (runner_settings.level_choice(cfg, "light"), runner_settings.choice(cfg, TASK)):
+        provider = picked["provider"]
+        if client is None and not cfg.usable(provider):
+            tried.append(f"{picked['level']}: no key for {provider}")
+            continue
+        try:
+            model = runner._client(rt, client, provider)
+        except runner.RunnerError as exc:
+            tried.append(f"{picked['level']}: {exc}")
+            continue
+        if tried:
+            _warn_once(
+                "summary-fallback",
+                "chat: the summary runs on the chat's own model; the light level cannot (%s)",
+                "; ".join(tried),
+            )
+        return provider, picked["model"], model, picked["level"]
+    _warn_once("summary-none", "chat: no model can write the summary (%s)", "; ".join(tried))
+    return None
 
 
 def _summarize(rt, session, run, instruction, lines, through, provider, model_name, model) -> bool:

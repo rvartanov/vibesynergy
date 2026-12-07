@@ -285,6 +285,26 @@ def get_message(engine: Engine, message_id: int) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def last_answer(engine: Engine, session_id: int, before_id: int) -> dict[str, Any] | None:
+    """The AI coach's newest answer in the session before message ``before_id``, or None."""
+    with engine.connect() as conn:
+        row = (
+            conn.execute(
+                select(chat_message)
+                .where(
+                    chat_message.c.session_id == session_id,
+                    chat_message.c.role == ASSISTANT,
+                    chat_message.c.id < before_id,
+                )
+                .order_by(chat_message.c.seq.desc())
+                .limit(1)
+            )
+            .mappings()
+            .first()
+        )
+    return dict(row) if row else None
+
+
 def running(engine: Engine, session_id: int) -> dict[str, Any] | None:
     """The answer the AI coach is writing in this session now, if any."""
     with engine.connect() as conn:
@@ -640,17 +660,27 @@ def session_list(engine: Engine) -> dict[str, Any]:
     return {"sessions": out}
 
 
-def active_concepts(engine: Engine) -> set[int]:
-    """The concepts an active function works on now, in any session."""
+def _concepts_at_work(engine: Engine) -> dict[int, list[int]]:
+    """Per concept an active function works on now: the sessions it is active in."""
     with engine.connect() as conn:
         rows = list(
             conn.execute(
                 select(chat_session).where(chat_session.c.function.is_not(None))
             ).mappings()
         )
-    out = set()
+    out: dict[int, list[int]] = {}
     for row in rows:
         state = active_function(row)
         if state and state.get("concept_id"):
-            out.add(int(state["concept_id"]))
+            out.setdefault(int(state["concept_id"]), []).append(int(row["id"]))
     return out
+
+
+def active_concepts(engine: Engine) -> set[int]:
+    """The concepts an active function works on now, in any session."""
+    return set(_concepts_at_work(engine))
+
+
+def concept_sessions(engine: Engine, concept_id: int) -> list[int]:
+    """The sessions where a function works on this concept now."""
+    return sorted(_concepts_at_work(engine).get(int(concept_id), []))

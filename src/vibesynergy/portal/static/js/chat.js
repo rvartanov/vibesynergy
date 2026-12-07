@@ -57,7 +57,7 @@ const NOTES = {
 
 const FUNCTION_TITLES = { plan: N("Make my plan") };
 // The model level an answer ran on (#382 step 3c), in its cost line.
-const LEVEL_NAMES = { light: N("Light"), standard: N("Standard"), heavy: N("Heavy"), own: N("Own model") };
+const LEVEL_NAMES = { light: N("Light"), medium: N("Medium"), heavy: N("Heavy"), own: N("Own model") };
 
 function doing(tool) {
   const found = DOING.find(([pattern]) => pattern.test(tool));

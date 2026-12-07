@@ -81,16 +81,25 @@ def _session_of(engine: Engine, concept: dict[str, Any]) -> int | None:
 
 
 def _not_while_answering(engine: Engine, concept: dict[str, Any]) -> int | None:
+    """The concept's own session; refused while the AI coach answers there or in another
+    session that works on the concept."""
     session_id = _session_of(engine, concept)
-    if session_id is not None and chat_q.running(engine, session_id) is not None:
-        raise ResultError(
-            "The AI coach is still working on this concept: wait for its answer.", "busy"
-        )
+    for sid in _sessions(session_id, *chat_q.concept_sessions(engine, concept["id"])):
+        if chat_q.running(engine, sid) is not None:
+            raise ResultError(
+                "The AI coach is still working on this concept: wait for its answer.", "busy"
+            )
     return session_id
 
 
 def _sessions(*ids: int | None) -> list[int]:
     return sorted({i for i in ids if i is not None})
+
+
+def _end_everywhere(engine: Engine, concept_id: int, *ids: int | None) -> None:
+    """The function ends on this concept in ``ids`` and in every session working on it."""
+    for sid in _sessions(*ids, *chat_q.concept_sessions(engine, concept_id)):
+        chat_q.end_function(engine, sid, concept_id)
 
 
 def is_kept(engine: Engine, concept_id: int) -> bool:
@@ -297,8 +306,7 @@ def apply(
     if out.get("revision"):
         plan_model.mirror_soon(rt.jobs)
     saved = save_choices(rt, concept, today=today)
-    for sid in _sessions(session_id, own_session):
-        chat_q.end_function(rt.engine, sid, concept_id)
+    _end_everywhere(rt.engine, concept_id, session_id, own_session)
     return {
         "revision": out.get("revision"),
         "counts": out.get("counts"),
@@ -435,8 +443,7 @@ def keep(engine: Engine, concept_id: int, *, session_id: int | None = None) -> d
     plan_concepts.use_request(
         engine, concept.get("request_ref"), author="portal", concept_id=concept_id
     )
-    for sid in _sessions(session_id, own_session):
-        chat_q.end_function(engine, sid, concept_id)
+    _end_everywhere(engine, concept_id, session_id, own_session)
     return {"id": concept["id"], "status": concept["status"], "title": concept["title"]}
 
 
@@ -450,8 +457,7 @@ def set_aside(engine: Engine, concept_id: int, *, session_id: int | None = None)
     plan_concepts.use_request(
         engine, concept.get("request_ref"), author="portal", concept_id=concept_id
     )
-    for sid in _sessions(session_id, own_session):
-        chat_q.end_function(engine, sid, concept_id)
+    _end_everywhere(engine, concept_id, session_id, own_session)
     return {"id": concept["id"], "status": plan_concepts.DISCARDED}
 
 

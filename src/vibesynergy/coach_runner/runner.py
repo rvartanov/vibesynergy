@@ -212,7 +212,7 @@ def provider_for(cfg, job: str) -> str:
 
 
 def level_for(cfg, job: str) -> str | None:
-    """The model level this task runs on (light, standard, heavy or own), for the run log."""
+    """The model level this task runs on (light, medium, heavy or own), for the run log."""
     return runner_settings.choice(cfg, job)["level"] if job in cfg.tasks else None
 
 

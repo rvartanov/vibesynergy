@@ -94,7 +94,7 @@ def test_a_conversation_is_started_answered_and_set_aside(rt, monkeypatch) -> No
         )
         assert "techniek" in page.locator("[data-chats-window] .chat-coach .chat-text").inner_text()
         assert (
-            "Niveau Standaard"
+            "Niveau Middel"
             in page.locator("[data-chats-window] .chat-coach .chat-meta").inner_text()
         )
         assert page.evaluate(SIDEWAYS) <= 0

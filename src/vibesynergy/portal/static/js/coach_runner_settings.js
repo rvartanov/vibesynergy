@@ -2,7 +2,7 @@
 // credits. Off by default. The API key is write-only: the page sends it once and only ever
 // sees api_key_set. The switch, the monthly limit and the schedule save as you change them;
 // "Test now" makes one real report right away (it costs like any run).
-// Model levels (#382 step 3c): three levels (light, standard, heavy), each a provider, a
+// Model levels (#382 step 3c): three levels (light, medium, heavy), each a provider, a
 // model and a reasoning level; every task points to one, or keeps its own model. A level's
 // choices save at once, its typed model name with its own Save button.
 import { ApiError, get, post } from "./api.js";
@@ -85,10 +85,10 @@ const CONTEXT_NAMES = {
   kb_comments: N("your comments on knowledge-base changes"),
 };
 // The model levels (#382 step 3c) and the one-line hint of each.
-const MODEL_LEVELS = { light: N("Light"), standard: N("Standard"), heavy: N("Heavy") };
+const MODEL_LEVELS = { light: N("Light"), medium: N("Medium"), heavy: N("Heavy") };
 const LEVEL_HINTS = {
   light: N("Short routine work: summaries, check-in reactions, the line under an activity. A small, cheap model is enough."),
-  standard: N("The daily advice, the reviews and the chat. Your AI coach in the chat starts here."),
+  medium: N("The daily advice, the reviews and the chat. Your AI coach in the chat starts here."),
   heavy: N("Building or revising a plan and hard weighing. Your AI coach in the chat goes up to it when a question needs it."),
 };
 // The reasoning levels (#291), from least to most; a model shows only those it takes.
@@ -286,7 +286,7 @@ function taskCardHtml(entry, data) {
   const rules = WITH_REPORT.includes(task)
     ? `<details class="settings-more"><summary>${esc(t("Always added for {report}", { report: t(JOBS[task]).toLowerCase() }))}</summary><pre class="prompt-rules">${esc((data.rules || {})[task] || "")}</pre></details>`
     : "";
-  const tier = spec.level || (data.task_level_defaults || {})[task] || "standard";
+  const tier = spec.level || (data.task_level_defaults || {})[task] || "medium";
   const own = tier === "own";
   const level = own && spec.reasoning ? t(LEVEL_NAMES[spec.reasoning] || spec.reasoning) : "";
   const runsOn = own ? spec.model : t("{level} level", { level: t(MODEL_LEVELS[tier] || tier) });
@@ -770,7 +770,18 @@ function bindLevels(el, data, say) {
       }
       focus?.focus();
     };
-    part("provider").addEventListener("change", () => save());
+    part("provider").addEventListener("change", () => {
+      // The model picker (registered first) has put the provider's newest model in the
+      // field when it has a list; without one the old provider's model must not be saved
+      // under the new provider: the field is emptied and waits for a name and Save.
+      const models = ((data.catalog || {})[part("provider").value] || {}).models || [];
+      if (!models.some((m) => m.id === part("model").value.trim())) {
+        part("model").value = "";
+        say(t("Give the model's name as the provider writes it."));
+        return;
+      }
+      save();
+    });
     part("reasoning").addEventListener("change", () => save());
     card.querySelector("[data-level-save]").addEventListener("click", (event) => save(event.currentTarget));
   }

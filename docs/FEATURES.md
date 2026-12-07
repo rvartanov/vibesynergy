@@ -889,7 +889,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
   read it with `vibesynergy_chat_history`. The cost line under an answer also says the
-  model level it ran on: your AI coach starts on standard and goes up to heavy itself when a
+  model level it ran on: your AI coach starts on medium and goes up to heavy itself when a
   question needs hard weighing; making a plan runs on heavy.
 - **Conversations** (Coach → Conversations, #382): next to the one main chat, start a
   separate conversation, with a title or named by your first message, and open it in the
@@ -927,13 +927,17 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   yourself may take more steps than a normal answer (its own ceilings), and the monthly cap
   still holds. Without an AI coach the block says so and links to the setting; the builder
   below it works as before.
-- **Model levels** (Settings → AI coach → Model levels, #382): three levels, light, standard
+- **Model levels** (Settings → AI coach → Model levels, #382): three levels, light, medium
   and heavy, each a model with a reasoning level and one line on what it is for. Every task
   runs on a level (light: the line under an activity and the check-in reaction; heavy: plan
-  revision and the block review; standard: the rest and the chat) and can keep its own model
-  instead. A level's choices save at once, its typed model name with Save. Settings from
-  before the levels keep working: a task whose model matched its level points to it, every
-  other keeps its own model.
+  revision and the block review; medium: the rest and the chat) and can keep its own model
+  instead. A level's choices save at once, its typed model name with Save; choosing another
+  provider puts that provider's newest model in the field, or empties it when there is no
+  list yet. Settings from before the levels change nothing that runs: a task points to its
+  level only when that runs on exactly its old model and reasoning level, every other keeps
+  its own. A question that needs heavy goes up within the answer when heavy uses the same
+  provider and thinking setting, otherwise from your next message. A plan
+  concept is open in one conversation at a time.
 - **Model picker** (Settings → AI coach → Model levels and Tasks, #295, #291): the model comes from the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with a refresh button and the time of the last fetch. When a fetch fails
@@ -942,7 +946,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   left the list is marked; on save a model that is not in a fetched list is refused. The
   reasoning level per model level or own model (off, low, medium, high, extra high,
   maximum) shows only the levels the chosen model takes and is hidden for a model without
-  one; each has a default (light low, standard medium, heavy high), and the cost report
+  one; each has a default (light low, medium medium, heavy high), and the cost report
   shows the model level and reasoning level per task.
 - **Cache and cost** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,

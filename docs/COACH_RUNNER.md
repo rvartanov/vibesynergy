@@ -741,30 +741,44 @@ Switching back: switch it off in VibeSynergy and turn the routines on again.
 
 Settings → AI coach → Model levels holds three levels, each a provider, a model (from the
 provider's list, below) and a reasoning level: **light** for short routine work (the line
-under a public activity, the check-in reaction, the chat's rolling summary), **standard**
+under a public activity, the check-in reaction, the chat's rolling summary), **medium**
 for the daily advice, the reviews and the chat, and **heavy** for building or revising a plan
 (`replan`, the block review) and hard weighing. Every task points to a level
-(`settings.TASK_LEVELS`; every task not listed there is standard) and shows its level in its
+(`settings.TASK_LEVELS`; every task not listed there is medium) and shows its level in its
 card; **Own model for this task** keeps a provider, model and reasoning level for that task
 alone, as every task had before the levels. A level's provider and reasoning save at once,
-its typed model name with Save. Level reasoning defaults: light `low`, standard `medium`,
+its typed model name with Save. Level reasoning defaults: light `low`, medium `medium`,
 heavy `high` (an `effort` in `[coach_runner]` is every default instead).
 
-**Settings from before the levels** are kept without loss: each level starts from the model
-of the task that fits it best (light from the insight task, standard from the chat, heavy
-from the plan revision), and a task whose saved provider and model match its level, with no
-reasoning level of its own or the level's, points to that level; every other task keeps
-its own choice (`own`). The first save after the update stores that, so a later change of a
-level cannot move a task that kept its own model.
+**Settings from before the levels** change nothing that runs. For every task the update
+first works out what it ran on before: its saved provider and model, or the default model;
+its saved reasoning level, or the task's old default (`DEFAULT_REASONING`, else `high`, or
+config's `effort`). Each level starts from what the task that fits it best ran on (light
+from the insight task, medium from the chat, heavy from the plan revision). A task points
+to its level only when that level runs on exactly the same provider, model and reasoning
+level; every other task keeps that as its own choice (`own`). So on an install that never
+saved a choice the check-in reaction, catching up and the reviews keep their own model and
+reasoning (they ran on the coach model, or with `high`). The first save after the update
+stores this, so a later change of a level cannot move a task that kept its own model. A
+level saved under its old name `standard` loads as `medium`.
 
 **The chat picks its level per turn itself.** A turn starts on the chat task's level
-(standard by default), or on the level the active function declares when that is higher
-("make my plan" declares heavy). The AI coach may go up to heavy for the rest of a turn
-through its own tool `chat_level` when a request needs hard weighing; code never decides
-that from the message. The level an answer ran on is stored with it (`chat_message.level`)
-and in its run row (`harness.level`, with `harness.raised` when the AI coach went up), shown
-in the answer's cost line, and the cost report groups by it. Nothing a model reads names a
-model or a provider.
+(medium by default), or on the level the active function declares when that is higher and
+the athlete started the function himself ("make my plan" declares heavy); a function the AI
+coach started stays on the chat's level. The AI coach may go up to heavy through its own
+tool `chat_level` when a request needs hard weighing; code never decides that from the
+message. When heavy runs on the same provider with the same thinking setting (and, with
+thinking, the same model), the rest of the turn runs on it. Otherwise the turn's tool loop
+stays on its level, since the other client would get parts it does not take (thinking
+blocks, cache hints) or miss one it needs, and the next turn of that conversation starts on
+heavy, from the plain conversation. The level an answer ran on is stored with it
+(`chat_message.level`) and in its run row (`harness.level`, with `harness.raised` when the
+AI coach went up within the turn, `harness.raise_next` when from the next turn, and
+`harness.segments` with each level's model, tokens and cost when a turn ran on two). It is
+shown in the answer's cost line; the cost report groups by it and splits a turn that ran on
+two levels over both. The rolling summary runs on light, or on the chat's own model when
+the light level cannot run (no key), with a warning in the log. Nothing a model reads names
+a model or a provider.
 
 ## Model list and reasoning level (#295, #291)
 

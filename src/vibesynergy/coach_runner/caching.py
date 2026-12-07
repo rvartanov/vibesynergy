@@ -515,6 +515,15 @@ def _provider(row: dict[str, Any]) -> str:
     return "anthropic" if str(row.get("model") or "").startswith("claude") else "other"
 
 
+def _segment_counts(part: dict[str, Any]) -> dict[str, Any]:
+    """One level's part of a chat turn, as the token and cost fields of a run row."""
+    fields = ("input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens")
+    return {
+        **{name: int(part.get(name) or 0) for name in fields},
+        "cost_usd": float(part.get("cost_usd") or 0),
+    }
+
+
 def _sums(rows: list[dict[str, Any]]) -> dict[str, Any]:
     sums = {
         "runs": len(rows),
@@ -553,6 +562,21 @@ def report(rt, start: datetime, end: datetime | None = None) -> dict[str, Any]:
     groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = {}
     for row in rows:
         harness = row.get("harness") if isinstance(row.get("harness"), dict) else {}
+        segments = harness.get("segments")
+        if isinstance(segments, list) and segments:
+            # A chat turn that went up a level within it (#382 step 3c): each level's part
+            # counts under that level, so the heavy row is not charged for the whole turn.
+            for part in segments:
+                if not isinstance(part, dict):
+                    continue
+                key = (
+                    row["job"],
+                    str(part.get("provider") or _provider(row)),
+                    str(part.get("level") or ""),
+                    str(part.get("reasoning") or ""),
+                )
+                groups.setdefault(key, []).append({**row, **_segment_counts(part)})
+            continue
         # The model level (#382 step 3c) and the reasoning level (#291).
         tier = str(harness.get("level") or "")
         level = str(harness.get("reasoning") or "")

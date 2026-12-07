@@ -1929,7 +1929,7 @@ chat_message = Table(
     Column("run_id", Integer),
     # The preset choices the message was sent with (#382 step 3b): {"function", "answers"}.
     Column("form", JSON),
-    # The model level an answer ran on (#382 step 3c): light, standard, heavy or own.
+    # The model level an answer ran on (#382 step 3c): light, medium, heavy or own.
     Column("level", String),
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),

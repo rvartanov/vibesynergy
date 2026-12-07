@@ -819,3 +819,29 @@ def test_a_write_after_the_checks_still_stops_the_submit(rt):
         )
     assert plan_concepts.get(rt.engine, concept_id)["status"] == "open"
     assert plan_model.current_plan_id(rt.engine) is None
+
+
+def test_a_concept_is_worked_on_in_one_conversation_at_a_time(rt):
+    """A kept concept shown again in one conversation is refused in a second one; when he
+    applies it, the function ends in every conversation that still had it open."""
+    enable(rt)
+    send_form(rt, FakeModel(*build_script(rt)))
+    concept_id = last_concept(rt)
+    client = portal(rt)
+    assert client.post(f"/api/chat/concepts/{concept_id}/keep", headers=WRITE).is_success
+    main = chat_q.main_session(rt.engine)
+    extra = chat_q.new_session(rt.engine, "Ander gesprek")
+    body = {"function": "plan", "concept_id": concept_id}
+    shown = client.post("/api/chat/function", json=body, headers=WRITE)
+    assert shown.status_code == 200
+    again = client.post(
+        "/api/chat/function", json={**body, "session_id": extra["id"]}, headers=WRITE
+    )
+    assert again.status_code == 409 and again.json()["code"] == "elsewhere"
+    # A stale state from before the check: the concept open in the extra one too.
+    chat_q.set_function(rt.engine, extra["id"], "plan", concept_id=concept_id, by=chat_q.BY_ATHLETE)
+    assert chat_q.concept_sessions(rt.engine, concept_id) == sorted([main["id"], extra["id"]])
+    applied = apply(client, concept_id)
+    assert applied.status_code == 200, applied.json()
+    assert chat_q.concept_sessions(rt.engine, concept_id) == []
+    assert chat_q.active_function(chat_q.get_session(rt.engine, extra["id"])) is None

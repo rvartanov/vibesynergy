@@ -1470,7 +1470,7 @@ ITEMS: tuple[Item, ...] = (
         "you",
         "Start separate conversations with your AI coach under Coach → Conversations, next to "
         "the main chat; the main chat knows what you discussed there. Settings → AI coach "
-        "now has three model levels (light, standard, heavy) that every task runs on, and "
+        "now has three model levels (light, medium, heavy) that every task runs on, and "
         "your AI coach in the chat goes up to heavy itself when a question needs it.",
     ),
     Item(

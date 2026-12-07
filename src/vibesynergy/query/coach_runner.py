@@ -64,8 +64,7 @@ def overview(rt) -> dict[str, Any]:
             level: runner_settings.level_reasoning(cfg, level) for level in runner_settings.LEVELS
         },
         "task_level_defaults": {
-            task: runner_settings.TASK_LEVELS.get(task, "standard")
-            for task in runner_settings.TASKS
+            task: runner_settings.TASK_LEVELS.get(task, "medium") for task in runner_settings.TASKS
         },
         "max_turns": cfg.max_turns,
         "max_output_tokens": cfg.max_output_tokens,
