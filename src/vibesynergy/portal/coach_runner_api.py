@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from vibesynergy.query import coach_replies
 from vibesynergy.query import coach_runner as runner_q
@@ -61,6 +61,18 @@ class KeyClear(BaseModel):
     provider: str = "anthropic"
 
 
+class SignInStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: str
+
+
+class SignInPaste(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    address: str = Field(max_length=4000)
+
+
 class ReplyBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -73,6 +85,12 @@ class NewReply(ReplyBody):
 
 def _bad(message: str, status: int = 400) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": message})
+
+
+def _session_id(request: Request) -> str | None:
+    """The signed-in portal session (set by the login gate), to bind a sign-in to it."""
+    current = getattr(request.state, "auth_session", None)
+    return getattr(current, "id", None)
 
 
 def build_coach_runner_router(rt: Runtime) -> APIRouter:
@@ -121,6 +139,43 @@ def build_coach_runner_router(rt: Runtime) -> APIRouter:
     @router.post("/coach-runner/key/clear")
     def runner_key_clear(body: KeyClear | None = None) -> dict[str, Any]:
         return {"data": runner_q.clear_key(rt, (body or KeyClear()).provider)}
+
+    @router.post("/coach-runner/signin/start")
+    def signin_start(body: SignInStart, request: Request) -> Any:
+        """Sign in to a provider instead of a key (#399): the provider's sign-in address
+        (with state and PKCE kept here, bound to this session) and how it comes back."""
+        try:
+            return {
+                "data": runner_q.signin_start(
+                    rt,
+                    body.provider,
+                    session_id=_session_id(request),
+                    page_origin=request.headers.get("origin"),
+                )
+            }
+        except runner_q.SignInError as exc:
+            return _bad(str(exc))
+
+    @router.post("/coach-runner/signin/paste")
+    def signin_paste(body: SignInPaste, request: Request) -> Any:
+        """The address the browser landed on after signing in, when the portal runs on
+        another machine than the browser (#399)."""
+        from vibesynergy.coach_runner import signin
+
+        try:
+            data = runner_q.signin_paste(rt, body.address, session_id=_session_id(request))
+            signin.log_outcome("ok", has_code=True, has_error=False)
+            return {"data": data}
+        except runner_q.SignInError as exc:
+            signin.log_outcome(exc.code, has_code=True, has_error=False)
+            return _bad(str(exc))
+
+    @router.post("/coach-runner/signin/unlink")
+    def signin_unlink(body: SignInStart) -> Any:
+        try:
+            return {"data": runner_q.signin_unlink(rt, body.provider)}
+        except runner_q.SignInError as exc:
+            return _bad(str(exc))
 
     @router.get("/advice")
     def current_advice(date: str | None = None, lang: str = "en") -> Any:
@@ -196,5 +251,38 @@ def build_coach_runner_router(rt: Runtime) -> APIRouter:
             return _bad("This reply no longer exists.", 404)
         except coach_replies.ReplyError as exc:
             return _bad(str(exc))
+
+    return router
+
+
+def build_signin_callback_router(rt: Runtime) -> APIRouter:
+    """``/auth/callback``: where a provider sends the browser back after signing in (#399).
+    It sits under the login gate's open ``/auth/`` prefix, so it checks the portal session
+    itself: the pending sign-in must belong to the session that started it. The outcome goes
+    back to the page as ``?signin=`` (ok or an error code); codes and tokens never do."""
+    from vibesynergy.coach_runner import signin
+    from vibesynergy.portal.auth_gate import auth_required, cookie_value
+    from vibesynergy.query import auth
+
+    router = APIRouter()
+
+    @router.get(signin.CALLBACK_PATH, include_in_schema=False)
+    def callback(request: Request) -> RedirectResponse:
+        params = {k: v for k, v in request.query_params.items() if isinstance(v, str)}
+        session_id = None
+        if auth_required(rt.settings):
+            current = auth.session(rt.engine, cookie_value(request.scope))
+            session_id = current.id if current is not None and current.mfa_ok else None
+        try:
+            if auth_required(rt.settings) and session_id is None:
+                raise signin.OAuthError("state_invalid", "Log in first")
+            signin.complete(rt, params, session_id=session_id, check_session=True)
+            result = "ok"
+        except signin.OAuthError as exc:
+            result = exc.code
+        signin.log_outcome(
+            result, has_code=bool(params.get("code")), has_error=bool(params.get("error"))
+        )
+        return RedirectResponse(f"{signin.PAGE}?signin={result}", status_code=303)
 
     return router

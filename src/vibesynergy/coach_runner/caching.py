@@ -419,6 +419,11 @@ def keep_warm(rt, run_key: str, for_date: date, payload: dict[str, Any], *, clie
         return runner.RunResult(status="off")
     if runner.over_budget(rt, cfg):
         return runner.RunResult(status="budget", stop="monthly_cap")
+    from vibesynergy.coach_runner import signin
+
+    if client is None and signin.linked(rt, "anthropic"):
+        # A signed-in account pays from its plan: keeping the cache warm saves no money.
+        return runner.RunResult(status="skipped", stop="signed_in")
     fam = str(payload.get("family") or "coach")
     model_name = str(payload.get("model") or "")
     offer = offer_scopes(fam)

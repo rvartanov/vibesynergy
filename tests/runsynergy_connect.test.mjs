@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { signInUrl } from "../src/vibesynergy/portal/static/js/runsynergy_connect.js";
+import { signInUrl } from "../src/vibesynergy/portal/static/js/sign_in_url.js";
 
 const ORIGIN = "https://portal.example.com";
 

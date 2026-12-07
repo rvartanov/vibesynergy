@@ -19,6 +19,7 @@ from vibesynergy.coach_runner import (
     prompts,
     registry,
     runner,
+    signin,
 )
 from vibesynergy.coach_runner import schedule as runner_schedule
 from vibesynergy.coach_runner import settings as runner_settings
@@ -43,6 +44,8 @@ def overview(rt) -> dict[str, Any]:
         "tasks": cfg.tasks,
         "providers": list(runner_settings.PROVIDERS),
         "keys": cfg.keys,
+        # Sign-in instead of a key (#399): linked or not, when, and whether it can start.
+        "signin": signin.statuses(rt),
         "local_url": cfg.local_url,
         "model_choices": list(MODELS),
         # The provider's own model lists, cached (#295), and the reasoning each model takes:
@@ -206,6 +209,33 @@ def set_key(rt, key: str, provider: str = "anthropic") -> dict[str, Any]:
 def clear_key(rt, provider: str = "anthropic") -> dict[str, Any]:
     runner_settings.clear_api_key(rt, provider=provider)
     return overview(rt)
+
+
+SignInError = signin.OAuthError
+
+
+def signin_start(
+    rt, provider: str, *, session_id: str | None, page_origin: str | None
+) -> dict[str, Any]:
+    """Where the browser goes to sign in, and whether it comes back by itself (#399)."""
+    if provider not in signin.PROVIDERS:
+        raise SignInError("unknown_provider", "Choose one of the listed providers.")
+    return signin.start(rt, provider, session_id=session_id, page_origin=page_origin)
+
+
+def signin_paste(rt, address: str, *, session_id: str | None) -> dict[str, Any]:
+    """The address the browser landed on after signing in, pasted (#399)."""
+    signin.paste(rt, address, session_id=session_id)
+    return overview(rt)
+
+
+def signin_unlink(rt, provider: str) -> dict[str, Any]:
+    """Forget the linked account here and revoke it at the provider where it can (#399)."""
+    if provider not in signin.PROVIDERS:
+        raise SignInError("unknown_provider", "Choose one of the listed providers.")
+    outcome = signin.unlink(rt, provider)
+    runner_settings.switch_off_without_access(rt)
+    return {**overview(rt), "unlinked": {"provider": provider, **outcome}}
 
 
 def report(rt, entry_id: int, tr=None) -> dict[str, Any]:

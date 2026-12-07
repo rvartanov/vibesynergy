@@ -7,6 +7,7 @@ import { summarySpan } from "./accordion.js";
 import { post } from "./api.js";
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
+import { signInUrl } from "./sign_in_url.js";
 
 // What RunSynergy's sign-in came back with (?runsynergy= on the page address).
 const OUTCOME = {
@@ -50,20 +51,6 @@ export function runsynergyConnectHtml(src) {
     ${connected ? `<p><button class="btn" type="button" data-disconnect="runsynergy">${t("Disconnect RunSynergy")}</button></p>` : ""}
     <p class="sub" role="status" data-connect-status></p>
   </div>`;
-}
-
-// Only an https sign-in address (or one on this portal) is followed: the server checks it too,
-// this keeps a bad answer from sending the browser anywhere else.
-export function signInUrl(value, origin) {
-  if (!value) return null;
-  try {
-    const url = new URL(String(value || ""), origin);
-    if (url.username || url.password) return null;
-    if (url.protocol === "https:" || url.origin === origin) return url.href;
-  } catch {
-    // not an address
-  }
-  return null;
 }
 
 function bindMcp(box, status) {

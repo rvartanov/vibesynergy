@@ -665,6 +665,24 @@ provider is an adapter and tests run on a scripted fake with no network.
   every tool call has its own `mcp` audit row as usual.
 - **API key:** stored encrypted in the `coach_runner` secret store, write-only in the page,
   never in a response, log line or audit row (only "set" and when it changed).
+- **Signing in instead of a key (#399):** `coach_runner/signin.py`, with the OAuth steps in
+  `core/oauth_pkce.py` (shared with RunSynergy's link). Authorization code with PKCE (S256),
+  a fresh `state` and `nonce`; the pending attempt (`signin_login` in the runner's store) is
+  bound to the portal session that started it, used once and valid 15 minutes. The provider
+  comes back to `/auth/callback` (outside `/api`, so it checks the session itself; not in
+  share mode) or, when the portal runs on another machine than the browser, the athlete
+  pastes the address (`POST /api/coach-runner/signin/paste`). Tokens (`signin_<provider>`)
+  are refreshed under the store's lock two minutes before they expire, and once when the
+  provider refuses the current one; a refused refresh ends the link (audit
+  `coach_runner.signin.expired`). **Unlink** revokes the refresh token where the provider
+  has a revocation endpoint. The page learns only linked or not, when it was linked and last
+  used. A linked account wins over the key: OpenAI's token goes to the Responses API
+  (`model.ResponsesClient`: `store: false`, `stream: true`, `instructions`, function tools in
+  one namespace, no `max_output_tokens`; a field the provider names as unsupported is left
+  out once), Anthropic's (only with an installer's own registration) to the Messages API as a
+  bearer token. Runs on a linked account cost $0 here (`harness.billing` "plan"; the run log
+  says "included in your plan"), do not count toward the monthly cap, and skip keep-warm.
+  Setup and what each provider officially supports: [INSTALL.md](../INSTALL.md).
 
 ## Contact window (#119)
 

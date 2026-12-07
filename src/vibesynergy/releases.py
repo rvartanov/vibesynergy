@@ -1494,6 +1494,13 @@ ITEMS: tuple[Item, ...] = (
         "vibesynergy_activity_publication_preview and vibesynergy_activity_publish show it in "
         "the text; the publication opener and closer settings are removed.",
     ),
+    Item(
+        "399-sign-in",
+        "you",
+        "Your AI coach can run on your own plan with a provider instead of an API key, where "
+        "the provider allows it: Settings → AI coach → AI providers → Sign in. Runs on it show "
+        "as included in your plan, and Unlink ends it.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -902,8 +902,9 @@ def turn(
         for key in pricing.COUNTERS:
             totals[key] += counts[key]
         now_on = on["pick"]
-        if now_on["provider"] != "local":
-            cost += pricing.cost_usd(counts, now_on["model"])
+        cost += runner.run_cost(now_on["provider"], on["client"], counts, now_on["model"])
+        if getattr(on["client"], "billing", None) == "plan":
+            harness["billing"] = "plan"
         _save_run(
             rt,
             run["id"],
@@ -1423,7 +1424,7 @@ def _summarize(rt, session, run, instruction, lines, through, provider, model_na
         raise
     finally:
         counts = pricing.tokens(response.get("usage"))
-        cost = 0.0 if provider == "local" else pricing.cost_usd(counts, model_name)
+        cost = runner.run_cost(provider, model, counts, model_name)
         _save_run(
             rt,
             run["id"],
