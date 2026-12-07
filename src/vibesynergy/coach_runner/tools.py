@@ -206,6 +206,8 @@ class ToolBox:
         guard: Guard | None = None,
         run: dict[str, Any] | None = None,
         offer: frozenset[str] | None = None,
+        role: str | None = None,
+        max_result_chars: int = MAX_RESULT_CHARS,
     ) -> None:
         from vibesynergy.mcp.server import build_server
 
@@ -215,6 +217,11 @@ class ToolBox:
         # The harness run these calls belong to (task, day, stamp): the write tools read it
         # to apply the task's contract and stamp the entry (coach_runner.contract).
         self._run = run
+        # The connection's role for these calls (``mcp.roles``), when the caller fixes it:
+        # the chat (#382) acts on the athlete's own request, so its writes run as his own
+        # agent's. None: the stored role of the AI coach inside VibeSynergy.
+        self._role = role
+        self._max_result_chars = max(1000, int(max_result_chars))
         by_scope: dict[str, str] = self._server.vibesynergy_tool_scopes
         self._allowed = {
             name
@@ -268,7 +275,7 @@ class ToolBox:
             return "Tool input must be a JSON object.", True
         if self._guard and (problem := self._guard(name, arguments)):
             return problem, True
-        tokens = set_connection(CLIENT_ID, scopes=self._scopes, label=LABEL)
+        tokens = set_connection(CLIENT_ID, scopes=self._scopes, label=LABEL, role=self._role)
         under = contract.set_run(self._run)
         try:
             result = anyio.run(self._server.call_tool, name, arguments)
@@ -286,9 +293,9 @@ class ToolBox:
             _compact(block.text) for block in result.content if getattr(block, "type", "") == "text"
         ]
         text = "\n".join(parts) or "{}"
-        if len(text) > MAX_RESULT_CHARS:
+        if len(text) > self._max_result_chars:
             text = (
-                text[:MAX_RESULT_CHARS]
+                text[: self._max_result_chars]
                 + "\n[cut: the result was longer; ask for a shorter period or fewer points]"
             )
         return text, bool(getattr(result, "is_error", False))

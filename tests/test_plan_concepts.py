@@ -343,21 +343,17 @@ def test_the_coach_runner_applies_on_the_athlete_s_own_message(runtime, frozen) 
 
     _plan(runtime)
     call = _mcp(runtime, roles.PRIMARY, client=roles.RUNNER_CLIENT)
-    # Not his message (the AI coach's own comment), an unknown one, a chat not checked yet.
+    # Not his message (the AI coach's own comment), an unknown one (a chat message too).
     mine = _comment(runtime, "A made-up note by the coach.", author="client:oa-app")
-    refused = call(
-        "vibesynergy_plan_concept_open",
-        start=MONDAY.isoformat(),
-        end=(MONDAY + timedelta(days=13)).isoformat(),
-        request_ref=f"comment:{mine}",
-        error=True,
-    )
-    assert "no such message" in refused
-    chat = _open(call, request_ref="chat:7")
-    _write_run(call, chat)
-    held = call("vibesynergy_plan_concept_submit", concept_id=chat, reason="made-up")
-    assert held["status"] == "concept"
-    call("vibesynergy_plan_concept_discard", concept_id=chat)
+    for ref in (f"comment:{mine}", "chat:7"):
+        refused = call(
+            "vibesynergy_plan_concept_open",
+            start=MONDAY.isoformat(),
+            end=(MONDAY + timedelta(days=13)).isoformat(),
+            request_ref=ref,
+            error=True,
+        )
+        assert "no such message" in refused
     # His own comment: applied at once, the entry quotes the reference.
     comment = _comment(runtime, "Make next week easier please.")
     asked = call(
@@ -377,6 +373,78 @@ def test_the_coach_runner_applies_on_the_athlete_s_own_message(runtime, frozen) 
             select(audit_log.c.target).where(audit_log.c.action == "plan.concept.apply")
         ).scalars()
         assert list(audited) == [f"plan_concept:{asked['id']}"]
+
+
+def _chat(runtime: Any, text: str, role: str = "user", at: datetime = FROZEN_NOW) -> int:
+    """A made-up message in the chat with the AI coach (#382): the athlete's or its own."""
+    from vibesynergy.store.schema import chat_message, chat_session
+
+    with runtime.engine.begin() as conn:
+        session = conn.execute(select(chat_session.c.id)).scalar()
+        if session is None:
+            session = conn.execute(
+                chat_session.insert()
+                .values(kind="main", created_at=at, last_used_at=at)
+                .returning(chat_session.c.id)
+            ).scalar_one()
+        seq = len(conn.execute(select(chat_message.c.id)).all()) + 1
+        return conn.execute(
+            chat_message.insert()
+            .values(
+                session_id=session,
+                seq=seq,
+                role=role,
+                text=text,
+                status="done",
+                created_at=at,
+                updated_at=at,
+            )
+            .returning(chat_message.c.id)
+        ).scalar_one()
+
+
+def test_a_chat_message_is_checked_as_a_comment_or_reply(runtime, frozen) -> None:
+    """chat:<id> (#382): the athlete's own message in the chat, fresh, used once."""
+    from vibesynergy.mcp import roles
+
+    _plan(runtime)
+    call = _mcp(runtime, roles.PRIMARY, client=roles.RUNNER_CLIENT)
+    # The AI coach's own answer in the chat is no ask of the athlete.
+    answer = _chat(runtime, "A made-up answer of the coach.", role="assistant")
+    refused = call(
+        "vibesynergy_plan_concept_open",
+        start=MONDAY.isoformat(),
+        end=(MONDAY + timedelta(days=13)).isoformat(),
+        request_ref=f"chat:{answer}",
+        error=True,
+    )
+    assert "no such message" in refused
+    # An old message of his stays a concept.
+    old = _chat(runtime, "An old made-up ask.", at=FROZEN_NOW - timedelta(hours=49))
+    stale = _open(call, request_ref=f"chat:{old}")
+    _write_run(call, stale)
+    assert call("vibesynergy_plan_concept_submit", concept_id=stale, reason="x")["status"] == (
+        "concept"
+    )
+    # A fresh one gives the words, applies once, and not a second time.
+    fresh = f"chat:{_chat(runtime, 'Make next week easier please.')}"
+    asked = call(
+        "vibesynergy_plan_concept_open",
+        start=MONDAY.isoformat(),
+        end=(MONDAY + timedelta(days=13)).isoformat(),
+        request_ref=fresh,
+    )["concept"]
+    assert asked["request"] == "Make next week easier please."
+    _write_run(call, asked["id"])
+    out = call("vibesynergy_plan_concept_submit", concept_id=asked["id"], reason="As asked.")
+    assert out["status"] == "applied"
+    second = _open(call, request_ref=fresh)
+    _write_run(call, second, days=4)
+    again = call("vibesynergy_plan_concept_submit", concept_id=second, reason="made-up")
+    assert again["status"] == "concept"
+    assert plan_concepts.request_usable(runtime.engine, fresh) == (
+        f"request_ref {fresh} already carried another submit"
+    )
 
 
 def test_the_coach_runner_s_ref_is_recent_and_used_once(runtime, frozen) -> None:

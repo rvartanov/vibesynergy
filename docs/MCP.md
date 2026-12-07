@@ -371,6 +371,13 @@ favicon of the connector's site instead, is up to the app.
   `task="insight"` with `activity_id` writes that activity's public insight again (#158), with
   its own idempotency key: the newest wins, the earlier entry stays in the coach log. The
   same redo runs by itself when the workout's texts change after its insight (#114).
+- The chat (#382): `vibesynergy_chat_history(before?, limit?)` (`read`) is the athlete's chat
+  with the AI coach in VibeSynergy, the main session: its rolling summary of the older
+  conversation and a page of messages, oldest first (at most 100; `before` is a message's
+  `seq`, `has_more` says whether older ones exist). Each message has its role, text and the
+  portal page it was sent from; an answer also its status (`done`, `running`, `stopped`,
+  `limit`, `budget` or `failed`), its cost and the tools used in that turn, with the undo of a
+  change it applied. `session` is null while the chat was never used.
 - Task instructions: `vibesynergy_coach_prompt(job, include_context?, date?, activity_ids?)`
   (`read`; `job` is one of the harness's model tasks, e.g. `morning`, `evening`, `weekly` or
   `insight`) returns what the coach inside VibeSynergy gets for that task, from the same
@@ -1499,9 +1506,9 @@ check work on the plan as it would be once applied, without writing it.
 - `vibesynergy_plan_concept_open` *(scope `plan.write`)*: `start`, `end` (days after
   today, at most 400 days), `request` (what was asked, in the athlete's words),
   `request_ref` (the athlete's own message it rests on: `comment:<id>` of his comment on a
-  change, `reply:<id>` of his reply in the coach feed, or `chat:<id>`; a comment or reply
-  must exist and be his, and its text is the request when `request` is empty; a chat
-  reference is kept but not verified yet), `choices` (the preset choices of the request, an
+  change, `reply:<id>` of his reply in the coach feed, or `chat:<id>` of his message in the
+  chat with the AI coach; the message must exist and be his, and its text is the request
+  when `request` is empty), `choices` (the preset choices of the request, an
   object), `start_from`, `title`. `start_from` `stored` (default): only what is written
   changes. `empty`: on submit every planned session of the range after today that the
   concept does not write is taken out, every week of the range that has not started keeps
@@ -1552,10 +1559,9 @@ check work on the plan as it would be once applied, without writing it.
   for any revision. Who applies at once: the athlete's own agent; the primary AI coach with
   `approval_id` (the approval is taken only when the revision is applied, not when the
   submit waits or fails); VibeSynergy's own AI coach (`coach-runner`) when the concept's
-  `request_ref` is a comment or reply the athlete wrote, at most 48 hours old and not used
+  `request_ref` is a comment, reply or chat message the athlete wrote, at most 48 hours old and not used
   by an earlier submit (its use is recorded as `plan.request_ref.used` in the revision's
-  transaction, so one message carries one submit; a `chat:<id>` reference follows the same
-  rules once chat messages are stored); an app set as primary AI coach
+  transaction, so one message carries one submit); an app set as primary AI coach
   when the athlete switched on "May apply plan changes I agreed to in the chat" for it and
   the call carries `athlete_confirmed=true` and his words of yes in `confirmation`
   (audited as `plan.chat_change.apply`). Otherwise, and always for an advisory AI coach,
@@ -1916,7 +1922,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 135 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 136 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

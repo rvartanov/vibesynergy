@@ -1401,6 +1401,21 @@ ITEMS: tuple[Item, ...] = (
         "and each page remembers what you chose last.",
     ),
     Item(
+        "382-chat",
+        "you",
+        "Chat with your AI coach from every page: the speech-bubble button at the top "
+        "opens it. Ask about your training, your plan or how you feel; what you ask it to "
+        "change is done at once and shows an Undo. What you type stays until you send it, "
+        "the answer comes in as it is written, and each answer shows what it cost.",
+    ),
+    Item(
+        "382-ai-chat-history",
+        "ai",
+        "vibesynergy_chat_history reads the athlete's chat with the AI coach in "
+        "VibeSynergy: the rolling summary and a page of messages with what each answer "
+        "did and its undo.",
+    ),
+    Item(
         "325-closing-line",
         "you",
         "Every text VibeSynergy publishes on Strava or Garmin now ends with a link to "
