@@ -59,11 +59,19 @@ def _change(runtime) -> None:
     )
 
 
+def _started(page) -> None:
+    """The page has finished starting: its first page is drawn, after it read a waiting push
+    target. The header (and its refresh button) is there long before that, so a test that
+    leaves a target at that moment would have the still-starting page take it."""
+    page.locator("[data-page-refresh-now]").wait_for(timeout=20000)
+    page.locator("#view > *").first.wait_for(timeout=20000)
+
+
 def _open(browser, base: str, path: str):
     context = browser.new_context(viewport=PHONE)
     page = context.new_page()
     page.goto(base + path, wait_until="domcontentloaded")
-    page.locator("[data-page-refresh-now]").wait_for(timeout=20000)
+    _started(page)
     return page
 
 
@@ -179,7 +187,7 @@ def test_a_target_left_for_a_cold_start_is_opened_before_the_last_page(runtime) 
         leave("1000")
         page.goto(base + "/#/dashboard", wait_until="domcontentloaded")
         page.reload(wait_until="domcontentloaded")
-        page.locator("[data-page-refresh-now]").wait_for(timeout=20000)
+        _started(page)  # it has read (and dropped) the old target by now
         assert page.evaluate("() => location.hash") == "#/dashboard"
         browser.close()
 

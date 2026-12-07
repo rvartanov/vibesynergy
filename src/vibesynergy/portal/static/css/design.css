@@ -307,14 +307,17 @@ a.week-day:hover { background: var(--wash); }
   .dash-blocks, .dash-flow, .dash-block-group { gap: var(--space-3); }
 }
 .dash-block-title { margin: 0 0 var(--space-2); }
-/* A start-page block folds to its heading: the heading is the button (disclosure
-   pattern), the same chevron as .collapsible; a one-line summary may stay visible. */
-.dash-collapse { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; width: 100%; min-height: var(--control); display: flex; align-items: center; gap: var(--space-2); text-align: start; cursor: pointer; }
-.dash-collapse::after { content: "\25BE"; content: "\25BE" / ""; margin-left: auto; padding-left: var(--space-2); color: var(--focus); transition: transform 150ms ease; transform: rotate(180deg); }
-.dash-block[data-collapsed] .dash-collapse::after { transform: none; }
-.dash-block[data-collapsed] h2 ~ :not(.dash-keep-line):not(:has(.dash-keep-line)),
-.dash-block[data-collapsed] h2 ~ :has(.dash-keep-line) :not(.dash-keep-line, .dash-keep-line *, :has(.dash-keep-line)) { display: none; }
-@media (prefers-reduced-motion: reduce) { .dash-collapse::after { transition: none; } }
+/* A start-page tile (dash_tile.js, #168): one row of the "dash-tiles" accordion. Closed, its
+   title and one line of key figures (a `[data-summary]`, cut with an ellipsis by the rule below); open, the
+   line gives way to the details. The chevron is the one of .collapsible. */
+.dash-fold > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); min-height: var(--control); }
+.dash-fold > summary::-webkit-details-marker { display: none; }
+.dash-fold > summary > .dash-tile-title { grid-column: 1; margin: 0; }
+.dash-fold > summary::after { grid-column: 2; grid-row: 1 / span 2; }
+.dash-tile-line { grid-column: 1; color: var(--secondary); font-weight: 400; }
+.dash-tile-line:empty, .dash-fold[open] > summary > .dash-tile-line { display: none; }
+.dash-tile-body { margin-top: var(--space-2); }
+.dash-today .dash-tile-line { color: var(--ink); font-weight: 600; }
 .dash-block-plain .tiles { margin-top: 0; }
 /* Get started: three steps with their state; the first one still to do is the main action.
    A disclosure, closed on a phone (the page decides), so it costs one line there. */
@@ -590,12 +593,12 @@ table.activities td { vertical-align: middle; }
    A visible chevron on the right, so a closed block reads as one that opens. */
 .collapsible > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); font-weight: 600; }
 .collapsible > summary::-webkit-details-marker { display: none; }
-.collapsible > summary::after { content: "\25BE"; content: "\25BE" / ""; margin-left: auto; padding-left: var(--space-2); color: var(--focus); transition: transform 150ms ease; }
-.collapsible[open] > summary::after { transform: rotate(180deg); }
+.collapsible > summary::after, .dash-fold > summary::after { content: "\25BE"; content: "\25BE" / ""; margin-left: auto; padding-left: var(--space-2); color: var(--focus); transition: transform 150ms ease; }
+.collapsible[open] > summary::after, .dash-fold[open] > summary::after { transform: rotate(180deg); }
 .collapsible > summary .sub { font-weight: 400; }
 /* A one-line summary after the title (#334) stays on that line, cut with an ellipsis, so a closed row keeps its height. */
-.collapsible > summary > [data-summary] { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .collapsible > summary::after { transition: none; } }
+.collapsible > summary > [data-summary], .dash-fold > summary > [data-summary] { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .collapsible > summary::after, .dash-fold > summary::after { transition: none; } }
 
 
 /* Coach messages: the verdict per session */

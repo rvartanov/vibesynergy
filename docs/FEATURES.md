@@ -144,15 +144,23 @@ Details: [SOURCES.md](SOURCES.md).
   judge: "done, not checked".
 - **Today** (`#/dashboard`, Vandaag; #247): eight tiles in the athlete's order: Advice and
   plan, Check-in, Recovery, Form, This week, Coming up, The day in numbers and Complaints
-  (only with open complaints). A check-in filled in for today moves to the bottom. Most tiles
-  are folded to their key line and open with one tap (remembered per user): Recovery keeps
-  its summary and HRV, sleep and resting heart rate against your usual, and opens to last
-  night; Form keeps the zone, fitness and fatigue against a week ago, and opens to the last six
-  weeks with the projection to the races, the ramp rate and this week's load per sport (#230);
-  This week keeps one sentence and a bar per sport, and opens to the day strip, a new best of
-  the last 12 months and Plan → Week; Coming up keeps three days and opens to seven; The day
-  in numbers keeps one line (steps, stress, Body Battery, notes) and opens to the key numbers
-  with 14-day sparklines, the timeline, other measurements, what you noted and what was
+  (only with open complaints). A check-in filled in for today moves to the bottom. Every tile
+  is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
+  figures; one tap opens its details and closes the tile that was open, so one is open at a
+  time. The page opens with today's advice open; a check-in still to fill in stays an open card
+  until it is done, then becomes a tile whose line gives the answers. A link with
+  `?section=<tile>` (also the former `calendar` and `diary`) opens that tile. Which tile is open
+  is kept while you use the page (a refresh, coming back to the app), not for the next visit.
+  Closed lines: the advice itself; the recovery summary; form with its zone ("Form -5 · High
+  risk", the zone named by the server from the knowledge base, never colour alone); how the
+  week goes, or its time and distance without a plan; the next day with something planned;
+  steps, stress, Body Battery and notes; each complaint with its last pain. Opened: Recovery
+  shows HRV, sleep and resting heart rate against your usual and last night; Form shows form,
+  fitness and fatigue against a week ago, the last six weeks with the projection to the races,
+  the ramp rate and this week's load per sport, and the way to Training → Form (#230); This
+  week shows a bar per sport, the day strip, a new best of the last 12 months and Plan → Week;
+  Coming up shows seven days; The day in numbers shows the key numbers with 14-day sparklines,
+  the timeline, other measurements, what you noted and what was
   measured today. A group training waiting for a decision is one line to Waiting for you.
   Tiles can be reordered and hidden ("Arrange the start page", each with a one-line hint); a
   tile without data takes no space and one line at the bottom names it. Body, best efforts,

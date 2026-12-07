@@ -150,6 +150,21 @@ def tab_until(page, expression: str, arg=None, steps: int = 60) -> bool:
     return False
 
 
+def layout_settled(page, width: int | None = None) -> None:
+    """Wait until the page has laid out after a resize or a redraw: the window has the width
+    (when given), the fonts are in, and two frames have passed. A measurement (axe's target
+    sizes and spacing, a bounding box) taken sooner can see the layout half way."""
+    page.wait_for_function(
+        """async (width) => {
+          if (width && window.innerWidth !== width) return false;
+          await document.fonts.ready;
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          return true;
+        }""",
+        arg=width,
+    )
+
+
 def open_section(page, key: str) -> None:
     """Open a plan builder section (#270) the keyboard way: its summary row, then Enter.
     The sections are closed rows (the first open), so a field in one is reached this way."""
