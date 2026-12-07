@@ -15,14 +15,6 @@ export const FORM_ZONE = {
   high_risk: [N("High risk"), N("very tired; plan rest soon")],
 };
 
-// The past shown on Training → Form; the projection to the races always follows.
-export const FITNESS_RANGES = [
-  ["42", N("6 weeks")],
-  ["90", N("3 months")],
-  ["182", N("6 months")],
-  ["365", N("1 year")],
-];
-
 // Fitness and the projection ------------------------------------------------------------
 
 export function zoneText(zone) {
@@ -108,7 +100,7 @@ export function formHtml(fitness, projection, { note = "" } = {}) {
 export function mountForm(root, fitness, projection) {
   const el = root.querySelector(".form-chart");
   if (el && hasLoad(fitness)) {
-    fitnessChart(el, fitness.rows || [], { projection, zoneText, rowZones: fitness.row_zones || null, zones: FORM_ZONES_CHART });
+    fitnessChart(el, fitness.rows || [], { projection, zoneText, rowZones: fitness.row_zones || null, zones: FORM_ZONES_CHART, deepTsb: fitness.form_bands?.deep_tsb });
   }
 }
 
@@ -172,7 +164,7 @@ export async function mountFormTileChart(host, stale) {
     const zoned = (data.fitness.row_zones || []).some(Boolean);
     host.innerHTML = `${fitnessLegendHtml({ projection, zones: zoned ? FORM_ZONES_CHART : null })}
       <div class="chart pmc form-chart dash-form-chart" role="img" aria-label="${esc(t("Fitness, fatigue and form over the last six weeks and projected to the races"))}"></div>`;
-    fitnessChart(host.querySelector(".form-chart"), data.fitness.rows || [], { projection: data.projection, zoneText, rowZones: data.fitness.row_zones || null, zones: FORM_ZONES_CHART });
+    fitnessChart(host.querySelector(".form-chart"), data.fitness.rows || [], { projection: data.projection, zoneText, rowZones: data.fitness.row_zones || null, zones: FORM_ZONES_CHART, deepTsb: data.fitness.form_bands?.deep_tsb });
   } catch (error) {
     if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
   }

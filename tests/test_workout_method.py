@@ -63,12 +63,19 @@ def _z2_band(body: str, band: str, cue: str) -> str:
 
 def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
     seed = workout_method._seed_tables()
-    # Every template, the [mobility] table of the builder's defaults (#126) and [garmin_swim].
-    assert set(seed) == set(workout_library.BY_ID) | {
+    # Every template, the [mobility] table of the builder's defaults (#126) and [garmin_swim],
+    # plus the training methods' shared templates, each with its own structure (#253, #331).
+    shared = {tid for tid, v in seed.items() if isinstance(v, dict) and "structure" in v}
+    assert shared and not shared & set(workout_library.BY_ID)
+    # The mobility sessions beyond the four the library names (#292): from the KB only.
+    sessions = {tid for tid in seed if tid.startswith("mobility_")} - set(workout_library.BY_ID)
+    assert sessions and all(workout_library.template(tid) for tid in sessions)
+    assert set(seed) == set(workout_library.BY_ID) | shared | sessions | {
         workout_method.MOBILITY,
         workout_method.GARMIN_SWIM,  # the swim intensities on a Garmin watch (#244)
         workout_method.FIXED_KINDS,  # what a fixed moment counts as (#249)
         workout_method.CORE,  # the builder's core and stability defaults (#250)
+        workout_method.RUN_POWER,  # the running power zones (#327)
     }
     assert workout_method.seed_method().missing == []
     assert workout_method.lint_body(workout_method.seed_body()) == []

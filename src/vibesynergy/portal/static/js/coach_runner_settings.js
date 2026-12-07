@@ -41,12 +41,13 @@ const DAYS = [
   [N("Sun"), N("Sunday")],
 ];
 const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", xai: "xAI (Grok)", local: N("Local server") };
-const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply") };
+const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat with the AI coach"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply") };
 // When an event task starts, in one line.
 const EVENT_TEXT = {
   test: N("Starts when a planned test (run test, FTP, CSS) is done and synced. New thresholds come as a proposal you approve."),
   injury: N("Starts at once when you log pain or an injury for today, and makes a new version of today's advice. Counts toward the updates per day."),
   checkin: N("Starts a few minutes after you save your check-in after the morning advice, and makes a new version of today's advice. A check-in saved before it is read by the morning advice. Counts toward the updates per day."),
+  chat: N("Answers when you send a message in the chat, which opens from the button at the top of every page. Each answer counts toward the monthly limit."),
   replan: N("Starts a few minutes after a race, an event, a plan setting, a new injury or a missed week changes what your season plan rests on, or after you comment on a plan revision. It revises your plan from the first week that changes and applies it at once; you can undo it or comment on it. It starts working once your season plan has its first revision."),
 };
 // Tasks that run as code, without a model: a switch and what they do.
@@ -102,7 +103,7 @@ function providerHtml(p, data) {
   // Folded once set up; the first time, Anthropic is open so the first key is one step away.
   const open = !data.api_key_set && p === "anthropic";
   const state = p === "local" && data.local_url ? data.local_url : set ? t("Key saved") : t("Not set");
-  return `<details class="settings-field coach-task" data-autosave-skip${open ? " open" : ""}>
+  return `<details class="settings-field coach-task" name="coach-providers" data-autosave-skip${open ? " open" : ""}>
     <summary><strong>${esc(t(PROVIDER_NAMES[p] || p))}</strong> <span class="sub">${esc(state)}</span></summary>
     ${url}
     <label for="${id}">${esc(p === "local" ? t("API key (if the server asks for one)") : t("API key"))}</label>
@@ -124,7 +125,7 @@ function taskCardHtml(entry, data) {
   const spec = data.tasks[task] || {};
   if (entry.runs === "code") {
     const on = spec.on !== false;
-    return `<details class="settings-field coach-task">
+    return `<details class="settings-field coach-task" name="coach-tasks">
     <summary><strong>${name}</strong> <span class="sub">${esc(on ? t("On") : t("Off"))}</span></summary>
     <label class="check"><input type="checkbox" role="switch" name="task-on-${esc(task)}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     <p class="sub">${esc(t(CODE_TASK_TEXT[task] || ""))}</p>
@@ -138,7 +139,7 @@ function taskCardHtml(entry, data) {
     ? `<details class="settings-more"><summary>${esc(t("Always added for {report}", { report: t(JOBS[task]).toLowerCase() }))}</summary><pre class="prompt-rules">${esc((data.rules || {})[task] || "")}</pre></details>`
     : "";
   const line = [on ? t("On") : t("Off"), sched ? sched.time : t("after an event"), spec.model].filter(Boolean).join(" · ");
-  return `<details class="settings-field coach-task">
+  return `<details class="settings-field coach-task" name="coach-tasks">
     <summary><strong>${name}</strong> <span class="sub">${esc(line)}</span></summary>
     <label class="check"><input type="checkbox" role="switch" name="${switchName}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     <label for="${id}-provider">${esc(t("Provider"))}</label>
@@ -234,17 +235,28 @@ function dayPicks(job, spec) {
 // The advice during the day (#90): new data makes a new version, at most this many a day.
 function adviceUpdatesHtml(data) {
   const advice = data.advice || {};
-  const cost = advice.cost_per_run_usd == null
+  const limited = advice.limited !== false;
+  const cost = !limited
+    ? t("No daily limit: your monthly budget is the limit.")
+    : advice.cost_per_run_usd == null
     ? t("The cost shows here after the first advice.")
     : t("About {each} per update: at most {day} a day, {month} a month.", {
       each: dollars(advice.cost_per_run_usd),
       day: dollars(advice.max_cost_per_day_usd),
       month: dollars(advice.max_cost_per_month_usd),
     });
-  return `<div class="settings-field">
-    <label for="coach-runner-advice-max">${esc(t("Updates of the advice per day, at most"))}</label>
-    <input class="btn" id="coach-runner-advice-max" name="advice_max_runs" type="number" min="0" max="${esc(String(advice.max_runs_limit ?? 24))}" step="1" inputmode="numeric" aria-describedby="coach-runner-advice-hint" value="${esc(String(advice.max_runs ?? 4))}">
-    <p class="sub" id="coach-runner-advice-hint">${esc(t("New sleep or HRV, your check-in, a workout, a plan change or your reply make a new version of the advice a few minutes later; a note or pain at once. 0 switches this off. At the maximum the fixed rules give the advice."))} ${esc(cost)} ${esc(t("Today: {n}.", { n: number(advice.runs_today ?? 0) }))}</p>
+  // The tick box saves at once; the number has its own Save button (typed fields never
+  // save while you type). Neither is part of the card's autosave (#169).
+  return `<div class="settings-field coach-update-limit" data-autosave-skip>
+    <div class="coach-update-limit-row">
+      <label class="check"><input type="checkbox" role="switch" name="advice_limited" aria-describedby="coach-runner-advice-hint"${limited ? " checked" : ""}> ${esc(t("Limit updates to"))}</label>
+      <input class="btn" id="coach-runner-advice-max" name="advice_max_runs" type="number" min="0" max="${esc(String(advice.max_runs_limit ?? 1000))}" step="1" inputmode="numeric" aria-label="${esc(t("Updates per day"))}" aria-describedby="coach-runner-advice-hint" value="${esc(String(advice.max_runs ?? 10))}"${limited ? "" : " disabled"}>
+      <span>${esc(t("per day"))}</span>
+      <button class="btn" type="button" data-advice-limit-save${limited ? "" : " disabled"}>${esc(t("Save"))}</button>
+    </div>
+    <p class="sub" id="coach-runner-advice-hint">${esc(t("Over the limit the fixed rules give the advice; 0 switches updates off. Unticked: only your monthly budget limits them."))} ${esc(cost)} ${esc(t("Today: {n}.", { n: number(advice.runs_today ?? 0) }))}</p>
+  </div>
+  <div class="settings-field">
     <label for="coach-runner-advice-wait">${esc(t("Wait for more new data, in minutes"))}</label>
     <input class="btn" id="coach-runner-advice-wait" name="advice_collapse_minutes" type="number" min="1" max="60" step="1" inputmode="numeric" aria-describedby="coach-runner-advice-wait-hint" value="${esc(String(advice.collapse_minutes ?? 5))}">
     <p class="sub" id="coach-runner-advice-wait-hint">${esc(t("New data within this many quiet minutes makes one update, after the last of it."))}</p>
@@ -427,7 +439,6 @@ function draw(el, stale, data) {
           .map((box) => [box.name.slice("task-on-".length), { on: box.checked }]))),
         local_url: el.querySelector('[name="local_url"]')?.value.trim() ?? "",
         advice: {
-          max_runs: Number(el.querySelector('[name="advice_max_runs"]').value),
           collapse_minutes: Number(el.querySelector('[name="advice_collapse_minutes"]').value),
         },
         caching: {
@@ -454,6 +465,28 @@ function draw(el, stale, data) {
     },
   });
   cleanups.set(el, () => autosave.unbind());
+  // The daily limit (#169): the tick box saves at once, the number with its Save button.
+  const saveLimit = async (changes, focus) => {
+    try {
+      const { data: next } = await post("coach-runner/settings", { advice: changes });
+      redraw(next);
+      el.querySelector("[data-runner-status]").textContent = t("Saved.");
+      if (focus) el.querySelector(focus)?.focus();
+    } catch (error) {
+      say(t(error.message));
+    }
+  };
+  el.querySelector('[name="advice_limited"]')?.addEventListener("change", (event) =>
+    saveLimit({ limited: event.target.checked }, '[name="advice_limited"]'));
+  el.querySelector("[data-advice-limit-save]")?.addEventListener("click", () => {
+    const input = el.querySelector('[name="advice_max_runs"]');
+    if (!input.value.trim()) {
+      say(t("Fill in a number first."));
+      input.focus();
+      return;
+    }
+    saveLimit({ max_runs: Number(input.value) }, "[data-advice-limit-save]");
+  });
   el.querySelector('[name="athlete_name"]')?.addEventListener("change", async (event) => {
     const value = event.target.value.trim();
     try {

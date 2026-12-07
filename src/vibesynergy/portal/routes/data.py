@@ -24,6 +24,7 @@ from vibesynergy.portal.api import (
     _date,
 )
 from vibesynergy.query import (
+    chart_ranges,
     journal,
     limits,
     periods,
@@ -126,6 +127,8 @@ def register(kit: PortalKit) -> None:
                 # Limits (#332): lasting conditions to train around, with their history.
                 "limits": limits.listing(engine, tdy, tr=translator(lang)),
                 "load": {"columns": load["columns"], "rows": load["rows"]},
+                # Where pain crosses the safety floor's limits, for the pain chart (#218).
+                "pain_range": chart_ranges.pain(),
                 "choices": injury_choices(),
                 "note": journal.NOT_A_DIAGNOSIS,
             },
@@ -137,6 +140,8 @@ def register(kit: PortalKit) -> None:
         period: str = "last_28d",
         start: str | None = None,
         end: str | None = None,
+        q: str | None = None,
+        kind: str | None = None,
         lang: str = "en",
     ) -> dict[str, Any]:
         """The Diary page: the whole day, not just what you wrote down. Notes and check-ins in
@@ -147,6 +152,23 @@ def register(kit: PortalKit) -> None:
         if start and end and start > end:
             raise ValueError("Choose a valid date range (start on or before end)")
         span = periods.resolve(period, start, end, today=tdy, default="last_28d")
+        if q and q.strip():
+            # A search (#336): only the diary's own entries that contain the words.
+            if kind not in (None, "", "note", "checkin"):
+                raise ValueError("kind is note or checkin")
+            found = journal.search_entries(engine, span, q[:200], kind)
+            return envelope(
+                {
+                    **found,
+                    "events": [],
+                    "injuries": [],
+                    "load": {"columns": [], "rows": []},
+                    "query": q.strip()[:200],
+                    "choices": {"tags": journal.SUGGESTED_TAGS, "checkin": journal.CHECKIN_FIELDS},
+                    "note": journal.NOT_A_DIAGNOSIS,
+                },
+                period={"start": str(span.start), "end": str(span.end)},
+            )
         items = [
             i
             for i in journal.injuries(

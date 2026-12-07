@@ -1,7 +1,8 @@
 // The start page, Vandaag (#/dashboard, #/dashboard/<date>; #247 phase 2): tiles for the
 // advice and the plan, the check-in, recovery, form, the week, what is coming up, the day in
 // numbers and complaints, each folded to its key line, which you can reorder and hide.
-// #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Health → Diary).
+// #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Today → Diary).
+import { summarySpan, workoutLine } from "../accordion.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
 import { recoverySummaryText } from "../recovery_summary.js";
@@ -448,7 +449,7 @@ function headerHtml(d, zone, { date, today, showBoard }) {
   const warning = showBoard ? syncWarning(d.delivery) : "";
   const tune = showBoard ? tuneUpHtml(d.supporting) : "";
   const race = showBoard ? raceLine(d) : "";
-  const title = capitalise(isToday ? longDate(date).replace(/\s\d{4}$/, "") : longDate(date));
+  const title = capitalise(longDate(date));
   const next = `<a class="btn" href="${dayHref(addDays(date, 1), today)}" aria-label="${esc(t("Next day"))}">›</a>`;
   return `<header class="dash-head">
     <div class="dash-head-text">
@@ -637,7 +638,7 @@ export function planHtml(sessions, shared) {
     });
     // Click a planned workout to open what it is, as in "This week" (18-11-2026).
     if (session.description) {
-      return `<li><details class="collapsible wp-details dash-workout"><summary>${withSportIcon(session.sport, esc(title))}${chip}</summary>${workoutHtml(session.description)}</details>${reason}${link ? `<span class="sub">${link.slice(3)}</span>` : ""}</li>`;
+      return `<li><details class="collapsible wp-details dash-workout" name="dash-workouts"><summary>${withSportIcon(session.sport, esc(title))}${chip} ${summarySpan(workoutLine(session.description))}</summary>${workoutHtml(session.description)}</details>${reason}${link ? `<span class="sub">${link.slice(3)}</span>` : ""}</li>`;
     }
     return `<li>${withSportIcon(session.sport, esc(title))}${chip}${link}${reason}</li>`;
   };

@@ -7,6 +7,7 @@
 // (← → a day, ↑ ↓ a week); the day stays in the address so a reload keeps it. Weather comes
 // from Garmin or Open-Meteo, not intervals.icu: per outdoor session at its start and hour,
 // and a forecast for the coming days.
+import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
 import { addDays, esc, hoursMinutes, isNum, isoDay, longDate, monthYear, number, parseDay, weekday } from "../format.js";
 import { N, t } from "../i18n.js";
@@ -156,7 +157,7 @@ function multisportCard(h, partsHtml) {
 function plannedCard(p, edit = null) {
   const [tone, label] = p.tentative ? ["planned", TENTATIVE] : STATUS[p.status] || ["", ""];
   const facts = [isNum(p.planned_s) ? hoursMinutes(p.planned_s) : "", km(p.distance_m)].filter(Boolean).join(" · ");
-  const details = p.description ? `<details class="collapsible sched-details"><summary>${esc(t("Workout details"))}</summary>${workoutHtml(p.description)}</details>` : "";
+  const details = p.description ? `<details class="collapsible sched-details" name="sched-workouts"><summary>${esc(t("Workout details"))} ${summarySpan(workoutLine(p.description))}</summary>${workoutHtml(p.description)}</details>` : "";
   return `<li class="sched-entry is-planned" data-sport="${esc(sportKey(p.sport))}"><span class="sport-icon">${sportIcon(sportKey(p.sport))}</span>
     <div><b>${esc(p.title || "")}</b>${label ? ` <span class="chip ${tone}">${esc(t(label))}</span>` : ""}${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${details}${edit || ""}</div></li>`;
 }
@@ -231,8 +232,9 @@ export async function render(view, { query, meta, stale }) {
   if (stale()) return;
   let selected = anchor;
   const month = mode === "month" ? anchor.slice(0, 7) : null;
-  const prev = mode === "week" ? addDays(anchor, -7) : isoDay(new Date(Date.UTC(Number(anchor.slice(0, 4)), Number(anchor.slice(5, 7)) - 2, 1)));
-  const next = mode === "week" ? addDays(anchor, 7) : isoDay(new Date(Date.UTC(Number(anchor.slice(0, 4)), Number(anchor.slice(5, 7)), 1)));
+  const a = parseDay(anchor);
+  const prev = mode === "week" ? addDays(anchor, -7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() - 1, 1)));
+  const next = mode === "week" ? addDays(anchor, 7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1)));
   const href = (date, v = mode) => `#/schedule?view=${v}&date=${date}`;
   const title = mode === "month" ? monthYear(anchor, "long") : t("Week of {date}", { date: longDate(start) });
   const cells = data.days.map((d) => cellHtml(d, { today, month, selected, races: data.races })).join("");

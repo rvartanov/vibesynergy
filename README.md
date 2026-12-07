@@ -48,18 +48,21 @@ plan builder), but using it with an AI coach is recommended.
 - **An AI coach that follows your day.** Advice every morning, updated when new sleep, a
   check-in, a workout or pain comes in; evening and week reviews, race briefs and a test
   evaluation. A season revision applies at once, with its cause, one undo and room for your
-  comment. It can never make illness or serious pain milder than the fixed safety rules.
+  comment. Chat with it from any page: what you ask it to change is done at once,
+  with an undo. It can never make illness or serious pain milder than the fixed safety rules.
 - **A knowledge base you can read and correct.** The methods, workout values and coaching
   rules are articles under Coach → Working method. Every change shows what changed and why,
   with an undo; changes without a basis wait for your approval.
-- **Any AI app over MCP.** 126 tools to read your data, write notes and coach entries and
+- **Any AI app over MCP.** 136 tools to read your data, write notes and coach entries and
   work on your plan. You choose per app what it may do (scopes) and its role: your own
   agent, the primary AI coach or an advisory one for a second opinion. Per app you can also
   let it carry out a plan change you agreed to in the chat, with an undo.
 - **Workouts worth sharing.** The AI coach writes each workout's insight and a short name. One
   tick publishes a block with the figures, the weather and an optional quote to Strava and
   Garmin, below your own text. Names, texts and gear can stay the same everywhere; your
-  private text is never published. Photos and videos stay with the workout.
+  private text is never published. Every published text ends with a link to VibeSynergy and
+  its slogan; that line is always on and cannot be switched off. Photos and videos stay with
+  the workout.
 - **Your machine, your data.** It runs on your own computer, as a container or with `uv`.
   Your data stays in your data folder and never leaves it unless you connect a service
   yourself. Tokens are stored encrypted; sign-in has an optional second step. The portal is
@@ -79,16 +82,14 @@ live yet, and there are no dates.
 - **Health:** VibeSynergy's own analysis of sleep and recovery from the raw data
   ([#322](https://github.com/rvartanov/vibesynergy/issues/322)); lab results and other body
   measurements ([#219](https://github.com/rvartanov/vibesynergy/issues/219)).
-- **AI coach and apps:** a chat window with the AI coach ([#124](https://github.com/rvartanov/vibesynergy/issues/124));
+- **AI coach and apps:** more chats beside the main one, and forms you fill in by talking
+  ([#382](https://github.com/rvartanov/vibesynergy/issues/382));
   AI apps carrying out plan changes you agreed to ([#319](https://github.com/rvartanov/vibesynergy/issues/319));
-  connecting an AI app with your normal portal sign-in, without a separate passphrase ([#298](https://github.com/rvartanov/vibesynergy/issues/298));
   choosing the model and reasoning level per task ([#295](https://github.com/rvartanov/vibesynergy/issues/295), [#291](https://github.com/rvartanov/vibesynergy/issues/291)).
 - **Portal:** a new layout from the UI review ([#247](https://github.com/rvartanov/vibesynergy/issues/247));
-  one period picker for all charts ([#296](https://github.com/rvartanov/vibesynergy/issues/296));
   clearer alerts that say when something is resolved ([#224](https://github.com/rvartanov/vibesynergy/issues/224));
   written help ([#226](https://github.com/rvartanov/vibesynergy/issues/226)); everything in
-  the language you chose ([#273](https://github.com/rvartanov/vibesynergy/issues/273));
-  published texts that end with a link to VibeSynergy and its slogan ([#325](https://github.com/rvartanov/vibesynergy/issues/325)).
+  the language you chose ([#273](https://github.com/rvartanov/vibesynergy/issues/273)).
 
 All open plans and known problems: [the issue list](https://github.com/rvartanov/vibesynergy/issues).
 
@@ -143,7 +144,7 @@ encrypted. Withings is connected from the command line: `vibesynergy auth within
 History and files:
 
 ```bash
-vibesynergy backfill garmin --start 2015-01-01    # Garmin history, month by month
+vibesynergy backfill garmin --start 2020-01-01    # Garmin history, month by month
 vibesynergy import garmin-export <export.zip>     # a Garmin account export
 vibesynergy import strava-export <export.zip>     # a Strava account archive
 vibesynergy import files <folder>                 # FIT, GPX or TCX files
@@ -156,8 +157,9 @@ Garmin history and Settings → Sources → Strava → Strava history. See
 ## Connect an AI app
 
 Any MCP client (Claude, ChatGPT, a local model, …) connects in the portal under
-**Settings → Sharing → Coach apps**. Set a passphrase, give the app the MCP address, and approve it on
-the consent page. You choose per app what it may do: `read`, `read.expert`, `diary.write`,
+**Settings → Sharing → Coach apps**. Give the app the MCP address and approve it on the
+consent page by logging in with your portal account (already logged in to the portal in that
+browser: you only confirm). Without a portal account you set a passphrase there instead. You choose per app what it may do: `read`, `read.expert`, `diary.write`,
 `coach.write`, `plan.propose`, `plan.write`, `sync`, `publish` and `sql`. Writing to your
 plan, publishing and free-form queries stay off unless you turn them on.
 
@@ -171,7 +173,8 @@ recommended, because the daily advice, the reviews and the plan adjustments come
 Each task (morning advice, week review, race brief, and more) has its own switch, schedule
 and model. A revision of your season plan, and a change you ask for yourself, apply at once
 and can be undone in one go (Plan → Season). New thresholds, and changes without a basis,
-wait for your approval. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).
+wait for your approval. The button with the speech bubble at the top of every page opens a
+chat with the AI coach. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).
 
 ## Dates and times
 

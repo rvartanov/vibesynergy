@@ -363,7 +363,7 @@ def test_morning_run_tools_mail_and_audit(rt, mail):
     assert page and "Openen in VibeSynergy" in page and f"#/coach/report/{entry['id']}" in page
     assert "HRV binnen band." not in page  # the details stay on the report page (7-11)
     # Named after the day the advice is for (#138), with no run in it (#147).
-    assert subject == "Advies voor zo 1 nov", subject
+    assert subject == "Advies voor zo 1-11-2026", subject
     # The day's colour and headline first, the same as the dashboard's (#89), then when
     # this version was written (#147).
     assert re.match(r"Groen \u2013 Goed hersteld\nGeschreven .*\d\d:\d\d\n\nAlex, houd", body), body
@@ -391,7 +391,7 @@ def test_weekly_and_evening_prompts(rt, mail):
     assert runner.run(rt, "weekly", DAY.isoformat(), DAY, client=model).status == "done"
     system = model.requests[0]["system"][-1]["text"]
     assert "wekelijkse review" in system and "met SendUserMessage" not in system
-    assert mail[0][1] == f"Coach weekreview {DASH} zo 1 nov"
+    assert mail[0][1] == f"Coach weekreview {DASH} zo 1-11-2026"
 
 
 def test_make_again_writes_a_new_report_and_send_again_mails_it(rt, mail):
@@ -1203,8 +1203,12 @@ def test_only_the_test_task_may_propose_thresholds():
     from vibesynergy.coach_runner import registry
 
     proposers = {t.id for t in registry.TASKS if t.scopes}
-    assert proposers == {"test", "thresholds", "kb"}
-    assert all(registry.BY_ID[i].scopes == ("plan.propose",) for i in proposers)
+    # The chat (#382) may propose too: a knowledge-base or threshold change the athlete asks.
+    assert proposers == {"test", "thresholds", "kb", "chat"}
+    assert all(registry.BY_ID[i].scopes == ("plan.propose",) for i in proposers - {"chat"})
+    # The chat's tools are an explicit list (test_chat.py pins it); diary.write only for a
+    # note and a complaint.
+    assert registry.BY_ID["chat"].scopes == ("plan.propose", "diary.write")
 
 
 def test_threshold_check_runs_once_per_signal(rt, monkeypatch):
@@ -1446,7 +1450,7 @@ def test_an_entry_for_the_wrong_day_never_becomes_the_report(rt, mail):
     assert "must be 2026-11-01" in refused["content"]
     assert _entry(rt, "morning-2026-10-31") is None
     assert [subject for _, subject, _, _ in mail] == [
-        "Coachrapport mislukt: Ochtendadvies, zo 1 nov"
+        "Coachrapport mislukt: Ochtendadvies, zo 1-11-2026"
     ]
 
 

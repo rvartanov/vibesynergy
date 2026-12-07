@@ -9,14 +9,14 @@
 //
 // Form: fitness, fatigue and form coloured by form zone (#218) with the projection to the
 // races, then the volume per week and the time in zones (the former Training analysis).
-// One range for the page; sport and the way load is counted are choices that also apply.
+// One period for the page, the shared period picker (#296); sport and the way load is counted
+// are choices that also apply.
 //
 // Performance: best efforts, the race predictions, the fitness markers and the power curve.
 import { mountBests } from "../bests_block.js";
-import { FITNESS_RANGES, formHtml, mountForm } from "../form_block.js";
+import { formHtml, mountForm } from "../form_block.js";
 import { mountPredictions } from "../race_predictions.js";
 import {
-  CURVE_PERIODS,
   CURVE_SPORTS,
   bindZoneKind,
   loadCurve,
@@ -29,8 +29,9 @@ import {
 import { get, post, prefs as loadAllPrefs } from "../api.js";
 import { addDays, esc, isNum, number, userDate, userDateTime } from "../format.js";
 import { N, t } from "../i18n.js";
-import { isoToday } from "../period_picker.js";
+import { isoToday, pagePeriod, queryHasPeriodKeys } from "../period_picker.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
+import { shortText, summarySpan } from "../accordion.js";
 import { athleteProfile } from "../athlete_profile.js";
 import {
   METRIC_NAMES,
@@ -63,7 +64,7 @@ function headHtml(title, hint) {
 }
 
 export async function render(view, { args = [], query, meta, stale }) {
-  if (args[0] === "bests") return renderBests(view, { meta, stale });
+  if (args[0] === "bests") return renderBests(view, { query, meta, stale });
   if (args[0] === "form") return renderForm(view, { query, meta, stale });
   document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
@@ -102,7 +103,25 @@ const LOADS = [
   ["tss", N("Power (TSS)")],
   ["garmin", N("Garmin training load")],
 ];
-const FORM_DEFAULTS = { range: "90", sport: "", load: "vibesynergy", include_coaching: true };
+const FORM_DEFAULTS = { sport: "", load: "vibesynergy", include_coaching: true };
+const FORM_PERIOD = { period: "last_3m" };
+// The page's former ranges (days of past) as periods, so an older address opens the same past.
+const OLD_RANGES = { 90: { period: "last_3m" }, 182: { period: "last_6m" }, 365: { period: "last_12m" } };
+
+/** An address with the former `range=<days>` gets the period it meant instead. */
+export function formPeriodQuery(query, today) {
+  const params = new URLSearchParams(query || "");
+  const days = Number(params.get("range"));
+  params.delete("range");
+  if (!days || queryHasPeriodKeys(params)) return params;
+  const old = OLD_RANGES[days] || { start: addDays(today, 1 - days), end: today };
+  if (old.period) params.set("period", old.period);
+  else {
+    params.set("start", old.start);
+    params.set("end", old.end);
+  }
+  return params;
+}
 
 /** The choices of the Form page from its address, each checked against its list. */
 export function formChoices(query) {
@@ -111,19 +130,20 @@ export function formChoices(query) {
     return list.some(([v]) => v === value) ? value : FORM_DEFAULTS[name];
   };
   return {
-    range: pick("range", FITNESS_RANGES),
     sport: pick("sport", FORM_SPORTS),
     load: pick("load", LOADS),
     include_coaching: query?.get("include_coaching") !== "false",
   };
 }
 
-/** The Form page's address for these choices: only what differs from the defaults. */
-export function formHash(choices) {
+/** The Form page's address for these choices and this period: only what differs from the
+ * defaults. */
+export function formHash(choices, period = null, value = period?.value) {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(choices)) {
-    if (value !== FORM_DEFAULTS[key]) params.set(key, String(value));
+  for (const [key, chosen] of Object.entries(choices)) {
+    if (chosen !== FORM_DEFAULTS[key]) params.set(key, String(chosen));
   }
+  if (period) period.write(params, value);
   const qs = params.toString();
   return `#/zones/form${qs ? `?${qs}` : ""}`;
 }
@@ -138,11 +158,11 @@ function loadNote(load) {
   return t("Load is estimated from each activity's duration and average heart rate (max {max} bpm, resting {rest} bpm). Activities without heart rate add nothing.", { max: number(p.max_hr), rest: number(p.rest_hr) });
 }
 
-function formFiltersHtml(choices) {
+function formFiltersHtml(choices, period) {
   const loadName = t(LOADS.find(([v]) => v === choices.load)[1]);
   const how = choices.include_coaching ? loadName : `${loadName} · ${t("without coaching")}`;
   return `<form class="filters form-filters" aria-label="${esc(t("What the page shows"))}">
-    <label>${esc(t("Range"))} ${selectHtml("range", FITNESS_RANGES, choices.range, "form-range")}</label>
+    ${period.html()}
     <label>${esc(t("Sport"))} ${selectHtml("sport", FORM_SPORTS, choices.sport, "form-sport")}</label>
     <details class="collapsible form-more"${choices.load !== "vibesynergy" || !choices.include_coaching ? " open" : ""}>
       <summary>${esc(t("Counting: {how}", { how }))}</summary>
@@ -155,26 +175,30 @@ function formFiltersHtml(choices) {
 
 async function renderForm(view, { query, meta, stale }) {
   document.title = `${t("Form")} · ${t("Training")} · VibeSynergy`;
-  const choices = formChoices(query);
+  const today = meta?.data?.today || isoToday();
+  const address = formPeriodQuery(query, today);
+  const choices = formChoices(address);
+  const period = pagePeriod({ screen: "form", route: "#/zones/form", query: address, today, defaultValue: FORM_PERIOD });
   view.innerHTML = `${headHtml(N("Form"), t("How fit and how fresh you are, where the plan takes you on race day, and what you trained."))}
-    ${formFiltersHtml(choices)}
+    ${formFiltersHtml(choices, period)}
     <div data-form-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
+  period.bind(view, (next) => {
+    location.hash = formHash(choices, period, next);
+  });
   const filters = view.querySelector(".form-filters");
   filters.addEventListener("change", (event) => {
     const el = event.target;
-    if (!el.name) return;
+    if (!el.name || el.name.startsWith("period-")) return;
     const next = { ...choices, [el.name]: el.type === "checkbox" ? el.checked : el.value };
-    location.hash = formHash(next);
+    location.hash = formHash(next, period);
   });
-  const today = meta?.data?.today || isoToday();
   // The projection is VibeSynergy's own load over every sport; another choice shows that
-  // load's own curve without a projection.
+  // load's own curve without a projection. Every part follows the one period.
   const own = choices.load === "vibesynergy" && !choices.sport && choices.include_coaching;
   const [form, training] = await Promise.all([
-    own ? get("form", choices.range !== "90" ? { range: choices.range } : {}) : Promise.resolve(null),
+    own ? get("form", period.api()) : Promise.resolve(null),
     get("training", {
-      start: addDays(today, -(Number(choices.range) - 1)),
-      end: today,
+      ...period.api(),
       sport: choices.sport,
       load: choices.load,
       include_coaching: choices.include_coaching,
@@ -196,12 +220,19 @@ async function renderForm(view, { query, meta, stale }) {
 
 // Training → Performance --------------------------------------------------------------------
 
-async function renderBests(view, { meta, stale }) {
+const BESTS_PERIOD = { period: "last_3m" };
+
+async function renderBests(view, { query, meta, stale }) {
   document.title = `${t("Performance")} · ${t("Training")} · VibeSynergy`;
+  const today = meta?.data?.today || isoToday();
+  // One period for best efforts, the fitness markers and the power curve (#296).
+  const period = pagePeriod({ screen: "performance", route: "#/zones/bests", query, today, defaultValue: BESTS_PERIOD });
+  const periodParams = period.api();
   const share = meta?.data?.share;
   const prefs = share ? {} : await loadAllPrefs().then((reply) => reply.data || {}, () => ({}));
   if (stale()) return;
   view.innerHTML = `${headHtml(N("Performance"), t("Your best efforts, what they predict for a race, and your fitness markers."))}
+    <form class="filters">${period.html()}</form>
     <section class="card" aria-labelledby="bests-title"><h2 id="bests-title">${esc(t("Best efforts"))}</h2><div data-bests></div></section>
     <section class="card" aria-labelledby="predictions-title"><h2 id="predictions-title">${esc(t("Race predictions"))}</h2>
       <div data-predictions><p class="sub" role="status">${esc(t("Loading…"))}</p></div></section>
@@ -212,12 +243,12 @@ async function renderBests(view, { meta, stale }) {
       <details class="collapsible" data-curve><summary>${esc(t("Show the power curve"))}</summary>
         <div class="filters">
           <label>${esc(t("Sport"))} ${selectHtml("curve_sport", CURVE_SPORTS, "cycl", "curve-sport")}</label>
-          <label>${esc(t("Period"))} ${selectHtml("curve_period", CURVE_PERIODS, "last_90d", "curve-period")}</label>
         </div>
         <div class="curve" data-curve-host></div>
       </details></section>`;
+  period.bind(view);
   mountBests(view.querySelector("[data-bests]"), {
-    period: prefs.best_runs_period,
+    periodParams,
     sport: prefs.best_sport,
     canSave: !share,
     stale,
@@ -225,13 +256,12 @@ async function renderBests(view, { meta, stale }) {
   });
   mountPredictions(view.querySelector("[data-predictions]"), { stale });
   const markers = view.querySelector("[data-markers]");
-  mountMarkers(markers, { stale }).catch((error) => {
+  mountMarkers(markers, { periodParams, stale }).catch((error) => {
     if (!stale() && markers.isConnected) markers.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
   });
   const curve = view.querySelector("[data-curve]");
   const sport = view.querySelector("#curve-sport");
-  const period = view.querySelector("#curve-period");
-  const load = () => loadCurve(view.querySelector("[data-curve-host]"), { sport: sport.value, period: period.value, stale });
+  const load = () => loadCurve(view.querySelector("[data-curve-host]"), { sport: sport.value, periodParams, stale });
   curve.addEventListener("toggle", () => {
     if (curve.open && !curve.dataset.loaded) {
       curve.dataset.loaded = "1";
@@ -239,7 +269,6 @@ async function renderBests(view, { meta, stale }) {
     }
   });
   sport.addEventListener("change", load);
-  period.addEventListener("change", load);
 }
 
 function draw(view, data, results, stale, profile) {
@@ -267,8 +296,8 @@ function proposalsCard(proposals) {
     <h2 id="zones-proposals-title">${esc(t("Suggested new values"))}</h2>
     <ul class="zones-proposal-list">${proposals.map((p) => `<li>
       <p><strong>${withSportIcon(p.sport, esc(sportLabel(p.sport)))} · ${esc(t(METRIC_NAMES[p.metric] || p.metric))}: ${esc(valueText(p.metric, p.value))}</strong>
-        <span class="sub">${esc(methodLine(p))}</span>${sourceLink(p)}</p>
-      ${p.summary ? `<details><summary>${esc(t("Why"))}</summary><p>${esc(p.summary)}</p></details>` : ""}
+        <span class="sub">${esc(methodLine(p))}</span>${powerSourceText(p)}${sourceLink(p)}</p>
+      ${p.summary ? `<details name="zones-why"><summary>${esc(t("Why"))} ${summarySpan(shortText(p.summary))}</summary><p>${esc(p.summary)}</p></details>` : ""}
       <div class="zones-actions">
         <button class="btn primary" type="button" data-accept="${esc(String(p.id))}" data-sport="${esc(p.sport)}">${esc(t("Take over"))}</button>
         <button class="btn" type="button" data-dismiss="${esc(String(p.id))}">${esc(t("Ignore"))}</button>
@@ -301,7 +330,7 @@ export function sportCard(sport, data = {}, { open = false } = {}) {
   const titleId = `zones-${sport.sport}-title`;
   return `<section class="card zones-sport" data-sport-card="${esc(sport.sport)}" data-sport="${sportKey(sport.sport)}" aria-labelledby="${titleId}">
     <h2 id="${titleId}"><span class="sport-icon">${sportIcon(sport.sport)}</span>${esc(name)}</h2>
-    <p class="zones-summary">${esc(summaryLine(sport))}</p>
+    <p class="zones-summary" data-summary>${esc(summaryLine(sport))}</p>
     ${mismatchNotice(sport)}
     <details class="collapsible zones-more" name="zones-sports"${open ? " open" : ""}><summary>${esc(t("Zones, change and history"))}</summary>
     <div class="table-wrap"><table class="zones-values">
@@ -322,7 +351,7 @@ function metricRow(sport, m) {
   const plan = m.plan;
   const label = t(METRIC_NAMES[m.metric] || m.metric);
   const planCell = plan
-    ? `<strong>${esc(valueText(m.metric, plan.value))}</strong><span class="sub zones-source">${esc(methodLine(plan))}</span>${sourceLink(plan)}`
+    ? `<strong>${esc(valueText(m.metric, plan.value))}</strong><span class="sub zones-source">${esc(methodLine(plan))}</span>${powerSourceText(plan)}${sourceLink(plan)}`
     : `<span class="sub">${esc(t("Not set"))}</span>`;
   return `<tr><th scope="row">${esc(label)}</th><td data-label="${esc(t("In your plan"))}">${planCell}</td>
     ${platformCell(sport, m, "garmin")}${platformCell(sport, m, "intervals")}
@@ -367,6 +396,9 @@ function editForm(sport) {
         <input class="btn" id="${id}-value" name="value" inputmode="decimal" autocomplete="off" required aria-describedby="${id}-hint">
         <p class="sub" id="${id}-hint" data-hint></p></div>
       <div class="settings-field"><label for="${id}-date">${esc(t("Date"))}</label><input class="btn" type="date" id="${id}-date" name="date_set" value="${today}" max="${today}"></div>
+      <div class="settings-field" data-power-source-field hidden><label for="${id}-power-source">${esc(t("Measured with"))}</label>
+        <input class="btn" id="${id}-power-source" name="power_source" autocomplete="off" maxlength="80" aria-describedby="${id}-power-source-hint">
+        <p class="sub" id="${id}-power-source-hint">${esc(t(sport.sport === "run" ? "The device or power source, for example wrist power or a foot pod. Running power from another source does not fit these zones." : "The power meter or trainer."))}</p></div>
       <div class="settings-field"><label for="${id}-method">${esc(t("Where it comes from"))}</label><select class="btn" id="${id}-method" name="method">
         ${METHODS.map(([key, label]) => `<option value="${key}">${esc(t(label))}</option>`).join("")}</select></div>
     </div>
@@ -382,7 +414,7 @@ function zonesBlock(sport) {
   const blocks = [];
   const z = sport.zones || {};
   if (z.hr) blocks.push(zoneTable(t("Heart rate zones"), z.hr.zones, (row) => rangeText(row.low, row.high, "bpm")));
-  if (z.power) blocks.push(zoneTable(t("Power zones"), z.power.zones, (row) => rangeText(row.low, row.high, "W")));
+  if (z.power) blocks.push(zoneTable(t(sport.sport === "run" ? "Running power zones" : "Power zones"), z.power.zones, (row) => rangeText(row.low, row.high, "W")));
   if (z.pace) {
     const unit = sport.sport === "swim" ? t("/100 m") : t("/km");
     blocks.push(zoneTable(t("Pace zones"), z.pace.zones, (row) => paceRange(row.slow, row.fast, unit)));
@@ -419,7 +451,7 @@ function historyBlock(sport) {
   if (!rows.length) return "";
   return `<details class="collapsible zones-history"><summary>${esc(t("History"))}</summary>
     <ul>${rows.map((h) => `<li><strong>${esc(t(METRIC_NAMES[h.metric] || h.metric))}</strong>: ${esc(h.previous != null ? `${valueText(h.metric, h.previous)} → ` : "")}${esc(valueText(h.metric, h.value))}
-      <span class="sub">${esc([h.date_set ? userDate(h.date_set) : "", t(METHOD_NAMES[h.method] || h.method), statusName(h.status)].filter(Boolean).join(" · "))}</span>${sourceLink(h)}
+      <span class="sub">${esc([h.date_set ? userDate(h.date_set) : "", t(METHOD_NAMES[h.method] || h.method), statusName(h.status)].filter(Boolean).join(" · "))}</span>${powerSourceText(h)}${sourceLink(h)}
       ${h.pushes.length ? `<span class="sub"> · ${esc(h.pushes.map((p) => `${PLATFORMS[p.platform] || p.platform} ${p.outcome === "ok" ? t("done") : t("failed")} (${userDateTime(p.at)})`).join(", "))}</span>` : ""}</li>`).join("")}</ul></details>`;
 }
 
@@ -465,6 +497,12 @@ function methodLine(row) {
   const parts = [t(METHOD_NAMES[row.method] || row.method)];
   if (row.date_set) parts.push(userDate(row.date_set));
   return parts.join(" · ");
+}
+
+// The device or power source a power threshold was measured with (#327).
+export function powerSourceText(row) {
+  if (!row || !row.power_source) return "";
+  return ` <span class="sub zones-power-source">${esc(t("measured with {source}", { source: row.power_source }))}</span>`;
 }
 
 // The test or race a value came from (#84), else the activity.
@@ -525,6 +563,7 @@ function bind(view, data, stale, profile) {
       const metric = metricSelect.value;
       form.querySelector("[data-unit]").textContent = UNITS[metric] ? `(${t(UNITS[metric])})` : "";
       form.querySelector("[data-hint]").textContent = HINTS[metric] ? t(HINTS[metric]) : "";
+      form.querySelector("[data-power-source-field]").hidden = !["ftp", "threshold_power"].includes(metric);
       const garmin = form.querySelector("[name=push-garmin]");
       const blocked = (UNSUPPORTED.garmin[sport] || []).includes(metric);
       garmin.disabled = blocked;
@@ -562,6 +601,7 @@ function bind(view, data, stale, profile) {
           sport, metric, value,
           method: form.querySelector("[name=method]").value,
           date_set: form.querySelector("[name=date_set]").value || null,
+          power_source: ["ftp", "threshold_power"].includes(metric) ? (form.querySelector("[name=power_source]").value.trim() || null) : null,
           push: pushChoice(form),
         }));
       } catch (problem) {

@@ -21,6 +21,133 @@ The short "What changed" the portal shows after an update is in
   for the trainings you give; no training shows twice. **Unlink RunSynergy** revokes the
   link at RunSynergy. AI apps see the trainings (with your role) and results in
   `vibesynergy_day`, `vibesynergy_plan` and `vibesynergy_calendar`.
+- Chat with the AI coach (#382): the speech-bubble button at the top of every page opens one
+  ongoing conversation with your AI coach (full screen on a phone, a side panel on a
+  computer). Ask about your training, your plan or how you feel; what you ask it to change
+  is done at once with an Undo, the answer comes in as it is written, a Stop button ends it,
+  and each answer shows its cost. What you type stays until you send it. AI apps read the
+  conversation with `vibesynergy_chat_history`.
+- Mobility in the knowledge base (#292, first part): an evidence article with grades and
+  sources, a mobility method (dose, a table of which kind of mobility suits which kind of
+  session, progression over the season, when not to stretch) and fourteen new mobility
+  sessions next to the four that exist: a block after strength, short sessions per sport,
+  after a hard day and for a rest day, a short activation before a run, ride or swim, and a
+  focus session on one area. Each exercise has a cue, its hold or reps and a lighter and a
+  harder variant, and every session reaches the watch as a mobility workout. They arrive with
+  `vibesynergy kb sync`. A knowledge-base article may now be up to 100,000 characters long.
+- The absolute form bands (fresh, neutral, optimal training, overreaching risk) now come from
+  the knowledge-base article `form-zones`, in an `[absolute]` table (in the product seed, so
+  `vibesynergy kb sync --apply` brings it to an existing install), instead of fixed numbers
+  in the code (#281). The label on your load, the attention alert and the -30 line in the form
+  chart all read the same one, so they always show the same bands. The numbers are the same
+  as before; change them with `vibesynergy_kb_propose_change`. Until the table is in your
+  article, the product seed's table is used and `form_bands.source` says `fallback`. Your AI
+  coach now also gets deep form as a signal (today's form, its band, since when form has been
+  below the deep bound), not as a rule: it weighs it itself.
+- Concept plans for an AI coach (#382, second step), and two knowledge-base read tools (#83,
+  #81): an AI app opens a concept for a date range with your request, writes weeks and
+  sessions into it, checks it with the plan checks and shows the preview, all without
+  touching your plan, calendar or watch; applied, it is one plan revision with an entry,
+  undo and room for your comment (new tools `vibesynergy_plan_concept_open`, `_write`,
+  `_check`, `_submit`, `_discard` and `vibesynergy_plan_concept`). Agreements and sessions
+  you made yourself change only through a proposal; a concept kept for later stays usable
+  (what moved into the past is left out, and the preview says what changed in the plan
+  since), and with no plan yet a concept makes the first one. `vibesynergy_kb_rules` gives
+  the text of many rules in one call, `vibesynergy_kb_proposals` lists the knowledge-base
+  proposals, and each version of a text names the proposal it came from.
+- Published texts end with a fixed closing line (#325): every activity text VibeSynergy publishes on Strava or Garmin ends with a link to VibeSynergy and the slogan "Your data, your health, your potential." It is on from installation and cannot be switched off or edited, so the opening and closing line settings are removed. Texts already published change at their next publication; restoring your own text removes the block with the line. `vibesynergy_activity_publication_preview` shows it.
+- Plan checks on any plan (#382, first step): the checks the plan builder runs on its own
+  draft now also run on the plan as it is stored, whoever made it. An AI app reads them with
+  the new tool `vibesynergy_plan_check` (the whole plan, a range of weeks or one revision),
+  and the plan writes return the findings for the weeks they touched. Each finding says
+  where, what was found, which knowledge-base rule or setting it rests on and whether it is
+  worth a look or likely a problem. They inform and never block; a check that cannot be read
+  reliably from a stored plan is listed as not checked, with why.
+- The knowledge base that comes with VibeSynergy is now in the repository, complete (#331):
+  the AI coach's prompts and working method, every training method, the season and workout
+  methods, the reference tables and the evidence with its rules and sources. A new install
+  gets all of it (`vibesynergy init`). `vibesynergy kb sync` brings a newer product text to
+  your install with a three-way merge: an article you did not edit follows the update, your
+  own edit is kept and merged, and a conflict is shown for you to decide; nothing of yours
+  is overwritten, and every change has an undo. Articles now have a layer: product, or
+  private for your own additions, which add to a product article and never replace one.
+  `vibesynergy kb check-seeds` checks the product texts for your own personal words.
+- One open collapsible at a time on every page (#334), not only in the plan builder: opening
+  a row closes the others in its set (settings cards, gear cards, workout details, history
+  lists, the coach log, the source cards and more) and scrolls it into view when its title is
+  out of sight. A closed row shows a one-line summary after its title. A collapsible that is
+  alone in its place stays as it was; the tables per source under Data keep several open to
+  compare, and a multisport's parts stay open. A test fails when a new `<details>` has no
+  group and is not on the list in `tests/test_accordion_groups.py`.
+- Share link address (#231): Settings → System → Addresses lets you set the public address
+  and the own address, and choose which one share links use. Share links now also open on
+  the own address, so VibeSynergy works on its own server with one domain and no
+  Tailscale (see INSTALL.md, "Own server without Tailscale"). An address only reachable
+  inside your own network gets a warning before saving. Nothing changes until you choose:
+  links keep using the public address, and existing links work on both.
+- The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
+- intervals.icu copy of the plan (#312): a workout the mirror made just before it stopped is
+  taken over instead of made a second time, a copy removed in intervals.icu comes back,
+  undoing the same change twice does it only once, and two mirror runs no longer overlap.
+- AI coach updates (#169): Settings → AI coach has a tick box "Limit updates to n per day",
+  on by default with 10 (a number you saved before stays, ticked). Unticked there is no daily
+  limit: only your monthly budget stops updates, and quick changes still join one update.
+  `vibesynergy_coach_state` shows the limit as `update_limit`.
+- One data time in the header (#271): the line under the header now says "Gegevens van 21:40 ·
+  Vernieuwen", the time of the newest sync of your data, instead of when the page was drawn
+  (that is in its tooltip and read by screen readers). A live source that is six hours or more
+  behind is named, for example "Garmin 7 u oud", and links to Settings → Sources. The footer
+  has no "updated" time any more.
+- Push notifications open their own page (#262): on iOS, tapping a notification no longer
+  leaves the app on the last page. The app is told where to go (and a cold start reads the
+  waiting target before it shows anything). A knowledge-base change opens its article with
+  the change, Restore and comments at the top.
+- One period picker for every page with charts (#296): the one the Health pages had, with
+  the same choices everywhere (7 days to 12 months, year to date, a year, all time or your
+  own dates). Training → Form uses it instead of its own range, and on Training →
+  Performance one choice now sets the period of the best efforts, the fitness markers and
+  the power curve. Each page remembers its last choice in this browser and keeps it in the
+  address, so it is still there when you come back. An older Form address with a range
+  opens the same past.
+- Dates read the same everywhere (#373): day-month-year (`12-11-2026`) and the time as
+  `19:30`, on every page, in mail and push texts and in the plan export. Where the day matters
+  (a training, a planned session, a message, an alert) the weekday comes first: short in lists
+  (`do 12-11-2026 19:30`, English `Thu 12-11-2026 19:30`), in full where there is room
+  (`donderdag 12-11-2026`). Month names in dates (`12 nov`) are gone.
+
+## 0.1.0-beta.0.46 – 7-12-2026
+
+- Plan builder guard (#290): an AI app that changes a training method, the season method or
+  the workout method (`vibesynergy_kb_upsert`, or a change it may apply without your
+  approval) now first has the plan builder build test seasons of that method with the new
+  text. When the change would break plans that work now, it is not applied: the upsert is
+  refused with the list, and a proposal waits for your approval with the check's result.
+  A change to the wording only, not the values, is not checked. For developers: a change to
+  a method text runs the plan audit in GitHub Actions, and the full audit runs weekly.
+- Charts by range (#218): a value past a limit takes the limit's colour (red, or orange for
+  a milder step) and a triangle or stripes, the limit is a dashed line, and the key and the
+  tooltip say what it means. Health → Recovery: resting heart rate 5 beats or more above
+  your own 60-day norm, and readiness at or under the low score; Health → Sleep: a night
+  under 6 hours; Health → Complaints: pain from 3 and from 7; Health → Body: blood pressure
+  from stage 1 and stage 2 (the dashed lines there now come from the same table as each
+  reading's category); and the readiness tile on the start page. The limits are the ones
+  the safety rules of the daily advice already use; a kind of data without one keeps one
+  colour.
+- Running power (#327): a run test with running power now also gives a running power
+  threshold, from the same part of the test as the threshold pace, and running power zones,
+  both as the training method in the knowledge base says (without them in the method there
+  is none, and the test says why). You take it over on Zones & thresholds like the other
+  values, and with "Also in Garmin" / "Also in intervals.icu" the value and its zones go
+  there too and are checked. Each power threshold, also the cycling FTP, keeps what it was
+  measured with; a run whose power comes from another device says your power zones may not
+  fit it, because running power differs between devices.
+- Approving an AI app with your portal login (#298): the page that opens when an AI app
+  (an AI coach, a chat app) connects now asks you to log in with your VibeSynergy account,
+  with the same password, link by mail, second step and limits on wrong attempts as the
+  portal. Already logged in to the portal on that address? Then you only confirm the app and
+  what it may do. The separate passphrase is only used while there is no portal account; apps
+  you approved before keep working. A new personal token in Settings is confirmed with your
+  password.
 - A strength step for an exercise your limit names now carries only your instruction for it
   ("RDL only to knee height, back neutral"), never the sentence describing the complaint,
   and is never cut off mid-instruction: when it is too long, whole instructions are left out
@@ -33,12 +160,14 @@ The short "What changed" the portal shows after an update is in
   `vibesynergy_coach_entries(include_retracted=true)` lists them too. One message that
   never belonged on the feed (an app-development note from 17 November) is removed for
   good by this update, once.
+
 - An AI-coach insight written seconds after a workout was published now reaches Strava and
   Garmin (#228): the publish reads the description again instead of stopping for review.
   When the VibeSynergy section was removed or changed on Strava itself, the other platform
   still gets the insight; the workout page says so and offers **Put the section back**,
   which adds the section below the text that is there now. An edited section is never
   overwritten.
+
 - Alerts that end are clearer (#224). The "resolved" message is one short sentence about what
   is fine again (for example that your plan is copied to intervals.icu again), never the old
   alert with its instruction. When you end an alert yourself, for instance by confirming a held
@@ -150,6 +279,13 @@ The short "What changed" the portal shows after an update is in
   `long_ride_days` in `preferences` (#335, #339). A dropped key sent back unchanged is
   ignored, a new value for one is refused, and `[]` removes a stored one. Replies show the
   stored ones in `preferences_unused`.
+- The service port is one setting (#130): `[server] port` (default as before) decides where
+  `vibesynergy serve` listens and the address `vibesynergy mcp` falls back to when no public
+  address is set; no number is hard-coded in the code any more. `--port` still overrides it.
+  The shipped service file and container start without a fixed `--port`.
+- AI apps and browsers show the VibeSynergy logo (#299): the MCP server announces its icons
+  and website when `[server] public_url` is set, and the service serves the icons and a
+  `/favicon.ico` without login, cached for 30 days.
 
 ## 0.1.0-beta.0.45 – 6-12-2026
 

@@ -681,7 +681,7 @@ def cause_of(
     fired KB triggers' data (#259), by ``<id>:<key>``."""
     from vibesynergy import i18n
     from vibesynergy.coach_runner import replan_triggers
-    from vibesynergy.core.user_datetime import format_user_date
+    from vibesynergy.core.user_datetime import format_user_date, format_user_short_day
 
     tr = i18n.for_settings(rt.settings)
     items: list[dict[str, Any]] = []
@@ -762,7 +762,7 @@ def cause_of(
                 "text": tr(
                     "Optional moment happens: {name}, {date}",
                     name=name,
-                    date=format_user_date(date.fromisoformat(day)),
+                    date=format_user_short_day(date.fromisoformat(day), tr.lang),
                 ),
             }
         )

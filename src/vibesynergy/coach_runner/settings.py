@@ -43,17 +43,29 @@ TASKS = (
     "checkin",
     "insight",
     "replan",
+    "chat",
     "catch_up",
 )
 # Tasks started by an event, not a clock: their switch is "on" in the task; the
-# reports keep theirs in the schedule.
-EVENT_TASKS = ("test", "injury", "checkin", "insight", "replan", "catch_up")
+# reports keep theirs in the schedule. The chat (#382) is switched the same way.
+EVENT_TASKS = ("test", "injury", "checkin", "insight", "replan", "chat", "catch_up")
 STATE_DOC = "state"
 
 DEFAULT_CAP_USD = 95.0
 DEFAULT_MAX_TURNS = 40
 DEFAULT_MAX_OUTPUT_TOKENS = 60_000  # per run, all turns together
 RESPONSE_MAX_TOKENS = 16_000  # per model response
+# One chat turn (#382): at most this many model calls (each may call tools), this many
+# output tokens over them, and the newest messages sent in full (older ones live in the
+# rolling summary). It also reads at most this many input tokens over its calls (cached ones
+# included) and gets each tool result cut at this many characters.
+# ``[coach_runner] chat_max_rounds``, ``chat_max_output_tokens``, ``chat_history_messages``,
+# ``chat_max_input_tokens`` and ``chat_tool_result_chars`` in config.toml change them.
+DEFAULT_CHAT_MAX_ROUNDS = 8
+DEFAULT_CHAT_MAX_OUTPUT_TOKENS = 12_000
+DEFAULT_CHAT_HISTORY = 12
+DEFAULT_CHAT_MAX_INPUT_TOKENS = 400_000
+DEFAULT_CHAT_TOOL_RESULT_CHARS = 20_000
 DEFAULT_EFFORT = "high"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 MAX_CAP_USD = 1000.0
@@ -109,12 +121,19 @@ class RunnerSettings:
     tasks: dict[str, dict[str, str]]
     keys: dict[str, bool]
     local_url: str | None
-    # The advice during the day (#90): {"max_runs": automatic updates per day, 0 = off}.
+    # The advice during the day (#90, #169): {"limited": the tick box, "max_runs": automatic
+    # updates per day, 0 = off, "collapse_minutes"}.
     advice: dict[str, Any] = field(default_factory=dict)
     # When an AI coach may reach the athlete (#119): {"on", "start", "end"}, local time.
     contact: dict[str, Any] = field(default_factory=dict)
     # Prompt caching (#260): {"keep_warm", "ttl", "local_hints"}.
     caching: dict[str, Any] = field(default_factory=dict)
+    # One chat turn's ceilings (#382).
+    chat_max_rounds: int = DEFAULT_CHAT_MAX_ROUNDS
+    chat_max_output_tokens: int = DEFAULT_CHAT_MAX_OUTPUT_TOKENS
+    chat_history: int = DEFAULT_CHAT_HISTORY
+    chat_max_input_tokens: int = DEFAULT_CHAT_MAX_INPUT_TOKENS
+    chat_tool_result_chars: int = DEFAULT_CHAT_TOOL_RESULT_CHARS
 
     def usable(self, provider: str) -> bool:
         if provider == "local":
@@ -155,6 +174,17 @@ def load(rt) -> RunnerSettings:
         advice=_advice(saved.get("advice")),
         contact=_contact(saved.get("contact")),
         caching=_caching(saved.get("caching")),
+        chat_max_rounds=int(_number(cfg.get("chat_max_rounds"), DEFAULT_CHAT_MAX_ROUNDS)),
+        chat_max_output_tokens=int(
+            _number(cfg.get("chat_max_output_tokens"), DEFAULT_CHAT_MAX_OUTPUT_TOKENS)
+        ),
+        chat_history=int(_number(cfg.get("chat_history_messages"), DEFAULT_CHAT_HISTORY)),
+        chat_max_input_tokens=int(
+            _number(cfg.get("chat_max_input_tokens"), DEFAULT_CHAT_MAX_INPUT_TOKENS)
+        ),
+        chat_tool_result_chars=int(
+            _number(cfg.get("chat_tool_result_chars"), DEFAULT_CHAT_TOOL_RESULT_CHARS)
+        ),
     )
 
 
@@ -197,7 +227,11 @@ def _advice(saved: Any) -> dict[str, Any]:
         and not isinstance(window, bool)
         and triggers.COLLAPSE_MIN <= window <= triggers.COLLAPSE_MAX
     )
+    # The tick box (#169): "limited" false means no daily limit. A stored number without it
+    # (before the tick box) stays and counts: ticked.
+    limited = saved.get("limited")
     return {
+        "limited": limited if isinstance(limited, bool) else True,
         "max_runs": found if ok else triggers.DEFAULT_MAX_RUNS,
         # New data within this many quiet minutes makes one new version (#260).
         "collapse_minutes": window if fits else triggers.DEFAULT_COLLAPSE_MINUTES,
@@ -382,9 +416,12 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
         from vibesynergy.coach_runner import triggers
 
         value = changes["advice"]
-        if not isinstance(value, dict) or set(value) - {"max_runs", "collapse_minutes"}:
+        if not isinstance(value, dict) or set(value) - {"limited", "max_runs", "collapse_minutes"}:
             raise RunnerSettingsError("Unknown setting.")
         current_advice = _advice(doc.get("advice"))
+        limited = value.get("limited", current_advice["limited"])
+        if not isinstance(limited, bool):
+            raise RunnerSettingsError("Choose on or off.")
         runs = value.get("max_runs", current_advice["max_runs"])
         if isinstance(runs, float) and runs.is_integer():
             runs = int(runs)
@@ -393,7 +430,7 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
             or not isinstance(runs, int)
             or not 0 <= runs <= triggers.MAX_RUNS_LIMIT
         ):
-            raise RunnerSettingsError("Choose from 0 to 24 updates a day (0 switches them off).")
+            raise RunnerSettingsError("Choose from 0 to 1000 updates a day (0 switches them off).")
         window = value.get("collapse_minutes", current_advice["collapse_minutes"])
         if isinstance(window, float) and window.is_integer():
             window = int(window)
@@ -403,7 +440,7 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
             or not triggers.COLLAPSE_MIN <= window <= triggers.COLLAPSE_MAX
         ):
             raise RunnerSettingsError("Choose a wait from 1 to 60 minutes.")
-        doc["advice"] = {"max_runs": runs, "collapse_minutes": window}
+        doc["advice"] = {"limited": limited, "max_runs": runs, "collapse_minutes": window}
     if "contact" in changes:
         from vibesynergy.coach_runner import contact
 

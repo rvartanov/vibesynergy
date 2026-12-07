@@ -4,22 +4,12 @@
 // coach reads (moved here from Zones & thresholds). The morning check-ins are in the Diary.
 // Missing data is never drawn as zero.
 import { get } from "../api.js";
-import { alpha, mount, rangeColour, token, tooltipBase } from "../charts.js";
+import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, markLimits, mount, rangeColour, token, tooltipBase } from "../charts.js";
 import { esc, isNum, number, shortDate } from "../format.js";
 import { N, t } from "../i18n.js";
-import {
-  apiParams,
-  bindPeriodPicker,
-  isoToday,
-  mergePeriodValue,
-  periodPickerHtml,
-  saveStored,
-  writePeriodQuery,
-} from "../period_picker.js";
+import { isoToday, pagePeriod } from "../period_picker.js";
 
-const STORAGE = "vibesynergy.period.recovery";
 const DEFAULT = { period: "last_1m" };
-const EXTRA = [["last_12m", N("12 months")]];
 
 function column(data, metric) {
   const i = data.columns.indexOf(metric);
@@ -57,19 +47,40 @@ function tilesHtml(data) {
   return tiles.length ? `<section class="grid tiles">${tiles.join("")}</section>` : "";
 }
 
-function lineChart(el, data, lines, { band = null } = {}) {
+// `ranges` (#218): the limits per metric from the server; a day past one gets the range's
+// colour and a triangle, the limit is a dashed line, and the tooltip names it.
+function lineChart(el, data, lines, { band = null, ranges = {} } = {}) {
   const days = data.rows.map((row) => row[0]);
   const muted = token("muted");
   const series = lines.map(([metric, label, colour]) => ({
     name: t(label),
     type: "line",
-    data: column(data, metric),
+    data: markLimits(column(data, metric), ranges[metric]),
     connectNulls: false,
     symbolSize: 5,
+    // Every day past a limit keeps its triangle, however many days are shown.
+    showAllSymbol: ranges[metric] ? true : "auto",
     lineStyle: { width: 2, color: token(colour) },
     itemStyle: { color: token(colour) },
+    markLine: limitLines(ranges[metric]),
   }));
+  const lineValues = lines.map(([metric]) => column(data, metric));
   let tooltip = { ...tooltipBase(), trigger: "axis" };
+  if (lines.some(([metric]) => ranges[metric])) {
+    tooltip = {
+      ...tooltip,
+      formatter: (items) => {
+        const i = items[0].dataIndex;
+        const rows = lines.map(([metric, , , unit = ""], n) => {
+          const v = lineValues[n][i];
+          if (!isNum(v)) return null;
+          const words = limitWords(crossedLimit(v, ranges[metric]));
+          return `${esc(series[n].name)} ${esc(`${number(v)}${unit ? ` ${unit}` : ""}`)}${words ? ` · ${esc(words)}` : ""}`;
+        });
+        return [`<b>${esc(shortDate(days[i]))}</b>`, ...rows.filter(Boolean)].join("<br>");
+      },
+    };
+  }
   if (band) {
     const low = column(data, band[0]);
     const high = column(data, band[1]);
@@ -148,44 +159,34 @@ function markersHtml(markers) {
 
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
-  const value = mergePeriodValue(query, STORAGE, DEFAULT, { today });
-  const reply = await get("recovery", apiParams(value, today));
+  const period = pagePeriod({ screen: "recovery", route: "#/recovery", query, today, defaultValue: DEFAULT });
+  const reply = await get("recovery", period.api());
   if (stale()) return;
   document.title = `${t("Recovery")} · ${t("Health")} · VibeSynergy`;
   const { data, meta: replyMeta } = reply;
   const s = data.series;
   const has = (metric) => column(s, metric).some(isNum);
+  const ranges = data.ranges || {};
   view.innerHTML = `
     <div class="page-head"><h1>${t("Recovery")}</h1>
       <div class="sub">${esc(shortDate(replyMeta.period.start))} – ${esc(shortDate(replyMeta.period.end))}</div></div>
-    <form class="filters">${periodPickerHtml({ id: "period", value, extra: EXTRA, today })}</form>
+    <form class="filters">${period.html()}</form>
     ${tilesHtml(s)}
     <section class="card"><h2>${t("HRV and your normal band")}</h2>
       ${has("hrv.night_avg") ? `<div class="chart rec-hrv" role="img" aria-label="${esc(t("HRV per night with your normal band"))}"></div>
       ${bandKeyHtml()}
       <p class="sub">${esc(t("A night outside the band is not a signal on its own; several nights in a row are."))}</p>` : `<p class="empty">${esc(t("No HRV in this period."))}</p>`}</section>
     <section class="card"><h2>${t("Resting heart rate")}</h2>
-      ${has("hr.resting") ? `<div class="chart rec-rhr" role="img" aria-label="${esc(t("Resting heart rate per day"))}"></div>` : `<p class="empty">${esc(t("No resting heart rate in this period."))}</p>`}</section>
+      ${has("hr.resting") ? `<div class="chart rec-rhr" role="img" aria-label="${esc(t("Resting heart rate per day"))}"></div>${limitKeyHtml(ranges["hr.resting"], (v) => `${number(v)} bpm`)}` : `<p class="empty">${esc(t("No resting heart rate in this period."))}</p>`}</section>
     <section class="card"><h2>${t("Readiness and Body Battery")}</h2>
-      ${has("recovery.readiness") || has("recovery.body_battery.max") ? `<div class="chart rec-ready" role="img" aria-label="${esc(t("Readiness and highest Body Battery per day"))}"></div>` : `<p class="empty">${esc(t("No readiness in this period."))}</p>`}</section>
+      ${has("recovery.readiness") || has("recovery.body_battery.max") ? `<div class="chart rec-ready" role="img" aria-label="${esc(t("Readiness and highest Body Battery per day"))}"></div>${has("recovery.readiness") ? limitKeyHtml(ranges["recovery.readiness"], number) : ""}` : `<p class="empty">${esc(t("No readiness in this period."))}</p>`}</section>
     ${markersHtml(data.markers)}
-    <p class="sub">${esc(t("Your morning check-ins are in the diary:"))} <a href="#/diary">${esc(t("Health → Diary"))}</a></p>`;
-  bindPeriodPicker(view, {
-    id: "period",
-    value,
-    extra: EXTRA,
-    today,
-    onChange: (next) => {
-      saveStored(STORAGE, next);
-      const params = writePeriodQuery(new URLSearchParams(), next, { defaultValue: DEFAULT });
-      const qs = params.toString();
-      location.hash = `#/recovery${qs ? `?${qs}` : ""}`;
-    },
-  });
+    <p class="sub">${esc(t("Your morning check-ins are in the diary:"))} <a href="#/diary">${esc(t("Today → Diary"))}</a></p>`;
+  period.bind(view);
   const hrv = view.querySelector(".rec-hrv");
   if (hrv) lineChart(hrv, s, [["hrv.night_avg", N("HRV"), "s1"]], { band: ["hrv.baseline_low", "hrv.baseline_high", "ms"] });
   const rhr = view.querySelector(".rec-rhr");
-  if (rhr) lineChart(rhr, s, [["hr.resting", N("Resting heart rate"), "s2"]]);
+  if (rhr) lineChart(rhr, s, [["hr.resting", N("Resting heart rate"), "s2", "bpm"]], { ranges });
   const ready = view.querySelector(".rec-ready");
-  if (ready) lineChart(ready, s, [["recovery.readiness", N("Readiness"), "s3"], ["recovery.body_battery.max", N("Body Battery (highest)"), "s4"]]);
+  if (ready) lineChart(ready, s, [["recovery.readiness", N("Readiness"), "s3"], ["recovery.body_battery.max", N("Body Battery (highest)"), "s4"]], { ranges });
 }

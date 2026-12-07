@@ -25,7 +25,7 @@ lets him adopt it, after which the normal plan delivery puts it on the watch.
   ("Training geven Run group 58'"), so the name never contradicts the steps.
 * **Proposal:** shown while the session's workout differs from the one built here, so a
   change in RunSynergy makes a new one. Nothing is written until he adopts it.
-* **Its day (#113):** each proposal says which day it is for (``when``: "do 20 nov, 19:30"),
+* **Its day (#113):** each proposal says which day it is for (``when``: "do 20-11-2026 19:30"),
   whether that moment has passed (``past``) and which other sessions the plan already has
   that day (``same_day``), so he can decide. It shows on Today, under Waiting for you, on
   Planning, as a notice (``alerts``) and in the MCP plan view.
@@ -476,9 +476,9 @@ def is_past(day: date, start: str | None, now: datetime | None) -> bool:
 
 
 def when(proposal: dict[str, Any], language: str = "en") -> str:
-    """The day it is for, with the start time when there is one: "do 20 nov, 19:30"."""
+    """The day it is for, with the start time when there is one: "do 20-11-2026 19:30"."""
     day = format_user_short_day(date.fromisoformat(proposal["date"]), language)
-    return f"{day}, {proposal['start']}" if proposal.get("start") else day
+    return f"{day} {proposal['start']}" if proposal.get("start") else day
 
 
 def _current_text(session: dict[str, Any]) -> str:

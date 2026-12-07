@@ -33,7 +33,7 @@ from sqlalchemy.engine import Connection, Engine
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import kb_fix, kb_lint, neutral, text_diff
+from vibesynergy.query import kb_fix, kb_lint, kb_seeds, neutral, text_diff
 from vibesynergy.store.schema import (
     kb_article,
     kb_article_revision,
@@ -54,6 +54,10 @@ STATUSES = frozenset({"draft", ACTIVE, ARCHIVED})
 # The name the archived status had before #331; still accepted, stored as ``archived``.
 STATUS_ALIASES = {"retired": ARCHIVED}
 KINDS = frozenset({"article", "rule", "source"})
+# The two layers (#331 step 3): ``product`` is seeded from the repository and the same for
+# every install; ``private`` is the athlete's own and only supplements a product article.
+PRODUCT = kb_seeds.PRODUCT
+PRIVATE = kb_seeds.PRIVATE
 # Coach → Methods & rules: the routine prompts, the working method and the evidence.
 PROMPT_TOPIC = "coach-prompts"
 # The workout method (#142): every coaching value of the workout library, read when a
@@ -61,6 +65,9 @@ PROMPT_TOPIC = "coach-prompts"
 WORKOUT_METHOD_TOPIC = "workout-method"
 METHOD_TOPICS = frozenset({"coach-loop", "intervals-icu", WORKOUT_METHOD_TOPIC})
 EVIDENCE_PREFIX = "evidence-"
+# The longest article text. The workout method holds every session template of the library
+# (mobility alone has eighteen since #292), so it needs more room than prose does.
+BODY_MAX = 100_000
 # Old slug -> the slug an article has now (#96). An old slug keeps working wherever a slug is
 # read: kb_get, kb_search, proposals, the portal. It can no longer be taken by a new article.
 SLUG_ALIASES = {"claude-coach-loop": "ai-coach-loop"}
@@ -125,6 +132,22 @@ class KbSourceInput(BaseModel):
     verified_at: str | None = None
 
 
+def candidate_body(
+    engine: Engine, slug: str, body_md: str | None, revert_to: int | None = None
+) -> str | None:
+    """The article text an upsert would give ``slug``: ``body_md``, or the text of version
+    ``revert_to``; None when the text does not change or that version is not there (the
+    upsert itself says so)."""
+    if revert_to is None:
+        return body_md
+    with engine.connect() as conn:
+        current = _one(conn, kb_article, kb_article.c.slug == canonical_slug(_slug(slug)))
+        if current is None:
+            return None
+        previous = _revision(conn, kb_article_revision, current["id"], revert_to, "article_id")
+        return previous["body_md"] if previous is not None else None
+
+
 def upsert_article(
     engine: Engine,
     *,
@@ -138,11 +161,15 @@ def upsert_article(
     rules: list[dict[str, Any]] | None = None,
     sources: list[dict[str, Any]] | None = None,
     revert_to: int | None = None,
+    layer: str | None = None,
+    supplements: str | None = None,
 ) -> dict[str, Any]:
     """Create or update an article. Identical content does not add a version.
 
     ``revert_to`` copies that article version forward as the next version. Rules and sources
-    passed here are versioned on their own and are left alone when omitted.
+    passed here are versioned on their own and are left alone when omitted. ``layer``
+    (``product`` or ``private``) and ``supplements`` (a private article's product article,
+    ``check_layer``) are kept when omitted; a new article is ``product``.
     """
     slug = _slug(slug)
     author = _author(author)
@@ -161,6 +188,8 @@ def upsert_article(
             evidence_grade=evidence_grade,
             status=status,
             revert_to=revert_to,
+            layer=layer,
+            supplements=supplements,
         )
         article = _one(conn, kb_article, kb_article.c.slug == slug)
         for rule in rule_rows:
@@ -215,7 +244,10 @@ def get_article(engine: Engine, slug: str) -> dict[str, Any]:
         # An archived or draft article is still read here, with every version (for an audit
         # or to bring it back), but nothing else uses it (#331).
         view["in_use"] = in_use(article["status"])
-        return view
+    # What changed here without approval, with Restore and comments: a push about a change
+    # opens this page (#262).
+    view["changes"] = kb_change_entries(engine, days=CHANGE_DAYS, article=slug)
+    return view
 
 
 def get_rule(engine: Engine, rule_id: str) -> dict[str, Any]:
@@ -257,6 +289,8 @@ def list_articles(engine: Engine, *, status: str | None = None) -> list[dict[str
                 "topic": row["topic"],
                 "status": row["status"],
                 "evidence_grade": row["evidence_grade"],
+                "layer": row["layer"],
+                "supplements": row["supplements"],
                 "version": row["version"],
                 "updated_at": _iso(row["updated_at"]),
             }
@@ -280,7 +314,11 @@ def legacy_plan(engine: Engine) -> dict[str, Any] | None:
     with engine.connect() as conn:
         rows = conn.execute(
             select(kb_article.c.id, kb_article.c.slug)
-            .where(kb_article.c.status == ACTIVE, kb_article.c.slug.like("%" + LEGACY_PLAN_SUFFIX))
+            .where(
+                kb_article.c.status == ACTIVE,
+                kb_article.c.slug.like("%" + LEGACY_PLAN_SUFFIX),
+                kb_article.c.layer != PRIVATE,
+            )
             .order_by(kb_article.c.slug)
         ).all()
         if not rows:
@@ -369,6 +407,14 @@ def propose_change(
     if not cleaned:
         raise ValueError("nothing to change")
     trusted = _trusted_author(engine, author)
+    # A change to what the plan builder reads is checked against the audit's cases before
+    # it can apply without approval (#290 phase C). The verdict is kept with the proposal.
+    gate = None
+    if kind == "article" and "body_md" in cleaned:
+        from vibesynergy.query import plan_gate
+
+        found = plan_gate.check_article(engine, target, str(cleaned["body_md"]))
+        gate = found.as_dict() if found.reason != "not_gated" else None
     with engine.begin() as conn:
         _check_proposal_shape(conn, kind, target, cleaned)
         base = _version_of(conn, kind, target)
@@ -388,8 +434,14 @@ def propose_change(
             conn, _lint_context(conn), kind, target, cleaned, trusted=trusted, author=author
         )
         check["requested"] = bool(editorial)
+        if gate is not None:
+            check["plan_audit"] = gate
+            if not gate["ok"] and check["applied"]:
+                check.update(applied=False, reason="plan_audit")
         if grounds is not None:
-            if check["applied"]:
+            if gate is not None and not gate["ok"]:
+                grounds.update(applied=False, reason="plan_audit")
+            elif check["applied"]:
                 grounds.update(applied=False, reason="editorial")
             elif not trusted:
                 grounds.update(applied=False, reason="advisory_author")
@@ -444,7 +496,7 @@ def propose_change(
             _rebuild(conn)
         elif check["applied"]:
             row = {"kind": kind, "target": target, "changes": cleaned, "author": author}
-            _apply_proposal(conn, row, author=EDITORIAL_AUTHOR)
+            _apply_proposal(conn, row, author=EDITORIAL_AUTHOR, proposal_id=proposal_id)
             conn.execute(
                 kb_proposal.update()
                 .where(kb_proposal.c.id == proposal_id)
@@ -452,6 +504,121 @@ def propose_change(
             )
             _rebuild(conn)
     return get_proposal(engine, proposal_id)
+
+
+RULES_LIMIT = 200
+
+
+def rules(
+    engine: Engine,
+    *,
+    ids: list[str] | None = None,
+    article: str | None = None,
+    prefix: str | None = None,
+) -> dict[str, Any]:
+    """The active rules of the articles in use, with their text, in one call (#83): per
+    rule ``id, text, grade, version, article`` (its slug) and ``updated_at``, without
+    history. ``ids``: these rules, in any case (an unknown or inactive one is listed in
+    ``missing``);
+    ``article``: one article's slug (an older slug works); ``prefix``: ids that start with
+    it (``HRV`` for HRV-1..n). The filters combine; none returns every active rule. Sorted
+    by id, at most ``RULES_LIMIT``."""
+    query = (
+        select(kb_rule, kb_article.c.slug)
+        .join(kb_article, kb_article.c.id == kb_rule.c.article_id)
+        .where(kb_rule.c.active.is_(True), kb_article.c.status == ACTIVE)
+        .order_by(kb_rule.c.id)
+    )
+    wanted = list(dict.fromkeys(" ".join(str(i).split()) for i in ids or []))
+    if ids is not None:
+        query = query.where(func.upper(kb_rule.c.id).in_([i.upper() for i in wanted] or [""]))
+    if article:
+        query = query.where(kb_article.c.slug == canonical_slug(_slug(article)))
+    if prefix:
+        start = " ".join(str(prefix).split()).upper()
+        query = query.where(kb_rule.c.id.startswith(start, autoescape=True))
+    with engine.connect() as conn:
+        rows = conn.execute(query.limit(RULES_LIMIT + 1)).mappings().all()
+    found = [
+        {
+            "id": r["id"],
+            "text": r["text"],
+            "grade": r["grade"],
+            "version": r["version"],
+            "article": r["slug"],
+            "updated_at": _iso(r["updated_at"]),
+        }
+        for r in rows[:RULES_LIMIT]
+    ]
+    seen = {r["id"].upper() for r in found}
+    out: dict[str, Any] = {
+        "rules": found,
+        "missing": [i for i in wanted if i.upper() not in seen],
+    }
+    if len(rows) > RULES_LIMIT:
+        out["truncated"] = True
+    return out
+
+
+PROPOSALS_LIMIT = 100
+RATIONALE_CUT = 300
+
+
+def _changes_line(kind: str, changes: Mapping[str, Any]) -> str:
+    """A proposal's changes in one line: the fields it sets, a text cut short."""
+    parts = []
+    for key, value in (changes or {}).items():
+        if key in ("body_md", "text", "citation") and isinstance(value, str):
+            flat = " ".join(value.split())
+            parts.append(f"{key}: {flat[:80]}{'…' if len(flat) > 80 else ''}")
+        elif key == "body_md":
+            parts.append(key)
+        else:
+            parts.append(f"{key}: {value}")
+    return f"{kind}: " + ("; ".join(parts) if parts else "no fields")
+
+
+def proposals(
+    engine: Engine,
+    *,
+    status: str | None = None,
+    target: str | None = None,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """The knowledge-base proposals, newest first (#81): per proposal ``id, kind, target,
+    base_version, status, author, created_at, decided_at, decided_by``, the rationale cut to
+    ``RATIONALE_CUT`` characters and a one-line ``summary`` of its changes. ``status``:
+    pending, approved, applied, rejected or superseded; ``target``: an article slug, a rule
+    id or a source id."""
+    query = select(kb_proposal).order_by(kb_proposal.c.created_at.desc(), kb_proposal.c.id)
+    if status:
+        query = query.where(kb_proposal.c.status == " ".join(str(status).split()).lower())
+    if target:
+        name = " ".join(str(target).split())
+        query = query.where(kb_proposal.c.target.in_({name, name.upper(), name.lower()}))
+    limit = max(1, min(int(limit), PROPOSALS_LIMIT))
+    with engine.connect() as conn:
+        rows = conn.execute(query.limit(limit)).mappings().all()
+    out = []
+    for r in rows:
+        rationale = " ".join(str(r["rationale"] or "").split())
+        out.append(
+            {
+                "id": r["id"],
+                "kind": r["kind"],
+                "target": r["target"],
+                "base_version": r["base_version"],
+                "status": r["status"],
+                "author": r["author"],
+                "created_at": _iso(r["created_at"]),
+                "decided_at": _iso(r["decided_at"]),
+                "decided_by": r["decided_by"],
+                "rationale": rationale[:RATIONALE_CUT]
+                + ("…" if len(rationale) > RATIONALE_CUT else ""),
+                "summary": _changes_line(r["kind"], r["changes"] or {}),
+            }
+        )
+    return out
 
 
 def pending_proposals(engine: Engine) -> list[dict[str, Any]]:
@@ -560,11 +727,11 @@ def in_threshold_scope(slug: str | None, topic: str | None) -> bool:
     return method_group({"topic": topic, "slug": slug or ""}) in {"prompts", "method"}
 
 
-def is_product(slug: str | None, topic: str | None) -> bool:
-    """Is this article product text (the same for every install, in the repository) rather
-    than the athlete's own? Every article is, until the private layer of #331 has its own
-    field; that layer's articles will be the ones this returns False for."""
-    return True
+def is_product(layer: str | None) -> bool:
+    """Is an article of this layer product text (the same for every install, seeded from the
+    repository) rather than the athlete's own (``private``, #331 step 3)? Only product text
+    is held to the install's personal markers."""
+    return layer != PRIVATE
 
 
 def private_markers(settings: Any) -> tuple[str, ...]:
@@ -687,6 +854,7 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
                 kb_article.c.title,
                 kb_article.c.body_md,
                 kb_article.c.topic,
+                kb_article.c.layer,
             )
             .where(kb_article.c.status == "active")
             .order_by(kb_article.c.slug)
@@ -702,11 +870,11 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
                     (row.title, row.body_md),
                     prompt=row.topic == PROMPT_TOPIC,
                     thresholds=in_threshold_scope(row.slug, row.topic),
-                    product=is_product(row.slug, row.topic),
+                    product=is_product(row.layer),
                 )
             )
             out.extend(_workout_warnings("article", row.slug, row.body_md))
-            if is_legacy_plan(row.slug):
+            if is_legacy_plan(row.slug) and is_product(row.layer):
                 out.append(_warning("article", row.slug, row.slug, "legacy_plan", [row.slug]))
         rules = conn.execute(
             select(kb_rule.c.id, kb_rule.c.text, kb_rule.c.article_id)
@@ -727,7 +895,7 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
                     (row.text,),
                     prompt=coach,
                     thresholds=coach or in_threshold_scope(article.slug, article.topic),
-                    product=is_product(article.slug, article.topic),
+                    product=is_product(article.layer),
                 )
             )
     return out
@@ -756,7 +924,9 @@ def change_warnings(
                 (changes.get("title"), changes.get("body_md")),
                 prompt=topic == PROMPT_TOPIC,
                 thresholds=in_threshold_scope(slug, topic),
-                product=is_product(slug, topic),
+                product=is_product(
+                    changes.get("layer") or (current["layer"] if current is not None else None)
+                ),
             )
             if changes.get("body_md") is not None:
                 found += _workout_warnings("article", slug, changes["body_md"])
@@ -782,7 +952,7 @@ def change_warnings(
                 prompt=coach,
                 thresholds=coach
                 or (article is not None and in_threshold_scope(article["slug"], article["topic"])),
-                product=article is None or is_product(article["slug"], article["topic"]),
+                product=article is None or is_product(article["layer"]),
             )
         else:
             return []
@@ -807,6 +977,7 @@ EDITORIAL_REASONS = {
     "new_warning": "the new text has a lint warning the current one does not",
     "undone": "the athlete undid this fix before",
     "other_pending": "another proposal for this text waits",
+    "plan_audit": "the plan check (#290) found that it would break plans",
 }
 
 
@@ -1107,6 +1278,7 @@ DIFF_LINES = 40  # a change's entry shows at most this many changed lines per fi
 GROUNDS_REASONS = {
     "advisory_author": "a change from an advisory AI coach always waits for the athlete",
     "editorial": "it is a pure lint fix, applied as an editorial fix",
+    "plan_audit": "the plan check (#290) found that it would break plans",
 }
 
 
@@ -1253,7 +1425,11 @@ def _apply_grounded(
     ``kb_change`` row (short diff, reason, grounds) and the feed entry."""
     before = _current_snapshot(conn, kind, target)
     diff = _short_diff(kind, before, changes)
-    _apply_proposal(conn, {"kind": kind, "target": target, "changes": changes, "author": author})
+    _apply_proposal(
+        conn,
+        {"kind": kind, "target": target, "changes": changes, "author": author},
+        proposal_id=proposal_id,
+    )
     version = _version_of(conn, kind, target)
     if version == base:
         raise ValueError("this changes nothing: the text is already like this")
@@ -1301,6 +1477,14 @@ def _change_undo(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
     return {"available": True}
 
 
+def _cause(grounds: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The grounds of a change as shown: without a sync's stored seed base (#331)."""
+    out = dict(grounds or {})
+    if isinstance(out.get("seed"), Mapping):
+        out["seed"] = {k: v for k, v in out["seed"].items() if k != "base_before"}
+    return out
+
+
 def _kb_entry(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
     from vibesynergy.query import change_entry
 
@@ -1312,7 +1496,7 @@ def _kb_entry(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
         author=row["author"],
         status=row["status"],
         reason=row["reason"],
-        cause=dict(row["grounds"] or {}),
+        cause=_cause(row["grounds"]),
         diff={"kind": "lines", "fields": list(row["diff"] or [])},
         undo=_change_undo(conn, row),
         comments=change_entry.comments_of(conn, change_entry.KB_CHANGE, row["id"]),
@@ -1340,10 +1524,13 @@ def kb_change_entry(engine: Engine, change_id: int) -> dict[str, Any]:
 
 
 def kb_change_entries(
-    engine: Engine, *, limit: int = 20, days: int | None = None
+    engine: Engine, *, limit: int = 20, days: int | None = None, article: str | None = None
 ) -> list[dict[str, Any]]:
-    """Grounded KB changes, newest first (in the last ``days`` when given)."""
+    """Grounded KB changes, newest first (in the last ``days`` when given, of one article
+    when ``article`` is a slug)."""
     query = select(kb_change).order_by(kb_change.c.id.desc()).limit(max(1, int(limit)))
+    if article is not None:
+        query = query.where(kb_change.c.article == article)
     if days is not None:
         query = query.where(kb_change.c.created_at >= utc_now() - timedelta(days=days))
     with engine.connect() as conn:
@@ -1403,6 +1590,7 @@ def revert_change(engine: Engine, change_id: int, *, author: str) -> dict[str, A
     now = utc_now()
     with engine.begin() as conn:
         version = _version_of(conn, kind, target)
+        kb_seeds.restore_seed_base(conn, row["article"], dict(row["grounds"] or {}))
         conn.execute(
             kb_change.update()
             .where(kb_change.c.id == int(change_id))
@@ -1709,9 +1897,45 @@ def reject_proposal(engine: Engine, proposal_id: str, *, actor: str) -> dict[str
     return get_proposal(engine, proposal_id)
 
 
-def _apply_proposal(conn: Connection, row: Any, *, author: str | None = None) -> None:
+def _apply_proposal(
+    conn: Connection, row: Any, *, author: str | None = None, proposal_id: str | None = None
+) -> None:
     """Write a proposal's change. The new version's author is the proposal's, or ``author``
-    (``lint/editorial`` for an editorial fix)."""
+    (``lint/editorial`` for an editorial fix); the version names the proposal it came from
+    (``proposal_id``, else the row's ``id``; #81)."""
+    before = _version_of(conn, row["kind"], row["target"])
+    _write_proposal(conn, row, author=author)
+    ident = proposal_id or row.get("id")
+    after = _version_of(conn, row["kind"], row["target"])
+    if ident and after != before:
+        _link_proposal(conn, row["kind"], row["target"], after, str(ident))
+
+
+# The revision table of each kind, and how a version row names its subject.
+_REVISIONS = {
+    "article": (kb_article_revision, "article_id"),
+    "rule": (kb_rule_revision, "rule_id"),
+    "source": (kb_source_revision, "source_id"),
+}
+
+
+def _link_proposal(conn: Connection, kind: str, target: str, version: int, ident: str) -> None:
+    table, column = _REVISIONS[kind]
+    if kind == "article":
+        found = _one(conn, kb_article, kb_article.c.slug == canonical_slug(target))
+        if found is None:
+            return
+        subject = found["id"]
+    else:
+        subject = target
+    conn.execute(
+        table.update()
+        .where(table.c[column] == subject, table.c.version == version)
+        .values(proposal_id=ident)
+    )
+
+
+def _write_proposal(conn: Connection, row: Any, *, author: str | None = None) -> None:
     changes = dict(row["changes"])
     author = str(author or row["author"])
     kind, target = row["kind"], row["target"]
@@ -1753,8 +1977,28 @@ def _apply_article(
     evidence_grade: str | None,
     status: str | None,
     revert_to: int | None,
+    layer: str | None = None,
+    supplements: str | None = None,
 ) -> None:
     current = _one(conn, kb_article, kb_article.c.slug == slug)
+    if layer is not None or supplements is not None:
+        layer = _layer(layer or (current["layer"] if current is not None else PRODUCT))
+        if supplements is None and current is not None and layer == current["layer"]:
+            supplements = current["supplements"]
+        supplements = canonical_slug(supplements.strip()) if supplements else None
+        if layer == PRODUCT and supplements:
+            raise KnowledgeError(
+                "only a private article supplements another article", code="layer_supplements"
+            )
+        check_layer(conn, slug, layer, supplements)
+        if current is not None and (
+            layer != current["layer"] or supplements != current["supplements"]
+        ):
+            conn.execute(
+                kb_article.update()
+                .where(kb_article.c.id == current["id"])
+                .values(layer=layer, supplements=supplements)
+            )
     if revert_to is not None:
         if current is None:
             raise LookupError(f"no article {slug}")
@@ -1765,7 +2009,7 @@ def _apply_article(
         evidence_grade, status = previous["evidence_grade"], previous["status"]
     if current is None:
         title = _bounded(title, "title", 200)
-        body_md = _bounded(body_md, "body_md", 50_000)
+        body_md = _bounded(body_md, "body_md", BODY_MAX)
         topic = _bounded(topic, "topic", 80)
         grade = _grade(evidence_grade or "C")
         state = _status(status or "active")
@@ -1784,6 +2028,8 @@ def _apply_article(
                 created_at=now,
                 updated_at=now,
                 author=author,
+                layer=layer or PRODUCT,
+                supplements=supplements,
             )
         )
         _insert_article_revision(
@@ -1791,7 +2037,7 @@ def _apply_article(
         )
         return
     title = current["title"] if title is None else _bounded(title, "title", 200)
-    body_md = current["body_md"] if body_md is None else _bounded(body_md, "body_md", 50_000)
+    body_md = current["body_md"] if body_md is None else _bounded(body_md, "body_md", BODY_MAX)
     topic = current["topic"] if topic is None else _bounded(topic, "topic", 80)
     grade = current["evidence_grade"] if evidence_grade is None else _grade(evidence_grade)
     state = current["status"] if status is None else _status(status)
@@ -1822,6 +2068,38 @@ def _apply_article(
     _insert_article_revision(
         conn, current["id"], version, slug, topic, title, body_md, grade, state, author, now
     )
+
+
+def check_layer(conn: Connection, slug: str, layer: str, supplements: str | None) -> None:
+    """A private article only supplements a product article, never replaces one (#331):
+    it has its own slug (not a product seed's, and not ``evidence-*``, ``method-*`` or
+    ``coach-prompt-*``) and names in ``supplements`` a product article that exists."""
+    if layer != PRIVATE:
+        return
+    if slug in kb_seeds.product_slugs() or slug.startswith(kb_seeds.PRODUCT_PREFIXES):
+        raise KnowledgeError(
+            f"{slug} is a product article. A private article never replaces one: give it its "
+            "own slug and name the product article in supplements",
+            code="private_replaces_product",
+        )
+    if not supplements:
+        raise KnowledgeError(
+            "a private article names the product article it supplements (supplements)",
+            code="private_supplements",
+        )
+    target = _one(conn, kb_article, kb_article.c.slug == supplements)
+    if target is None or target["layer"] != PRODUCT or supplements == slug:
+        raise KnowledgeError(
+            f"supplements must name a product article; {supplements} is not one",
+            code="private_supplements",
+        )
+
+
+def _layer(value: str | None) -> str:
+    layer = (value or PRODUCT).strip()
+    if layer not in kb_seeds.LAYERS:
+        raise ValueError("layer must be product or private")
+    return layer
 
 
 def _insert_article_revision(
@@ -1875,6 +2153,15 @@ def _apply_rule(
         raise ValueError(
             f"rule {rule_id} belongs to the article {owner!r}; choose another id for this article"
         )
+    if article_id is not None and rule_id in kb_seeds.product_rule_ids():
+        layer = conn.execute(
+            select(kb_article.c.layer).where(kb_article.c.id == article_id)
+        ).scalar()
+        if layer == PRIVATE:
+            raise KnowledgeError(
+                f"rule {rule_id} is a product rule; a private article only adds rules of its own",
+                code="private_replaces_product",
+            )
     if current is None:
         if article_id is None:
             raise ValueError("a new rule needs article_slug")
@@ -2206,6 +2493,24 @@ def _article_view(conn: Connection, article) -> dict[str, Any]:
         .all()
     )
     view = _public(article)
+    # The seed sync's base (#331) is bookkeeping: only which seed, not its whole text.
+    base = view.pop("seed_base", None)
+    view["seed"] = (
+        {"file": base.get("file"), "hash": str(base.get("hash") or "")[:12]}
+        if isinstance(base, Mapping)
+        else None
+    )
+    view["supplemented_by"] = list(
+        conn.execute(
+            select(kb_article.c.slug)
+            .where(
+                kb_article.c.supplements == article["slug"],
+                kb_article.c.layer == PRIVATE,
+                kb_article.c.status == ACTIVE,
+            )
+            .order_by(kb_article.c.slug)
+        ).scalars()
+    )
     view["history"] = _history(
         conn, kb_article_revision, kb_article_revision.c.article_id == article["id"]
     )
@@ -2230,8 +2535,29 @@ def _source_view(conn: Connection, source) -> dict[str, Any]:
 
 
 def _history(conn: Connection, table, where) -> list[dict[str, Any]]:
+    """Every version, each with ``proposal``: the proposal it came from (id, who decided
+    and when), or null for a direct write (#81)."""
     rows = conn.execute(select(table).where(where).order_by(table.c.version)).mappings().all()
-    return [_public(row) for row in rows]
+    ids = {row["proposal_id"] for row in rows if row.get("proposal_id")}
+    decided = {
+        r["id"]: {"id": r["id"], "decided_by": r["decided_by"], "decided_at": _iso(r["decided_at"])}
+        for r in (
+            conn.execute(
+                select(kb_proposal.c.id, kb_proposal.c.decided_by, kb_proposal.c.decided_at).where(
+                    kb_proposal.c.id.in_(ids)
+                )
+            ).mappings()
+            if ids
+            else []
+        )
+    }
+    out = []
+    for row in rows:
+        view = _public(row)
+        ident = view.pop("proposal_id", None)
+        view["proposal"] = decided.get(ident) if ident else None
+        out.append(view)
+    return out
 
 
 def _proposal_view(conn: Connection, row) -> dict[str, Any]:
@@ -2528,7 +2854,7 @@ def _clean_changes(kind: str, changes: dict[str, Any]) -> dict[str, Any]:
         elif key == "title":
             cleaned[key] = _bounded(value, "title", 200)
         elif key == "body_md":
-            cleaned[key] = _bounded(value, "body_md", 50_000)
+            cleaned[key] = _bounded(value, "body_md", BODY_MAX)
         elif key == "topic":
             cleaned[key] = _bounded(value, "topic", 80)
         elif key == "text":

@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from functools import partial
 from typing import Any
 
+from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.query.plan_preferences import is_endurance
 
 # Per race at most this many block choices are stored (an input limit, #254).
@@ -3355,7 +3356,7 @@ def race_rule_note(rule: str) -> dict[str, Any]:
 
 
 def _week_text(day: str) -> str:
-    return date.fromisoformat(day).strftime("%d-%m")
+    return format_user_date(date.fromisoformat(day))
 
 
 def completeness_notes(
@@ -4786,8 +4787,9 @@ def _hand_made(engine: Any, row: dict[str, Any], methods: list[Any]) -> bool:
     """A session not from a template: the same check as ``workout_rerender``."""
     from vibesynergy.query import plan_model, workout_rerender
 
-    made = (row.get("workout") or {}).get("template")
-    if made:
+    workout = row.get("workout") or {}
+    # Written by an AI session through a concept plan (#382): not the athlete's own.
+    if workout.get("template") or workout.get("origin") == plan_model.CONCEPT:
         return False
     text = plan_model.session_text(row)
     return workout_rerender.recognise(row["name"], row["date"], text, methods) is None

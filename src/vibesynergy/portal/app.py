@@ -18,6 +18,8 @@ Guards, in addition to the tailnet boundary:
 - Writes (POST) need the ``X-VibeSynergy: portal`` header and a same-origin ``Origin``; a
   foreign web page cannot send that header without a CORS preflight, which is refused.
 - A strict Content-Security-Policy, no framing, no referrer.
+- Share links (``/vibesynergy/share/<code>/``) are served here too, without a login, through
+  the same gate and ``ShareGuard`` as on the public app (#231).
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from vibesynergy.core.config import DEFAULT_PORTAL_PORT
 from vibesynergy.portal import share
 from vibesynergy.portal.api import build_router, tile_cache, tile_cache_enabled, tile_url
 from vibesynergy.portal.caldav_api import build_caldav_router
+from vibesynergy.portal.chat_api import build_chat_router
 from vibesynergy.portal.coach_runner_api import build_coach_runner_router
 from vibesynergy.portal.hosts import allowed_hosts, redirect_target
 from vibesynergy.portal.runsynergy_api import build_runsynergy_router
@@ -221,6 +224,7 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         app.include_router(build_caldav_router(rt, caldav_http), prefix="/api")
         app.include_router(build_runsynergy_router(rt), prefix="/api")
         app.include_router(build_coach_runner_router(rt), prefix="/api")
+        app.include_router(build_chat_router(rt), prefix="/api")
         app.include_router(build_thresholds_router(rt), prefix="/api")
 
     @app.get("/", include_in_schema=False)
@@ -314,10 +318,49 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
     )
     if share_mode:
         return ShareGuard(guarded)
+    from vibesynergy import uploads
     from vibesynergy.api.body_limit import BodyLimit
 
+    # Share links on the own address too (#231): the same gate, guard and limits as on the
+    # public app, before the login gate. Small bodies, except the upload a link may allow.
+    shares = BodyLimit(
+        share_gate(rt),
+        larger=[(r"/vibesynergy/share/[^/]+/api/files/upload", uploads.MAX_BYTES)],
+    )
     # Login, links and resets are reached before anyone is known: small bodies only.
-    return BodyLimit(guarded, prefixes=("/auth/",))
+    return ShareMount(BodyLimit(guarded, prefixes=("/auth/",)), shares)
+
+
+SHARE_PREFIX = "/vibesynergy/share"
+
+
+def share_gate(rt: Runtime) -> ASGIApp:
+    """The share-link resolver with its share-mode portal, made once per runtime and served
+    by both the public app and the portal app (#231)."""
+    if rt.share_gate is None:
+        rt.share_gate = ShareGate(rt, create_portal_app(rt, share_mode=True))
+    return rt.share_gate
+
+
+class ShareMount:
+    """Sends ``/vibesynergy/share/…`` to the share gate and everything else to the portal,
+    so a link on the own address opens without a login (#231)."""
+
+    def __init__(self, app: ASGIApp, shares: ASGIApp) -> None:
+        self.app, self.shares = app, shares
+
+    def __getattr__(self, name: str):
+        return getattr(self.app, name)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if scope["type"] == "http" and (
+            path == SHARE_PREFIX or path.startswith(SHARE_PREFIX + "/")
+        ):
+            root = scope.get("root_path", "")
+            await self.shares(dict(scope, root_path=root + SHARE_PREFIX), receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 class ShareGuard:

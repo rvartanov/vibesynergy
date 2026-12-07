@@ -303,6 +303,10 @@ def template(template_id: str, method: Method | None = None) -> Template | None:
     if found is not None:
         return found
     values = _method(method).values(template_id)
+    # Every mobility session the knowledge base holds (#292), not only the four the library
+    # names: the same Garmin mobility workout, built from its exercises.
+    if template_id.startswith(workout_method.KB_ONLY_PREFIX + "_") and values.get("exercises"):
+        return Template(template_id, "mobility", lambda v, **_: [], garmin=_mobility)
     build = STRUCTURES.get(values.get("structure") or "")
     if build is None or values.get("sport") not in ("run", "ride", "swim"):
         return None

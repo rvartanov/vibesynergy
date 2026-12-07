@@ -30,6 +30,8 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
+from vibesynergy.core.user_datetime import format_user_date
+
 AUDIENCES = ("you", "ai")
 
 
@@ -50,6 +52,29 @@ class Release:
 # Newest first. Written by `vibesynergy update`, not by hand.
 RELEASES: tuple[Release, ...] = (
     # The next release goes below this line.
+    Release(
+        "0.1.0-beta.0.46",
+        date(2026, 12, 7),
+        (
+            "335-builder-fewer-days",
+            "335-ai-builder-preferences",
+            "339-builder-choices",
+            "339-ai-builder-choices",
+            "340-keep-place",
+            "330-put-back",
+            "330-ai-put-back",
+            "319-chat-agreed",
+            "319-ai-chat-agreed",
+            "327-running-power",
+            "327-ai-running-power",
+            "332-limits",
+            "332-ai-limits",
+            "218-chart-limits",
+            "298-portal-signin",
+            "80-retract",
+            "80-ai-retract",
+        ),
+    ),
     Release(
         "0.1.0-beta.0.45",
         date(2026, 12, 6),
@@ -1118,6 +1143,24 @@ ITEMS: tuple[Item, ...] = (
         "references and personal markers in product articles.",
     ),
     Item(
+        "331-kb-seeds",
+        "you",
+        "The knowledge base that comes with VibeSynergy is now complete in every install: the "
+        "AI coach's working method, the training methods, the season and workout methods and the "
+        "evidence. Your own additions can live in a private article that adds to a product "
+        "article and never replaces it. A product update never overwrites your own edits: it "
+        "is merged, and a conflict is shown for you to decide.",
+    ),
+    Item(
+        "331-ai-kb-seeds",
+        "ai",
+        "Knowledge-base articles have a layer: product (the same for every install) or private "
+        "(the athlete's own). vibesynergy_kb_upsert takes layer and supplements: a private "
+        "article has its own slug and rule ids and names the product article it supplements; "
+        "it never replaces a product article or rule. vibesynergy_kb_get shows layer, "
+        "supplements, supplemented_by and seed. Keep product text free of anything personal.",
+    ),
+    Item(
         "335-builder-fewer-days",
         "you",
         "The plan builder asks for fewer days: your swim days and the day of your long run "
@@ -1195,6 +1238,43 @@ ITEMS: tuple[Item, ...] = (
         "proposal_id and link.",
     ),
     Item(
+        "334-accordion-everywhere",
+        "you",
+        "On every page, opening a collapsible row closes the others in its set (settings "
+        "cards, gear cards, workout details, history lists, the AI coach's log and more), "
+        "and a row you open scrolls to the top when its title is out of sight. A closed "
+        "row shows a one-line summary after its title.",
+    ),
+    Item(
+        "336-diary-today-search",
+        "you",
+        "The Diary is now a tab of Today, and you can search it: type a word (also part of a "
+        "word) and see the notes and check-in notes that contain it, with the match marked. "
+        "Choose a period and the kind of entry; the results open one at a time. Old links to "
+        "the Diary keep working.",
+    ),
+    Item(
+        "336-ai-diary-search",
+        "ai",
+        "vibesynergy_notes takes query: it keeps only the notes and check-in notes that "
+        "contain those words (case-insensitive, parts of words). The global search finds "
+        "check-in notes too.",
+    ),
+    Item(
+        "327-running-power",
+        "you",
+        "A run test with running power also gives a running power threshold and its zones, "
+        "from your training method. Take it over on Zones & thresholds, also in Garmin and "
+        "intervals.icu if you like; each power value says what it was measured with.",
+    ),
+    Item(
+        "327-ai-running-power",
+        "ai",
+        "vibesynergy_thresholds and vibesynergy_threshold_test include threshold_power for "
+        "running (from the KB method's run_test.evaluation.power_pct and [run_power] zones) "
+        "with power_source; vibesynergy_coach_threshold_propose takes power_source.",
+    ),
+    Item(
         "332-limits",
         "you",
         "Health → Complaints has Limits: things you train around for longer, such as exercises "
@@ -1230,6 +1310,36 @@ ITEMS: tuple[Item, ...] = (
         "never for public texts.",
     ),
     Item(
+        "218-chart-limits",
+        "you",
+        "Charts colour what crosses a limit: resting heart rate well above your usual, a short "
+        "night, low readiness, pain and high blood pressure show in red (or orange for the "
+        "milder step) with a triangle or stripes, the limit as a dashed line and its meaning in "
+        "the key.",
+    ),
+    Item(
+        "298-portal-signin",
+        "you",
+        "Approving an AI app now uses your portal login: the same password, link by mail and "
+        "second step. Already logged in on that address? Then you only confirm what the app may "
+        "do. The separate passphrase is only for an installation without a portal account.",
+    ),
+    Item(
+        "373-dates",
+        "you",
+        "Dates read the same everywhere: day-month-year (12-11-2026) and the time as 19:30."
+        " Where the day matters, such as a training, a planned session, a message or an "
+        "alert, the weekday comes first: short in lists (Thu 12-11-2026 19:30), in full "
+        "where there is room.",
+    ),
+    Item(
+        "373-ai-dates",
+        "ai",
+        "Texts meant for people (notices, mail and push subjects, advice labels, group "
+        "training 'when') write dates as d-m-yyyy with a short weekday where the day "
+        'matters: "Thu 12-11-2026 19:30". Data fields stay ISO.',
+    ),
+    Item(
         "80-retract",
         "you",
         "On the Coach page you can retract a message with a reason. It leaves the feed and "
@@ -1243,6 +1353,92 @@ ITEMS: tuple[Item, ...] = (
         "a new row, nothing deleted. A retracted entry leaves the feed, the brief and the "
         "context and is no run of its task; vibesynergy_coach_entries(include_retracted=true) "
         "lists it with who, when and why.",
+    ),
+    Item(
+        "382-ai-plan-concepts",
+        "ai",
+        "Concept plans: vibesynergy_plan_concept_open opens a staged plan for a date "
+        "range with the athlete's request and choices; vibesynergy_plan_concept_write "
+        "takes weeks, targets and sessions in the shapes of revision_tune; "
+        "vibesynergy_plan_concept_check runs the plan checks on it as it would be; "
+        "vibesynergy_plan_concept is the preview; vibesynergy_plan_concept_submit "
+        "applies it as one revision with undo (the primary AI coach with approval_id, "
+        "VibeSynergy's own AI coach on the athlete's own comment or reply, an app he "
+        "allowed to apply what he agreed to in the chat; agreements and his own sessions "
+        "become proposals); "
+        "vibesynergy_plan_concept_discard sets it aside. Nothing reaches the plan "
+        "before the submit.",
+    ),
+    Item(
+        "83-ai-kb-rules-proposals",
+        "ai",
+        "vibesynergy_kb_rules gives the text of many active rules in one call (ids, "
+        "article or prefix; unknown ids in missing); vibesynergy_kb_proposals lists the "
+        "knowledge-base proposals with their status and who decided; each version in "
+        "vibesynergy_kb_get names its proposal; "
+        "vibesynergy_coach_handbook(include_rule_text=true) adds rule texts.",
+    ),
+    Item(
+        "382-ai-plan-check",
+        "ai",
+        "vibesynergy_plan_check checks the stored plan, whoever made it, against the plan "
+        "builder's invariants: the whole plan, from_week/to_week or one revision_id. Each "
+        "finding gives where, what was found, the rule it rests on and a severity (worth a "
+        "look, likely a problem); not_checked says what could not be read reliably. The "
+        "plan writes and revision_tune return findings for the weeks they touched. "
+        "Information only: nothing is refused.",
+    ),
+    Item(
+        "169-update-limit",
+        "you",
+        'Settings → AI coach has a tick box "Limit updates to n per day", on by default with '
+        "10. A number you saved before stays. Untick it and there is no daily limit: only "
+        "your monthly budget stops updates, and quick changes still make one update.",
+    ),
+    Item(
+        "169-ai-update-limit",
+        "ai",
+        "vibesynergy_coach_state has update_limit (limited, max_runs, runs_today): the "
+        "athlete's daily limit on automatic advice updates. limited=false means no daily "
+        "limit; only the monthly budget stops updates.",
+    ),
+    Item(
+        "296-period-picker",
+        "you",
+        "Every page with charts now chooses its period the same way, with the picker the "
+        "Health pages had: the same choices, from 7 days to all time or your own dates. "
+        "Training → Form and Performance use it too, one choice for all charts on the page, "
+        "and each page remembers what you chose last.",
+    ),
+    Item(
+        "382-chat",
+        "you",
+        "Chat with your AI coach from every page: the speech-bubble button at the top "
+        "opens it. Ask about your training, your plan or how you feel; what you ask it to "
+        "change is done at once and shows an Undo. What you type stays until you send it, "
+        "the answer comes in as it is written, and each answer shows what it cost.",
+    ),
+    Item(
+        "382-ai-chat-history",
+        "ai",
+        "vibesynergy_chat_history reads the athlete's chat with the AI coach in "
+        "VibeSynergy: the rolling summary and a page of messages with what each answer "
+        "did and its undo.",
+    ),
+    Item(
+        "325-closing-line",
+        "you",
+        "Every text VibeSynergy publishes on Strava or Garmin now ends with a link to "
+        "VibeSynergy and its slogan, in English. It cannot be switched off or changed, so "
+        "the opening and closing line settings are gone. Texts already published change at "
+        "their next publication; restoring your own text removes the block with the line.",
+    ),
+    Item(
+        "325-ai-closing-line",
+        "ai",
+        "Published activity blocks end with a fixed closing line (product link and slogan). "
+        "vibesynergy_activity_publication_preview and vibesynergy_activity_publish show it in "
+        "the text; the publication opener and closer settings are removed.",
     ),
 )
 
@@ -1352,5 +1548,5 @@ def stamp_changelog(text: str, version: str, day: date) -> str:
     body = after.lstrip("\n")
     empty = not body or body.startswith("## ")
     lines = "Small fixes behind the scenes.\n\n" if empty else ""
-    stamped = f"{heading}\n## {version} {DASH} {day.day}-{day.month}-{day.year}\n\n{lines}"
+    stamped = f"{heading}\n## {version} {DASH} {format_user_date(day)}\n\n{lines}"
     return before + stamped + body

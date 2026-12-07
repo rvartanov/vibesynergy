@@ -30,9 +30,9 @@ test("an earlier version is marked replaced and linked to its own report, withou
 });
 
 test("the report page says whether a version is current or replaced", () => {
-  const view = { entry_id: 1053, date: "2026-11-19", label: "Advice for today – Thu 19 Nov", stamp: "Updated 09:57, your night is in", state: "colour", colour: "green", colour_name: "Green", headline: "Well recovered", verdict: "Green – Well recovered", status: "current", current_id: 1053 };
+  const view = { entry_id: 1053, date: "2026-11-19", label: "Advice for today – Thu 19-11-2026", stamp: "Updated 09:57, your night is in", state: "colour", colour: "green", colour_name: "Green", headline: "Well recovered", verdict: "Green – Well recovered", status: "current", current_id: 1053 };
   const current = reportHeadHtml(view, versions);
-  assert.match(current, /Advice for today – Thu 19 Nov/);
+  assert.match(current, /Advice for today – Thu 19-11-2026/);
   assert.match(current, /Updated 09:57, your night is in/);
   assert.doesNotMatch(current, /data-thread-status="/);
   const old = reportHeadHtml({ ...view, entry_id: 1018, status: "replaced" }, versions);

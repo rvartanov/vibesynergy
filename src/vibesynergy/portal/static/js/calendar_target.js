@@ -1,6 +1,7 @@
 // The calendar your plan is copied onto (Settings → Publishing and sync): the sessions,
 // races and events of your VibeSynergy plan for the whole season (#229). Before #229 this
 // copied the Garmin schedule; those older copies are replaced from today on.
+import { shortText, summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, userDate } from "./format.js";
 import { t } from "./i18n.js";
@@ -76,7 +77,7 @@ export async function garminTargetSettings(el, { stale, status, sources = false 
     const actionRows = listed.length
       ? `<ul class="trends">${listed
         .map(
-          (action) => `<li><b>${esc(actionWord(action.op))}</b> · ${esc(action.title || t("Workout"))}${action.event_date ? ` · ${esc(userDate(action.event_date))}` : ""}<details><summary>${t("Details")}</summary><code>${esc(action.origin_id || "")}</code></details></li>`,
+          (action) => `<li><b>${esc(actionWord(action.op))}</b> · ${esc(action.title || t("Workout"))}${action.event_date ? ` · ${esc(userDate(action.event_date))}` : ""}<details name="calendar-actions"><summary>${t("Details")} ${summarySpan(shortText(action.origin_id || "", 24))}</summary><code>${esc(action.origin_id || "")}</code></details></li>`,
         )
         .join("")}</ul>`
       : "";

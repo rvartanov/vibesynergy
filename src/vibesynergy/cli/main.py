@@ -204,6 +204,15 @@ def init(
     rt.migrate()
     console.print(f"Data directory {rt.settings.data_dir}")
     console.print(f"Database schema at revision {db.current_revision(rt.engine)}")
+    from vibesynergy.query import kb_seeds
+
+    # The product knowledge base (#331): a new install gets every seed article. On an
+    # existing one this only adds what is missing; `vibesynergy kb sync` does the rest.
+    counts = kb_seeds.sync(rt.engine, create_only=True)["counts"]
+    console.print(
+        "Knowledge base (only missing articles are written here; `vibesynergy kb sync` "
+        "for the rest): " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
+    )
     from vibesynergy.query import auth
 
     if email and auth.account(rt.engine) is None:
@@ -680,7 +689,10 @@ def _move_icu_key_from_env(rt) -> None:
 @app.command()
 def serve(
     host: Annotated[str, typer.Option(help="Address to listen on.")] = "127.0.0.1",
-    port: Annotated[int, typer.Option(help="Port (the Funnel forwards /vibesynergy here).")] = 8448,
+    port: Annotated[
+        int | None,
+        typer.Option(help="Port of the service (default: [server] port in the config)."),
+    ] = None,
     worker: Annotated[bool, typer.Option(help="Run queued jobs in this process.")] = True,
     schedule: Annotated[bool, typer.Option(help="Queue periodic syncs ([schedule]).")] = True,
     portal: Annotated[
@@ -713,6 +725,8 @@ def serve(
     from vibesynergy.sync.scheduler import Scheduler
 
     rt = _runtime(config)
+    if port is None:
+        port = rt.settings.service_port
     _score_open_predictions(rt)
     _move_icu_key_from_env(rt)
     stop = threading.Event()
@@ -854,20 +868,26 @@ def mcp(
 ) -> None:
     """Run the MCP server over stdio (for local clients), or print the connector address.
 
-    The address (--url) is safe to share: apps must be approved with your passphrase.
+    The address (--url) is safe to share: apps must be approved by logging in with your
+    portal account (or with the passphrase, while there is no account).
     """
     if ctx.invoked_subcommand:
         return
     rt = _runtime(config)
-    base = rt.settings.public_url or "http://127.0.0.1:8448"
+    base = rt.settings.public_url or f"http://127.0.0.1:{rt.settings.service_port}"
     if url:
         if not rt.settings.public_url:
             _fail("Set [server] public_url first; OAuth needs the public address.")
         print(f"{base}/vibesynergy/mcp")
-        if not SecretStore(rt.settings.secrets_dir, "mcp").get("passphrase"):
+        from vibesynergy.query import auth
+
+        if auth.account(rt.engine) is None and not SecretStore(rt.settings.secrets_dir, "mcp").get(
+            "passphrase"
+        ):
             console.print(
-                "[yellow]No passphrase yet. Set it in the portal: "
-                "Settings → Sharing → Coach apps.[/]"
+                "[yellow]No portal account yet, so apps cannot be approved. Create it with "
+                "`vibesynergy init --email …`, or set a passphrase in Settings → Sharing → "
+                "Coach apps.[/]"
             )
         return
     from vibesynergy.mcp.identity import reset_connection, set_connection
@@ -881,14 +901,32 @@ def mcp(
         reset_connection(tokens)
 
 
+def _has_portal_account(rt) -> bool:
+    from vibesynergy.query import auth
+
+    try:
+        return auth.account(rt.engine) is not None
+    except Exception:  # no schema yet (require_schema=False): no account either
+        return False
+
+
 @mcp_app.command("set-passphrase")
 def mcp_set_passphrase(config: ConfigOpt = None) -> None:
-    """Set (or change) the passphrase that approves apps. Existing approvals stay valid."""
+    """Set (or change) the passphrase that approves apps without a portal account.
+
+    With a portal account you approve apps by logging in with it, and the passphrase is not
+    used. Existing approvals stay valid either way.
+    """
     import getpass
 
     from vibesynergy.api import oauth
 
     rt = _runtime(config, require_schema=False)
+    if _has_portal_account(rt):
+        console.print(
+            "[yellow]There is a portal account: apps are approved by logging in with it, "
+            "and this passphrase is not used for that.[/]"
+        )
     first = getpass.getpass(f"New passphrase (at least {oauth.MIN_PASSPHRASE} characters): ")
     if getpass.getpass("Again: ") != first:
         _fail("The two entries differ; nothing changed.")

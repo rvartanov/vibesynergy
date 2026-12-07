@@ -5,9 +5,10 @@
 // its cause, what it says (a large change beyond the horizon, a setting that did not fit),
 // the per-week before and after, and the shared actions of change_entry.js: undo the whole
 // revision ("Herstellen") or comment on it ("Commentaar geven"), with your AI coach's answers.
+import { summarySpan } from "./accordion.js";
 import { get } from "./api.js";
 import { holdsInput } from "./dirty_forms.js";
-import { dayMonth, esc, hoursMinutes, isNum, longDate, userDate, userDateTime } from "./format.js";
+import { esc, hoursMinutes, isNum, longDate, shortDate, shortDay, userDate, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 import { sportLabel } from "./symbols.js";
 import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
@@ -50,19 +51,19 @@ function plannedText(planned) {
 
 function raceText(race) {
   const what = race.priority ? `${t(PRIORITY[race.priority])}: ` : "";
-  return `${what}${race.name} (${dayMonth(race.date)})`;
+  return `${what}${race.name} (${shortDay(race.date)})`;
 }
 
 function eventText(event) {
   const kind = EVENT_KINDS[event.kind] ? `${t(EVENT_KINDS[event.kind])}: ` : "";
-  const when = event.end_date && event.end_date !== event.date ? `${dayMonth(event.date)} – ${dayMonth(event.end_date)}` : dayMonth(event.date);
+  const when = event.end_date && event.end_date !== event.date ? `${shortDay(event.date)} – ${shortDay(event.end_date)}` : shortDay(event.date);
   return `${kind}${event.name} (${when})`;
 }
 
 // The first week beyond the horizon carries the mark; the weeks after it say it to a screen
 // reader only, so the table does not repeat it on every row.
 function weekRowHtml(week, index, weeks) {
-  const name = week.n != null ? t("Week {n}", { n: week.n }) : t("Week of {date}", { date: dayMonth(week.monday) });
+  const name = week.n != null ? t("Week {n}", { n: week.n }) : t("Week of {date}", { date: shortDate(week.monday) });
   const firstBeyond = week.horizon === "beyond" && weeks[index - 1]?.horizon !== "beyond";
   let tentative = "";
   if (firstBeyond) tentative = `<span class="chip">${esc(t(TENTATIVE))}</span>`;
@@ -74,7 +75,7 @@ function weekRowHtml(week, index, weeks) {
     ...week.events.map((e) => `<li>${esc(eventText(e))}</li>`),
   ].join("");
   return `<tr${week.current ? ' aria-current="true" class="season-now"' : ""}${week.horizon === "beyond" ? ' data-tentative' : ""}>
-    <th scope="row">${esc(name)}<div class="sub">${esc(dayMonth(week.monday))}</div>${marks ? `<div>${marks}</div>` : ""}</th>
+    <th scope="row">${esc(name)}<div class="sub">${esc(shortDate(week.monday))}</div>${marks ? `<div>${marks}</div>` : ""}</th>
     <td>${esc(week.phase || "–")}</td>
     <td>${esc(week.kind ? t(KINDS[week.kind] || week.kind) : "–")}</td>
     <td>${esc(hours || "–")}</td>
@@ -116,22 +117,22 @@ function targetText(target) {
 
 function sessionLines(week) {
   const lines = [];
-  for (const s of week.added) lines.push(t("Added: {name}, {date}", { name: s.name || "", date: dayMonth(s.date) }));
-  for (const s of week.changed) lines.push(t("Changed: {name}, {date}", { name: s.name || "", date: dayMonth(s.date) }));
-  for (const s of week.moved) lines.push(t("Moved: {name}, {from} to {date}", { name: s.name || "", from: dayMonth(s.from), date: dayMonth(s.date) }));
-  for (const s of week.removed) lines.push(t("Taken out: {name}, {date}", { name: s.name || "", date: dayMonth(s.date) }));
+  for (const s of week.added) lines.push(t("Added: {name}, {date}", { name: s.name || "", date: shortDay(s.date) }));
+  for (const s of week.changed) lines.push(t("Changed: {name}, {date}", { name: s.name || "", date: shortDay(s.date) }));
+  for (const s of week.moved) lines.push(t("Moved: {name}, {from} to {date}", { name: s.name || "", from: shortDay(s.from), date: shortDay(s.date) }));
+  for (const s of week.removed) lines.push(t("Taken out: {name}, {date}", { name: s.name || "", date: shortDay(s.date) }));
   return lines;
 }
 
 function diffHtml(weeks) {
   if (!weeks?.length) return `<p class="sub">${esc(t("No week changed."))}</p>`;
   const rows = weeks.map((w) => {
-    const name = w.week != null ? t("Week {n}", { n: w.week }) : t("Week of {date}", { date: dayMonth(w.monday) });
+    const name = w.week != null ? t("Week {n}", { n: w.week }) : t("Week of {date}", { date: shortDate(w.monday) });
     const week = w.before || w.after
       ? `<p>${esc(t("Before"))}: ${esc(stateText(w.before))}<br>${esc(t("After"))}: ${esc(stateText(w.after))}</p>`
       : "";
     const more = [...(w.targets || []).map(targetText), ...sessionLines(w)];
-    return `<li><b>${esc(name)}</b> <span class="sub">${esc(dayMonth(w.monday))}</span>${week}${more.length ? `<ul>${more.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</li>`;
+    return `<li><b>${esc(name)}</b> <span class="sub">${esc(shortDate(w.monday))}</span>${week}${more.length ? `<ul>${more.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</li>`;
   }).join("");
   return `<ul class="plain season-diff">${rows}</ul>`;
 }
@@ -154,7 +155,7 @@ function revisionHtml(change, { canAct, focus, open }) {
     <p class="sub">${esc(userDateTime(change.at))} · ${esc(author)}</p>
     <p>${esc(change.title)}</p>
     ${flags.length ? `<ul class="season-flags">${flags.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : ""}
-    <details class="collapsible"${open ? " open" : ""}><summary>${esc(t("What changed, per week"))}</summary>${diffHtml(change.diff?.weeks)}</details>
+    <details class="collapsible" name="season-revisions"${open ? " open" : ""}><summary>${esc(t("What changed, per week"))} ${summarySpan(t("{n} weeks", { n: (change.diff?.weeks || []).length }))}</summary>${diffHtml(change.diff?.weeks)}</details>
     ${changeEntryHtml(change, { canAct, body: false, link: false })}
   </article>`;
 }

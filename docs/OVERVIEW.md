@@ -26,7 +26,7 @@ A short map of the code. Details: [MCP.md](MCP.md) (MCP contract), [EVENTS.md](E
 
 ## Running
 
-- **Ports:** API, webhooks and MCP on `127.0.0.1:8448`; the portal on `127.0.0.1:8447`.
+- **Ports:** API, webhooks and MCP on `127.0.0.1` at `[server] port` (default 8448); the portal on `127.0.0.1:8447`.
 - **Exposure:** optional, through Tailscale Funnel on the path `/vibesynergy` only (MCP at
   `/vibesynergy/mcp`); the portal stays on your own network.
 - **Config:** `~/.config/vibesynergy/config.toml`; credentials entered in the portal are

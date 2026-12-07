@@ -309,9 +309,11 @@ def names_text(names: list[str], tr: Any) -> str:
 def alert_text(item: dict[str, Any], tr: Any, timezone: str = "UTC") -> str:
     """What the alert says: the mirror, the sessions, since when, the writer when known, and
     whether VibeSynergy stopped putting the plan back."""
-    from vibesynergy.core.user_datetime import format_user_datetime
+    from vibesynergy.core.user_datetime import format_user_day_time
 
-    since = format_user_datetime(datetime.fromisoformat(item["since"]), timezone)
+    since = format_user_day_time(
+        datetime.fromisoformat(item["since"]), getattr(tr, "lang", "en"), timezone
+    )
     where = tr(LABELS.get(item["mirror"], item["mirror"]))
     names = names_text(item["names"], tr)
     head = tr(

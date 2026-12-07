@@ -3,6 +3,7 @@
 // The personal calendar link (Mijn gegevens → Agendalink) stays as the fallback and carries the
 // group trainings he gives as coach. Both are secrets kept encrypted on the server; the page
 // only learns whether each is set, the host and the role per running group.
+import { summarySpan } from "./accordion.js";
 import { post } from "./api.js";
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -41,7 +42,7 @@ export function runsynergyConnectHtml(src) {
   return `<div data-source-connect data-runsynergy-connect data-autosave-skip>
     <p class="sub">${esc(t("The group trainings you give come from RunSynergy. Each one becomes a workout proposal for your Training geven session, with the times of the group schedule."))}</p>
     <div data-runsynergy-mcp>${mcpHtml(mcp, server)}</div>
-    <details${hasLink || mcp.linked ? "" : " open"}><summary>${esc(summary)}</summary>
+    <details name="source-runsynergy"${hasLink || mcp.linked ? "" : " open"}><summary>${esc(summary)} ${summarySpan(hasLink || mcp.linked ? t("Connected") : t("Not connected"))}</summary>
     <label>${t("Calendar link")} <input class="btn" name="runsynergy_url" type="password" autocomplete="off" spellcheck="false" maxlength="600" placeholder="${esc(hasLink ? t("saved") : "https://…/agenda/….ics")}" aria-describedby="runsynergy-note"></label>
     <p class="sub" id="runsynergy-note">${esc(t("Find it in RunSynergy under My details → Calendar link. Anyone with the link can read your schedule, so it is kept encrypted."))}</p>
     <p><button class="btn primary" type="button" data-save-runsynergy>${t("Save link")}</button></p>

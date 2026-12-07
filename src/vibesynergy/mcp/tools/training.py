@@ -286,7 +286,7 @@ def register(kit: ToolKit) -> None:
         changed_because to vibesynergy_coach_write. continuity lists gaps between the
         thread and what was sent (a notice without its entry, a replaced version in a
         notice, a later version without its reason); empty when all is in line.
-        advice.label names the day the advice is for ("Advice for today - Fri 20 Nov",
+        advice.label names the day the advice is for ("Advice for today - Fri 20-11-2026",
         #138); advice.view is the one view every place shows (#147): stamp (when and why
         this version came), state (colour, or done once the day's sessions are done and
         your version says so), verdict, recovery, notice and push. advice_tomorrow is
@@ -386,7 +386,7 @@ def register(kit: ToolKit) -> None:
         (priority_origin saved or unset); the primary race is the next A race; extra.garmin
         names a Garmin copy and intervals_id the intervals.icu copy. group_trainings: the
         RunSynergy group trainings matched to a "Training geven" session, each with its
-        date, start (local HH:MM or null), when (e.g. "Thu 20 Nov, 19:30"), state
+        date, start (local HH:MM or null), when (e.g. "Thu 20-11-2026 19:30"), state
         (proposed: a workout waiting for the athlete's yes in the portal; adopted;
         cancelled), past (its moment has gone by), same_day (the plan's other sessions that
         day) and the workout text. runsynergy_trainings: every RunSynergy training in the

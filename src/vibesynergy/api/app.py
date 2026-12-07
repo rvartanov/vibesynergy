@@ -34,6 +34,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from vibesynergy import alerts
+from vibesynergy.core import app_icons
 from vibesynergy.core.secrets import SecretStore
 from vibesynergy.core.timeutil import Window, today_in, utc_now
 from vibesynergy.runtime import Runtime
@@ -116,7 +117,8 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
     )
     router = APIRouter()
     if mcp_app is not None and settings.public_url:
-        # MCP with OAuth 2.1 at <public_url>/vibesynergy/mcp; approval by passphrase.
+        # MCP with OAuth 2.1 at <public_url>/vibesynergy/mcp; approval with the portal account
+        # (#298), or the passphrase while no account exists.
         from starlette.routing import Route
 
         from vibesynergy.api import oauth
@@ -126,6 +128,7 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
             SecretStore(settings.secrets_dir, "mcp"),
             issuer=f"{settings.public_url}/vibesynergy",
             resource=f"{settings.public_url}/vibesynergy/mcp",
+            rt=rt,
         )
         app.state.oauth = provider
         app.router.routes.extend(oauth.routes(provider))
@@ -177,6 +180,26 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
         if request.headers.get("if-none-match") == headers["ETag"]:
             return Response(status_code=304, headers=headers)
         return Response(content=body, media_type="text/calendar; charset=utf-8", headers=headers)
+
+    @router.get("/icons/{name}")
+    def app_icon(name: str) -> Response:
+        """The app icons the MCP server announces; public, like the favicon."""
+        found = app_icons.icon_path(name)
+        if found is None:
+            raise HTTPException(404)
+        return Response(
+            found[0].read_bytes(),
+            media_type=found[1],
+            headers={"Cache-Control": app_icons.CACHE_CONTROL},
+        )
+
+    @router.get("/favicon.ico")
+    def favicon() -> Response:
+        return Response(
+            (app_icons.ICON_DIR / app_icons.FAVICON_ICO).read_bytes(),
+            media_type="image/x-icon",
+            headers={"Cache-Control": app_icons.CACHE_CONTROL},
+        )
 
     @router.get("/health")
     def health() -> dict:
@@ -486,9 +509,9 @@ def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
         # routes above. First in the route list, so no other mount can take these paths.
         from starlette.routing import Mount
 
-        from vibesynergy.portal.app import ShareGate, create_portal_app
+        from vibesynergy.portal.app import share_gate
 
-        gate = ShareGate(rt, create_portal_app(rt, share_mode=True))
+        gate = share_gate(rt)
         app.router.routes[0:0] = [Mount("/vibesynergy/share", app=gate), Mount("/share", app=gate)]
     return _limit_bodies(_gzip_api(app))
 

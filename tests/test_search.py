@@ -78,3 +78,38 @@ def test_search_api(runtime) -> None:
         "activities",
         "notes",
     }
+
+
+def test_diary_search_finds_notes_and_checkin_notes(runtime):
+    from datetime import date
+
+    from vibesynergy.query import journal
+    from vibesynergy.query.periods import Window
+
+    day = date(2026, 3, 2)
+    journal.add_note(runtime.engine, text="Sore Hamstring after hills", start=day, tags=["stress"])
+    journal.add_note(runtime.engine, text="Easy week", start=day)
+    journal.set_checkin(runtime.engine, day, note="felt a HAMSTRING twinge")
+    span = Window(date(2026, 1, 1), date(2026, 12, 31))
+    both = journal.search_entries(runtime.engine, span, "hamstr")
+    assert [n["text"] for n in both["notes"]] == ["Sore Hamstring after hills"]
+    assert len(both["checkins"]) == 1
+    assert journal.search_entries(runtime.engine, span, "hamstr", "note")["checkins"] == []
+    assert journal.search_entries(runtime.engine, span, "STRESS")["notes"]
+    assert journal.search_entries(runtime.engine, span, "  ") == {"notes": [], "checkins": []}
+    from vibesynergy.query import search
+
+    hits = search.search(runtime, "hamstring")["groups"][0]["hits"]
+    assert len(hits) == 2
+
+
+def test_diary_route_search(runtime):
+    from vibesynergy.query import journal
+
+    journal.add_note(runtime.engine, text="Cold since yesterday", start=date(2026, 3, 2))
+    client = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    ok = client.get("/api/diary", params={"period": "all", "q": "OLD sin"}).json()["data"]
+    assert [n["text"] for n in ok["notes"]] == ["Cold since yesterday"]
+    assert ok["query"] == "OLD sin" and ok["events"] == []
+    bad = client.get("/api/diary", params={"period": "all", "q": "x", "kind": "zzz"})
+    assert bad.status_code >= 400

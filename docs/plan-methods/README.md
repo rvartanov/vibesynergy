@@ -13,8 +13,8 @@ text is Dutch (with `en` where the existing workout method also has it).
   `[races.*]`, `[builder]` and `[pattern]`. A method article **overrides** `[races.*]`,
   `[builder]`-values and `[pattern]` for the season it drives. Order of precedence:
   athlete's builder choice > method article > `season-method` > nothing (no code values; #155).
-- Shared new workout templates go into the `workout-method` article (see
-  `workout-method-additions.md`); a method's own templates (ids prefixed with the method id,
+- Shared new workout templates go into the `workout-method` article (its seed,
+  `docs/workout-method.md`, holds them); a method's own templates (ids prefixed with the method id,
   for example `maf_run`) live in its own article under `[templates.<id>]` with exactly the
   existing template shape plus `structure` (below). The workout library looks up a template
   id in `workout-method` first, then in the method articles.
@@ -439,10 +439,10 @@ applies = { triathlon = ["middle", "full"] }
 ## What the code reads now (#253)
 
 This folder holds the seed texts: one file per knowledge-base article (`method-<id>.md`,
-`plan-builder-help.md`) and the shared templates to add to the `workout-method` article
-(`workout-method-additions.md`). They are not loaded by the code: the articles live in the
-knowledge base and change there (a grounded change the athlete approves). The tests load
-these files into a fresh knowledge base. Reader: `src/vibesynergy/query/plan_methods.py`.
+`plan-builder-help.md`). The shared templates of the methods are in the seed of the
+`workout-method` article (`docs/workout-method.md`). The articles live in the knowledge base
+and change there; the seed sync (`vibesynergy kb sync`, `docs/kb/README.md`) brings a new
+seed to an install with a three-way merge and never overwrites the install's own edits. Reader: `src/vibesynergy/query/plan_methods.py`.
 
 Next to the shape above:
 
@@ -498,7 +498,7 @@ Next to the shape above:
 - `hard_days.per_week` is enforced: a hard session on a day beyond the limit, or closer than
   `min_gap_h` to a kept one, becomes its `easier` template (or goes). Tests, strength (unless
   `strength_counts`), mobility, core and fixed moments do not count.
-- Read but not yet acted on (the method is still offered): `season.extend`,
+- Read but not acted on by the builder (the method is still offered): `season.extend`,
   `season.shorten_order`, `season.skip_phase1_if_trained`, `season.hours_curve` (the hours
   rise anyway), phase `weeks` bounds, `intensity` (shown on the week and given to the AI
   coach, not checked against the sessions), `needs`, pattern `slot` (am/pm),
