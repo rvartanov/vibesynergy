@@ -2,7 +2,7 @@
 // and the tabs Knowledge, Methods & rules, Memory, Change log and Settings.
 import { get, post } from "../api.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
-import { esc, longDate, sportName, userDate, userDateTime } from "../format.js";
+import { dayDateTime, esc, longDate, shortDay, sportName, userDateTime } from "../format.js";
 import { coachMemory, coachSettings } from "../coach_settings.js";
 import { coachHeadHtml, coachShell } from "../coach_tabs.js";
 import { coachRunnerSettings } from "../coach_runner_settings.js";
@@ -419,10 +419,10 @@ function revisionLine(plan) {
 function planChangeLine(plan) {
   if (!plan || !plan.action) return "";
   const name = plan.name || "";
-  const date = userDate(plan.date);
+  const date = shortDay(plan.date);
   const sport = plan.sport ? sportName(plan.sport) : "";
   if (plan.action === "session_move" || (plan.action === "session_change" && plan.from_date)) {
-    return t("Session moved: {name}, {from} to {date}", { name, from: userDate(plan.from_date), date });
+    return t("Session moved: {name}, {from} to {date}", { name, from: shortDay(plan.from_date), date });
   }
   if (plan.action === "session_add") return t("Session added: {name}, {date}", { name, date });
   if (plan.action === "session_change") return t("Session changed: {name}, {date}", { name, date });
@@ -498,7 +498,7 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
   // (#147), the same words as its notice; any other message keeps its type and time.
   const view = entry.advice_view || null;
   const type = view ? t("Advice") : t(COACH_ENTRY_TYPES[entry.entry_type] || entry.entry_type);
-  const when = entry.at ? userDateTime(entry.at) : "";
+  const when = entry.at ? dayDateTime(entry.at) : "";
   // Only "out of date" is worth a chip; the rest of the bookkeeping sits in Details.
   const stale = entry.freshness === "stale" ? ` <span class="chip warning">${esc(t(COACH_FRESHNESS.stale))}</span>` : "";
   // An advisory AI coach's entry (#118): in the same day thread, marked, with who wrote it.

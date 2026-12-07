@@ -5,7 +5,7 @@
 // changed, why, and two actions, "Herstellen" (undo) and "Commentaar geven" (a comment your
 // AI coach reads at its next run).
 import { post } from "./api.js";
-import { esc, userDateTime } from "./format.js";
+import { dayDateTime, esc } from "./format.js";
 import { N, t } from "./i18n.js";
 import { linesHtml } from "./kb_diff.js";
 
@@ -47,7 +47,7 @@ function diffHtml(diff) {
 function commentsHtml(comments) {
   if (!comments?.length) return "";
   return `<ul class="change-comments">${comments.map((comment) => `<li>
-      <p><span class="sub">${esc(comment.author === "user" ? t("You") : t("AI coach"))} · ${esc(userDateTime(comment.at))}</span><br>${esc(comment.text)}</p>
+      <p><span class="sub">${esc(comment.author === "user" ? t("You") : t("AI coach"))} · ${esc(dayDateTime(comment.at))}</span><br>${esc(comment.text)}</p>
       ${comment.answer ? `<p class="change-answer"><span class="sub">${esc(t("Answer from your AI coach"))}</span><br>${esc(comment.answer)}</p>` : ""}
     </li>`).join("")}</ul>`;
 }
