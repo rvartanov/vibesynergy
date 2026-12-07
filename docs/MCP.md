@@ -86,7 +86,7 @@ provider or model, and the server enforces them for every write tool
 ## App icon
 
 When `[server] public_url` is set, `initialize` returns `serverInfo.icons` and `websiteUrl`
-(MCP 2025-11-25): PNG icons of 48x48 and 192x192 and the SVG (`sizes: "any"`), each an absolute
+(MCP spec `2025-11-25`): PNG icons of 48x48 and 192x192 and the SVG (`sizes: "any"`), each an absolute
 https address under `<public_url>/vibesynergy/icons/`. Without a public address no icons are
 announced. The service serves these files, and `/favicon.ico` (also under `/vibesynergy/`),
 without login and with a 30-day cache. Whether an AI app draws the icon, or looks up the
