@@ -188,8 +188,8 @@ def last_update_log(data_dir: Path, lines: int = 12) -> dict[str, Any] | None:
 
 
 def start_update(rt) -> dict[str, Any]:
-    """Start the update unit. Refused without one, while it runs, while a job runs, or when
-    there is nothing new."""
+    """Start the update unit. Refused without one, while it runs, while a job or an AI coach
+    turn runs, or when there is nothing new."""
     from vibesynergy import updater
 
     kind = updater.installed()["kind"]
@@ -202,6 +202,10 @@ def start_update(rt) -> dict[str, Any]:
 
     if blocking_job(rt.jobs):
         raise ValueError("A job is running; try again when it has finished.")
+    from vibesynergy.coach_runner import restart
+
+    if restart.busy(rt.engine):  # a restart would cut its turn off (#422)
+        raise ValueError("The AI coach is working on an answer; try again when it has finished.")
     news = updates()
     if news is not None and not news["behind"]:
         raise ValueError("Already up to date.")

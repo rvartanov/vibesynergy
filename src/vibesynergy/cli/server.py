@@ -23,6 +23,11 @@ class ServiceServer(uvicorn.Server):
         self._exit_watchdog_started = False
 
     def _force_exit(self) -> None:
+        # A running AI coach turn first gets its safe point and records it (#422): at most
+        # DRAIN_SECONDS + HARD_SECONDS, at once when none runs; systemd allows 90 seconds.
+        from vibesynergy.coach_runner import restart
+
+        restart.wait_for_turns()
         threading.Event().wait(self.EXIT_DEADLINE)
         # The signal handler starts this only after setting stop. A synchronous AnyIO
         # worker can outlive Uvicorn and Python will otherwise wait for it forever.
@@ -32,6 +37,9 @@ class ServiceServer(uvicorn.Server):
         # Stop queue claims and scheduling as soon as shutdown begins, rather than after
         # Uvicorn has waited for open HTTP connections and application shutdown.
         self._stop.set()
+        from vibesynergy.coach_runner import restart
+
+        restart.request_stop()  # AI coach turns end at their next safe point
         if not self._exit_watchdog_started:
             self._exit_watchdog_started = True
             threading.Thread(target=self._force_exit, name="shutdown-deadline", daemon=True).start()

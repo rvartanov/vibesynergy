@@ -21,6 +21,9 @@ The short "What changed" the portal shows after an update is in
   blocks the day, a training you give counts as light load. Your AI coach makes "every
   Tuesday I give a training" one repeating event, and intervals.icu gets the dates of the
   next 8 weeks.
+- Chat: a full-season plan check no longer ends the turn with an error. The check result
+  reaches the AI coach as shorter, valid JSON (one Dutch/English sentence, rule texts once),
+  and the chat notes the checked concept from the call itself, so showing the plan works.
 - AI providers as in one list for all apps: Settings → AI coach offers Anthropic (Claude),
   OpenAI, Google (Gemini), xAI (Grok), OpenRouter and a local server, in that order. Google
   takes an API key; OpenRouter an API key or **Sign in with OpenRouter** (you approve
@@ -66,6 +69,15 @@ The short "What changed" the portal shows after an update is in
   changed by another app when it really changed after VibeSynergy wrote it. If your
   intervals.icu copy was stopped by this false alarm, the update lifts the stop by itself.
 - The chat shows what your AI coach changed in an answer as one collapsed line ("5 changes made") instead of a stack of identical lines (#423). Opened, each change says what it is (the race and its date, the session and its day, the first words of a memory note, and from what to what), with its own Undo and Comment; several writes to the same thing become one entry, and "Undo everything from this answer" appears where every change can be undone. A change waiting for you stays visible above the line.
+- An update no longer cuts off your AI coach in the middle of an answer (#422).
+  `vibesynergy update` waits (up to 15 minutes, with one line saying what runs and since
+  when) until a chat answer or a scheduled report is finished; `--no-wait` stops at once
+  with that message and `--force` updates anyway. **Update now** says the AI coach is busy;
+  try again when it is done. When the service stops anyway, a running answer ends
+  after its current step and keeps what it made; after the restart the chat says the
+  answer was interrupted and what was kept (for a plan: how many weeks are written, the
+  concept stays open), and a plan you asked for goes on by itself, once. A scheduled
+  report that had not written anything yet is simply tried again.
 - Making a plan in the chat no longer stops halfway with "this answer reached its length
   limit" (#382): your AI coach's answers have no length limit of their own any more. An
   answer that runs out at the model's own limit goes on by itself, a plan is finished in the
