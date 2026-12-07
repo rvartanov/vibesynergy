@@ -178,6 +178,26 @@ def open_section(page, key: str) -> None:
     )
 
 
+def open_plan_group(page, key: str) -> None:
+    """Open a group of the one plan form (#433) the keyboard way: its summary row, then
+    Enter. The groups (goal, sports, time, method, tests, rhythm, fixed, prefs, races) are
+    closed rows, one open at a time, so a field in one is reached this way."""
+    group = page.locator(
+        f"[data-plan-request] details[data-fn-group='{key}'],"
+        f" [data-plan-request] details[data-plan-detail='{key}']"
+    )
+    if group.evaluate("d => d.open"):
+        return
+    group.locator(":scope > summary").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_function(
+        """key => document.querySelector(
+          `details[data-fn-group='${key}'], details[data-plan-detail='${key}']`).open""",
+        arg=key,
+        timeout=5000,
+    )
+
+
 def wait_for_portal(base: str, *, alive=None, log=None, seconds: float = 30) -> None:
     """Wait until ``base`` answers as a VibeSynergy portal (``/version`` has a build id)."""
     _wait_json(f"{base}/version", lambda body: "build_id" in body, alive, log, seconds)

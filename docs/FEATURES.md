@@ -636,7 +636,7 @@ Details: [SOURCES.md](SOURCES.md).
   back unchanged is fine (it stays ignored), a new value is refused, and `[]` removes it.
   #339 adds at most sessions a day, two sessions on one day, the strength days and how
   often and on which days for mobility and core to these.
-- **The plan builder in sections** (#270, #334, #339; on Plan settings since #417): six closed rows with a one-line
+- **The plan builder in sections** (#270, #334, #339; for a shared read-only plan since #433; its settings are groups of the one plan form): six closed rows with a one-line
   summary, the first open: Doel en sport, Methode (with the strength, mobility and core
   ticks), Uren en trainingsdagen, Vaste momenten, Voorkeuren, Wedstrijden. They are one accordion: opening a section closes the
   others and, when its title is out of sight, scrolls it to the top; a closed section keeps
@@ -977,7 +977,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   what you add: strength, mobility and core, or nothing extra), Days and time (training
   days, time a week) and Method (a method or "let the AI coach choose"). Below them a small
   field, "Anything to add?", for anything in your own words; then one **Make my plan**
-  button that sends the choices and your words together. The chat's own plan form and the
+  button that sends the choices and your words together. What you chose and typed is kept in
+  the tab (`sessionStorage`, the helper of the other forms): after the browser drops the
+  page it comes back as you left it, after a reload by hand it asks first, and it goes when
+  you make the plan. Choosing a method sets the test weeks, rhythm and taper, and the days
+  you leave out are the rest days the day preferences are checked against. The chat's own
+  plan form and the
   questions the AI coach asks there are the same form. Pick a race and what VibeSynergy knows
   of it comes with it: its date sets the period, and its sport, distance and goal time show
   under it instead of being asked. Only what you set yourself (in the builder or with your
@@ -996,17 +1001,25 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   method of its sport open; a duathlon greys a method whose sports cover none of the race's;
   a race whose sports the data cannot tell leaves the methods open with a line that the AI
   coach weighs the method. A saved fixed moment on a day you leave out is named under the
-  days (it stays in your week, also on a rest day). A later choice that no longer fits after
-  an earlier one changed is cleared with one short notice (a polite live region) that stays
-  until you close it or the next clearing replaces it, never kept or swapped for another;
-  the server refuses on sending exactly what the form greys, and the refusal names the
+  days (it stays in your week, also on a rest day). Opening the form announces nothing: a
+  saved choice that no longer fits shows as not chosen, greyed with its reason on the
+  option. After your own change a later choice that no longer fits moves to the nearest
+  that does (a period to about the same length, a method to "let the AI coach choose"), said
+  in one plain line by that field; the server refuses on sending exactly what the form greys, and the refusal names the
   choice and its reason. The form waits for the answer to the last choice before it sends
   (one call about 150 ms after a quick run of choices, the last one wins). When the concept
   is applied the choices are saved whole: a goal race sets the plan's sport and distance
   with it, and strength, mobility and core are each written as themselves (the form applied
   unchanged leaves the settings as they were). The refresh never redraws a field, so what you typed and the focus stay. The
-  detailed builder settings (fixed moments, day preferences, race blocks and the rest) are on
-  their own page, Plan settings (`#/planning/builder/settings`), linked under the form. The
+  plan settings are part of the same form (#433), as more groups after Method in the same
+  accordion, each prefilled and with a summary: Tests and starting point (test weeks, build
+  on your recent training), Rhythm and taper, Fixed moments, Preferences (day preferences)
+  and Other races (B and C priorities and race blocks of another sport). They go with the
+  one button and are saved with your choices when you apply the plan (race priorities
+  through the races, like the builder); there is no separate settings page any more
+  (`#/planning/builder/settings` opens the form). Without an AI coach it is the same form:
+  its button shows what the builder makes of these choices and settings, to carry out or
+  keep as a draft, and one line says how to set up the AI coach. With an AI coach the
   button opens the chat with "make my plan"
   active. Your AI coach reads the methods, your builder settings, races, limits and
   complaints, recent training, fitness and your present plan; asks only for what it still

@@ -124,3 +124,14 @@ test("a page with several forms keeps and drops each form's input on its own (#2
   dropForm("complaints", "complaint-a1", storage);
   assert.equal(storedUnsaved("complaints", storage), null);
 });
+
+test("a part that is no form element holds input under its own key", () => {
+  markClean();
+  const part = { dataset: { dirtyKey: "plan-form" } };
+  const root = { querySelectorAll: (q) => (q === ":not(form)[data-dirty-key]" ? [part] : []) };
+  assert.equal(holdsInput(root), false);
+  markDirty("plan-form");
+  assert.equal(holdsInput(root), true);
+  markClean("plan-form");
+  assert.equal(holdsInput(root), false);
+});

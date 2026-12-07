@@ -203,6 +203,7 @@ def test_the_form_offers_few_choices_and_prefills_only_what_the_athlete_chose(rt
         "days",
         "hours",
         "method",
+        "details",
         "request",
     ]
     options = {f["id"]: f["options"] for f in found["fields"]}

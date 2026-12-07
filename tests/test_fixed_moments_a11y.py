@@ -1,17 +1,17 @@
-"""Fixed moments in the plan builder (#249), by keyboard only: every kind is added and
+"""Fixed moments in the one plan form (#249, #433), by keyboard only: every kind is added and
 chosen with the keyboard, its defaults follow the kind, every other week asks for its start
-date, and a moment is removed again; Save opens the preview, which lists the moment. The
-moments are an accordion: each is one closed row with a summary ("Do · avond — Training
-geven 60' · ..."), a new one opens with focus in its first field, and only one is open at a
-time. Axe clean with moments in the form and in the preview, at desktop and phone width. A throwaway
-portal with synthetic data."""
+date, and a moment is removed again. The moments are an accordion: each is one closed row
+with a summary ("Do · avond — Training geven 60' · ..."), a new one opens with focus in its
+first field, and only one is open at a time. Axe clean with moments in the form, at desktop
+and phone width. (Save and its preview belonged to the former settings form; the moments
+are sent with the form's one button.) A throwaway portal with synthetic data."""
 
 import json
 
 import pytest
 from browser_helpers import (
     axe_script,
-    open_section,
+    open_plan_group,
     portal_server,
     require_browser,
     run_axe,
@@ -56,10 +56,10 @@ def test_every_kind_by_keyboard(runtime):
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/planning/builder/settings")
-        page.locator("[data-builder]").wait_for()
-        # The builder's sections are closed rows (#270): Vaste momenten opens by keyboard.
-        open_section(page, "fixed")
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        # The form's groups are closed rows (#270): Vaste momenten opens by keyboard.
+        open_plan_group(page, "fixed")
 
         for kind in defaults:
             assert tab_until(
@@ -133,25 +133,6 @@ def test_every_kind_by_keyboard(runtime):
             assert not violations, json.dumps(violations, indent=2)
             wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             assert wide <= 1, f"the page scrolls sideways at {width}px"
-        page.set_viewport_size({"width": 1280, "height": 900})
-
-        assert tab_until(
-            page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=80
-        ), "Save is not reached by Tab"
-        page.keyboard.press("Enter")
-        page.wait_for_function(
-            "() => document.activeElement?.id === 'plan-preview-title'", timeout=30000
-        )
-        dialog = page.locator("dialog.plan-preview-dialog")
-        text = dialog.inner_text()
-        assert "Training geven" in text, text
-        violations = run_axe(page)
-        assert not violations, json.dumps(violations, indent=2)
-        page.keyboard.press("Escape")
-        page.wait_for_function(
-            "() => !document.querySelector('dialog.plan-preview-dialog')?.open", timeout=10000
-        )
-        assert "fixed" not in (prefs.load(runtime.settings.data_dir).get("plan_builder") or {})
         assert not errors, errors
         context.close()
         browser.close()

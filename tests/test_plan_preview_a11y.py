@@ -1,8 +1,9 @@
-"""The preview before your own plan change (#245), by keyboard only: a rest day in the plan
-builder opens the preview with focus on its heading; Opslaan als concept keeps a draft that
-the season view lists; Doorvoeren there carries it out (one revision) and focus comes back;
-a race priority change shows the preview and Annuleren (Escape) changes nothing. Axe clean
-with the dialog open, at desktop and phone width. A throwaway portal with synthetic data."""
+"""The preview before your own plan change (#245), by keyboard only: a draft of the plan
+settings (a rest day) is listed in the season view; Doorvoeren there previews it and carries
+it out (one revision) and focus comes back; a race priority change shows the preview and
+Annuleren (Escape) changes nothing. Axe clean with the dialog open, at desktop and phone
+width. (The plan builder's own Save with its preview belonged to the former settings form.)
+A throwaway portal with synthetic data."""
 
 import json
 from datetime import timedelta
@@ -10,7 +11,6 @@ from datetime import timedelta
 import pytest
 from browser_helpers import (
     axe_script,
-    open_section,
     portal_server,
     require_browser,
     run_axe,
@@ -56,44 +56,24 @@ def test_the_preview_by_keyboard(runtime):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
 
-        # The builder: Wednesday no longer a training day (#339), then Save → preview →
-        # Opslaan als concept.
-        page.goto(f"{base}/#/planning/builder/settings")
-        page.locator("[data-builder]").wait_for()
-        open_section(page, "hours")  # Uren en trainingsdagen: the days are chips (#270, #339)
-        assert tab_until(
-            page,
-            "() => document.activeElement?.dataset?.chipValue === '2'"
-            " && document.activeElement.closest('[data-chips=\"training_days\"]') !== null",
-            steps=120,
-        ), "the Wednesday training day is not reached by Tab"
-        page.keyboard.press("Space")
-        assert page.evaluate("document.activeElement.getAttribute('aria-pressed')") == "false"
-        assert tab_until(
-            page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=60
-        ), "Save is not reached by Tab"
-        page.keyboard.press("Enter")
-        page.wait_for_function(
-            "() => document.activeElement?.id === 'plan-preview-title'", timeout=20000
+        # A draft of the plan settings (Wednesday no longer a training day, #339). The one
+        # plan form (#433) has no Save and no preview of its own: its button asks the AI
+        # coach. The draft is made as the portal's own call, as the preview's "Opslaan als
+        # concept" makes it, and the season view lists it.
+        page.goto(f"{base}/#/dashboard")
+        made = page.evaluate(
+            """async () => {
+              const head = {'Content-Type': 'application/json', 'X-VibeSynergy': 'portal'};
+              const got = await (await fetch('/api/plan/builder', {headers: head})).json();
+              const settings = got.data.settings;
+              settings.training_days = settings.training_days.filter((d) => d !== 2);
+              const r = await fetch('/api/plan/drafts', {method: 'POST', headers: head,
+                body: JSON.stringify({edit: {subject: 'settings', settings}})});
+              return r.status;
+            }"""
         )
+        assert made == 200, made
         dialog = page.locator("dialog.plan-preview-dialog")
-        text = dialog.inner_text()
-        assert "verplaatst" in text, text
-        assert "De AI-coach kan dit daarna nog verfijnen." in text
-        violations = run_axe(page)
-        assert not violations, json.dumps(violations, indent=2)
-        assert tab_until(
-            page, "() => document.activeElement?.hasAttribute('data-preview-draft')", steps=10
-        )
-        page.keyboard.press("Enter")
-        page.wait_for_function(
-            "() => document.activeElement?.hasAttribute('data-builder-save')", timeout=15000
-        )
-        assert not dialog.evaluate("d => d.open")
-        page.get_by_text("Opgeslagen als concept").wait_for()
-        page.locator("[data-builder-drafts]").get_by_text(
-            "Instellingen van de planbouwer"
-        ).wait_for()
         assert _revisions(runtime) == before  # a draft changes nothing
 
         # The season view lists the draft; Doorvoeren previews it again and applies it.

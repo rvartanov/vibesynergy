@@ -1,9 +1,11 @@
-"""The plan form at 390 px (#417): one form, the choices in closed groups, one open at a
-time, the free text below them. Choosing a triathlon greys the methods not made for it, with
-the reason in a line the chip is described by (not colour alone), and a greyed chip never
-turns on. The option state comes from the server after every choice; while it refreshes the
-text typed in the bottom field and its focus stay. A choice cleared because an earlier one
-changed gets a notice that stays until it is closed. Nothing sideways; axe finds nothing.
+"""The plan form at 390 px (#417, #433): ONE form on Plan bouwen. The choices (goal, sports,
+days and time, method) and the plan settings (tests and starting point, rhythm and taper,
+fixed moments, preferences, other races) are one accordion, one group open at a time, each
+prefilled from the saved settings with a one-line summary; then the free text and ONE primary
+button. Opening the form announces nothing: a saved choice that no longer fits only shows
+greyed with its reason on the option. After the athlete's own change one plain line by the
+field says where a choice moved. The former settings address goes to the form. axe finds
+nothing; nothing goes sideways.
 
 A throwaway portal with synthetic data in Chrome's phone emulation; nothing leaves the test.
 """
@@ -13,7 +15,13 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
-from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from browser_helpers import (
+    axe_script,
+    open_plan_group,
+    portal_server,
+    require_browser,
+    run_axe,
+)
 from test_chat_functions import DAY, freeze
 from test_plan_methods import _method_kb, _workout_kb
 from tests_helpers import add_race
@@ -27,105 +35,286 @@ pytestmark = pytest.mark.integration
 PHONE = {"width": 390, "height": 844}
 KEY = "sk-ant-api03-SYNTHETIC-plan-form-browser-key"
 SIDEWAYS = "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
-# Every call for the option state waits a moment, so typing goes on while it refreshes.
-SLOW_FIT = """() => {
-  const plain = window.fetch;
-  window.fetch = (url, options) => String(url).includes('/fit')
-    ? new Promise((done) => setTimeout(done, 800)).then(() => plain(url, options))
-    : plain(url, options);
-}"""
+GROUPS = "[data-plan-request] details.fn-group"
 
 
-def test_a_triathlon_greys_the_methods_not_made_for_it_and_the_text_stays(
-    runtime, monkeypatch
-) -> None:
+def _open(rt, monkeypatch, builder, *, coach=True):
+    freeze(monkeypatch)
+    _workout_kb(rt)
+    _method_kb(rt)
+    if coach:
+        runner_settings.set_api_key(rt, KEY)
+        runner_settings.save(rt, {"enabled": True})
+    prefs.save(rt.settings.data_dir, {"language": "nl", "plan_builder": builder})
+
+
+def _page(playwright, chrome):
+    browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+    context = browser.new_context(
+        viewport=PHONE, is_mobile=True, has_touch=True, reduced_motion="reduce"
+    )
+    context.add_init_script(axe_script())
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    return browser, page, errors
+
+
+def _summaries(page) -> dict[str, str]:
+    return page.evaluate(
+        """() => Object.fromEntries([...document.querySelectorAll(
+          '[data-plan-request] details.fn-group')].map((d) => [
+            d.dataset.fnGroup || d.dataset.planDetail,
+            d.querySelector('summary [data-summary]').textContent.trim()]))"""
+    )
+
+
+def test_one_form_prefilled_from_the_saved_settings(runtime, monkeypatch) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
     rt = runtime
-    freeze(monkeypatch)
-    _workout_kb(rt)
-    _method_kb(rt)
-    runner_settings.set_api_key(rt, KEY)
-    runner_settings.save(rt, {"enabled": True})
-    prefs.save(rt.settings.data_dir, {"language": "nl"})
-    tri = add_race(rt.engine, "Example lake tri", DAY + timedelta(weeks=20), "A", sport="triathlon")
-    run = add_race(rt.engine, "Example city run", DAY + timedelta(weeks=12), "B", sport="run")
+    tri = add_race(
+        rt.engine,
+        "Example full tri",
+        DAY + timedelta(weeks=40),
+        "A",
+        sport="triathlon",
+        distance_m=226000.0,
+    )
+    _open(
+        rt,
+        monkeypatch,
+        {
+            "goal": {"race": tri},
+            "sport": "triathlon",
+            "distance": "full",
+            "type": "road",
+            "method": "friel",
+            "hours_min": 6.0,
+            "hours_max": 19.5,
+            "training_days": list(range(7)),
+            "strength": True,
+            "rhythm": "2:1",
+            "taper_weeks": 3,
+            "fixed": [
+                {
+                    "day": 1,
+                    "kind": "run",
+                    "name": "Run group",
+                    "minutes": 60,
+                    "time": "evening",
+                    "frequency": "weekly",
+                    "load": "moderate",
+                }
+            ],
+        },
+    )
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
-        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
-        context = browser.new_context(
-            viewport=PHONE, is_mobile=True, has_touch=True, reduced_motion="reduce"
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        main = page.locator("main")
+        # Exactly one form and one primary button; no settings link, no Save, no draft card.
+        assert page.locator("[data-plan-request]").count() == 1
+        assert main.locator(".btn.primary").count() == 1
+        assert main.locator(".btn.primary").inner_text() == "Maak mijn schema"
+        assert (
+            page.locator("[data-builder], [data-builder-save], [data-builder-draft]").count() == 0
         )
-        context.add_init_script(axe_script())
-        page = context.new_page()
-        errors: list[str] = []
-        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        assert page.locator("[data-plan-settings-link]").count() == 0
+        assert "Schema-instellingen" not in main.inner_text()
+        # Every group, choices and settings, in one accordion in this order, each prefilled.
+        found = _summaries(page)
+        assert list(found) == [
+            "goal",
+            "sports",
+            "time",
+            "method",
+            "tests",
+            "rhythm",
+            "fixed",
+            "prefs",
+            "races",
+        ]
+        assert "Example full tri" in found["goal"]
+        assert "elke dag" in found["time"] and "meer dan 12" in found["time"]
+        assert found["method"].startswith("Friel")
+        assert "2:1" in found["rhythm"] and "afbouw 3 weken" in found["rhythm"]
+        assert "Kracht" in found["sports"]
+        assert "1 vaste momenten" in found["fixed"] or "1 vast moment" in found["fixed"]
+        assert not any("AI-coach zoekt het uit" in v for v in found.values())
+        assert page.locator(f"{GROUPS}[open]").count() == 1
+        page.locator('details[data-plan-detail="fixed"] > summary').click()
+        assert page.locator(f"{GROUPS}[open]").count() == 1  # one open at a time
+        assert page.locator('details[data-plan-detail="fixed"]').get_attribute("open") is not None
+        # The free text comes after every group, then the one button.
+        order = page.evaluate(
+            """() => {
+              const all = [...document.querySelectorAll('[data-plan-request] details.fn-group,'
+                + ' [data-plan-request] [data-fn-text], [data-plan-request] [data-fn-send]')];
+              return all.map((x) => x.matches('[data-fn-text]') ? 'text'
+                : x.matches('[data-fn-send]') ? 'send' : 'group');
+            }"""
+        )
+        assert order[-2:] == ["text", "send"] and set(order[:-2]) == {"group"}
+        assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
+
+        # The former settings address goes to the one form.
+        page.goto(f"{base}/#/planning/builder/settings")
+        page.wait_for_function("() => location.hash === '#/planning/builder'", timeout=10000)
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        assert page.locator("[data-plan-request]").count() == 1
+        assert not errors, errors
+        browser.close()
+
+
+def test_nothing_announced_on_open_and_one_line_after_an_own_change(runtime, monkeypatch) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    rt = runtime
+    run = add_race(rt.engine, "Example city run", DAY + timedelta(weeks=9), "A", sport="run")
+    # Saved: no race, and a method that works only with one.
+    _open(rt, monkeypatch, {"goal": {"none": True}, "sport": "run", "method": "friel"})
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
         form = page.locator("[data-plan-request]")
-        form.locator("[data-fn-send]").wait_for(timeout=20000)
-        assert page.evaluate(SIDEWAYS) <= 0
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        page.wait_for_timeout(400)
+        # Nothing announced: no notice, no moved line, an empty status.
+        lines = form.locator("[data-fn-change]").all_inner_texts()
+        assert all(not x.strip() for x in lines)
+        assert form.locator("[data-fn-notice]").count() == 0
+        assert form.locator("[data-fn-status]").inner_text() == ""
+        # The saved method shows greyed with its reason on the option itself.
+        friel = form.locator('[data-fn-field="method"] [data-chip-value="friel"]')
+        assert friel.get_attribute("aria-disabled") == "true"
+        assert friel.get_attribute("aria-pressed") == "false"
+        assert "Kan alleen met een wedstrijd" in friel.text_content()
+        assert run_axe(page) == []
 
-        # The triathlon as the goal: the methods not made for it turn grey at once.
-        form.locator(f'[data-fn-field="goal"] [data-chip-value="{tri}"]').click()
-        hansons = form.locator('[data-fn-field="method"] [data-chip-value="hansons"]')
+        # His own change: the race, "up to the race", Friel; then no race again. One plain
+        # line by each field that moved.
+        form.locator(f'[data-fn-field="goal"] [data-chip-value="{run}"]').click()
         page.wait_for_function(
             """() => document.querySelector('[data-plan-request] [data-fn-field="method"]'
-              + ' [data-chip-value="hansons"]')?.getAttribute('aria-disabled') === 'true'""",
+              + ' [data-chip-value="friel"]')?.getAttribute('aria-disabled') !== 'true'""",
             timeout=10000,
         )
         form.locator('details[data-fn-group="method"] > summary').click()
-        assert form.locator("details[data-fn-group][open]").count() == 1  # one open at a time
-        assert hansons.is_visible()  # greyed, not hidden
-        why = hansons.get_attribute("aria-describedby")
-        assert "Niet gemaakt voor een triatlon" in page.locator(f"#{why}").inner_text()
-        assert page.locator(f"#{why}").is_visible()  # the reason is visible text too
-        friel = form.locator('[data-fn-field="method"] [data-chip-value="friel"]')
-        assert friel.get_attribute("aria-disabled") is None  # made for a triathlon: open
-        hansons.click(force=True)  # Playwright waits for an enabled one otherwise
-        assert hansons.get_attribute("aria-pressed") == "false"  # never turns on
-        assert "Niet gemaakt voor een triatlon" in form.locator("[data-fn-status]").inner_text()
-        # Keyboard: the greyed chip is reached by Tab, so its reason is heard.
-        hansons.focus()
-        assert page.evaluate("() => document.activeElement.dataset.chipValue") == "hansons"
-        assert page.evaluate(SIDEWAYS) <= 0
-        assert run_axe(page) == []
-
-        # The bottom field: typing goes on while the option state refreshes.
-        box = form.locator("[data-fn-text]")
-        box.fill("Op vrijdag kan ik niet zwemmen")
-        page.evaluate(SLOW_FIT)
-        form.locator('details[data-fn-group="time"] > summary').click()
         with page.expect_response(lambda r: "/fit" in r.url):
-            form.locator('[data-fn-field="hours"] [data-chip-value="8"]').click()
-            box.focus()
-            box.press_sequentially(", dinsdag de gym")
-        page.wait_for_timeout(300)
-        assert box.input_value() == "Op vrijdag kan ik niet zwemmen, dinsdag de gym"
-        assert page.evaluate("() => document.activeElement.matches('[data-fn-text]')")
-        summary = form.locator('details[data-fn-group="time"] [data-fn-group-summary]')
-        summary.filter(has_text="6\u20138").wait_for(timeout=10000)  # after the slow answer
-        assert run_axe(page) == []
-
-        # A choice that no longer fits is cleared with a notice in a polite live region; it
-        # stays through the next choice until it is closed.
-        form.locator('details[data-fn-group="method"] > summary').click()
-        form.locator('[data-fn-field="method"] [data-chip-value="css"]').click()
+            friel.click()
         form.locator('details[data-fn-group="goal"] > summary').click()
         with page.expect_response(lambda r: "/fit" in r.url):
-            form.locator(f'[data-fn-field="goal"] [data-chip-value="{run}"]').click()
-        notice = form.locator("[data-fn-notice]")
-        notice.filter(has_text="past niet meer").wait_for(timeout=10000)
-        assert notice.get_attribute("role") == "status"
-        close = form.locator("[data-fn-notice-close]")
-        assert close.is_visible()
-        form.locator('details[data-fn-group="time"] > summary').click()
-        with page.expect_response(lambda r: "/fit" in r.url):
-            form.locator('[data-fn-field="hours"] [data-chip-value="8"]').click()
-        page.wait_for_timeout(300)
-        assert "past niet meer" in notice.inner_text()  # not wiped by a choice that clears nothing
-        assert run_axe(page) == []
-        close.click()
-        assert notice.inner_text() == "" and not close.is_visible()
+            form.locator('[data-fn-field="goal"] [data-chip-value="none"]').click()
+        line = form.locator('[data-fn-change="method"]')
+        line.filter(has_text="kiest nu").wait_for(timeout=10000)
+        assert line.get_attribute("role") == "status"
+        assert form.locator('[data-fn-change="period"]').inner_text().startswith("Periode")
         assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
+        assert not errors, errors
+        browser.close()
+
+
+def test_without_an_ai_coach_the_same_form_and_one_line(runtime, monkeypatch) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    rt = runtime
+    add_race(rt.engine, "Example city run", DAY + timedelta(weeks=12), "A", sport="run")
+    _open(rt, monkeypatch, {"method": "friel"}, coach=False)
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        main = page.locator("main")
+        assert main.locator(".btn.primary").count() == 1
+        assert page.locator("[data-builder]").count() == 0  # no second form
+        assert page.locator("[data-fn-coachless] a").inner_text() == "AI-coach instellen"
+        assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
+        assert not errors, errors
+        browser.close()
+
+
+def test_a_preferred_day_that_is_a_rest_day_is_warned_from_the_days_chips(
+    runtime, monkeypatch
+) -> None:
+    """The days you pick in "Days and time" decide the rest days; a day preference on one of
+    them is warned in Preferences, and the warning goes when the day is a training day again."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    rt = runtime
+    race = add_race(rt.engine, "Example city run", DAY + timedelta(weeks=20), "A", sport="run")
+    _open(
+        rt,
+        monkeypatch,
+        {
+            "goal": {"race": race},
+            "sport": "run",
+            "distance": "marathon",
+            "type": "road",
+            "method": "daniels",
+            "training_days": list(range(7)),
+            "preferences": {"long_run_days": [5]},
+        },
+    )
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        warning = "[data-pref-conflict-list]"
+        assert not page.locator(warning).count()
+        open_plan_group(page, "time")
+        saturday = page.locator("[data-fn-field='days'] [data-chip-value='5']")
+        saturday.click()
+        page.wait_for_function(f"() => document.querySelector('{warning}')", timeout=5000)
+        assert "rustdag (za)" in (page.locator(warning).text_content() or "")
+        saturday.click()
+        page.wait_for_function(f"() => !document.querySelector('{warning}')", timeout=5000)
+        assert not errors, errors
+        browser.close()
+
+
+def test_a_method_sets_the_test_weeks_tick_and_the_summary(runtime, monkeypatch) -> None:
+    """Choosing a method fills in its defaults: one that has no test weeks clears the tick
+    and the summary says so; one that has them ticks it again."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    rt = runtime
+    race = add_race(rt.engine, "Example city run", DAY + timedelta(weeks=20), "A", sport="run")
+    _open(
+        rt,
+        monkeypatch,
+        {
+            "goal": {"race": race},
+            "sport": "run",
+            "distance": "marathon",
+            "type": "road",
+            "method": "daniels",
+            "tests": True,
+            "training_days": list(range(7)),
+        },
+    )
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        summary = page.locator("[data-detail-summary='tests']")
+        tick = page.locator("[name='tests']")
+        assert tick.is_checked() and summary.inner_text().startswith("Testweken")
+        open_plan_group(page, "method")
+        page.locator("[data-fn-field='method'] [data-chip-value='pfitzinger']").click()
+        page.wait_for_function("() => !document.querySelector(\"[name='tests']\").checked")
+        assert summary.inner_text().startswith("Geen testweken"), summary.inner_text()
+        page.locator("[data-fn-field='method'] [data-chip-value='daniels']").click()
+        page.wait_for_function("() => document.querySelector(\"[name='tests']\").checked")
+        assert summary.inner_text().startswith("Testweken"), summary.inner_text()
         assert not errors, errors
         browser.close()

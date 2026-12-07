@@ -1,9 +1,9 @@
 """Unsaved input survives the automatic refresh (#266), by keyboard only. The page clock runs
 ahead past the refresh interval: an untouched Planning page refreshes, but an open race form
-with input and a filled-in plan builder (focus on a button, not in a field) stay as they are.
-After a reload both offer the input back ("You had unsaved changes, restore them?" in
-Dutch); Terugzetten puts it back, Annuleren and Opslaan als concept drop it. Axe clean with
-the prompt shown. A throwaway portal with synthetic data."""
+with input stays as it is. After a reload it offers the input back ("You had unsaved changes,
+restore them?" in Dutch); Terugzetten puts it back, Annuleren drops it. Axe clean with the
+prompt shown. (The plan builder's own form with Save, which did the same, is gone: the one
+plan form (#433) has no Save to forget.) A throwaway portal with synthetic data."""
 
 import json
 import re
@@ -11,7 +11,6 @@ import re
 import pytest
 from browser_helpers import (
     axe_script,
-    open_section,
     portal_server,
     require_browser,
     run_axe,
@@ -144,57 +143,6 @@ def test_unsaved_input_survives_refresh_and_reload(runtime):
         assert not _kept(page, "race-event")
         page.reload()
         page.locator("[data-race-add]").wait_for()
-        assert not page.locator("[data-unsaved-restore]").count()
-
-        # The plan builder: hours changed, focus on Save, the clock past the interval.
-        page.goto(f"{base}/#/planning/builder/settings")
-        page.locator("[data-builder]").wait_for()
-        open_section(page, "hours")  # the builder's sections are closed rows (#270)
-        hours = page.locator("[name=hours_max]")
-        hours.wait_for()
-        assert hours.input_value() != "17"
-        hours.focus()
-        page.keyboard.press("Control+A")
-        page.keyboard.type("17")
-        page.keyboard.press("Tab")
-        page.locator("[data-builder-save]").focus()
-        page.evaluate(MARK)
-        _tick(page)
-        page.clock.fast_forward("24:00:00")  # past midnight too
-        page.wait_for_timeout(1500)
-        assert page.evaluate(MARKED), "the builder was drawn again over unsaved input"
-        assert hours.input_value() == "17"
-
-        # A reload offers it back, by keyboard; axe clean with the prompt.
-        page.reload()
-        prompt = page.locator("[data-unsaved-restore='plan-builder']")
-        prompt.wait_for()
-        assert PROMPT in prompt.inner_text()
-        assert page.locator("[name=hours_max]").input_value() != "17"
-        violations = run_axe(page)
-        assert not violations, json.dumps(violations, indent=2)
-        assert tab_until(
-            page, "() => document.activeElement?.hasAttribute('data-unsaved-yes')", steps=200
-        ), "Terugzetten is not reached by Tab"
-        page.keyboard.press("Enter")
-        page.wait_for_function("() => document.activeElement?.closest('[data-builder]')")
-        assert page.locator("[name=hours_max]").input_value() == "17"
-        assert "staan er weer" in page.locator("[data-builder-status]").inner_text()
-
-        # Opslaan als concept drops what was kept.
-        page.locator("[data-builder-save]").focus()
-        page.keyboard.press("Enter")
-        page.wait_for_function(
-            "() => document.activeElement?.id === 'plan-preview-title'", timeout=20000
-        )
-        assert tab_until(
-            page, "() => document.activeElement?.hasAttribute('data-preview-draft')", steps=10
-        )
-        page.keyboard.press("Enter")
-        page.get_by_text("Opgeslagen als concept").wait_for()
-        assert not _kept(page, "plan-builder")
-        page.reload()
-        page.locator("[data-builder]").wait_for()
         assert not page.locator("[data-unsaved-restore]").count()
         assert not errors, errors
         context.close()
