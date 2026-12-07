@@ -65,9 +65,24 @@ REASONING_HINTS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("google", r"^gemini-", "effort", ("low", "medium", "high")),
     ("xai", r"^grok-3-mini", "effort", ("low", "high")),
 )
-# Small, cheap models by their name, for the suggestion of the light level; the others are
-# offered for medium and heavy.
-LIGHT = re.compile(r"haiku|mini|nano|lite|flash|small|fast", re.IGNORECASE)
+# The kind of a model (#421): light (fast and economical), medium (balanced) or heavy (most
+# thorough), for the recommendation per task. Told from the provider's own family or tier in
+# the model's id (Claude Haiku, Sonnet, Opus; Gemini Flash-Lite, Flash, Pro; mini and nano;
+# the fast variants), else, in a list with prices (OpenRouter), from the price as a last
+# resort. Where it cannot be told, no kind and no guess.
+KINDS = ("light", "medium", "heavy")
+
+
+def _part(words: str) -> re.Pattern[str]:
+    """One of ``words`` as a whole part of a model id (so "gemini" is not "mini")."""
+    return re.compile(rf"(^|[-_/.:])({words})([-_/.:]|$)", re.IGNORECASE)
+
+
+KIND_NAMES = (
+    ("light", _part("haiku|mini|nano|lite|small|fast|tiny")),
+    ("heavy", _part("opus|pro|ultra|large|max")),
+    ("medium", _part("sonnet|flash|medium")),
+)
 # Models in an OpenAI-format list that cannot hold a conversation (embeddings, speech,
 # images): left out of the picker.
 NOT_CHAT = re.compile(
@@ -525,16 +540,18 @@ def refresh_if_stale(rt, provider: str) -> dict[str, Any]:
 
 
 def view(rt, provider: str) -> dict[str, Any]:
-    """What the page shows of a provider's list: the models (newest first), when they were
-    fetched, the last error, and whether a list was fetched yet (``source`` "provider" or
-    "none"), with the suggestion per model level (``suggest``)."""
+    """What the page shows of a provider's list: the models (newest first) with their kind
+    (``kinds``), when they were fetched, the last error, and whether a list was fetched yet
+    (``source`` "provider" or "none"), with the suggestion per kind of model (``suggest``)."""
     entry = _saved(rt).get(provider) or {}
     fetched = bool(entry.get("fetched_at"))
-    models = list(entry.get("models") or []) if fetched else []
+    found = list(entry.get("models") or []) if fetched else []
+    sorts = kinds(found)
+    models = [{**m, "kind": sorts.get(str(m.get("id")))} for m in found]
     return {
         "source": "provider" if fetched else "none",
         "models": models,
-        "suggested": {level: suggest(models, level) for level in ("light", "medium", "heavy")},
+        "suggested": {kind: suggest(models, kind) for kind in KINDS},
         "fetched_at": entry.get("fetched_at"),
         "error": entry.get("error"),
         "error_at": entry.get("error_at"),
@@ -588,18 +605,50 @@ def reasoning(rt, provider: str, model: str) -> dict[str, Any]:
     return hinted(provider, model)
 
 
-def suggest(models: list[dict[str, Any]], level: str) -> str | None:
-    """The model the page offers for a model level, from a fetched list (newest first): the
-    newest small one (``LIGHT``) for light, the newest other one for medium and heavy; the
-    newest of all when the list has none of that class. Only a suggestion: nothing runs on
-    it until the athlete chooses it."""
-    ids = [str(m.get("id")) for m in models if m.get("id")]
-    if not ids:
-        return None
-    light = [m for m in ids if LIGHT.search(m)]
-    other = [m for m in ids if not LIGHT.search(m)]
-    found = light if level == "light" else other
-    return (found or ids)[0]
+def kind_by_name(model: str) -> str | None:
+    """A model's kind from its family or tier in the id, or None."""
+    for kind, pattern in KIND_NAMES:
+        if pattern.search(model or ""):
+            return kind
+    return None
+
+
+def kinds(models: list[dict[str, Any]]) -> dict[str, str]:
+    """The kind of each model in a fetched list that can be told: by its name, else by its
+    list price within the list (the cheapest third light, the dearest third heavy). A model
+    whose kind cannot be told is left out."""
+    out = {}
+    priced = []
+    for m in models:
+        model = str(m.get("id") or "")
+        if not model:
+            continue
+        found = kind_by_name(model)
+        if found:
+            out[model] = found
+            continue
+        price = m.get("price") if isinstance(m.get("price"), dict) else {}
+        cost = price.get("input")
+        if isinstance(cost, int | float) and not isinstance(cost, bool) and cost > 0:
+            priced.append((float(cost), model))
+    if len(priced) >= 3:
+        priced.sort()
+        third = len(priced) / 3
+        for rank, (_, model) in enumerate(priced):
+            out[model] = KINDS[min(int(rank / third), 2)]
+    return out
+
+
+def suggest(models: list[dict[str, Any]], kind: str) -> str | None:
+    """The model the page suggests for a task that recommends ``kind``: the newest of that
+    kind in the fetched list (newest first). None when no model of that kind can be told:
+    no guess. Only a suggestion: nothing runs on it until the athlete chooses it."""
+    sorts = kinds(models)
+    for m in models:
+        model = str(m.get("id") or "")
+        if model and sorts.get(model) == kind:
+            return model
+    return None
 
 
 def prices(rt, provider: str) -> dict[str, dict[str, float]]:

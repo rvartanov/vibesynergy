@@ -72,8 +72,6 @@ function noteText(note) {
 }
 
 const FUNCTION_TITLES = { plan: N("Make my plan") };
-// The model level an answer ran on (#382 step 3c), in its cost line.
-const LEVEL_NAMES = { light: N("Light"), medium: N("Medium"), heavy: N("Heavy"), own: N("Own model") };
 
 function doing(tool) {
   const found = DOING.find(([pattern]) => pattern.test(tool));
@@ -199,11 +197,10 @@ function toolsList(tools) {
   return list;
 }
 
-// The cost line of an answer: its cost and the model level it ran on.
+// The cost line of an answer: what it cost.
 export function costLine(message) {
   if (message.role === "user" || message.status === "running") return "";
-  const level = LEVEL_NAMES[message.level] ? t("{level} level", { level: t(LEVEL_NAMES[message.level]) }) : "";
-  return [dollars(message.cost_usd), level].filter(Boolean).join(" · ");
+  return dollars(message.cost_usd) || "";
 }
 
 function messageNode(message) {

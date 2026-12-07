@@ -1468,16 +1468,14 @@ ITEMS: tuple[Item, ...] = (
     Item(
         "382-chat-sessions",
         "you",
-        "Start separate conversations with your AI coach under Coach → Conversations, next to "
-        "the main chat; the main chat knows what you discussed there. Settings → AI coach "
-        "now has three model levels (light, medium, heavy) that every task runs on, and "
-        "your AI coach in the chat goes up to heavy itself when a question needs it.",
+        "Start separate conversations with your AI coach under Coach → Conversations, next to"
+        " the main chat; the main chat knows what you discussed there.",
     ),
     Item(
         "382-ai-chat-sessions",
         "ai",
         "vibesynergy_chat_history takes a session_id for an extra session and lists every "
-        "session with list_sessions; each answer carries its model level.",
+        "session with list_sessions.",
     ),
     Item(
         "325-closing-line",
@@ -1550,8 +1548,9 @@ ITEMS: tuple[Item, ...] = (
         "ai-list-providers",
         "you",
         "Settings → AI coach now lists six AI providers in one fixed order, and one more of "
-        "them takes a sign-in with your account. Choose a model per model level from the "
-        "provider's own list (the screen suggests one), and its thinking level.",
+        "them takes a sign-in with your account. Every task has its own model again, from a "
+        "dropdown of the provider's current list, with its thinking level and a "
+        "recommendation; the chat has its own lines for the plan and the summary.",
     ),
 )
 

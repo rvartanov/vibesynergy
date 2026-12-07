@@ -57,8 +57,8 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    refused back to the model (INS-2).
 5. **Model loop.** One request per turn with tool use, through the adapter of the task's
    provider (the Messages format or the OpenAI format; `coach_runner/model.py`), with the
-   provider and model of the task's model level, or its own choice, in Settings → AI coach
-   (see "Model levels" below). No model is named in code: a new
+   provider, model and thinking level the task has in Settings → AI coach (see "A model per
+   task" below). No model is named in code: a new
    install chooses its models first, and until then a task skips with one plain line (see
    "No model chosen" below). Where the provider has
    them: the task's reasoning level (below) and prompt caching; elsewhere they are left out
@@ -776,9 +776,9 @@ still works: a run with "brick" in its name and that day's ride.
 2. In VibeSynergy, Settings → AI coach → Coach via API → AI providers: paste the key under its
    provider (it is never shown again; a key in another provider's form is refused), check
    the monthly limit, switch it on.
-3. Under Model levels, choose the model and reasoning level of the three levels; per task,
-   choose its level, or its own model when you want one (see "Model levels" and "Model list
-   and reasoning level" below).
+3. Under Tasks, choose each task's provider, model and thinking level, or use **Recommended
+   model for every task** (see "A model per task" and "Model list and thinking level"
+   below).
 4. Turn off the routines in your AI app that do the same jobs ("Coach
    ochtend", "Coach avond", "Coach weekreview"). Otherwise both
    run: the entries stay single (same idempotency keys) but you pay twice and get two
@@ -787,66 +787,74 @@ still works: a run with "brick" in its name and that day's ride.
 
 Switching back: switch it off in VibeSynergy and turn the routines on again.
 
-## Model levels (#382 step 3c)
+## A model per task (#421)
 
-Settings → AI coach → Model levels holds three levels, each a provider, a model (from the
-provider's list, below) and a thinking level: **light** for short routine work (the line
-under a public activity, the check-in reaction, the chat's rolling summary), **medium**
-for the daily advice, the reviews and the chat, and **heavy** for building or revising a plan
-(`replan`, the block review) and hard weighing. Every task points to a level
-(`settings.TASK_LEVELS`; every task not listed there is medium) and shows its level in its
-card; **Own model for this task** keeps a provider, model and reasoning level for that task
-alone, as every task had before the levels. A level's provider and reasoning save at once,
-its typed model name with Save. Level reasoning defaults: light `low`, medium `medium`,
-heavy `high` (an `effort` in `[coach_runner]` is every default instead).
+Settings → AI coach → Tasks gives every task one row with three controls that belong
+together: the **provider** (the six, in the fixed order; only the ones set up can be chosen,
+the others say "not connected"), the **model** (a dropdown of that provider's fetched list,
+below) and the **thinking level** (only the levels that model takes; hidden when it takes
+none). A change saves at once. The rows are the registry's tasks plus the chat's own lines
+(`settings.CHAT_TASKS`): **Chat** (`chat`, an ordinary turn), **Plan in the chat**
+(`plan_chat`: a function the athlete starts to make or reshape the plan, from its first
+turn) and **Chat summary** (`chat_summary`, the rolling summary). The code task `catch_up`
+runs no model.
+
+**Recommendation.** `settings.RECOMMENDED` holds, per task, a kind of model (light: fast and
+economical; medium: balanced; heavy: most thorough) and a thinking level. It is product
+configuration: shown as one quiet line under the task's controls, used for the suggestion in
+the model dropdown, never applied by itself. The line says so, once and without blocking,
+when the chosen model is of a lighter kind or the thinking level is lower. A model's kind
+(`catalog.kinds`) comes from its family or tier in the id (Haiku, Sonnet, Opus; Flash-Lite,
+Flash, Pro; mini, nano, the fast variants), else in a list with prices (OpenRouter) from its
+price within the list; where neither tells, the model has no kind and nothing is guessed.
+**Use for all tasks** copies a row's provider, model and thinking level to every task, and
+**Recommended model for every task** sets each task to the newest model of its recommended
+kind in that provider's list, with the recommended thinking level fitted to the model; both
+show what would change first and save only on **Apply**.
 
 **No model chosen.** No model is named in code. A new install (no saved settings) starts
-with no provider and model on any level; `settings.chosen` is false, the overview lists the
-levels still to choose (`unchosen`) and the page shows "Choose a model" with **Use the
-suggestion**: `catalog.suggest` takes the newest model in the provider's fetched list whose
-id marks a small model (`catalog.LIGHT`: haiku, mini, nano, lite, flash, small, fast) for
-light, else the newest other one; nothing runs on it until it is chosen. A task whose
-choice has no model is claimed once as `skipped` with `stop_reason` `no_model` and the plain
-line `settings.NO_MODEL`, logged once, so the scheduler does not try it again that day;
-the chat says the AI coach is not set up. Settings saved before this rule (a saved
-document without `choice_version`) keep running on what they ran on: where nothing was
-chosen that is `settings.LEGACY_MODEL` on Anthropic, the one model id left in the code,
-used for those installs only. Saving such a document does not mark it, so it keeps loading
-as before; a new install's document gets `choice_version` on its first save.
+with no provider and model on any task; `settings.chosen` is false, the overview lists the
+tasks still to choose (`unchosen`) and each such row shows its summary as "Choose a model",
+with the suggestion preselected in the dropdown and marked "(recommended)" (`catalog.suggest`:
+the newest model of the recommended kind) and **Use this model**; nothing is saved until the
+athlete confirms or changes it. A task whose choice has no model is claimed once as
+`skipped` with `stop_reason` `no_model` and the plain line `settings.NO_MODEL`, logged once,
+so the scheduler does not try it again that day; the chat says the AI coach is not set up.
+Settings saved before this rule (a saved document without `choice_version`) keep running on
+what they ran on: where nothing was chosen that is `settings.LEGACY_MODEL` on Anthropic, the
+one model id left in the code, used for those installs only. Saving such a document does
+not mark it, so it keeps loading as before; a new install's document gets `choice_version`
+on its first save.
 
-**Settings from before the levels** change nothing that runs. For every task the update
-first works out what it ran on before: its saved provider and model, or the default model;
-its saved reasoning level, or the task's old default (`DEFAULT_REASONING`, else `high`, or
-config's `effort`). Each level starts from what the task that fits it best ran on (light
-from the insight task, medium from the chat, heavy from the plan revision). A task points
-to its level only when that level runs on exactly the same provider, model and reasoning
-level; every other task keeps that as its own choice (`own`). So on an install that never
-saved a choice the check-in reaction, catching up and the reviews keep their own model and
-reasoning (they ran on the coach model, or with `high`). The first save after the update
-stores this, so a later change of a level cannot move a task that kept its own model. A
-level saved under its old name `standard` loads as `medium`.
+**Upgrade from the model levels.** #382 step 3c had three model levels (light, medium,
+heavy) that tasks pointed to. The first load after the update rewrites the stored settings
+once (`settings._upgrade`, marked `tasks_version` 2) and changes nothing that runs: a task
+that pointed to a level gets exactly that level's provider, model and thinking level as its
+own; a task with its own choice keeps it; a task saved before the levels keeps what it ran
+on; **Plan in the chat** gets the heavy level's and **Chat summary** the light level's. A
+thinking level equal to the task's default is stored as the default, so it follows
+`effort` in `[coach_runner]` as before. The old level names (also `standard`) are read once
+and the levels are dropped. `chat_message.level` went in migration 0096.
 
-**The chat picks its level per turn itself.** A turn starts on the chat task's level
-(medium by default), or on the level the active function declares when that is higher and
-the athlete started the function himself ("make my plan" declares heavy); a function the AI
-coach started stays on the chat's level. The AI coach may go up to heavy through its own
-tool `chat_level` when a request needs hard weighing; code never decides that from the
-message. When heavy runs on the same provider with the same thinking setting (and, with
-thinking, the same model), the rest of the turn runs on it. Otherwise the turn's tool loop
-stays on its level, since the other client would get parts it does not take (thinking
-blocks, cache hints) or miss one it needs, and the next turn of that conversation starts on
-heavy, from the plain conversation. The level an answer ran on is stored with it
-(`chat_message.level`) and in its run row (`harness.level`, with `harness.raised` when the
-AI coach went up within the turn, `harness.raise_next` when from the next turn, and
-`harness.segments` with each level's model, tokens and cost when a turn ran on two). It is
-shown in the answer's cost line; the cost report groups by it and splits a turn that ran on
-two levels over both. The rolling summary runs on light, or on the chat's own model when
-the light level cannot run (no key), with a warning in the log. Nothing a model reads names
-a model or a provider.
+**The chat.** An ordinary turn runs on **Chat**; a function the athlete started that
+declares `plan_chat` ("make my plan") runs on **Plan in the chat** from its first turn; a
+function the AI coach started stays on the chat's model. The AI coach may move to the plan
+model through its own tool `chat_plan_model` when a request needs hard weighing; code never
+decides that from the message. When the plan model runs on the same provider with the same
+thinking setting (and, with thinking, the same model), the rest of the turn runs on it.
+Otherwise the turn's tool loop stays on its model, since the other client would get parts it
+does not take (thinking blocks, cache hints) or miss one it needs, and the next turn of that
+conversation starts on the plan model. The run row keeps the task (`harness.task`, with
+`harness.raised` when the AI coach moved within the turn, `harness.raise_next` when from the
+next turn, and `harness.segments` with each model's tokens and cost when a turn ran on two);
+the cost report groups by task and model and splits such a turn over both. The rolling
+summary runs on **Chat summary**, or on the chat's own model when that cannot run (none
+chosen, no key), with a warning in the log. Nothing a model reads names a model or a
+provider.
 
 ## Model list and thinking level (#295, #291)
 
-**Model list.** Settings → AI coach → Model levels (and a task with its own model) picks a
+**Model list.** Settings → AI coach → Tasks picks each task's
 model from the provider's own list
 (`coach_runner/catalog.py`), fetched with the athlete's key from the provider's model-list
 endpoint: Anthropic `GET /v1/models` (through the `anthropic` SDK); Google its own
@@ -977,9 +985,9 @@ and a check-in that come in close together make one update after the last data. 
 window collapses more re-runs at the cost of a later update. The daily maximum of
 updates still holds (#90, #169).
 
-**Model per level.** Each task runs on a model level in Settings → AI coach (or its own
-model). A smaller model on the light level, for the check-in reaction or the insight, is
-cheaper; the report shows the cost per task and level.
+**Model per task.** Each task runs on its own model in Settings → AI coach. A light model
+for the check-in reaction or the insight is cheaper; the report shows the cost per task and
+model.
 A cache never crosses models, so tasks on another model do not share the prefix.
 
 **Per provider.**

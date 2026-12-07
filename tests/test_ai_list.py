@@ -611,14 +611,14 @@ def test_a_new_install_has_no_model_and_says_so(rt, caplog) -> None:
     caplog.set_level(logging.INFO)
     cfg = runner_settings.load(rt)
     assert cfg.models == {"coach": "", "insight": ""}
-    for level in runner_settings.LEVELS:
-        assert not runner_settings.chosen(runner_settings.level_choice(cfg, level))
-    assert all(spec["level"] in runner_settings.LEVELS for spec in cfg.tasks.values())
+    for task in runner_settings.TASKS:
+        assert not runner_settings.chosen(runner_settings.choice(cfg, task))
     runner_settings.set_api_key(rt, "sk-ant-made-up-key")
     runner_settings.save(rt, {"enabled": True})
     client = TestClient(create_portal_app(rt), base_url=LOCAL)
     page = client.get("/api/coach-runner").json()["data"]
-    assert page["unchosen"] == list(runner_settings.LEVELS)
+    model_tasks = [t for t in runner_settings.TASKS if t not in runner_settings.CODE_TASKS]
+    assert page["unchosen"] == model_tasks
     # A scheduled run skips with one plain line instead of failing, and only once.
     from datetime import date
 
@@ -631,12 +631,12 @@ def test_a_new_install_has_no_model_and_says_so(rt, caplog) -> None:
     assert again.status == "skipped"
     assert caplog.text.count("no model is chosen") == 1
     assert chat.unavailable(rt) == "off"
-    # Choosing a model for the medium level ends the state for it.
+    # Choosing a model for a task ends the state for it.
     runner_settings.save(
-        rt, {"levels": {"medium": {"provider": "anthropic", "model": "claude-made-up-1"}}}
+        rt, {"tasks": {"morning": {"provider": "anthropic", "model": "claude-made-up-1"}}}
     )
     page = client.get("/api/coach-runner").json()["data"]
-    assert page["unchosen"] == ["light", "heavy"]
+    assert page["unchosen"] == [t for t in model_tasks if t != "morning"]
     assert (
         runner_settings.choice(runner_settings.load(rt), "morning")["model"] == "claude-made-up-1"
     )

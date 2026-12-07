@@ -232,10 +232,11 @@ the key here; to end it at OpenRouter too, delete it in your OpenRouter key sett
 key is made in Google AI Studio.
 
 **Models.** VibeSynergy names no model by default: after adding a key or signing in, choose
-a model for each model level under Settings → AI coach → Model levels (the screen suggests
-the provider's newest model of the right class). Until then the tasks on that level do not
-run; the settings page and each skipped run say so. An install that already ran keeps the
-model it ran on.
+a model for each task under Settings → AI coach → Tasks, from the provider's own list (the
+screen suggests one that fits the task's recommendation, and **Recommended model for every
+task** fills them all after a preview). Until then a task without a model does not run; the
+settings page and each skipped run say so. An install that already ran keeps the model it
+ran on.
 
 ## Problems
 

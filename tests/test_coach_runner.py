@@ -1130,7 +1130,6 @@ def test_provider_and_model_per_task(rt, mail) -> None:
     )
     cfg = runner_settings.load(rt)
     assert cfg.tasks["evening"] == {
-        "level": "own",
         "provider": "xai",
         "model": "grok-4",
         "reasoning": "",

@@ -60,8 +60,9 @@ class Function:
     checks: tuple[str, ...]  # the tools whose result the coach reads before showing it
     preview: str  # how the result is shown in the chat: "plan_concept"
     request: str  # the message when the athlete sends the form without words (English)
-    # The model level its turns start on (#382 step 3c): light, medium or heavy.
-    level: str = "medium"
+    # The task whose model its turns run on when the athlete started it (#421): "chat", or
+    # "plan_chat" ("Plan in the chat") from its first turn.
+    task: str = "chat"
 
 
 # --- "Make my plan" ------------------------------------------------------------------------
@@ -368,7 +369,7 @@ PLAN = Function(
     checks=("vibesynergy_plan_concept_check",),
     preview="plan_concept",
     request="Make my plan with these choices.",
-    level="heavy",  # building a plan: the heavy model level
+    task="plan_chat",  # building a plan: "Plan in the chat"
 )
 
 FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN,)}
