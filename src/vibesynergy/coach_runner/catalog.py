@@ -150,6 +150,8 @@ def _anthropic(key: str) -> list[dict[str, Any]]:
             "name": str(m.get("display_name") or ""),
             "created": str(m.get("created_at") or ""),
             "reasoning": anthropic_reasoning(m.get("capabilities")),
+            # The most a response of it may write, where the list says (#382 step 3c).
+            **({"max_output": int(m["max_tokens"])} if _count(m.get("max_tokens")) else {}),
         }
         for m in found
         if m.get("id")
@@ -406,6 +408,19 @@ def listed(rt, provider: str) -> list[str] | None:
     if not entry.get("fetched_at"):
         return None
     return [str(m.get("id")) for m in entry.get("models") or []]
+
+
+def _count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def output_limit(rt, provider: str, model: str) -> int | None:
+    """The most one response of the model may write, when its provider's list says."""
+    entry = _saved(rt).get(provider) or {}
+    for found in entry.get("models") or []:
+        if found.get("id") == model and _count(found.get("max_output")):
+            return int(found["max_output"])
+    return None
 
 
 def reasoning(rt, provider: str, model: str) -> dict[str, Any]:

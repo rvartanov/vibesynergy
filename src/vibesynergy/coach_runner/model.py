@@ -12,6 +12,7 @@ asks.
 from __future__ import annotations
 
 import contextlib
+import re
 from collections.abc import Callable
 from typing import Any, Protocol
 
@@ -87,6 +88,20 @@ class ModelError(Exception):
         super().__init__(message)
         self.retry = retry
         self.usage = usage
+
+
+# What a request asks per response when the model's own output limit is not known (#382
+# step 3c): the Messages API needs a number, so it asks high; a model with a lower limit
+# refuses with its own maximum (``accepted_limit``) and the call is made again with that.
+# The OpenAI format sends no number then: the provider's own maximum holds.
+ASK_OUTPUT = 128_000
+_LIMIT_SAID = re.compile(r"max_tokens:?\s*\d+\s*>\s*(\d+)")
+
+
+def accepted_limit(error: Exception) -> int | None:
+    """The most output a model takes, when a refusal of ``max_tokens`` says it."""
+    found = _LIMIT_SAID.search(str(error))
+    return int(found.group(1)) if found else None
 
 
 class ModelClient(Protocol):

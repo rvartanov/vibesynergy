@@ -160,6 +160,29 @@ def build_cost(engine: Engine, concept: dict[str, Any]) -> float | None:
     return round(total, 4)
 
 
+def coverage(engine: Engine, concept_id: int, *, today: date, horizon_end: date) -> dict:
+    """Is the concept whole (#382 step 3c): every week of its range, from start to goal, has
+    its week (phase) in the plan as it would be once applied. ``weeks``: how many it covers,
+    ``written``: how many have their week, ``missing``: the Mondays without one."""
+    from datetime import timedelta
+
+    concept = plan_concepts.get(engine, concept_id)
+    if concept["status"] != plan_concepts.OPEN:
+        return {"weeks": 0, "written": 0, "missing": []}
+    first = date.fromisoformat(concept["start"])
+    first -= timedelta(days=first.weekday())
+    last = date.fromisoformat(concept["end"])
+    preview = plan_concepts.preview(engine, concept_id, today=today, horizon_end=horizon_end)
+    written = {w["monday"] for w in preview.get("plan") or [] if w.get("phase")}
+    mondays = []
+    day = first
+    while day <= last:
+        mondays.append(day.isoformat())
+        day += timedelta(days=7)
+    missing = [m for m in mondays if m not in written]
+    return {"weeks": len(mondays), "written": len(mondays) - len(missing), "missing": missing}
+
+
 def concept_card(
     engine: Engine, data_dir: Any, concept_id: int, *, today: date, horizon_end: date
 ) -> dict[str, Any]:

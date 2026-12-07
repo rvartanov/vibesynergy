@@ -13,6 +13,15 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Making a plan in the chat no longer stops halfway with "this answer reached its length
+  limit" (#382): your AI coach's answers have no length limit of their own any more. An
+  answer that runs out at the model's own limit goes on by itself, a plan is finished in the
+  same turn when weeks are still missing, and a turn stops only when it goes round in
+  circles; then the chat says what is there and what is missing, and the concept is kept.
+  The monthly limit still holds. In `[coach_runner]` the `chat_*_output_tokens` and
+  `chat_*_input_tokens` keys now default to no limit, and `chat_max_rounds` and
+  `chat_function_max_rounds` (150) are only a last-resort backstop. Scheduled tasks whose
+  answer was cut off go on or are retried, never stored as complete.
 - Conversations and model levels (#382, step 3c): under Coach → Conversations you start
   separate conversations with your AI coach next to the main chat, in the same chat window
   (making a plan works there too); the main chat knows what you discussed in them, and a

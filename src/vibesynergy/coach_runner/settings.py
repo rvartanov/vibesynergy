@@ -56,25 +56,20 @@ DEFAULT_CAP_USD = 95.0
 DEFAULT_MAX_TURNS = 40
 DEFAULT_MAX_OUTPUT_TOKENS = 60_000  # per run, all turns together
 RESPONSE_MAX_TOKENS = 16_000  # per model response
-# One chat turn (#382): at most this many model calls (each may call tools), this many
-# output tokens over them, and the newest messages sent in full (older ones live in the
-# rolling summary). It also reads at most this many input tokens over its calls (cached ones
-# included) and gets each tool result cut at this many characters.
-# ``[coach_runner] chat_max_rounds``, ``chat_max_output_tokens``, ``chat_history_messages``,
-# ``chat_max_input_tokens`` and ``chat_tool_result_chars`` in config.toml change them.
-DEFAULT_CHAT_MAX_ROUNDS = 8
-DEFAULT_CHAT_MAX_OUTPUT_TOKENS = 12_000
+# One chat turn (#382). No token ceilings of our own: a response may write up to the model's
+# own output limit, and a turn has no output or input total. What guards a turn is its
+# behaviour (``coach_runner.chat``: the same call or error again and again, rounds that
+# change nothing, a response that repeats itself), the monthly cost cap, and one last-resort
+# backstop on the number of model calls, far beyond normal use (``chat_max_rounds``; for a
+# turn of a function the athlete started ``chat_function_max_rounds``). An installer who
+# wants a token total sets ``chat_max_output_tokens`` / ``chat_max_input_tokens`` (and the
+# ``chat_function_`` ones) in ``[coach_runner]``; without them there is none. The newest
+# ``chat_history_messages`` go in full (older ones live in the rolling summary), and each
+# tool result is cut at ``chat_tool_result_chars`` characters.
+DEFAULT_CHAT_MAX_ROUNDS = 150
 DEFAULT_CHAT_HISTORY = 12
-DEFAULT_CHAT_MAX_INPUT_TOKENS = 400_000
 DEFAULT_CHAT_TOOL_RESULT_CHARS = 20_000
-# A turn while a function is active in the chat (#382 step 3b, "make my plan"): building a
-# plan is heavy work (open a concept, write weeks and sessions, check, rework), so it gets
-# its own, higher ceilings. ``[coach_runner] chat_function_max_rounds``,
-# ``chat_function_max_output_tokens`` and ``chat_function_max_input_tokens`` change them;
-# the monthly limit holds as for every turn.
-DEFAULT_CHAT_FUNCTION_MAX_ROUNDS = 24
-DEFAULT_CHAT_FUNCTION_MAX_OUTPUT_TOKENS = 48_000
-DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS = 1_500_000
+DEFAULT_CHAT_FUNCTION_MAX_ROUNDS = 150
 DEFAULT_EFFORT = "high"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # The reasoning level per task (#291) when none is chosen: more for the tasks with many
@@ -176,14 +171,15 @@ class RunnerSettings:
     effort_set: bool = False
     # One chat turn's ceilings (#382).
     chat_max_rounds: int = DEFAULT_CHAT_MAX_ROUNDS
-    chat_max_output_tokens: int = DEFAULT_CHAT_MAX_OUTPUT_TOKENS
+    # Token totals per turn: None (the default) is no limit; only config.toml sets one.
+    chat_max_output_tokens: int | None = None
     chat_history: int = DEFAULT_CHAT_HISTORY
-    chat_max_input_tokens: int = DEFAULT_CHAT_MAX_INPUT_TOKENS
+    chat_max_input_tokens: int | None = None
     chat_tool_result_chars: int = DEFAULT_CHAT_TOOL_RESULT_CHARS
-    # A turn while a function is active (#382 step 3b).
+    # A turn of a function the athlete started (#382 step 3b): its own backstop.
     chat_function_max_rounds: int = DEFAULT_CHAT_FUNCTION_MAX_ROUNDS
-    chat_function_max_output_tokens: int = DEFAULT_CHAT_FUNCTION_MAX_OUTPUT_TOKENS
-    chat_function_max_input_tokens: int = DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS
+    chat_function_max_output_tokens: int | None = None
+    chat_function_max_input_tokens: int | None = None
     # The three model levels (#382 step 3c): {level: {"provider", "model", "reasoning"}}.
     levels: dict[str, dict[str, str]] = field(default_factory=dict)
 
@@ -198,6 +194,13 @@ class RunnerSettings:
 
 def store(rt) -> SecretStore:
     return SecretStore(rt.settings.secrets_dir, STORE)
+
+
+def _optional(value: Any) -> int | None:
+    """A limit config.toml may set; without one (or a value that is no positive number),
+    none."""
+    found = _number(value, 0.0)
+    return int(found) if found > 0 else None
 
 
 def _number(value: Any, default: float) -> float:
@@ -237,30 +240,17 @@ def load(rt) -> RunnerSettings:
         caching=_caching(saved.get("caching")),
         effort_set=effort in EFFORTS and bool(cfg.get("effort")),
         chat_max_rounds=int(_number(cfg.get("chat_max_rounds"), DEFAULT_CHAT_MAX_ROUNDS)),
-        chat_max_output_tokens=int(
-            _number(cfg.get("chat_max_output_tokens"), DEFAULT_CHAT_MAX_OUTPUT_TOKENS)
-        ),
+        chat_max_output_tokens=_optional(cfg.get("chat_max_output_tokens")),
         chat_history=int(_number(cfg.get("chat_history_messages"), DEFAULT_CHAT_HISTORY)),
-        chat_max_input_tokens=int(
-            _number(cfg.get("chat_max_input_tokens"), DEFAULT_CHAT_MAX_INPUT_TOKENS)
-        ),
+        chat_max_input_tokens=_optional(cfg.get("chat_max_input_tokens")),
         chat_tool_result_chars=int(
             _number(cfg.get("chat_tool_result_chars"), DEFAULT_CHAT_TOOL_RESULT_CHARS)
         ),
         chat_function_max_rounds=int(
             _number(cfg.get("chat_function_max_rounds"), DEFAULT_CHAT_FUNCTION_MAX_ROUNDS)
         ),
-        chat_function_max_output_tokens=int(
-            _number(
-                cfg.get("chat_function_max_output_tokens"),
-                DEFAULT_CHAT_FUNCTION_MAX_OUTPUT_TOKENS,
-            )
-        ),
-        chat_function_max_input_tokens=int(
-            _number(
-                cfg.get("chat_function_max_input_tokens"), DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS
-            )
-        ),
+        chat_function_max_output_tokens=_optional(cfg.get("chat_function_max_output_tokens")),
+        chat_function_max_input_tokens=_optional(cfg.get("chat_function_max_input_tokens")),
     )
 
 

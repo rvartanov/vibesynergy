@@ -17,10 +17,12 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import insert, select, update
-from test_chat import DAY, NOW, TAILNET, WRITE, FakeModel, enable, said, tool_use, usage
+from test_chat import DAY, NOW, TAILNET, WRITE, FakeModel, enable, said, send, tool_use, usage
 from tests_helpers import add_race
 
 from vibesynergy.coach_runner import chat, functions, runner
+from vibesynergy.coach_runner import model as model_mod
+from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
 from vibesynergy.mcp import server as mcp_server
 from vibesynergy.mcp.server import build_server
@@ -88,8 +90,8 @@ def last_concept(rt) -> int:
 
 
 def build_script(rt, *, show=True):
-    """Open a concept on the athlete's message, write one week and a session, check it and
-    show it."""
+    """Open a concept on the athlete's message, write its two weeks and a session, check it
+    and show it."""
 
     def open_(request):
         return tool_use(
@@ -110,7 +112,14 @@ def build_script(rt, *, show=True):
             "vibesynergy_plan_concept_write",
             {
                 "concept_id": last_concept(rt),
-                "weeks": [{"monday": MONDAY.isoformat(), "phase": "base", "kind": "load"}],
+                "weeks": [
+                    {"monday": MONDAY.isoformat(), "phase": "base", "kind": "load"},
+                    {
+                        "monday": (MONDAY + timedelta(days=7)).isoformat(),
+                        "phase": "base",
+                        "kind": "load",
+                    },
+                ],
                 "sessions": [{**RUN, "date": (MONDAY + timedelta(days=1)).isoformat()}],
             },
             2,
@@ -585,7 +594,8 @@ def test_a_function_turn_has_its_own_higher_ceilings(rt):
     )
     rt.settings = settings
     enable(rt)
-    loop = [tool_use("vibesynergy_today", {}, n) for n in range(1, 6)]
+    # A different question each round: the rounds backstop, not the loop guard, ends it.
+    loop = [tool_use("vibesynergy_day", {"date": f"2026-01-0{n}"}, n) for n in range(1, 6)]
     plain = FakeModel(*loop)
     _, answer = chat.send(rt, "Hoe sta ik ervoor?", None, client=plain, background=False)
     assert len(plain.requests) == 1
@@ -608,7 +618,7 @@ def test_higher_ceilings_only_for_his_own_form_and_for_the_whole_turn(rt):
         rt.settings, coach_runner={"chat_max_rounds": 2, "chat_function_max_rounds": 4}
     )
     enable(rt)
-    loop = [tool_use("vibesynergy_today", {}, n) for n in range(2, 8)]
+    loop = [tool_use("vibesynergy_day", {"date": f"2026-01-0{n}"}, n) for n in range(2, 8)]
     by_coach = FakeModel(tool_use("chat_function_start", {"function": "plan"}, 1), *loop)
     chat.send(rt, "Maak een schema", None, client=by_coach, background=False)
     assert len(by_coach.requests) == 2
@@ -860,3 +870,252 @@ def test_a_concept_is_worked_on_in_one_conversation_at_a_time(rt):
     assert applied.status_code == 200, applied.json()
     assert chat_q.concept_sessions(rt.engine, concept_id) == []
     assert chat_q.active_function(chat_q.get_session(rt.engine, extra["id"])) is None
+
+
+# --- the guards: no token ceilings, but no loops or half outputs (#382 step 3c) ----------------
+
+
+def cut_text(text, out=16_000):
+    return {
+        "content": [{"type": "text", "text": text}],
+        "stop_reason": "max_tokens",
+        "usage": usage(out=out),
+    }
+
+
+def cut_tool(out=40_000):
+    return {
+        "content": [
+            {"type": "text", "text": "Ik schrijf het hele schema."},
+            {"type": "tool_use", "id": "tu_cut", "name": "vibesynergy_plan_concept_write"},
+        ],
+        "stop_reason": "max_tokens",
+        "usage": usage(out=out),
+    }
+
+
+def test_a_function_turn_of_100_000_tokens_passes(rt):
+    """No token total of our own: a plan built in one turn that writes 100 000 tokens and
+    reads far more is done, not stopped. The keys default to no limit."""
+    enable(rt)
+    cfg = runner_settings.load(rt)
+    assert cfg.chat_function_max_output_tokens is None
+    assert cfg.chat_function_max_input_tokens is None
+    assert cfg.chat_max_output_tokens is None and cfg.chat_max_input_tokens is None
+    steps = build_script(rt)
+    big = [
+        lambda request, step=step: {
+            **(step(request) if callable(step) else step),
+            "usage": usage(inp=200_000, out=20_000),
+        }
+        for step in steps
+    ]
+    model = FakeModel(*big)
+    _, answer = send_form(rt, model)
+    assert len(model.requests) == 5
+    assert answer["status"] == chat_q.DONE and answer["note"] is None
+    run = chat_q.get_message(rt.engine, answer["id"])
+    assert run["status"] == chat_q.DONE
+
+
+def test_a_response_may_write_up_to_the_models_own_limit(rt, monkeypatch):
+    enable(rt)
+    monkeypatch.setattr(chat.catalog, "output_limit", lambda rt, provider, model: 128_000)
+    model = FakeModel(said("Kort."))
+    send_form(rt, model)
+    assert model.requests[0]["max_tokens"] == 128_000
+    monkeypatch.setattr(chat.catalog, "output_limit", lambda rt, provider, model: 32_000)
+    model = FakeModel(said("Kort."))
+    send_form(rt, model)
+    assert model.requests[0]["max_tokens"] == 32_000
+
+
+def test_a_refused_output_size_is_learnt_and_asked_again(rt, monkeypatch):
+    """Without a known limit the most the client takes is asked; a refusal that names the
+    model's limit is used at once and from then on."""
+    enable(rt)
+    monkeypatch.setattr(chat.catalog, "output_limit", lambda rt, provider, model: None)
+    monkeypatch.setattr(chat, "_OUTPUT_LIMITS", {})
+    refused = model_mod.ModelError(
+        "max_tokens: 128000 > 64000, which is the maximum allowed", retry=False
+    )
+    model = FakeModel(refused, said("Kort."))
+    _, answer = send_form(rt, model)
+    assert answer["status"] == chat_q.DONE
+    assert [r["max_tokens"] for r in model.requests] == [model_mod.ASK_OUTPUT, 64_000]
+    again = FakeModel(said("Weer kort."))
+    send_form(rt, again)
+    assert again.requests[0]["max_tokens"] == 64_000
+
+
+def test_a_text_cut_at_the_limit_goes_on_until_it_is_whole(rt):
+    enable(rt)
+    model = FakeModel(
+        cut_text("Week 1 is rustig opbouwen, week 2 bre"),
+        cut_text("idt de duurloop uit, week 3 "),
+        cut_text("is een rustweek, "),
+        said("en week 4 de test. Klaar."),
+    )
+    _, answer = send_form(rt, model)
+    assert len(model.requests) == 4
+    assert model.requests[1]["messages"][-1]["content"][-1]["text"] == chat.NOTE_GO_ON
+    assert answer["status"] == chat_q.DONE and answer["note"] is None
+    assert answer["text"] == (
+        "Week 1 is rustig opbouwen, week 2 breidt de duurloop uit, week 3 is een rustweek, "
+        "en week 4 de test. Klaar."
+    )
+
+
+def test_a_cut_tool_call_is_never_sent_back_but_redone_in_smaller_steps(rt):
+    enable(rt)
+    model = FakeModel(cut_tool(), said("Ik schrijf het in delen; eerst de basisweken."))
+    _, answer = send_form(rt, model)
+    assert len(model.requests) == 2
+    second = model.requests[1]
+    blocks = [b for m in second["messages"] if isinstance(m["content"], list) for b in m["content"]]
+    assert not [b for b in blocks if b.get("id") == "tu_cut"]
+    assert second["messages"][-1]["role"] == "user"
+    assert second["messages"][-1]["content"][-1]["text"] == chat.NOTE_SMALLER_STEPS
+    assert answer["status"] == chat_q.DONE
+    assert answer["text"] == "Ik schrijf het in delen; eerst de basisweken."
+    # Cut every time: the loop guard ends the turn, nothing broken was run.
+    again = FakeModel(cut_tool(), cut_tool(), cut_tool(), said("nooit"))
+    _, answer = send_form(rt, again)
+    assert len(again.requests) == chat.SAME_ERROR_LIMIT
+    assert answer["status"] == chat_q.LIMIT and answer["note"] == chat.NOTE_LOOP
+
+
+def answers(monkeypatch, text, is_error=False):
+    """Every MCP tool gives this answer."""
+    monkeypatch.setattr(ToolBox, "call", lambda self, name, arguments: (text, is_error))
+
+
+def test_the_same_tool_call_three_times_stops_the_turn(rt, monkeypatch):
+    enable(rt)
+    answers(monkeypatch, "Gisteren: 10 km rustig.")
+    model = FakeModel(
+        *(tool_use("vibesynergy_today", {}, n, text=f"Stap {n}") for n in range(1, 6))
+    )
+    _, answer = send(rt, model, "Wat zei ik gisteren?")
+    assert len(model.requests) == chat.SAME_CALL_LIMIT
+    assert answer["status"] == chat_q.LIMIT and answer["note"] == chat.NOTE_LOOP
+    assert "Stap 1" in answer["text"]  # what was made is kept
+
+
+def test_the_same_tool_error_three_times_stops_the_turn(rt, monkeypatch):
+    enable(rt)
+    answers(monkeypatch, "Fout: geen geldige datum.", is_error=True)
+    model = FakeModel(
+        *(
+            tool_use("vibesynergy_day", {"date": f"x{n}"}, n, text=f"Poging {n}")
+            for n in range(1, 6)
+        )
+    )
+    _, answer = send(rt, model, "Hoe was het?")
+    assert len(model.requests) == chat.SAME_ERROR_LIMIT
+    assert answer["status"] == chat_q.LIMIT and answer["note"] == chat.NOTE_LOOP
+
+
+def test_rounds_that_bring_nothing_new_stop_the_turn(rt, monkeypatch):
+    """Five rounds in a row with no new text and no new tool result end the turn."""
+    enable(rt)
+    answers(monkeypatch, "Niets gevonden.")
+    # Each round asks something new, but every answer is one the turn already had.
+    model = FakeModel(*(tool_use("vibesynergy_day", {"date": f"d{n}"}, n) for n in range(1, 12)))
+    _, answer = send(rt, model, "Zoek eens")
+    assert answer["status"] == chat_q.LIMIT and answer["note"] == chat.NOTE_LOOP
+    assert len(model.requests) == 1 + chat.IDLE_ROUNDS_LIMIT
+
+
+def test_a_response_that_repeats_itself_stops_the_turn(rt, monkeypatch):
+    enable(rt)
+    answers(monkeypatch, "Gisteren: 10 km rustig.")
+    model = FakeModel(
+        tool_use("vibesynergy_today", {}, 1, text="Je liep gisteren tien kilometer rustig."),
+        said("Je liep gisteren tien kilometer rustig."),
+    )
+    _, answer = send(rt, model, "Wat deed ik gisteren?")
+    assert answer["status"] == chat_q.LIMIT and answer["note"] == chat.NOTE_LOOP
+    assert answer["text"] == "Je liep gisteren tien kilometer rustig."  # once, kept
+
+
+def test_an_incomplete_plan_is_finished_in_the_same_turn(rt):
+    """The turn ends with a concept that misses a week: the turn goes on by itself, the
+    model writes the missing week and checks the last version, and only then the turn is
+    done."""
+    enable(rt)
+    steps = build_script(rt)
+
+    def write_first(request):
+        step = steps[1](request)
+        step["content"][-1]["input"]["weeks"] = step["content"][-1]["input"]["weeks"][:1]
+        return step
+
+    def write_second(request):
+        week = {"monday": (MONDAY + timedelta(days=7)).isoformat(), "phase": "base"}
+        return tool_use(
+            "vibesynergy_plan_concept_write",
+            {"concept_id": last_concept(rt), "weeks": [{**week, "kind": "load"}]},
+            9,
+        )
+
+    model = FakeModel(
+        steps[0],
+        write_first,
+        said("Week 1 staat erin."),
+        write_second,
+        said("Nu is het af."),
+        steps[2],  # asked to check its last version
+        said("Gecontroleerd en af."),
+    )
+    _, answer = send_form(rt, model)
+    note = model.requests[3]["messages"][-1]["content"][-1]["text"]
+    assert note.startswith("(Het concept is nog niet af")
+    assert (MONDAY + timedelta(days=7)).isoformat() in note
+    assert model.requests[5]["messages"][-1]["content"][-1]["text"] == chat.NOTE_NOT_CHECKED
+    assert len(model.requests) == 7
+    assert answer["status"] == chat_q.DONE and answer["note"] is None
+    covered = chat_results.coverage(
+        rt.engine, last_concept(rt), today=DAY, horizon_end=DAY + timedelta(days=400)
+    )
+    assert covered["missing"] == []
+
+
+def test_a_plan_that_stays_incomplete_ends_with_what_is_there_and_missing(rt):
+    """When a nudge brings the plan no further, the loop guard ends the turn: the concept
+    stays open and the note says how many weeks are written and how many there are."""
+    enable(rt)
+    steps = build_script(rt)
+
+    def write_first(request):
+        step = steps[1](request)
+        step["content"][-1]["input"]["weeks"] = step["content"][-1]["input"]["weeks"][:1]
+        return step
+
+    model = FakeModel(
+        steps[0], write_first, said("Week 1 staat erin."), said("Ik denk dat het zo goed is.")
+    )
+    _, answer = send_form(rt, model)
+    assert len(model.requests) == 4
+    assert answer["status"] == chat_q.LIMIT
+    assert answer["note"] == f"{chat.NOTE_PLAN_PARTIAL}:1:2"
+    concept_id = last_concept(rt)
+    assert plan_concepts.get(rt.engine, concept_id)["status"] == plan_concepts.OPEN
+    state = chat_q.active_function(chat_q.main_session(rt.engine))
+    assert state and state["concept_id"] == concept_id  # he can go on with it
+
+
+def test_the_rounds_backstop_keeps_a_concept_and_says_how_far_it_got(rt):
+    rt.settings = replace(rt.settings, coach_runner={"chat_function_max_rounds": 2})
+    enable(rt)
+    steps = build_script(rt)
+
+    def write_first(request):
+        step = steps[1](request)
+        step["content"][-1]["input"]["weeks"] = step["content"][-1]["input"]["weeks"][:1]
+        return step
+
+    _, answer = send_form(rt, FakeModel(steps[0], write_first))  # then the backstop
+    assert answer["status"] == chat_q.LIMIT and answer["note"] == f"{chat.NOTE_PLAN_PARTIAL}:1:2"
+    assert runner_settings.DEFAULT_CHAT_FUNCTION_MAX_ROUNDS == 150
+    assert runner_settings.DEFAULT_CHAT_MAX_ROUNDS == 150

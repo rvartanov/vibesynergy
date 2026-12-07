@@ -10,8 +10,8 @@ how its result is shown. Its instructions are a knowledge-base prompt article
 A function becomes active in the main session when the athlete sends its form (from a page's
 request block or the chat's own menu), or when the AI coach starts it because he asked for
 it in words (the chat tool ``chat_function_start``). While it is active the turn has the
-function's tools, its prompt and its context, and higher ceilings
-(``settings.DEFAULT_CHAT_FUNCTION_*``). It ends when the athlete applies or keeps the result,
+function's tools, its prompt and its context; a plan turn goes on until its concept is
+whole (the guards in ``coach_runner.chat``). It ends when the athlete applies or keeps the result,
 when the coach ends it, or after ``query.chat.FUNCTION_HOURS`` without use.
 
 To add a function: a ``Function`` in ``FUNCTIONS`` with its form builder, and a prompt

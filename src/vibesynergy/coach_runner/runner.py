@@ -74,6 +74,30 @@ ENTRY_TYPES = registry.entry_types()
 CHAT_TASK = "chat"
 
 
+# A response cut at the model's output limit (#382 step 3c) is never kept as if it were
+# whole: text goes on in the next turn, a cut tool call is redone in smaller steps (at most
+# ``CUT_TOOL_LIMIT`` times in a row), and a run that still ends on a cut fails to be retried.
+CUT_TOOL_LIMIT = 3
+NOTE_GO_ON = (
+    "(Je antwoord werd afgebroken omdat het te lang werd. Ga precies verder waar het ophield, "
+    "zonder te herhalen wat er al staat.)"
+)
+NOTE_SMALLER_STEPS = (
+    "(Je vorige stap werd afgebroken omdat de tool-aanroep te groot werd en is niet "
+    "uitgevoerd. Doe hetzelfde in kleinere stappen, met meer aanroepen die elk minder "
+    "schrijven.)"
+)
+
+CUT_NOTES = (NOTE_GO_ON, NOTE_SMALLER_STEPS)
+
+
+def with_note(message: dict[str, Any], note: str) -> dict[str, Any]:
+    """A user message (the start, or tool results) with a short note added."""
+    content = message.get("content")
+    blocks = [{"type": "text", "text": content}] if isinstance(content, str) else list(content)
+    return {**message, "content": [*blocks, {"type": "text", "text": note}]}
+
+
 class RunnerError(Exception):
     """A run failed in a way the job queue should retry (``retry``) or not."""
 
@@ -1020,6 +1044,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
     turns = int(row["turns"])
     month_before = usage(rt)["cost_usd"] - cost  # other runs this month
     stop: str | None = None
+    cuts = 0  # tool calls cut at the output limit in a row
 
     def stopped() -> bool:
         """A newer change interrupted this replan run (#267): asked before every model
@@ -1087,12 +1112,26 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             harness=harness,
         )
         content = response.get("content") or []
+        uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+        if stop == "max_tokens" and uses:
+            # Cut inside a tool call: its input is incomplete and is never run or sent back.
+            cuts += 1
+            harness["cut_retries"] = harness.get("cut_retries", 0) + 1
+            if cuts >= CUT_TOOL_LIMIT:
+                raise RunnerError("tool calls kept being cut at the output limit", retry=True)
+            messages.append(with_note(messages.pop(), NOTE_SMALLER_STEPS))
+            continue
+        cuts = 0
         messages.append({"role": "assistant", "content": content})
         if stop == "refusal":
             raise RunnerError("the model declined this run", retry=False)
         if stop == "pause_turn":
             continue
-        uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+        if stop == "max_tokens":
+            # Cut inside text: it goes on in the next turn until it is whole.
+            harness["continuations"] = harness.get("continuations", 0) + 1
+            messages.append({"role": "user", "content": [{"type": "text", "text": NOTE_GO_ON}]})
+            continue
         if stop != "tool_use" or not uses:
             break
         if totals["output"] >= cfg.max_output_tokens:
@@ -1117,6 +1156,12 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
         messages.append({"role": "user", "content": results})
     else:
         stop = "max_turns"
+    if stop not in ("interrupted", "monthly_cap") and messages[-1]["role"] == "user":
+        last = messages[-1]["content"]
+        if isinstance(last, list) and last and last[-1].get("text") in CUT_NOTES:
+            # The run ended on a response cut at the output limit: not complete, so retried.
+            _save(rt, row["id"], harness=harness)
+            raise RunnerError("the run ended on a response cut at the output limit", retry=True)
     log.debug("coach runner %s tools used: %s", job, ", ".join(box.calls))
     result = RunResult(status="done", run_id=row["id"], cost_usd=cost, turns=turns, stop=stop)
     finished = utc_now()

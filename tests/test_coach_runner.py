@@ -569,6 +569,62 @@ def test_per_run_limits(runtime, mail):
         rt.close()
 
 
+def cut(content, out=16_000):
+    """A response cut at the model's output limit."""
+    return {"content": content, "stop_reason": "max_tokens", "usage": usage(out=out)}
+
+
+def test_a_scheduled_run_goes_on_after_a_cut_and_redoes_a_cut_tool_call(rt, mail):
+    """#382 step 3c: a cut tool call is never run nor sent back but redone in smaller
+    steps; cut text goes on in the next turn; the run is done only when it is whole."""
+    enable(rt)
+    half = {"type": "tool_use", "id": "tu_cut", "name": "vibesynergy_coach_write", "input": {}}
+    model = FakeModel(
+        cut([half]),
+        tool_use("vibesynergy_coach_write", morning_write()),
+        cut([{"type": "text", "text": "Samengevat: rustig"}]),
+        done(" aan vandaag."),
+    )
+    result = runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+    assert result.status == "done"
+    second = model.requests[1]["messages"]
+    assert not [
+        b
+        for m in second
+        if isinstance(m["content"], list)
+        for b in m["content"]
+        if b.get("id") == "tu_cut"
+    ]
+    assert second[-1]["content"][-1]["text"] == runner.NOTE_SMALLER_STEPS
+    assert model.requests[3]["messages"][-1]["content"][-1]["text"] == runner.NOTE_GO_ON
+
+
+def test_a_scheduled_run_that_ends_on_a_cut_is_not_stored_as_complete(runtime, mail):
+    rt = Runtime.open(replace(runtime.settings, coach_runner={"max_turns": 2}))
+    try:
+        enable(rt)
+        model = FakeModel(
+            tool_use("vibesynergy_coach_write", morning_write()),
+            cut([{"type": "text", "text": "Samengevat: rus"}]),
+        )
+        with pytest.raises(runner.RunnerError) as raised:
+            runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+        assert raised.value.retry
+        assert run_row(rt)["status"] == "failed"
+    finally:
+        rt.close()
+
+
+def test_tool_calls_that_keep_being_cut_fail_the_run_to_be_retried(rt, mail):
+    enable(rt)
+    half = {"type": "tool_use", "id": "tu_cut", "name": "vibesynergy_coach_write"}
+    model = FakeModel(*(cut([half]) for _ in range(runner.CUT_TOOL_LIMIT)))
+    with pytest.raises(runner.RunnerError) as raised:
+        runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+    assert raised.value.retry and len(model.requests) == runner.CUT_TOOL_LIMIT
+    assert run_row(rt)["status"] == "failed"
+
+
 # --- replies ---------------------------------------------------------------------------------
 
 
