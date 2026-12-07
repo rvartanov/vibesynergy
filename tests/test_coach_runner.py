@@ -907,7 +907,7 @@ def test_model_choice_per_kind_of_run(rt, mail):
     # Haiku 4.5 gets a thinking budget instead of adaptive thinking with an effort level.
     from vibesynergy.coach_runner.model import request_options
 
-    assert request_options("anthropic", "claude-haiku-4-5-20251001", "high")["thinking"] == {
+    assert request_options("anthropic", "claude-haiku-4-5-20251001", "medium")["thinking"] == {
         "type": "enabled",
         "budget_tokens": 4000,
     }
@@ -1002,7 +1002,7 @@ def test_provider_and_model_per_task(rt, mail) -> None:
         },
     )
     cfg = runner_settings.load(rt)
-    assert cfg.tasks["evening"] == {"provider": "xai", "model": "grok-4"}
+    assert cfg.tasks["evening"] == {"provider": "xai", "model": "grok-4", "reasoning": ""}
     assert cfg.tasks["morning"]["provider"] == "anthropic" and cfg.usable("local")
     assert (
         runner.provider_for(cfg, "evening") == "xai"

@@ -45,7 +45,7 @@ from typing import Any
 
 from sqlalchemy import insert, select, update
 
-from vibesynergy.coach_runner import caching, context, pricing, prompts, registry, runner
+from vibesynergy.coach_runner import caching, catalog, context, pricing, prompts, registry, runner
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import STOPPED, ModelClient, ModelError, request_options
 from vibesynergy.coach_runner.model import capabilities as model_capabilities
@@ -637,9 +637,14 @@ def turn(
         except prompts.PromptError as exc:
             raise runner.RunnerError(str(exc), retry=False) from exc
         messages = conversation(rt, session, user, day, cache=ttl is not None)
+        # The chat's reasoning level (#291), fitted to what the model takes (#295).
+        spec = catalog.reasoning(rt, provider, model_name)
+        reasoning = catalog.resolve(spec, runner_settings.reasoning_choice(cfg, TASK))
+        options = request_options(provider, model_name, reasoning, spec)
         harness.update(
             {
                 "stamp": stamp,
+                "reasoning": reasoning,
                 "rules": prompts.RULES_VERSION,
                 "prompt": prompts.prompt_version(rt.settings, TASK, rt.engine),
                 "session_id": session["id"],
@@ -679,7 +684,7 @@ def turn(
                 "system": system,
                 "tools": definitions,
                 "messages": messages,
-                **request_options(provider, model_name, cfg.effort),
+                **options,
             }
             harness["cache"]["last_call"] = utc_now().isoformat()
             current = []
@@ -825,7 +830,7 @@ def summary_prompt(rt) -> str | None:
 def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
     """Fold the messages older than the newest ``chat_history`` into the session's rolling
     summary, once more than ``SUMMARY_SLACK`` lie beyond that window. One call without tools,
-    with the chat's model for now (model levels come later, #382). Its cost is its own
+    with the chat's model (no reasoning: it is a plain summary). Its cost is its own
     ``coach_run`` row. True when the summary was rewritten."""
     session = chat_q.get_session(rt.engine, session_id)
     if session is None or model is None:
