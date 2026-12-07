@@ -13,6 +13,18 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Exercise pictures (#300, part 2): an exercise's explanation can show one or two pictures
+  from a picture set shipped with the app, with a credit line and the set's licence. Picture
+  sets are modules (a directory with a `set.toml` under `src/vibesynergy/exercise_sets/`),
+  found without code changes; Settings → System chooses between them when more than one is
+  installed, and `vibesynergy_exercises` returns the pictures. A check holds every set to its
+  licence, known exercise ids, files inside the set, allowed formats and sizes, and
+  `tools/import_exercise_pictures.py` turns a downloaded set into a module.
+- Exercise pictures: the first picture set, Workout Guide line drawings (Bryl Lim, partly
+  after Everkinetic, CC BY-SA 4.0, recoloured), shows a start and end position or one
+  picture for 44 of the 67 exercises in the library. An exercise the chosen set lacks takes
+  its pictures from another installed set unless "Fill gaps from the other sets" is switched
+  off in Settings → System; each credit line names its own set and licence.
 - Log in with a passkey (#405): Face ID, a fingerprint or your device's PIN. Add one in
   Settings → Account (it asks your password once), with a name you choose; the list shows when
   each was added and last used, and **Remove** takes one away (your password keeps working).

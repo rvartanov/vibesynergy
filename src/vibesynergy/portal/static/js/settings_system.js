@@ -1,10 +1,11 @@
 // Settings → System (split from pages/settings.js): appearance (theme, palette,
 // language), region and units, the configuration file and the portal addresses.
 // `draw` redraws the whole Settings page after a change.
-import { post } from "./api.js";
+import { get, post } from "./api.js";
 import { esc } from "./format.js";
 import { language, languageChoice, N, t } from "./i18n.js";
 import { PALETTES, storedPalette, storedTheme } from "./theme.js";
+import { reportSaveError } from "./settings_autosave.js";
 import { saveRow, select } from "./settings_pieces.js";
 
 export const ZONES = [
@@ -254,4 +255,48 @@ export function bindPortalHosts(view, ctx, draw) {
       }
     });
   });
+}
+
+// Exercise pictures (#300): which installed picture set the exercise library shows, or none,
+// and whether an exercise it lacks takes its pictures from the other sets (on by default).
+// Only offered when more than one set is installed; a choice saves at once. Each option
+// names the set's licence, so the credit is visible where the choice is made.
+export async function mountExercisePictures(host) {
+  if (!host) return;
+  let state;
+  try {
+    state = (await get("exercises/picture-sets"))?.data;
+  } catch {
+    return;
+  }
+  const sets = state?.sets || [];
+  if (sets.length < 2) return;
+  const current = state.choice === "none" ? "none" : state.active;
+  const options = [...sets.map((s) => [s.id, `${s.name} (${s.licence})`]), ["none", t("No pictures")]];
+  host.innerHTML = `<section class="card settings-section" data-exercise-pictures aria-labelledby="exercise-pictures-title">
+    <h2 id="exercise-pictures-title">${esc(t("Exercise pictures"))}</h2>
+    <div class="settings-grid"><label>${esc(t("Picture set"))} <select class="btn" name="exercise_pictures" data-autosave-skip>${options.map(([v, label]) => `<option value="${esc(v)}"${v === current ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
+      <label class="check"><input type="checkbox" name="exercise_pictures_fill" data-autosave-skip${state.fill === false ? "" : " checked"}> ${esc(t("Fill gaps from the other sets"))}</label></div>
+    <p class="sub" data-exercise-pictures-status role="status" aria-live="polite">${esc(t("Saved at once; the same on every device."))}</p>
+  </section>`;
+  const status = host.querySelector("[data-exercise-pictures-status]");
+  const fill = host.querySelector("[name=exercise_pictures_fill]");
+  const save = async (changes, control) => {
+    try {
+      await post("prefs", { changes });
+      window.dispatchEvent(new Event("vibesynergy-exercise-pictures"));
+      status.classList.remove("error-text");
+      status.textContent = t("Saved.");
+    } catch {
+      reportSaveError(status, () => control.dispatchEvent(new Event("change")));
+    }
+  };
+  // Filling gaps means nothing without pictures.
+  const sync = (value) => { fill.disabled = value === "none"; };
+  sync(current);
+  host.querySelector("select").addEventListener("change", (event) => {
+    sync(event.target.value);
+    save({ exercise_pictures: event.target.value }, event.target);
+  });
+  fill.addEventListener("change", (event) => save({ exercise_pictures_fill: event.target.checked }, event.target));
 }

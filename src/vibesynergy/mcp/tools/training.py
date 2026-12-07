@@ -272,7 +272,9 @@ def register(kit: ToolKit) -> None:
         (#300) in Dutch and English: category, area, equipment, a one-line summary, how to
         do it in steps, the main cue, common mistakes, a lighter and a harder variant, when
         to be careful (a coaching signal, not a ban), the knowledge-base rules behind it and
-        image (null until pictures are added). The library is knowledge-base content
+        pictures (portal paths below api/ with alt text and credit, from the active picture
+        set named in picture_set; empty when the set has none). The library is
+        knowledge-base content
         (articles exercises-strength, -core, -mobility, -activation); 'article' says which
         one and whether the install's own version or the seed was read. Point the athlete to
         the entry instead of rewriting it; change it with vibesynergy_kb_propose_change.
@@ -287,7 +289,7 @@ def register(kit: ToolKit) -> None:
             from vibesynergy.query import exercise_library
 
             try:
-                return envelope(exercise_library.lookup(engine, exercise))
+                return envelope(exercise_library.lookup(engine, exercise, settings.data_dir))
             except LookupError as exc:
                 raise ToolError(str(exc)) from exc
         return envelope(workouts.exercises(engine))
