@@ -26,7 +26,17 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   Brute-force brake (an address with too many wrong attempts waits 15 minutes; wrong
   passwords for your email from elsewhere only slow new places down, up to a minute, and
   never your own devices), sessions per device (log out one or all), a mail on a new login.
+- **Passkeys** (#405): "Log in with a passkey" on the login page (and among the address
+  field's suggestions where the browser offers that) with Face ID, a fingerprint or the
+  device's PIN; no address or password needed. A passkey replaces the second step, also when
+  that step is on; a password login keeps its second step. User verification is required, so a
+  passkey that does not check who you are is refused. The same brake on failed attempts, the
+  same audit log (`auth.login.passkey`) and the same mail on a new login as the password.
+  A passkey works on the address it was added on (INSTALL.md, "Passkeys and the address").
+  Not behind share links; linked AI apps and their sign-in are unchanged.
 - **Settings → Account**: change the password and the second step (asks the password again),
+  add passkeys (a full login and the password again; each with its own name, when it was
+  added and last used) and remove them with one confirmation (the password keeps working),
   see and end your sessions.
 - **Updates**: Settings → System → About this version shows waiting updates with what they
   bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks your password, or the coach passphrase when there is no account). On the command line

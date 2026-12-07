@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Log in with a passkey (#405): Face ID, a fingerprint or your device's PIN. Add one in
+  Settings → Account (it asks your password once), with a name you choose; the list shows when
+  each was added and last used, and **Remove** takes one away (your password keeps working).
+  The login page has **Log in with a passkey**, and where the browser can, the address field
+  offers your passkeys too. A passkey replaces the second step; a password login keeps it.
+  A passkey works on the address it was added on (INSTALL.md).
 - Sign in instead of pasting a key (#399): Settings → AI coach → AI providers → OpenAI
   has **Sign in**. Your AI coach then runs on your ChatGPT plan instead of API credits; the run
   log and cost report say "included in your plan". On another device than the server you

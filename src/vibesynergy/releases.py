@@ -1487,6 +1487,12 @@ ITEMS: tuple[Item, ...] = (
         "the provider allows it: Settings → AI coach → AI providers → Sign in. Runs on it show "
         "as included in your plan, and Unlink ends it.",
     ),
+    Item(
+        "405-passkeys",
+        "you",
+        "You can log in with a passkey: Face ID, a fingerprint or your device's PIN. Add one "
+        "in Settings → Account; it replaces the second step, and your password keeps working.",
+    ),
 )
 
 VERSION = RELEASES[0].version

@@ -1,7 +1,10 @@
 // The login page (/login): sign in with a password or a link by mail, a second factor when
-// one is set, setting the first password, and choosing a new one after a reset link.
+// one is set, setting the first password, and choosing a new one after a reset link. Or with
+// a passkey (#405), which replaces the password and its second step; where the browser can,
+// the address field also offers the device's passkeys.
 // Tokens from mail arrive after "#" and are posted, never sent in a URL to the server.
 import { N, setLanguage, t } from "./i18n.js";
+import { getPasskey, passkeyAutofill, passkeyBlocker, passkeyProblem } from "./passkey.js";
 
 const host = document.querySelector("[data-login]");
 const title = document.querySelector("[data-login-title]");
@@ -47,10 +50,11 @@ const VIEWS = {
   signin: {
     title: N("Log in"),
     html: () => `<form data-form="signin" novalidate>
-      ${field("email", N("Email address"), "email", "username", 'inputmode="email"')}
+      ${field("email", N("Email address"), "email", "username webauthn", 'inputmode="email"')}
       ${field("password", N("Password"), "password", "current-password")}
       <button class="btn primary" type="submit">${t("Log in")}</button>
     </form>
+    ${passkeyButton()}
     <p><button class="btn link" type="button" data-go="link">${t("Log in with a link by mail")}</button></p>
     <p><button class="btn link" type="button" data-go="forgot">${t("Forgot your password?")}</button></p>`,
   },
@@ -98,21 +102,86 @@ const VIEWS = {
   },
 };
 
+function passkeyButton() {
+  const blocker = passkeyBlocker();
+  return `<div class="login-passkey">
+      <button class="btn" type="button" data-passkey aria-describedby="passkey-hint"${blocker ? " disabled" : ""}>${t("Log in with a passkey")}</button>
+      <p class="sub" id="passkey-hint">${blocker ? t(blocker) : t("Face ID, a fingerprint or your device's PIN. No second step needed.")}</p>
+    </div>`;
+}
+
 let resetToken = null;
+// The passkey request waiting in the address field's suggestions, and its start request.
+let waiting = null;
+let starting = Promise.resolve();
+
+function stopWaiting() {
+  waiting?.abort();
+  waiting = null;
+}
+
+// Log in with a passkey: from the button (``auto`` false) or from the address field's
+// suggestions (``auto`` true, waits quietly until the person picks one).
+async function passkeySignin(auto = false) {
+  await starting.catch(() => {}); // one ceremony at a time: its cookie must be the last set
+  stopWaiting();
+  const controller = new AbortController();
+  if (auto) waiting = controller;
+  let options;
+  starting = send("/auth/passkey/signin/start", {});
+  try {
+    options = await starting;
+  } catch (error) {
+    if (!auto) say(error.message, true);
+    return;
+  }
+  let credential;
+  try {
+    credential = await getPasskey(options, { signal: controller.signal, conditional: auto });
+  } catch (error) {
+    const problem = auto ? null : passkeyProblem(error);
+    if (problem) say(problem.text, problem.error);
+    if (!auto && error?.name !== "AbortError") waitForAutofill();
+    return;
+  }
+  if (waiting === controller) waiting = null;
+  say("Logging you in…");
+  try {
+    const result = await send("/auth/passkey/signin", { credential });
+    say("");
+    await after(result);
+  } catch (error) {
+    say(error.message, true);
+    waitForAutofill();
+  }
+}
+
+async function waitForAutofill() {
+  if (!host.querySelector("[data-form=signin]") || waiting) return;
+  if (await passkeyAutofill()) passkeySignin(true);
+}
 
 function show(view, arg) {
+  stopWaiting();
   title.textContent = t(VIEWS[view].title);
   host.innerHTML = VIEWS[view].html(arg);
   host.querySelector("input")?.focus();
+  if (view === "signin") waitForAutofill();
 }
 
 async function after(result) {
+  stopWaiting();
   if (result.next === "mfa") return show("mfa", result.method);
   if (result.next === "password") return show("password");
   location.replace(next());
 }
 
 host.addEventListener("click", (event) => {
+  if (event.target.closest("[data-passkey]")) {
+    say("");
+    passkeySignin(false);
+    return;
+  }
   const go = event.target.closest("[data-go]");
   if (go) {
     say("");

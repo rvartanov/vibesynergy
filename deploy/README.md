@@ -238,7 +238,9 @@ on the server. Links work once and expire (15 minutes; the first one 24 hours). 
 wrong attempts for the address every further try is delayed (2 seconds, doubling up to a
 minute); after twenty from one address, logging in from it pauses for 15 minutes.
 Settings → Account changes the password and the second step (both ask for the password
-again) and shows the devices you are logged in on.
+again), adds and removes passkeys, and shows the devices you are logged in on. A passkey
+belongs to the host name it was added on; see "Passkeys and the address" in INSTALL.md
+(`[portal] passkey_rp_id` shares one passkey across the names under one domain).
 
 Behind a reverse proxy, serve it over https only and pass `X-Forwarded-For` and
 `X-Forwarded-Proto` (Caddy does both): sessions then use a Secure cookie and HSTS. Add the

@@ -106,6 +106,24 @@ Never publish port 8447 without HTTPS. The login needs a
 secure connection (or the computer itself), so it won't work over plain `http://` from
 another device. See [deploy/README.md](deploy/README.md).
 
+### Passkeys and the address
+
+A passkey (Settings → Account) belongs to the address you added it on: the host name in the
+browser's address bar. VibeSynergy takes that name only when it is one of the names in the
+config (localhost, the own address, the tailnet name, `[portal] hosts`, `[server] aliases`),
+never from an unchecked request, and checks the exact address again when the passkey is used.
+Passkeys need `https://`, or `http://localhost` on the computer itself; on plain `http://` on
+another name the browser does not offer them, and the login page says so.
+
+- Reach the portal on more than one name? A passkey added on one name works only there. Add
+  one per name you use, or use one name for logging in.
+- All names under one domain (`vs.example.org`, `app.example.org`)? Set
+  `[portal] passkey_rp_id = "example.org"` before adding passkeys: then one passkey works on
+  every name under it. It must be a domain you own, not a shared suffix such as `ts.net`.
+- Change the address (or `passkey_rp_id`) later? Passkeys made for the old name stop working
+  on the new one. Log in with your password and second step, remove the old passkeys and add
+  new ones. Nothing else changes.
+
 ## Own server without Tailscale
 
 On a VPS or your own server with a domain, one name can do everything: logins, webhooks,
