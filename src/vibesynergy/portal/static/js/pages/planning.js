@@ -7,8 +7,8 @@
 // (season_view.js), the races and events as an accordion (race_events.js), plan against
 // done over the weeks and phases, the drafts and the latest plan revisions with Undo and
 // Comment, and the downloads. Build a plan (#/planning/builder) is the one plan form
-// (chat_function.js, #417); the settings seldom changed (#/planning/builder/settings) are
-// plan_builder.js in its details mode.
+// (chat_function.js, #417, #433) with the plan settings in it; the former settings page
+// (#/planning/builder/settings) goes there.
 // The former Training analysis (#/planning/analysis) is part of Training → Form (#247);
 // the shell redirects its address there.
 import { shortText, summarySpan, workoutLine } from "../accordion.js";
@@ -92,51 +92,32 @@ export async function render(view, ctx) {
   mountRevisionSlot(view);
 }
 
-// Build a plan (#417): one form on one page. Goal and period, sports, days and time and the
-// method in closed groups (one open at a time, each with a summary), a small field for
-// anything to add, and one button that asks the AI coach for the plan (chat_function.js, the
-// same form as the plan function in the chat). The settings seldom changed (fixed moments,
-// day preferences, rhythm, other races) have one quiet link to their own page, Plan settings
-// (#/planning/builder/settings, plan_builder.js), which shows only those, so nothing is asked
-// twice. Without an AI coach the page shows the builder's own form, whole, below the note; a
-// shared read-only plan shows that form too.
+// Build a plan (#417, #433): one form on one page. Goal and period, sports, days and time,
+// the method and the plan settings (tests and starting point, rhythm and taper, fixed
+// moments, preferences, other races) in closed groups (one open at a time, each with a
+// summary), a small field for anything to add, and one button (chat_function.js, the same
+// form as the plan function in the chat). Without an AI coach the same form makes a concept
+// plan the way the builder does. A shared read-only plan shows the builder's own form.
 async function renderBuilder(view, ctx) {
+  if (ctx.args?.[1] === "settings") {
+    location.replace("#/planning/builder"); // the former Plan settings page is part of the form
+    return;
+  }
   const share = Boolean(ctx.meta?.data?.share);
-  if (share || ctx.args?.[1] === "settings") return renderSettings(view, ctx, share);
   document.title = `${t("Build a plan")} · ${t("Plan")} · VibeSynergy`;
   view.innerHTML = `<div class="page-head"><h1 id="plan-builder-title">${t("Build a plan")}</h1></div>
     ${revisionSlot(ctx)}
-    <section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>`;
+    ${share ? "<div data-plan-builder>" : '<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>'}<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>${share ? "</div>" : "</section>"}`;
   mountRevisionSlot(view);
+  if (share) {
+    const { mountBuilder } = await import("../plan_builder.js");
+    if (ctx.stale()) return;
+    await mountBuilder(view.querySelector("[data-plan-builder]"), ctx.stale);
+    return;
+  }
   const { mountRequest } = await import("../chat_function.js");
   if (ctx.stale()) return;
-  const state = await mountRequest(view.querySelector("[data-plan-request]"));
-  if (!state || ctx.stale()) return;
-  // No AI coach: the plan builder's own form, with its own Save and preview.
-  const host = document.createElement("div");
-  host.dataset.planBuilder = "";
-  view.append(host);
-  const { mountBuilder } = await import("../plan_builder.js");
-  if (ctx.stale()) return;
-  await mountBuilder(host, ctx.stale);
-}
-
-// Plan settings: what the plan builder keeps beyond the plan form (plan_builder.js in its
-// details mode): test weeks, rhythm and taper, fixed moments, day preferences and the other
-// races. Without the plan form (no AI coach, or a shared read-only plan) it is the builder's
-// whole form, as on Build a plan then.
-async function renderSettings(view, ctx, share) {
-  const formless = share || (await get("chat", { limit: 1 }).then((r) => Boolean(r.data.state), () => true));
-  if (ctx.stale()) return;
-  document.title = `${t(share ? "Build a plan" : "Plan settings")} · ${t("Plan")} · VibeSynergy`;
-  view.innerHTML = `<div class="page-head"><h1>${t(share ? "Build a plan" : "Plan settings")}</h1></div>
-    ${revisionSlot(ctx)}
-    ${formless ? "" : `<p class="sub"><a href="#/planning/builder">${esc(t("Back to Make my plan"))}</a>: ${esc(t("goal, sports, days, time and method."))}</p>`}
-    <div data-plan-builder><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
-  mountRevisionSlot(view);
-  const { mountBuilder } = await import("../plan_builder.js");
-  if (ctx.stale()) return;
-  await mountBuilder(view.querySelector("[data-plan-builder]"), ctx.stale, { details: !formless });
+  await mountRequest(view.querySelector("[data-plan-request]"));
 }
 
 // The season (#229, #247): every week up to the A race, the races and events, plan against

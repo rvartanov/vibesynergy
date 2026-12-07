@@ -472,6 +472,10 @@ def settings_change(
     method = answers.get("method")
     if method and method != functions.COACH_CHOOSES:
         change["method"] = str(method)
+    # The plan settings sent with the form (#433), as he left them: saved with the rest.
+    details = answers.get("details")
+    if isinstance(details, dict) and isinstance(details.get("settings"), dict):
+        change.update({k: v for k, v in details["settings"].items() if k in functions.DETAIL_KEYS})
     return change
 
 
@@ -491,7 +495,28 @@ def save_choices(rt, concept: dict[str, Any], *, today: date) -> list[str]:
     change = settings_change(
         answers, plan_builder.chosen_settings(rt.settings.data_dir), own_races(rt.engine, today)
     )
-    return save_change(rt, change, today=today, coach_chooses=_coach_chooses(answers))
+    saved = save_change(rt, change, today=today, coach_chooses=_coach_chooses(answers))
+    return saved + save_priorities(rt, answers)
+
+
+def save_priorities(rt, answers: dict[str, Any]) -> list[str]:
+    """The race priorities he set in the form (#433), each through ``race_events`` as the
+    builder saves them. A race that is gone or refuses is left out. Returns ``race:<id>``
+    for each saved."""
+    from vibesynergy.query import race_events
+
+    details = answers.get("details")
+    races = details.get("races") if isinstance(details, dict) else None
+    saved = []
+    for ident, priority in (races or {}).items():
+        try:
+            race_events.change(
+                rt.engine, ident, {"priority": priority}, reason="plan form", author="portal"
+            )
+            saved.append(f"race:{ident}")
+        except race_events.RaceError as exc:
+            log.info("chat: race priority from the form not saved: %s", exc)
+    return saved
 
 
 def _coach_chooses(answers: dict[str, Any]) -> bool:

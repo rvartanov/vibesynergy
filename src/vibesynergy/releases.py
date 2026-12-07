@@ -1545,6 +1545,13 @@ ITEMS: tuple[Item, ...] = (
         "before is greyed with the reason, and one that no longer fits is cleared with a note.",
     ),
     Item(
+        "433-plan-form-settings",
+        "you",
+        "Building a plan is now one form with your plan settings in it too: test weeks, rhythm "
+        "and taper, fixed moments, preferences and other races, filled in with what you "
+        "saved. They go with Make my plan and are saved when you apply the plan.",
+    ),
+    Item(
         "300-exercise-pictures",
         "you",
         "Many exercise explanations now show a drawing of the start and end position, with "

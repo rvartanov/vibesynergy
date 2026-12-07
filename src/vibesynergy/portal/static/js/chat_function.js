@@ -168,7 +168,8 @@ function fieldHtml(field, answers, prefix) {
 // their groups (closed rows with a summary; `open`: the group drawn open, by default the
 // first), the free text below them.
 export function formHtml(data, answers, { fields = null, prefix = "fn", open = undefined } = {}) {
-  const shown = data.fields.filter((f) => !fields || fields.includes(f.id));
+  // The plan settings (kind "settings") are no field of chips: the page adds their groups.
+  const shown = data.fields.filter((f) => f.kind !== "settings" && (!fields || fields.includes(f.id)));
   const ids = new Set(shown.map((f) => f.id));
   // A field depends on another only where that one is asked in the same form.
   const html = (f) => fieldHtml({ ...f, when: Object.fromEntries(Object.entries(f.when || {}).filter(([k]) => ids.has(k))) }, answers, prefix);
@@ -556,43 +557,64 @@ function keptHtml(list) {
     <ul class="fn-kept">${items}</ul></details>`;
 }
 
-// The plan form on a page (#417): one form, prefilled with what he saved. The choices in
-// their groups (goal and period, sports, days and time, method), one open at a time with a
-// summary on the closed ones; below them a small field for anything to add in his own words;
-// then one button that opens the chat with the function active and sends the choices and the
-// words together. Below the button, quietly: the link to the settings he seldom changes
-// (Plan settings: fixed moments, day preferences, rhythm, other races) and the concepts kept
-// from the chat. Without an AI coach it says so, links to the setting and returns that
-// state ("off" or "budget"), so the page can show the builder's own form instead.
+// The plan form on a page (#417, #433): one form, prefilled with what he saved. The choices
+// in their groups (goal and period, sports, days and time, method), then the plan settings
+// (tests and starting point, rhythm and taper, fixed moments, preferences, other races;
+// plan_builder.js), all one accordion, one open at a time with a summary on the closed ones;
+// below them a small field for anything to add in his own words; then one button. With an AI
+// coach it opens the chat with the function active and sends the choices, the settings and
+// the words together; the settings are saved when he applies the plan it shows. Without one
+// the same button shows what the builder makes of these settings, to carry out or keep as a
+// draft, and one line says how to set up the AI coach. Below, quietly: the concepts kept.
+const ENDURANCE = ["swim", "ride", "run"];
+
+// The plan's sport the choices say: the race's sports, or the sports picked without one.
+function planSport(data, answers) {
+  const sports = (raceOf(data, answers)?.sports || answers.sports || []).filter((s) => ENDURANCE.includes(s));
+  if (sports.length === ENDURANCE.length) return "triathlon";
+  return sports.length === 1 ? sports[0] : null;
+}
+
 export async function mountRequest(host, id = "plan") {
   let data;
   try {
     data = await loadForm(id);
   } catch {
     host.remove();
-    return null;
+    return;
   }
-  if (!host.isConnected) return null;
+  if (!host.isConnected) return;
   const title = t(data.function.title);
-  if (data.state) {
-    host.innerHTML = `<p class="sub">${esc(data.state === "budget" ? t("The AI coach reached its monthly limit.") : t("An AI coach is needed to make your plan in a conversation."))}
-      <a href="${esc(data.settings_link)}">${esc(data.state === "budget" ? t("Raise the limit") : t("Set up the AI coach"))}</a></p>`;
-    return data.state;
-  }
   const answers = { ...data.prefill };
+  const coachless = data.state
+    ? `<p class="sub" data-fn-coachless>${esc(data.state === "budget" ? t("The AI coach reached its monthly limit.") : t("An AI coach is needed to make your plan in a conversation."))}
+      <a href="${esc(data.settings_link)}">${esc(data.state === "budget" ? t("Raise the limit") : t("Set up the AI coach"))}</a></p>`
+    : "";
   host.innerHTML = `${formHtml(data, answers, { prefix: "req" })}
     <p class="actions"><button class="btn primary" type="button" data-fn-send>${esc(title)}</button></p>
     <p class="sub" role="status" data-fn-status></p>
-    <p class="sub fn-more"><a href="#/planning/builder/settings" data-plan-settings-link>${esc(t("Plan settings"))}</a>: ${esc(t("fixed moments, day preferences, rhythm and your other races."))}</p>
+    ${coachless}
     ${keptHtml(data.kept)}`;
   const say = (line) => { host.querySelector("[data-fn-status]").textContent = line || ""; };
-  bindForm(host, data, { prefix: "req", base: answers, say });
+  // The choices work at once; the settings groups join them when they have loaded.
+  let details = null;
+  let shown = bindForm(host, data, { prefix: "req", base: answers, say, changed: (now) => { shown = now; details?.sport(planSport(data, now)); } });
+  const groups = host.querySelector("[data-fn-groups]");
+  const { mountDetails } = await import("./plan_builder.js");
+  details = await mountDetails(host, groups.lastElementChild, "req-groups");
+  if (!host.isConnected) return;
+  details?.sport(planSport(data, shown));
   host.querySelector("[data-fn-send]").addEventListener("click", async (event) => {
     const button = event.currentTarget;
     await settled(host); // the option state of the last choice first
     const all = readAnswers(host, data, "req", answers);
+    const own = details ? { details: details.read(all.goal) } : {};
+    if (data.state) {
+      await makeConcept(button, data, { ...all, ...own }, say);
+      return;
+    }
     const { askChat } = await import("./chat.js");
-    askChat(button, { text: all.request || t("Make my plan with these choices."), form: { function: data.function.id, answers: all } });
+    askChat(button, { text: all.request || t("Make my plan with these choices."), form: { function: data.function.id, answers: { ...all, ...own } } });
   });
   host.addEventListener("click", async (event) => {
     const aside = event.target.closest?.("[data-fn-discard]");
@@ -619,5 +641,20 @@ export async function mountRequest(host, id = "plan") {
     const { showConcept } = await import("./chat.js");
     showConcept(button, id, Number(button.dataset.fnShow));
   });
-  return null;
+}
+
+// Without an AI coach: the builder's settings these answers stand for (the server says
+// which), shown as what they change in the plan, to carry out or keep as a draft.
+async function makeConcept(button, data, answers, say) {
+  say(t("Working out what it changes…"));
+  try {
+    const { data: found } = await post(`chat/functions/${data.function.id}/settings`, { answers });
+    const races = Object.entries(answers.details?.races || {}).map(([race, priority]) => ({ subject: "race", action: "change", id: race, values: { priority } }));
+    const { outcomeText, previewChange } = await import("./plan_preview.js");
+    const result = await previewChange({ edits: [{ subject: "settings", settings: found.settings }, ...races], opener: button });
+    say(result.action === "cancel" ? "" : outcomeText(result));
+  } catch (error) {
+    const { changeProblem } = await import("./plan_preview.js");
+    say(error instanceof ApiError && error.code === "form" ? errorText(error) : t("Not saved: {error}", { error: changeProblem(error) }));
+  }
 }

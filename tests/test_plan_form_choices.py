@@ -462,3 +462,74 @@ def test_a_refused_form_names_the_choice_that_did_not_fit(rt):
     (item,) = body["values"]["cleared"]
     assert item["value"] == "hansons" and item["label"].startswith("Hansons")
     assert item["reason"]["text"] == "Not made for a triathlon."
+
+
+def test_the_form_opens_with_the_saved_race_method_hours_and_days(rt):
+    """#433: what is saved in the plan settings fills every group of the form."""
+    races = _distance_races(rt)
+    _store(
+        rt,
+        {
+            "goal": {"race": races["full"]},
+            "sport": "triathlon",
+            "distance": "full",
+            "method": "friel",
+            "hours_min": 6.0,
+            "hours_max": 19.5,
+            "training_days": list(range(7)),
+        },
+    )
+    form = functions.form(rt, "plan", DAY)
+    assert form["prefill"]["goal"] == races["full"] and form["prefill"]["period"] == "race"
+    assert form["prefill"]["method"] == "friel"
+    assert form["prefill"]["hours"] == "13"
+    assert form["prefill"]["days"] == [str(d) for d in range(7)]
+    assert form["fit"]["cleared"] == [] and form["fit"]["fallbacks"] == []
+
+
+def test_the_plan_settings_go_with_the_answers_and_are_checked(rt):
+    """#433: the settings groups send builder keys and race priorities with the answers; the
+    builder's own check refuses what it would refuse, and a key the form does not own."""
+    from vibesynergy.query import chat_results
+
+    races = _races(rt)
+    built = PLAN.form(rt, DAY)
+    details = {"settings": {"taper_weeks": 3, "tests": False}, "races": {races["ride"]: "B"}}
+    clean = functions.clean_answers(PLAN, {"goal": races["run"], "details": details}, built, DAY)
+    assert clean["details"] == details
+    change = chat_results.settings_change(clean, {})
+    assert change["taper_weeks"] == 3 and change["tests"] is False
+    for bad in (
+        {"settings": {"method": "friel"}},  # the form's own choice, not a setting here
+        {"settings": {"taper_weeks": "soon"}},
+        {"races": {races["ride"]: "Z"}},
+        {"other": 1},
+    ):
+        with pytest.raises(functions.FormError):
+            functions.clean_answers(PLAN, {"details": bad}, built, DAY)
+    assert "afbouw" not in functions.plan_describe(clean, built)  # keys, as given
+    assert '"taper_weeks": 3' in functions.plan_describe(clean, built)
+
+
+def test_without_an_ai_coach_the_portal_says_which_settings_the_form_stands_for(rt):
+    races = _races(rt)
+    client = portal(rt)
+    found = client.post(
+        "/api/chat/functions/plan/settings",
+        json={
+            "answers": {
+                "goal": races["run"],
+                "method": "friel",
+                "details": {"settings": {"rhythm": "2:1"}},
+            }
+        },
+        headers=WRITE,
+    ).json()["data"]["settings"]
+    assert found["goal"] == {"race": races["run"]} and found["method"] == "friel"
+    assert found["rhythm"] == "2:1"
+    refused = client.post(
+        "/api/chat/functions/plan/settings",
+        json={"answers": {"goal": "none", "method": "friel"}},
+        headers=WRITE,
+    ).json()
+    assert refused["code"] == "form"

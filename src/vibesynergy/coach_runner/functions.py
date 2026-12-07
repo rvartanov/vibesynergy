@@ -22,6 +22,7 @@ the work, and the checks inform it.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -196,6 +197,10 @@ PLAN_FIELDS = (
         "Your AI coach can choose the one that fits you best.",
         group="method",
     ),
+    # The plan settings beyond these choices (#433): tests and starting point, rhythm and
+    # taper, fixed moments, day preferences and the other races, sent with the form and saved
+    # when he applies the plan. The page draws them (plan_builder.js), not as chips.
+    Field("details", "settings", "Plan settings", "Saved when you apply the plan."),
     Field(
         "request",
         "text",
@@ -487,6 +492,13 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
         found = _option(form, "method", method)
         name = found["name"] if found else method
         parts.append(f"methode ({_source('method', answers, form)}): {name} (id {method})")
+    details = answers.get("details") or {}
+    if details.get("settings"):
+        given = json.dumps(details["settings"], ensure_ascii=False, sort_keys=True)
+        parts.append(f"schema-instellingen ({CHOSEN_NOW}, gelden bij doorvoeren): {given}")
+    if details.get("races"):
+        prios = ", ".join(f"{k}: {v or 'geen'}" for k, v in sorted(details["races"].items()))
+        parts.append(f"wedstrijdprioriteiten ({CHOSEN_NOW}): {prios}")
     return "; ".join(parts)
 
 
@@ -663,7 +675,7 @@ def fit(
 
     for f in fn.fields:
         asked[f.id] = _asked(f, kept)
-        if f.kind == "text":
+        if f.kind in ("text", "settings"):
             if f.id in given:
                 kept[f.id] = given[f.id]
             continue
@@ -722,6 +734,11 @@ def clean_answers(
             continue
         raw = answers[f.id]
         values = {o["value"] for o in built["options"].get(f.id, [])}
+        if f.kind == "settings":
+            found = clean_details(raw)
+            if found:
+                out[f.id] = found
+            continue
         if f.kind == "text":
             text = " ".join(str(raw).split())
             if len(text) > TEXT_LIMIT:
@@ -755,6 +772,48 @@ def clean_answers(
             )
     elif out.get("period") == "race" and out.get("goal") in (None, "none"):
         out.pop("period")  # "up to the race" without one: the coach works the period out
+    return out
+
+
+# The builder settings the plan form's settings groups send (#433); the rest are its choices.
+DETAIL_KEYS = (
+    "tests",
+    "recent",
+    "rhythm",
+    "taper_weeks",
+    "preferences",
+    "fixed",
+    "block_sports",
+    "sport_methods",
+)
+PRIORITIES = ("A", "B", "C", "")
+
+
+def clean_details(raw: Any) -> dict[str, Any]:
+    """The plan settings sent with the form, checked as the builder checks them
+    (``plan_builder.validate``): ``settings`` with only ``DETAIL_KEYS``, and ``races``, a race
+    priority by race id. Anything else is refused."""
+    from vibesynergy.query import plan_builder
+
+    if not isinstance(raw, dict) or set(raw) - {"settings", "races"}:
+        raise FormError("The plan settings are an object with settings and races.")
+    settings = raw.get("settings") or {}
+    races = raw.get("races") or {}
+    if not isinstance(settings, dict) or set(settings) - set(DETAIL_KEYS):
+        raise FormError("These plan settings are not part of the form.")
+    if not isinstance(races, dict) or any(
+        not isinstance(k, str) or v not in PRIORITIES for k, v in races.items()
+    ):
+        raise FormError("A race priority is A, B, C or none.")
+    try:
+        checked = plan_builder.validate(settings)
+    except ValueError as exc:
+        raise FormError(f"These plan settings cannot be taken: {exc}") from exc
+    out: dict[str, Any] = {}
+    if checked:
+        out["settings"] = checked
+    if races:
+        out["races"] = dict(races)
     return out
 
 

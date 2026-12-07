@@ -128,20 +128,19 @@ def _page(playwright, chrome):
     return browser, page, errors
 
 
-def test_without_an_ai_coach_the_request_block_links_to_the_setting(rt) -> None:
+def test_without_an_ai_coach_the_same_form_links_to_the_setting(rt) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome)
         page.goto(f"{base}/#/planning/builder")
-        link = page.locator("[data-plan-request] a")
+        link = page.locator("[data-plan-request] [data-fn-coachless] a")
         link.wait_for(timeout=20000)
         assert link.get_attribute("href") == "#/coach/settings"
-        assert page.locator("[data-plan-request] [data-fn-send]").count() == 0
-        # The detailed settings have their own page (#417), linked from here.
-        settings = page.locator("[data-plan-settings-link]")
-        assert settings.get_attribute("href") == "#/planning/builder/settings"
+        # The same one form (#433): its one button makes a concept plan without the chat.
+        assert page.locator("[data-plan-request] [data-fn-send]").count() == 1
+        assert page.locator("[data-plan-settings-link]").count() == 0
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
         assert not errors, errors
@@ -188,21 +187,25 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
         period_race = block.locator('[data-fn-field="period"] [data-chip-value="race"]')
         assert period_race.get_attribute("aria-pressed") == "true"
         assert block.locator('[data-fn-field="sports"]').get_attribute("hidden") is not None
-        # No race: "up to the race" is greyed with its reason, not hidden, and let go.
+        # No race, his own change: "up to the race" is greyed with its reason on the option,
+        # and his period moves to the nearest that fits, said in one line by the field.
         block.locator('[data-fn-field="goal"] [data-chip-value="none"]').click()
         page.wait_for_function(
             """() => document.querySelector('[data-plan-request] [data-fn-field="period"]'
               + ' [data-chip-value="race"]').getAttribute('aria-disabled') === 'true'""",
             timeout=10000,
         )
-        assert (
-            "Kies eerst een wedstrijd"
-            in block.locator('[data-fn-field="period"] [data-fn-reasons]').inner_text()
+        assert "Kan alleen met een wedstrijd" in period_race.text_content()
+        assert period_race.get_attribute("aria-pressed") == "false"
+        block.locator('[data-fn-change="period"]').filter(has_text="Periode").wait_for(
+            timeout=10000
         )
-        assert period_race.get_attribute("aria-pressed") == "false"  # let go, not replaced
-        notice = block.locator("[data-fn-notice]").inner_text()
-        assert "Tot de wedstrijd past niet meer" in notice and "Kies eerst een wedstrijd" in notice
+        assert block.locator("[data-fn-notice]").count() == 0
         assert block.locator('[data-fn-field="sports"]').get_attribute("hidden") is None
+        # A plan setting in the same form: sent with the button, saved when he applies.
+        block.locator('details[data-plan-detail="rhythm"] > summary').click()
+        block.locator('[name="taper_weeks"]').fill("3")
+        assert "afbouw 3 weken" in block.locator('[data-detail-summary="rhythm"]').inner_text()
         assert run_axe(page) == []
         block.locator("[data-fn-text]").fill(WISH)
         send.click()
@@ -223,6 +226,7 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
         undo = page.locator("dialog.chat-dialog [data-fn-undo]")
         undo.wait_for(timeout=10000)
         assert plan_model.current_plan_id(rt.engine) == plan_concepts.FIRST_PLAN_ID
+        assert prefs.load(rt.settings.data_dir)["plan_builder"]["taper_weeks"] == 3
         undo.click()
         page.locator("dialog.chat-dialog .fn-card .chip").wait_for(timeout=10000)
         assert (

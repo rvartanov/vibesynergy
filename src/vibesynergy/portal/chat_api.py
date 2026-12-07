@@ -316,6 +316,27 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         day = _today()
         return {"data": functions.fit(fn, fn.form(rt, day), body.answers, day, body.before)}
 
+    @router.post("/chat/functions/{function_id}/settings")
+    def chat_function_settings(function_id: str, body: FormFit) -> Any:
+        """The builder settings a function's answers stand for (#433): what the plan form
+        makes without an AI coach, shown as a preview the athlete carries out or keeps as a
+        draft. The answers are checked as on sending; nothing is stored."""
+        from vibesynergy.coach_runner import functions
+        from vibesynergy.query import chat_results, plan_builder
+
+        try:
+            fn = functions.get(function_id)
+        except functions.FormError as exc:
+            return _error(str(exc), 404, "no_function")
+        day = _today()
+        try:
+            answers = functions.clean_answers(fn, body.answers, fn.form(rt, day), day)
+        except functions.FormError as exc:
+            return _error(str(exc), 400, "form", {"cleared": exc.cleared})
+        stored = plan_builder.chosen_settings(rt.settings.data_dir)
+        change = chat_results.settings_change(answers, stored, chat_results.own_races(engine, day))
+        return {"data": {"settings": change}}
+
     @router.post("/chat/function")
     def chat_function_start(body: FunctionStart) -> Any:
         """Make a function active in a session (the main one without ``session_id``), on a

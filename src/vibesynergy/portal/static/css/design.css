@@ -780,6 +780,8 @@ a.foot-link { display: inline-flex; align-items: center; }
 .fn-group { border-top: 1px solid var(--line); padding: var(--space-1) 0; min-width: 0; }
 .fn-groups > .fn-group:first-of-type { border-top: 0; }
 .fn-group-body { padding-bottom: var(--space-2); min-width: 0; }
+/* The plan settings groups (#433) sit in the same list as the form's own groups. */
+.fn-details { display: contents; }
 /* The line that says a choice moved after the athlete's own change (#417), below its group. */
 .fn-changes { display: grid; gap: var(--space-1); }
 .fn-change { margin: 0 0 var(--space-2); color: var(--ink); }
