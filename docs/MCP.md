@@ -1644,7 +1644,7 @@ One call for "how should I train today?".
   and the baselines), `auto_state`, `override` (`incomplete`, `ok` or null), `headline`,
   `reasons` (sentences), `effect`, `metrics`, `rules`, `checked_at`. Relay it as
   uncertainty about the night, not as a short night.
-  `date_label` is `d-m-yyyy`; other dates stay ISO. Items carry `source` and `in_plan`;
+  `date_label` is `dd-mm-yyyy`; other dates stay ISO. Items carry `source` and `in_plan`;
   `plan_source` says where the plan comes from (`vibesynergy`, or `garmin` before the plan
   starts or without a plan; never intervals.icu, #111). Garmin workouts that are not
   VibeSynergy's (Garmin Coach, added by hand) are not shown, in `today` nor in `horizon`
