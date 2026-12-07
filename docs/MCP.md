@@ -1300,7 +1300,8 @@ Create or change one session.
   (`workout.template`); `name` and `sport` default to the template's. A session whose text
   is exactly a template's workout under the template's name is recognised and recorded too.
   Only such sessions are rebuilt by `vibesynergy_workout_rerender`.
-- Returns: `session_id`, `version`.
+- Returns: `session_id`, `version`, `findings` (the plan checks on the week it touched, see
+  `vibesynergy_plan_check`; information, never a refusal).
 
 #### `vibesynergy_workout_rerender` *(scope `plan.write`)*
 Build planned sessions again with the current workout method (#142), after an approved
@@ -1321,7 +1322,8 @@ change to the knowledge-base article `workout-method`.
 #### `vibesynergy_plan_session_move` *(scope `plan.write`)*
 Move one planned session to another day.
 - Params: `reason`, `session_id`, `date`.
-- Returns: `session_id`, `date`, `version`.
+- Returns: `session_id`, `date`, `version`, `findings` (the plan checks on the weeks it
+  touched, see `vibesynergy_plan_check`).
 
 #### `vibesynergy_plan_session_skip` *(scope `plan.write`)*
 Take one planned session out of the plan. Its intervals.icu copy is removed; the session
@@ -1341,7 +1343,8 @@ Change one week in one plan version: its note (intent and structure) and its sea
   `recovery`, `taper`, `race`), `hours` (hours per sport, `{"run": 3.5}`; sets the hours
   label too), `targets` (per sport `{"time_s", "distance_m", "load"}`; no values removes that
   target), `approval_id`.
-- Returns: `week`, `version`, the fields that were set and `targets`.
+- Returns: `week`, `version`, the fields that were set, `targets` and `findings` (the plan
+  checks on that week, see `vibesynergy_plan_check`).
 
 #### `vibesynergy_plan_preview`
 What a change of the plan builder settings or of races and events would do to the season
@@ -1443,6 +1446,34 @@ approved.
 - Params: `reason`, `revision_id`, `approval_id`.
 - Returns: `revision`, `version`, `restored` (counts), `kept`.
 
+#### `vibesynergy_plan_check`
+Check the plan as it is now against the plan invariants (#382): the checks the plan
+builder's audit runs on its draft, here on any stored plan, whoever made it (the builder, an
+AI coach, another app, the athlete by hand). Information for the AI coach to weigh with the
+athlete: no finding blocks, refuses or changes anything.
+- Params: `revision_id` (only the weeks that revision touched), `from_week` and `to_week`
+  (a range of plan weeks); neither: the whole plan.
+- Returns: `plan_id`, `weeks` (the range checked), `findings`, `counts` (per severity),
+  `checked` (the invariants that ran), `not_checked` and a `note`; with `revision_id` also
+  `revision` (`id`, `status`).
+- Per finding: `id` (the invariant), `where` (`week`, `monday`, and for a session `date`,
+  `session_id`, `name`; `also_on`: other days with the same session text), `found` (what was
+  found in plain words, `en` and `nl`), `seen` (the raw line), `check` (the invariant in one
+  line), `severity` (`likely a problem` or `worth a look`), `named` (the plan's own notes
+  already tell the athlete) and `rests_on` (the knowledge-base rule or method value, with its
+  reason, or the athlete's setting).
+- `not_checked`: each invariant that did not run, or ran on part of the plan, with what it
+  lacks. A check is skipped rather than guessed: a stored session keeps no role when it was
+  written by hand, a week without a stored kind is not checked as a load or recovery week,
+  and checks about the builder's own run (`season.builds`, `season.deterministic`,
+  `input.named`, `revise.*`, `kb.*`, `block.sized`) never run on a stored plan. Every item
+  has `ids` (the invariants, or for an error the check that raised) and `why` (`en`, `nl`),
+  and where it applies `missing` (what the plan lacks), `partly` (it ran on the rest of the
+  plan), `sessions`, `weeks` or `races` (a race without a set priority: the race checks used
+  the proposed one) and `error` (the error's type, when a check raised on this plan). The
+  plan's own notes count as `named` only from revisions still applied, and only where their
+  week, day or session is still in the plan.
+
 #### `vibesynergy_revision_comment` *(scope `coach.write`)*
 Add a comment to a revision; it changes nothing in the plan.
 - Params: `revision_id`, `text`.
@@ -1475,7 +1506,8 @@ call makes one with the run's cause. Comments get `read_at`, `read_run_id`, `ans
   template_id?, template_params?}` or `{session_id, remove: true}`), `weeks` (`{monday,
   note?, phase?, kind?, hours?}`), `targets` (`{monday, sport, time_s?, distance_m?,
   load?}`), `answers` (`{comment_id, answer}`).
-- Returns: `revision`, `changed` (counts), `flags`, `weeks`, `answered`.
+- Returns: `revision`, `changed` (counts), `flags`, `weeks`, `answered`, `findings` (the plan
+  checks on the weeks this call touched, see `vibesynergy_plan_check`).
 
 #### `vibesynergy_plan_target_set` *(scope `plan.write`)*
 Set one weekly target for a sport.
@@ -1782,7 +1814,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 126 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 127 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
