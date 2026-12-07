@@ -96,7 +96,7 @@ def test_one_collapsible_open_per_group_on_every_page(runtime) -> None:
             page.goto(f"{base}/#/{route}")
             page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
             page.wait_for_load_state("networkidle")
-            if route == "planning/builder":
+            if route == "planning/builder/settings":
                 page.locator("details.builder-section").first.wait_for(timeout=20000)
             _walk(page, route, groups_seen)
         assert not errors, errors

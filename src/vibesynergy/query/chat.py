@@ -6,7 +6,7 @@ step 3c) are started on their own page, with a title (given, or the start of the
 message); they use the same tables, can be set aside (hidden, restorable) and are never
 deleted, because plan concepts and changes refer to their messages. A message keeps its
 text, its order (``seq``), the page it was sent from, and for an answer of the AI coach what
-it did in that turn (tools, in plain labels), its cost, its model level and its status.
+it did in that turn (tools, in plain labels), its cost and its status.
 
 The text is the athlete's private data: it stays in the database and is sent only to the
 configured AI provider. The audit log records that a message was sent (session, order,
@@ -50,9 +50,13 @@ class ChatError(ValueError):
     """A message was not taken; plain English for the page to translate, and a ``code``
     where the page has its own text for it."""
 
-    def __init__(self, message: str, code: str | None = None) -> None:
+    def __init__(
+        self, message: str, code: str | None = None, values: dict[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
+        # Details for the page's own text, e.g. the choices that did not fit (#417).
+        self.values = values or {}
 
 
 class Busy(ChatError):
@@ -272,7 +276,6 @@ def message_view(row: Any) -> dict[str, Any]:
         "note": row["note"],
         "page": row["page"],
         "form": row.get("form"),
-        "level": row.get("level"),
         "at": _iso(row["created_at"]),
         "updated_at": _iso(row["updated_at"]),
     }

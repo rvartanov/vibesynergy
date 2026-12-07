@@ -1,19 +1,25 @@
 """The models each AI provider offers, and the reasoning each model takes (#295, #291).
 
-Coach → Settings picks a task's model from the provider's own list, fetched with the
-athlete's key from the provider's model-list endpoint (Anthropic ``GET /v1/models``, the
-OpenAI format ``GET {base}/models`` for OpenAI, xAI and a local server). The list is kept in
-the runner's store for ``TTL`` and fetched again on the page's refresh button; when a fetch
-fails the last list stays, with the error and when it happened. Before the first fetch the
-page offers the list it offered before (``FALLBACK``); free typing always works, for servers
-without a list.
+Coach → Settings picks a model from the provider's own list, fetched with the athlete's key
+from the provider's model-list endpoint: Anthropic ``GET /v1/models``; Google its own
+``GET /v1beta/models`` (it says per model whether it thinks); OpenRouter ``GET /api/v1/models``
+(it says per model whether it takes tools, which thinking levels and what a token costs); the
+OpenAI format ``GET {base}/models`` for OpenAI, xAI and a local server. The list is kept in
+the runner's store for ``TTL`` and fetched again on the page's refresh button and after a
+sign-in or unlink; when a fetch fails the last list stays, with the error and when it
+happened. No list is written into the code: before the first fetch the list is empty and the
+page says so; free typing always works, for servers without a list.
 
-Reasoning: Anthropic's list says per model which thinking settings and effort levels it
-takes (``capabilities``). The OpenAI format lists only ids, so ``REASONING_HINTS`` is the one
-small mapping: which model ids take ``reasoning_effort`` and which levels (docs/COACH_RUNNER.md).
-A model without either has no reasoning setting, and the page hides it.
+Reasoning ("Denkniveau" in the screen): Anthropic's and OpenRouter's lists say per model
+which levels it takes. The OpenAI format lists only ids and Google only whether a model
+thinks, so ``REASONING_HINTS`` is the one small mapping: which model ids take which levels
+(docs/COACH_RUNNER.md). A model without either has no reasoning setting, and the page hides it.
 
-The key is only sent to its own provider; it is never stored here, logged or put in an error.
+No model is chosen here either: ``suggest`` names the newest model of the right class in a
+fetched list, for the page to offer; it is never used without the athlete choosing it.
+
+The key is only sent to its own provider's fixed https address, without following a redirect;
+it is never stored here, logged or put in an error.
 """
 
 from __future__ import annotations
@@ -24,6 +30,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from vibesynergy.core.timeutil import utc_now
+
+from . import pricing
 
 log = logging.getLogger(__name__)
 
@@ -37,20 +45,11 @@ LEVELS = ("off", *EFFORT_LEVELS)
 # A thinking budget per level, for models that take a budget instead of a level (tokens;
 # 1024 is the API's minimum).
 BUDGETS = {"low": 1024, "medium": 4000, "high": 8000}
-# The list the settings offered before the lists were fetched: shown until the first fetch
-# succeeds, marked as such, and never used to refuse a model.
-FALLBACK: dict[str, tuple[str, ...]] = {
-    "anthropic": (
-        "claude-opus-5-5",
-        "claude-sonnet-5-5",
-        "claude-sonnet-5",
-        "claude-haiku-5-5",
-        "claude-haiku-4-5-20251001",
-    ),
-    "openai": ("gpt-5", "gpt-5-mini"),
-    "xai": ("grok-4",),
-    "local": ("llama3.1", "qwen2.5"),
-}
+# Google's own model list (it reports per model whether it thinks); the chat goes to its
+# OpenAI-compatible endpoint (``settings.PROVIDER_URLS``) on the same host.
+GOOGLE_MODELS = "https://generativelanguage.googleapis.com/v1beta/models"
+OPENROUTER_MODELS = "https://openrouter.ai/api/v1/models"
+MAX_PAGES = 10  # Google pages its list; a list longer than this many pages is cut there
 # Where a provider's list does not say which reasoning a model takes (the OpenAI format
 # lists only ids), or a model is not in the fetched list: (provider, pattern on the model id,
 # kind, values). First match wins; no match is no reasoning setting. The Claude lines are the
@@ -59,8 +58,42 @@ REASONING_HINTS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("anthropic", r"^claude-haiku-4-5", "budget", ("off", *BUDGETS)),
     ("anthropic", r"^claude", "effort", EFFORT_LEVELS),
     ("openai", r"^(o\d|gpt-[5-9])(?!.*-chat)", "effort", ("low", "medium", "high")),
+    # Google (ai.google.dev, thinking and OpenAI compatibility, read 07-12-2026): only
+    # Gemini 2.5 Flash can switch thinking off ("none"); Gemini 3 and 4 always think. The
+    # list says whether a model thinks at all (``thinking``); these say at which levels.
+    ("google", r"^gemini-2\.5-flash", "effort", ("off", "low", "medium", "high")),
+    ("google", r"^gemini-4-(neon|hydrogen)", "effort", ("low", "medium", "high", "xhigh")),
+    ("google", r"^gemini-3-pro", "effort", ("low", "high")),
+    ("google", r"^gemini-", "effort", ("low", "medium", "high")),
     ("xai", r"^grok-3-mini", "effort", ("low", "high")),
 )
+# The kind of a model (#421): light (fast and economical), medium (balanced) or heavy (most
+# thorough), for the recommendation per task. Told from the provider's own family or tier in
+# the model's id (Claude Haiku, Sonnet, Opus; Gemini Flash-Lite, Flash, Pro; mini and nano;
+# the fast variants), else, in a list with prices (OpenRouter), from the price as a last
+# resort. Where it cannot be told, no kind and no guess.
+KINDS = ("light", "medium", "heavy")
+
+
+def _part(words: str) -> re.Pattern[str]:
+    """One of ``words`` as a whole part of a model id (so "gemini" is not "mini")."""
+    return re.compile(rf"(^|[-_/.:])({words})([-_/.:]|$)", re.IGNORECASE)
+
+
+KIND_NAMES = (
+    ("light", _part("haiku|mini|nano|lite|small|fast|tiny")),
+    ("heavy", _part("opus|pro|ultra|large|max")),
+    ("medium", _part("sonnet|flash|medium")),
+)
+# Tiers above a provider's normal heavy model (a "max" or "ultra" variant, deep research, a
+# "-pro" reasoning tier on a family that is not itself called Pro) and free variants (rate
+# limited, ``:free`` on OpenRouter): they keep their kind but are never the suggestion. A
+# model priced at more than ``DEAR_FACTOR`` times the cheapest of its kind in the same list
+# is left out of the suggestion too.
+EXTREME = _part("max|ultra|deep-research")
+_PRO = _part("pro")
+PRO_FAMILIES = re.compile(r"(^|/)gemini-", re.IGNORECASE)  # where Pro is the normal heavy one
+DEAR_FACTOR = 2.0
 # Models in an OpenAI-format list that cannot hold a conversation (embeddings, speech,
 # images): left out of the picker.
 NOT_CHAT = re.compile(
@@ -163,24 +196,8 @@ def _anthropic(key: str) -> list[dict[str, Any]]:
 
 
 def _openai_format(provider: str, base_url: str, key: str | None) -> list[dict[str, Any]]:
-    import requests
-
     headers = {"Authorization": f"Bearer {key}"} if key else {}
-    try:
-        response = requests.get(base_url.rstrip("/") + "/models", headers=headers, timeout=TIMEOUT)
-    except requests.RequestException as exc:
-        raise CatalogError("could not reach the provider") from exc
-    status = response.status_code
-    if status in (401, 403):
-        raise CatalogError(f"the API key was refused ({status})")
-    if status == 404:
-        raise CatalogError("this server has no model list (404)")
-    if status >= 400:
-        raise CatalogError(f"the provider answered with an error ({status})")
-    try:
-        rows = response.json().get("data")
-    except (ValueError, AttributeError) as exc:
-        raise CatalogError("the model list could not be read") from exc
+    rows = _get_json(base_url.rstrip("/") + "/models", headers).get("data")
     if not isinstance(rows, list):
         raise CatalogError("the model list could not be read")
     out = []
@@ -199,12 +216,158 @@ def _openai_format(provider: str, base_url: str, key: str | None) -> list[dict[s
     return out
 
 
+def _get_json(
+    url: str, headers: dict[str, str], params: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """One GET of a model list: a time limit, no redirect followed (the key goes to this
+    address only), and a plain error without the key."""
+    import requests
+
+    try:
+        response = requests.get(
+            url, headers=headers, params=params, timeout=TIMEOUT, allow_redirects=False
+        )
+    except requests.RequestException as exc:
+        raise CatalogError("could not reach the provider") from exc
+    status = response.status_code
+    if status in (401, 403):
+        raise CatalogError(f"the API key was refused ({status})")
+    if status == 404:
+        raise CatalogError("this server has no model list (404)")
+    if status >= 300:
+        raise CatalogError(f"the provider answered with an error ({status})")
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise CatalogError("the model list could not be read") from exc
+    if not isinstance(body, dict):
+        raise CatalogError("the model list could not be read")
+    return body
+
+
+def _google(key: str) -> list[dict[str, Any]]:
+    """Google's own list: the models that can write text (``generateContent``), with whether
+    each thinks; the levels come from ``REASONING_HINTS``. The key goes as a header, never
+    in the address."""
+    out: list[dict[str, Any]] = []
+    token: str | None = None
+    for _ in range(MAX_PAGES):
+        params: dict[str, Any] = {"pageSize": 1000}
+        if token:
+            params["pageToken"] = token
+        body = _get_json(GOOGLE_MODELS, {"x-goog-api-key": key}, params)
+        rows = body.get("models")
+        if not isinstance(rows, list):
+            raise CatalogError("the model list could not be read")
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            model = str(row.get("name") or "").removeprefix("models/")
+            methods = row.get("supportedGenerationMethods") or []
+            if not model or "generateContent" not in methods or NOT_CHAT.search(model):
+                continue
+            out.append(
+                {
+                    "id": model,
+                    "name": str(row.get("displayName") or ""),
+                    "created": "",
+                    "reasoning": hinted("google", model) if row.get("thinking") else dict(NONE),
+                }
+            )
+        token = body.get("nextPageToken") or None
+        if not token:
+            break
+    return out
+
+
+# OpenRouter's thinking levels as the screen's scale; "minimal" has no place on it and
+# "none" is "off" (OpenRouter's reasoning tokens guide, read 07-12-2026).
+OPENROUTER_LEVELS = {"none": "off", **{level: level for level in EFFORT_LEVELS}}
+
+
+def openrouter_reasoning(model: dict[str, Any]) -> dict[str, Any]:
+    """The levels an OpenRouter model takes, from its list entry: ``reasoning`` with
+    ``supported_efforts`` (null: any), and "off" unless thinking is ``mandatory``. A model
+    that only names ``reasoning`` among its parameters takes low to high."""
+    params = model.get("supported_parameters") or []
+    spec = model.get("reasoning")
+    if not isinstance(spec, dict):
+        if "reasoning" in params:
+            return {"kind": "effort", "values": ["low", "medium", "high"]}
+        return dict(NONE)
+    efforts = spec.get("supported_efforts")
+    found = (
+        {OPENROUTER_LEVELS[e] for e in efforts if e in OPENROUTER_LEVELS}
+        if isinstance(efforts, list)
+        else {"off", *EFFORT_LEVELS}
+    )
+    if spec.get("mandatory"):
+        found.discard("off")
+    values = [level for level in LEVELS if level in found]
+    return {"kind": "effort", "values": values} if values else dict(NONE)
+
+
+def _per_mtok(value: Any) -> float | None:
+    """OpenRouter's price of one token (a string of dollars) per million tokens."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(number * 1_000_000, 6) if number >= 0 else None
+
+
+def openrouter_price(model: dict[str, Any]) -> dict[str, float] | None:
+    """A model's list price per million tokens, in the shape of ``pricing.BY_MODEL``."""
+    found = model.get("pricing") if isinstance(model.get("pricing"), dict) else {}
+    prompt, completion = _per_mtok(found.get("prompt")), _per_mtok(found.get("completion"))
+    if prompt is None or completion is None:
+        return None
+    read = _per_mtok(found.get("input_cache_read"))
+    write = _per_mtok(found.get("input_cache_write"))
+    return {
+        "input": prompt,
+        "output": completion,
+        "cache_read": prompt if read is None else read,
+        "cache_write": prompt if write is None else write,
+    }
+
+
+def _openrouter(key: str) -> list[dict[str, Any]]:
+    """OpenRouter's list: only models that take tools (the AI coach's tool loop needs them)
+    and write text, with their thinking levels and list prices."""
+    rows = _get_json(OPENROUTER_MODELS, {"Authorization": f"Bearer {key}"}).get("data")
+    if not isinstance(rows, list):
+        raise CatalogError("the model list could not be read")
+    out = []
+    for row in rows:
+        if not isinstance(row, dict) or not row.get("id"):
+            continue
+        outputs = (row.get("architecture") or {}).get("output_modalities") or ["text"]
+        if "tools" not in (row.get("supported_parameters") or []) or "text" not in outputs:
+            continue
+        entry = {
+            "id": str(row["id"]),
+            "name": str(row.get("name") or ""),
+            "created": _iso_from_unix(row.get("created")),
+            "reasoning": openrouter_reasoning(row),
+        }
+        price = openrouter_price(row)
+        if price is not None:
+            entry["price"] = price
+        out.append(entry)
+    return out
+
+
 def fetch_models(provider: str, key: str | None, base_url: str | None) -> list[dict[str, Any]]:
     """One call to the provider's model list. Tests replace this; CI never reaches a provider."""
     if provider == "anthropic":
         if not key:
             raise CatalogError("no API key")
         return _anthropic(key)
+    if provider in ("google", "openrouter"):
+        if not key:
+            raise CatalogError("no API key")
+        return _google(key) if provider == "google" else _openrouter(key)
     if not base_url:
         raise CatalogError("no address for the server")
     if provider != "local" and not key:
@@ -297,10 +460,18 @@ def fetch_signed_in_models(
     return _account_list(provider, rows)
 
 
+def _version(model_id: str) -> tuple[int, ...]:
+    """The version numbers in a model id ("gemini-3.5-flash" is (3, 5)), for a list that has
+    no dates: the higher, the newer."""
+    found = re.search(r"\d+(?:\.\d+)*", model_id)
+    return tuple(int(n) for n in found.group().split(".")) if found else ()
+
+
 def _newest_first(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
     unique = {m["id"]: m for m in models}
     by_id = sorted(unique.values(), key=lambda m: m["id"])
-    return sorted(by_id, key=lambda m: m.get("created") or "", reverse=True)
+    by_version = sorted(by_id, key=lambda m: _version(m["id"]), reverse=True)
+    return sorted(by_version, key=lambda m: m.get("created") or "", reverse=True)
 
 
 def _store(rt):
@@ -332,7 +503,10 @@ def refresh(rt, provider: str) -> dict[str, Any]:
     from vibesynergy.coach_runner import signin
 
     try:
-        if signin.linked(rt, provider):
+        if signin.linked(rt, provider) and signin.gives_key(rt, provider):
+            # A sign-in that hands out an API key (OpenRouter): the list as with any key.
+            models = fetch_models(provider, signin.api_key(rt, provider), base_url)
+        elif signin.linked(rt, provider):
             # The signed-in account's own list (#399), with its token; it wins over the key.
             found = signin.config(rt, provider)
             models = fetch_signed_in_models(
@@ -377,21 +551,18 @@ def refresh_if_stale(rt, provider: str) -> dict[str, Any]:
 
 
 def view(rt, provider: str) -> dict[str, Any]:
-    """What the page shows of a provider's list: the models (newest first), when they were
-    fetched, the last error, and whether it is the provider's own list or the fallback."""
+    """What the page shows of a provider's list: the models (newest first) with their kind
+    (``kinds``), when they were fetched, the last error, and whether a list was fetched yet
+    (``source`` "provider" or "none"), with the suggestion per kind of model (``suggest``)."""
     entry = _saved(rt).get(provider) or {}
     fetched = bool(entry.get("fetched_at"))
-    models = (
-        list(entry.get("models") or [])
-        if fetched
-        else [
-            {"id": m, "name": "", "created": "", "reasoning": hinted(provider, m)}
-            for m in FALLBACK.get(provider, ())
-        ]
-    )
+    found = list(entry.get("models") or []) if fetched else []
+    sorts = kinds(found)
+    models = [{**m, "kind": sorts.get(str(m.get("id")))} for m in found]
     return {
-        "source": "provider" if fetched else "fallback",
+        "source": "provider" if fetched else "none",
         "models": models,
+        "suggested": {kind: suggest(models, kind) for kind in KINDS},
         "fetched_at": entry.get("fetched_at"),
         "error": entry.get("error"),
         "error_at": entry.get("error_at"),
@@ -443,6 +614,88 @@ def reasoning(rt, provider: str, model: str) -> dict[str, Any]:
         if found.get("id") == model and isinstance(found.get("reasoning"), dict):
             return found["reasoning"]
     return hinted(provider, model)
+
+
+def kind_by_name(model: str) -> str | None:
+    """A model's kind from its family or tier in the id, or None."""
+    for kind, pattern in KIND_NAMES:
+        if pattern.search(model or ""):
+            return kind
+    return None
+
+
+def kinds(models: list[dict[str, Any]]) -> dict[str, str]:
+    """The kind of each model in a fetched list that can be told: by its name, else by its
+    list price within the list (the cheapest third light, the dearest third heavy). A model
+    whose kind cannot be told is left out."""
+    out = {}
+    priced = []
+    for m in models:
+        model = str(m.get("id") or "")
+        if not model:
+            continue
+        found = kind_by_name(model)
+        if found:
+            out[model] = found
+            continue
+        price = m.get("price") if isinstance(m.get("price"), dict) else {}
+        cost = price.get("input")
+        if isinstance(cost, int | float) and not isinstance(cost, bool) and cost > 0:
+            priced.append((float(cost), model))
+    if len(priced) >= 3:
+        priced.sort()
+        third = len(priced) / 3
+        for rank, (_, model) in enumerate(priced):
+            out[model] = KINDS[min(int(rank / third), 2)]
+    return out
+
+
+def extreme(model: str) -> bool:
+    """Whether a model is a tier above the normal ones, or a free variant (``EXTREME``)."""
+    model = model or ""
+    if model.lower().endswith(":free") or EXTREME.search(model):
+        return True
+    return bool(_PRO.search(model)) and not PRO_FAMILIES.search(model)
+
+
+def _input_price(m: dict[str, Any]) -> float | None:
+    price = m.get("price") if isinstance(m.get("price"), dict) else None
+    price = price or pricing.BY_MODEL.get(str(m.get("id") or ""))
+    cost = (price or {}).get("input")
+    if isinstance(cost, int | float) and not isinstance(cost, bool) and cost > 0:
+        return float(cost)
+    return None
+
+
+def suggest(models: list[dict[str, Any]], kind: str) -> str | None:
+    """The model the page suggests for a task that recommends ``kind``: the newest of that
+    kind in the fetched list (newest first), leaving out extreme tiers and free variants
+    (``extreme``) and a model priced far above the cheapest of its kind (``DEAR_FACTOR``).
+    None when no such model can be told: no guess. Only a suggestion: nothing runs on it
+    until the athlete chooses it."""
+    sorts = kinds(models)
+    found = [
+        m
+        for m in models
+        if m.get("id") and sorts.get(str(m["id"])) == kind and not extreme(str(m["id"]))
+    ]
+    known = [p for p in (_input_price(m) for m in found) if p is not None]
+    ceiling = min(known) * DEAR_FACTOR if len(known) > 1 else None
+    for m in found:
+        price = _input_price(m)
+        if ceiling is not None and price is not None and price > ceiling:
+            continue
+        return str(m["id"])
+    return None
+
+
+def prices(rt, provider: str) -> dict[str, dict[str, float]]:
+    """Every list price in a provider's fetched list, by model id."""
+    return {
+        str(m["id"]): dict(m["price"])
+        for m in (_saved(rt).get(provider) or {}).get("models") or []
+        if m.get("id") and isinstance(m.get("price"), dict)
+    }
 
 
 def hints() -> list[dict[str, Any]]:

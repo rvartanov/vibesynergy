@@ -1,5 +1,5 @@
-"""Make my plan in the chat at phone width (#382 step 3b). The plan builder page has a quiet
-request block: a few prefilled choices (closed, with a summary) and the athlete's own words.
+"""Make my plan in the chat at phone width (#382 step 3b, #417). The plan builder page has one
+form: a few prefilled choices in closed groups (with a summary) and the athlete's own words.
 Its button opens the chat with the function active; the AI coach (a scripted fake) opens a
 concept on the message, writes it, checks it and shows it; the card has Doorvoeren and
 Concept. Doorvoeren makes the first plan and shows Undo; Undo takes it back. In the chat the
@@ -139,7 +139,9 @@ def test_without_an_ai_coach_the_request_block_links_to_the_setting(rt) -> None:
         link.wait_for(timeout=20000)
         assert link.get_attribute("href") == "#/coach/settings"
         assert page.locator("[data-plan-request] [data-fn-send]").count() == 0
-        page.locator("[data-builder]").wait_for(timeout=20000)  # the old builder stays
+        # The detailed settings have their own page (#417), linked from here.
+        settings = page.locator("[data-plan-settings-link]")
+        assert settings.get_attribute("href") == "#/planning/builder/settings"
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
         assert not errors, errors
@@ -166,25 +168,41 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
         send = page.locator("[data-plan-request] [data-fn-send]")
         send.wait_for(timeout=20000)
         block = page.locator("[data-plan-request]")
-        # Quiet: the choices are closed, with a one-line summary, and fit within the phone.
-        assert block.locator("details.fn-choices").get_attribute("open") is None
-        assert "Example city run" in block.locator("[data-fn-summary]").inner_text()
+        # One form (#417): the choices in closed groups, the first open, each with a summary;
+        # the free text below them; one button. It fits within the phone.
+        goal = block.locator('details[data-fn-group="goal"]')
+        assert goal.get_attribute("open") is not None
+        assert block.locator("details[data-fn-group][open]").count() == 1
+        assert "Example city run" in goal.locator("[data-fn-group-summary]").inner_text()
+        below = page.evaluate(
+            """() => {
+              const groups = document.querySelector('[data-plan-request] [data-fn-groups]');
+              const text = document.querySelector('[data-plan-request] [data-fn-text]');
+              const after = groups.compareDocumentPosition(text);
+              return Boolean(after & Node.DOCUMENT_POSITION_FOLLOWING);
+            }"""
+        )
+        assert below
         assert page.evaluate(SIDEWAYS) <= 0
-        block.locator("details.fn-choices > summary").click()
         # His race brings its period; the sports follow from it and are not asked.
         period_race = block.locator('[data-fn-field="period"] [data-chip-value="race"]')
         assert period_race.get_attribute("aria-pressed") == "true"
-        assert block.locator('[data-fn-field="sports"]').is_hidden()
-        # No race: "up to the race" is greyed with its reason, not hidden.
+        assert block.locator('[data-fn-field="sports"]').get_attribute("hidden") is not None
+        # No race: "up to the race" is greyed with its reason, not hidden, and let go.
         block.locator('[data-fn-field="goal"] [data-chip-value="none"]').click()
-        race_period = block.locator('[data-fn-field="period"] [data-chip-value="race"]')
-        assert race_period.is_disabled()
+        page.wait_for_function(
+            """() => document.querySelector('[data-plan-request] [data-fn-field="period"]'
+              + ' [data-chip-value="race"]').getAttribute('aria-disabled') === 'true'""",
+            timeout=10000,
+        )
         assert (
             "Kies eerst een wedstrijd"
             in block.locator('[data-fn-field="period"] [data-fn-reasons]').inner_text()
         )
-        assert race_period.get_attribute("aria-pressed") == "false"  # let go, not replaced
-        assert block.locator('[data-fn-field="sports"]').is_visible()  # asked without a race
+        assert period_race.get_attribute("aria-pressed") == "false"  # let go, not replaced
+        notice = block.locator("[data-fn-notice]").inner_text()
+        assert "Tot de wedstrijd past niet meer" in notice and "Kies eerst een wedstrijd" in notice
+        assert block.locator('[data-fn-field="sports"]').get_attribute("hidden") is None
         assert run_axe(page) == []
         block.locator("[data-fn-text]").fill(WISH)
         send.click()
@@ -216,7 +234,9 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
         page.locator("dialog.chat-dialog [data-chat-menu] > summary").click()
         page.locator("dialog.chat-dialog [data-chat-fn='plan']").click()
         panel = page.locator("dialog.chat-dialog [data-chat-fn-panel]")
-        panel.locator("[data-fn-field='days']").wait_for(timeout=10000)
+        # The same form: its groups, closed but the first, and the message field below.
+        panel.locator("details[data-fn-group]").first.wait_for(timeout=10000)
+        assert panel.locator("details[data-fn-group][open]").count() == 1
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
         panel.locator("[data-chat-fn-close]").click()

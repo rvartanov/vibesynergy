@@ -113,6 +113,7 @@ addopts = "-q"
 markers = [
     "integration: optional browser and external test server checks",
     "auth: runs with the portal login gate on (it is off for other tests)",
+    "fresh_install: runs as a new install with no model chosen (others run as an older one)",
 ]
 
 # Type checking: basedpyright with a baseline, so CI fails only on new errors.

@@ -400,8 +400,20 @@ HOURS_RANGES = {
 }
 
 
-def settings_change(answers: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
-    """The builder settings the answers stand for; only what he answered."""
+# The extras of the form and the builder setting each one is (#417): each read and written
+# as itself.
+EXTRA_KEYS = ("strength", "mobility", "core")
+
+
+def settings_change(
+    answers: dict[str, Any],
+    stored: dict[str, Any],
+    races: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """The builder settings the answers stand for; only what he answered. ``races``: his
+    races by id; with a goal race the plan's sport, type and distance follow from it
+    (``plan_builder.race_settings``), so a saved goal is never refused against an older
+    stored sport (#417). Applying the form unchanged leaves his settings as they were."""
     from vibesynergy.coach_runner import functions
     from vibesynergy.query import plan_builder
 
@@ -411,6 +423,21 @@ def settings_change(answers: dict[str, Any], stored: dict[str, Any]) -> dict[str
         change["goal"] = {"none": True}
     elif goal:
         change["goal"] = {"race": str(goal)}
+        race = (races or {}).get(str(goal))
+        if race is not None:
+            follows = plan_builder.race_settings(race)
+            change.update({k: v for k, v in follows.items() if stored.get(k) != v})
+            sport = follows.get("sport")
+            own = stored.get("distance")
+            # The race has no usable distance and his distance is of another sport: a
+            # distance of its own, which every method of the sport takes.
+            if (
+                sport
+                and own
+                and "distance" not in follows
+                and own not in plan_builder.SPORTS[sport]["distances"]
+            ):
+                change["distance"] = "custom"
     sports = answers.get("sports")
     if isinstance(sports, list) and sports:
         endurance = [s for s in sports if s in functions.ENDURANCE]
@@ -418,10 +445,24 @@ def settings_change(answers: dict[str, Any], stored: dict[str, Any]) -> dict[str
             change["sport"] = "triathlon"
         elif len(endurance) == 1 and endurance[0] in plan_builder.SPORTS:
             change["sport"] = endurance[0]
-        change["strength"] = "strength" in sports
-        found = stored.get("mobility")
-        mobility: dict[str, Any] = dict(found) if isinstance(found, dict) else {}
-        change["mobility"] = {**mobility, "on": "mobility" in sports}
+    extras = answers.get("extras")
+    if extras is None and isinstance(sports, list) and sports:
+        # Answers from before #417 had strength and mobility among the sports.
+        extras = [s for s in sports if s in EXTRA_KEYS] or None
+    if isinstance(extras, list) and extras:
+        none = functions.NO_EXTRAS in extras
+        for key in EXTRA_KEYS:
+            on = key in extras
+            # Only what he has set, or turns on, or turns off with "nothing extra": a key
+            # left alone keeps its stored (or default) value.
+            if key not in stored and not on and not none:
+                continue
+            if key == "strength":
+                change[key] = on
+            else:
+                found = stored.get(key)
+                table: dict[str, Any] = dict(found) if isinstance(found, dict) else {}
+                change[key] = {**table, "on": on}
     days = answers.get("days")
     if isinstance(days, list) and len(days) >= plan_builder.MIN_TRAINING_DAYS:
         change["training_days"] = sorted(int(d) for d in days)
@@ -434,16 +475,42 @@ def settings_change(answers: dict[str, Any], stored: dict[str, Any]) -> dict[str
     return change
 
 
+def own_races(engine: Engine, today: date) -> dict[str, dict[str, Any]]:
+    """His races from today, by id, as ``settings_change`` reads them."""
+    from vibesynergy.query import races
+
+    return {r["source_id"]: r for r in races.rows(engine, today, since=today)}
+
+
 def save_choices(rt, concept: dict[str, Any], *, today: date) -> list[str]:
     """Write the choices he made for this concept into the builder settings (no revision
-    follows: the concept just applied is the plan). A choice the builder refuses next to
-    what is stored is left out. Returns the keys saved."""
+    follows: the concept just applied is the plan). Returns the keys saved."""
+    from vibesynergy.query import plan_builder
+
+    answers = form_answers(rt.engine, concept)
+    change = settings_change(
+        answers, plan_builder.chosen_settings(rt.settings.data_dir), own_races(rt.engine, today)
+    )
+    return save_change(rt, change, today=today, coach_chooses=_coach_chooses(answers))
+
+
+def _coach_chooses(answers: dict[str, Any]) -> bool:
+    from vibesynergy.coach_runner import functions
+
+    return answers.get("method") in (None, functions.COACH_CHOOSES)
+
+
+def save_change(
+    rt, change: dict[str, Any], *, today: date, coach_chooses: bool = False
+) -> list[str]:
+    """Save a settings change from the form. The form greys what the builder would refuse
+    (#417), so what it accepted is saved whole; when he let the AI coach choose the method,
+    a method stored before that no longer fits his new race or sports does not hold his
+    choices back (the builder names it). A choice the builder still refuses next to what is
+    stored is left out, one by one. Returns the keys saved."""
     from vibesynergy.query import plan_builder, plan_changes
 
     data_dir = rt.settings.data_dir
-    change = settings_change(
-        form_answers(rt.engine, concept), plan_builder.chosen_settings(data_dir)
-    )
     if not change:
         return []
     try:
@@ -451,6 +518,19 @@ def save_choices(rt, concept: dict[str, Any], *, today: date) -> list[str]:
         return sorted(change)
     except ValueError:
         pass
+    if coach_chooses:
+        checked = plan_builder.validate(change, removals=True)
+        chosen = {
+            **plan_builder.defaults(rt.engine, today),
+            **plan_builder.chosen_settings(data_dir),
+            **{k: v for k, v in checked.items() if v is not None},
+        }
+        found = plan_builder.choice_problems(
+            rt.engine, chosen, plan_builder.goal_races(rt.engine, today)
+        )
+        if all(p["kind"] in ("method", "no_race") for p in found):
+            plan_changes.save_settings(data_dir, change)  # validated, the method left open
+            return sorted(change)
     saved = []
     for key, value in change.items():  # one by one: keep what fits
         try:

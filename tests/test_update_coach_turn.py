@@ -338,12 +338,15 @@ def test_wait_for_turns_stops_a_turn_at_once_after_the_drain(rt):
 def test_after_a_restart_the_plan_turn_says_so_and_goes_on_once(rt):
     enable(rt)
     steps, write_first = half_plan(rt)
-    _, first = send_form(rt, FakeModel(steps[0], write_first))
+    stopped = FakeModel(steps[0], write_first)
+    _, first = send_form(rt, stopped)
     restart._DRAIN.clear()  # the new process
     go_on = FakeModel(said("Ik ga verder met week 2."))
     assert after_restart(rt, go_on) == 1
     found = chat_q.get_message(rt.engine, first["id"])
     assert found["note"] == f"{chat.NOTE_PLAN_PARTIAL}:1:2:{restart.RESUMED}"
+    # It runs on the plan's own model, as the turn it goes on with (#421).
+    assert go_on.requests[0]["model"] == stopped.requests[0]["model"]
     sent = str(go_on.requests[0]["messages"][-1]["content"])
     assert restart.GO_ON in sent
     # It reads what the stopped turn did, with the last round's answers: no write again.

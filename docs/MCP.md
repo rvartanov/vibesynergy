@@ -377,7 +377,7 @@ favicon of the connector's site instead, is up to the app.
   of the older conversation and a page of messages, oldest first (at most 100; `before` is a
   message's `seq`, `has_more` says whether older ones exist). Each message has its role,
   text and the portal page it was sent from; an answer also its status (`done`, `running`,
-  `stopped`, `limit`, `budget` or `failed`), its cost, its model level and the tools used in
+  `stopped`, `limit`, `budget` or `failed`), its cost and the tools used in
   that turn, with the undo of a change it applied. `session` is null while the chat was never
   used. `list_sessions=true` lists every session instead (main and extra, also those set
   aside) with its id, title, dates, number of messages and the start of its summary. The
@@ -479,7 +479,9 @@ favicon of the connector's site instead, is up to the app.
     `NOTE` over its days, external id `vs-race:<id>`, only while it is not over. The mirror
     only changes or removes its own copies: a race linked to an intervals.icu event it did
     not make gets no second copy, and that event is left alone. A change made in
-    intervals.icu to a copy is put back and never read. Garmin is never written.
+    intervals.icu to a copy is put back and never read; a copy that did not change since
+    VibeSynergy wrote it is never counted as such a change (#427). A `NOTE` carries no
+    sport, as intervals.icu keeps none on a note. Garmin is never written.
   - Every write stores a before and after snapshot on `audit_log` (`actor` `race`) and a
     "Plan change" on the coach feed with its reason. `vibesynergy_coach_state` has `races`
     and `events`.

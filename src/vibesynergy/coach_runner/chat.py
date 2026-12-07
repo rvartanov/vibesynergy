@@ -27,7 +27,7 @@ limit of its own; the guards (``coach_runner.guards``, docs/COACH_RUNNER.md
 
 **A long conversation stays small.** When more than ``chat_history`` + ``SUMMARY_SLACK``
 messages lie after the rolling summary, one extra call folds the older ones into it after the
-answer is done, on the light model level.
+answer is done, on the "Chat summary" task's model (else the chat's).
 
 **Extra sessions** (#382 step 3c). Besides the permanent main session the athlete can start
 extra ones on their own page; a turn runs the same way in each (the same fixed context,
@@ -36,14 +36,14 @@ main session's context of now carries a short index of the extra sessions (title
 used, the start of the rolling summary), and an extra session's the main session's;
 ``vibesynergy_chat_history`` reads one session's summary and messages on demand.
 
-**Model levels** (#382 step 3c). A turn starts on the chat task's level (medium by
-default), or on the level a function the athlete started declares (heavy for "make my
-plan"). The AI coach may raise it to heavy through its own tool (``chat_level``) when the
-request needs hard weighing; code never decides that from the message. Within the turn when
-that is clean (``clean_switch``), else from the next turn. The level an answer ran on is
-kept with it and in its run record (``harness.level``, ``harness.segments``), and shown in
-its cost line. The higher ceilings of a function hold only for a function the athlete
-started.
+**A model per task** (#421). An ordinary turn runs on the "Chat" task's model; a function
+the athlete started that declares "Plan in the chat" (``plan_chat``, "make my plan") runs on
+that task's model from its first turn. The AI coach may move to the "Plan in the chat" model
+through its own tool (``chat_plan_model``) when a request needs hard weighing; code never
+decides that from the message. Within the turn when that is clean (``clean_switch``), else
+from the next turn. The task a turn ran on is kept in its run record (``harness.task``,
+``harness.segments``). The higher ceilings of a function hold only for a function the
+athlete started.
 
 Logging: which turn ran, how it ended, tokens and cost. The chat text never goes to the log
 or the audit log; it stays in the database and goes only to the configured provider.
@@ -251,10 +251,10 @@ FUNCTION_START = "chat_function_start"
 FUNCTION_RESULT = "chat_function_result"
 FUNCTION_END = "chat_function_end"
 LOCAL_TOOLS = frozenset({FUNCTION_START, FUNCTION_RESULT, FUNCTION_END})
-# The chat's own tool to go up a model level for the rest of a turn (#382 step 3c).
-LEVEL_TOOL = "chat_level"
-HEAVY = "heavy"
-LEVEL_RANK = {"light": 0, "medium": 1, runner_settings.OWN: 1, HEAVY: 2}
+# The chat's own tool to move to the "Plan in the chat" model for the rest of a turn (#421).
+PLAN_TOOL = "chat_plan_model"
+PLAN_TASK = "plan_chat"
+SUMMARY_TASK = "chat_summary"
 # The ways a turn can end that leave a plan being built unfinished: the note then says how
 # far it got (``plan_partial``), with the reason after it.
 UNFINISHED = frozenset({chat_q.LIMIT, chat_q.BUDGET, chat_q.FAILED})
@@ -348,69 +348,69 @@ def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]
     ]
 
 
-def level_definitions(level: str) -> list[dict[str, Any]]:
-    """The tool to go up to the heavy level, offered while the turn runs below it."""
-    if level == HEAVY:
+def plan_definitions(task: str) -> list[dict[str, Any]]:
+    """The tool to move to the "Plan in the chat" model, offered while a turn runs on the
+    chat's own."""
+    if task == PLAN_TASK:
         return []
     return [
         {
-            "name": LEVEL_TOOL,
+            "name": PLAN_TOOL,
             "description": (
-                "Go up to the heavy level for the rest of this turn: for hard weighing, deep "
+                "Move to the plan model for the rest of this turn: for hard weighing, deep "
                 "analysis, or building or reshaping a plan. It costs more per step; ordinary "
-                "questions and short answers stay on the level you are on. reason: in a few "
+                "questions and short answers stay on the model you are on. reason: in a few "
                 "words why this request needs it."
             ),
             "input_schema": {
                 "type": "object",
-                "properties": {
-                    "level": {"type": "string", "enum": [HEAVY]},
-                    "reason": {"type": "string"},
-                },
-                "required": ["level"],
+                "properties": {"reason": {"type": "string"}},
                 "additionalProperties": False,
             },
         }
     ]
 
 
-def start_level(cfg, fn: functions.Function | None, *, raise_next: bool = False) -> dict[str, str]:
-    """The model level a turn starts on. ``fn``: a function the athlete started himself
-    (his form or a button); its own level holds when it declares a higher one. A function
-    the AI coach started stays on the chat's level unless it goes up. ``raise_next``: the
-    previous turn went up to heavy but could not switch within it (``clean_switch``).
-    Else the chat task's level, or its own model."""
-    base = runner_settings.choice(cfg, TASK)
-    if raise_next and LEVEL_RANK.get(base["level"], 1) < LEVEL_RANK[HEAVY]:
-        return runner_settings.level_choice(cfg, HEAVY)
-    if fn is not None and LEVEL_RANK.get(fn.level, 1) > LEVEL_RANK.get(base["level"], 1):
-        return runner_settings.level_choice(cfg, fn.level)
-    return base
+def start_choice(cfg, fn: functions.Function | None, *, raise_next: bool = False) -> dict[str, str]:
+    """The task whose model a turn runs on. ``fn``: a function the athlete started himself
+    (his form or a button) runs on its own task ("Plan in the chat") from its first turn. A
+    function the AI coach started stays on the chat's model unless it moves. ``raise_next``:
+    the previous turn moved to the plan model but could not switch within it
+    (``clean_switch``). Else the "Chat" task's model."""
+    if raise_next or (fn is not None and fn.task == PLAN_TASK):
+        return runner_settings.choice(cfg, PLAN_TASK)
+    return runner_settings.choice(cfg, TASK)
 
 
 def clean_switch(now: dict[str, Any], heavy: dict[str, Any]) -> bool:
-    """Whether a turn can go on with the heavy level's client in the middle of its tool loop.
+    """Whether a turn can go on with the plan model's client in the middle of its tool loop.
     The turn's messages are in the Messages shape; within one provider and one thinking
     setting they carry nothing the other model cannot take. Another provider, or thinking
     switched on or off, would get parts it does not take (thinking blocks, the other
     provider's cache hints) or miss one it needs (a model with thinking wants the assistant
     step it continues to start with a thinking block). Thinking blocks are also signed by
     the model that wrote them, so two models that both think do not share a tool loop
-    either. Then the raise holds from the next turn (``raise_next``)."""
+    either. Then the move holds from the next turn (``raise_next``)."""
     if now["pick"]["provider"] != heavy["pick"]["provider"]:
         return False
-    thinks = "thinking" in now["options"], "thinking" in heavy["options"]
+    # Thinking in either format: Claude's ``thinking``, the OpenAI format's level (a Gemini
+    # thought signature or OpenRouter's reasoning details belong to the model that wrote them).
+    marks = ("thinking", "reasoning_effort", "reasoning")
+    thinks = (
+        any(m in now["options"] for m in marks),
+        any(m in heavy["options"] for m in marks),
+    )
     if thinks[0] != thinks[1]:
         return False
     return not thinks[0] or now["pick"]["model"] == heavy["pick"]["model"]
 
 
 def raise_next(rt, session_id: int, before_id: int) -> bool:
-    """Whether the AI coach's last answer in the session, before ``before_id``, went up to
-    heavy for the next turn (``clean_switch``)."""
+    """Whether the AI coach's last answer in the session, before ``before_id``, moved to the
+    plan model for the next turn (``clean_switch``)."""
     last = chat_q.last_answer(rt.engine, session_id, before_id)
     return any(
-        isinstance(item, dict) and item.get("tool") == LEVEL_TOOL and item.get("next_turn")
+        isinstance(item, dict) and item.get("tool") == PLAN_TOOL and item.get("next_turn")
         for item in (last or {}).get("tools") or []
     )
 
@@ -553,6 +553,8 @@ def unavailable(rt) -> str | None:
     spec = cfg.tasks.get(TASK) or {}
     if not cfg.enabled or not cfg.api_key_set or spec.get("on") is False:
         return "off"
+    if not runner_settings.chosen(runner_settings.choice(cfg, TASK)):
+        return "off"  # no model chosen yet: the chat sends the athlete to the settings
     if not cfg.usable(runner.provider_for(cfg, TASK)):
         return "off"
     if runner.over_budget(rt, cfg):
@@ -608,9 +610,10 @@ def form_of(rt, form: Any) -> tuple[dict[str, Any], str]:
     try:
         fn = functions.get(form.get("function"))
         built = fn.form(rt, day)
-        answers = functions.clean_answers(fn, form.get("answers") or {}, built)
+        answers = functions.clean_answers(fn, form.get("answers") or {}, built, day)
     except functions.FormError as exc:
-        raise chat_q.ChatError(str(exc), "form") from exc
+        values = {"cleared": exc.cleared} if exc.cleared else None
+        raise chat_q.ChatError(str(exc), "form", values) from exc
     kept: dict[str, Any] = {
         "function": fn.id,
         "answers": {k: v for k, v in answers.items() if k != "request"},
@@ -975,11 +978,11 @@ def turn(
     way out closes the turn's ``coach_run`` row with what it spent; the session is free for
     the next message before the rolling summary is rewritten."""
     cfg = runner_settings.load(rt)
-    # The model level this turn starts on (#382 step 3c); the AI coach may go up to heavy.
-    # A function's own level holds only for a function the athlete started himself.
+    # The task whose model this turn runs on (#421); the AI coach may move to the plan model.
+    # A function's own task holds only for a function the athlete started himself.
     begun = chat_q.active_function(chat_q.get_session(rt.engine, session["id"]))
     by_athlete = bool(begun and begun.get("by") == chat_q.BY_ATHLETE)
-    pick = start_level(
+    pick = start_choice(
         cfg,
         _active(rt, session["id"]) if by_athlete else None,
         raise_next=raise_next(rt, session["id"], answer["id"]),
@@ -999,11 +1002,11 @@ def turn(
     tools: list[dict[str, Any]] = []
     calls_made: list[dict[str, Any]] = []  # each tool call with its answer, compact (#422)
     status, note, error = chat_q.DONE, None, None
-    harness: dict[str, Any] = {"level": pick["level"]}
-    # What the calls run on now; ``raise_level`` changes it for the rest of the turn.
+    harness: dict[str, Any] = {"task": pick["task"]}
+    # What the calls run on now; ``to_plan_model`` changes it for the rest of the turn.
     on: dict[str, Any] = {"pick": pick, "client": None, "options": {}}
-    # What each level spent, when a turn went up within it: the row's cost is split over
-    # them (``caching.report``).
+    # What each model spent, when a turn moved within it: the row's cost is split over them
+    # (``caching.report``).
     segments: list[dict[str, Any]] = []
 
     def spend(usage: Any, stop_reason: str | None = None) -> None:
@@ -1177,7 +1180,7 @@ def turn(
         definitions = live["box"].definitions()
         prefix = caching.build_prefix(rt, FAMILY, definitions, day)
         live["definitions"] = (
-            definitions + local_definitions(fn) + level_definitions(on["pick"]["level"])
+            definitions + local_definitions(fn) + plan_definitions(on["pick"]["task"])
         )
         try:
             system = runner.system_blocks(rt, TASK, prefix, live["ttl"])
@@ -1208,14 +1211,17 @@ def turn(
         return cfg.chat_max_rounds, cfg.chat_max_output_tokens, cfg.chat_max_input_tokens
 
     def prepare(chosen: dict[str, str]) -> dict[str, Any]:
-        """What calls on ``chosen`` (a model level) run with: its client, model and reasoning."""
+        """What calls on ``chosen`` (a task's choice) run with: its client, model and thinking
+        level."""
         prov, name = chosen["provider"], chosen["model"]
+        if not runner_settings.chosen(chosen):
+            raise runner.RunnerError(runner_settings.NO_MODEL, retry=False)
         if not cfg.usable(prov) and client is None:
-            raise runner.RunnerError(f"no key for the {chosen['level']} level", retry=False)
+            raise runner.RunnerError(f"no key for the {chosen['task']} task", retry=False)
         found = runner._client(rt, client, prov)
         if not registry.model_ok(TASK, model_capabilities(prov, name)):
             raise runner.RunnerError(f"{name} lacks what {TASK} needs", retry=False)
-        # The level's reasoning (#291), fitted to what the model takes (#295).
+        # The task's thinking level (#291), fitted to what the model takes (#295).
         spec = catalog.reasoning(rt, prov, name)
         reasoning = catalog.resolve(spec, chosen["reasoning"])
         return {
@@ -1231,7 +1237,7 @@ def turn(
         chosen = ready["pick"]
         segments.append(
             {
-                "level": chosen["level"],
+                "task": chosen["task"],
                 "provider": chosen["provider"],
                 "model": chosen["model"],
                 "reasoning": ready["reasoning"],
@@ -1241,43 +1247,40 @@ def turn(
             }
         )
 
-    def raise_level(args: dict[str, Any], item: dict[str, Any]) -> tuple[str, bool]:
-        """The AI coach goes up to the heavy level for the rest of the turn."""
-        if args.get("level") != HEAVY:
-            return "Only the heavy level can be chosen.", True
-        if on["pick"]["level"] == HEAVY:
-            return json.dumps({"level": HEAVY, "note": "Already on the heavy level."}), False
+    def to_plan_model(item: dict[str, Any]) -> tuple[str, bool]:
+        """The AI coach moves to the "Plan in the chat" model for the rest of the turn."""
+        if on["pick"]["task"] == PLAN_TASK:
+            return json.dumps({"note": "Already on the plan model."}), False
         try:
-            ready = prepare(runner_settings.level_choice(cfg, HEAVY))
+            ready = prepare(runner_settings.choice(cfg, PLAN_TASK))
         except runner.RunnerError as exc:
-            log.info("chat: the heavy level is not usable: %s", exc)
-            return "The heavy level cannot be used now: go on with this level.", True
-        live["definitions"] = [d for d in live["definitions"] if d.get("name") != LEVEL_TOOL]
+            log.info("chat: the plan model is not usable: %s", exc)
+            return "The plan model cannot be used now: go on with this model.", True
+        live["definitions"] = [d for d in live["definitions"] if d.get("name") != PLAN_TOOL]
         if not clean_switch(on, ready):
             # Another provider or thinking setting: this turn's tool loop stays on its
-            # level, and the next turn of this conversation starts on heavy.
+            # model, and the next turn of this conversation starts on the plan model.
             harness["raise_next"] = True
-            item.update(level=HEAVY, next_turn=True)
+            item.update(task=PLAN_TASK, next_turn=True)
             return json.dumps(
                 {
-                    "level": HEAVY,
-                    "note": "The heavy level takes over from the next turn of this "
-                    "conversation. Finish this turn on the level you are on, or end it here "
+                    "note": "The plan model takes over from the next turn of this "
+                    "conversation. Finish this turn on the model you are on, or end it here "
                     "and say that you go on in your next answer.",
                 }
             ), False
         use(ready)
-        harness["level"] = HEAVY
+        harness["task"] = PLAN_TASK
         harness["reasoning"] = on.get("reasoning")
         harness["raised"] = True
-        item["level"] = HEAVY
-        return json.dumps({"level": HEAVY, "note": "The rest of this turn runs on it."}), False
+        item["task"] = PLAN_TASK
+        return json.dumps({"note": "The rest of this turn runs on it."}), False
 
     def local(name: str, arguments: Any, item: dict[str, Any]) -> tuple[str, bool]:
         """The chat's own function tools."""
         args = arguments if isinstance(arguments, dict) else {}
-        if name == LEVEL_TOOL:
-            return raise_level(args, item)
+        if name == PLAN_TOOL:
+            return to_plan_model(item)
         if name == FUNCTION_START:
             try:
                 fn = functions.get(args.get("function"))
@@ -1536,7 +1539,7 @@ def turn(
                 name = str(block.get("name") or "")
                 lane.publish("tool", {"tool": name})
                 calls += 1
-                if name in LOCAL_TOOLS or name == LEVEL_TOOL:
+                if name in LOCAL_TOOLS or name == PLAN_TOOL:
                     item: dict[str, Any] = {"tool": name, "ok": True}
                     text, is_error = local(name, block.get("input"), item)
                     item["ok"] = not is_error
@@ -1615,9 +1618,7 @@ def turn(
                 note = f"{NOTE_PLAN_PARTIAL}:{covered['written']}:{covered['weeks']}:{note}"
     with contextlib.suppress(Exception):
         _save_run(rt, run["id"], model=on["pick"]["model"], harness=harness)
-    view = _close(
-        rt, run, answer, lane, status, note, error, parts, tools, cost, rounds, harness["level"]
-    )
+    view = _close(rt, run, answer, lane, status, note, error, parts, tools, cost, rounds)
     log.info(
         "chat: turn %s %s after %d model calls, %d tools, $%.4f, %.1fs",
         answer["id"],
@@ -1650,7 +1651,6 @@ def _close(
     tools: list[dict[str, Any]],
     cost: float,
     rounds: int,
-    level: str | None = None,
 ) -> dict[str, Any]:
     """Store the answer, close the run row, audit, and tell whoever follows."""
     chat_q.finish(
@@ -1662,7 +1662,6 @@ def _close(
         status=status,
         note=note,
         run_id=run["id"],
-        level=level,
     )
     run_status = {chat_q.FAILED: "failed", chat_q.BUDGET: "budget"}.get(status, "done")
     _save_run(
@@ -1703,7 +1702,7 @@ def summary_prompt(rt) -> str | None:
 def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bool:
     """Fold the messages older than the newest ``chat_history`` into the session's rolling
     summary, once more than ``SUMMARY_SLACK`` lie beyond that window. One call without tools,
-    on the light model level, or the chat's own model when light cannot run
+    on the "Chat summary" task's model, or the chat's own model when that cannot run
     (``_summary_model``; no reasoning: it is a plain summary). Its cost is its own
     ``coach_run`` row. True when the summary was rewritten."""
     session = chat_q.get_session(rt.engine, session_id)
@@ -1730,14 +1729,14 @@ def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bo
     found = _summary_model(rt, cfg, client)
     if found is None:
         return False
-    provider, model_name, model, level = found
+    provider, model_name, model, task = found
     day = utc_now().astimezone(runner.zone(rt)).date()
     through = int(fold[-1]["seq"])
     try:
         with _LOCK:
             run = _new_run(rt, f"summary-{session_id}-{through}", day, model_name)
             _SUMMARIES.add(run["id"])
-        _save_run(rt, run["id"], harness={"level": level, "job": SUMMARY_JOB})
+        _save_run(rt, run["id"], harness={"task": task, "job": SUMMARY_JOB})
     except Exception:  # the same fold already ran (another turn got here first)
         return False
     try:
@@ -1760,27 +1759,30 @@ def _warn_once(key: str, message: str, *args: Any) -> None:
 
 
 def _summary_model(rt, cfg, client: ModelClient | None) -> tuple[str, str, Any, str] | None:
-    """(provider, model, client, level) for the rolling summary: the light level, or the chat's own
-    model when the light level cannot run (no key, a client that cannot be made), with a
-    warning in the log once. None, also logged, when neither can."""
+    """(provider, model, client, task) for the rolling summary: the "Chat summary" task's
+    model, or the chat's own when that cannot run (none chosen, no key, a client that cannot
+    be made), with a warning in the log once. None, also logged, when neither can."""
     tried: list[str] = []
-    for picked in (runner_settings.level_choice(cfg, "light"), runner_settings.choice(cfg, TASK)):
+    for picked in (runner_settings.choice(cfg, SUMMARY_TASK), runner_settings.choice(cfg, TASK)):
         provider = picked["provider"]
+        if not runner_settings.chosen(picked):
+            tried.append(f"{picked['task']}: no model chosen")
+            continue
         if client is None and not cfg.usable(provider):
-            tried.append(f"{picked['level']}: no key for {provider}")
+            tried.append(f"{picked['task']}: no key for {provider}")
             continue
         try:
             model = runner._client(rt, client, provider)
         except runner.RunnerError as exc:
-            tried.append(f"{picked['level']}: {exc}")
+            tried.append(f"{picked['task']}: {exc}")
             continue
         if tried:
             _warn_once(
                 "summary-fallback",
-                "chat: the summary runs on the chat's own model; the light level cannot (%s)",
+                "chat: the summary runs on the chat's own model; its own cannot (%s)",
                 "; ".join(tried),
             )
-        return provider, picked["model"], model, picked["level"]
+        return provider, picked["model"], model, picked["task"]
     _warn_once("summary-none", "chat: no model can write the summary (%s)", "; ".join(tried))
     return None
 

@@ -1,10 +1,10 @@
-"""Coach → Conversations and the model levels at phone width (#382 step 3c).
+"""Coach → Conversations and the chat's task rows at phone width (#382 step 3c, #421).
 
 A separate conversation is started with a title, opens in the same chat window inside the
-page, answers with its level in the cost line, and is set aside and brought back; the overlay
-stays the main session. Settings → AI coach shows the three levels; a level's typed model
-saves with its button, and a task's own model fields show only for "own". No sideways
-scrolling at 390 px, axe clean.
+page, answers with its cost in the cost line, and is set aside and brought back; the overlay
+stays the main session. Settings → AI coach shows no model levels: the chat has its rows
+"Chat", "Plan in the chat" and "Chat summary", each with provider, model and thinking level.
+No sideways scrolling at 390 px, axe clean.
 
 A throwaway portal with synthetic data in Chrome's phone emulation; the model is a scripted
 fake, so nothing leaves the test.
@@ -87,16 +87,8 @@ def test_a_conversation_is_started_answered_and_set_aside(rt, monkeypatch) -> No
             "?.textContent || document.querySelector('[data-chats-window] .chat-coach .chat-note')",
             timeout=20000,
         )
-        page.wait_for_function(
-            "() => /Niveau/.test(document.querySelector("
-            "'[data-chats-window] .chat-coach .chat-meta')?.textContent || '')",
-            timeout=10000,
-        )
         assert "techniek" in page.locator("[data-chats-window] .chat-coach .chat-text").inner_text()
-        assert (
-            "Niveau Middel"
-            in page.locator("[data-chats-window] .chat-coach .chat-meta").inner_text()
-        )
+        assert "Niveau" not in page.locator("[data-chats-window] .chat-coach").inner_text()
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
 
@@ -122,7 +114,7 @@ def test_a_conversation_is_started_answered_and_set_aside(rt, monkeypatch) -> No
         browser.close()
 
 
-def test_the_model_levels_in_the_settings(rt) -> None:
+def test_the_chat_rows_in_the_settings(rt) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -131,35 +123,27 @@ def test_the_model_levels_in_the_settings(rt) -> None:
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome, base)
         page.goto(f"{base}/#/coach/settings")
-        page.locator("[data-level=heavy]").wait_for(timeout=20000)
-        assert page.locator("[data-level]").count() == 3
+        page.locator("[data-task-card=plan_chat]").wait_for(timeout=20000)
+        assert not page.locator("[data-level]").count()
+        assert not page.locator("[name^=task-level-]").count()
+        names = page.locator("[data-task-card] > summary strong").all_inner_texts()
+        at = names.index("Chat")
+        assert names[at : at + 3] == ["Chat", "Schema in de chat", "Samenvatting van de chat"]
         assert page.evaluate(SIDEWAYS) <= 0
 
-        heavy = page.locator("[data-level=heavy]")
-        heavy.locator("summary").click()
-        heavy.locator("[data-pick=model]").fill("claude-test-heavy-9")
-        heavy.locator("[data-level-save]").click()
+        plan = page.locator("[data-task-card=plan_chat]")
+        plan.locator("summary").click()
+        field = plan.locator("input[data-pick=model]")  # no fetched list: a text field
+        field.fill("claude-test-heavy-9")
+        field.blur()
         page.wait_for_function(
             "() => document.querySelector('[data-runner-status]').textContent === 'Opgeslagen.'",
             timeout=10000,
         )
-        assert runner_settings.load(rt).levels["heavy"]["model"] == "claude-test-heavy-9"
-        assert "claude-test-heavy-9" in heavy.locator("[data-level-line]").inner_text()
-
-        # A task shows its own model fields only for "own".
-        task = page.locator("details.coach-task:has([name=task-level-morning])")
-        task.locator(":scope > summary").click()
-        own = page.locator("[data-own-fields=morning]")
-        assert own.is_hidden()
-        page.select_option("[name=task-level-morning]", "own")
-        assert own.is_visible()
-        page.select_option("[name=task-level-morning]", "heavy")
-        page.wait_for_function(
-            "() => document.querySelector('[data-runner-status]').textContent === 'Opgeslagen.'",
-            timeout=10000,
-        )
-        page.wait_for_timeout(600)
-        assert runner_settings.load(rt).tasks["morning"]["level"] == "heavy"
+        chosen = runner_settings.choice(runner_settings.load(rt), "plan_chat")
+        assert chosen["model"] == "claude-test-heavy-9"
+        assert "claude-test-heavy-9" in plan.locator("[data-task-line]").inner_text()
+        assert "Aanbevolen: een zwaar model" in plan.locator("[data-pick=advice]").inner_text()
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
         assert not errors, errors
