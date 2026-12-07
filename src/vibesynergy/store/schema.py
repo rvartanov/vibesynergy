@@ -1901,6 +1901,9 @@ chat_session = Table(
     Column("summary", Text),
     Column("summary_through", Integer),
     Column("summary_at", UTCDateTime),
+    # The function active in the session (#382 step 3b): {"id", "since", "message_id",
+    # "concept_id"}, or null.
+    Column("function", JSON),
     Index("uq_chat_session_main", "kind", unique=True, sqlite_where=text("kind = 'main'")),
 )
 
@@ -1922,6 +1925,8 @@ chat_message = Table(
     Column("note", String),
     Column("page", JSON),
     Column("run_id", Integer),
+    # The preset choices the message was sent with (#382 step 3b): {"function", "answers"}.
+    Column("form", JSON),
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
     UniqueConstraint("session_id", "seq", name="uq_chat_message_session_id_seq"),

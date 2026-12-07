@@ -379,6 +379,7 @@ a.week-day:hover { background: var(--wash); }
 .plan-week h3, .plan-day h3 { font-size: var(--type-h3); margin: var(--space-4) 0 var(--space-2); }
 .plan-current { box-shadow: inset 4px 0 0 var(--action); }
 .plan-note { max-width: var(--measure); line-height: var(--leading-body); }
+.workout-text { overflow-wrap: anywhere; }
 .workout-text p { margin: var(--space-2) 0 0; }
 .workout-text .workout-head { margin-top: var(--space-3); }
 .workout-steps, .workout-exercises { margin: var(--space-1) 0 0; padding-left: 1.25em; }
@@ -545,8 +546,8 @@ table.activities td { vertical-align: middle; }
 }
 .plan-session[data-sport] { border-left: 4px solid var(--sport-edge); padding-left: var(--space-3); }
 /* A list line that starts with a sport icon needs no bullet as well. */
-.trends li:has(> [data-sport]:first-child) { padding-left: 0; }
-.trends li:has(> [data-sport]:first-child)::before { display: none; }
+.trends > li:has(> [data-sport]:first-child, > details:first-child) { padding-left: 0; }
+.trends > li:has(> [data-sport]:first-child, > details:first-child)::before { display: none; }
 
 /* Message tones on .chip and .notice: one colour family and one icon each. The class names
    are the design system's types; good, critical and error are VibeSynergy's older names. */
@@ -708,6 +709,28 @@ a.foot-link { display: inline-flex; align-items: center; }
 .chat-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .chat-status { margin: 0 auto 0 0; flex: 1 1 10rem; min-width: 0; }
 .chat-state .notice { margin: 0; }
+/* Functions in the chat (#382 step 3b): a function's form above the message field, the
+   questions of the AI coach under its answer, a result card, and the quiet request block on
+   a page (chat_function.js). */
+.chat-fn-panel { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2); max-height: 45vh; overflow-y: auto; }
+.chat-fn-panel[hidden] { display: none; }
+.chat-fn-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.chat-fn-head h3 { margin: 0; }
+.chat-fn-panel > .sub { margin: var(--space-1) 0 0; }
+.chat-menu > summary { cursor: pointer; min-height: var(--control); display: inline-flex; align-items: center; }
+.chat-menu-items { display: grid; gap: var(--space-1); padding-top: var(--space-1); }
+.chat-ask { margin-top: var(--space-2); }
+.fn-card { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); margin-top: var(--space-2); display: grid; gap: var(--space-2); background: var(--surface); min-width: 0; }
+.fn-card h4 { margin: 0; }
+.fn-card p { margin: 0; }
+.fn-card ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+.fn-card .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.fn-card-status:empty { display: none; }
+.fn-reasons { margin: var(--space-1) 0 0; }
+.fn-text { display: grid; gap: var(--space-1); }
+.fn-request .actions { margin: var(--space-2) 0 0; }
+.fn-request .fn-choices { margin-top: var(--space-2); }
+.fn-kept { padding-left: var(--space-4); }
 .chat-intro { display: grid; gap: var(--space-3); align-content: start; }
 .chat-intro p { margin: 0; }
 .chat-intro-group { display: grid; gap: var(--space-1); }

@@ -5,8 +5,12 @@
 // device until you send it, also when you close the window, change page or leave the app.
 // The answer streams in (server-sent events); a closed page loses nothing: the turn runs on
 // and its answer is there when you open the chat again.
+// Functions (#382 step 3b, chat_function.js): "What do you want to do?" opens a function's
+// form above the message field (the field stays the athlete's own words); a page's request
+// block sends its form here (askChat); a question of the AI coach shows its form fields
+// under the answer; a result shows as a card with Doorvoeren and Concept.
 import { ApiError, get, post, url } from "./api.js";
-import { userDateTime } from "./format.js";
+import { esc, userDateTime } from "./format.js";
 import { renderIntro } from "./chat_intro.js";
 import { N, t } from "./i18n.js";
 
@@ -18,6 +22,7 @@ const OLDER_AT = 40;
 
 // What the AI coach is doing, per tool, in plain words (first match wins).
 const DOING = [
+  [/^vibesynergy_plan_concept|^chat_function_/, N("Working on your plan")],
   [/^vibesynergy_plan_(session_set|session_move|session_skip|week_set|target_set|revision_revert)$/, N("Changing your plan")],
   [/^vibesynergy_plan_settings_set$/, N("Changing your plan settings")],
   [/^vibesynergy_(race|event)_(add|update|delete|revert|set_priority)$/, N("Changing your races and events")],
@@ -52,6 +57,8 @@ let dialog = null;
 let opener = null;
 let state = null; // {running, firstSeq, hasMore, loading, source}
 let followed = null; // a link closed the chat: its page's heading gets the focus
+let panel = null; // the function form open above the message field: {data, answers}
+const FUNCTION_TITLES = { plan: N("Make my plan") };
 
 function doing(tool) {
   const found = DOING.find(([pattern]) => pattern.test(tool));
@@ -111,10 +118,13 @@ function build() {
     <div class="chat-log" data-chat-log role="log" aria-live="off" tabindex="0"></div>
     <div class="chat-state" data-chat-state hidden></div>
     <form class="chat-form" data-chat-form novalidate>
+      <section class="chat-fn-panel" data-chat-fn-panel aria-labelledby="chat-fn-title" hidden></section>
       <label class="visually-hidden" for="chat-input" data-chat-label></label>
       <textarea id="chat-input" class="chat-input" rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>
       <div class="chat-actions">
         <p class="sub chat-status" data-chat-status role="status" aria-live="polite"></p>
+        <details class="chat-menu" name="chat-menu" data-chat-menu><summary data-chat-menu-label></summary>
+          <div class="chat-menu-items"><button class="btn small" type="button" data-chat-fn="plan"></button></div></details>
         <button class="btn" type="button" data-chat-stop hidden></button>
         <button class="btn primary" type="submit" data-chat-send></button>
       </div>
@@ -136,6 +146,10 @@ function build() {
     send();
   });
   node.querySelector("[data-chat-stop]").addEventListener("click", stop);
+  node.querySelector("[data-chat-fn]").addEventListener("click", (event) => {
+    node.querySelector("[data-chat-menu]").open = false;
+    openPanel(event.currentTarget.dataset.chatFn);
+  });
   node.addEventListener("close", () => {
     markOpen(false);
     window.visualViewport?.removeEventListener("resize", fit);
@@ -158,6 +172,8 @@ function build() {
     }
     const undo = event.target.closest?.("[data-chat-undo]");
     if (undo) undoChange(undo);
+    const answer = event.target.closest?.("[data-chat-ask-send]");
+    if (answer) sendAsked(answer);
   });
   return node;
 }
@@ -170,6 +186,8 @@ function label() {
   dialog.querySelector("[data-chat-send]").textContent = t("Send");
   dialog.querySelector("[data-chat-stop]").textContent = t("Stop");
   dialog.querySelector("[data-chat-log]").setAttribute("aria-label", t("Conversation with the AI coach"));
+  dialog.querySelector("[data-chat-menu-label]").textContent = t("What do you want to do?");
+  dialog.querySelector("[data-chat-fn]").textContent = t("Make my plan");
 }
 
 // The window fits the part of the screen above the phone's keyboard: the visible part's
@@ -249,8 +267,23 @@ function messageNode(message) {
   const doingLine = el("p", "sub chat-doing");
   doingLine.hidden = true;
   node.append(doingLine);
+  if (mine && message.form?.function) {
+    node.append(el("p", "sub chat-meta", t("With your choices for “{title}”", { title: t(FUNCTION_TITLES[message.form.function] || message.form.function) })));
+  }
   const tools = toolsList(message.tools);
   if (tools) node.append(tools);
+  for (const item of message.tools || []) {
+    if (!item.ok) continue;
+    if (item.result?.concept_id) {
+      const slot = el("div", "chat-card-slot");
+      slot.dataset.chatCard = String(item.result.concept_id);
+      node.append(slot);
+    } else if (item.form?.fields?.length) {
+      const slot = el("div", "chat-ask-slot");
+      slot.dataset.chatAsk = JSON.stringify(item.form);
+      node.append(slot);
+    }
+  }
   if (!mine && message.note && NOTES[message.note]) node.append(el("p", "sub chat-note", t(NOTES[message.note])));
   if (!mine && message.status === "running" && !message.text) {
     doingLine.hidden = false;
@@ -294,6 +327,55 @@ function drawMessages(messages, { prepend = false } = {}) {
   if (!log.children.length) {
     const field = dialog.querySelector("[data-chat-form]").hidden ? null : dialog.querySelector("#chat-input");
     log.append(renderIntro(field));
+  }
+  hydrate();
+}
+
+// The result cards and the coach's questions: a card shows on the newest answer that showed
+// that concept (an older one says where it is); a question's form only on the last message.
+async function hydrate() {
+  const log = dialog.querySelector("[data-chat-log]");
+  const slots = [...log.querySelectorAll("[data-chat-card]")];
+  const newest = new Map();
+  for (const slot of slots) newest.set(slot.dataset.chatCard, slot);
+  const { cardNode, formHtml, loadForm, bindForm } = await import("./chat_function.js");
+  for (const slot of slots) {
+    // An older card of the same concept, also one drawn before: only the line, no buttons.
+    if (newest.get(slot.dataset.chatCard) !== slot) {
+      if (slot.dataset.drawn !== "older") {
+        slot.dataset.drawn = "older";
+        slot.replaceChildren(el("p", "sub", t("A newer version of this plan is shown further down.")));
+      }
+      continue;
+    }
+    if (slot.dataset.drawn) continue;
+    slot.dataset.drawn = "1";
+    try {
+      const { data } = await get(`chat/concepts/${slot.dataset.chatCard}`);
+      slot.replaceChildren(cardNode(data.concept, { onDone: say }));
+    } catch {
+      slot.append(el("p", "sub", t("This plan preview could not load right now.")));
+    }
+  }
+  const asks = [...log.querySelectorAll("[data-chat-ask]")];
+  const lastMessage = log.querySelector(".chat-msg:last-of-type");
+  for (const slot of asks) {
+    if (slot.dataset.drawn) continue;
+    slot.dataset.drawn = "1";
+    if (!lastMessage?.contains(slot)) continue;
+    const ask = JSON.parse(slot.dataset.chatAsk);
+    try {
+      const data = await loadForm(ask.function);
+      if (data.state) continue;
+      const box = el("div", "chat-ask");
+      box.dataset.function = ask.function;
+      box.innerHTML = `${formHtml(data, data.prefill, { fields: ask.fields, prefix: "ask" })}<p class="actions"><button class="btn primary" type="button" data-chat-ask-send>${esc(t("Send my answers"))}</button></p>`;
+      slot.append(box);
+      bindForm(box, data, { prefix: "ask", base: data.prefill, say });
+      box.formData = data;
+    } catch {
+      // the athlete answers in words
+    }
   }
 }
 
@@ -384,6 +466,7 @@ function follow(id) {
     if (message && node) {
       const stick = nearBottom(log);
       node.replaceWith(messageNode(message));
+      hydrate().then(() => { if (stick) toBottom(); });
       if (stick) toBottom();
     }
     setBusy(false);
@@ -406,35 +489,108 @@ function pageContext() {
 async function send() {
   const input = dialog.querySelector("#chat-input");
   const text = input.value.trim();
-  if (!text) {
+  const form = panel ? panelForm() : null;
+  if (!text && !form) {
     say(t("Write a message first."));
     return;
   }
+  if (await sendMessage(text || t("Make my plan with these choices."), form)) {
+    input.value = "";
+    keepDraft("");
+    if (form) closePanel();
+  }
+}
+
+// Send a message (with a function's form) and follow the answer. True when it was taken.
+async function sendMessage(text, form = null) {
   if (state?.running) {
     say(t("The AI coach is still answering. Wait for it, or stop it."));
-    return;
+    return false;
   }
   const button = dialog.querySelector("[data-chat-send]");
   button.disabled = true;
   say(t("Sending…"));
   try {
-    const { data } = await post("chat/messages", { text, page: pageContext() });
-    input.value = "";
-    keepDraft("");
+    const { data } = await post("chat/messages", { text, page: pageContext(), ...(form ? { form } : {}) });
     say("");
     dialog.querySelector(".chat-empty")?.remove();
+    for (const old of dialog.querySelectorAll(".chat-ask")) old.remove();
     if (state && state.firstSeq === null) state.firstSeq = data.message.seq;
     drawMessages([data.message, data.answer]);
     toBottom();
     setBusy(true);
     follow(data.answer.id);
+    return true;
   } catch (error) {
     if (error instanceof ApiError && error.code === "busy") say(t("The AI coach is still answering. Wait for it, or stop it."));
     else if (error instanceof ApiError && (error.code === "off" || error.code === "budget")) load();
+    else if (form) say((await import("./chat_function.js")).errorText(error));
     else say(t(error.message || "This part could not load right now."));
+    return false;
   } finally {
     button.disabled = false;
   }
+}
+
+// The answers to the AI coach's questions under its answer.
+async function sendAsked(button) {
+  const box = button.closest(".chat-ask");
+  const { readAnswers } = await import("./chat_function.js");
+  const asked = readAnswers(box, box.formData, "ask", {});
+  const input = dialog.querySelector("#chat-input");
+  if (await sendMessage(input.value.trim() || t("Here are my answers."), { function: box.dataset.function, answers: asked })) {
+    input.value = "";
+    keepDraft("");
+  }
+}
+
+// --- the function form above the message field ------------------------------------------
+
+function panelForm() {
+  const host = dialog.querySelector("[data-chat-fn-panel]");
+  const answers = panel.read(host);
+  return { function: panel.data.function.id, answers };
+}
+
+async function openPanel(id) {
+  const host = dialog.querySelector("[data-chat-fn-panel]");
+  const fn = await import("./chat_function.js");
+  let data;
+  try {
+    data = await fn.loadForm(id);
+  } catch (error) {
+    say(fn.errorText(error));
+    return;
+  }
+  const fields = data.fields.filter((f) => f.kind !== "text").map((f) => f.id);
+  host.innerHTML = `<div class="chat-fn-head"><h3 id="chat-fn-title">${esc(t(data.function.title))}</h3>
+      <button class="btn small" type="button" data-chat-fn-close>${esc(t("Without the form"))}</button></div>
+    <p class="sub">${esc(t("Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below."))}</p>
+    <details class="collapsible fn-choices" name="chat-fn" open><summary><span>${esc(t("Your choices"))}</span> <span class="sub" data-fn-summary></span></summary>
+    ${fn.formHtml(data, data.prefill, { fields, prefix: "panel" })}</details>`;
+  const summary = host.querySelector("[data-fn-summary]");
+  const show = (a) => { summary.textContent = fn.formSummary(data, a); };
+  if (!host.dataset.bound) {
+    host.dataset.bound = "1";
+    host.addEventListener("click", (event) => {
+      if (event.target.closest?.("[data-chat-fn-close]")) closePanel();
+    });
+  }
+  show(fn.bindForm(host, data, { prefix: "panel", base: data.prefill, say, changed: show }));
+  panel = { data, read: (root) => fn.readAnswers(root, data, "panel", data.prefill) };
+  host.hidden = false;
+  const input = dialog.querySelector("#chat-input");
+  input.placeholder = t("Anything else? For example: no pool on Fridays.");
+  host.querySelector("[data-chips] button")?.focus();
+}
+
+function closePanel() {
+  const host = dialog.querySelector("[data-chat-fn-panel]");
+  panel = null;
+  host.hidden = true;
+  host.replaceChildren();
+  dialog.querySelector("#chat-input").placeholder = t("Ask your AI coach");
+  dialog.querySelector("#chat-input").focus();
 }
 
 async function stop() {
@@ -458,6 +614,31 @@ async function undoChange(button) {
   }
 }
 
+// A page's request block (#382 step 3b): open the chat and send its words and form.
+export async function askChat(from, { text = "", form = null } = {}) {
+  await openChat(from);
+  if (!dialog.querySelector("[data-chat-form]").hidden) await sendMessage(text, form);
+}
+
+// A concept kept before: open the chat with the function active on it and show its card at
+// the end (no model call); an answer in words reworks it.
+export async function showConcept(from, id, conceptId) {
+  await openChat(from);
+  try {
+    await post("chat/function", { function: id, concept_id: conceptId });
+    const { data } = await get(`chat/concepts/${conceptId}`);
+    const { cardNode } = await import("./chat_function.js");
+    const log = dialog.querySelector("[data-chat-log]");
+    const wrap = el("div", "chat-msg chat-coach chat-card-shown");
+    wrap.append(cardNode(data.concept, { onDone: say }));
+    log.append(wrap);
+    toBottom();
+    wrap.querySelector("button")?.focus();
+  } catch (error) {
+    say((await import("./chat_function.js")).errorText(error));
+  }
+}
+
 // Open the chat (from the header button). Focus goes to the message field.
 export function openChat(from) {
   opener = from || opener;
@@ -468,7 +649,7 @@ export function openChat(from) {
   fit();
   window.visualViewport?.addEventListener("resize", fit);
   window.visualViewport?.addEventListener("scroll", fit);
-  load().then(() => {
+  return load().then(() => {
     const input = dialog.querySelector("#chat-input");
     if (!dialog.querySelector("[data-chat-form]").hidden) input.focus();
     else dialog.querySelector("[data-chat-close]").focus();
