@@ -411,3 +411,27 @@ def test_each_task_runs_with_its_level_and_the_prefix_stays_the_same(rt, mail, m
     report = caching.report(rt, utc_now() - timedelta(days=1))
     levels = {(r["job"], r["reasoning"]) for r in report["jobs"]}
     assert {("morning", "max"), ("morning", "low"), ("morning", "high")} <= levels
+
+
+def test_another_provider_never_keeps_the_old_providers_model(rt, monkeypatch) -> None:
+    """A task or level switched to another provider with the old model name: refused when
+    that provider's list is known and lacks it; without a list the name goes (#382 step 3c)."""
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.set_api_key(rt, "sk-SYNTHETIC-openai-picker-key", provider="openai")
+    save = runner_settings.save
+    save(rt, {"tasks": {"weekly": {"provider": "anthropic", "model": "claude-test-big-2"}}})
+    save(rt, {"levels": {"heavy": {"provider": "anthropic", "model": "claude-test-big-2"}}})
+    lists(monkeypatch, {"openai": [{"id": "gpt-test-1", "name": "GPT Test 1", "created": ""}]})
+    catalog.refresh(rt, "openai")
+    for change in (
+        {"tasks": {"weekly": {"provider": "openai"}}},
+        {"levels": {"heavy": {"provider": "openai"}}},
+    ):
+        with pytest.raises(runner_settings.RunnerSettingsError, match="not in the provider's list"):
+            save(rt, change)
+    save(rt, {"tasks": {"weekly": {"provider": "openai", "model": "gpt-test-1"}}})
+    assert runner_settings.load(rt).tasks["weekly"]["model"] == "gpt-test-1"
+    # xAI has no fetched list here: any name goes.
+    runner_settings.set_api_key(rt, "xai-1234567890abcdef", provider="xai")
+    save(rt, {"levels": {"heavy": {"provider": "xai", "model": "grok-typed-by-hand"}}})
+    assert runner_settings.load(rt).levels["heavy"]["provider"] == "xai"

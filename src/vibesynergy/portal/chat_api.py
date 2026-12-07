@@ -79,6 +79,10 @@ class SessionRef(BaseModel):
     session_id: int | None = None
 
 
+# Refusals that are a conflict with the state, not a bad request.
+CONFLICTS = ("set_aside", "elsewhere")
+
+
 def _error(message: str, status: int = 400, code: str | None = None) -> JSONResponse:
     body: dict[str, Any] = {"error": message}
     if code:
@@ -161,7 +165,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         except chat_q.Busy as exc:
             return _error(str(exc), 409, "busy")
         except chat_q.ChatError as exc:
-            status = 404 if exc.code == "no_session" else 409 if exc.code == "set_aside" else 400
+            status = 404 if exc.code == "no_session" else 409 if exc.code in CONFLICTS else 400
             return _error(str(exc), status, exc.code)
         return {
             "data": {"message": chat_q.message_view(user), "answer": chat_q.message_view(answer)}
@@ -308,26 +312,21 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             return _error("This conversation is set aside: bring it back first.", 409, "set_aside")
         if chat_q.running(engine, session["id"]) is not None:
             return _error("The AI coach is still answering your previous message.", 409, "busy")
-        if body.concept_id is not None and any(
-            sid != session["id"] for sid in chat_q.concept_sessions(engine, body.concept_id)
-        ):
-            return _error(
-                "This concept is open in another conversation: go on with it there.",
-                409,
-                "elsewhere",
-            )
         # The function rests on the concept's own request message, so writing into it and
         # answering a question form work as when it was made.
         number = str(found.get("request_ref") or "").partition(":")[2]
         message_id = int(number) if number.isdigit() else None
-        state = chat_q.set_function(
-            engine,
-            session["id"],
-            fn.id,
-            message_id=message_id,
-            concept_id=body.concept_id,
-            by=chat_q.BY_ATHLETE,
-        )
+        try:  # refused when the concept is open in another session (one transaction)
+            state = chat_q.set_function(
+                engine,
+                session["id"],
+                fn.id,
+                message_id=message_id,
+                concept_id=body.concept_id,
+                by=chat_q.BY_ATHLETE,
+            )
+        except chat_q.Elsewhere as exc:
+            return _error(str(exc), 409, exc.code)
         return {"data": {"active": state}}
 
     @router.get("/chat/concepts/{concept_id}")

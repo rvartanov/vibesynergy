@@ -603,8 +603,10 @@ function draw(el, stale, data) {
         tasks: Object.fromEntries([...el.querySelectorAll("[name^=task-level-]")].map((sel) => {
           const task = sel.name.slice("task-level-".length);
           const spec = { level: sel.value };
-          if (sel.value === "own") {
-            // The task's own model, as before the levels.
+          const typed = el.querySelector(`[name="task-model-${task}"]`).value.trim();
+          if (sel.value === "own" && typed) {
+            // The task's own model, as before the levels. An emptied field (another
+            // provider without a model list) waits for a name: nothing of it is saved yet.
             spec.provider = el.querySelector(`[name="task-provider-${task}"]`).value;
             spec.model = el.querySelector(`[name="task-model-${task}"]`).value.trim();
             const level = el.querySelector(`[name="task-reasoning-${task}"]`);
@@ -772,11 +774,8 @@ function bindLevels(el, data, say) {
     };
     part("provider").addEventListener("change", () => {
       // The model picker (registered first) has put the provider's newest model in the
-      // field when it has a list; without one the old provider's model must not be saved
-      // under the new provider: the field is emptied and waits for a name and Save.
-      const models = ((data.catalog || {})[part("provider").value] || {}).models || [];
-      if (!models.some((m) => m.id === part("model").value.trim())) {
-        part("model").value = "";
+      // field, or emptied it when the provider has no list: then it waits for a name and Save.
+      if (!part("model").value.trim()) {
         say(t("Give the model's name as the provider writes it."));
         return;
       }
@@ -876,8 +875,10 @@ function bindModelPicker(el, data, say) {
     if (!provider || !input) return;
     input.setAttribute("list", `coach-runner-models-${provider}`);
     const models = ((data.catalog || {})[provider] || {}).models || [];
-    if (pickModel && models.length && !models.some((m) => m.id === input.value.trim())) {
-      input.value = models[0].id; // the newest the provider offers
+    if (pickModel && !models.some((m) => m.id === input.value.trim())) {
+      // The newest the provider offers; without a list the field is emptied, so the old
+      // provider's model is never saved under the new one: a name is typed instead.
+      input.value = models.length ? models[0].id : "";
     }
     const model = input.value.trim();
     const note = pick(slot, "note");

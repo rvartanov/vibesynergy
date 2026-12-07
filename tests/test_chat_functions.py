@@ -16,7 +16,7 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 from test_chat import DAY, NOW, TAILNET, WRITE, FakeModel, enable, said, tool_use, usage
 from tests_helpers import add_race
 
@@ -28,7 +28,7 @@ from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import chat as chat_q
 from vibesynergy.query import chat_results, plan_concepts, plan_model, plan_revision
 from vibesynergy.runtime import Runtime
-from vibesynergy.store.schema import audit_log, coach_run
+from vibesynergy.store.schema import audit_log, chat_session, coach_run
 
 MONDAY = DAY + timedelta(days=7)  # the week after "now"
 RACE_DAY = DAY + timedelta(weeks=10, days=6)
@@ -838,8 +838,23 @@ def test_a_concept_is_worked_on_in_one_conversation_at_a_time(rt):
         "/api/chat/function", json={**body, "session_id": extra["id"]}, headers=WRITE
     )
     assert again.status_code == 409 and again.json()["code"] == "elsewhere"
-    # A stale state from before the check: the concept open in the extra one too.
-    chat_q.set_function(rt.engine, extra["id"], "plan", concept_id=concept_id, by=chat_q.BY_ATHLETE)
+    # Nor through the form sent with a message, nor directly: one transaction refuses it.
+    with pytest.raises(chat_q.Elsewhere):
+        chat_q.set_function(rt.engine, extra["id"], "plan", concept_id=concept_id)
+    form = {"function": "plan", "answers": {"goal": "none", "period": "4"}}
+    sent = client.post(
+        "/api/chat/messages",
+        json={"text": "", "form": {**form, "concept_id": concept_id}, "session_id": extra["id"]},
+        headers=WRITE,
+    )
+    assert sent.status_code == 409 and sent.json()["code"] == "elsewhere"
+    assert chat_q.page(rt.engine, extra["id"])["messages"] == []  # nothing was stored
+    # A stale state from before these checks: the concept open in the extra one too.
+    state = {**chat_q.active_function(chat_q.get_session(rt.engine, main["id"]))}
+    with rt.engine.begin() as conn:
+        conn.execute(
+            update(chat_session).where(chat_session.c.id == extra["id"]).values(function=state)
+        )
     assert chat_q.concept_sessions(rt.engine, concept_id) == sorted([main["id"], extra["id"]])
     applied = apply(client, concept_id)
     assert applied.status_code == 200, applied.json()

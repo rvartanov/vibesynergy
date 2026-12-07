@@ -58,6 +58,34 @@ class Busy(ChatError):
     """The AI coach is still answering the previous message in this session."""
 
 
+ELSEWHERE = "This concept is open in another conversation: go on with it there."
+
+
+class Elsewhere(ChatError):
+    """A function would work on a concept that is open in another session (#382 step 3c)."""
+
+    def __init__(self) -> None:
+        super().__init__(ELSEWHERE, "elsewhere")
+
+
+def _claim_concept(conn: Any, session_id: int, state: dict[str, Any] | None, now: Any) -> None:
+    """Inside the transaction that just wrote ``state`` for this session: refuse (rolling it
+    back) when its concept is open in another session. The write comes first, so two
+    sessions cannot both pass: the second waits for the first and then sees it."""
+    concept = (state or {}).get("concept_id")
+    if not concept:
+        return
+    rows = conn.execute(
+        select(chat_session).where(
+            chat_session.c.function.is_not(None), chat_session.c.id != session_id
+        )
+    ).mappings()
+    for row in rows:
+        other = active_function(row, now)
+        if other and other.get("concept_id") == int(concept):
+            raise Elsewhere()
+
+
 def _iso(value: Any) -> str | None:
     return value.isoformat() if value else None
 
@@ -399,6 +427,7 @@ def start_turn(
                     form["function"], now, ids[0], form.get("concept_id"), BY_ATHLETE
                 )
         conn.execute(update(chat_session).where(chat_session.c.id == session_id).values(**values))
+        _claim_concept(conn, session_id, values.get("function"), now)
         conn.execute(
             audit_log.insert().values(
                 at=now,
@@ -493,13 +522,15 @@ def set_function(
     by: str = BY_COACH,
 ) -> dict[str, Any] | None:
     """Make ``function_id`` the active function of the session (None: none is). The
-    concept it works on, when known, is kept with it; ``by``: who started it."""
+    concept it works on, when known, is kept with it; ``by``: who started it. Raises
+    ``Elsewhere`` when that concept is open in another session."""
     now = utc_now()
     state = _function_state(function_id, now, message_id, concept_id, by) if function_id else None
     with engine.begin() as conn:
         conn.execute(
             update(chat_session).where(chat_session.c.id == session_id).values(function=state)
         )
+        _claim_concept(conn, session_id, state, now)
     return state
 
 
