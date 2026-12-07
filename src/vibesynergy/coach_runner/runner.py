@@ -26,7 +26,6 @@ from sqlalchemy import func, insert, select, update
 
 from vibesynergy import alerts, i18n
 from vibesynergy.coach_runner import (
-    MODEL,
     REPORT_JOBS,
     caching,
     contact,
@@ -207,7 +206,7 @@ def model_for(cfg, job: str) -> str:
 
 def provider_for(cfg, job: str) -> str:
     if job not in cfg.tasks:
-        return "anthropic"
+        return runner_settings.LEGACY_PROVIDER if cfg.models["coach"] else ""
     return runner_settings.choice(cfg, job)["provider"]
 
 
@@ -301,7 +300,7 @@ def _audit(rt, run: dict[str, Any], result: RunResult) -> None:
                         "job": run["job"],
                         "run_key": run["run_key"],
                         "trigger": run["trigger"],
-                        "model": run.get("model") or MODEL,
+                        "model": run.get("model") or "",
                         "status": result.status,
                         "turns": result.turns,
                         "stop": result.stop,
@@ -635,6 +634,19 @@ def _client(rt, client: ModelClient | None, provider: str = "anthropic") -> Mode
     """The model client for the task's provider, with its prompt-cache fields (#260)."""
     if client is not None:
         return client
+    from vibesynergy.coach_runner import catalog, signin
+
+    if signin.gives_key(rt, provider):
+        # OpenRouter: the key its sign-in handed out wins over a typed one; both pay per token.
+        key = signin.api_key(rt, provider) or runner_settings.api_key(rt, provider)
+        if not key:
+            raise RunnerError(f"no {provider} API key", retry=False)
+        return OpenAICompatClient(
+            runner_settings.PROVIDER_URLS[provider],
+            key,
+            provider=provider,
+            prices=catalog.prices(rt, provider),
+        )
     linked = signed_in_client(rt, provider)
     if linked is not None:
         return linked
@@ -686,10 +698,13 @@ def signed_in_client(rt, provider: str) -> ModelClient | None:
 
 def run_cost(provider: str, model: Any, counts: dict[str, int], model_name: str | None) -> float:
     """What a call cost in dollars: nothing on a local server, and nothing extra on a
-    signed-in account, whose use is part of the athlete's plan (#399)."""
+    signed-in account, whose use is part of the athlete's plan (#399). The cost a provider
+    reports with the answer (OpenRouter) counts as it is; otherwise the model's price, from
+    the provider's list where it has one (``prices`` on the client), else ``pricing``."""
     if provider == "local" or getattr(model, "billing", None) == PLAN:
         return 0.0
-    return pricing.cost_usd(counts, model_name)
+    listed = getattr(model, "prices", None) or {}
+    return pricing.cost_usd(counts, model_name, listed.get(model_name or ""))
 
 
 def run(
@@ -726,6 +741,8 @@ def run(
             _save(rt, existing["id"], status="budget", stop_reason="monthly_cap")
             return RunResult(status="budget", run_id=existing["id"], stop="monthly_cap")
         return RunResult(status=existing["status"], run_id=existing["id"])
+    if job in cfg.tasks and not runner_settings.chosen(runner_settings.choice(cfg, job)):
+        return _no_model(rt, job, run_key, for_date, trigger)
     row, may_run = _claim(rt, job, run_key, for_date, trigger)
     if not may_run:
         return RunResult(status="skipped", run_id=row["id"], entry_id=row.get("entry_id"))
@@ -783,6 +800,23 @@ def run(
     )
     check_budget(rt, cfg)
     return result
+
+
+def _no_model(rt, job: str, run_key: str, for_date: date, trigger: str) -> RunResult:
+    """No model is chosen for the task yet (a new install): the run is kept as skipped with
+    one plain line, so it is not tried again every tick and the settings page says why."""
+    row, may_run = _claim(rt, job, run_key, for_date, trigger)
+    if may_run:
+        _save(
+            rt,
+            row["id"],
+            status="skipped",
+            stop_reason="no_model",
+            error=runner_settings.NO_MODEL,
+            finished_at=utc_now(),
+        )
+        log.warning("coach runner: %s %s skipped: no model is chosen", job, run_key)
+    return RunResult(status="skipped", run_id=row["id"], error=runner_settings.NO_MODEL)
 
 
 FAILED_SUBJECT = "Coach report failed: {job}, {day}"

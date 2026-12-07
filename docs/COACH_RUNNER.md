@@ -58,8 +58,9 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
 5. **Model loop.** One request per turn with tool use, through the adapter of the task's
    provider (the Messages format or the OpenAI format; `coach_runner/model.py`), with the
    provider and model of the task's model level, or its own choice, in Settings → AI coach
-   (see "Model levels" below; the default models are in
-   `coach_runner/__init__.py`; #88 and #96 changed none of them). Where the provider has
+   (see "Model levels" below). No model is named in code: a new
+   install chooses its models first, and until then a task skips with one plain line (see
+   "No model chosen" below). Where the provider has
    them: the task's reasoning level (below) and prompt caching; elsewhere they are left out
    and the run is the same otherwise. Prompt caching: see
    "Prompt caching" below. No refusal fallback to another model: a refused run fails.
@@ -686,6 +687,16 @@ provider is an adapter and tests run on a scripted fake with no network.
   a field the provider names as unsupported is left out once), Anthropic's (only with an installer's own registration) to the Messages API as a
   bearer token. Runs on a linked account cost $0 here (`harness.billing` "plan"; the run log
   says "included in your plan"), do not count toward the monthly cap, and skip keep-warm.
+  **OpenRouter** (flow `key`, openrouter.ai/docs OAuth PKCE): `start` keeps
+  a pending attempt (`signin_login`: state, verifier, the portal session) and sends the
+  browser to `https://openrouter.ai/auth` with `callback_url` (the portal's own https address
+  plus `/auth/callback`; without an https address the card says `no_https_address`),
+  `code_challenge` (S256) and `state`. The callback checks state and session (one use), and
+  `core/oauth_pkce.exchange_for_key` posts code and verifier to
+  `https://openrouter.ai/api/v1/auth/keys` for an API key. The key is kept encrypted
+  (`signin_openrouter`), wins over a typed key, is billed per token like one (it counts
+  toward the monthly cap) and is never shown; unlink forgets it (OpenRouter has no
+  revocation for it). A sign-in or unlink drops the provider's kept model list.
   Setup and what each provider officially supports: [INSTALL.md](../INSTALL.md).
 
 ## Contact window (#119)
@@ -724,9 +735,10 @@ still works: a run with "brick" in its name and that day's ride.
 
 ## Switching from the routines to the API
 
-1. With your AI provider: make an API key for VibeSynergy, in its own workspace or project
-   with a monthly spend limit when the provider offers one. A local server needs only its
-   address.
+1. With your AI provider (Anthropic (Claude), OpenAI, Google (Gemini), xAI (Grok),
+   OpenRouter, or a local server): make an API key for VibeSynergy, in its own workspace or
+   project with a monthly spend limit when the provider offers one. A local server needs
+   only its address; OpenAI and OpenRouter can also be linked with **Sign in**.
 2. In VibeSynergy, Settings → AI coach → Coach via API → AI providers: paste the key under its
    provider (it is never shown again; a key in another provider's form is refused), check
    the monthly limit, switch it on.
@@ -744,7 +756,7 @@ Switching back: switch it off in VibeSynergy and turn the routines on again.
 ## Model levels (#382 step 3c)
 
 Settings → AI coach → Model levels holds three levels, each a provider, a model (from the
-provider's list, below) and a reasoning level: **light** for short routine work (the line
+provider's list, below) and a thinking level: **light** for short routine work (the line
 under a public activity, the check-in reaction, the chat's rolling summary), **medium**
 for the daily advice, the reviews and the chat, and **heavy** for building or revising a plan
 (`replan`, the block review) and hard weighing. Every task points to a level
@@ -753,6 +765,20 @@ card; **Own model for this task** keeps a provider, model and reasoning level fo
 alone, as every task had before the levels. A level's provider and reasoning save at once,
 its typed model name with Save. Level reasoning defaults: light `low`, medium `medium`,
 heavy `high` (an `effort` in `[coach_runner]` is every default instead).
+
+**No model chosen.** No model is named in code. A new install (no saved settings) starts
+with no provider and model on any level; `settings.chosen` is false, the overview lists the
+levels still to choose (`unchosen`) and the page shows "Choose a model" with **Use the
+suggestion**: `catalog.suggest` takes the newest model in the provider's fetched list whose
+id marks a small model (`catalog.LIGHT`: haiku, mini, nano, lite, flash, small, fast) for
+light, else the newest other one; nothing runs on it until it is chosen. A task whose
+choice has no model is claimed once as `skipped` with `stop_reason` `no_model` and the plain
+line `settings.NO_MODEL`, logged once, so the scheduler does not try it again that day;
+the chat says the AI coach is not set up. Settings saved before this rule (a saved
+document without `choice_version`) keep running on what they ran on: where nothing was
+chosen that is `settings.LEGACY_MODEL` on Anthropic, the one model id left in the code,
+used for those installs only. Saving such a document does not mark it, so it keeps loading
+as before; a new install's document gets `choice_version` on its first save.
 
 **Settings from before the levels** change nothing that runs. For every task the update
 first works out what it ran on before: its saved provider and model, or the default model;
@@ -784,39 +810,66 @@ two levels over both. The rolling summary runs on light, or on the chat's own mo
 the light level cannot run (no key), with a warning in the log. Nothing a model reads names
 a model or a provider.
 
-## Model list and reasoning level (#295, #291)
+## Model list and thinking level (#295, #291)
 
 **Model list.** Settings → AI coach → Model levels (and a task with its own model) picks a
 model from the provider's own list
 (`coach_runner/catalog.py`), fetched with the athlete's key from the provider's model-list
-endpoint: Anthropic `GET /v1/models` (through the `anthropic` SDK), and `GET {base}/models`
-in the OpenAI format for OpenAI, xAI and a local server. The list is kept in the runner's
+endpoint: Anthropic `GET /v1/models` (through the `anthropic` SDK); Google its own
+`GET https://generativelanguage.googleapis.com/v1beta/models` (the key as the
+`x-goog-api-key` header, paged, only models with `generateContent`, with its `thinking`
+flag); OpenRouter `GET https://openrouter.ai/api/v1/models` (only models whose
+`supported_parameters` hold `tools` and that write text, with their `reasoning` and
+`pricing`); and `GET {base}/models` in the OpenAI format for OpenAI, xAI and a local server.
+Every list request has a time limit and follows no redirect, so a key goes only to its own
+provider's address. The list is kept in the runner's
 encrypted store for 12 hours (`catalog.TTL`); the page fetches an older list again once per
 page load, and **Refresh model list** under each provider fetches it at once. A failed fetch
 keeps the last list with the error and its time, and counts as a try for the same 12 hours.
-Before the first fetch the page shows the models VibeSynergy knew before (`catalog.FALLBACK`),
-marked as such; free typing always works, for a server without a list. Models in an
+Before the first fetch there is no list (`source` "none"; no list is written into the code)
+and the page says so; free typing always works, for a server without a list. A sign-in or
+unlink drops the provider's list, so it is fetched again with the new access. Models in an
 OpenAI-format list that cannot chat (embeddings, speech, images) are left out. Newest
 first, with the provider's display name where it gives one; a chosen model that is no longer
 in the list is marked. On save a changed model must be in the provider's fetched list (no
 list: any name); a model that left the list since does not block saving the rest. The key
 goes only to its own provider and is never in a list, an error, a log line or a response.
 
-**Reasoning level** per model level, and per task with its own model: `off`, `low`,
-`medium`, `high`, `xhigh` or `max`, stored with its provider and model (`""` is the
-default). What a model takes comes from
-Anthropic's list (`capabilities`: effort levels with adaptive thinking, or a thinking
-budget); the OpenAI format lists ids only, so `catalog.REASONING_HINTS` is the one documented
-mapping: OpenAI's `o*` and `gpt-5*` models (not `*-chat`) take `reasoning_effort` low, medium
-and high, xAI's `grok-3-mini*` low and high, and a Claude model missing from the list keeps
-the rule from before the lists (Haiku 4.5 a budget, the others the effort levels). A model
-with neither has no setting and the page hides it. Sent as:
+**Thinking level** ("Denkniveau" in the Dutch screen; `reasoning` in the code) per model
+level, and per task with its own model: `off`, `low`, `medium`, `high`, `xhigh` or `max`
+(Uit, Laag, Middel, Hoog, Extra hoog, Maximaal), stored with its provider and model (`""` is
+the default). What a model takes comes from Anthropic's list (`capabilities`: effort levels
+with adaptive thinking, or a thinking budget) and OpenRouter's (`reasoning.supported_efforts`,
+highest first, `null` for any; `none` is `off` unless thinking is `mandatory`; `minimal` has
+no place on the scale). Google's list says only whether a model thinks, and the OpenAI
+format lists ids only, so `catalog.REASONING_HINTS` is the one documented mapping: OpenAI's
+`o*` and `gpt-5*` models (not `*-chat`) take `reasoning_effort` low, medium and high;
+Google's (ai.google.dev thinking and OpenAI compatibility) `gemini-2.5-flash*`
+off to high, `gemini-4-neon*`/`gemini-4-hydrogen*` low to xhigh, `gemini-3-pro*` low and
+high, other `gemini-*` low to high (a Gemini model that does not think has none); xAI's
+`grok-3-mini*` low and high; and a Claude model missing from the list keeps the rule from
+before the lists (Haiku 4.5 a budget, the others the effort levels). A model with neither
+has no setting and the page hides it. Sent as:
 
 | Model takes | Request |
 |---|---|
 | effort levels (Claude) | `thinking: {type: adaptive}` and `output_config.effort` |
 | a thinking budget (Claude) | `thinking: {type: enabled, budget_tokens}`: low 1024, medium 4000, high 8000; `off` sends none |
-| `reasoning_effort` (OpenAI format) | `reasoning_effort`; OpenAI also gets `max_completion_tokens` instead of `max_tokens` |
+| `reasoning_effort` (OpenAI format) | `reasoning_effort`; OpenAI also gets `max_completion_tokens` instead of `max_tokens`; Google gets `none` for `off` |
+| OpenRouter | `reasoning: {effort}`, `none` for `off` |
+
+**Google (Gemini)** runs through its OpenAI-compatible endpoint
+(`https://generativelanguage.googleapis.com/v1beta/openai`) with the same client as OpenAI,
+since that endpoint takes tools and `reasoning_effort`. Gemini 3 wants the thought
+signature of a tool call back on the next call of the same loop: the client keeps a tool
+call's `extra_content` and sends it back unchanged. Thinking tokens count as output (Google
+leaves them out of `completion_tokens`; the client takes `total_tokens` minus the prompt).
+Prices are Google's list prices in `pricing.BY_MODEL` (an unknown model gets the dearest).
+**OpenRouter** runs through the same client at `https://openrouter.ai/api/v1`; an answer's
+`reasoning_details` go back on the next call of the same loop, and the cost OpenRouter
+reports per answer (`usage.cost`) counts as it is, else the list price from its model list.
+Within a chat turn a switch to another model of the same provider is refused while either
+thinks, as with Claude (a thought signature belongs to its model).
 
 A level the model does not take is fitted down to the nearest one it does (`catalog.resolve`),
 so a stored choice never fails a run. Defaults: the level's (above); for a task with its own
@@ -826,7 +879,7 @@ and the chat, `low` for the line under a public activity, `high` for every other
 instead, as before. The level is not part of the shared cached prefix: the tools and system
 blocks are byte for byte the same at every level (a test checks it). Each run keeps its level
 in the run log (`harness.reasoning`) and the cost report groups by task, provider, model
-level and reasoning level.
+level and thinking level.
 
 ## Prompt caching (#260)
 
@@ -901,7 +954,9 @@ A cache never crosses models, so tasks on another model do not share the prefix.
 |---|---|
 | anthropic | explicit breakpoints, the 5-minute or 1-hour TTL, keep warm |
 | openai | automatic prefix caching; a stable prefix and `prompt_cache_key` ("vibesynergy-coach") so the calls land on the same cache; no keep warm (the provider sets the lifetime) |
+| google | automatic (implicit) prefix caching; a stable prefix; cached tokens are booked as cache reads |
 | xai | automatic prefix caching; a stable prefix and the `x-grok-conv-id` header with the same key; no keep warm |
+| openrouter | the model's own provider caches where it can; a stable prefix; the reported cost includes it |
 | local | the server's own prefix or KV cache; with "Cache hints for the local server" on, `cache_prompt: true` (llama.cpp) and `keep_alive: "60m"` (Ollama); off by default because a server may refuse unknown fields |
 
 OpenAI-format usage reports `prompt_tokens_details.cached_tokens`; the runner books those as

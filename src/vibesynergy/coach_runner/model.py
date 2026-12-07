@@ -61,7 +61,12 @@ def request_options(
         elif spec.get("kind") == "budget" and reasoning in catalog.BUDGETS:
             out["thinking"] = {"type": "enabled", "budget_tokens": catalog.BUDGETS[reasoning]}
     elif spec.get("kind") == "effort" and reasoning in values:
-        out["reasoning_effort"] = reasoning
+        if provider == "openrouter":
+            # OpenRouter's own reasoning object; "none" switches thinking off.
+            out["reasoning"] = {"effort": "none" if reasoning == "off" else reasoning}
+        else:
+            # Google takes "none" for off on the models that can stop thinking.
+            out["reasoning_effort"] = "none" if reasoning == "off" else reasoning
     if "prompt_cache" in can:
         # Moves a breakpoint to the end of the conversation every turn, so each turn
         # reads the previous ones from the cache. The 5-minute cache: the turns of one run
@@ -74,7 +79,9 @@ def request_options(
 CACHE_CONTROL = {
     "anthropic": ("breakpoints", "ttl", "keep_warm"),
     "openai": ("cache_key",),
+    "google": (),
     "xai": ("conversation_id",),
+    "openrouter": (),
     "local": ("server_hints",),
 }
 
@@ -209,6 +216,9 @@ class AnthropicClient:
 
 
 STOPPED = "stopped"  # the athlete stopped the answer (the chat's stop button)
+# A content block of an OpenAI-format answer that only that client reads: the provider's
+# reasoning details, handed back on the next call of the same tool loop (OpenRouter).
+REASONING_DETAILS = "reasoning_details"
 # What a run says when a signed-in account cannot be used (#399); plain sentences the page
 # translates (i18n), never a token or a provider's raw error.
 SIGNED_OUT = "The sign-in with the provider has ended. Sign in again under Settings → AI coach."
@@ -260,8 +270,9 @@ def stream(
 
 
 class OpenAICompatClient:
-    """OpenAI's Chat Completions format: OpenAI, xAI and local servers (Ollama, LM Studio,
-    vLLM) speak it. The runner keeps talking in Anthropic's Messages shape; this client
+    """OpenAI's Chat Completions format: OpenAI, Google (its OpenAI-compatible endpoint), xAI,
+    OpenRouter and local servers (Ollama, LM Studio, vLLM) speak it. The runner keeps
+    talking in Anthropic's Messages shape; this client
     translates the request (system, messages with tool_use / tool_result, tools) and the
     answer (text, tool_calls, finish_reason, usage) both ways. The reasoning level goes as
     ``reasoning_effort`` where the model takes it (#291); Claude's thinking settings, cache
@@ -272,7 +283,15 @@ class OpenAICompatClient:
     ``prompt_cache_key`` (``cache_key``) so the calls land on the same cache; xAI gets the
     ``x-grok-conv-id`` header with the same key; a local server gets ``cache_prompt``
     (llama.cpp) and ``keep_alive`` (Ollama) only when ``local_hints`` is on, because a
-    server that does not know them may refuse the request."""
+    server that does not know them may refuse the request.
+
+    What a provider adds to an answer and wants back on the next call of the same tool loop
+    is carried through: Google's ``extra_content`` on a tool call (its thought signature;
+    Gemini 3 refuses the next call without it) and OpenRouter's ``reasoning_details`` on the
+    assistant message. OpenRouter's ``reasoning`` object carries the level there, and the cost
+    it reports per answer (``usage.cost``) is kept as ``cost_usd``. ``prices``: list prices
+    by model (OpenRouter's list), for ``runner.run_cost`` when no cost is reported. A
+    redirect is never followed: the key goes to this address only."""
 
     LOCAL_KEEP_ALIVE = "60m"
 
@@ -285,12 +304,16 @@ class OpenAICompatClient:
         provider: str = "openai",
         cache_key: str | None = None,
         local_hints: bool = False,
+        prices: dict[str, dict[str, float]] | None = None,
     ) -> None:
+        import functools
+
         import requests
 
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._key = api_key
-        self._http = http or requests.post
+        self._http = http or functools.partial(requests.post, allow_redirects=False)
+        self.prices = dict(prices or {})
         self._requests = requests
         self._provider = provider
         self._cache_key = cache_key
@@ -332,6 +355,7 @@ class OpenAICompatClient:
                             "name": b["name"],
                             "arguments": json.dumps(b.get("input") or {}),
                         },
+                        **({"extra_content": b["extra_content"]} if b.get("extra_content") else {}),
                     }
                     for b in content
                     if b.get("type") == "tool_use"
@@ -339,6 +363,14 @@ class OpenAICompatClient:
                 out: dict[str, Any] = {"role": "assistant", "content": "\n".join(texts) or None}
                 if calls:
                     out["tool_calls"] = calls
+                details = [
+                    d
+                    for b in content
+                    if b.get("type") == REASONING_DETAILS
+                    for d in b.get("details") or []
+                ]
+                if details:
+                    out["reasoning_details"] = details
                 messages.append(out)
                 continue
             for b in content:
@@ -372,6 +404,8 @@ class OpenAICompatClient:
             body["max_tokens"] = request["max_tokens"]
         if request.get("reasoning_effort"):  # the task's reasoning level (#291)
             body["reasoning_effort"] = request["reasoning_effort"]
+        if isinstance(request.get("reasoning"), dict):  # OpenRouter's form of it
+            body["reasoning"] = request["reasoning"]
         return body
 
     @staticmethod
@@ -381,6 +415,8 @@ class OpenAICompatClient:
         choice = (data.get("choices") or [{}])[0]
         message = choice.get("message") or {}
         content: list[dict[str, Any]] = []
+        if isinstance(message.get("reasoning_details"), list) and message["reasoning_details"]:
+            content.append({"type": REASONING_DETAILS, "details": message["reasoning_details"]})
         if message.get("content"):
             content.append({"type": "text", "text": message["content"]})
         for call in message.get("tool_calls") or []:
@@ -389,14 +425,15 @@ class OpenAICompatClient:
                 arguments = json.loads(fn.get("arguments") or "{}")
             except ValueError:
                 arguments = {}
-            content.append(
-                {
-                    "type": "tool_use",
-                    "id": call.get("id"),
-                    "name": fn.get("name"),
-                    "input": arguments,
-                }
-            )
+            block = {
+                "type": "tool_use",
+                "id": call.get("id"),
+                "name": fn.get("name"),
+                "input": arguments,
+            }
+            if isinstance(call.get("extra_content"), dict):
+                block["extra_content"] = call["extra_content"]
+            content.append(block)
         finish = choice.get("finish_reason")
         stop = {"tool_calls": "tool_use", "length": "max_tokens"}.get(finish or "", "end_turn")
         usage = data.get("usage") or {}
@@ -404,18 +441,26 @@ class OpenAICompatClient:
         try:
             prompt = int(usage.get("prompt_tokens") or 0)
             cached = min(prompt, int(details.get("cached_tokens") or 0))
+            written = int(usage.get("completion_tokens") or 0)
+            # Thinking is billed as output; a provider that leaves it out of
+            # completion_tokens (Google) still counts it in total_tokens.
+            written = max(written, int(usage.get("total_tokens") or 0) - prompt)
         except (TypeError, ValueError):
-            prompt, cached = 0, 0
+            prompt, cached, written = 0, 0, 0
+        counted: dict[str, Any] = {
+            "input_tokens": prompt - cached,
+            "output_tokens": written,
+            "cache_read_input_tokens": cached,
+        }
+        cost = usage.get("cost")
+        if isinstance(cost, int | float) and not isinstance(cost, bool) and cost >= 0:
+            counted["cost_usd"] = float(cost)  # what the provider charged (OpenRouter)
         return {
             "role": "assistant",
             "content": content,
             "stop_reason": stop,
             # The cached part of the prompt as a cache read (#260), the rest as input.
-            "usage": {
-                "input_tokens": prompt - cached,
-                "output_tokens": usage.get("completion_tokens", 0),
-                "cache_read_input_tokens": cached,
-            },
+            "usage": counted,
         }
 
     def create(self, request: dict[str, Any]) -> dict[str, Any]:

@@ -350,7 +350,13 @@ def clean_switch(now: dict[str, Any], heavy: dict[str, Any]) -> bool:
     either. Then the raise holds from the next turn (``raise_next``)."""
     if now["pick"]["provider"] != heavy["pick"]["provider"]:
         return False
-    thinks = "thinking" in now["options"], "thinking" in heavy["options"]
+    # Thinking in either format: Claude's ``thinking``, the OpenAI format's level (a Gemini
+    # thought signature or OpenRouter's reasoning details belong to the model that wrote them).
+    marks = ("thinking", "reasoning_effort", "reasoning")
+    thinks = (
+        any(m in now["options"] for m in marks),
+        any(m in heavy["options"] for m in marks),
+    )
     if thinks[0] != thinks[1]:
         return False
     return not thinks[0] or now["pick"]["model"] == heavy["pick"]["model"]
@@ -503,6 +509,8 @@ def unavailable(rt) -> str | None:
     spec = cfg.tasks.get(TASK) or {}
     if not cfg.enabled or not cfg.api_key_set or spec.get("on") is False:
         return "off"
+    if not runner_settings.chosen(runner_settings.choice(cfg, TASK)):
+        return "off"  # no model chosen yet: the chat sends the athlete to the settings
     if not cfg.usable(runner.provider_for(cfg, TASK)):
         return "off"
     if runner.over_budget(rt, cfg):

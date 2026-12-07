@@ -45,7 +45,8 @@ const DAYS = [
   [N("Sat"), N("Saturday")],
   [N("Sun"), N("Sunday")],
 ];
-const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", xai: "xAI (Grok)", local: N("Local server") };
+// The providers' names, as in the owner's AI list (07-12-2026); the order comes from the server.
+const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", google: "Google (Gemini)", xai: "xAI (Grok)", openrouter: "OpenRouter", local: N("Local server") };
 const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat with the AI coach"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply") };
 // When an event task starts, in one line.
 const EVENT_TEXT = {
@@ -91,13 +92,15 @@ const LEVEL_HINTS = {
   medium: N("The daily advice, the reviews and the chat. Your AI coach in the chat starts here."),
   heavy: N("Building or revising a plan and hard weighing. Your AI coach in the chat goes up to it when a question needs it."),
 };
-// The reasoning levels (#291), from least to most; a model shows only those it takes.
+// The thinking levels (#291, "Denkniveau"), from least to most; a model shows only those it takes.
 const LEVEL_NAMES = { off: N("Off"), low: N("Low"), medium: N("Medium"), high: N("High"), xhigh: N("Extra high"), max: N("Maximum") };
 // What VibeSynergy can steer of each provider's prompt cache (#260).
 const CACHE_CONTROL_TEXT = {
   anthropic: N("Caches the same start of every request for up to an hour, and keeps it warm when that is cheaper."),
   openai: N("Caches the same start of a request on its own; VibeSynergy keeps that start the same and sends a cache key. The provider sets how long it lasts."),
+  google: N("Caches the same start of a request on its own; VibeSynergy keeps that start the same. The provider sets how long it lasts."),
   xai: N("Caches the same start of a request on its own; VibeSynergy keeps that start the same and sends a conversation id. The provider sets how long it lasts."),
+  openrouter: N("Passes each request to the model's own provider, which caches the same start of a request where it can; VibeSynergy keeps that start the same."),
   local: N("Your server's own cache. Switch on the cache hints if your server knows them."),
 };
 const TTL_CHOICES = [
@@ -122,6 +125,7 @@ const SIGNIN_MISSING = {
   no_client_id: N("Signing in is not set up for this provider. The installer can set it up (see INSTALL.md); until then, use an API key."),
   no_endpoints: N("Signing in is not set up for this provider. The installer can set it up (see INSTALL.md); until then, use an API key."),
   switched_off: N("Signing in is switched off for this provider."),
+  no_https_address: N("Signing in here needs the portal's own https address (see INSTALL.md); until then, use an API key."),
 };
 
 function signinHtml(p, data) {
@@ -132,7 +136,7 @@ function signinHtml(p, data) {
     const manage = s.manage_url ? ` <a href="${esc(s.manage_url)}" target="_blank" rel="noopener noreferrer">${esc(t("Manage usage"))}</a>` : "";
     return `<div class="settings-field" data-signin="${esc(p)}">
       <p>${esc(t("Signed in · {used}", { used }))}</p>
-      <p class="sub">${esc(t("Used instead of the API key; the usage counts against your plan with the provider."))}${manage}</p>
+      <p class="sub">${esc(s.plan ? t("Used instead of the API key; the usage counts against your plan with the provider.") : t("Used instead of a typed API key; the usage is paid from your credit with the provider and counts toward the monthly limit."))}${manage}</p>
       <div class="settings-save"><button class="btn" type="button" data-signin-unlink="${esc(p)}">${esc(t("Unlink"))}</button></div>
     </div>`;
   }
@@ -142,7 +146,7 @@ function signinHtml(p, data) {
   return `<div class="settings-field" data-signin="${esc(p)}">
     ${s.reauth ? `<p><strong>${esc(t(SIGNIN_OUTCOME.reauth))}</strong></p>` : ""}
     <div class="settings-save"><button class="btn primary" type="button" data-signin-start="${esc(p)}">${esc(t("Sign in with {provider}", { provider: t(PROVIDER_NAMES[p] || p) }))}</button></div>
-    <p class="sub">${esc(t("Or sign in with your account instead of a key; the usage then counts against your plan with the provider."))}</p>
+    <p class="sub">${esc(s.plan ? t("Or sign in with your account instead of a key; the usage then counts against your plan with the provider.") : t("Or sign in with your account: you approve VibeSynergy there and it gets a key of its own, paid from your credit."))}</p>
     ${s.flow === "device" ? `<p class="sub">${esc(t("This sign-in is not an official route for other apps and may stop working. An API key always works."))}</p>` : ""}
     <div data-signin-device="${esc(p)}" aria-live="polite"${s.pending ? "" : " hidden"}>${s.pending ? deviceHtml(p, s.pending) : ""}</div>
   </div>`;
@@ -196,7 +200,7 @@ function listStateText(list) {
   if (list.source === "provider") {
     return [t("Model list from {when}.", { when: userDateTime(list.fetched_at) }), failed].filter(Boolean).join(" ");
   }
-  return [failed, t("Showing the models known to VibeSynergy; you can also type a name.")].filter(Boolean).join(" ");
+  return [failed, t("No model list yet. Refresh the list, or type a name.")].filter(Boolean).join(" ");
 }
 
 function datalistsHtml(data) {
@@ -218,8 +222,10 @@ function reasoningOptionsHtml(data, fallback, provider, model, chosen) {
   const spec = reasoningSpec(data.catalog, data.reasoning_hints, provider, model);
   const levels = data.reasoning_levels || Object.keys(LEVEL_NAMES);
   const sent = resolveLevel(spec, fallback, levels);
+  // A stored level this model does not take shows as the nearest one it does (what runs).
+  const shown = chosen ? resolveLevel(spec, chosen, levels) : "";
   const options = [`<option value="">${esc(t("Default ({level})", { level: t(LEVEL_NAMES[sent] || sent || "") }))}</option>`]
-    .concat((spec.values || []).map((v) => `<option value="${esc(v)}"${chosen === v ? " selected" : ""}>${esc(t(LEVEL_NAMES[v] || v))}</option>`));
+    .concat((spec.values || []).map((v) => `<option value="${esc(v)}"${shown === v ? " selected" : ""}>${esc(t(LEVEL_NAMES[v] || v))}</option>`));
   return { html: options.join(""), none: spec.kind === "none" || !(spec.values || []).length };
 }
 
@@ -230,14 +236,14 @@ function pickerHtml(data, { slot, id, spec, fallback, names = null }) {
   const reasoning = reasoningOptionsHtml(data, fallback, spec.provider, spec.model, spec.reasoning || "");
   return `<div class="model-pick" data-model-slot="${esc(slot)}" data-fallback="${esc(fallback)}">
     <label for="${id}-provider">${esc(t("Provider"))}</label>
-    <select class="btn" id="${id}-provider" data-pick="provider"${named("provider")}>${(data.providers || []).map((p) => `<option value="${esc(p)}"${spec.provider === p ? " selected" : ""}>${esc(t(PROVIDER_NAMES[p] || p))}</option>`).join("")}</select>
+    <select class="btn" id="${id}-provider" data-pick="provider"${named("provider")}>${spec.provider ? "" : `<option value="" selected>${esc(t("Choose a provider"))}</option>`}${(data.providers || []).map((p) => `<option value="${esc(p)}"${spec.provider === p ? " selected" : ""}>${esc(t(PROVIDER_NAMES[p] || p))}</option>`).join("")}</select>
     <label for="${id}-model">${esc(t("Model"))}</label>
-    <input class="btn" id="${id}-model" data-pick="model"${named("model")} list="coach-runner-models-${esc(spec.provider || "anthropic")}" value="${esc(spec.model || "")}" spellcheck="false" autocomplete="off" aria-describedby="${id}-model-note">
+    <input class="btn" id="${id}-model" data-pick="model"${named("model")}${spec.provider ? ` list="coach-runner-models-${esc(spec.provider)}"` : ""} value="${esc(spec.model || "")}" spellcheck="false" autocomplete="off" aria-describedby="${id}-model-note">
     <p class="sub" id="${id}-model-note" data-pick="note">${esc(modelNoteText(data, spec.provider, spec.model))}</p>
     <div data-pick="reasoning-field"${reasoning.none ? " hidden" : ""}>
-      <label for="${id}-reasoning">${esc(t("Reasoning"))}</label>
+      <label for="${id}-reasoning">${esc(t("Thinking level"))}</label>
       <select class="btn" id="${id}-reasoning" data-pick="reasoning"${named("reasoning")} aria-describedby="${id}-reasoning-hint">${reasoning.html}</select>
-      <p class="sub" id="${id}-reasoning-hint">${esc(t("More reasoning can help a task with many constraints; it costs more and takes longer. Only the levels this model takes are listed."))}</p>
+      <p class="sub" id="${id}-reasoning-hint">${esc(t("A higher thinking level can help a task with many constraints; it costs more and takes longer. Only the levels this model takes are listed."))}</p>
     </div>
   </div>`;
 }
@@ -253,13 +259,15 @@ function levelsHtml(data) {
       <p class="sub">${esc(t(LEVEL_HINTS[level] || ""))}</p>
       ${pickerHtml(data, { slot: `level:${level}`, id, spec, fallback })}
       <div class="settings-save"><button class="btn" type="button" data-level-save="${esc(level)}">${esc(t("Save"))}</button></div>
+      <div class="settings-save" data-level-suggest="${esc(level)}" hidden><button class="btn" type="button" data-level-use="${esc(level)}"></button></div>
     </details>`;
   }).join("");
 }
 
-// A level's line: its model and reasoning level.
+// A level's line: its model and thinking level, or that a model is still to be chosen.
 function levelLine(data, level) {
   const spec = (data.levels || {})[level] || {};
+  if (!spec.model) return t("Choose a model");
   const reasoning = spec.reasoning || (data.level_reasoning_defaults || {})[level] || "";
   return [spec.model, reasoning ? t(LEVEL_NAMES[reasoning] || reasoning) : ""].filter(Boolean).join(" · ");
 }
@@ -456,7 +464,7 @@ function percent(value) {
 function cacheReportHtml(data) {
   const report = data.cache_report || {};
   const rows = report.jobs || [];
-  const head = [N("Task"), N("Model level"), N("Provider"), N("Reasoning"), N("Runs"), N("Input"), N("Cache written"), N("Cache read"), N("Cost"), N("From the cache")];
+  const head = [N("Task"), N("Model level"), N("Provider"), N("Thinking level"), N("Runs"), N("Input"), N("Cache written"), N("Cache read"), N("Cost"), N("From the cache")];
   const table = rows.length
     ? `<div class="table-wrap"><table>
       <caption class="visually-hidden">${esc(t("Cost and cache per task"))}</caption>
@@ -553,7 +561,8 @@ function cardHtml(data) {
     <p class="sub">${esc(t("Keys and sign-ins are kept encrypted and never shown again. Where a provider allows it, you can sign in with your account instead of a key."))}</p>
     <div class="settings-grid">${(data.providers || []).map((p) => providerHtml(p, data)).join("")}</div>
     <h3 class="settings-subhead">${esc(t("Model levels"))}</h3>
-    <p class="sub">${esc(t("Three levels, each a model with a reasoning level. Every task below uses one of them; a task can keep its own model instead."))}</p>
+    <p class="sub">${esc(t("Three levels, each a model with a thinking level. Every task below uses one of them; a task can keep its own model instead."))}</p>
+    ${(data.unchosen || []).length ? `<div class="notice advice" role="note" data-unchosen><p>${esc(t("Choose a model for each level. Until then, the tasks on a level without a model do not run."))}</p></div>` : ""}
     <div class="settings-grid">${levelsHtml(data)}</div>
     <h3 class="settings-subhead">${esc(t("Tasks"))}</h3>
     <p class="sub">${esc(t("Each task can be switched on or off and runs on a model level. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
@@ -562,7 +571,7 @@ function cardHtml(data) {
     ${datalistsHtml(data)}
     <h3 class="settings-subhead">${esc(t("This month"))}</h3>
     <p>${esc(usageLine(data))}</p>
-    ${Object.values(data.signin || {}).some((x) => x.linked) ? `<p class="sub">${esc(t("Runs on a signed-in account are included in your plan with the provider and count as $0 here; the monthly limit covers runs on an API key."))}</p>` : ""}
+    ${Object.values(data.signin || {}).some((x) => x.linked && x.plan) ? `<p class="sub">${esc(t("Runs on a signed-in account are included in your plan with the provider and count as $0 here; the monthly limit covers runs on an API key."))}</p>` : ""}
     <progress max="1" value="${esc(String(share))}" aria-label="${esc(t("Share of the monthly limit used"))}"></progress>
     <h3 class="settings-subhead">${esc(t("Cache and cost"))}</h3>
     <p class="sub">${esc(t("Every run starts with the same text about you and the tools. Read from the cache it costs a fraction; written again it costs more than once. A smaller model for a light task makes it cheaper."))}</p>
@@ -757,6 +766,11 @@ function bindLevels(el, data, say) {
     const part = (name) => card.querySelector(`[data-pick="${name}"]`);
     const save = async (focus) => {
       const model = part("model").value.trim();
+      if (!part("provider").value) {
+        say(t("Choose a provider first."));
+        part("provider").focus();
+        return;
+      }
       if (!model) {
         say(t("Give the model's name as the provider writes it."));
         part("model").focus();
@@ -769,7 +783,10 @@ function bindLevels(el, data, say) {
         const { data: next } = await post("coach-runner/settings", { levels: { [level]: spec } });
         data.levels = next.levels;
         data.level_reasoning_defaults = next.level_reasoning_defaults;
+        data.unchosen = next.unchosen;
         card.querySelector("[data-level-line]").textContent = levelLine(data, level);
+        if (!(next.unchosen || []).length) el.querySelector("[data-unchosen]")?.remove();
+        suggest();
         say(t("Saved."));
       } catch (error) {
         say(t(error.message));
@@ -787,6 +804,32 @@ function bindLevels(el, data, say) {
     });
     part("reasoning").addEventListener("change", () => save());
     card.querySelector("[data-level-save]").addEventListener("click", (event) => save(event.currentTarget));
+    // No model chosen yet: offer the newest model of the right class from the provider's
+    // fetched list (the chosen provider, else the first one set up). Nothing runs on it
+    // until it is chosen here.
+    const offer = card.querySelector("[data-level-suggest]");
+    const use = offer.querySelector("button");
+    let suggested = null;
+    const suggest = () => {
+      const chosen = part("provider").value;
+      const provider = chosen || (data.providers || []).find((p) => usable(p, data) && ((data.catalog || {})[p]?.suggested || {})[level]);
+      const model = provider ? ((data.catalog || {})[provider]?.suggested || {})[level] : null;
+      suggested = model ? { provider, model } : null;
+      offer.hidden = !suggested || Boolean(((data.levels || {})[level] || {}).model);
+      if (suggested) use.textContent = t("Use the suggestion: {model}", { model: `${t(PROVIDER_NAMES[provider] || provider)} · ${model}` });
+    };
+    use.addEventListener("click", () => {
+      if (!suggested) return;
+      const select = part("provider");
+      select.querySelector('option[value=""]')?.remove();
+      select.value = suggested.provider;
+      part("model").value = suggested.model;
+      part("model").dispatchEvent(new Event("input"));
+      save(part("model"));
+    });
+    part("provider").addEventListener("change", suggest);
+    card.addEventListener("models-updated", suggest);
+    suggest();
   }
 }
 
@@ -931,9 +974,12 @@ function bindModelPicker(el, data, say) {
     input.setAttribute("list", `coach-runner-models-${provider}`);
     const models = ((data.catalog || {})[provider] || {}).models || [];
     if (pickModel && !models.some((m) => m.id === input.value.trim())) {
-      // The newest the provider offers; without a list the field is emptied, so the old
-      // provider's model is never saved under the new one: a name is typed instead.
-      input.value = models.length ? models[0].id : "";
+      // The provider's suggestion for this level (newest of the right class); without a list
+      // the field is emptied, so the old provider's model is never saved under the new one:
+      // a name is typed instead.
+      const level = (slot.dataset.modelSlot || "").startsWith("level:") ? slot.dataset.modelSlot.slice(6) : "medium";
+      const suggested = ((data.catalog || {})[provider]?.suggested || {})[level];
+      input.value = suggested || (models.length ? models[0].id : "");
     }
     const model = input.value.trim();
     const note = pick(slot, "note");
@@ -961,6 +1007,7 @@ function bindModelPicker(el, data, say) {
     for (const slot of slots()) {
       if (pick(slot, "provider").value === provider) update(slot);
     }
+    for (const card of el.querySelectorAll("[data-level]")) card.dispatchEvent(new Event("models-updated"));
   };
   const fetchList = async (provider, force) => {
     const { data: list } = await post("coach-runner/models", { provider, force });

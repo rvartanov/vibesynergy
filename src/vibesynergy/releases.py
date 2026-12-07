@@ -1539,6 +1539,13 @@ ITEMS: tuple[Item, ...] = (
         "You can log in with a passkey: Face ID, a fingerprint or your device's PIN. Add one "
         "in Settings → Account; it replaces the second step, and your password keeps working.",
     ),
+    Item(
+        "ai-list-providers",
+        "you",
+        "Settings → AI coach now lists six AI providers in one fixed order, and one more of "
+        "them takes a sign-in with your account. Choose a model per model level from the "
+        "provider's own list (the screen suggests one), and its thinking level.",
+    ),
 )
 
 VERSION = RELEASES[0].version

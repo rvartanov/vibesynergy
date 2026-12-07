@@ -13,6 +13,16 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- AI providers as in one list for all apps: Settings → AI coach offers Anthropic (Claude),
+  OpenAI, Google (Gemini), xAI (Grok), OpenRouter and a local server, in that order. Google
+  takes an API key; OpenRouter an API key or **Sign in with OpenRouter** (you approve
+  VibeSynergy on openrouter.ai and it gets a key of its own; needs the portal on https).
+  No model is chosen for you any more: choose one per model level from the provider's own
+  list (the screen suggests the newest of the right class); until then those tasks skip with
+  one plain line. An install that already ran keeps the model it ran on. The setting for how
+  much your AI coach thinks is now called the thinking level ("Denkniveau") and shows only
+  the levels the chosen model takes. Costs follow Google's prices and OpenRouter's reported
+  cost.
 - Conversations and model levels (#382, step 3c): under Coach → Conversations you start
   separate conversations with your AI coach next to the main chat, in the same chat window
   (making a plan works there too); the main chat knows what you discussed in them, and a

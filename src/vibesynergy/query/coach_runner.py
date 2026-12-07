@@ -12,8 +12,6 @@ from sqlalchemy import select
 
 from vibesynergy.coach_runner import (
     JOBS,
-    MODEL,
-    MODELS,
     catalog,
     contact,
     prompts,
@@ -39,7 +37,6 @@ def overview(rt) -> dict[str, Any]:
         "enabled": cfg.enabled,
         "api_key_set": cfg.api_key_set,
         "monthly_cap_usd": cap,
-        "model": MODEL,
         "models": cfg.models,
         "tasks": cfg.tasks,
         "providers": list(runner_settings.PROVIDERS),
@@ -47,7 +44,6 @@ def overview(rt) -> dict[str, Any]:
         # Sign-in instead of a key (#399): linked or not, when, and whether it can start.
         "signin": signin.statuses(rt),
         "local_url": cfg.local_url,
-        "model_choices": list(MODELS),
         # The provider's own model lists, cached (#295), and the reasoning each model takes:
         # from the list, else the hints (#291). Defaults per task for "Default (…)".
         "catalog": catalog.state(rt),
@@ -59,6 +55,13 @@ def overview(rt) -> dict[str, Any]:
         # The three model levels (#382 step 3c): each a provider, a model and a reasoning
         # level; every task points to one, or keeps its own choice.
         "levels": cfg.levels,
+        # No model is chosen in code (the AI list): the levels still to choose, for the
+        # "choose a model" state; the page offers each provider list's suggestion.
+        "unchosen": [
+            level
+            for level in runner_settings.LEVELS
+            if not runner_settings.chosen(runner_settings.level_choice(cfg, level))
+        ],
         "level_names": list(runner_settings.LEVELS),
         "level_reasoning_defaults": {
             level: runner_settings.level_reasoning(cfg, level) for level in runner_settings.LEVELS

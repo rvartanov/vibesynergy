@@ -193,6 +193,26 @@ def token_request(
     return body
 
 
+def exchange_for_key(url: str, code: str, verifier: str, client: httpx2.Client) -> str:
+    """OAuth with PKCE that ends in an API key instead of tokens (OpenRouter): one JSON POST
+    of the code and the verifier; the answer's ``key``. A refused code is ``token_failed``,
+    a provider that cannot be reached ``network``; the key is never in an error."""
+    if not secure_url(url) or not url.startswith("https://"):
+        raise OAuthError("token_failed", "The provider has no secure key address")
+    if not code or len(code) > 2048:
+        raise OAuthError("denied", "The sign-in was cancelled")
+    try:
+        reply = client.post(
+            url, json={"code": code, "code_verifier": verifier, "code_challenge_method": "S256"}
+        )
+    except httpx2.HTTPError:
+        raise OAuthError("network", "The provider could not be reached") from None
+    key = json_body(reply).get("key")
+    if reply.status_code != 200 or not isinstance(key, str) or not 8 <= len(key) <= 512:
+        raise OAuthError("token_failed", "The provider did not hand out a key")
+    return key
+
+
 def save_tokens(
     store: SecretStore,
     name: str,
