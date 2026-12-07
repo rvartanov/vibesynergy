@@ -256,6 +256,96 @@ def test_another_account_signs_in_after_unlink(rt, portal, fake) -> None:
     assert runner_settings.store(rt).get("signin_openai")["account_id"] == "acct-user-2"
 
 
+OLD_SET = {
+    "access_token": "made-up-old-access",
+    "refresh_token": "made-up-old-refresh",
+    "expires_at": time.time() + 3600,
+    "client_id": "oaiapp_made_up_old_registration",
+    "sub": "user-1",
+    "linked_at": "2026-12-01T08:00:00+00:00",
+}
+
+
+def _old_route(rt) -> None:
+    store = runner_settings.store(rt)
+    store.set("signin_openai", OLD_SET)
+    store.set("signin_host", {"id": "urn:uuid:made-up"})
+    store.set("signin_openai_client", {"client_id": OLD_SET["client_id"]})
+
+
+def test_a_token_set_from_the_old_route_is_dropped_and_asks_to_sign_in_again(
+    rt, portal, fake
+) -> None:
+    _old_route(rt)
+    store = runner_settings.store(rt)
+    shown = portal.get("/api/coach-runner").json()["data"]["signin"]["openai"]
+    assert shown["linked"] is False and shown["reauth"] is True
+    assert store.get("signin_openai") is None
+    assert store.get("signin_host") is None and store.get("signin_openai_client") is None
+    assert not signin.linked(rt, "openai")
+    with pytest.raises(oauth_pkce.OAuthError) as caught:
+        signin.access_token(rt, "openai")
+    assert caught.value.code == "reauth"
+    assert _audits(rt, "coach_runner.signin.expired")
+    # Signing in again clears the note.
+    _link(portal, fake)
+    shown = portal.get("/api/coach-runner").json()["data"]["signin"]["openai"]
+    assert shown["linked"] is True and shown["reauth"] is False
+
+
+def test_a_run_on_an_old_route_set_is_signed_out_not_stuck(rt, fake) -> None:
+    _old_route(rt)
+    assert runner.signed_in_client(rt, "openai") is None
+    assert runner_settings.store(rt).get("signin_openai") is None
+
+
+@pytest.mark.parametrize("error", ["invalid_client", "unauthorized_client"])
+def test_a_refresh_refused_for_the_client_ends_the_link(rt, portal, fake, error) -> None:
+    _link(portal, fake)
+    store = runner_settings.store(rt)
+    store.set("signin_openai", {**store.get("signin_openai"), "expires_at": 0})
+    fake.token_error = (error, 401)
+    with pytest.raises(oauth_pkce.OAuthError) as caught:
+        signin.access_token(rt, "openai")
+    assert caught.value.code == "reauth"
+    assert not signin.linked(rt, "openai")
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_a_busy_provider_while_polling_keeps_waiting(rt, fake, status) -> None:
+    started = signin.start(rt, "openai", session_id=None)
+    fake.decide(started["code"])
+
+    class Busy:
+        def post(self, *args, **kwargs):
+            return httpx2.Response(status, headers={"retry-after": "30"}, json={})
+
+        def close(self) -> None:
+            pass
+
+    assert signin.poll(rt, "openai", session_id=None, client=Busy()) == "waiting"
+    pending = signin.pending_view(rt, "openai")
+    assert pending and pending["code"] == started["code"]
+    # Within the pause the provider is not asked again, afterwards it is.
+    assert signin.poll(rt, "openai", session_id=None) == "waiting"
+    later = time.time() + 40
+    from unittest import mock
+
+    with mock.patch.object(signin.time, "time", lambda: later):
+        assert signin.poll(rt, "openai", session_id=None) == "linked"
+
+
+def test_the_device_page_address_must_be_https(runtime) -> None:
+    from coach_signin_fake import signin_config
+
+    section = {**signin_config(), "device_url": "http://auth.example.test/device"}
+    rt = Runtime.open(_settings(runtime, openai=section))
+    try:
+        assert signin.missing(rt, "openai") == "no_endpoints"
+    finally:
+        rt.close()
+
+
 def test_the_redirect_and_paste_routes_for_openai_are_gone(rt, portal) -> None:
     assert portal.post(
         "/api/coach-runner/signin/paste", json={"address": "x"}, headers=WRITE

@@ -130,6 +130,7 @@ function signinHtml(p, data) {
     return `<p class="sub" data-signin="${esc(p)}">${esc(t(SIGNIN_MISSING[s.missing] || SIGNIN_MISSING.no_client_id))}</p>`;
   }
   return `<div class="settings-field" data-signin="${esc(p)}">
+    ${s.reauth ? `<p><strong>${esc(t(SIGNIN_OUTCOME.reauth))}</strong></p>` : ""}
     <div class="settings-save"><button class="btn primary" type="button" data-signin-start="${esc(p)}">${esc(t("Sign in with {provider}", { provider: t(PROVIDER_NAMES[p] || p) }))}</button></div>
     <p class="sub">${esc(t("Or sign in with your account instead of a key; the usage then counts against your plan with the provider."))}</p>
     ${s.flow === "device" ? `<p class="sub">${esc(t("This sign-in is not an official route for other apps and may stop working. An API key always works."))}</p>` : ""}

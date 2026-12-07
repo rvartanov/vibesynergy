@@ -158,7 +158,13 @@ def take_pending(
 
 # Token endpoint errors that mean the grant itself is gone: sign in again. Anything else
 # (a broken request, an unknown client, a server error) leaves the link as it is.
-REAUTH_ERRORS = ("invalid_grant", "invalid_refresh_token", "refresh_token_")
+REAUTH_ERRORS = (
+    "invalid_grant",
+    "invalid_refresh_token",
+    "refresh_token_",
+    "invalid_client",
+    "unauthorized_client",
+)
 
 
 def token_request(

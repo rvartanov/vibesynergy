@@ -11,6 +11,7 @@ from browser_helpers import axe_script, portal_server, require_browser, run_axe,
 from sqlalchemy import select
 
 from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.coach_runner import signin
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import coach_workouts
 from vibesynergy.store.schema import coach_reply
@@ -192,7 +193,8 @@ def test_sign_in_card_at_phone_width(runtime):
                     "access_token": token,
                     "refresh_token": "made-up-refresh-token",
                     "expires_at": _time.time() + 3600,
-                    "client_id": "oaiapp_made_up",
+                    "client_id": signin.OPENAI_DEVICE_CLIENT_ID,
+                    "account_id": "acct-made-up",
                     "linked_at": "2026-12-01T08:00:00+00:00",
                 },
             )
@@ -202,7 +204,9 @@ def test_sign_in_card_at_phone_width(runtime):
             openai.click()
             assert page.locator("[data-signin-unlink=openai]").is_visible()
             assert page.get_by_role("link", name="Manage usage").is_visible()
-            assert token not in page.content() and "oaiapp_made_up" not in page.content()
+            assert (
+                token not in page.content() and signin.OPENAI_DEVICE_CLIENT_ID not in page.content()
+            )
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             violations = run_axe(page)
             assert not violations, json.dumps(violations, indent=2)

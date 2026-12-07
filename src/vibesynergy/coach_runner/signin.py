@@ -157,7 +157,7 @@ def missing(rt, provider: str) -> str | None:
     if cfg["flow"] == "redirect" and not str(cfg.get("client_id") or "").strip():
         return "no_client_id"
     keys = (
-        ("token_url", "usercode_url", "poll_url")
+        ("token_url", "usercode_url", "poll_url", "device_url")
         if cfg["flow"] == "device"
         else (
             "authorize_url",
@@ -293,6 +293,8 @@ def poll(rt, provider: str, *, session_id: str | None, client: httpx2.Client | N
 
 
 def _poll_once(rt, provider, cfg, pending, http) -> str:
+    if time.time() < float(pending.get("not_before") or 0):
+        return "waiting"  # the provider asked for a pause
     try:
         reply = http.post(
             cfg["poll_url"],
@@ -302,6 +304,17 @@ def _poll_once(rt, provider, cfg, pending, http) -> str:
         return "waiting"  # a hiccup: the next check tries again
     if reply.status_code in (403, 404):
         return "waiting"  # not typed in yet
+    if reply.status_code == 429 or reply.status_code >= 500:
+        # The provider is busy, not refusing: keep the code, wait (as long as it asks).
+        try:
+            wait = min(300.0, max(0.0, float(reply.headers.get("retry-after", ""))))
+        except ValueError:
+            wait = 0.0
+        if wait:
+            _store(rt).set(
+                f"{DEVICE_DOC}_{provider}", {**pending, "not_before": time.time() + wait}
+            )
+        return "waiting"
     body = oauth_pkce.json_body(reply)
     grant, verifier = body.get("authorization_code"), body.get("code_verifier")
     if reply.status_code != 200 or not isinstance(grant, str) or not isinstance(verifier, str):
@@ -356,6 +369,7 @@ def _link(rt, provider: str, cfg: dict[str, Any], body: dict[str, Any], http) ->
                 "linked_at": utc_now().isoformat(),
             },
         )
+    store.delete(REAUTH_DOC.format(provider))
     _audit(rt, "coach_runner.signin.linked", provider)
     _forget_model_list(rt, provider)
 
@@ -373,7 +387,7 @@ def request_headers(rt, provider: str) -> dict[str, str]:
     if config(rt, provider)["flow"] != "device":
         return {}
     headers = {"originator": "vibesynergy"}
-    account = str((_store(rt).get(_tokens_doc(provider)) or {}).get("account_id") or "")
+    account = str((_tokens(rt, provider) or {}).get("account_id") or "")
     if account:
         headers["chatgpt-account-id"] = account
     return headers
@@ -476,11 +490,38 @@ def complete(
     return provider
 
 
+REAUTH_DOC = "signin_{}_reauth"
+
+
+def _tokens(rt, provider: str) -> dict[str, Any] | None:
+    """The stored token set, if it is one this build made. A device-flow provider's set from
+    an older route (another client, no account field) cannot be refreshed here: it is dropped
+    with what belonged to that route, and the card says "Sign in again". Fail closed."""
+    store = _store(rt)
+    tokens = store.get(_tokens_doc(provider))
+    if not isinstance(tokens, dict) or not tokens.get("access_token"):
+        return None
+    if config(rt, provider)["flow"] == "device" and (
+        tokens.get("client_id") != OPENAI_DEVICE_CLIENT_ID or "account_id" not in tokens
+    ):
+        with store.lock(_tokens_doc(provider)):
+            for name in (
+                _tokens_doc(provider),
+                _used_doc(provider),
+                "signin_host",
+                f"signin_{provider}_client",
+            ):
+                store.delete(name)
+            store.set(REAUTH_DOC.format(provider), {"at": time.time()})
+        _audit(rt, "coach_runner.signin.expired", provider, {"reason": "old route"})
+        return None
+    return tokens
+
+
 def linked(rt, provider: str) -> bool:
     if provider not in PROVIDERS:
         return False
-    tokens = _store(rt).get(_tokens_doc(provider))
-    return isinstance(tokens, dict) and bool(tokens.get("access_token"))
+    return _tokens(rt, provider) is not None
 
 
 def access_token(rt, provider: str, *, rejected: str | None = None, client=None) -> str:
@@ -488,6 +529,10 @@ def access_token(rt, provider: str, *, rejected: str | None = None, client=None)
     A refresh the provider refuses ends the link here (sign in again)."""
     cfg = config(rt, provider)
     store = _store(rt)
+    if not linked(rt, provider):  # also drops a set from an older route
+        if store.get(REAUTH_DOC.format(provider)):
+            raise OAuthError("reauth", "Sign in again")
+        raise OAuthError("not_linked", "Not signed in to this provider")
 
     def refresh(tokens: dict[str, Any]) -> dict[str, Any]:
         form = {
@@ -594,8 +639,9 @@ def _iso(value: Any) -> str | None:
 
 
 def status(rt, provider: str) -> dict[str, Any]:
-    """What the card shows; never a code, token or client id."""
-    tokens = _store(rt).get(_tokens_doc(provider)) or {}
+    """What the card shows; never a token or client id. While a device sign-in waits it also
+    holds the short code the athlete types (useless without their account)."""
+    tokens = _tokens(rt, provider) or {}
     used = _store(rt).get(_used_doc(provider)) or {}
     cfg = config(rt, provider)
     return {
@@ -608,6 +654,7 @@ def status(rt, provider: str) -> dict[str, Any]:
         "revocable": bool(cfg.get("revocation_url")),
         "manage_url": cfg.get("manage_url") or None,
         "flow": cfg["flow"],
+        "reauth": not tokens and bool(_store(rt).get(REAUTH_DOC.format(provider))),
         "pending": pending_view(rt, provider),
     }
 
