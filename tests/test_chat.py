@@ -634,7 +634,9 @@ def test_a_coaching_check_is_a_finding_not_a_refusal(rt):
     assert item["findings"] == 1
     back = json.loads(model.requests[1]["messages"][-1]["content"][0]["content"])
     assert back["data"]["status"] == "applied"
-    assert back["data"]["findings"] == ["the new weekly target asks more than the one before"]
+    assert back["data"]["coaching_findings"] == [
+        "the new weekly target asks more than the one before"
+    ]
 
 
 def test_a_long_request_is_logged_with_a_neutral_line(rt):

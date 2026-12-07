@@ -424,9 +424,9 @@ CHAT_RULES = """\
    requested_by_athlete=true en request_ref (zijn woorden, kort). Een wijziging die hij niet
    vroeg, stel je voor in je antwoord; je voert haar uit als hij ja zegt. Kan een wijziging
    niet (een dag in het verleden, voorbij de planhorizon), dan zegt de tool waarom: leg dat
-   uit en zoek met hem een alternatief. Komt een wijziging terug met findings (de
-   veiligheidsregels van die dag, een hoger weekdoel), weeg die mee: zeg wat je ziet en pas
-   de wijziging aan of vraag hem wat hij wil.
+   uit en zoek met hem een alternatief. Komt een wijziging terug met coaching_findings
+   (de veiligheidsregels van die dag, een hoger weekdoel) of findings (de plancontroles),
+   weeg die mee: zeg wat je ziet en pas de wijziging aan of vraag hem wat hij wil.
 4. Een afspraak die blijft (wat {name} wel of niet wil, een gewoonte, een tijdelijke
    omstandigheid), leg je vast in het coachgeheugen met vibesynergy_coach_memory_write,
    zodat de geplande runs het ook weten. Vertelt hij over een klacht, dan kun je die

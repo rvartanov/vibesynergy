@@ -130,6 +130,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_overview",
         "vibesynergy_period",
         "vibesynergy_plan",
+        "vibesynergy_plan_check",
         "vibesynergy_plan_model",
         "vibesynergy_plan_preview",
         "vibesynergy_plan_revisions",
@@ -145,8 +146,8 @@ READ_TOOLS = frozenset(
         "vibesynergy_sleep",
         "vibesynergy_stats",
         "vibesynergy_sync_status",
-        "vibesynergy_thresholds",
         "vibesynergy_threshold_test",
+        "vibesynergy_thresholds",
         "vibesynergy_today",
         "vibesynergy_training_load",
         "vibesynergy_trend",
@@ -478,8 +479,8 @@ def tool_item(name: str, result: str, is_error: bool) -> dict[str, Any]:
         link = link or WRITE_LINKS.get(name)
     if data.get("status") == "applied" and data.get("change_id"):
         item["undo"] = {"plan_chat_change": int(data["change_id"])}
-        if data.get("findings"):
-            item["findings"] = len(data["findings"])
+        if data.get("coaching_findings"):
+            item["findings"] = len(data["coaching_findings"])
     elif data.get("status") in ("waiting", "pending", "proposed") or (
         data.get("written") is False and link
     ):
