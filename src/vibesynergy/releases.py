@@ -1238,6 +1238,18 @@ ITEMS: tuple[Item, ...] = (
         "proposal_id and link.",
     ),
     Item(
+        "295-model-picker",
+        "you",
+        "Settings → AI coach → Tasks: pick the model from your provider's own list, and choose "
+        "per task how much your AI coach reasons. Only the levels the model takes are shown.",
+    ),
+    Item(
+        "291-ai-harness-reasoning",
+        "ai",
+        "vibesynergy_harness_tasks shows each task's reasoning level next to its provider and "
+        "model; vibesynergy_model_runs and the cost report group runs by level.",
+    ),
+    Item(
         "334-accordion-everywhere",
         "you",
         "On every page, opening a collapsible row closes the others in its set (settings "

@@ -76,6 +76,21 @@ DEFAULT_CHAT_FUNCTION_MAX_OUTPUT_TOKENS = 48_000
 DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS = 1_500_000
 DEFAULT_EFFORT = "high"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# The reasoning level per task (#291) when none is chosen: more for the tasks with many
+# constraints (plan revision, the reviews, thresholds, the knowledge base), less for the short
+# daily texts, least for the line under a public activity. An ``effort`` in config.toml's
+# [coach_runner] is the default of every task instead, as before #291. A task's own choice is
+# stored with its provider and model; "" is the default. ``catalog.resolve`` fits a level to
+# what the model takes.
+DEFAULT_REASONING = {
+    "morning": "medium",
+    "evening": "medium",
+    "injury": "medium",
+    "checkin": "medium",
+    "chat": "medium",
+    "insight": "low",
+}
+REASONING_CHOICES = ("off", *EFFORTS)
 MAX_CAP_USD = 1000.0
 EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 DEFAULT_SCHEDULE: dict[str, dict[str, Any]] = {
@@ -136,6 +151,8 @@ class RunnerSettings:
     contact: dict[str, Any] = field(default_factory=dict)
     # Prompt caching (#260): {"keep_warm", "ttl", "local_hints"}.
     caching: dict[str, Any] = field(default_factory=dict)
+    # Whether config.toml sets ``effort``: then it is every task's default level (#291).
+    effort_set: bool = False
     # One chat turn's ceilings (#382).
     chat_max_rounds: int = DEFAULT_CHAT_MAX_ROUNDS
     chat_max_output_tokens: int = DEFAULT_CHAT_MAX_OUTPUT_TOKENS
@@ -186,6 +203,7 @@ def load(rt) -> RunnerSettings:
         advice=_advice(saved.get("advice")),
         contact=_contact(saved.get("contact")),
         caching=_caching(saved.get("caching")),
+        effort_set=effort in EFFORTS and bool(cfg.get("effort")),
         chat_max_rounds=int(_number(cfg.get("chat_max_rounds"), DEFAULT_CHAT_MAX_ROUNDS)),
         chat_max_output_tokens=int(
             _number(cfg.get("chat_max_output_tokens"), DEFAULT_CHAT_MAX_OUTPUT_TOKENS)
@@ -212,6 +230,18 @@ def load(rt) -> RunnerSettings:
             )
         ),
     )
+
+
+def default_reasoning(cfg: RunnerSettings, task: str) -> str:
+    """The task's level when none is chosen (#291)."""
+    if cfg.effort_set:
+        return cfg.effort
+    return DEFAULT_REASONING.get(task, DEFAULT_EFFORT)
+
+
+def reasoning_choice(cfg: RunnerSettings, task: str) -> str:
+    """The task's chosen level, or its default."""
+    return (cfg.tasks.get(task) or {}).get("reasoning") or default_reasoning(cfg, task)
 
 
 # Prompt caching (#260, ``coach_runner.caching``). ``keep_warm``: refresh the shared cached
@@ -264,9 +294,10 @@ def _advice(saved: Any) -> dict[str, Any]:
     }
 
 
-def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, str]]:
-    """Provider and model per task; without a choice, the default provider with the kind's
-    model."""
+def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """Provider, model and reasoning level per task; without a choice, the default provider
+    with the kind's model and the task's default level (""). Settings saved before #291 have
+    no level and load with the default."""
     saved = saved if isinstance(saved, dict) else {}
     out = {}
     for task in TASKS:
@@ -275,6 +306,9 @@ def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, str]]:
         out[task] = {
             "provider": mine.get("provider") if mine.get("provider") in PROVIDERS else "anthropic",
             "model": str(mine.get("model") or default),
+            "reasoning": mine.get("reasoning")
+            if mine.get("reasoning") in REASONING_CHOICES
+            else "",
         }
         if task in EVENT_TASKS:
             out[task]["on"] = mine.get("on") is not False
@@ -341,6 +375,40 @@ def _check_schedule(value: Any, current: dict[str, dict[str, Any]]) -> dict[str,
         spec["days"] = sorted(days)
         out[job] = spec
     return out
+
+
+def _check_model(
+    rt, before: dict[str, Any], provider: str, model: str, merged: dict[str, Any]
+) -> str:
+    """Check a task's model and reasoning level against the provider's list (#295, #291) and
+    return the level to keep. Only what changed is checked, so a model that has since left
+    the list, or a level that no longer fits, does not block saving the rest of the page.
+    Without a fetched list (offline, a server without one) any name goes."""
+    from vibesynergy.coach_runner import catalog
+
+    reasoning = merged.get("reasoning")
+    reasoning = "" if reasoning is None else str(reasoning)
+    model_changed = (provider, model) != (before.get("provider"), before.get("model"))
+    if model_changed:
+        ids = catalog.listed(rt, provider)
+        if ids is not None and model not in ids:
+            raise RunnerSettingsError(
+                "This model is not in the provider's list. Refresh the list or check the name."
+            )
+    if reasoning and reasoning not in REASONING_CHOICES:
+        raise RunnerSettingsError("Choose one of the listed reasoning levels.")
+    if not reasoning or not (model_changed or reasoning != before.get("reasoning")):
+        return reasoning
+    spec = catalog.reasoning(rt, provider, model)
+    if spec.get("kind") == "none":
+        if model_changed:
+            return ""  # the new model has no setting: back to the default
+        raise RunnerSettingsError("This model has no reasoning setting.")
+    if reasoning not in (spec.get("values") or []):
+        if model_changed and reasoning == before.get("reasoning"):
+            return ""  # the level the old model had does not fit the new one
+        raise RunnerSettingsError("This model does not take this reasoning level.")
+    return reasoning
 
 
 def _key_doc(provider: str) -> str:
@@ -423,7 +491,9 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
             raise RunnerSettingsError("Unknown setting.")
         current = _tasks(doc.get("tasks"), _models(doc.get("models")))
         for task, spec in value.items():
-            allowed = {"provider", "model"} | ({"on"} if task in EVENT_TASKS else set())
+            allowed = {"provider", "model", "reasoning"} | (
+                {"on"} if task in EVENT_TASKS else set()
+            )
             if not isinstance(spec, dict) or set(spec) - allowed:
                 raise RunnerSettingsError("Unknown setting.")
             if "on" in spec and not isinstance(spec["on"], bool):
@@ -434,7 +504,8 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
             model = str(merged["model"] or "").strip()
             if not model or len(model) > 100 or " " in model:
                 raise RunnerSettingsError("Give the model's name as the provider writes it.")
-            current[task] = {"provider": merged["provider"], "model": model}
+            reasoning = _check_model(rt, current[task], merged["provider"], model, merged)
+            current[task] = {"provider": merged["provider"], "model": model, "reasoning": reasoning}
             if task in EVENT_TASKS:
                 current[task]["on"] = merged.get("on") is not False
         doc["tasks"] = current

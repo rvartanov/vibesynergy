@@ -365,7 +365,7 @@ favicon of the connector's site instead, is up to the app.
   readable and searchable here.
 - AI harness ([AI_HARNESS.md](AI_HARNESS.md)): `vibesynergy_harness_tasks` (`read`) lists
   every coach task with its trigger, context chain, approval, switch, schedule, provider,
-  model and last run; `vibesynergy_harness_runs(task?, limit?)` (`read`) is the run log, with
+  model, `reasoning` level (the chosen one or the task's default, #291) and last run; `vibesynergy_harness_runs(task?, limit?)` (`read`) is the run log, with
   what was preloaded and the output-contract result; `vibesynergy_harness_run(task, activity_id?)`
   (`coach.write`) starts one run of a report task now, like Test now (it costs like any run);
   `task="insight"` with `activity_id` writes that activity's public insight again (#158), with
@@ -1740,7 +1740,7 @@ Store one personal-model fit.
 - Returns runs whose start falls on a local date in the period, newest first, each
   with the diff stored at write time.
 - `model_id="ai_coach"` (#260): the AI coach runner's cost and cache report instead
-  (default `last_30d`): `jobs` per task and provider (runs, input, output, cache write and
+  (default `last_30d`): `jobs` per task, provider and `reasoning` level (#291; runs, input, output, cache write and
   read tokens, cost, `hit_rate`), `total`, `keep_warm` (calls, cost, how many were followed
   by a run, `saved_usd`, the last decision with its cost against a new cache write) and
   `prefix_rebuilds` (when the shared cached prefix was written again and which parts
