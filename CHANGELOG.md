@@ -19,6 +19,12 @@ The short "What changed" the portal shows after an update is in
   is done at once with an Undo, the answer comes in as it is written, a Stop button ends it,
   and each answer shows its cost. What you type stays until you send it. AI apps read the
   conversation with `vibesynergy_chat_history`.
+- Share link address (#231): Settings → System → Addresses lets you set the public address
+  and the own address, and choose which one share links use. Share links now also open on
+  the own address, so VibeSynergy works on its own server with one domain and no
+  Tailscale (see INSTALL.md, "Own server without Tailscale"). An address only reachable
+  inside your own network gets a warning before saving. Nothing changes until you choose:
+  links keep using the public address, and existing links work on both.
 - The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
 - intervals.icu copy of the plan (#312): a workout the mirror made just before it stopped is
   taken over instead of made a second time, a copy removed in intervals.icu comes back,
