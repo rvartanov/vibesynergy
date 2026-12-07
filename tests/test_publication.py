@@ -186,7 +186,7 @@ def test_publishing_does_not_need_an_assessment(runtime):
     assert item["state"] == "ready"
     assert "AI" not in item["owned_block"]
     assert item["owned_block"].endswith(
-        "[ https://github.com/rvartanov/vibesynergy - Your data, your health, your potential. */]"
+        "[ https://vibesynergy.nl - Your data, your health, your potential. */]"
     )
     assert item["description"].endswith(item["owned_block"])
 

@@ -1352,7 +1352,7 @@ ITEMS: tuple[Item, ...] = (
     Item(
         "325-ai-closing-line",
         "ai",
-        "Published activity blocks end with a fixed closing line (project link and slogan). "
+        "Published activity blocks end with a fixed closing line (product link and slogan). "
         "vibesynergy_activity_publication_preview and vibesynergy_activity_publish show it in "
         "the text; the publication opener and closer settings are removed.",
     ),

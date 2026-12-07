@@ -19,7 +19,7 @@ from vibesynergy.core.config import ConfigError
 from vibesynergy.query import activity_effort, source_removed, views
 from vibesynergy.store.schema import activity, activity_unified
 
-PRODUCT_URL = "https://github.com/rvartanov/vibesynergy"
+PRODUCT_URL = "https://vibesynergy.nl"
 SLOGAN = "Your data, your health, your potential."  # English whatever the language
 DEFAULT_OPENER = "[/*]"
 # The one closing line of every published block: URL, then slogan. Fixed, not a setting.
