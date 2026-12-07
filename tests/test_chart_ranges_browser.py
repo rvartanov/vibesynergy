@@ -133,7 +133,7 @@ def test_values_past_a_limit_are_drawn_in_danger(runtime):
 
             # Start page: the readiness tile's trend line marks the same morning.
             page.goto(f"{base}/#/")
-            page.locator("[data-collapse='day']").click()  # the day tile opens
+            page.locator("details[data-tile='day'] > summary").click()  # the day tile opens
             spark = '[data-spark="recovery.readiness"]'
             page.locator(f"{spark} svg").first.wait_for(state="attached", timeout=20000)
             page.wait_for_function(DANGER_FILL, arg=spark, timeout=20000)

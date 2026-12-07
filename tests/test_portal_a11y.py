@@ -1229,8 +1229,9 @@ def _zone_contract(browser, base: str, seeded: dict, findings: list[dict]) -> No
 def _checkin_reflow(browser, base: str, axe: str, findings: list[dict]) -> None:
     """The open start-page check-in at 320px: no horizontal scroll, 44px dots, by keyboard.
 
-    The seeded check-in is answered, so the route scan only sees the compact summary; open
-    the rows with the keyboard the way an athlete edits today's answers.
+    The seeded check-in is answered, so it is a closed tile (#168) and the route scan only
+    sees its line; open the tile and then the rows with the keyboard the way an athlete edits
+    today's answers.
     """
     for language in ("nl", "en"):
         where = f"{language} 320 check-in"
@@ -1240,6 +1241,12 @@ def _checkin_reflow(browser, base: str, axe: str, findings: list[dict]) -> None:
         _set_language(page, language)
         page.reload(wait_until="domcontentloaded")
         _open(page, base, "#/dashboard")
+        tile = "() => document.activeElement?.matches('details[data-tile=\"checkin\"] > summary')"
+        if not tab_until(page, tile, steps=120):
+            findings.append({"where": where, "missing": "check-in tile by keyboard"})
+            context.close()
+            continue
+        page.keyboard.press("Enter")
         if not tab_until(
             page, "() => document.activeElement?.hasAttribute('data-edit-checkin')", steps=80
         ):

@@ -210,8 +210,8 @@ export function weekProgressHtml(progress, { linkActivities = true } = {}) {
   const sessions = progress.sessions || [];
   const sports = (progress.sports || []).map((sport) => sportHtml(sport, sessions, { linkActivities })).join("");
   return `${contextHtml(progress)}
-    <p class="wp-summary dash-keep-line">${esc(weekSummary(progress))}</p>
-    <ul class="wp-sports dash-keep-line">${sports}</ul>
+    <p class="wp-summary">${esc(weekSummary(progress))}</p>
+    <ul class="wp-sports">${sports}</ul>
     ${nextWeekHtml(progress)}
     ${detailsHtml(progress)}`;
 }
