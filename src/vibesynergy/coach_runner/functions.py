@@ -276,7 +276,7 @@ PLAN = Function(
         "Een trainingsschema maken of opnieuw maken dat past bij het verzoek en de keuzes "
         "van de atleet, als concept dat hij doorvoert of bewaart."
     ),
-    prompt="chat-plan",
+    prompt="plan-chat",
     fields=PLAN_FIELDS,
     form=plan_form,
     describe=plan_describe,

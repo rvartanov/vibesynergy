@@ -122,7 +122,7 @@ function build() {
       <textarea id="chat-input" class="chat-input" rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>
       <div class="chat-actions">
         <p class="sub chat-status" data-chat-status role="status" aria-live="polite"></p>
-        <details class="chat-menu" data-chat-menu><summary data-chat-menu-label></summary>
+        <details class="chat-menu" name="chat-menu" data-chat-menu><summary data-chat-menu-label></summary>
           <div class="chat-menu-items"><button class="btn small" type="button" data-chat-fn="plan"></button></div></details>
         <button class="btn" type="button" data-chat-stop hidden></button>
         <button class="btn primary" type="submit" data-chat-send></button>

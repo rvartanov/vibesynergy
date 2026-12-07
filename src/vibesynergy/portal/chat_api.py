@@ -200,6 +200,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             fn = functions.get(body.function)
         except functions.FormError as exc:
             return _error(str(exc), 404, "no_function")
+        found: dict[str, Any] = {}
         if body.concept_id is not None:
             try:
                 found = plan_concepts.get(engine, body.concept_id)
@@ -212,8 +213,17 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         session = chat_q.main_session(engine) or {}
         if chat_q.running(engine, session["id"]) is not None:
             return _error("The AI coach is still answering your previous message.", 409, "busy")
+        # The function rests on the concept's own request message, so writing into it and
+        # answering a question form work as when it was made.
+        number = str(found.get("request_ref") or "").partition(":")[2]
+        message_id = int(number) if number.isdigit() else None
         state = chat_q.set_function(
-            engine, session["id"], fn.id, concept_id=body.concept_id, by=chat_q.BY_ATHLETE
+            engine,
+            session["id"],
+            fn.id,
+            message_id=message_id,
+            concept_id=body.concept_id,
+            by=chat_q.BY_ATHLETE,
         )
         return {"data": {"active": state}}
 

@@ -23,8 +23,6 @@ run of the AI coach never submits them (``vibesynergy_plan_concept_submit``).
 
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
 from datetime import date
 from typing import Any
@@ -63,20 +61,8 @@ def _chat_concept(engine: Engine, concept_id: int) -> dict[str, Any]:
 
 
 def version(concept: dict[str, Any]) -> str:
-    """A short stamp of what the concept holds now: it changes with every write (its items,
-    range and title), also within one clock tick."""
-    body = json.dumps(
-        [
-            concept.get("items"),
-            concept.get("start"),
-            concept.get("end"),
-            concept.get("title"),
-            concept.get("updated_at"),
-        ],
-        sort_keys=True,
-        default=str,
-    )
-    return hashlib.sha256(body.encode()).hexdigest()[:16]
+    """The concept's version stamp (``plan_concepts.version``)."""
+    return plan_concepts.version(concept)
 
 
 def concept_version(engine: Engine, concept_id: int) -> str:
@@ -283,20 +269,28 @@ def apply(
             "A plan revision is running now: apply this when it is done.", "revision_running"
         )
     title = concept["title"] or ""
-    out = plan_concepts.submit(
-        rt.engine,
-        concept_id,
-        reason=f"Applied from the chat with the AI coach: {title}".strip(),
-        author="portal",
-        today=today,
-        horizon_end=horizon_end,
-        own=True,
-        audit={
-            "action": "plan.concept.apply",
-            "client_id": "portal",
-            "detail": {"concept": int(concept_id), "by": "athlete"},
-        },
-    )
+    try:
+        out = plan_concepts.submit(
+            rt.engine,
+            concept_id,
+            reason=f"Applied from the chat with the AI coach: {title}".strip(),
+            author="portal",
+            today=today,
+            horizon_end=horizon_end,
+            own=True,
+            audit={
+                "action": "plan.concept.apply",
+                "client_id": "portal",
+                "detail": {"concept": int(concept_id), "by": "athlete"},
+            },
+            # Compared again inside the revision's transaction: a write that lands after the
+            # checks above changes nothing.
+            expected=shown,
+        )
+    except plan_concepts.ConceptChanged as exc:
+        raise ResultError(
+            "This concept changed after its preview was shown: look at it again.", "changed"
+        ) from exc
     plan_concepts.use_request(
         rt.engine, concept.get("request_ref"), author="portal", concept_id=concept_id
     )

@@ -220,9 +220,24 @@ def start_turn(
             )
         values: dict[str, Any] = {"last_used_at": now}
         if form and form.get("function"):
-            values["function"] = _function_state(
-                form["function"], now, ids[0], form.get("concept_id"), BY_ATHLETE
+            session_row = (
+                conn.execute(select(chat_session).where(chat_session.c.id == session_id))
+                .mappings()
+                .first()
             )
+            current = active_function(session_row, now)
+            if current is not None and current["id"] == form["function"]:
+                # Answers to the same function (its question form): the function goes on
+                # with its request, concept, check and starter; his answers are on this
+                # message and count with the earlier ones.
+                current["used"] = now.isoformat()
+                if form.get("concept_id") and not current.get("concept_id"):
+                    current["concept_id"] = int(form["concept_id"])
+                values["function"] = current
+            else:
+                values["function"] = _function_state(
+                    form["function"], now, ids[0], form.get("concept_id"), BY_ATHLETE
+                )
         conn.execute(update(chat_session).where(chat_session.c.id == session_id).values(**values))
         conn.execute(
             audit_log.insert().values(

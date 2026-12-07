@@ -68,6 +68,30 @@ class ConceptError(ValueError):
     """A concept call that cannot be done, with a message that says why."""
 
 
+class ConceptChanged(ConceptError):
+    """The concept is not the version the caller expected: it was written meanwhile."""
+
+
+def version(concept: dict[str, Any]) -> str:
+    """A short stamp of what a concept (as ``get`` gives it) holds now: it changes with every
+    write (its items, range and title), also within one clock tick."""
+    import hashlib
+    import json
+
+    body = json.dumps(
+        [
+            concept.get("items"),
+            concept.get("start"),
+            concept.get("end"),
+            concept.get("title"),
+            concept.get("updated_at"),
+        ],
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(body.encode()).hexdigest()[:16]
+
+
 def _empty_items() -> dict[str, list[dict[str, Any]]]:
     return {"weeks": [], "targets": [], "sessions": []}
 
@@ -1214,6 +1238,7 @@ def submit(
     approval: str | None = None,
     audit: dict[str, Any] | None = None,
     request_ref: str | None = None,
+    expected: str | None = None,
 ) -> dict[str, Any]:
     """Apply the concept as one plan revision (``plan_revision.apply``: one plan version,
     the feed entry and notice, undo and comments). ``own``: the athlete himself submits, so
@@ -1227,7 +1252,9 @@ def submit(
     revision. ``approval`` (a checked approval reference) is taken there too, and ``audit``
     (``{"action", "client_id", "detail"}``) is written there: both only when the revision
     is really applied. ``request_ref`` (an athlete's message that carries this submit,
-    ``request_usable``) is recorded as used there as well, once."""
+    ``request_usable``) is recorded as used there as well, once. ``expected``: the
+    ``version`` the caller showed; when the concept holds another one in that transaction
+    nothing changes (``ConceptChanged``)."""
     if not (reason or "").strip():
         raise ConceptError("a reason is required: why, in a sentence or two for the athlete")
     found = _open(engine, concept_id, author=author, own=own)
@@ -1259,6 +1286,16 @@ def submit(
     }
 
     def mark(conn: Any, revision_id: int | None, result: dict[str, Any]) -> None:
+        if expected is not None:
+            row = (
+                conn.execute(select(plan_concept).where(plan_concept.c.id == int(concept_id)))
+                .mappings()
+                .first()
+            )
+            if row is None or version(_row(row)) != expected:
+                raise ConceptChanged(
+                    f"concept {concept_id} changed after it was shown: nothing changed"
+                )
         now = utc_now()
         done = conn.execute(
             update(plan_concept)
