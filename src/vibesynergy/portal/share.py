@@ -167,7 +167,9 @@ def expand(pages: list[str] | tuple[str, ...]) -> tuple[str, ...]:
     return tuple(PAGES) if ALL in pages else tuple(pages)
 
 
-ALWAYS = ("/meta",)  # every page needs it
+# Every page needs /meta; a workout on any page opens its exercises from the library (#300),
+# which is product coaching text, nothing of the athlete.
+ALWAYS = ("/meta", "/exercises/library")
 MAX_USES_WRITE_INTERVAL = timedelta(minutes=1)  # last_used_at is refreshed at most this often
 CODE_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,64}")
 

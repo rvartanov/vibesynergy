@@ -140,21 +140,25 @@ function signinHtml(p, data) {
     return `<p class="sub" data-signin="${esc(p)}">${esc(t(SIGNIN_MISSING[s.missing] || SIGNIN_MISSING.no_client_id))}</p>`;
   }
   return `<div class="settings-field" data-signin="${esc(p)}">
-    <div class="settings-save"><button class="btn primary" type="button" data-signin-start="${esc(p)}">${esc(t("Sign in"))}</button></div>
+    ${s.reauth ? `<p><strong>${esc(t(SIGNIN_OUTCOME.reauth))}</strong></p>` : ""}
+    <div class="settings-save"><button class="btn primary" type="button" data-signin-start="${esc(p)}">${esc(t("Sign in with {provider}", { provider: t(PROVIDER_NAMES[p] || p) }))}</button></div>
     <p class="sub">${esc(t("Or sign in with your account instead of a key; the usage then counts against your plan with the provider."))}</p>
-    <div data-signin-paste="${esc(p)}" hidden></div>
+    ${s.flow === "device" ? `<p class="sub">${esc(t("This sign-in is not an official route for other apps and may stop working. An API key always works."))}</p>` : ""}
+    <div data-signin-device="${esc(p)}" aria-live="polite"${s.pending ? "" : " hidden"}>${s.pending ? deviceHtml(p, s.pending) : ""}</div>
   </div>`;
 }
 
-// The second step when the portal runs on another machine than the browser: the provider
-// sends the browser to an address on this computer that does not open; paste it here.
-function pasteHtml(p, url) {
-  const id = `coach-runner-signin-${p}`;
-  return `<p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t("Open the sign-in page"))}</a></p>
-    <label for="${id}">${esc(t("Address after signing in"))}</label>
-    <input class="btn" id="${id}" type="url" autocomplete="off" spellcheck="false" aria-describedby="${id}-hint" placeholder="http://127.0.0.1:…/auth/callback?…">
-    <p class="sub" id="${id}-hint">${esc(t("After signing in, the page that opens will not load. Copy its whole address from the address bar and paste it here."))}</p>
-    <div class="settings-save"><button class="btn primary" type="button" data-signin-finish="${esc(p)}">${esc(t("Finish signing in"))}</button></div>`;
+// The device sign-in: the link and the short code to type there; the portal asks in the
+// background until the account is linked. Nothing to paste, whichever device the browser is on.
+function deviceHtml(p, pending) {
+  return `<ol class="signin-steps">
+      <li><a class="btn" href="${esc(pending.url)}" target="_blank" rel="noopener noreferrer">${esc(t("Open the sign-in page"))}</a></li>
+      <li>${esc(t("Type this code there:"))}
+        <p class="signin-code"><code data-signin-code="${esc(p)}">${esc(pending.code)}</code>
+        <button class="btn" type="button" data-signin-copy="${esc(p)}">${esc(t("Copy code"))}</button></p></li>
+    </ol>
+    <p class="sub" role="status" data-signin-note="${esc(p)}">${esc(t("Waiting for you to sign in. This page carries on by itself."))}</p>
+    <div class="settings-save" data-signin-retry="${esc(p)}" hidden><button class="btn primary" type="button" data-signin-again="${esc(p)}">${esc(t("Try again"))}</button></div>`;
 }
 
 function providerHtml(p, data) {
@@ -565,7 +569,7 @@ function cardHtml(data) {
     ${cachingHtml(data)}
     <h4>${esc(t("Last {days} days", { days: number((data.cache_report || {}).days ?? 30) }))}</h4>
     ${cacheReportHtml(data)}
-    <p class="sub" role="status" aria-live="polite" data-runner-status></p>`;
+    <p class="sub" role="status" aria-live="polite" tabindex="-1" data-runner-status></p>`;
 }
 
 const cleanups = new WeakMap();
@@ -648,7 +652,7 @@ function draw(el, stale, data) {
   cleanups.set(el, () => autosave.unbind());
   bindModelPicker(el, data, say);
   bindLevels(el, data, say);
-  bindSignin(el, say, redraw);
+  bindSignin(el, data, say, redraw);
   // The daily limit (#169): the tick box saves at once, the number with its Save button.
   const saveLimit = async (changes, focus) => {
     try {
@@ -786,63 +790,114 @@ function bindLevels(el, data, say) {
   }
 }
 
-// Sign in instead of a key (#399). On this computer's own 127.0.0.1 address the provider
-// sends the browser back by itself; otherwise the sign-in opens in a new tab and the address
-// it lands on is pasted here. Unlink asks once (it touches access).
-function bindSignin(el, say, redraw) {
+// Sign in instead of a key (#399). OpenAI: the card shows a link and a short code, and asks
+// the server every few seconds until the account is linked or the code runs out (a plain
+// line and Try again). Another provider sends the browser to its sign-in page and back to
+// /auth/callback (?signin= says how it went). Unlink asks once (it touches access).
+const timers = new Set();
+const reason = (error) => t(SIGNIN_OUTCOME[error.code] || error.message);
+
+function stopPolling() {
+  for (const id of timers) clearTimeout(id);
+  timers.clear();
+}
+
+function bindSignin(el, data, say, redraw) {
+  stopPolling();
   const outcome = new URLSearchParams(location.hash.split("?")[1] || "").get("signin");
   if (outcome) {
     say(t(SIGNIN_OUTCOME[outcome] || N("The sign-in did not finish. Try again.")));
     history.replaceState(null, "", location.pathname + location.search + "#/coach/settings");
   }
+  const box = (provider) => el.querySelector(`[data-signin-device="${provider}"]`);
+  const note = (provider) => el.querySelector(`[data-signin-note="${provider}"]`);
+  const finishLink = (next, provider) => {
+    refreshed.delete(provider); // a new account has its own list of models
+    redraw(next);
+    const status = el.querySelector("[data-runner-status]");
+    status.textContent = t(SIGNIN_OUTCOME.ok);
+    status.focus();
+  };
+  const stopWith = (provider, message) => {
+    const line = note(provider);
+    if (line) line.textContent = message;
+    const retry = el.querySelector(`[data-signin-retry="${provider}"]`);
+    if (retry) {
+      retry.hidden = false;
+      retry.querySelector("button").focus();
+    }
+  };
+  const poll = (provider, interval, until) => {
+    const id = setTimeout(async () => {
+      timers.delete(id);
+      if (!el.isConnected || !box(provider) || box(provider).hidden) return;
+      if (Date.now() > until) {
+        stopWith(provider, t("The code has expired. Try again for a new one."));
+        return;
+      }
+      try {
+        const { data } = await post("coach-runner/signin/poll", { provider });
+        if (!el.isConnected) return;
+        if (data.state === "linked") {
+          finishLink(data.overview, provider);
+        } else if (data.state === "expired") {
+          stopWith(provider, t("The code has expired. Try again for a new one."));
+        } else {
+          poll(provider, interval, until);
+        }
+      } catch (error) {
+        if (!el.isConnected) return;
+        stopWith(provider, reason(error));
+      }
+    }, interval * 1000);
+    timers.add(id);
+  };
+  const show = (provider, pending, focus = true) => {
+    const area = box(provider);
+    area.innerHTML = deviceHtml(provider, pending);
+    area.hidden = false;
+    if (focus) area.querySelector("a").focus();
+    area.querySelector(`[data-signin-copy="${provider}"]`).addEventListener("click", async () => {
+      let done = false;
+      try {
+        await navigator.clipboard.writeText(pending.code);
+        done = true;
+      } catch {
+        // no clipboard here: the code is on the screen to read
+      }
+      note(provider).textContent = done ? t("Code copied. Type it on the sign-in page.") : t("Type the code on the sign-in page.");
+    });
+    area.querySelector(`[data-signin-again="${provider}"]`).addEventListener("click", () => begin(provider).catch((error) => say(reason(error))));
+    poll(provider, pending.interval || 5, Date.now() + (pending.expires_in || 900) * 1000);
+  };
+  const begin = async (provider) => {
+    const { data } = await post("coach-runner/signin/start", { provider });
+    if (data.mode === "device") {
+      show(provider, data);
+      return;
+    }
+    const url = signInUrl(data.url, window.location.origin);
+    if (!url) throw new Error("The sign-in address must start with https://");
+    window.location.assign(url);
+  };
   for (const button of el.querySelectorAll("[data-signin-start]")) {
     button.addEventListener("click", async () => {
-      const provider = button.dataset.signinStart;
       button.disabled = true;
       try {
-        const { data } = await post("coach-runner/signin/start", { provider });
-        const url = signInUrl(data.url, window.location.origin);
-        if (!url) throw new Error("The sign-in address must start with https://");
-        if (data.mode === "auto") {
-          window.location.assign(url);
-          return;
-        }
-        const box = el.querySelector(`[data-signin-paste="${provider}"]`);
-        box.innerHTML = pasteHtml(provider, url);
-        box.hidden = false;
-        box.querySelector("a")?.focus();
-        bindFinish(box, provider);
+        await begin(button.dataset.signinStart);
       } catch (error) {
-        say(t(error.message));
+        say(reason(error));
       } finally {
         button.disabled = false;
       }
     });
   }
-  const bindFinish = (box, provider) => {
-    const finish = box.querySelector(`[data-signin-finish="${provider}"]`);
-    const input = box.querySelector("input");
-    finish.addEventListener("click", async () => {
-      input.removeAttribute("aria-invalid");
-      if (!input.value.trim()) {
-        input.setAttribute("aria-invalid", "true");
-        input.focus();
-        say(t("Paste the address first."));
-        return;
-      }
-      finish.disabled = true;
-      try {
-        const { data: next } = await post("coach-runner/signin/paste", { address: input.value.trim() });
-        input.value = "";
-        redraw(next);
-        el.querySelector("[data-runner-status]").textContent = t(SIGNIN_OUTCOME.ok);
-      } catch (error) {
-        input.setAttribute("aria-invalid", "true");
-        say(t(error.message));
-        finish.disabled = false;
-      }
-    });
-  };
+  // A sign-in that was waiting when the page loaded carries on.
+  for (const area of el.querySelectorAll("[data-signin-device]:not([hidden])")) {
+    const provider = area.dataset.signinDevice;
+    const pending = ((data.signin || {})[provider] || {}).pending;
+    if (pending) show(provider, pending, false);
+  }
   for (const button of el.querySelectorAll("[data-signin-unlink]")) {
     button.addEventListener("click", async () => {
       if (!window.confirm(t("Unlink this account? Your AI coach then uses the API key, if one is saved."))) return;

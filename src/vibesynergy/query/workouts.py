@@ -832,13 +832,23 @@ def exercises(engine: Engine) -> dict[str, Any]:
             day = str(local_day)
             entry["first_seen"] = min(entry["first_seen"] or day, day)
             entry["last_seen"] = max(entry["last_seen"] or day, day)
+    from vibesynergy.query import exercise_library
+
+    library = exercise_library.load(engine)
+    for entry in seen.values():
+        # The exercise library's entry for this exercise (#300), or None.
+        code = f"{entry['category']}/{entry['name']}" if entry["name"] else entry["category"]
+        entry["library"] = exercise_library.resolve(library, code)
     catalogue = sorted(seen.values(), key=lambda e: (-e["sessions"], e["label"]))
     return {
         "exercises": catalogue,
+        "library": exercise_library.index(library),
         "catalog": catalog,
         "freshness": _dataset_freshness(engine, "garmin", GARMIN_ACTIVITIES_DATASET),
         "note": "'known' marks a category/variant Garmin's own catalog names; others are shown "
         "with Garmin's own enum turned into readable text. Counts are strength sessions synced "
         "from Garmin, not sets or weight. 'freshness' is the Garmin activities collection. "
-        "'catalog.fingerprint' changes only when a unique category/variant row changes.",
+        "'catalog.fingerprint' changes only when a unique category/variant row changes. "
+        "'library' lists the exercise library (id, category, name); an exercise's 'library' "
+        "is its entry's id, explained in full by vibesynergy_exercises with exercise=<id>.",
     }

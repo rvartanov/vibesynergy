@@ -1519,6 +1519,21 @@ ITEMS: tuple[Item, ...] = (
         "as included in your plan, and Unlink ends it.",
     ),
     Item(
+        "300-exercise-library",
+        "you",
+        "Every exercise in a strength, core or mobility workout now opens to its explanation:"
+        " the main point, how to do it, common mistakes, an easier and a harder version, and "
+        "when to take care. Tap the exercise name in the workout.",
+    ),
+    Item(
+        "300-ai-exercise-library",
+        "ai",
+        "vibesynergy_exercises(exercise=...) returns an exercise's library entry in Dutch and"
+        " English (steps, cue, mistakes, easier and harder version, when to take care), found"
+        " by id, name or Garmin code; without it, it lists the library. The library is the "
+        "knowledge-base articles exercises-strength, -core, -mobility and -activation.",
+    ),
+    Item(
         "405-passkeys",
         "you",
         "You can log in with a passkey: Face ID, a fingerprint or your device's PIN. Add one "

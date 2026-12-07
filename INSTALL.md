@@ -171,27 +171,24 @@ coach → AI providers. For some providers it can also run on your own account: 
 next to the key field (#399). A linked account wins over the key; **Unlink** removes it
 again. Tokens are kept encrypted like the keys and never shown.
 
-**OpenAI: works without any setup.** OpenAI offers "Sign in with ChatGPT" with *ChatGPT plan
-usage* to open-source and locally hosted apps (a preview;
-[developers.openai.com/siwc](https://developers.openai.com/siwc/token-sharing-open-source)).
-VibeSynergy registers itself at the first sign-in and gets its own client id from OpenAI; no
-id of another product is used. What to know:
+**OpenAI: works without any setup, but unofficially.** **Sign in with OpenAI** uses the same
+device-code sign-in as OpenAI's own command-line tool and runs the AI coach on your ChatGPT
+plan instead of API credits. The card shows a link and a short code: open the link on any
+device, type the code, and the card turns to "Signed in" by itself. There is no address to
+copy or paste, whichever machine the browser is on. What to know:
 
-- It needs a ChatGPT plan that allows it, and your consent to "use your ChatGPT plan" in
-  the sign-in. The AI coach's use then counts against that plan, with the
-  limits you set at [chatgpt.com/settings/usage](https://chatgpt.com/settings/usage); the
-  cost report shows those runs as "included in your plan", and the monthly dollar limit
-  covers API-key runs only.
-- OpenAI only sends the browser back to `http://127.0.0.1:<port>/auth/callback` on the
-  computer the browser runs on. When you use the portal on the computer it runs on
-  (`http://127.0.0.1:8447`), that just works. From another device the page after signing in
-  will not load: copy its whole address from the address bar and paste it into the field
-  the portal shows. OpenAI's documentation does not describe this paste step (its own way
-  for a server is to sign in on your computer and copy the credentials over); it uses the
-  same address and code exchange, but it is not a documented route.
-- The token works on OpenAI's Responses API only, streamed, without a few request fields;
-  which models you get is your account's own list. Unlinking revokes the sign-in at OpenAI;
-  you can also disconnect it in your ChatGPT settings.
+- **This route is not official.** OpenAI offers it to its own tool, not to other apps, and it
+  can change or stop working without notice; VibeSynergy uses that tool's public client
+  identifier for it (one named constant in `coach_runner/signin.py`). An API key always
+  works. You use it at your own risk, and it needs a ChatGPT plan that allows it.
+- The AI coach's use counts against your plan, with the limits you set at
+  [chatgpt.com/settings/usage](https://chatgpt.com/settings/usage); the cost report shows
+  those runs as "included in your plan", and the monthly dollar limit covers API-key runs
+  only.
+- The token goes to the ChatGPT backend's Responses endpoint, streamed; which models you get
+  is your account's own list. The code is valid for 15 minutes, then the card says so and
+  **Try again** gives a new one. Unlinking revokes the sign-in at OpenAI where it can; you
+  can also disconnect it in your ChatGPT settings.
 - To switch it off: `[coach_runner.signin.openai] enabled = false` in the config.
 
 **Anthropic: not offered to other apps.** Anthropic does not allow other apps to offer
