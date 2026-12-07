@@ -992,8 +992,7 @@ def choice_problems(
             {
                 "kind": "no_race",
                 "text": "without a main race only a method that works without a race; "
-                + (f"{method} needs a race" if method else "choose a method")
-                + " (a method for a plan without a race: #287)",
+                + (f"{method} needs a race" if method else "choose a method"),
             }
         )
     return out
@@ -4189,8 +4188,9 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     current = info["settings"]
     race = _race_date(current, info["races"])
     if (current.get("goal") or {}).get("none"):
-        # A plan without a race (#339) needs a method that works without one (#287).
-        raise ValueError("no main race: a plan without a race needs a method for it (#287)")
+        # A plan without a race (#339, #287) is made by the AI coach from the method's
+        # article; this builder only builds towards a race.
+        raise ValueError("no main race: ask the AI coach in the chat for a plan without a race")
     if race is None or race <= today:
         raise ValueError("choose a race in the future first")
     goal = current.get("goal") or {}
