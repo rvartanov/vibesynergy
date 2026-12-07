@@ -28,6 +28,7 @@ from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import (
     analysis,
     daily_advice,
+    fitness_model,
     injury_assessment,
     journal,
     latency,
@@ -1177,7 +1178,7 @@ def _attention(
             ),
             "#/training",
         )
-    if load.get("form") == "overreaching risk":
+    if load.get("form") == fitness_model.OVERREACHING:
         add(
             "warn",
             "training",

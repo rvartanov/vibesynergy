@@ -118,6 +118,8 @@ def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
         "load": {
             "form": board["load"].get("form"),
             "tsb": board["load"].get("tsb"),
+            # The form bands the label and the safety rules use (the knowledge base's, #281).
+            "form_bands": board["load"].get("form_bands"),
             "acwr": board["load"].get("acwr"),
             "ctl": board["load"].get("ctl"),
             "ramp": board["load"].get("ctl_ramp_7d"),

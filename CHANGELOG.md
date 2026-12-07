@@ -21,6 +21,15 @@ The short "What changed" the portal shows after an update is in
   focus session on one area. Each exercise has a cue, its hold or reps and a lighter and a
   harder variant, and every session reaches the watch as a mobility workout. They arrive with
   `vibesynergy kb sync`. A knowledge-base article may now be up to 100,000 characters long.
+- The absolute form bands (fresh, neutral, optimal training, overreaching risk) now come from
+  the knowledge-base article `form-zones`, in an `[absolute]` table (in the product seed, so
+  `vibesynergy kb sync --apply` brings it to an existing install), instead of fixed numbers
+  in the code (#281). The label on your load, the attention alert and the -30 line in the form
+  chart all read the same one, so they always show the same bands. The numbers are the same
+  as before; change them with `vibesynergy_kb_propose_change`. Until the table is in your
+  article, the product seed's table is used and `form_bands.source` says `fallback`. Your AI
+  coach now also gets deep form as a signal (today's form, its band, since when form has been
+  below the deep bound), not as a rule: it weighs it itself.
 - Concept plans for an AI coach (#382, second step), and two knowledge-base read tools (#83,
   #81): an AI app opens a concept for a date range with your request, writes weeks and
   sessions into it, checks it with the plan checks and shows the preview, all without
