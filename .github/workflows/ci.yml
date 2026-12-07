@@ -84,7 +84,7 @@ jobs:
           VIBESYNERGY_A11Y_REQUIRED: "1"
       # Settings tabs, start page blocks and the quick log (#209: these ran nowhere before).
       # tests/test_browser_tests_in_ci.py fails when a browser test file is in no step.
-      - run: uv run --with playwright pytest tests/test_settings_tabs.py tests/test_start_page_browser.py tests/test_portal_quicklog.py tests/test_share_address_browser.py -q
+      - run: uv run --with playwright pytest tests/test_settings_tabs.py tests/test_start_page_browser.py tests/test_portal_quicklog.py tests/test_share_address_browser.py tests/test_passkey_browser.py -q
         env:
           VIBESYNERGY_A11Y_REQUIRED: "1"
       # A real CalDAV server: Radicale, a test-only tool run as its own process.

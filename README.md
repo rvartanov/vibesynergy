@@ -65,7 +65,7 @@ plan builder), but using it with an AI coach is recommended.
   the workout.
 - **Your machine, your data.** It runs on your own computer, as a container or with `uv`.
   Your data stays in your data folder and never leaves it unless you connect a service
-  yourself. Tokens are stored encrypted; sign-in has an optional second step. The portal is
+  yourself. Tokens are stored encrypted; sign-in has an optional second step, or a passkey (Face ID, fingerprint or the device's PIN). The portal is
   in Dutch and English.
 
 ## Planned
