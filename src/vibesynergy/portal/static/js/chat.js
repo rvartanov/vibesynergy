@@ -37,6 +37,10 @@ const DOING = [
   [/^vibesynergy_(activit|intervals|compare|similar|bests|training|volume|intensity|distribution)/, N("Looking at your training")],
   [/^vibesynergy_(sleep|recovery|today|day|notes|injuries|body|blood|checkin|baselines|trend|fitness)/, N("Looking at your recovery and diary")],
 ];
+// A restart of the app interrupted the answer at a safe point (#422): what it made is kept,
+// and a function the athlete started goes on below by itself, once.
+const RESTART_KEPT = N("A restart of the app interrupted this answer. What I did so far is kept; ask me to go on.");
+const RESTART_RESUMED = N("A restart of the app interrupted this answer. What I did so far is kept and I go on below.");
 const NOTES = {
   max_rounds: N("I stopped here: this answer reached its step limit. Ask me to go on."),
   max_output: N("I stopped here: this answer reached its length limit. Ask me to go on."),
@@ -47,7 +51,12 @@ const NOTES = {
   stopped: N("Stopped."),
   error: N("The AI coach could not answer. Try again."),
   interrupted: N("This answer was cut off when the server restarted. Try again."),
+  restart: RESTART_KEPT,
+  restart_kept: RESTART_KEPT,
+  restart_resumed: RESTART_RESUMED,
 };
+const PLAN_PARTIAL_RESUMED = N("The concept has {written} of {weeks} weeks so far.");
+const RESUMED_TURN = N("Going on by itself after the restart.");
 
 // A turn stopped (#382 step 3c) while the plan was not whole yet: why, and how far it got.
 const PLAN_PARTIAL = N("The plan is not finished: the concept has {written} of {weeks} weeks; {missing} still missing. What I wrote is kept; ask me to go on and I finish it.");
@@ -57,6 +66,7 @@ function noteText(note) {
   if (partial) {
     const [written, weeks] = [Number(partial[1]), Number(partial[2])];
     const why = NOTES[partial[3]] ? `${t(NOTES[partial[3]])} ` : "";
+    if (partial[3] === "restart_resumed") return why + t(PLAN_PARTIAL_RESUMED, { written, weeks });
     return why + t(PLAN_PARTIAL, { written, weeks, missing: weeks - written });
   }
   return NOTES[note] ? t(NOTES[note]) : "";
@@ -171,7 +181,8 @@ function messageNode(message) {
   node.dataset.chatId = String(message.id);
   node.dataset.chatSeq = String(message.seq);
   node.append(el("h3", "visually-hidden", mine ? t("You") : t("AI coach")));
-  node.append(el("p", "chat-text", message.text || ""));
+  // A turn that went on by itself after a restart: its own line, not the note to the AI coach.
+  node.append(el("p", "chat-text", mine && message.form?.resume_of ? t(RESUMED_TURN) : message.text || ""));
   const doingLine = el("p", "sub chat-doing");
   doingLine.hidden = true;
   node.append(doingLine);
