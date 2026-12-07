@@ -71,6 +71,9 @@ PUBLICATION_KEYS = (
     "label_stats",
     "label_quote",
 )
+# [server] keys Settings → System → Addresses may change (#231). Aliases and the redirect
+# stay in the file.
+SERVER_KEYS = ("public_url", "canonical_url", "share_links")
 MAIL_KEYS = (
     "smtp_host",
     "smtp_port",
@@ -88,9 +91,9 @@ def apply_changes(path: Path, changes: dict[str, Any]) -> Settings:
     """Apply ``changes`` to the config file and return the new settings.
 
     ``changes`` may hold ``user``, ``sources`` ({id: {enabled, datasets}}), ``schedule``
-    ({id: minutes}), ``best_source`` ({prefix: [sources]}) and ``portal``. A value of None
-    removes the setting (back to the default). Raises ConfigError and leaves the file as it
-    was when a change is unknown or the result is invalid.
+    ({id: minutes}), ``best_source`` ({prefix: [sources]}), ``portal`` and ``server``. A
+    value of None removes the setting (back to the default). Raises ConfigError and leaves
+    the file as it was when a change is unknown or the result is invalid.
     """
     document = tomlkit.parse(path.read_text()) if path.exists() else tomlkit.document()
     unknown = set(changes) - {
@@ -104,10 +107,12 @@ def apply_changes(path: Path, changes: dict[str, Any]) -> Settings:
         "dropfolder",
         "ai",
         "publication",
+        "server",
     }
     if unknown:
         raise ConfigError(f"these settings can't be changed here: {', '.join(sorted(unknown))}")
     _merge(document, "user", changes.get("user"), USER_KEYS)
+    _merge(document, "server", changes.get("server"), SERVER_KEYS)
     _merge(document, "portal", changes.get("portal"), PORTAL_KEYS)
     _merge(document, "alerts", changes.get("alerts"), ALERT_KEYS)
     if changes.get("alerts"):
