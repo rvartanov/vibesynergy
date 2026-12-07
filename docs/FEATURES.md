@@ -922,6 +922,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   yourself may take more steps than a normal answer (its own ceilings), and the monthly cap
   still holds. Without an AI coach the block says so and links to the setting; the builder
   below it works as before.
+  A chat without messages opens with a short introduction (fixed text, not written by the
+  AI coach, so also shown when the chat is off): grouped example questions that fill the
+  message field when pressed, without sending and without replacing what you typed.
 - **Model picker** (Settings → AI coach → Tasks, #295, #291): the model comes from the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with a refresh button and the time of the last fetch. When a fetch fails
