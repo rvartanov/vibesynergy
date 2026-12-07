@@ -34,7 +34,7 @@ Nothing here decides what the plan should be: the AI session does, with the athl
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, insert, select, update
@@ -221,34 +221,41 @@ def listing(engine: Engine, status: str | None = OPEN, limit: int = 20) -> list[
 # --- the athlete's own message behind a request --------------------------------------------------
 
 
-def _comment_text(engine: Engine, number: int) -> str | None:
-    """The text of the athlete's own comment on a change (``author`` user), else None."""
+Message = tuple[str, datetime]  # (text, when he wrote or last changed it)
+
+
+def _comment_text(engine: Engine, number: int) -> Message | None:
+    """The athlete's own comment on a change (``author`` user), else None."""
     from vibesynergy.store.schema import change_comment
 
     with engine.connect() as conn:
-        return conn.execute(
-            select(change_comment.c.text).where(
+        row = conn.execute(
+            select(change_comment.c.text, change_comment.c.at).where(
                 change_comment.c.id == number, change_comment.c.author == "user"
             )
-        ).scalar()
+        ).first()
+    return None if row is None else (row.text, row.at)
 
 
-def _reply_text(engine: Engine, number: int) -> str | None:
-    """The text of the athlete's own reply in the coach feed (``author`` user), else None."""
+def _reply_text(engine: Engine, number: int) -> Message | None:
+    """The athlete's own reply in the coach feed (``author`` user), else None."""
     from vibesynergy.store.schema import coach_reply
 
     with engine.connect() as conn:
-        return conn.execute(
-            select(coach_reply.c.text).where(
+        row = conn.execute(
+            select(coach_reply.c.text, coach_reply.c.at, coach_reply.c.updated_at).where(
                 coach_reply.c.id == number, coach_reply.c.author == "user"
             )
-        ).scalar()
+        ).first()
+    return None if row is None else (row.text, row.updated_at or row.at)
 
 
 # How each kind of ``request_ref`` is checked: the message must exist and be the athlete's.
 # ``chat:<id>`` (the chat window, #382 step 3) has no stored messages yet: add its check
-# here once it has; until then a chat reference is kept but not verified.
-VERIFY: dict[str, Callable[[Engine, int], str | None]] = {
+# here once it has (text and time); until then a chat reference is kept but not verified.
+# Every kind then follows the same two rules for applying at once (``request_usable``):
+# the message is at most ``APPROVAL_HOURS`` old, and one message carries one submit.
+VERIFY: dict[str, Callable[[Engine, int], Message | None]] = {
     "comment": _comment_text,
     "reply": _reply_text,
 }
@@ -278,8 +285,42 @@ def request_message(engine: Engine, ref: str | None) -> dict[str, Any] | None:
     check = VERIFY.get(kind)
     if check is None or not number.isdigit():
         return None
-    text = check(engine, int(number))
-    return None if text is None else {"ref": ref, "text": " ".join(str(text).split())}
+    found = check(engine, int(number))
+    if found is None:
+        return None
+    return {"ref": ref, "text": " ".join(str(found[0]).split()), "at": found[1]}
+
+
+REQUEST_USED = "plan.request_ref.used"
+
+
+def _ref_used(conn: Any, ref: str) -> bool:
+    return (
+        conn.execute(
+            select(audit_log.c.id).where(
+                audit_log.c.action == REQUEST_USED, audit_log.c.target == ref
+            )
+        ).first()
+        is not None
+    )
+
+
+def request_usable(engine: Engine, ref: str | None) -> str | None:
+    """Why the athlete's message behind ``ref`` cannot carry a submit at once, or None when
+    it can: it must be his and checkable, at most ``APPROVAL_HOURS`` old (the window of an
+    approval: an old ask is no ask), and not used by an earlier submit (one message, one
+    change, as an approval)."""
+    from vibesynergy.query.plan_proposals import APPROVAL_HOURS
+
+    message = request_message(engine, ref)
+    if message is None or ref is None:
+        return "request_ref is not a message of the athlete that can be checked"
+    if message["at"] is None or message["at"] < utc_now() - timedelta(hours=APPROVAL_HOURS):
+        return f"request_ref {ref} is older than {APPROVAL_HOURS} hours"
+    with engine.connect() as conn:
+        if _ref_used(conn, ref):
+            return f"request_ref {ref} already carried another submit"
+    return None
 
 
 # --- opening ------------------------------------------------------------------------------------
@@ -1137,6 +1178,7 @@ def submit(
     own: bool,
     approval: str | None = None,
     audit: dict[str, Any] | None = None,
+    request_ref: str | None = None,
 ) -> dict[str, Any]:
     """Apply the concept as one plan revision (``plan_revision.apply``: one plan version,
     the feed entry and notice, undo and comments). ``own``: the athlete himself submits, so
@@ -1149,7 +1191,8 @@ def submit(
     only while it is still open: a second submit of the same concept makes no second
     revision. ``approval`` (a checked approval reference) is taken there too, and ``audit``
     (``{"action", "client_id", "detail"}``) is written there: both only when the revision
-    is really applied."""
+    is really applied. ``request_ref`` (an athlete's message that carries this submit,
+    ``request_usable``) is recorded as used there as well, once."""
     if not (reason or "").strip():
         raise ConceptError("a reason is required: why, in a sentence or two for the athlete")
     found = _open(engine, concept_id, author=author, own=own)
@@ -1214,6 +1257,21 @@ def submit(
         )
         if approval:
             plan_proposals.use_in(conn, approval, author)
+        if request_ref:
+            if _ref_used(conn, request_ref):
+                raise ConceptError(
+                    f"request_ref {request_ref} already carried another submit: nothing changed"
+                )
+            conn.execute(
+                audit_log.insert().values(
+                    at=utc_now(),
+                    actor="mcp",
+                    action=REQUEST_USED,
+                    author=author,
+                    target=request_ref,
+                    detail={"concept": int(concept_id), "revision": revision_id},
+                )
+            )
         if audit:
             conn.execute(
                 audit_log.insert().values(

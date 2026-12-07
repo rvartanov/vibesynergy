@@ -130,7 +130,8 @@ cannot be met and why. Show the athlete the preview (`vibesynergy_plan_concept`)
 it (`vibesynergy_plan_concept_submit`: one revision with entry, notice and undo) or keep it
 as a concept. Nothing reaches the plan, the calendar or a device before the submit. The
 primary AI coach's submit applies at once with `approval_id`; VibeSynergy's own AI coach's
-when the concept's `request_ref` is a comment or reply the athlete wrote; an app's when the
+when the concept's `request_ref` is a recent comment or reply the athlete wrote (at most 48
+hours old, one message for one submit); an app's when the
 athlete allowed it to apply what he agreed to in the chat (`athlete_confirmed` with his
 words in `confirmation`). Otherwise it stays a concept. Changes to agreements and the
 athlete's own sessions become proposals. A concept kept for later stays usable: what moved

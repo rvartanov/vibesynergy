@@ -216,8 +216,9 @@ def register(kit: ToolKit) -> None:
         Who applies it at once: the athlete's own agent; the primary AI coach with
         approval_id (his approval, taken only when the revision is applied); VibeSynergy's
         own AI coach when the concept's request_ref is a comment or reply the athlete
-        wrote; an app set as primary AI coach when the athlete switched on "May apply plan
-        changes I agreed to in the chat" for it, with athlete_confirmed=true and
+        wrote in the last 48 hours that no earlier submit used (one message, one
+        submit); an app set as primary AI coach when the athlete switched on "May apply
+        plan changes I agreed to in the chat" for it, with athlete_confirmed=true and
         confirmation (his own words of yes). Otherwise nothing changes and it stays a
         concept for the athlete to apply himself (status concept); an advisory AI coach's
         concept always does. Only the concept's author or the athlete's own agent submits
@@ -242,6 +243,7 @@ def register(kit: ToolKit) -> None:
             )
         approval = None
         audit = None
+        request_ref = None
         why = "own"
         if role == roles.OWN:
             pass
@@ -253,9 +255,9 @@ def register(kit: ToolKit) -> None:
         elif (
             role == roles.PRIMARY
             and client == roles.RUNNER_CLIENT
-            and plan_concepts.request_message(engine, found.get("request_ref")) is not None
+            and plan_concepts.request_usable(engine, found.get("request_ref")) is None
         ):
-            why = "request"
+            why, request_ref = "request", found["request_ref"]
             audit = {
                 "action": "plan.concept.apply",
                 "client_id": client,
@@ -315,6 +317,7 @@ def register(kit: ToolKit) -> None:
             own=role == roles.OWN,
             approval=approval,
             audit=audit,
+            request_ref=request_ref,
         )
         proposals: list[dict[str, Any]] = []
         for name, arguments in out.pop("held_calls"):
@@ -380,7 +383,7 @@ def register(kit: ToolKit) -> None:
             return "The confirmation does not read as an explicit yes from the athlete."
         return (
             "It applies at once with the athlete's approval_id, for VibeSynergy's own AI "
-            "coach when request_ref is his comment or reply, or for an app he allowed to "
-            "apply what he agreed to in the chat (athlete_confirmed and confirmation); else "
-            "he applies it himself."
+            "coach when request_ref is his recent comment or reply not used before, or for "
+            "an app he allowed to apply what he agreed to in the chat (athlete_confirmed "
+            "and confirmation); else he applies it himself."
         )

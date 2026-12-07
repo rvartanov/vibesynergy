@@ -247,12 +247,12 @@ def _reply(runtime: Any, text: str) -> int:
         ).scalar_one()
 
 
-def _comment(runtime: Any, text: str, author: str = "user") -> int:
+def _comment(runtime: Any, text: str, author: str = "user", at: datetime = FROZEN_NOW) -> int:
     """A made-up comment on a change."""
     with runtime.engine.begin() as conn:
         return conn.execute(
             change_comment.insert()
-            .values(subject="plan_revision", subject_id=1, at=FROZEN_NOW, author=author, text=text)
+            .values(subject="plan_revision", subject_id=1, at=at, author=author, text=text)
             .returning(change_comment.c.id)
         ).scalar_one()
 
@@ -377,6 +377,37 @@ def test_the_coach_runner_applies_on_the_athlete_s_own_message(runtime, frozen) 
             select(audit_log.c.target).where(audit_log.c.action == "plan.concept.apply")
         ).scalars()
         assert list(audited) == [f"plan_concept:{asked['id']}"]
+
+
+def test_the_coach_runner_s_ref_is_recent_and_used_once(runtime, frozen) -> None:
+    from vibesynergy.mcp import roles
+
+    _plan(runtime)
+    call = _mcp(runtime, roles.PRIMARY, client=roles.RUNNER_CLIENT)
+    # An old message of the athlete: it stays a concept.
+    old = _comment(runtime, "An old made-up ask.", at=FROZEN_NOW - timedelta(hours=49))
+    stale = _open(call, request_ref=f"comment:{old}")
+    _write_run(call, stale)
+    out = call("vibesynergy_plan_concept_submit", concept_id=stale, reason="made-up")
+    assert out["status"] == "concept"
+    # A recent one carries one submit; a second concept on the same message stays a concept.
+    fresh = f"comment:{_comment(runtime, 'A recent made-up ask.')}"
+    first = _open(call, request_ref=fresh)
+    _write_run(call, first)
+    applied = call("vibesynergy_plan_concept_submit", concept_id=first, reason="As asked.")
+    assert applied["status"] == "applied"
+    second = _open(call, request_ref=fresh)
+    _write_run(call, second, days=4)
+    again = call("vibesynergy_plan_concept_submit", concept_id=second, reason="made-up")
+    assert again["status"] == "concept"
+    assert plan_concepts.request_usable(runtime.engine, fresh) == (
+        f"request_ref {fresh} already carried another submit"
+    )
+    with runtime.engine.connect() as conn:
+        used = conn.execute(
+            select(audit_log.c.target).where(audit_log.c.action == plan_concepts.REQUEST_USED)
+        ).scalars()
+        assert list(used) == [fresh]
 
 
 def test_an_app_applies_with_the_chat_setting_and_the_athlete_s_yes(runtime, frozen) -> None:

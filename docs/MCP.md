@@ -1544,7 +1544,10 @@ check work on the plan as it would be once applied, without writing it.
   for any revision. Who applies at once: the athlete's own agent; the primary AI coach with
   `approval_id` (the approval is taken only when the revision is applied, not when the
   submit waits or fails); VibeSynergy's own AI coach (`coach-runner`) when the concept's
-  `request_ref` is a comment or reply the athlete wrote; an app set as primary AI coach
+  `request_ref` is a comment or reply the athlete wrote, at most 48 hours old and not used
+  by an earlier submit (its use is recorded as `plan.request_ref.used` in the revision's
+  transaction, so one message carries one submit; a `chat:<id>` reference follows the same
+  rules once chat messages are stored); an app set as primary AI coach
   when the athlete switched on "May apply plan changes I agreed to in the chat" for it and
   the call carries `athlete_confirmed=true` and his words of yes in `confirmation`
   (audited as `plan.chat_change.apply`). Otherwise, and always for an advisory AI coach,
