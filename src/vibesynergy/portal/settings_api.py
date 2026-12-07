@@ -55,7 +55,7 @@ from vibesynergy.query import (
     views,
 )
 from vibesynergy.query import best_source as best_source_q
-from vibesynergy.query.publication_format import DEFAULT_CLOSER, DEFAULT_OPENER, LABELS
+from vibesynergy.query.publication_format import LABELS
 from vibesynergy.query.publication_plugins import COLLECTIONS, PROVIDERS, THEMES, quotes_left
 from vibesynergy.runtime import Runtime
 from vibesynergy.sources import oauth as source_oauth
@@ -531,13 +531,9 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                     rt, on_disk.publication.get("quote_themes", list(THEMES))
                 ),
                 "themes": list(THEMES),
-                "opener": on_disk.publication.get("opener") or DEFAULT_OPENER,
-                "closer": on_disk.publication.get("closer") or DEFAULT_CLOSER,
                 "label_stats": on_disk.publication.get("label_stats"),
                 "label_quote": on_disk.publication.get("label_quote"),
                 "defaults": {
-                    "opener": DEFAULT_OPENER,
-                    "closer": DEFAULT_CLOSER,
                     "labels": {
                         lang: {k: LABELS[lang][k] for k in ("stats", "quote")} for lang in LABELS
                     },

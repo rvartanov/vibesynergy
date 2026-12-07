@@ -453,37 +453,12 @@ function showStravaConnectResult(view, query) {
   history.replaceState(null, "", `#/${path}${next ? `?${next}` : ""}`);
 }
 
-const OPENER_TOKEN = /^\[\/\*.*\]$/;
-const CLOSER_TOKEN = /^\[.*\*\/\]$/;
 const LABEL_FORBIDDEN = /[\[\]:]|\n/;
 
 function publicationFieldError(section, field) {
   const raw = section.querySelector(`[name=${field}]`)?.value ?? "";
   const value = raw.trim();
   if (!value) return null;
-  if (field === "opener") {
-    if (value.length > 100) return t("Opening line must be at most 100 characters.");
-    if (
-      !value.startsWith("[/*")
-      || !value.endsWith("]")
-      || value.endsWith("*/]")
-      || CLOSER_TOKEN.test(value)
-      || !OPENER_TOKEN.test(value)
-    ) {
-      return t("Opening line must start with [/* and end with ], on one line.");
-    }
-    return null;
-  }
-  if (field === "closer") {
-    if (value.length > 100) return t("Closing line must be at most 100 characters.");
-    if (!value.startsWith("[") || !value.endsWith("*/]") || !CLOSER_TOKEN.test(value)) {
-      return t("Closing line must start with [ and end with */], on one line.");
-    }
-    if (OPENER_TOKEN.test(value)) {
-      return t("Closing line must not use the same shape as the opening line.");
-    }
-    return null;
-  }
   if (field.startsWith("label_")) {
     if (value.length > 40) return t("Section name must be at most 40 characters.");
     if (LABEL_FORBIDDEN.test(value)) {
@@ -498,7 +473,7 @@ function validatePublication(publication) {
   if (publication.querySelector("[name=publish_target]") && !publication.querySelector("[name=publish_target]:checked")) {
     return t("Choose at least one place to publish to.");
   }
-  for (const field of ["opener", "closer", "label_stats", "label_quote"]) {
+  for (const field of ["label_stats", "label_quote"]) {
     const message = publicationFieldError(publication, field);
     if (message) return message;
   }
@@ -522,7 +497,7 @@ function publicationChanges(publication) {
     pub.quote_sources = [...publication.querySelectorAll("[name=quote_source]:checked")].map((item) => item.value);
     pub.quote_providers = [...publication.querySelectorAll("[name=quote_provider]:checked")].map((item) => item.value);
   }
-  for (const name of ["opener", "closer", "label_stats", "label_quote"]) {
+  for (const name of ["label_stats", "label_quote"]) {
     if (has(name)) pub[name] = text(name);
   }
   return { publication: pub };

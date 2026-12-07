@@ -31,8 +31,8 @@ LEGACY_OPENER = publication_format.LEGACY_OPENER
 LEGACY_CLOSER = publication_format.LEGACY_CLOSER
 
 
-def owned_block(body: str, publication: dict | None = None) -> str:
-    return publication_format.wrap_owned(body, publication or {})
+def owned_block(body: str) -> str:
+    return publication_format.wrap_owned(body)
 
 
 class FakeProvider:
@@ -185,7 +185,10 @@ def test_publishing_does_not_need_an_assessment(runtime):
     item = publication.preview(runtime, "garmin:1", "garmin", client=FakeProvider(""))
     assert item["state"] == "ready"
     assert "AI" not in item["owned_block"]
-    assert item["owned_block"].endswith("[ http://vibesynergy.nl/ */]")
+    assert item["owned_block"].endswith(
+        "[ https://github.com/rvartanov/vibesynergy - Your data, your health, your potential. */]"
+    )
+    assert item["description"].endswith(item["owned_block"])
 
 
 def test_missing_garmin_fields_leave_their_lines_out(runtime):
@@ -749,23 +752,40 @@ def test_legacy_vibesynergy_block_is_rewritten_with_byte_identical_user_text(run
     assert fake.text == item["description"]
 
 
-def test_changed_markers_still_find_and_rewrite_without_duplicates(runtime):
+def test_earlier_closer_is_replaced_by_the_fixed_closing_line(runtime):
     ready(runtime)
     only_stats(runtime)
-    custom = {"opener": "[/* Custom opener]", "closer": "[Custom closer */]"}
-    config_edit.apply_changes(runtime.settings.config_path, {"publication": custom})
+    # A custom value in an old config file is ignored: the line is fixed.
+    config = runtime.settings.config_path
+    text = config.read_text()
+    assert "[publication]" in text
+    config.write_text(
+        text.replace(
+            "[publication]\n",
+            '[publication]\ncloser = "[Custom closer */]"\nopener = "[/* Custom opener]"\n',
+            1,
+        )
+    )
     fake = FakeProvider()
     item = publication.preview(runtime, "garmin:1", "garmin", client=fake)
     publication.publish(runtime, "garmin:1", "garmin", item["preview_version"], client=fake)
-    old_owned = item["owned_block"]
-    config_edit.apply_changes(
-        runtime.settings.config_path,
-        {"publication": {"opener": "[/* New opener]", "closer": "[New closer */]"}},
-    )
+    assert item["owned_block"].startswith(DEFAULT_OPENER)
+    assert item["owned_block"].endswith(DEFAULT_CLOSER)
+    old_owned = item["owned_block"].replace(DEFAULT_CLOSER, "[ http://example.test/ */]")
+    fake.text = f"Human note\n\n{old_owned}"
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            publication_ledger.update()
+            .where(
+                publication_ledger.c.source == "garmin",
+                publication_ledger.c.source_id == "1",
+            )
+            .values(owned_block=old_owned)
+        )
     again = publication.preview(runtime, "garmin:1", "garmin", client=fake)
-    assert again["owned_block"].startswith("[/* New opener]")
-    assert again["owned_block"] != old_owned
+    assert again["owned_block"] == item["owned_block"]
     assert again["description"].count("[/*") == 1
+    assert again["description"].count("*/]") == 1
     publication.publish(runtime, "garmin:1", "garmin", again["preview_version"], client=fake)
     final = publication.preview(runtime, "garmin:1", "garmin", client=fake)
     publication.unpublish(runtime, "garmin:1", "garmin", final["preview_version"], client=fake)
@@ -805,10 +825,6 @@ def test_custom_section_names_in_compose(runtime, monkeypatch):
 @pytest.mark.parametrize(
     "publication_values, message",
     [
-        ({"opener": "bad"}, "opener"),
-        ({"closer": "bad"}, "closer"),
-        ({"opener": "[/*" + "x" * 98}, "100 characters"),
-        ({"closer": "[" + "x" * 98 + " */]"}, "100 characters"),
         ({"label_stats": "x" * 41}, "40 characters"),
     ],
 )
@@ -820,7 +836,7 @@ def test_invalid_publication_settings_rejected(tmp_path, publication_values, mes
         load_settings(cfg)
 
 
-def test_settings_api_rejects_invalid_publication_markers(runtime, tmp_path):
+def test_settings_api_has_no_opener_or_closer_setting(runtime, tmp_path):
     from dataclasses import replace
 
     from fastapi.testclient import TestClient
@@ -958,12 +974,9 @@ def test_two_closers_after_one_opener_use_the_first_closer():
 
 
 def test_default_opener_and_closer_marker_rules():
-    publication_format.validate_opener("[/*]")
     assert publication_format._is_opener_line("[/*]")
     assert not publication_format._is_closer_line("[/*]")
     assert not publication_format._is_opener_line(DEFAULT_CLOSER)
-    with pytest.raises(ConfigError, match="must not end with"):
-        publication_format.validate_opener("[/* x */]")
     assert publication_format._is_closer_line("[/* x */]")
     assert not publication_format._is_opener_line("[/* x */]")
 
