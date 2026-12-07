@@ -71,11 +71,11 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
 
 ## The harness contract
 
-Decided on 17-11-2026 (#88): every AI call goes through the harness, with fixed rules, a
-fixed prompt and a fixed output contract, so the coach works the same way every time and
+Every AI call goes through the harness (#88), with fixed rules, a fixed prompt and a fixed
+output contract, so the coach works the same way every time and
 with every model.
 
-### Audit: every model call (17-11-2026)
+### Every model call
 
 There is one place in the code that calls a model: `runner._loop` (`model.create`). Nothing
 else imports a model client. `runner.run` is reached from the scheduler (`schedule.handle`),
@@ -97,20 +97,15 @@ activity's insight (`vibesynergy coach redo insight <activity_id>`, or
 | advice run (#89, #90) | the `morning` task at 07:00 and, for new data, `morning`, `injury`, `checkin` or `evening` | yes | yes | yes, with `safety` and the target day |
 | Daily review narrative (`query/daily_coach.py`) | no model: `narrative_enabled` is false and the text is fixed | – | – | – |
 
-Gaps found and closed in #88:
+Guarantees:
 
-1. **A job outside the registry could run** without a context chain or a contract
-   (`_preloaded` returned nothing, `contract_issues` returned no issues). Now `runner.run`
-   refuses any job that is not a live model task, before a model client exists.
-2. **The contract was reported, not enforced**: issues went to the log and the entry was
-   mailed anyway. Required fields were declared and never checked. Now see below.
-3. **The rules had no version.** `RUNNER_RULES` was a constant; a change left no trace on
-   the run. Now `RULES_VERSION`, pinned to the text by a test, and a stamp on every run and
-   entry.
-4. **An MCP coach had a different harness**: `vibesynergy_coach_prompt` served only the
-   article, not the rules the runner appends, no context and no contract, and
-   `vibesynergy_coach_write` accepted anything with a summary. Now one source for all.
-5. **The safety block held only the injury log.**
+1. `runner.run` refuses any job that is not a live model task, before a model client
+   exists, so nothing runs without a context chain and a contract.
+2. The contract is enforced, not only reported: see below.
+3. The rules have a version, `RULES_VERSION`, pinned to the text by a test, and every run
+   and entry carries its stamp.
+4. An MCP coach gets the same harness: the same rules, context and contract come from one
+   source.
 
 ### Rules any model can follow
 
@@ -214,7 +209,7 @@ The base block `safety` (version 4) is in every task's context and carries:
 
 Each part is built on its own: an empty injury log does not hide a floor that fired, and a
 part that fails says so and leaves the rest. The insight task writes a public line, so its
-safety block is the injury log only, as before.
+safety block is the injury log only.
 
 ### The activity in the context (#158)
 
@@ -304,16 +299,14 @@ harness:
    warning, so the Coach page and `vibesynergy_coach_entries` show which entries followed
    the current harness.
 
-Still open (follow-up): the harness stamp on `vibesynergy_coach_threshold_propose`,
-`vibesynergy_coach_memory_write`, `vibesynergy_model_run_write` and the plan writes. Those
-tools validate their own input and refuse what is invalid, and each call is audit-logged
-with its client; they do not record the harness version yet.
+`vibesynergy_coach_threshold_propose`, `vibesynergy_coach_memory_write`,
+`vibesynergy_model_run_write` and the plan writes carry no harness stamp: they validate
+their own input and refuse what is invalid, and each call is audit-logged with its client.
 
 ### The fallback rules
 
 The fixed rules (`query/safety_floor.py`, `query/dashboard.py`) are what the page shows when
-there is no valid AI advice ([Daily advice](#daily-advice-ai-first-the-rules-as-the-fallback-89)), so they were reviewed against the last 90 days (19-8 to
-17-11-2026, on a read-only copy of the live data):
+there is no valid AI advice ([Daily advice](#daily-advice-ai-first-the-rules-as-the-fallback-89)):
 
 - **Deviation from the plan** (`plan.deviation`) looks at intensity and RPE, not at
   duration alone. *Harder*: heart-rate time above the planned zone ceiling (10 minutes and
@@ -341,11 +334,10 @@ there is no valid AI advice ([Daily advice](#daily-advice-ai-first-the-rules-as-
   before the night was complete does not count; when the day's readiness is a later
   recomputation (after training), the floor judges the reading after waking up. The advice
   says so when the two readings fall on different sides of the rule.
-- **Advice branches**: an amber day with a session still to come now says what amber means
-  for it; a session that could not be matched no longer leads the advice on a red day.
+- **Advice branches**: an amber day with a session still to come says what amber means
+  for it; a session that could not be matched does not lead the advice on a red day.
 
-What the review found, with the day it came from, is in the tests
-(`tests/test_harness_safety.py`).
+Tests: `tests/test_harness_safety.py`.
 
 ## Daily advice: AI first, the rules as the fallback (#89)
 
@@ -425,8 +417,7 @@ does not, and neither does a race that is over. Every change is kept in the runn
 doc `replan_trigger` (`fingerprint`, `checked_at`, `last`, `pending`) and the audit log.
 
 **Switch: `[coach_runner] replan` in config.toml, `false` by default.** Off, the trigger only
-logs, as in phase 1 (`audit_log` `replan.would_run`, `queued: false`); deploying phase 3
-changes nothing. Phase 5 switches it on after the first revision on the live plan:
+logs (`audit_log` `replan.would_run`, `queued: false`). To switch it on:
 
 ```toml
 [coach_runner]
@@ -488,21 +479,19 @@ next season. Tests: `tests/test_replan_triggers.py`.
 
 ## Continuous advice (#90)
 
-Decided by the athlete on 17-11-2026: the advice is revised all the time, and every view
-shows the newest state. Code: `coach_runner/triggers.py`; tests:
+The advice is revised all the time, and every view shows the newest state. Code: `coach_runner/triggers.py`; tests:
 `tests/test_continuous_advice.py`.
 
 **The fixed advice run is the morning task, moved to 07:00** (Settings → AI coach → Tasks →
-Morning advice, time and days adjustable). The issue left two choices: a separate advice run
-next to the morning review, or the morning review moving to it. It moved: one run, one cost
-and one mail at the start of the day, and a check-in or sleep that comes in later makes a new
-version anyway. A schedule saved before #90 (`schedule_version` 1) gets the new morning time
-once; its other choices stay, and a time chosen after that holds.
+Morning advice, time and days adjustable): one run, one cost and one mail at the start of
+the day, and a check-in or sleep that comes in later makes a new version. A schedule saved
+with `schedule_version` 1 gets the 07:00 morning time once; its other choices stay, and a
+time chosen after that holds.
 
 **One current advice per target day.** The morning advice and every update during the day
 are for today; the evening review's advice is for tomorrow (`daily_advice.target_day`,
 `meta.harness.target` on the entry). The evening entry keeps `for_date` = the day it
-reviews (as before, and as `daily_coach.target_date` reads it); a runner's evening write for
+reviews (as `daily_coach.target_date` reads it); a runner's evening write for
 another day is refused in the run, so the model repairs it. So last night's evening advice is
 today's AI advice until the 07:00 run. Advice for a past day is archive. Every version stays
 in the log; `daily_advice.resolve` gives the newest valid one, `versions` (newest first,
@@ -597,12 +586,8 @@ new data, and what comes in after its start is the next change. The start messag
 model the day the advice is for and, for a new version, what came in (no model or provider
 is named).
 
-**Why the injury and check-in tasks never ran** (`last_run` null): their conditions could
-not be met in the athlete's routine. The check-in reaction needed a check-in saved *after*
-the morning report (09:04) with two or more low scores; the athlete checks in around 08:00
-and had no low check-in, so it never qualified. The injury check needed pain of 4/10 or
-more, and the last logged pains were 0. Now the fixed run is at 07:00, any check-in after it
-starts the check-in task, and any pain or injury for today starts the injury task.
+**Check-in and injury tasks.** Any check-in saved after the fixed 07:00 run starts the
+check-in task, and any pain or injury logged for today starts the injury task.
 
 **Limit** (#169): the tick box "Limit updates to n per day" (Settings → AI coach; stored as
 `advice.limited` and `advice.max_runs` in the runner settings document, no database
@@ -764,14 +749,14 @@ memory, another guide or tool set (a release). Every run stores a fingerprint pe
 parts changed.
 
 **Re-run collapsing.** New data for the advice waits until it has been quiet for the
-collapse window (Settings → AI coach, `advice.collapse_minutes`, default 5 minutes as before,
+collapse window (Settings → AI coach, `advice.collapse_minutes`, default 5 minutes,
 1 to 60) and at most three windows (at least 30 minutes) after the first change; sleep, HRV
 and a check-in that come in close together make one update after the last data. A wider
 window collapses more re-runs at the cost of a later update. The daily maximum of
 updates still holds (#90, #169).
 
 **Model per task.** Each task has its own provider and model in Settings → AI coach → Tasks
-(the defaults did not change). A smaller model (Sonnet 5.5, Haiku 5.5) for a light task
+A smaller model (Sonnet 5.5, Haiku 5.5) for a light task
 such as the check-in reaction or the insight is cheaper; the report shows the cost per task.
 A cache never crosses models, so tasks on another model do not share the prefix.
 
@@ -808,6 +793,5 @@ Settings → AI coach shows the real figures for the month. Lowering `[coach_run
 
 ## Deploy
 
-Code merge, then on the server: `uv sync --frozen`, `uv run vibesynergy db upgrade` (migration
-0038 adds two tables; safe while the old code runs), then restart. It stays off until
-switched on in the portal.
+After an update: `uv sync --frozen`, `uv run vibesynergy db upgrade`, then restart. The
+runner stays off until switched on in the portal.
