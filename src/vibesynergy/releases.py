@@ -1369,6 +1369,21 @@ ITEMS: tuple[Item, ...] = (
         "Training → Form and Performance use it too, one choice for all charts on the page, "
         "and each page remembers what you chose last.",
     ),
+    Item(
+        "325-closing-line",
+        "you",
+        "Every text VibeSynergy publishes on Strava or Garmin now ends with a link to "
+        "VibeSynergy and its slogan, in English. It cannot be switched off or changed, so "
+        "the opening and closing line settings are gone. Texts already published change at "
+        "their next publication; restoring your own text removes the block with the line.",
+    ),
+    Item(
+        "325-ai-closing-line",
+        "ai",
+        "Published activity blocks end with a fixed closing line (product link and slogan). "
+        "vibesynergy_activity_publication_preview and vibesynergy_activity_publish show it in "
+        "the text; the publication opener and closer settings are removed.",
+    ),
 )
 
 VERSION = RELEASES[0].version

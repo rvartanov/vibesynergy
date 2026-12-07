@@ -339,7 +339,7 @@ def preview(
         language=language,
         labels=labels,
     )
-    owned = publication_format.wrap_owned(body or "", pub)
+    owned = publication_format.wrap_owned(body or "")
     if previous and previous["state"] == "pending":
         if owned != previous["owned_block"]:
             raise Conflict("The description changed during a pending write; review before retrying")

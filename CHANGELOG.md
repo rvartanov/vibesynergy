@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Published texts end with a fixed closing line (#325): every activity text VibeSynergy publishes on Strava or Garmin ends with a link to VibeSynergy and the slogan "Your data, your health, your potential." It is on from installation and cannot be switched off or edited, so the opening and closing line settings are removed. Texts already published change at their next publication; restoring your own text removes the block with the line. `vibesynergy_activity_publication_preview` shows it.
 - Plan checks on any plan (#382, first step): the checks the plan builder runs on its own
   draft now also run on the plan as it is stored, whoever made it. An AI app reads them with
   the new tool `vibesynergy_plan_check` (the whole plan, a range of weeks or one revision),

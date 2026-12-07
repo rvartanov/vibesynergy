@@ -59,7 +59,9 @@ plan builder), but using it with an AI coach is recommended.
 - **Workouts worth sharing.** The AI coach writes each workout's insight and a short name. One
   tick publishes a block with the figures, the weather and an optional quote to Strava and
   Garmin, below your own text. Names, texts and gear can stay the same everywhere; your
-  private text is never published. Photos and videos stay with the workout.
+  private text is never published. Every published text ends with a link to VibeSynergy and
+  its slogan; that line is always on and cannot be switched off. Photos and videos stay with
+  the workout.
 - **Your machine, your data.** It runs on your own computer, as a container or with `uv`.
   Your data stays in your data folder and never leaves it unless you connect a service
   yourself. Tokens are stored encrypted; sign-in has an optional second step. The portal is
@@ -85,8 +87,7 @@ live yet, and there are no dates.
 - **Portal:** a new layout from the UI review ([#247](https://github.com/rvartanov/vibesynergy/issues/247));
   clearer alerts that say when something is resolved ([#224](https://github.com/rvartanov/vibesynergy/issues/224));
   written help ([#226](https://github.com/rvartanov/vibesynergy/issues/226)); everything in
-  the language you chose ([#273](https://github.com/rvartanov/vibesynergy/issues/273));
-  published texts that end with a link to VibeSynergy and its slogan ([#325](https://github.com/rvartanov/vibesynergy/issues/325)).
+  the language you chose ([#273](https://github.com/rvartanov/vibesynergy/issues/273)).
 
 All open plans and known problems: [the issue list](https://github.com/rvartanov/vibesynergy/issues).
 
