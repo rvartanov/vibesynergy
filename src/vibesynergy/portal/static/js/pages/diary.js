@@ -1,4 +1,4 @@
-// Health → Diary (#247): your notes and check-ins day by day, with the workouts of each
+// Today → Diary (#247, #336): your notes and check-ins day by day, with the workouts of each
 // day. "Add a note" opens the form (dates and tags); a check-in is made on Today or with +,
 // and pain and complaints have their own home, Health → Complaints. Saving or deleting a
 // note redraws only the days, and what you type survives a reload (dirty_forms.js).
@@ -8,6 +8,7 @@ import { esc, hoursMinutes, km, shortDate, sourceName, sportName, tagName } from
 import { tagChip } from "../symbols.js";
 import { N, t } from "../i18n.js";
 import { pagePeriod } from "../period_picker.js";
+import { oneOpenPerGroup } from "../accordion.js";
 import { noteActivityHtml } from "./day.js";
 
 const DEFAULT = { period: "last_1m" };
@@ -42,20 +43,44 @@ export async function render(view, ctx) {
   const write = !share || share.can_write;
   const today = meta.data.today;
   const period = pagePeriod({ screen: "diary", route: "#/diary", query, today, defaultValue: DEFAULT });
-  const params = period.api();
+  const q = (query.get("q") || "").trim().slice(0, 200);
+  const kind = ["note", "checkin"].includes(query.get("kind")) ? query.get("kind") : "";
+  const params = { ...period.api(), ...(q ? { q, ...(kind ? { kind } : {}) } : {}) };
   const reply = await get("diary", params);
   if (stale()) return;
-  document.title = `${t("Diary")} · ${t("Health")} · VibeSynergy`;
+  document.title = `${t("Diary")} · ${t("Today")} · VibeSynergy`;
   const { data } = reply;
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Diary"))}</h1>
       <p class="sub">${esc(t("Your notes and check-ins, day by day, with the workouts of each day."))}</p></div></div>
     <p class="sub">${esc(t("Check in on Today or with +."))} ${esc(t("Pain and complaints:"))} <a href="#/injuries">${esc(t("Health → Complaints"))}</a></p>
+    <form class="filters diary-search" role="search" data-diary-search>
+      <label class="diary-search-q"><span class="visually-hidden">${esc(t("Search the diary"))}</span><input class="btn" type="search" name="q" value="${esc(q)}" maxlength="200" autocomplete="off" placeholder="${esc(t("Search the diary"))}"></label>
+      <label><span class="visually-hidden">${esc(t("Kind of entry"))}</span><select class="btn" name="kind" aria-label="${esc(t("Kind of entry"))}">
+        <option value=""${kind ? "" : " selected"}>${esc(t("All entries"))}</option>
+        <option value="note"${kind === "note" ? " selected" : ""}>${esc(t("Notes"))}</option>
+        <option value="checkin"${kind === "checkin" ? " selected" : ""}>${esc(t("Check-ins"))}</option></select></label>
+      <button class="btn" type="submit">${esc(t("Search"))}</button>
+      ${q ? `<a class="btn" href="#/diary${periodOnly(query)}">${esc(t("Clear search"))}</a>` : ""}
+    </form>
     <form class="filters">${period.html()}</form>
     ${write ? noteFormHtml(data, today) : ""}
     <div class="flash" role="status"></div>
-    <section class="card" aria-labelledby="diary-days"><h2 id="diary-days">${esc(t("Day by day"))}</h2>
+    <section class="card" aria-labelledby="diary-days"><h2 id="diary-days">${esc(q ? t("Search results") : t("Day by day"))}</h2>
       <div data-diary-days>${historyHtml(data, write)}</div></section>`;
 
+  oneOpenPerGroup(view);
+  view.querySelector("[data-diary-search]").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const f = new FormData(event.target);
+    const next = new URLSearchParams(query);
+    next.delete("q");
+    next.delete("kind");
+    const word = String(f.get("q") || "").trim();
+    if (word) next.set("q", word);
+    if (word && f.get("kind")) next.set("kind", String(f.get("kind")));
+    const qs = next.toString();
+    location.hash = `#/diary${qs ? `?${qs}` : ""}`;
+  });
   period.bind(view);
   if (!write) return;
 
@@ -138,7 +163,71 @@ function noteBody(item, write) {
   return `${tags} ${esc(item.text)}<div class="sub">${esc(sourceName(item.source))}${remove}</div>`;
 }
 
+// The period and nothing of the search, for "Clear search".
+function periodOnly(query) {
+  const next = new URLSearchParams(query);
+  next.delete("q");
+  next.delete("kind");
+  const qs = next.toString();
+  return qs ? `?${qs}` : "";
+}
+
+// The text with every match of `q` (case-insensitive, parts of words) in <mark>.
+export function highlight(text, q) {
+  const raw = String(text ?? "");
+  const needle = (q || "").trim().toLowerCase();
+  if (!needle) return esc(raw);
+  const lower = raw.toLowerCase();
+  let out = "";
+  let at = 0;
+  for (let hit = lower.indexOf(needle); hit >= 0; hit = lower.indexOf(needle, at)) {
+    out += `${esc(raw.slice(at, hit))}<mark>${esc(raw.slice(hit, hit + needle.length))}</mark>`;
+    at = hit + needle.length;
+  }
+  return out + esc(raw.slice(at));
+}
+
+// A search result: one entry open at a time, the others a one-line summary (#334, #336).
+function searchHtml(data, write) {
+  const q = data.query;
+  const entries = [
+    ...data.notes.map((n) => ({ date: n.start_date, kind: "note", item: n })),
+    ...data.checkins.map((c) => ({ date: c.date, kind: "checkin", item: c })),
+  ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  if (!entries.length) return `<div class="empty">${esc(t("Nothing found for “{q}”.", { q }))}</div>`;
+  const rows = entries.map(({ date, kind, item }) => {
+    const text = kind === "note" ? item.text : item.note;
+    const chip = kind === "note" ? t("note") : t("check-in");
+    let body;
+    if (kind === "note") {
+      const tags = item.tags.map((tag) => tagChip(tag, tagName(tag))).join(" ");
+      const remove = write ? ` · <button class="linkish" type="button" data-delete-note="${esc(item.id)}">${esc(t("Delete"))}</button>` : "";
+      const activity = item.activity_id ? noteActivityHtml(item) : "";
+      body = `${tags} ${highlight(item.text, q)}<div class="sub">${esc(sourceName(item.source))}${remove}</div>${activity}`;
+    } else {
+      const scores = Object.entries(CHECKIN_LABELS)
+        .filter(([k]) => item[k] !== null && item[k] !== undefined)
+        .map(([k, [label]]) => `${esc(t(label))} <b>${item[k]}</b>`)
+        .join(" · ");
+      body = `${scores}<div>${highlight(item.note, q)}</div>`;
+    }
+    return `<li><details name="diary-hit" class="diary-hit"><summary><span class="when">${esc(shortDate(date))}</span>
+      <span class="chip">${esc(chip)}</span> <span class="diary-hit-line">${highlight(oneLine(text, q), q)}</span></summary>
+      <div class="diary-hit-body">${body}</div></details></li>`;
+  });
+  return `<p class="sub" role="status">${esc(t("{n} found for “{q}”.", { n: entries.length, q }))}</p><ul class="diary-history diary-hits">${rows.join("")}</ul>`;
+}
+
+// One line around the first match, for the closed row.
+function oneLine(text, q, width = 120) {
+  const flat = String(text || "").split(/\s+/).join(" ");
+  if (flat.length <= width) return flat;
+  const at = Math.max(0, flat.toLowerCase().indexOf(q.toLowerCase()) - Math.floor(width / 3));
+  return `${at ? "…" : ""}${flat.slice(at, at + width)}${at + width < flat.length ? "…" : ""}`;
+}
+
 function historyHtml(data, write) {
+  if (data.query) return searchHtml(data, write);
   const events = data.events || [];
   const byGroup = Object.fromEntries(events.map((e) => [e.group_id, e]));
   // A Garmin and a Strava note about the same merged activity (e.g. its feel and its

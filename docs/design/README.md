@@ -170,7 +170,7 @@ Legacy hashes redirect: `#/today` and `#/day/<date>` to `#/dashboard[/<date>]`, 
 to Plan → Calendar (`#/schedule`; behind a share link without the calendar page, to the start
 page's calendar section), `#/data` to `#/settings/data/sync`,
 `#/sources` to `#/settings/data/sources`, `#/history` to `#/settings/data/history`,
-`#/settings/coach` to `#/coach/memory`. `#/diary` is Health → Diary, a page of its own again.
+`#/settings/coach` to `#/coach/memory`. `#/diary` is Today → Diary (#336; it was under Health), a page of its own.
 `#/activity/<id>` keeps Training → Activities highlighted.
 
 Shared views keep their own allow-list. A hidden menu entry is not that allow-list.

@@ -1220,6 +1220,21 @@ ITEMS: tuple[Item, ...] = (
         "proposal_id and link.",
     ),
     Item(
+        "336-diary-today-search",
+        "you",
+        "The Diary is now a tab of Today, and you can search it: type a word (also part of a "
+        "word) and see the notes and check-in notes that contain it, with the match marked. "
+        "Choose a period and the kind of entry; the results open one at a time. Old links to "
+        "the Diary keep working.",
+    ),
+    Item(
+        "336-ai-diary-search",
+        "ai",
+        "vibesynergy_notes takes query: it keeps only the notes and check-in notes that "
+        "contain those words (case-insensitive, parts of words). The global search finds "
+        "check-in notes too.",
+    ),
+    Item(
         "327-running-power",
         "you",
         "A run test with running power also gives a running power threshold and its zones, "
