@@ -68,20 +68,21 @@ def test_homes_tabs_and_more(runtime) -> None:
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
 
-            # Today: one page, no tab row; the home is the page.
+            # Today has two tabs, Vandaag and Dagboek (#336).
             _open(page, base, "#/dashboard")
             homes = page.evaluate(
                 "() => [...document.querySelectorAll('nav.homes a')].map(a => a.textContent.trim())"
             )
             assert homes == ["Vandaag", "Plan", "Training", "Gezondheid", "Coach"], where
             assert page.get_by_role("navigation", name="Hoofdmenu").is_visible(), where
-            assert page.locator("nav.home-tabs").is_hidden(), where
+            assert page.locator("nav.home-tabs").is_visible(), where
+            assert _current_tab(page) == "Vandaag", where
             assert (
                 page.evaluate(
                     "() => document.querySelector('nav.homes [data-home=today]')"
                     ".getAttribute('aria-current')"
                 )
-                == "page"
+                == "true"
             ), where
             bar = page.evaluate(
                 "() => { const r = document.querySelector('nav.homes').getBoundingClientRect();"
@@ -124,6 +125,7 @@ def test_homes_tabs_and_more(runtime) -> None:
             assert _h1(page) == "Klachten" and _current_home(page) == "Gezondheid", where
             _open(page, base, "#/diary")
             assert _h1(page) == "Dagboek" and _current_tab(page) == "Dagboek", where
+            assert _current_home(page) == "Vandaag", where
             _open(page, base, "#/coach/methods")
             assert _h1(page) == "Werkwijze" and _current_home(page) == "Coach", where
             # The AI coach's settings sit under Settings → AI coach, outside the homes.
