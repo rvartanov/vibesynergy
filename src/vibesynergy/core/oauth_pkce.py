@@ -162,14 +162,19 @@ REAUTH_ERRORS = ("invalid_grant", "invalid_refresh_token", "refresh_token_")
 
 
 def token_request(
-    url: str, form: dict[str, str], client: httpx2.Client, *, who: str = "The provider"
+    url: str,
+    form: dict[str, str],
+    client: httpx2.Client,
+    *,
+    who: str = "The provider",
+    as_json: bool = False,
 ) -> dict[str, Any]:
     """One form POST to a token endpoint. A refused grant is ``reauth`` (sign in again); a
     provider that cannot be reached is ``network``; any other refusal ``token_failed``."""
     if not secure_url(url):
         raise OAuthError("token_failed", f"{who} has no secure token address")
     try:
-        reply = client.post(url, data=form)
+        reply = client.post(url, json=form) if as_json else client.post(url, data=form)
     except httpx2.HTTPError:
         raise OAuthError("network", f"{who} could not be reached") from None
     body = json_body(reply)
@@ -329,13 +334,14 @@ def verify_id_token(
     keys_url: str,
     issuer: str,
     client_id: str,
-    nonce: str,
+    nonce: str | None,
     client: httpx2.Client,
     who: str = "The provider",
 ) -> dict[str, Any]:
     """The claims of an ID token whose RS256 signature checks out against the provider's
-    published keys, for this issuer, this client, not expired, with this attempt's nonce.
-    Anything else is refused (``token_failed``): fail closed."""
+    published keys, for this issuer, this client, not expired, with this attempt's nonce
+    when it had one (``None``: a device sign-in). Anything else is refused (``token_failed``): fail
+    closed."""
     refused = OAuthError("token_failed", f"{who} sent an ID token that does not check out")
     try:
         head_b64, body_b64, sig_b64 = token.split(".")
@@ -365,8 +371,10 @@ def verify_id_token(
         or client_id not in audiences
         or not isinstance(claims.get("exp"), int | float)
         or float(claims["exp"]) < time.time()
-        or not nonce
-        or not hmac.compare_digest(str(claims.get("nonce") or ""), nonce)
+        or (
+            nonce is not None  # a device sign-in has no nonce; a redirect one must match
+            and (not nonce or not hmac.compare_digest(str(claims.get("nonce") or ""), nonce))
+        )
     ):
         raise refused
     return claims

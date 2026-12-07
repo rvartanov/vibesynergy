@@ -415,6 +415,9 @@ i.cov { display: inline-block; margin-right: 5px; vertical-align: -2px; }
 .settings-grid label.check, .settings-datasets label.check { min-height: 44px; flex-direction: row; align-items: flex-start; gap: 8px; color: var(--ink); }
 .settings-datasets { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 16px; margin: 10px 0; font-size: 13px; }
 .settings-save { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.signin-steps { margin: 8px 0; padding-left: 20px; display: grid; gap: 10px; }
+.signin-code { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 6px 0 0; }
+.signin-code code { font-size: 28px; letter-spacing: 0.12em; padding: 6px 12px; }
 .settings-restart { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .settings-section .page-head { margin: 0; }
 input.btn.wide { width: 100%; }

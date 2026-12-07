@@ -69,7 +69,9 @@ class Signer:
 def signin_config() -> dict[str, Any]:
     """``[coach_runner.signin.openai]`` pointing at this fake."""
     return {
-        "authorize_url": f"{AUTH}/authorize",
+        "usercode_url": f"{AUTH}/usercode",
+        "poll_url": f"{AUTH}/devicepoll",
+        "device_url": f"{AUTH}/device",
         "token_url": f"{AUTH}/token",
         "revocation_url": f"{AUTH}/revoke",
         "issuer": AUTH,
@@ -94,11 +96,18 @@ class FakeProvider:
         self.registrations: dict[str, str] = {"user-1": ISSUED}  # account -> issued client id
         self.id_token_claims: dict[str, Any] = {}  # extra or changed claims, for the tests
         self.token_error: tuple[str, int] | None = None  # (error, status) for every token call
+        self.token_as_json: list[bool] = []  # per token call: sent as JSON (else as a form)
+        self.device: dict[str, dict[str, Any]] = {}  # device_auth_id -> its state
+        self.device_grants: dict[str, dict[str, str]] = {}  # authorization code -> account
+        self.headers: list[dict[str, str]] = []  # the headers of each /responses call
+        self.model_calls: list[dict[str, Any]] = []  # headers and query of each model list call
         self.app = Starlette(
             routes=[
                 Route("/.well-known/openid-configuration", self.discovery),
                 Route("/jwks", self.jwks),
                 Route("/authorize", self.authorize),
+                Route("/usercode", self.usercode, methods=["POST"]),
+                Route("/devicepoll", self.devicepoll, methods=["POST"]),
                 Route("/token", self.token, methods=["POST"]),
                 Route("/revoke", self.revoke, methods=["POST"]),
                 Route("/v1/models", self.models),
@@ -116,6 +125,38 @@ class FakeProvider:
 
     async def jwks(self, request: Request) -> Response:
         return JSONResponse(self.signer.jwks())
+
+    # -- the device code --------------------------------------------------------------------
+
+    async def usercode(self, request: Request) -> Response:
+        from vibesynergy.coach_runner import signin
+
+        body = await request.json()
+        if body.get("client_id") != signin.OPENAI_DEVICE_CLIENT_ID:
+            return JSONResponse({"error": "unknown_client"}, status_code=400)
+        device_id, code = f"dev-{secrets.token_hex(6)}", f"MADE-{secrets.token_hex(2).upper()}"
+        self.device[device_id] = {"user_code": code, "state": "waiting"}
+        return JSONResponse({"device_auth_id": device_id, "user_code": code, "interval": "5"})
+
+    def decide(self, code: str, state: str = "approved") -> None:
+        """The person types the code at the provider's page and agrees (or refuses)."""
+        for found in self.device.values():
+            if found["user_code"] == code:
+                found["state"] = state
+
+    async def devicepoll(self, request: Request) -> Response:
+        body = await request.json()
+        found = self.device.get(body.get("device_auth_id"))
+        if not found or found["user_code"] != body.get("user_code"):
+            return JSONResponse({"error": "unknown"}, status_code=404)
+        if found["state"] == "waiting":
+            return JSONResponse({"error": "pending"}, status_code=403)
+        if found["state"] == "denied":
+            return JSONResponse({"error": "access_denied"}, status_code=400)
+        grant = secrets.token_urlsafe(12)
+        self.device_grants[grant] = {"account": self.account}
+        self.device.pop(body["device_auth_id"])
+        return JSONResponse({"authorization_code": grant, "code_verifier": "made-up-verifier"})
 
     async def authorize(self, request: Request) -> Response:
         q = request.query_params
@@ -148,7 +189,13 @@ class FakeProvider:
         access, refresh = secrets.token_urlsafe(16), secrets.token_urlsafe(16)
         self.access_tokens = {access}
         self.refresh_tokens = {refresh}
-        claims = {"iss": AUTH, "aud": client_id, "exp": time.time() + 3600, "sub": account}
+        claims = {
+            "iss": AUTH,
+            "aud": client_id,
+            "exp": time.time() + 3600,
+            "sub": account,
+            "https://api.openai.com/auth": {"chatgpt_account_id": f"acct-{account}"},
+        }
         if nonce:
             claims["nonce"] = nonce
         claims.update(self.id_token_claims)
@@ -166,10 +213,23 @@ class FakeProvider:
         import base64
         import hashlib
 
-        form = dict(await request.form())
+        sent_json = "json" in request.headers.get("content-type", "")
+        form = dict(await request.json() if sent_json else await request.form())
         self.token_forms.append(form)
+        self.token_as_json.append(sent_json)
         if self.token_error:
             return JSONResponse({"error": self.token_error[0]}, status_code=self.token_error[1])
+        if form["grant_type"] == "authorization_code" and form["code"] in self.device_grants:
+            from vibesynergy.coach_runner import signin
+
+            who = self.device_grants.pop(form["code"])
+            if (
+                form["client_id"] != signin.OPENAI_DEVICE_CLIENT_ID
+                or form["code_verifier"] != "made-up-verifier"
+                or not form["redirect_uri"].endswith("/deviceauth/callback")
+            ):
+                return JSONResponse({"error": "invalid_grant"}, status_code=400)
+            return JSONResponse(self._tokens(form["client_id"], "", who["account"]))
         if form["grant_type"] == "authorization_code":
             found = self.codes.pop(form["code"], None)
             digest = hashlib.sha256(form.get("code_verifier", "").encode()).digest()
@@ -203,6 +263,9 @@ class FakeProvider:
         return header.removeprefix("Bearer ") in self.access_tokens
 
     async def models(self, request: Request) -> Response:
+        self.model_calls.append(
+            {"headers": dict(request.headers), "query": dict(request.query_params)}
+        )
         if not self._authorised(request):
             return JSONResponse({"error": {"code": "invalid_token"}}, status_code=401)
         return JSONResponse(
@@ -219,6 +282,7 @@ class FakeProvider:
             return JSONResponse({"error": {"code": "invalid_token"}}, status_code=401)
         body = await request.json()
         self.requests.append(body)
+        self.headers.append(dict(request.headers))
         reply = self.replies.pop(0) if self.replies else completed("Done.")
         if isinstance(reply, Response):
             return reply

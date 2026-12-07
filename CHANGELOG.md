@@ -14,11 +14,13 @@ The short "What changed" the portal shows after an update is in
 ## Unreleased
 
 - Sign in instead of pasting a key (#399): Settings → AI coach → AI providers → OpenAI
-  has **Sign in**. Your AI coach then runs on your ChatGPT plan instead of API credits; the run
-  log and cost report say "included in your plan". On another device than the server you
-  paste the address the browser lands on after signing in. **Unlink** revokes it. The model
-  list comes from your account. Anthropic does not allow other apps to offer sign-in, so it
-  stays an API key there unless the installer has Anthropic's approval (INSTALL.md).
+  has **Sign in with OpenAI**. The card shows a link and a short code; type the code at that
+  link on any device and the card links by itself, with nothing to paste. Your AI coach then
+  runs on your ChatGPT plan instead of API credits; the run log and cost report say
+  "included in your plan". This is an unofficial route that may stop working (an API key
+  always works). **Unlink** revokes it. The model list comes from your account. Anthropic
+  does not allow other apps to offer sign-in, so it stays an API key there unless the
+  installer has Anthropic's approval (INSTALL.md).
 - Make my plan in the chat (#382, step 3b): the plan builder page has a short request block
   (your own words and a few choices: race or none, how long, training days, time a week,
   method or "let the AI coach choose", and the sports only without a race; a race brings its

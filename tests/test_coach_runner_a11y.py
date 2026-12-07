@@ -167,9 +167,9 @@ def test_update_limit_tick_box_and_number(runtime):
 
 
 def test_sign_in_card_at_phone_width(runtime):
-    """#399: OpenAI's Sign in on a phone: the paste step, then linked with Unlink; axe clean,
-    nothing wider than the screen, no token on the page. No provider is reached: the sign-in
-    page is only offered as a link, and the link is made in the store directly."""
+    """#399: a linked account on a phone shows Unlink and Manage usage; axe clean, nothing wider
+    than the screen, no token on the page. No provider is reached: the link is made in the
+    store directly (the sign-in itself is tests/test_signin_device_browser.py)."""
     import time as _time
 
     chrome = require_browser()
@@ -185,18 +185,6 @@ def test_sign_in_card_at_phone_width(runtime):
             errors = []
             page.on("pageerror", lambda exc: errors.append(str(exc)))
             page.goto(base + "/#/coach/settings")
-            openai = page.locator("details:has([data-signin-start=openai]) > summary")
-            openai.wait_for()
-            openai.click()
-            page.locator("[data-signin-start=openai]").click()
-            # The portal's address is not the loopback callback: the paste step shows.
-            field = page.locator("#coach-runner-signin-openai")
-            field.wait_for()
-            assert page.get_by_role("link", name="Open the sign-in page").is_visible()
-            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-            violations = run_axe(page)
-            assert not violations, json.dumps(violations, indent=2)
-
             token = "made-up-access-token-never-shown"
             runner_settings.store(runtime).set(
                 "signin_openai",
