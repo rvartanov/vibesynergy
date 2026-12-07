@@ -158,8 +158,14 @@ def test_startup_recovers_jobs_left_by_an_earlier_run_with_the_same_pid(
 
     q = runtime.jobs
     q.enqueue("sync", {}, dedupe_key="stuck")
-    q.claim(f"{socket.gethostname()}:{os.getpid()}")
-    assert recover_stale_jobs(q) == 0  # while running, our own jobs are ours
+    job = q.claim(f"{socket.gethostname()}:{os.getpid()}")
+    from vibesynergy.sync import worker as worker_module
+
+    worker_module._ACTIVE.add(job.id)
+    try:
+        assert recover_stale_jobs(q) == 0  # while running, our own jobs are ours
+    finally:
+        worker_module._ACTIVE.discard(job.id)
     assert recover_stale_jobs(q, startup=True) == 1
     assert q.claim("next") is not None
 
