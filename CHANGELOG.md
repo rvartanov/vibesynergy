@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.47 – 08-12-2026
+
 - Plan → Build a plan is one form with your plan settings in it: after Method come Tests and
   starting point, Rhythm and taper, Fixed moments, Preferences and Other races, in the same
   groups, each filled in with what you saved. **Make my plan** sends them with your choices;
