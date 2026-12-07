@@ -22,6 +22,47 @@ The short "What changed" the portal shows after an update is in
   or maximum, only the levels the chosen model takes. More for plan revision and the
   reviews, less for the daily advice by default; the cost report shows the level per task.
   Settings saved before keep working with the task's default.
+- Concept plans for an AI coach (#382, second step), and two knowledge-base read tools (#83,
+  #81): an AI app opens a concept for a date range with your request, writes weeks and
+  sessions into it, checks it with the plan checks and shows the preview, all without
+  touching your plan, calendar or watch; applied, it is one plan revision with an entry,
+  undo and room for your comment (new tools `vibesynergy_plan_concept_open`, `_write`,
+  `_check`, `_submit`, `_discard` and `vibesynergy_plan_concept`). Agreements and sessions
+  you made yourself change only through a proposal; a concept kept for later stays usable
+  (what moved into the past is left out, and the preview says what changed in the plan
+  since), and with no plan yet a concept makes the first one. `vibesynergy_kb_rules` gives
+  the text of many rules in one call, `vibesynergy_kb_proposals` lists the knowledge-base
+  proposals, and each version of a text names the proposal it came from.
+- Published texts end with a fixed closing line (#325): every activity text VibeSynergy publishes on Strava or Garmin ends with a link to VibeSynergy and the slogan "Your data, your health, your potential." It is on from installation and cannot be switched off or edited, so the opening and closing line settings are removed. Texts already published change at their next publication; restoring your own text removes the block with the line. `vibesynergy_activity_publication_preview` shows it.
+- Plan checks on any plan (#382, first step): the checks the plan builder runs on its own
+  draft now also run on the plan as it is stored, whoever made it. An AI app reads them with
+  the new tool `vibesynergy_plan_check` (the whole plan, a range of weeks or one revision),
+  and the plan writes return the findings for the weeks they touched. Each finding says
+  where, what was found, which knowledge-base rule or setting it rests on and whether it is
+  worth a look or likely a problem. They inform and never block; a check that cannot be read
+  reliably from a stored plan is listed as not checked, with why.
+- The knowledge base that comes with VibeSynergy is now in the repository, complete (#331):
+  the AI coach's prompts and working method, every training method, the season and workout
+  methods, the reference tables and the evidence with its rules and sources. A new install
+  gets all of it (`vibesynergy init`). `vibesynergy kb sync` brings a newer product text to
+  your install with a three-way merge: an article you did not edit follows the update, your
+  own edit is kept and merged, and a conflict is shown for you to decide; nothing of yours
+  is overwritten, and every change has an undo. Articles now have a layer: product, or
+  private for your own additions, which add to a product article and never replace one.
+  `vibesynergy kb check-seeds` checks the product texts for your own personal words.
+- One open collapsible at a time on every page (#334), not only in the plan builder: opening
+  a row closes the others in its set (settings cards, gear cards, workout details, history
+  lists, the coach log, the source cards and more) and scrolls it into view when its title is
+  out of sight. A closed row shows a one-line summary after its title. A collapsible that is
+  alone in its place stays as it was; the tables per source under Data keep several open to
+  compare, and a multisport's parts stay open. A test fails when a new `<details>` has no
+  group and is not on the list in `tests/test_accordion_groups.py`.
+- Share link address (#231): Settings → System → Addresses lets you set the public address
+  and the own address, and choose which one share links use. Share links now also open on
+  the own address, so VibeSynergy works on its own server with one domain and no
+  Tailscale (see INSTALL.md, "Own server without Tailscale"). An address only reachable
+  inside your own network gets a warning before saving. Nothing changes until you choose:
+  links keep using the public address, and existing links work on both.
 - The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
 - intervals.icu copy of the plan (#312): a workout the mirror made just before it stopped is
   taken over instead of made a second time, a copy removed in intervals.icu comes back,

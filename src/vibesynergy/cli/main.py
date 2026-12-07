@@ -204,6 +204,15 @@ def init(
     rt.migrate()
     console.print(f"Data directory {rt.settings.data_dir}")
     console.print(f"Database schema at revision {db.current_revision(rt.engine)}")
+    from vibesynergy.query import kb_seeds
+
+    # The product knowledge base (#331): a new install gets every seed article. On an
+    # existing one this only adds what is missing; `vibesynergy kb sync` does the rest.
+    counts = kb_seeds.sync(rt.engine, create_only=True)["counts"]
+    console.print(
+        "Knowledge base (only missing articles are written here; `vibesynergy kb sync` "
+        "for the rest): " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
+    )
     from vibesynergy.query import auth
 
     if email and auth.account(rt.engine) is None:

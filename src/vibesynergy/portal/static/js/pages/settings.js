@@ -2,6 +2,7 @@
 // on change or blur (short debounce) with a Saved confirmation or inline error. The server validates
 // previous file. The service applies saved settings when it restarts, which the banner offers.
 // Paths, the public address and the ports are shown but only change in the file.
+import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { esc, number } from "../format.js";
 import { language, N, persistLanguage, t } from "../i18n.js";
@@ -13,7 +14,7 @@ import { THEMES, settingsTabsHtml } from "../settings_tabs.js";
 import { bindAutosave, reportSaveError } from "../settings_autosave.js";
 import { field, saveRow, select } from "../settings_pieces.js";
 import { syncTabHtml } from "../settings_sync.js";
-import { appearanceHtml, bindPortalHosts, configurationHtml, dailyAdviceHtml, regionHtml } from "../settings_system.js";
+import { appearanceHtml, bindAddresses, bindPortalHosts, configurationHtml, dailyAdviceHtml, regionHtml } from "../settings_system.js";
 import { icuNotesCheck, scheduleHtml, sourcesTabHtml } from "../settings_sources.js";
 import { alertGroupsHtml, alertsHtml, bindAlertGroups, bindRoutes, mailHtml, routesHtml, syncEmailState } from "../settings_alerts.js";
 import { mountPush, pushHtml } from "../push_settings.js";
@@ -195,8 +196,8 @@ function draw(view, ctx, flash = "") {
     sync: syncTabHtml(s),
     sources: ctx.dataSub ? `<div data-data-panel class="settings-data-panel"></div>` : sourcesTabHtml(s, { focus: ctx.focus }),
     alerts: `${alertsHtml(s.alerts, s.mail)}${pushHtml()}${alertGroupsHtml(s.alerts)}
-      <details class="card collapsible settings-more" data-mail-details><summary>${t("Mail settings")}</summary>${mailHtml(s.mail)}</details>
-      <details class="card collapsible settings-more"><summary>${t("Per kind of alert")}</summary>${routesHtml(s.alerts)}</details>`,
+      <details class="card collapsible settings-more" name="settings-alerts" data-mail-details><summary>${t("Mail settings")} ${summarySpan(s.mail?.smtp_host ? s.mail.smtp_host : t("Not set up"))}</summary>${mailHtml(s.mail)}</details>
+      <details class="card collapsible settings-more" name="settings-alerts"><summary>${t("Per kind of alert")} ${summarySpan(t("{n} kinds", { n: (s.alerts.kinds || []).length }))}</summary>${routesHtml(s.alerts)}</details>`,
     system: `<div data-about-host></div>
       <section class="card" aria-labelledby="settings-bug-title">
         <h2 id="settings-bug-title">${t("Report a bug")}</h2>
@@ -207,9 +208,9 @@ function draw(view, ctx, flash = "") {
       ${dailyAdviceHtml(prefs)}
       <section class="card settings-section" data-weather-location aria-labelledby="weather-location-title"><h2 id="weather-location-title">${t("Weather on the calendar")}</h2><p class="sub" role="status" aria-busy="true">${t("Loading…")}</p></section>
       ${appearanceHtml(prefs)}
-      <details class="card collapsible settings-more"><summary>${t("Change the menu")}</summary><section data-menu></section></details>
+      <details class="card collapsible settings-more" name="settings-system"><summary>${t("Change the menu")} ${summarySpan(t("Hide or reorder pages"))}</summary><section data-menu></section></details>
       ${scheduleHtml(s)}
-      <details class="card collapsible settings-more" data-best-source-details><summary>${t("Best source per measurement")}</summary><section data-best-source></section></details>
+      <details class="card collapsible settings-more" name="settings-system" data-best-source-details><summary>${t("Best source per measurement")} ${summarySpan(t("Which source counts first"))}</summary><section data-best-source></section></details>
       <section class="card settings-section" data-section="dropfolder">
         <h2>${t("Drop folder")}</h2>
         <p class="sub">${t("Activity files (FIT, GPX, TCX, zip) put in this folder on this server are imported every few minutes, then moved to imported/ (or failed/ with the reason). Uploads on Settings → Sources → History land here too.")}</p>
@@ -453,37 +454,12 @@ function showStravaConnectResult(view, query) {
   history.replaceState(null, "", `#/${path}${next ? `?${next}` : ""}`);
 }
 
-const OPENER_TOKEN = /^\[\/\*.*\]$/;
-const CLOSER_TOKEN = /^\[.*\*\/\]$/;
 const LABEL_FORBIDDEN = /[\[\]:]|\n/;
 
 function publicationFieldError(section, field) {
   const raw = section.querySelector(`[name=${field}]`)?.value ?? "";
   const value = raw.trim();
   if (!value) return null;
-  if (field === "opener") {
-    if (value.length > 100) return t("Opening line must be at most 100 characters.");
-    if (
-      !value.startsWith("[/*")
-      || !value.endsWith("]")
-      || value.endsWith("*/]")
-      || CLOSER_TOKEN.test(value)
-      || !OPENER_TOKEN.test(value)
-    ) {
-      return t("Opening line must start with [/* and end with ], on one line.");
-    }
-    return null;
-  }
-  if (field === "closer") {
-    if (value.length > 100) return t("Closing line must be at most 100 characters.");
-    if (!value.startsWith("[") || !value.endsWith("*/]") || !CLOSER_TOKEN.test(value)) {
-      return t("Closing line must start with [ and end with */], on one line.");
-    }
-    if (OPENER_TOKEN.test(value)) {
-      return t("Closing line must not use the same shape as the opening line.");
-    }
-    return null;
-  }
   if (field.startsWith("label_")) {
     if (value.length > 40) return t("Section name must be at most 40 characters.");
     if (LABEL_FORBIDDEN.test(value)) {
@@ -498,7 +474,7 @@ function validatePublication(publication) {
   if (publication.querySelector("[name=publish_target]") && !publication.querySelector("[name=publish_target]:checked")) {
     return t("Choose at least one place to publish to.");
   }
-  for (const field of ["opener", "closer", "label_stats", "label_quote"]) {
+  for (const field of ["label_stats", "label_quote"]) {
     const message = publicationFieldError(publication, field);
     if (message) return message;
   }
@@ -522,7 +498,7 @@ function publicationChanges(publication) {
     pub.quote_sources = [...publication.querySelectorAll("[name=quote_source]:checked")].map((item) => item.value);
     pub.quote_providers = [...publication.querySelectorAll("[name=quote_provider]:checked")].map((item) => item.value);
   }
-  for (const name of ["opener", "closer", "label_stats", "label_quote"]) {
+  for (const name of ["label_stats", "label_quote"]) {
     if (has(name)) pub[name] = text(name);
   }
   return { publication: pub };
@@ -782,6 +758,7 @@ function bind(view, ctx) {
   });
   bindAlertGroups(view, ctx);
   bindPortalHosts(view, ctx, draw);
+  bindAddresses(view, ctx, draw);
   mountAbout(view.querySelector("[data-about-host]"), { open: ctx.query?.get?.("section") === "about" });
   bindBugReport(view.querySelector("[data-bug-report]"));
   mountAccount(view.querySelector("[data-account-host]"));

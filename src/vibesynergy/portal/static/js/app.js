@@ -13,7 +13,12 @@ import { hideNews, showNews } from "./release_news.js";
 import { forgetView, openKeys, rememberView, reopen, takeView } from "./view_memory.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
 import { REDIRECTS, START_PAGES, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
+import { oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { applyPalette, applyTheme, persistPalette, storedPalette, storedTheme } from "./theme.js";
+// One open collapsible per named group, on every page (#334): `<details name="…">`.
+oneOpenPerGroup(document);
+scrollOnOpen(document, "details[name]");
+
 const PAGE_LOADERS = {
   dashboard: () => import("./pages/dashboard.js"),
   activities: () => import("./pages/activities.js"),

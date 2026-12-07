@@ -1,6 +1,7 @@
 // One activity: summary, route map (MapLibre), stream charts as aligned panels sharing the
 // elapsed-time axis (hovering a chart moves a marker along the route), laps, time in zones
 // and the copy from each source.
+import { summarySpan } from "../accordion.js";
 import { annotationPreview } from "../annotation_preview.js";
 import { get, post } from "../api.js";
 import { bindEffort, effortHtml } from "../effort.js";
@@ -111,13 +112,13 @@ export async function render(view, { args, meta, stale }) {
     ${meta.data.share ? "" : `<section class="card workout-gear" aria-labelledby="wg-title" data-workout-gear hidden></section>`}
     <section class="card workout-media" aria-labelledby="wm-title" data-workout-media hidden></section>
     <section class="card activity-notes" data-activity-notes${notes.length ? "" : " hidden"}>${notesHtml(notes)}</section>
-    <details class="card collapsible activity-background"><summary>${esc(t("Weather, load and sources"))}</summary>
+    <details class="card collapsible activity-background" name="activity-cards"><summary>${esc(t("Weather, load and sources"))} ${summarySpan(t("{n} sources", { n: sources.length }))}</summary>
       <p class="sub" data-activity-weather></p>
       ${ownLoadHtml(reply.data.own_load)}
       ${sourcesHtml(sources, a)}
     </details>
-    ${meta.data.share ? "" : `<details class="card collapsible activity-settings" data-activity-settings>
-      <summary>${t("Settings for this activity")}</summary>
+    ${meta.data.share ? "" : `<details class="card collapsible activity-settings" name="activity-cards" data-activity-settings>
+      <summary>${t("Settings for this activity")} ${summarySpan(t("Purpose and public text"))}</summary>
       <section aria-labelledby="activity-purpose-title"><h3 id="activity-purpose-title">${t("Session purpose")}</h3><label>${t("Purpose")}
       <select class="btn" data-purpose-choice>
         <option value="auto">${t("Use automatic rules")}</option>
@@ -598,7 +599,7 @@ function zonesHtml(zones, sport) {
     const list = zones.filter((z) => z.kind === kind);
     const sources = [...new Set(list.map((z) => z.source).filter(Boolean))];
     return `<h2>${esc(zoneTitle(kind, sport))}</h2>${zoneRows(list,{kind,boundaries:true,sport})}${zoneTable(list,{kind,boundaries:true,sport})}
-      <details><summary>${esc(t("Details"))}</summary><p class="sub">${esc(t("Source-reported zone times and lower boundaries."))}${sources.length ? ` ${esc(sources.map(sourceName).join(", "))}.` : ""}</p></details>`;
+      <details name="zone-details"><summary>${esc(t("Details"))} ${summarySpan(sources.length ? sources.map(sourceName).join(", ") : t("Source-reported zone times and lower boundaries."))}</summary><p class="sub">${esc(t("Source-reported zone times and lower boundaries."))}${sources.length ? ` ${esc(sources.map(sourceName).join(", "))}.` : ""}</p></details>`;
   }).join("");
 }
 

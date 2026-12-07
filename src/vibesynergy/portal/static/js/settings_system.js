@@ -99,7 +99,8 @@ export function configurationHtml(s) {
           <dt>${t("Address")}</dt><dd data-canonical>${main ? `<code>${esc(main)}</code><br><span class="sub">${t("Every link in mail, notices and push uses this address.")}</span>` : `<code>${esc(t("port {n}", { n: s.portal.port }))}</code>`}</dd>
           <dt>${t("Also reachable at")}</dt><dd data-aliases>${aliasList}${ro.redirect_aliases && aliases.length ? `<br><span class="sub">${t("Pages opened there go on to the address above.")}</span>` : ""}</dd>
           <dt>${t("Portal on this server")}</dt><dd><code>${esc(ro.local_url)}</code></dd>
-          <dt>${t("Public address")}</dt><dd>${ro.public_url ? `<code>${esc(ro.public_url)}/vibesynergy</code><br><span class="sub">${t("For coach apps, webhooks and share links: services on the internet reach VibeSynergy here.")}</span>` : esc(t("not set: [server] public_url is empty"))}</dd>
+          <dt>${t("Public address")}</dt><dd>${ro.public_url ? `<code>${esc(ro.public_url)}/vibesynergy</code><br><span class="sub">${t("For coach apps and webhooks: services on the internet reach VibeSynergy here.")}</span>` : esc(t("not set: [server] public_url is empty"))}</dd>
+          <dt>${t("Share links")}</dt><dd data-share-base>${ro.share_base ? `<code>${esc(ro.share_base)}/vibesynergy/share/…</code>` : esc(t("no address set"))}</dd>
           <dt>${t("MCP endpoint (public)")}</dt><dd><code>${esc(ro.mcp_url || t("not set: [server] public_url is empty"))}</code></dd>
           <dt>${t("Config file")}</dt><dd><code>${esc(s.config_path)}</code></dd>
           <dt>${t("Data folder")}</dt><dd><code>${esc(ro.data_dir)}</code></dd>
@@ -112,8 +113,87 @@ export function configurationHtml(s) {
           <button class="btn" type="submit">${t("Add")}</button>
         </form>
         <p class="sub" data-host-status role="status" aria-live="polite"></p>
-        <p class="sub">${t("The public address, the ports and the folders change only in the config file, because a wrong value can cut off this portal or the webhooks.")}</p>
+        ${addressesHtml(s)}
+        <p class="sub">${t("The ports and the folders change only in the config file, because a wrong value can cut off this portal.")}</p>
       </section>`;
+}
+
+// Settings → System → Addresses (#231): the public and the own address, and which one
+// new share links use. Saved with its button, after a reachability check.
+function addressesHtml(s) {
+  const a = s.addresses || {};
+  const input = (name, value, placeholder) =>
+    `<input class="btn" type="url" name="${name}" value="${esc(value || "")}" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" inputmode="url" data-autosave-skip>`;
+  return `<h3 class="settings-subhead" id="addresses-title">${t("Addresses")}</h3>
+        <form class="addresses-form" data-addresses aria-labelledby="addresses-title" novalidate>
+          <div class="settings-grid">
+            <label>${t("Public address")} ${input("public_url", a.public_url, "https://server.example.ts.net")}
+              <span class="sub">${t("Where services on the internet reach VibeSynergy: logins, webhooks and coach apps. Usually the Tailscale Funnel name.")}</span></label>
+            <label>${t("Own address")} ${input("canonical_url", a.canonical_url, "https://app.example.org")}
+              <span class="sub">${t("The address of this portal, used in mail, notices and login links. Empty: the first portal domain, else the tailnet name.")}</span></label>
+            <label>${t("Share links use")} ${select("share_links", [["public", t("The public address")], ["own", t("The own address")]], a.share_links === "own" ? "own" : "public")}
+              <span class="sub">${t("Existing links keep working on both addresses: only the start of a new link changes.")}</span></label>
+          </div>
+          <p class="notice" data-address-warning role="alert" hidden></p>
+          <div class="settings-save"><button class="btn primary" type="submit" data-address-save>${t("Save addresses")}</button>
+            <span class="sub" data-address-status role="status" aria-live="polite">${t("Applies after a restart.")}</span></div>
+        </form>`;
+}
+
+// Messages the server sends for this form, so they show translated.
+export const ADDRESS_MESSAGES = [
+  N("The public address must be https://name, without a path."),
+  N("The own address must be https://name, without a path."),
+  N("This address is only reachable inside your own network; people outside cannot open the link."),
+  N("This address cannot be found in DNS now; people outside cannot open the link until it can."),
+];
+
+export function bindAddresses(view, ctx, draw) {
+  const form = view.querySelector("[data-addresses]");
+  if (!form) return;
+  const warning = form.querySelector("[data-address-warning]");
+  const status = form.querySelector("[data-address-status]");
+  const button = form.querySelector("[data-address-save]");
+  const values = () => ({
+    public_url: form.querySelector("[name=public_url]").value,
+    canonical_url: form.querySelector("[name=canonical_url]").value,
+    share_links: form.querySelector("[name=share_links]").value,
+  });
+  const say = (message) => (ADDRESS_MESSAGES.includes(message) ? t(message) : message);
+  // A warning asks for a second press; changing a value asks for a new check.
+  let confirmed = null;
+  form.addEventListener("input", () => {
+    confirmed = null;
+    warning.hidden = true;
+    button.textContent = t("Save addresses");
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const wanted = values();
+    const key = JSON.stringify(wanted);
+    status.classList.remove("error-text");
+    try {
+      if (confirmed !== key) {
+        status.textContent = t("Checking the address…");
+        const check = await post("settings/addresses/check", wanted);
+        if (ctx.stale()) return;
+        if (check.data.warning) {
+          warning.textContent = `${say(check.data.warning)} (${check.data.share_base})`;
+          warning.hidden = false;
+          confirmed = key;
+          button.textContent = t("Save anyway");
+          status.textContent = t("The choice is yours: save anyway, or change the address.");
+          return;
+        }
+      }
+      const reply = await post("settings", { changes: { server: wanted } });
+      if (ctx.stale()) return;
+      draw(view, { ...ctx, s: reply.data }, t("Addresses saved. Restart VibeSynergy to use them."));
+    } catch (error) {
+      status.classList.add("error-text");
+      status.textContent = t("Not saved: {error}", { error: say(error.message) });
+    }
+  });
 }
 
 // The server refuses to drop the name this page runs on without a second yes.

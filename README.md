@@ -52,14 +52,16 @@ plan builder), but using it with an AI coach is recommended.
 - **A knowledge base you can read and correct.** The methods, workout values and coaching
   rules are articles under Coach → Working method. Every change shows what changed and why,
   with an undo; changes without a basis wait for your approval.
-- **Any AI app over MCP.** 126 tools to read your data, write notes and coach entries and
+- **Any AI app over MCP.** 135 tools to read your data, write notes and coach entries and
   work on your plan. You choose per app what it may do (scopes) and its role: your own
   agent, the primary AI coach or an advisory one for a second opinion. Per app you can also
   let it carry out a plan change you agreed to in the chat, with an undo.
 - **Workouts worth sharing.** The AI coach writes each workout's insight and a short name. One
   tick publishes a block with the figures, the weather and an optional quote to Strava and
   Garmin, below your own text. Names, texts and gear can stay the same everywhere; your
-  private text is never published. Photos and videos stay with the workout.
+  private text is never published. Every published text ends with a link to VibeSynergy and
+  its slogan; that line is always on and cannot be switched off. Photos and videos stay with
+  the workout.
 - **Your machine, your data.** It runs on your own computer, as a container or with `uv`.
   Your data stays in your data folder and never leaves it unless you connect a service
   yourself. Tokens are stored encrypted; sign-in has an optional second step. The portal is
@@ -89,8 +91,7 @@ live yet, and there are no dates.
 - **Portal:** a new layout from the UI review ([#247](https://github.com/rvartanov/vibesynergy/issues/247));
   clearer alerts that say when something is resolved ([#224](https://github.com/rvartanov/vibesynergy/issues/224));
   written help ([#226](https://github.com/rvartanov/vibesynergy/issues/226)); everything in
-  the language you chose ([#273](https://github.com/rvartanov/vibesynergy/issues/273));
-  published texts that end with a link to VibeSynergy and its slogan ([#325](https://github.com/rvartanov/vibesynergy/issues/325)).
+  the language you chose ([#273](https://github.com/rvartanov/vibesynergy/issues/273)).
 
 All open plans and known problems: [the issue list](https://github.com/rvartanov/vibesynergy/issues).
 
