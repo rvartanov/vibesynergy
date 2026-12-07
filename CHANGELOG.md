@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The knowledge base has three new methods for the AI coach, each with its evidence and
+  sources (#286): trail and ultra running (train for the race's terrain, time on feet,
+  back-to-back long days, climbing and descending), a long distance on few hours a week (a
+  fixed weekly budget, one aim per session, the long session kept), and fuelling for long
+  sessions and races (carbohydrate per hour, gut training, drinking and sodium, a race-day
+  plan, stomach trouble). They arrive with `vibesynergy kb sync`.
 - RunSynergy's MCP as a source (#166): Settings → Sources → RunSynergy has **Connect with
   RunSynergy**. You sign in at RunSynergy with your own login and two-factor step (OAuth, no
   keys) and VibeSynergy reads, read only: the trainings you join as a runner, your Cooper
