@@ -147,8 +147,12 @@ def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
             f"() => document.querySelector(\"{SAT}\")?.ariaPressed === '{flipped}'",
             timeout=5000,
         )
+        # The place is put back once the page is drawn, a moment after the input.
+        page.wait_for_function(
+            "() => document.querySelector(\"[data-fn-group='time']\")?.open", timeout=10000
+        )
         assert _open_groups(page) == ["time"], _open_groups(page)
-        page.wait_for_function("() => Math.abs(window.scrollY - 300) < 40", timeout=5000)
+        page.wait_for_function("() => Math.abs(window.scrollY - 300) < 40", timeout=10000)
         assert page.locator(TESTS).is_checked() == ticked
         assert page.locator(TEXT).input_value() == "No pool on Fridays"
         assert not page.locator("[data-unsaved-restore]").count()

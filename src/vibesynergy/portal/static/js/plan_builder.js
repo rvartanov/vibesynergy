@@ -1102,7 +1102,7 @@ export async function mountDetails(root, after, name) {
   holder.dataset.planDetails = "";
   const bodies = detailBodies(s, data, null);
   const lines = detailSummaries(s, data);
-  holder.innerHTML = DETAILS.map(([key, title]) => `<details class="collapsible fn-group" name="${esc(name)}" data-plan-detail="${key}">
+  holder.innerHTML = DETAILS.map(([key, title]) => `<details class="collapsible fn-group" name="${esc(name)}" data-plan-detail="${key}" data-open-key="fn-${key}">
     <summary><span>${esc(t(title))}</span> <span class="sub" data-summary data-detail-summary="${key}">${esc(lines[key])}</span></summary>
     <div class="fn-group-body" data-detail-body="${key}">${bodies[key]}</div></details>`).join("");
   after.after(holder);

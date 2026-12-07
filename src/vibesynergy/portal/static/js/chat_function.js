@@ -184,7 +184,7 @@ export function formHtml(data, answers, { fields = null, prefix = "fn", open = u
   // the group is closed (a later group the athlete did not open).
   const grouped = groups.map((g) => {
     const mine = choices.filter((f) => f.group === g.id);
-    return `<details class="collapsible fn-group" name="${esc(prefix)}-groups" data-fn-group="${esc(g.id)}"${g.id === first ? " open" : ""}>
+    return `<details class="collapsible fn-group" name="${esc(prefix)}-groups" data-fn-group="${esc(g.id)}" data-open-key="fn-${esc(g.id)}"${g.id === first ? " open" : ""}>
       <summary><span>${esc(t(g.title))}</span> <span class="sub" data-summary data-fn-group-summary>${esc(groupSummary(data, g.id, answers, (f) => ids.has(f.id) && asked(f, answers)))}</span></summary>
       <div class="fn-group-body">${mine.map(html).join("")}</div></details>
       <div class="fn-changes">${mine.map((f) => changeHtml(f.id)).join("")}</div>`;
