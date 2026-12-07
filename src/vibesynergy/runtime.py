@@ -32,6 +32,9 @@ class Runtime:
     sync: SyncEngine
     jobs: JobQueue
     scheduler: Any = None
+    # The share-link gate (#231): one for the public and the portal app, so a link's tile
+    # limit counts on both addresses together. Made by portal.app.share_gate.
+    share_gate: Any = None
 
     @classmethod
     def open(

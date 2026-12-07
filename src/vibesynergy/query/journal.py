@@ -227,6 +227,36 @@ def notes(engine: Engine, window: Window, tag: str | None = None) -> list[dict[s
     return _with_activity(engine, out)
 
 
+def matches(text: str | None, query: str) -> bool:
+    """Case-insensitive, on parts of words: the diary's search (#336)."""
+    return query.strip().casefold() in (text or "").casefold()
+
+
+def search_entries(
+    engine: Engine, window: Window, query: str, kind: str | None = None
+) -> dict[str, list[dict[str, Any]]]:
+    """The diary's own entries that contain ``query`` in the window: notes (their text or a
+    tag) and check-ins (their note). ``kind`` is "note", "checkin" or None for both."""
+    q = (query or "").strip()
+    if not q:
+        return {"notes": [], "checkins": []}
+    found_notes = (
+        [
+            n
+            for n in notes(engine, window)
+            if matches(n["text"], q) or any(matches(tag, q) for tag in n["tags"])
+        ]
+        if kind in (None, "", "note")
+        else []
+    )
+    found_checkins = (
+        [c for c in checkins(engine, window) if matches(c.get("note"), q)]
+        if kind in (None, "", "checkin")
+        else []
+    )
+    return {"notes": found_notes, "checkins": found_checkins}
+
+
 def _with_activity(engine: Engine, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Give each note tied to an activity that workout's date, sport and name: a text
     imported from Strava or Garmin means little in the diary without them. ``activity`` is

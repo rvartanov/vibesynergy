@@ -60,7 +60,9 @@ def test_invalid_changes_leave_the_file_alone(config) -> None:
         {"user": {"timezone": "Mars/Olympus"}},
         {"user": {"sex": "other"}},
         {"user": {"max_hr": 900}},
-        {"server": {"public_url": "https://evil.example"}},
+        {"server": {"aliases": ["other.example.org"]}},  # the addresses only (#231)
+        {"server": {"public_url": "http://server.example.org"}},
+        {"server": {"share_links": "both"}},
         {"user": {"data_dir": "/tmp"}},
         {"schedule": {"garmin": -5}},
         {"best_source": {"hr.": "garmin"}},
