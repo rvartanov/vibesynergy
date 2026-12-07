@@ -203,19 +203,20 @@ def clear_key(rt, provider: str = "anthropic") -> dict[str, Any]:
 SignInError = signin.OAuthError
 
 
-def signin_start(
-    rt, provider: str, *, session_id: str | None, page_origin: str | None
-) -> dict[str, Any]:
-    """Where the browser goes to sign in, and whether it comes back by itself (#399)."""
+def signin_start(rt, provider: str, *, session_id: str | None) -> dict[str, Any]:
+    """Begin a sign-in (#399): the link and short code to type there (OpenAI), or the address
+    the browser goes to."""
     if provider not in signin.PROVIDERS:
         raise SignInError("unknown_provider", "Choose one of the listed providers.")
-    return signin.start(rt, provider, session_id=session_id, page_origin=page_origin)
+    return signin.start(rt, provider, session_id=session_id)
 
 
-def signin_paste(rt, address: str, *, session_id: str | None) -> dict[str, Any]:
-    """The address the browser landed on after signing in, pasted (#399)."""
-    signin.paste(rt, address, session_id=session_id)
-    return overview(rt)
+def signin_poll(rt, provider: str, *, session_id: str | None) -> dict[str, Any]:
+    """One check on a device sign-in: its state, and the settings once it is linked."""
+    if provider not in signin.PROVIDERS:
+        raise SignInError("unknown_provider", "Choose one of the listed providers.")
+    state = signin.poll(rt, provider, session_id=session_id)
+    return {"state": state, **({"overview": overview(rt)} if state == "linked" else {})}
 
 
 def signin_unlink(rt, provider: str) -> dict[str, Any]:

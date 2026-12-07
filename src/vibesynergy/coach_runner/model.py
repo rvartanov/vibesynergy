@@ -457,10 +457,12 @@ class OpenAICompatClient:
 class ResponsesClient:
     """OpenAI's Responses API with a signed-in ChatGPT account's token (#399).
 
-    ChatGPT plan usage for other apps works on ``POST {base}/responses`` only, with
-    ``store: false`` and ``stream: true`` on every call, the system text as ``instructions``
-    (system messages are refused), no ``max_output_tokens``, and function tools grouped in a
-    namespace (developers.openai.com/siwc, preview limitations). Like ``OpenAICompatClient``
+    Both routes (the ChatGPT backend, and OpenAI's sharing program) work on
+    ``POST {base}/responses`` only, with ``store: false`` and ``stream: true`` on every call,
+    the system text as ``instructions`` (system messages are refused) and no
+    ``max_output_tokens``. The sharing program wants function tools grouped in a namespace
+    (``namespace=True``, developers.openai.com/siwc); the ChatGPT backend wants plain function
+    tools and the account headers (``namespace=False``, ``headers``). Like ``OpenAICompatClient``
     it translates the runner's Messages shape both ways: text, tool calls (``function_call``
     and ``function_call_output`` items), the reasoning level and the usage. The answer
     streams; it counts only after ``response.completed``. A refused token is refreshed and
@@ -472,9 +474,19 @@ class ResponsesClient:
     DEADLINE_S = 900.0  # one whole answer, however slowly it streams
     MAX_LINE = 1_000_000  # one server-sent event line, in bytes
 
-    def __init__(self, base_url: str, token: TokenSource, *, http=None) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        token: TokenSource,
+        *,
+        http=None,
+        headers: dict[str, str] | None = None,
+        namespace: bool = True,
+    ) -> None:
         import requests
 
+        self._extra = dict(headers or {})
+        self._namespace = namespace  # False: plain function tools (the ChatGPT backend)
         self._url = base_url.rstrip("/") + "/responses"
         self._token = token
         self._bearer: str | None = None
@@ -483,7 +495,7 @@ class ResponsesClient:
         self.billing = PLAN
 
     @classmethod
-    def to_responses(cls, request: dict[str, Any]) -> dict[str, Any]:
+    def to_responses(cls, request: dict[str, Any], *, namespace: bool = True) -> dict[str, Any]:
         import json
 
         system = request.get("system") or ""
@@ -534,23 +546,28 @@ class ResponsesClient:
         if system:
             body["instructions"] = system
         if request.get("tools"):
-            body["tools"] = [
+            functions = [
                 {
-                    "type": "namespace",
-                    "name": cls.NAMESPACE,
-                    "description": "Tools to read and write the athlete's data.",
-                    "tools": [
-                        {
-                            "type": "function",
-                            "name": t["name"],
-                            "description": t.get("description", ""),
-                            "parameters": t.get("input_schema") or {"type": "object"},
-                            "strict": False,
-                        }
-                        for t in request["tools"]
-                    ],
+                    "type": "function",
+                    "name": t["name"],
+                    "description": t.get("description", ""),
+                    "parameters": t.get("input_schema") or {"type": "object"},
+                    "strict": False,
                 }
+                for t in request["tools"]
             ]
+            body["tools"] = (
+                [
+                    {
+                        "type": "namespace",
+                        "name": cls.NAMESPACE,
+                        "description": "Tools to read and write the athlete's data.",
+                        "tools": functions,
+                    }
+                ]
+                if namespace
+                else functions
+            )
         if request.get("reasoning_effort"):  # the task's reasoning level (#291)
             body["reasoning"] = {"effort": request["reasoning_effort"]}
         return body
@@ -684,12 +701,13 @@ class ResponsesClient:
         on_text: Callable[[str], None],
         stop: Callable[[], bool] | None = None,
     ) -> dict[str, Any]:
-        body = self.to_responses(request)
+        body = self.to_responses(request, namespace=self._namespace)
         refreshed = dropped = False
         while True:
             if self._bearer is None:
                 self._bearer = self._signed_in(None)
             headers = {
+                **self._extra,
                 "Content-Type": "application/json",
                 "Accept": "text/event-stream",
                 "Authorization": f"Bearer {self._bearer}",

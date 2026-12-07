@@ -5,37 +5,39 @@ One mechanism for every provider; what differs is a small table (``PROVIDERS``) 
 themselves (state, PKCE, the one-use pending attempt, the token set, refresh under a lock,
 revocation) are ``core.oauth_pkce``, shared with RunSynergy's link.
 
-OpenAI ("Sign in with ChatGPT", ChatGPT plan usage for open-source and locally hosted apps,
-a preview; developers.openai.com/siwc): a public client that registers itself on the first
-sign-in (``dynamic_agent_client``; OpenAI hands back this installation's own client id), so
-nothing has to be registered by hand. The callback address must be a loopback address,
-``http://127.0.0.1:<port>/auth/callback``. When the portal is opened on 127.0.0.1 the browser
-comes back to it by itself; otherwise the browser lands on an address that does not load, and
-the athlete pastes that address into the portal (``paste``). The token is used against the
-public Responses API (``model.ResponsesClient``) and the usage counts against the ChatGPT plan.
+OpenAI (ChatGPT plan usage): the device-code sign-in of OpenAI's own command-line tool. The
+portal asks for a short code, the athlete opens a link on any device and types the code, and
+the portal polls until OpenAI hands out the token. No redirect address and nothing to paste,
+so it works whichever machine the browser is on. It is NOT an official route for other apps
+and may stop working (docs/INSTALL.md says so). The token goes to the ChatGPT backend's
+Responses endpoint (``model.ResponsesClient``) and the usage counts against the ChatGPT plan.
 
 Anthropic: Anthropic does not let other apps offer sign-in with a Claude account unless it
 approved that beforehand (docs/INSTALL.md). Nothing is shipped for it: an installer with such
 an approval fills in the client id and the endpoints Anthropic gave them, and only then is the
-button usable. The token then goes to the Messages API as a bearer token.
+button usable. That one is the redirect flow (authorization code with PKCE, back to the
+portal's own ``/auth/callback``); the token goes to the Messages API as a bearer token.
 
 Codes, verifiers and tokens stay in the encrypted ``coach_runner`` secret store; the page
-learns only linked or not, when it was linked and last used, and whether a sign-in can start.
+learns only linked or not, when it was linked and last used, and whether a sign-in can start
+(plus, while a device sign-in waits, the short code the athlete types: it is useless alone).
 """
 
 from __future__ import annotations
 
+import base64
+import hmac
+import json
 import logging
+import threading
 import time
-import uuid
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlencode
 
 import httpx2
 
 from vibesynergy.core import oauth_pkce
-from vibesynergy.core.config import DEFAULT_PORTAL_PORT
 from vibesynergy.core.oauth_pkce import OAuthError
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import audit_log
@@ -45,37 +47,44 @@ log = logging.getLogger(__name__)
 CALLBACK_PATH = "/auth/callback"
 PAGE = "/#/coach/settings"
 LOGIN_DOC = "signin_login"
-HOST_DOC = "signin_host"
-APP_NAME = "VibeSynergy"
-DYNAMIC_CLIENT = "dynamic_agent_client"  # OpenAI's documented first-registration value
+DEVICE_DOC = "signin_device"
 USED_EVERY_S = 60  # "last used" is written at most once a minute
+DEVICE_TTL_S = 15 * 60  # how long OpenAI keeps a device code
+DEVICE_POLL_S = 5  # how often the page asks
+OPENAI_ISSUER = "https://auth.openai.com"
+# The public client of OpenAI's own command-line tool. This route is unofficial and may stop
+# working; no other product's identifier is used anywhere else.
+OPENAI_DEVICE_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
+OPENAI_BACKEND = "https://chatgpt.com/backend-api/codex"
 
-# What each provider offers. ``registration``: "dynamic" (the provider issues a client id on
-# the first sign-in) or "static" (the installer fills in ``client_id``). ``redirect``:
-# "loopback" (http://127.0.0.1:<portal port>/auth/callback, the provider's rule) or "portal"
-# (the portal's own address). ``api``: which client uses the token. ``plan``: the usage is
-# part of the athlete's subscription, so it has no per-token price here.
+# What each provider offers. ``flow``: "device" (a short code typed at the provider) or
+# "redirect" (authorization code with PKCE, back to the portal's ``/auth/callback``; the
+# installer fills in ``client_id``). ``api``: which client uses the token. ``plan``: the usage
+# is part of the athlete's subscription, so it has no per-token price here.
 PROVIDERS: dict[str, dict[str, Any]] = {
     "openai": {
-        "registration": "dynamic",
-        "redirect": "loopback",
-        "authorize_url": "https://auth.openai.com/api/accounts/authorize",
-        "token_url": "https://auth.openai.com/api/accounts/oauth/token",
-        "revocation_url": "https://auth.openai.com/api/accounts/oauth/revoke",
-        "issuer": "https://auth.openai.com",
+        "flow": "device",
+        "device_url": f"{OPENAI_ISSUER}/codex/device",
+        "usercode_url": f"{OPENAI_ISSUER}/api/accounts/deviceauth/usercode",
+        "poll_url": f"{OPENAI_ISSUER}/api/accounts/deviceauth/token",
+        "device_redirect": f"{OPENAI_ISSUER}/deviceauth/callback",
+        "token_url": f"{OPENAI_ISSUER}/oauth/token",
+        "revocation_url": f"{OPENAI_ISSUER}/oauth/revoke",
+        "issuer": OPENAI_ISSUER,
         "jwks_uri": "",  # from the issuer's discovery document
-        "scopes": "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
-        "required_scope": "chatgpt.tokens.use.direct",
-        "resource": "https://api.openai.com/v1",
-        "base_url": "https://api.openai.com/v1",
+        "scopes": "",
+        "required_scope": "",
+        "resource": "",
+        "base_url": OPENAI_BACKEND,
         "api": "responses",
         "plan": True,
-        # Where the athlete sees and limits this app's use of the plan (OpenAI's guidelines).
+        # The backend answers the model list only for a client version.
+        "models_query": {"client_version": "0.157.1"},
+        # Where the athlete sees and limits the plan's use (OpenAI's usage page).
         "manage_url": "https://chatgpt.com/settings/usage",
     },
     "anthropic": {
-        "registration": "static",
-        "redirect": "portal",
+        "flow": "redirect",
         "authorize_url": "",
         "token_url": "",
         "revocation_url": "",
@@ -93,6 +102,9 @@ PROVIDERS: dict[str, dict[str, Any]] = {
 # What config.toml may set per provider.
 SETTABLE = (
     "enabled",
+    "usercode_url",
+    "poll_url",
+    "device_url",
     "client_id",
     "authorize_url",
     "token_url",
@@ -109,10 +121,6 @@ def _tokens_doc(provider: str) -> str:
     return f"signin_{provider}"
 
 
-def _client_doc(provider: str) -> str:
-    return f"signin_{provider}_client"
-
-
 def _used_doc(provider: str) -> str:
     return f"signin_{provider}_used"
 
@@ -124,7 +132,8 @@ def _store(rt):
 
 
 def config(rt, provider: str) -> dict[str, Any]:
-    """The provider's table with ``[coach_runner.signin.<provider>]`` on top."""
+    """The provider's table with ``[coach_runner.signin.<provider>]`` on top. The device
+    flow's client is the constant above, never a setting."""
     base = PROVIDERS.get(provider)
     if base is None:
         raise OAuthError("unknown_provider", "Choose one of the listed providers.")
@@ -135,9 +144,8 @@ def config(rt, provider: str) -> dict[str, Any]:
             if key in section and section[key] is not None:
                 out[key] = section[key]
     out["enabled"] = out.get("enabled", True) is not False
-    if out["registration"] == "static" or out.get("client_id"):
-        # An installer's own client id makes it a registered client, also for OpenAI.
-        out["registration"] = "static"
+    if out["flow"] == "device":
+        out["client_id"] = OPENAI_DEVICE_CLIENT_ID
     return out
 
 
@@ -146,9 +154,17 @@ def missing(rt, provider: str) -> str | None:
     cfg = config(rt, provider)
     if not cfg["enabled"]:
         return "switched_off"
-    if cfg["registration"] == "static" and not str(cfg.get("client_id") or "").strip():
+    if cfg["flow"] == "redirect" and not str(cfg.get("client_id") or "").strip():
         return "no_client_id"
-    for key in ("authorize_url", "token_url"):
+    keys = (
+        ("token_url", "usercode_url", "poll_url", "device_url")
+        if cfg["flow"] == "device"
+        else (
+            "authorize_url",
+            "token_url",
+        )
+    )
+    for key in keys:
         if not oauth_pkce.secure_url(cfg.get(key)):
             return "no_endpoints"
     for key in ("base_url", "revocation_url", "jwks_uri"):
@@ -159,60 +175,36 @@ def missing(rt, provider: str) -> str | None:
     return None
 
 
-def host_id(rt) -> str:
-    """This installation's host id for OpenAI (``ext_agent_host_id``): made once, random,
-    never anything about the athlete."""
-    store = _store(rt)
-    with store.lock(HOST_DOC):
-        found = (store.get(HOST_DOC) or {}).get("id")
-        if not found:
-            found = f"urn:uuid:{uuid.uuid4()}"
-            store.set(HOST_DOC, {"id": found})
-    return str(found)
-
-
 def redirect_uri(rt, provider: str) -> str:
-    """Where the provider sends the browser back."""
+    """Where a redirect-flow provider sends the browser back: the portal's own address."""
+    from vibesynergy.core.config import DEFAULT_PORTAL_PORT
     from vibesynergy.portal.hosts import canonical_url
 
     settings = rt.settings
     port = settings.portal.get("port", DEFAULT_PORTAL_PORT)
-    if config(rt, provider)["redirect"] == "loopback":
-        return f"http://127.0.0.1:{port}{CALLBACK_PATH}"
     return (canonical_url(settings) or f"http://127.0.0.1:{port}") + CALLBACK_PATH
 
 
-def _origin(url: str) -> str:
-    parts = urlsplit(url)
-    return f"{parts.scheme}://{parts.netloc}".lower()
-
-
-def start(rt, provider: str, *, session_id: str | None, page_origin: str | None) -> dict:
-    """The provider's sign-in address, and whether the browser comes back by itself
-    (``auto``: the page runs on the callback's own address) or the athlete pastes the
-    address it lands on (``paste``)."""
+def start(rt, provider: str, *, session_id: str | None) -> dict:
+    """Begin a sign-in. Device flow: the link and the short code to type there (the portal
+    then polls with ``poll``). Redirect flow: the address to send the browser to."""
     reason = missing(rt, provider)
     if reason:
         raise OAuthError(reason, "Sign-in is not set up for this provider")
     cfg = config(rt, provider)
+    if cfg["flow"] == "device":
+        return _start_device(rt, provider, cfg, session_id)
     redirect = redirect_uri(rt, provider)
-    issued = (_store(rt).get(_client_doc(provider)) or {}).get("client_id")
-    registering = cfg["registration"] == "dynamic" and not issued
-    client_id = (
-        str(cfg["client_id"])
-        if cfg["registration"] == "static"
-        else (DYNAMIC_CLIENT if registering else str(issued))
-    )
     pending = oauth_pkce.begin(
         _store(rt),
         LOGIN_DOC,
         redirect_uri=redirect,
         session_id=session_id,
-        extra={"provider": provider, "client_id": client_id, "registering": registering},
+        extra={"provider": provider, "client_id": str(cfg["client_id"])},
     )
     params = {
         "response_type": "code",
-        "client_id": client_id,
+        "client_id": str(cfg["client_id"]),
         "redirect_uri": redirect,
         "state": pending["state"],
         "nonce": pending["nonce"],
@@ -223,20 +215,194 @@ def start(rt, provider: str, *, session_id: str | None, page_origin: str | None)
         params["scope"] = str(cfg["scopes"])
     if cfg.get("resource"):
         params["resource"] = str(cfg["resource"])
-    if provider == "openai":
-        params["ext_agent_host_id"] = host_id(rt)
-        if registering:
-            params["agent_name_hint"] = APP_NAME
-    mode = "auto" if page_origin and _origin(redirect) == page_origin.lower() else "paste"
-    return {"url": f"{cfg['authorize_url']}?{urlencode(params)}", "mode": mode}
+    return {"mode": "redirect", "url": f"{cfg['authorize_url']}?{urlencode(params)}"}
+
+
+# -- the device code (OpenAI) ----------------------------------------------------------------
+
+_poll_lock = threading.Lock()  # one check at a time: a code must not be exchanged twice
+
+
+def _device_view(pending: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any]:
+    left = DEVICE_TTL_S - (time.time() - float(pending.get("created") or 0))
+    return {
+        "mode": "device",
+        "url": cfg["device_url"],
+        "code": str(pending["user_code"]),
+        "interval": DEVICE_POLL_S,
+        "expires_in": max(0, int(left)),
+    }
+
+
+def _device_pending(rt, provider: str) -> dict[str, Any] | None:
+    found = _store(rt).get(f"{DEVICE_DOC}_{provider}")
+    if not isinstance(found, dict) or not found.get("device_auth_id"):
+        return None
+    if time.time() - float(found.get("created") or 0) > DEVICE_TTL_S:
+        _store(rt).delete(f"{DEVICE_DOC}_{provider}")
+        return None
+    return found
+
+
+def _start_device(rt, provider: str, cfg: dict[str, Any], session_id: str | None) -> dict:
+    http = oauth_pkce.http_client()
+    try:
+        try:
+            reply = http.post(cfg["usercode_url"], json={"client_id": cfg["client_id"]})
+        except httpx2.HTTPError:
+            raise OAuthError("network", "The provider could not be reached") from None
+        body = oauth_pkce.json_body(reply)
+    finally:
+        http.close()
+    code = body.get("user_code") or body.get("usercode")
+    device_id = body.get("device_auth_id")
+    if reply.status_code >= 400 or not isinstance(code, str) or not isinstance(device_id, str):
+        raise OAuthError("token_failed", "The provider did not give a sign-in code")
+    pending = {
+        "device_auth_id": device_id,
+        "user_code": code,
+        "session": oauth_pkce.session_tag(session_id),
+        "created": time.time(),
+    }
+    _store(rt).set(f"{DEVICE_DOC}_{provider}", pending)
+    return _device_view(pending, cfg)
+
+
+def poll(rt, provider: str, *, session_id: str | None, client: httpx2.Client | None = None) -> str:
+    """One check on a started device sign-in: ``waiting``, ``linked`` or ``expired``. A
+    refusal by the provider raises ``denied``. Only the portal session that started it may
+    ask; checks run one at a time."""
+    cfg = config(rt, provider)
+    if cfg["flow"] != "device":
+        raise OAuthError("unknown_provider", "Choose one of the listed providers.")
+    with _poll_lock:
+        pending = _device_pending(rt, provider)
+        if pending is None:
+            return "linked" if linked(rt, provider) else "expired"
+        if not hmac.compare_digest(
+            str(pending.get("session") or ""), oauth_pkce.session_tag(session_id)
+        ):
+            return "expired"
+        own = client is None
+        http = client or oauth_pkce.http_client()
+        try:
+            return _poll_once(rt, provider, cfg, pending, http)
+        finally:
+            if own:
+                http.close()
+
+
+def _poll_once(rt, provider, cfg, pending, http) -> str:
+    if time.time() < float(pending.get("not_before") or 0):
+        return "waiting"  # the provider asked for a pause
+    try:
+        reply = http.post(
+            cfg["poll_url"],
+            json={"device_auth_id": pending["device_auth_id"], "user_code": pending["user_code"]},
+        )
+    except httpx2.HTTPError:
+        return "waiting"  # a hiccup: the next check tries again
+    if reply.status_code in (403, 404):
+        return "waiting"  # not typed in yet
+    if reply.status_code == 429 or reply.status_code >= 500:
+        # The provider is busy, not refusing: keep the code, wait (as long as it asks).
+        try:
+            wait = min(300.0, max(0.0, float(reply.headers.get("retry-after", ""))))
+        except ValueError:
+            wait = 0.0
+        if wait:
+            _store(rt).set(
+                f"{DEVICE_DOC}_{provider}", {**pending, "not_before": time.time() + wait}
+            )
+        return "waiting"
+    body = oauth_pkce.json_body(reply)
+    grant, verifier = body.get("authorization_code"), body.get("code_verifier")
+    if reply.status_code != 200 or not isinstance(grant, str) or not isinstance(verifier, str):
+        _store(rt).delete(f"{DEVICE_DOC}_{provider}")
+        raise OAuthError("denied", "The sign-in was cancelled")
+    _store(rt).delete(f"{DEVICE_DOC}_{provider}")  # one use, whatever happens next
+    tokens = oauth_pkce.token_request(
+        cfg["token_url"],
+        {
+            "grant_type": "authorization_code",
+            "client_id": str(cfg["client_id"]),
+            "code": grant,
+            "redirect_uri": cfg["device_redirect"],
+            "code_verifier": verifier,
+        },
+        http,
+    )
+    _link(rt, provider, cfg, tokens, http)
+    return "linked"
+
+
+def _claims(token: str | None) -> dict[str, Any]:
+    """What a JWT says, unchecked: only for the expiry of an access token and the account's
+    label, never to decide anything."""
+    try:
+        part = (token or "").split(".")[1]
+        value = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+    except (IndexError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _link(rt, provider: str, cfg: dict[str, Any], body: dict[str, Any], http) -> None:
+    """Keep a fresh token set. An ID token that comes with it must check out (signature,
+    issuer, audience, expiry); the account id is read from it, or from the access token."""
+    claims = _check_id_token(cfg, body, str(cfg["client_id"]), None, http)
+    auth = (claims or _claims(body["access_token"])).get("https://api.openai.com/auth")
+    auth = auth if isinstance(auth, dict) else {}
+    if "expires_in" not in body:
+        exp = _claims(body["access_token"]).get("exp")
+        if isinstance(exp, int | float):
+            body = {**body, "expires_in": max(60.0, float(exp) - time.time())}
+    store = _store(rt)
+    with store.lock(_tokens_doc(provider)):
+        oauth_pkce.save_tokens(
+            store,
+            _tokens_doc(provider),
+            body,
+            keep={
+                "client_id": str(cfg["client_id"]),
+                "account_id": str(auth.get("chatgpt_account_id") or ""),
+                "linked_at": utc_now().isoformat(),
+            },
+        )
+    store.delete(REAUTH_DOC.format(provider))
+    _audit(rt, "coach_runner.signin.linked", provider)
+    _forget_model_list(rt, provider)
+
+
+def pending_view(rt, provider: str) -> dict[str, Any] | None:
+    """A device sign-in that is still waiting, so a reloaded page can carry on."""
+    cfg = config(rt, provider)
+    found = _device_pending(rt, provider) if cfg["flow"] == "device" else None
+    return _device_view(found, cfg) if found else None
+
+
+def request_headers(rt, provider: str) -> dict[str, str]:
+    """The extra headers a signed-in call to the provider's API carries (OpenAI's backend
+    wants the account and the app's name)."""
+    if config(rt, provider)["flow"] != "device":
+        return {}
+    headers = {"originator": "vibesynergy"}
+    account = str((_tokens(rt, provider) or {}).get("account_id") or "")
+    if account:
+        headers["chatgpt-account-id"] = account
+    return headers
 
 
 def _check_id_token(
-    cfg: dict[str, Any], body: dict[str, Any], client_id: str, nonce: str, http: httpx2.Client
+    cfg: dict[str, Any],
+    body: dict[str, Any],
+    client_id: str,
+    nonce: str | None,
+    http: httpx2.Client,
 ) -> dict[str, Any]:
     """The verified claims of the ID token (signature against the provider's published keys,
-    issuer, audience, expiry, nonce); {} when the sign-in asked for none. Fail closed: an
-    ID token that cannot be checked is refused."""
+    issuer, audience, expiry, and the nonce when the attempt had one); {} when the sign-in
+    asked for none. Fail closed: an ID token that cannot be checked is refused."""
     token = body.get("id_token")
     if not token:
         if "openid" in str(cfg.get("scopes") or "").split():
@@ -247,7 +413,12 @@ def _check_id_token(
         raise OAuthError("token_failed", "No issuer is set to check the ID token against")
     keys_url = str(cfg.get("jwks_uri") or "") or oauth_pkce.jwks_uri(issuer, http)
     return oauth_pkce.verify_id_token(
-        str(token), keys_url=keys_url, issuer=issuer, client_id=client_id, nonce=nonce, client=http
+        str(token),
+        keys_url=keys_url,
+        issuer=issuer,
+        client_id=client_id,
+        nonce=nonce,
+        client=http,
     )
 
 
@@ -270,40 +441,22 @@ def complete(
     params: dict[str, str],
     *,
     session_id: str | None,
-    check_session: bool = True,
     client: httpx2.Client | None = None,
 ) -> str:
-    """The callback (or a pasted callback address): check state and session, take the
-    issued client id, trade the code for tokens and save them. Returns the provider."""
+    """The redirect flow's callback: check state and session, trade the code for tokens and
+    save them. Returns the provider."""
     store = _store(rt)
-    state = params.get("state", "")
     pending = oauth_pkce.take_pending(
-        store, LOGIN_DOC, state, session_id=session_id, check_session=check_session
+        store, LOGIN_DOC, params.get("state", ""), session_id=session_id, check_session=True
     )
     provider = str(pending.get("provider") or "")
     cfg = config(rt, provider)
-    if params.get("error"):
-        raise OAuthError("denied", "The sign-in was cancelled")
-    code = params.get("code", "")
-    if not code:
+    if params.get("error") or not params.get("code"):
         raise OAuthError("denied", "The sign-in was cancelled")
     client_id = str(pending["client_id"])
-    returned = params.get("client_id", "")
-    if pending.get("registering"):
-        if not returned or returned == DYNAMIC_CLIENT:
-            raise OAuthError("register_failed", "The provider did not register VibeSynergy")
-        client_id = returned
-        # Kept before the exchange, so a retry signs in again instead of registering anew.
-        store.set(_client_doc(provider), {"client_id": client_id, "at": time.time()})
-    elif returned and returned != client_id:
-        # Another account (with its own registration) signed in: forget the kept client id,
-        # so the next attempt registers again instead of failing the same way for good.
-        if cfg["registration"] == "dynamic":
-            store.delete(_client_doc(provider))
-        raise OAuthError("state_invalid", "The sign-in came back for another registration")
     form = {
         "grant_type": "authorization_code",
-        "code": code,
+        "code": params["code"],
         "redirect_uri": str(pending["redirect_uri"]),
         "client_id": client_id,
         "code_verifier": str(pending["verifier"]),
@@ -321,38 +474,54 @@ def complete(
     granted = set(str(body.get("scope") or "").split())
     if cfg.get("required_scope") and body.get("scope") and cfg["required_scope"] not in granted:
         raise OAuthError("no_plan", "Using your plan was not allowed in the sign-in")
-    # The account is the ID token's subject; the registration is kept with it.
-    account = str(claims.get("sub") or "")
-    store.set(_client_doc(provider), {"client_id": client_id, "sub": account, "at": time.time()})
     with store.lock(_tokens_doc(provider)):
         oauth_pkce.save_tokens(
             store,
             _tokens_doc(provider),
             body,
-            keep={"client_id": client_id, "sub": account, "linked_at": utc_now().isoformat()},
+            keep={
+                "client_id": client_id,
+                "sub": str(claims.get("sub") or ""),
+                "linked_at": utc_now().isoformat(),
+            },
         )
     _audit(rt, "coach_runner.signin.linked", provider)
     _forget_model_list(rt, provider)
     return provider
 
 
-def paste(rt, address: str, *, session_id: str | None, client=None) -> str:
-    """The address the browser landed on after signing in, pasted into the portal."""
-    text = (address or "").strip()
-    parts = urlsplit(text)
-    if parts.scheme not in ("http", "https") or not parts.path.endswith(CALLBACK_PATH):
-        raise OAuthError(
-            "bad_address", "Paste the whole address from the address bar after signing in"
-        )
-    query = {k: v[0] for k, v in parse_qs(parts.query).items() if v}
-    return complete(rt, query, session_id=session_id, check_session=True, client=client)
+REAUTH_DOC = "signin_{}_reauth"
+
+
+def _tokens(rt, provider: str) -> dict[str, Any] | None:
+    """The stored token set, if it is one this build made. A device-flow provider's set from
+    an older route (another client, no account field) cannot be refreshed here: it is dropped
+    with what belonged to that route, and the card says "Sign in again". Fail closed."""
+    store = _store(rt)
+    tokens = store.get(_tokens_doc(provider))
+    if not isinstance(tokens, dict) or not tokens.get("access_token"):
+        return None
+    if config(rt, provider)["flow"] == "device" and (
+        tokens.get("client_id") != OPENAI_DEVICE_CLIENT_ID or "account_id" not in tokens
+    ):
+        with store.lock(_tokens_doc(provider)):
+            for name in (
+                _tokens_doc(provider),
+                _used_doc(provider),
+                "signin_host",
+                f"signin_{provider}_client",
+            ):
+                store.delete(name)
+            store.set(REAUTH_DOC.format(provider), {"at": time.time()})
+        _audit(rt, "coach_runner.signin.expired", provider, {"reason": "old route"})
+        return None
+    return tokens
 
 
 def linked(rt, provider: str) -> bool:
     if provider not in PROVIDERS:
         return False
-    tokens = _store(rt).get(_tokens_doc(provider))
-    return isinstance(tokens, dict) and bool(tokens.get("access_token"))
+    return _tokens(rt, provider) is not None
 
 
 def access_token(rt, provider: str, *, rejected: str | None = None, client=None) -> str:
@@ -360,6 +529,10 @@ def access_token(rt, provider: str, *, rejected: str | None = None, client=None)
     A refresh the provider refuses ends the link here (sign in again)."""
     cfg = config(rt, provider)
     store = _store(rt)
+    if not linked(rt, provider):  # also drops a set from an older route
+        if store.get(REAUTH_DOC.format(provider)):
+            raise OAuthError("reauth", "Sign in again")
+        raise OAuthError("not_linked", "Not signed in to this provider")
 
     def refresh(tokens: dict[str, Any]) -> dict[str, Any]:
         form = {
@@ -372,10 +545,18 @@ def access_token(rt, provider: str, *, rejected: str | None = None, client=None)
         own = client is None
         http = client or oauth_pkce.http_client()
         try:
-            return oauth_pkce.token_request(cfg["token_url"], form, http)
+            # OpenAI's token endpoint takes the refresh as JSON; the others as a form.
+            body = oauth_pkce.token_request(
+                cfg["token_url"], form, http, as_json=cfg["flow"] == "device"
+            )
         finally:
             if own:
                 http.close()
+        if "expires_in" not in body:
+            exp = _claims(body["access_token"]).get("exp")
+            if isinstance(exp, int | float):
+                body = {**body, "expires_in": max(60.0, float(exp) - time.time())}
+        return body
 
     try:
         token = oauth_pkce.access_token(
@@ -416,6 +597,7 @@ def unlink(rt, provider: str, client: httpx2.Client | None = None) -> dict[str, 
     cfg = config(rt, provider)
     store = _store(rt)
     revoked = False
+    store.delete(f"{DEVICE_DOC}_{provider}")
     with store.lock(_tokens_doc(provider)):
         tokens = store.get(_tokens_doc(provider)) or {}
         if tokens.get("refresh_token") and cfg.get("revocation_url"):
@@ -434,9 +616,6 @@ def unlink(rt, provider: str, client: httpx2.Client | None = None) -> dict[str, 
         was = bool(tokens)
         store.delete(_tokens_doc(provider))
         store.delete(_used_doc(provider))
-        if cfg["registration"] == "dynamic":
-            # The next sign-in registers again, so it may be another account.
-            store.delete(_client_doc(provider))
     if was:
         _audit(rt, "coach_runner.signin.unlinked", provider, {"revoked": revoked})
         _forget_model_list(rt, provider)
@@ -460,8 +639,9 @@ def _iso(value: Any) -> str | None:
 
 
 def status(rt, provider: str) -> dict[str, Any]:
-    """What the card shows; never a code, token or client id."""
-    tokens = _store(rt).get(_tokens_doc(provider)) or {}
+    """What the card shows; never a token or client id. While a device sign-in waits it also
+    holds the short code the athlete types (useless without their account)."""
+    tokens = _tokens(rt, provider) or {}
     used = _store(rt).get(_used_doc(provider)) or {}
     cfg = config(rt, provider)
     return {
@@ -473,6 +653,9 @@ def status(rt, provider: str) -> dict[str, Any]:
         "plan": bool(cfg.get("plan")),
         "revocable": bool(cfg.get("revocation_url")),
         "manage_url": cfg.get("manage_url") or None,
+        "flow": cfg["flow"],
+        "reauth": not tokens and bool(_store(rt).get(REAUTH_DOC.format(provider))),
+        "pending": pending_view(rt, provider),
     }
 
 
@@ -480,11 +663,6 @@ def statuses(rt) -> dict[str, dict[str, Any]]:
     return {p: status(rt, p) for p in PROVIDERS}
 
 
-def log_outcome(result: str, *, has_code: bool, has_error: bool) -> None:
-    """One log line per callback: the outcome code only, never a code or token."""
-    log.info(
-        "OAuth callback coach sign-in: outcome=%s has_code=%s has_error=%s",
-        result if result.replace("_", "").isalnum() else "other",
-        has_code,
-        has_error,
-    )
+def log_outcome(result: str) -> None:
+    """One log line per sign-in step: the outcome code only, never a code or token."""
+    log.info("coach sign-in: outcome=%s", result if result.replace("_", "").isalnum() else "other")

@@ -227,7 +227,14 @@ def _account_list(provider: str, rows: Any) -> list[dict[str, Any]]:
     return out
 
 
-def fetch_signed_in_models(provider: str, token: str, base_url: str | None) -> list[dict[str, Any]]:
+def fetch_signed_in_models(
+    provider: str,
+    token: str,
+    base_url: str | None,
+    *,
+    headers: dict[str, str] | None = None,
+    params: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
     """The model list of a signed-in account (#399). Tests replace this."""
     if provider == "anthropic":
         import anthropic
@@ -257,7 +264,13 @@ def fetch_signed_in_models(provider: str, token: str, base_url: str | None) -> l
 
     url = (base_url or "").rstrip("/") + "/models"
     try:
-        response = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=TIMEOUT)
+        response = requests.get(
+            url,
+            headers={**(headers or {}), "Authorization": f"Bearer {token}"},
+            params=params,
+            timeout=TIMEOUT,
+            allow_redirects=False,  # the token goes to this address only
+        )
     except requests.RequestException as exc:
         raise CatalogError("could not reach the provider") from exc
     if response.status_code in (401, 403):
@@ -317,7 +330,11 @@ def refresh(rt, provider: str) -> dict[str, Any]:
             # The signed-in account's own list (#399), with its token; it wins over the key.
             found = signin.config(rt, provider)
             models = fetch_signed_in_models(
-                provider, signin.access_token(rt, provider), found.get("base_url") or None
+                provider,
+                signin.access_token(rt, provider),
+                found.get("base_url") or None,
+                headers=signin.request_headers(rt, provider),
+                params=found.get("models_query") or None,
             )
         else:
             models = fetch_models(provider, runner_settings.api_key(rt, provider), base_url)

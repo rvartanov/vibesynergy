@@ -661,7 +661,13 @@ def signed_in_client(rt, provider: str) -> ModelClient | None:
     token = signin.token_source(rt, provider)
     try:
         if cfg["api"] == "responses":
-            return ResponsesClient(cfg["base_url"], token)
+            device = cfg["flow"] == "device"  # the ChatGPT backend: its headers, plain tools
+            return ResponsesClient(
+                cfg["base_url"],
+                token,
+                headers=signin.request_headers(rt, provider),
+                namespace=not device,
+            )
         return AnthropicClient(token=token, base_url=cfg.get("base_url") or None)
     except ValueError as exc:  # no token: signed out, or the provider was not reachable
         failure = token_failure(exc)

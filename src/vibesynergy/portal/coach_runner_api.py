@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from vibesynergy.query import coach_replies
 from vibesynergy.query import coach_runner as runner_q
@@ -65,12 +65,6 @@ class SignInStart(BaseModel):
     provider: str
 
 
-class SignInPaste(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    address: str = Field(max_length=4000)
-
-
 class ReplyBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -83,6 +77,11 @@ class NewReply(ReplyBody):
 
 def _bad(message: str, status: int = 400) -> JSONResponse:
     return JSONResponse(status_code=status, content={"error": message})
+
+
+def _bad_signin(exc: Any) -> JSONResponse:
+    """A sign-in step that failed: a plain sentence and the code the page translates."""
+    return JSONResponse(status_code=400, content={"error": str(exc), "code": exc.code})
 
 
 def _session_id(request: Request) -> str | None:
@@ -140,33 +139,26 @@ def build_coach_runner_router(rt: Runtime) -> APIRouter:
 
     @router.post("/coach-runner/signin/start")
     def signin_start(body: SignInStart, request: Request) -> Any:
-        """Sign in to a provider instead of a key (#399): the provider's sign-in address
-        (with state and PKCE kept here, bound to this session) and how it comes back."""
         try:
             return {
-                "data": runner_q.signin_start(
-                    rt,
-                    body.provider,
-                    session_id=_session_id(request),
-                    page_origin=request.headers.get("origin"),
-                )
+                "data": runner_q.signin_start(rt, body.provider, session_id=_session_id(request))
             }
         except runner_q.SignInError as exc:
-            return _bad(str(exc))
+            return _bad_signin(exc)
 
-    @router.post("/coach-runner/signin/paste")
-    def signin_paste(body: SignInPaste, request: Request) -> Any:
-        """The address the browser landed on after signing in, when the portal runs on
-        another machine than the browser (#399)."""
+    @router.post("/coach-runner/signin/poll")
+    def signin_poll(body: SignInStart, request: Request) -> Any:
+        """One check on a device sign-in that is waiting for the code to be typed (#399)."""
         from vibesynergy.coach_runner import signin
 
         try:
-            data = runner_q.signin_paste(rt, body.address, session_id=_session_id(request))
-            signin.log_outcome("ok", has_code=True, has_error=False)
+            data = runner_q.signin_poll(rt, body.provider, session_id=_session_id(request))
+            if data["state"] != "waiting":  # not one line every few seconds
+                signin.log_outcome(data["state"])
             return {"data": data}
         except runner_q.SignInError as exc:
-            signin.log_outcome(exc.code, has_code=True, has_error=False)
-            return _bad(str(exc))
+            signin.log_outcome(exc.code)
+            return _bad_signin(exc)
 
     @router.post("/coach-runner/signin/unlink")
     def signin_unlink(body: SignInStart) -> Any:
@@ -274,13 +266,11 @@ def build_signin_callback_router(rt: Runtime) -> APIRouter:
         try:
             if auth_required(rt.settings) and session_id is None:
                 raise signin.OAuthError("state_invalid", "Log in first")
-            signin.complete(rt, params, session_id=session_id, check_session=True)
+            signin.complete(rt, params, session_id=session_id)
             result = "ok"
         except signin.OAuthError as exc:
             result = exc.code
-        signin.log_outcome(
-            result, has_code=bool(params.get("code")), has_error=bool(params.get("error"))
-        )
+        signin.log_outcome(result)
         return RedirectResponse(f"{signin.PAGE}?signin={result}", status_code=303)
 
     return router
