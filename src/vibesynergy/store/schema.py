@@ -306,6 +306,21 @@ planned_item = Table(
     PrimaryKeyConstraint("source", "source_id"),
 )
 
+# Results and messages read from RunSynergy's MCP (#166). Replaced with every snapshot.
+runsynergy_item = Table(
+    "runsynergy_item",
+    metadata,
+    Column("source", String, nullable=False),
+    Column("source_id", String, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("date", Date, nullable=False, index=True),
+    Column("club", String, nullable=False),
+    Column("title", String),
+    Column("extra", JSON, nullable=False),
+    *_provenance(),
+    PrimaryKeyConstraint("source", "source_id"),
+)
+
 # Race priority (A, B or C) chosen for a Garmin event, before races moved into VibeSynergy
 # (``race``, migration 0053). Kept for the record; nothing reads it any more.
 race_priority = Table(

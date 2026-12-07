@@ -22,6 +22,7 @@ from vibesynergy.model import (
     IcuEvent,
     PlannedItem,
     Record,
+    RunSynergyItem,
     SleepSession,
     SleepStage,
     Stream,
@@ -41,6 +42,7 @@ from vibesynergy.store.schema import (
     fit_file,
     icu_event,
     planned_item,
+    runsynergy_item,
     sleep_session,
     sleep_stage,
     training_plan,
@@ -63,6 +65,7 @@ TABLES: dict[type, tuple[Table, tuple[str, ...]]] = {
     TrainingPlan: (training_plan, ("source", "source_id")),
     FitFile: (fit_file, ("raw_item_id", "fit_id")),
     IcuEvent: (icu_event, ("id",)),
+    RunSynergyItem: (runsynergy_item, ("source", "source_id")),
 }
 
 # Canonical tables whose rows point back to the raw item they came from.

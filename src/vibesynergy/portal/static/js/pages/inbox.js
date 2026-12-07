@@ -209,7 +209,15 @@ function conflictHtml(item) {
     <span>${esc(conflictText(item))}</span> <a href="${esc(item.link)}">${esc(t("Open your plan"))}</a>${resume}</li>`;
 }
 
+// A message from the group coach or the group in RunSynergy (#166): read only, private.
+function messageHtml(n) {
+  const head = t("{from} in {club}, {day}", { from: n.from || "RunSynergy", club: n.club || "RunSynergy", day: n.date ? longDate(n.date) : "" });
+  return `<li data-runsynergy-message><span class="chip info">RunSynergy</span> <span>${esc(head)}</span>
+    <p class="sub">${esc(n.text || "")}</p></li>`;
+}
+
 function noticeHtml(n) {
+  if (n.kind === "runsynergy_message") return messageHtml(n);
   if (n.kind === "plan_conflict") return conflictHtml(n);
   if (n.kind === "plan_chat_change") return chatChangeHtml(n);
   return `<li${n.advice ? " data-advice-notice" : ""}><span class="chip ${n.advice ? "info" : "warning"}">${esc(n.advice ? t("Advice") : t("Notice"))}</span> <a href="${esc(n.link)}">${esc(noticeText(n))}</a></li>`;
