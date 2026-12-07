@@ -16,7 +16,7 @@
 // listed with the season's other drafts (season_view.js), which open them here.
 import { get, post } from "./api.js";
 import { dropUnsaved, isDirty, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { dayMonth, esc, isNum, longDate, number } from "./format.js";
+import { esc, isNum, longDate, number, shortDay } from "./format.js";
 import { N, t } from "./i18n.js";
 import { zoneText } from "./form_block.js";
 import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, previewChange } from "./plan_preview.js";
@@ -58,9 +58,9 @@ function distanceText(item) {
  * camp · 3 May – 9 May" for an event. */
 export function raceSummary(item) {
   if (item.kind === "race") {
-    return [dayMonth(item.date), item.sport ? t(SPORT_LABELS[item.sport] || item.sport) : "", distanceText(item)].filter(Boolean).join(" · ");
+    return [shortDay(item.date), item.sport ? t(SPORT_LABELS[item.sport] || item.sport) : "", distanceText(item)].filter(Boolean).join(" · ");
   }
-  const when = item.end_date && item.end_date !== item.date ? `${dayMonth(item.date)} – ${dayMonth(item.end_date)}` : dayMonth(item.date);
+  const when = item.end_date && item.end_date !== item.date ? `${shortDay(item.date)} – ${shortDay(item.end_date)}` : shortDay(item.date);
   return `${t(KIND_LABELS[item.kind] || KIND_LABELS.other)} · ${when}`;
 }
 
