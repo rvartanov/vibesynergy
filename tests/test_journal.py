@@ -164,7 +164,7 @@ def test_warning_rules(engine) -> None:
         )
     assert _rules(out) == {"pain_above_3", "worsening"}
     pain = next(flag for flag in out["flags"] if flag["rule"] == "pain_above_3")
-    assert "25-9-2026" in pain["message"]
+    assert "25-09-2026" in pain["message"]
     assert "2026-09-25" not in pain["message"]
 
     out = journal.log_injury(
@@ -185,7 +185,7 @@ def test_warning_rules(engine) -> None:
     )
     assert back["id"] != out["id"] and _rules(back) == {"recurring"}
     recurring = next(flag for flag in back["flags"] if flag["rule"] == "recurring")
-    assert "25-9-2026" in recurring["message"]
+    assert "25-09-2026" in recurring["message"]
     assert "2026-09-25" not in recurring["message"]
 
     # No update for more than a week.
