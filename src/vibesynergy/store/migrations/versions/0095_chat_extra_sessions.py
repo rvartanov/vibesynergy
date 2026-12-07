@@ -6,8 +6,8 @@
 - ``chat_message.level``: the model level an answer of the AI coach ran on (light,
   medium, heavy, or own: a model chosen for the chat itself), or null.
 
-Revision ID: 0094
-Revises: 0093
+Revision ID: 0095
+Revises: 0094
 """
 
 import sqlalchemy as sa
@@ -15,8 +15,8 @@ from alembic import op
 
 from vibesynergy.store.types import UTCDateTime
 
-revision = "0094"
-down_revision = "0093"
+revision = "0095"
+down_revision = "0094"
 branch_labels = None
 depends_on = None
 

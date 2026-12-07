@@ -281,8 +281,10 @@ def password_reset(
         bool,
         typer.Option(
             "--reset-mfa",
-            help="Also turn the second step off (lost phone and backup codes); set it up again "
-            "after logging in. Without it the second step is still asked after the new password.",
+            help="Also turn the second step off, remove every passkey and log out every device "
+            "at once (lost phone and backup codes); set them up again after logging in. "
+            "Without it the second step is still asked after the new password, and passkeys "
+            "keep working.",
         ),
     ] = False,
     config: ConfigOpt = None,
@@ -293,7 +295,7 @@ def password_reset(
     account: this is not reachable from the portal or from an AI app.
     """
     from vibesynergy import mailer
-    from vibesynergy.query import auth
+    from vibesynergy.query import auth, passkey
 
     rt = _runtime(config)
     acc = auth.account(rt.engine)
@@ -305,6 +307,20 @@ def password_reset(
         auth.set_mail_mfa(rt.engine, rt.settings, acc["id"], False)  # off, secret and codes gone
         auth.audit(rt.engine, "auth.mfa.off", "cli", actor="cli")
         console.print("The second step is off: set it up again in Settings → Account.")
+    keys = len(passkey.passkeys(rt.engine, acc["id"]))
+    if reset_mfa:
+        # Now, not when the link is used: a thief with an open session must not be able to
+        # add a passkey in between. A passkey is a full way in, so they all go too.
+        ended = auth.end_all_sessions(rt.engine, acc["id"])
+        passkey.end_ceremonies(rt.engine)
+        auth.audit(rt.engine, "auth.logout_all", "cli", actor="cli")
+        console.print(f"Every device is logged out ({ended} sessions).")
+        if keys:
+            passkey.remove_all(rt.engine, acc["id"])
+            auth.audit(rt.engine, "auth.passkey.remove", "cli", actor="cli")
+            console.print(
+                f"Every passkey is removed ({keys}): add them again in Settings → Account."
+            )
     token = auth.issue_token(rt.engine, acc["id"], "reset", auth.LINK_TTL)
     url = f"{_portal_base(rt)}/login#reset={token}"
     auth.audit(rt.engine, "auth.reset.cli", "cli", actor="cli")
@@ -327,6 +343,11 @@ def password_reset(
         console.print(url, soft_wrap=True)
     if acc["mfa"] != "none" and not reset_mfa:
         console.print("The second step stays on: you will be asked for it after the new password.")
+    if keys and not reset_mfa:
+        console.print(
+            f"Your {keys} passkey(s) keep working and still log in without the password. Lost a "
+            "device or think someone else has one? Run again with --reset-mfa to remove them all."
+        )
 
 
 def _seconds(value: float | None) -> str:

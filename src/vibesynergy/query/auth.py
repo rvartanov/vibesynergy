@@ -478,6 +478,31 @@ def mail_allowed(engine: Engine, purpose: str, client: str) -> bool:
     return True
 
 
+MAX_CEREMONIES_CLIENT = 30
+
+
+def ceremony_allowed(engine: Engine, client: str) -> bool:
+    """May this visitor start another passkey sign-in now? Counts it when it may: a few
+    dozen per quarter of an hour, so nobody can flood out other people's ceremonies (#405)."""
+    key, now = f"passkey:{client}", utc_now()
+    with engine.begin() as conn:  # count and record in one transaction
+        started = conn.execute(
+            select(func.count())
+            .select_from(auth_attempt)
+            .where(auth_attempt.c.key == key, auth_attempt.c.at >= now - WINDOW)
+        ).scalar_one()
+        if started >= MAX_CEREMONIES_CLIENT:
+            return False
+        conn.execute(insert(auth_attempt).values(key=key, at=now, ok=True))
+    return True
+
+
+def note_client_attempt(engine: Engine, client: str, ok: bool) -> None:
+    """A passkey attempt: it names no address, so it counts against the visitor only. Junk
+    answers from a stranger must not build up the owner's email delay (#405)."""
+    _record(engine, f"client:{client}", ok)
+
+
 def note_attempt(engine: Engine, email: str, client: str, ok: bool) -> None:
     _record(engine, f"email:{_norm(email)}", ok)
     _record(engine, f"client:{client}", ok)
