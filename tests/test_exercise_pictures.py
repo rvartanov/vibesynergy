@@ -153,7 +153,7 @@ def test_the_setting_chooses_the_set_the_first_is_the_default(fixture_sets, tmp_
             prefs.save(tmp_path, {"exercise_pictures": wrong})
     state = exercise_pictures.state(tmp_path)
     assert state["active"] is None and state["choice"] == "none"
-    assert [s["licence"] for s in state["sets"]] == ["CC0 1.0", "CC0 1.0"]
+    assert [s["licence"] for s in state["sets"]] == ["CC BY 4.0", "CC0 1.0"]
 
 
 def test_no_set_installed_means_no_pictures(monkeypatch, tmp_path) -> None:
@@ -172,18 +172,50 @@ def test_the_library_carries_the_active_sets_pictures(fixture_sets, tmp_path) ->
         "exercises/pictures/test-line/goblet_squat-2.svg",
     ]
     assert squat[0]["alt"].startswith("Rechtop staan") and squat[0]["credit"] == "Test drawings"
-    assert out["entries"]["plank"]["pictures"] == []  # this set has no plank
-    assert out["picture_set"]["licence_url"].startswith("https://")
-    # The other set: its own credit per picture.
-    prefs.save(tmp_path, {"exercise_pictures": "test-dots"})
-    plank = exercise_library.portal(None, "en", tmp_path)["entries"]["plank"]["pictures"]
+    assert squat[0]["set"] == "test-line" and squat[0]["licence"] == "CC0 1.0"
+    assert out["picture_set"]["id"] == "test-line"
+    # This set has no plank: it comes from the other set, with that set's credit and licence.
+    plank = out["entries"]["plank"]["pictures"]
     assert plank == [
         {
             "src": "exercises/pictures/test-dots/plank-1.svg",
-            "alt": "Forearm plank, body in one line",
+            "alt": "Plank op de onderarmen, lichaam in één lijn",
             "credit": "Test dots, plank",
+            "set": "test-dots",
+            "licence": "CC BY 4.0",
+            "licence_url": "https://creativecommons.org/licenses/by/4.0/",
         }
     ]
+    # Filling gaps switched off: only the chosen set.
+    prefs.save(tmp_path, {"exercise_pictures_fill": False})
+    out = exercise_library.portal(None, "en", tmp_path)
+    assert out["entries"]["plank"]["pictures"] == []
+    assert len(out["entries"]["goblet_squat"]["pictures"]) == 2
+    assert exercise_pictures.state(tmp_path)["fill"] is False
+    with pytest.raises(ValueError):
+        prefs.save(tmp_path, {"exercise_pictures_fill": "yes"})
+    # The other set first: goblet squat comes from the set that has it, never a mix.
+    prefs.save(tmp_path, {"exercise_pictures": "test-dots", "exercise_pictures_fill": True})
+    out = exercise_library.portal(None, "en", tmp_path)
+    assert {p["set"] for p in out["entries"]["goblet_squat"]["pictures"]} == {"test-line"}
+    assert out["entries"]["plank"]["pictures"][0]["set"] == "test-dots"
+    # "No pictures" means none from any set.
+    prefs.save(tmp_path, {"exercise_pictures": "none"})
+    assert exercise_library.portal(None, "en", tmp_path)["entries"]["plank"]["pictures"] == []
+
+
+def test_the_shipped_sets_name_their_licence_and_credit_every_picture() -> None:
+    sets = {s.id: s for s in exercise_pictures.installed()}
+    guide = sets["workout-guide"]
+    assert guide.info["licence"] == "CC BY-SA 4.0"
+    assert guide.info["licence_url"] == "https://creativecommons.org/licenses/by-sa/4.0/"
+    assert "aac599224bb9780305239607ef98540b7e0ce389" in guide.info["source_url"]
+    assert (exercise_pictures.ROOT / "workout-guide" / "LICENSE").is_file()
+    assert len(guide.exercises) >= 40
+    for found in sets.values():
+        for entry_id in found.exercises:
+            for picture in exercise_pictures.pictures([found], entry_id):
+                assert picture["credit"] and picture["licence"], (found.id, entry_id)
 
 
 def test_the_ai_coach_reads_the_pictures_in_both_languages(fixture_sets, runtime) -> None:
@@ -286,3 +318,28 @@ def test_the_importer_turns_a_downloaded_set_into_a_module(tmp_path) -> None:
     mapping.write_text(remote.replace('id = "example-line"', 'id = "example-two"'))
     assert tool.main(args) == 1
     assert [p.name for p in root.iterdir()] == ["example-line"]
+
+
+def test_the_importer_recolours_drawings_and_keeps_the_licence_note(tmp_path) -> None:
+    tool = _importer()
+    assert tool.recolour('<path fill="#fff"/><g fill="none" style="fill:white"/>', "#172b35") == (
+        '<path fill="#172b35"/><g fill="none" style="fill:#172b35"/>'
+    )
+    download = tmp_path / "download"
+    download.mkdir()
+    (download / "plank.svg").write_text(SVG.replace("<path", '<path fill="#fff"'))
+    mapping = tmp_path / "mapping.toml"
+    mapping.write_text(
+        HEAD.format(id="example-white")
+        + '\n[[exercises.plank]]\nsource = "plank.svg"\nalt.nl = "Plank"\nalt.en = "Plank"\n'
+    )
+    root = tmp_path / "sets"
+    args = ["--source", str(download), "--mapping", str(mapping), "--root", str(root)]
+    assert tool.main([*args, "--svg-fill", "red"]) == 2  # a colour such as #172b35
+    assert tool.main([*args, "--svg-fill", "#172b35"]) == 0
+    made = root / "example-white"
+    assert 'fill="#172b35"' in (made / "plank-1.svg").read_text()
+    (made / "LICENSE").write_text("CC0 note")
+    assert tool.main([*args, "--replace"]) == 0
+    assert (made / "LICENSE").read_text() == "CC0 note"
+    assert 'fill="#fff"' in (made / "plank-1.svg").read_text()

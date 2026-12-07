@@ -248,10 +248,10 @@ def find(library: Library, query: str) -> str | None:
 def view(
     entry: dict[str, Any],
     lang: str | None = None,
-    picture_set: exercise_pictures.PictureSet | None = None,
+    picture_sets: list[exercise_pictures.PictureSet] | None = None,
 ) -> dict[str, Any]:
     """One entry for a reader: both languages, or one when ``lang`` is given, with its
-    pictures in ``picture_set`` (an empty list without one)."""
+    pictures from the first of ``picture_sets`` that has it (an empty list without one)."""
     out: dict[str, Any] = {
         "id": entry["id"],
         "category": entry["category"],
@@ -259,7 +259,7 @@ def view(
         "aliases": list(entry.get("aliases") or []),
         "garmin": list(entry.get("garmin") or []),
         "kb": list(entry.get("kb") or []),
-        "pictures": exercise_pictures.pictures(picture_set, entry["id"], lang),
+        "pictures": exercise_pictures.pictures(picture_sets or [], entry["id"], lang),
     }
     for key in (*TEXT_FIELDS, *LIST_FIELDS):
         out[key] = entry[key][lang] if lang in LANGS else dict(entry[key])
@@ -280,10 +280,10 @@ def portal(engine: Engine | None, lang: str, data_dir: Path | None = None) -> di
     names (longest first, as ``_by_label`` reads them)."""
     library = load(engine)
     lang = lang if lang in LANGS else "en"
-    shown = exercise_pictures.active(data_dir)
+    sets = exercise_pictures.shown(data_dir)
     return {
-        "entries": {k: view(e, lang, shown) for k, e in library.entries.items()},
-        "picture_set": shown.public() if shown else None,
+        "entries": {k: view(e, lang, sets) for k, e in library.entries.items()},
+        "picture_set": sets[0].public() if sets else None,
         "codes": dict(library.codes),
         "names": sorted(library.names.items(), key=lambda kv: len(kv[0]), reverse=True),
         "no_code": sorted(NO_CODE),
@@ -304,9 +304,9 @@ def lookup(engine: Engine | None, query: str, data_dir: Path | None = None) -> d
             + (f"; did you mean {', '.join(near[:5])}?" if near else "")
         )
     entry = library.entries[found]
-    shown = exercise_pictures.active(data_dir)
+    sets = exercise_pictures.shown(data_dir)
     return {
-        "entry": view(entry, picture_set=shown),
-        "picture_set": shown.public() if shown else None,
+        "entry": view(entry, picture_sets=sets),
+        "picture_set": sets[0].public() if sets else None,
         "article": {"slug": entry["article"], **library.articles[entry["article"]]},
     }

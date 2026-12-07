@@ -756,20 +756,27 @@ Details: [SOURCES.md](SOURCES.md).
   the app, each a directory under `src/vibesynergy/exercise_sets/`; the pictures come from
   this server only, load when the row opens and keep a fixed square, on light paper in light
   and dark. With more than one set installed, Settings → System chooses the set or "No
-  pictures" (saved at once); otherwise the one set is used. An exercise the set has no
-  picture for shows its explanation without one. The AI coach gets the same pictures from
-  `vibesynergy_exercises(exercise=...)`. No set is installed yet.
+  pictures", and whether an exercise the chosen set lacks takes its pictures from another
+  set ("Fill gaps from the other sets", on by default; both saved at once); otherwise the
+  one set is used. An exercise's pictures always come from one set, and the credit line
+  names that set's maker and licence. An exercise no set has shows its explanation without
+  one. The AI coach gets the same pictures from `vibesynergy_exercises(exercise=...)`.
+  Installed: **Workout Guide** line drawings by Bryl Lim, partly after Everkinetic
+  (CC BY-SA 4.0), recoloured for a light background, for 44 of the 67 exercises; licence
+  and changes in THIRD_PARTY.md.
 
   *Adding a picture set:* download the set yourself, write a mapping file (the set's id,
   name, licence, licence address, credit, source address, version and style, and per library
   exercise id one or two pictures by their path in the download with an alt text in Dutch
   and English), then run `uv run python tools/import_exercise_pictures.py --source <download>
-  --mapping <mapping.toml>`. It copies the mapped pictures into the set's directory with its
+  --mapping <mapping.toml>` (`--svg-fill "#172b35"` recolours drawings made light for a
+  dark background; a set's mapping is kept in `tools/exercise-set-mappings/`). It copies the mapped pictures into the set's directory with its
   `set.toml` and refuses a set that does not pass the check every set is held to: the
   licence and credit present, every id an exercise in the library, every file present inside
   the set's directory, SVG, WebP, PNG or JPEG of at most 300 kB, and no script or outside
   reference in an SVG (`tests/test_exercise_pictures.py`). Record the set in
-  THIRD_PARTY.md. The script downloads nothing.
+  THIRD_PARTY.md and put a `LICENSE` note in its directory (a replaced set keeps it). The
+  script downloads nothing.
 - **Training methods from the knowledge base** (#253, #252): every method is one article
   `method-<id>` (topic `plan-methods`): the card text and one TOML definition, read by one
   reader (`plan_methods`). The builder offers the methods that fit the sport and distance

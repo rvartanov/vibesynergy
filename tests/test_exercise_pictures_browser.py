@@ -109,11 +109,22 @@ def test_settings_offers_the_picture_sets_and_saves_at_once(runtime, monkeypatch
         assert choice.input_value() == "test-dots"  # the first installed set by default
         labels = choice.locator("option").all_inner_texts()
         assert labels == [
-            "Test dot drawings (CC0 1.0)",
+            "Test dot drawings (CC BY 4.0)",
             "Test line drawings (CC0 1.0)",
             "No pictures",
         ]
+        fill = section.locator("input[name=exercise_pictures_fill]")
+        assert fill.is_checked() and not fill.is_disabled()  # gaps filled by default
+        fill.uncheck()
+        page.wait_for_function(
+            "() => document.querySelector('[data-exercise-pictures-status]')"
+            ".textContent === 'Saved.'",
+            timeout=10000,
+        )
+        assert prefs.load(runtime.settings.data_dir)["exercise_pictures_fill"] is False
+        page.evaluate("document.querySelector('[data-exercise-pictures-status]').textContent = ''")
         choice.select_option("none")
+        assert fill.is_disabled()
         page.wait_for_function(
             "() => document.querySelector('[data-exercise-pictures-status]')"
             ".textContent === 'Saved.'",
@@ -142,4 +153,57 @@ def test_settings_shows_no_choice_with_one_set(runtime, monkeypatch, tmp_path) -
         page.locator("[data-about-host] [data-about]").wait_for(timeout=15000)
         page.wait_for_load_state("networkidle")
         assert page.locator("[data-exercise-pictures]").count() == 0
+        browser.close()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_a_shipped_picture_shows_on_a_phone(runtime, scheme) -> None:
+    """The real Workout Guide drawing of the goblet squat (no test set): loaded, legible on
+    its paper in light and dark, credited with its licence, nothing pushed sideways."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _plan(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(
+            viewport=PHONE, is_mobile=True, has_touch=True, color_scheme=scheme
+        )
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/schedule?view=week&date={DAY.isoformat()}")
+        workouts = page.locator("details.sched-details")
+        workouts.first.wait_for(timeout=15000)
+        strength = workouts.filter(has=page.locator('[data-exercise-code="SQUAT/GOBLET_SQUAT"]'))
+        _tap(strength.locator(":scope > summary"))
+        row = strength.locator("details.exercise-info").first
+        _tap(row.locator(":scope > summary"))
+        figure = row.locator("figure.exercise-pictures")
+        figure.wait_for(timeout=10000)
+        figure.evaluate("(el) => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+        page.wait_for_function(
+            "() => [...document.querySelectorAll('img.exercise-picture')]"
+            ".every((i) => i.complete && i.naturalWidth > 0)",
+            timeout=10000,
+        )
+        shown = row.evaluate(LOADED)
+        assert [p["alt"] for p in shown] == [
+            "Standing tall with a dumbbell at the chest",
+            "Squatting deep with the weight at the chest, knees over the toes",
+        ]
+        for picture in shown:
+            assert picture["done"] and picture["src"]
+            assert abs(picture["w"] - picture["h"]) < 1 and picture["w"] > 80, picture
+            assert picture["paper"] == "rgb(255, 255, 255)", picture
+        caption = figure.locator("figcaption").inner_text()
+        assert "Bryl Lim, Workout Guide" in caption and "CC BY-SA 4.0" in caption
+        link = figure.locator("figcaption a")
+        assert link.get_attribute("href") == "https://creativecommons.org/licenses/by-sa/4.0/"
+        assert page.evaluate(WIDTH) == PHONE["width"]
+        violations = page.evaluate(AXE, [".sched-details[open]", AXE_TAGS])
+        assert violations == [], violations
+        assert errors == []
         browser.close()

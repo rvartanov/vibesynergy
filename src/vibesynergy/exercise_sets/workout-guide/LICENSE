@@ -1,0 +1,11 @@
+The pictures in this directory are from Workout Guide by Bryl Lim
+(https://github.com/bryllim/workout-guide, commit aac599224bb9780305239607ef98540b7e0ce389),
+partly traced from Everkinetic (https://github.com/everkinetic/data). They are licensed under
+the Creative Commons Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0):
+https://creativecommons.org/licenses/by-sa/4.0/legalcode
+
+This licence covers these pictures only. VibeSynergy's code is MIT-licensed (see the
+repository's LICENSE); that licence does not apply to these files.
+
+Changes made for VibeSynergy: frames selected per exercise, renamed, and recoloured from white
+to #172b35. The credit per picture is in set.toml. See THIRD_PARTY.md.

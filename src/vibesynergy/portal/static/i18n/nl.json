@@ -4582,5 +4582,7 @@
  "Picture: {credit}": "Afbeelding: {credit}",
  "Exercise pictures": "Afbeeldingen bij oefeningen",
  "Picture set": "Afbeeldingenset",
- "No pictures": "Geen afbeeldingen"
+ "No pictures": "Geen afbeeldingen",
+ "Fill gaps from the other sets": "Ontbrekende aanvullen uit de andere sets",
+ "Many exercise explanations now show a drawing of the start and end position, with who made it and its licence. With more than one picture set installed, choose one under Settings, System.": "Veel oefeninguitleg toont nu een tekening van de begin- en eindhouding, met wie hem maakte en de licentie. Zijn er meer afbeeldingensets geïnstalleerd, kies er dan een onder Instellingen, Systeem."
 }

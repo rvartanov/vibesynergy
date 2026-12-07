@@ -1,8 +1,8 @@
 # A second picture set for the tests only (#300): drawn for them, not shipped.
 id = "test-dots"
 name = "Test dot drawings"
-licence = "CC0 1.0"
-licence_url = "https://creativecommons.org/publicdomain/zero/1.0/"
+licence = "CC BY 4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
 credit = "Test dots"
 source_url = "https://example.test/exercise-sets/test-dots"
 version = "1"

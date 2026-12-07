@@ -305,4 +305,7 @@ VALIDATORS = {
     "weather_location": _weather_location,
     # The exercise library's picture set (#300): a set id or "none"; absent = the first one.
     "exercise_pictures": _exercise_pictures,
+    # An exercise the chosen set lacks takes its pictures from another installed set;
+    # absent = on.
+    "exercise_pictures_fill": lambda value: _bool(value, "exercise_pictures_fill"),
 }

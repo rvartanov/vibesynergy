@@ -51,16 +51,20 @@ export function resolveExercise(library, code, label) {
 
 const items = (lines, tag) => `<${tag}>${(lines || []).map((line) => `<li>${esc(line)}</li>`).join("")}</${tag}>`;
 
-// An entry's pictures from the active picture set (#300 part 2), with one credit line: who
-// made them and the set's licence. Lazy-loaded in a fixed square, so the text does not jump
-// when a picture arrives; served by this server only (api/exercises/pictures/...).
+// An entry's pictures (#300 part 2), from the active picture set or, for an exercise it
+// lacks, another installed set, with one credit line: who made them and their set's licence
+// (each picture names its own; `set` is the active set, for older replies). Lazy-loaded in a
+// fixed square, so the text does not jump when a picture arrives; served by this server
+// only (api/exercises/pictures/...).
 export function picturesHtml(pictures, set) {
   if (!pictures?.length) return "";
   const frames = pictures.map((p) => `<span class="exercise-picture-frame"><img class="exercise-picture" src="api/${esc(p.src)}" alt="${esc(p.alt)}" width="160" height="160" loading="lazy" decoding="async"></span>`).join("");
   const credits = [...new Set(pictures.map((p) => p.credit).filter(Boolean))].join("; ");
   const label = t(pictures.length > 1 ? "Pictures: {credit}" : "Picture: {credit}", { credit: credits });
-  const licence = set?.licence
-    ? ` · ${set.licence_url ? `<a href="${esc(set.licence_url)}" target="_blank" rel="noopener noreferrer">${esc(set.licence)}</a>` : esc(set.licence)}`
+  const name = pictures[0].licence || set?.licence;
+  const url = pictures[0].licence ? pictures[0].licence_url : set?.licence_url;
+  const licence = name
+    ? ` · ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>` : esc(name)}`
     : "";
   return `<figure class="exercise-pictures"><div class="exercise-picture-row" data-count="${pictures.length}">${frames}</div><figcaption class="sub">${esc(label)}${licence}</figcaption></figure>`;
 }

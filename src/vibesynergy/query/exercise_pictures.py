@@ -23,9 +23,12 @@ Adding a set is adding a directory; nothing here names a set. The manifest:
 
 One setting chooses the set the portal and the AI coach show (portal preference
 ``exercise_pictures``): a set id, or ``none``; without it, or with a set that is not
-installed, the first installed set by id. An exercise the set has no picture for, or no set
-at all, simply shows no picture. The portal serves a file only when an installed set's
-manifest lists it (``file_path``), from the app's own origin.
+installed, the first installed set by id. An exercise the active set has no picture for
+takes its pictures from the next installed set that has it, unless
+``exercise_pictures_fill`` is switched off; each picture names its own set, credit and
+licence. An exercise no set has, or no set at all, simply shows no picture. The portal
+serves a file only when an installed set's manifest lists it (``file_path``), from the
+app's own origin.
 
 ``check_set`` is what a test and ``tools/import_exercise_pictures.py`` hold every set to: the
 manifest complete, every id a library exercise, every file listed present, inside the set's
@@ -44,6 +47,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent / "exercise_sets"
 MANIFEST = "set.toml"
 PREF = "exercise_pictures"
+FILL_PREF = "exercise_pictures_fill"
 NONE = "none"
 LANGS = ("nl", "en")
 FIELDS = ("id", "name", "licence", "licence_url", "credit", "source_url", "version", "style")
@@ -209,9 +213,32 @@ def active(data_dir: Path | None, sets: list[PictureSet] | None = None) -> Pictu
     return next((s for s in sets if s.id == chosen), sets[0] if sets else None)
 
 
-def pictures(chosen: PictureSet | None, entry_id: str, lang: str | None = None) -> list[dict]:
-    """An exercise's pictures in the chosen set: a portal path (below ``api/``), the alt text
-    (one language, or both) and the credit; empty without a picture."""
+def fills_gaps(data_dir: Path | None) -> bool:
+    """Whether an exercise the active set lacks takes its pictures from another installed
+    set (portal preference ``exercise_pictures_fill``, on unless switched off)."""
+    if data_dir is None:
+        return True
+    from vibesynergy.portal import prefs
+
+    return prefs.load(data_dir).get(FILL_PREF) is not False
+
+
+def shown(data_dir: Path | None, sets: list[PictureSet] | None = None) -> list[PictureSet]:
+    """The sets pictures come from, in order: the active set, then (when gaps are filled)
+    the other installed sets by id. Empty when ``none`` was chosen or nothing is installed."""
+    sets = installed() if sets is None else sets
+    first = active(data_dir, sets)
+    if first is None:
+        return []
+    rest = [s for s in sets if s.id != first.id] if fills_gaps(data_dir) else []
+    return [first, *rest]
+
+
+def pictures(sets: list[PictureSet], entry_id: str, lang: str | None = None) -> list[dict]:
+    """An exercise's pictures from the first of ``sets`` that has it (never a mix within one
+    exercise): a portal path (below ``api/``), the alt text (one language, or both), the
+    credit and the set with its licence; empty without a picture."""
+    chosen = next((s for s in sets if entry_id in s.exercises), None)
     if chosen is None:
         return []
     return [
@@ -219,19 +246,24 @@ def pictures(chosen: PictureSet | None, entry_id: str, lang: str | None = None) 
             "src": f"exercises/pictures/{chosen.id}/{p['file']}",
             "alt": p["alt"][lang] if lang in LANGS else {k: p["alt"][k] for k in LANGS},
             "credit": p.get("credit") or chosen.info["credit"],
+            "set": chosen.id,
+            "licence": chosen.info["licence"],
+            "licence_url": chosen.info["licence_url"],
         }
-        for p in chosen.exercises.get(entry_id, [])
+        for p in chosen.exercises[entry_id]
     ]
 
 
 def state(data_dir: Path | None) -> dict[str, Any]:
-    """The installed sets and the active one, for Settings and the AI coach."""
+    """The installed sets, the active one and whether gaps are filled, for Settings and the
+    AI coach."""
     sets = installed()
     current = active(data_dir, sets)
     return {
         "sets": [s.public() for s in sets],
         "active": current.id if current else None,
         "choice": choice(data_dir),
+        "fill": fills_gaps(data_dir),
     }
 
 

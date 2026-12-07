@@ -90,6 +90,31 @@ tile usage policy asks) and serves them to the browser; prefetching is limited t
 along a route. The map shows the required "© OpenStreetMap contributors" attribution. OSM
 data is ODbL; the tiles are displayed for personal use, not redistributed.
 
+## Pictures (exercise picture sets, #300)
+
+Exercise picture sets live in `src/vibesynergy/exercise_sets/<set-id>/`, each with its own
+licence in its `set.toml` and a `LICENSE` file. They are content, not code: the MIT licence of
+VibeSynergy does not cover them, and their own licence applies to them (and only to them)
+wherever they are copied.
+
+| Set | Version | License | Files | Upstream |
+|---|---|---|---|---|
+| Workout Guide (Bryl Lim; 10 first frames after Everkinetic) | commit `aac599224bb9780305239607ef98540b7e0ce389` | CC BY-SA 4.0 | `exercise_sets/workout-guide/`: 71 SVG frames for 44 exercises | https://github.com/bryllim/workout-guide |
+
+- **Changes:** frames chosen per exercise (start and end position, or one), renamed to
+  `<exercise id>-<n>.svg` and recoloured from white to dark (`#172b35`) for a light
+  background. The shapes are unchanged. The mapping, with the alt texts written for
+  VibeSynergy, is `tools/exercise-set-mappings/workout-guide.toml`; the set is rebuilt with
+  `tools/import_exercise_pictures.py --svg-fill "#172b35"`.
+- **Credit:** shown under every picture. The set credits "Bryl Lim, Workout Guide
+  (recoloured)"; a frame Workout Guide traced from Everkinetic (CC BY-SA 4.0,
+  https://github.com/everkinetic/data) credits "Bryl Lim, Workout Guide, after Everkinetic
+  (recoloured)", as Workout Guide's own `manifest.json` records per frame.
+- **Share-alike:** the pictures and any change to them stay CC BY-SA 4.0.
+- **Provenance:** upstream issue 7 in the Workout Guide repository (open at the time of
+  import) asks how the frames not traced from Everkinetic were made. Workout Guide credits them
+  to its author under CC BY-SA 4.0. Revisit the set if the answer changes their status.
+
 ## Planned (to review when added)
 
 | Component | Expected license | Use |

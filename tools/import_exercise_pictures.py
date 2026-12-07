@@ -1,7 +1,8 @@
 """Turn an already-downloaded picture set into an exercise picture set module (#300).
 
     uv run python tools/import_exercise_pictures.py --source ~/Downloads/some-set \\
-        --mapping mapping.toml [--root src/vibesynergy/exercise_sets] [--replace]
+        --mapping mapping.toml [--root src/vibesynergy/exercise_sets] [--replace] \\
+        [--svg-fill "#172b35"]
 
 ``--source`` is a local directory holding the downloaded pictures; this script never
 downloads anything. ``--mapping`` is a TOML file with the set's manifest fields and, per
@@ -26,13 +27,16 @@ library exercise id, one or two pictures by their path inside ``--source``:
 
 The pictures are copied as ``<exercise id>-<n>.<ext>`` into ``<root>/<id>/`` with a
 ``set.toml``, and the result is held to the same check as every installed set
-(``exercise_pictures.check_set``). Nothing is written when a check fails.
+(``exercise_pictures.check_set``). Nothing is written when a check fails. ``--svg-fill``
+recolours single-colour SVG drawings (every fill but ``none``), for a set drawn light for a
+dark background; say so in the credit, as a licence that asks to note changes requires.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -41,13 +45,21 @@ from pathlib import Path
 
 from vibesynergy.query import exercise_library, exercise_pictures
 
+COLOUR = re.compile(r"^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$")
+_FILL = re.compile(r"""(\bfill\s*[=:]\s*["']?)(?!none\b)(#[0-9a-fA-F]{3,8}\b|[a-zA-Z]+\b)""")
+
+
+def recolour(svg: str, colour: str) -> str:
+    """Every fill of an SVG in ``colour``, except ``none``."""
+    return _FILL.sub(lambda m: m.group(1) + colour, svg)
+
 
 def _string(value: str) -> str:
     # A JSON string is a valid TOML basic string.
     return json.dumps(value, ensure_ascii=False)
 
 
-def build(source: Path, mapping: dict, target: Path) -> list[str]:
+def build(source: Path, mapping: dict, target: Path, svg_fill: str | None = None) -> list[str]:
     """Copy the mapped pictures from ``source`` into ``target`` (an empty directory) and
     write its manifest; what went wrong, if anything."""
     problems = [
@@ -78,7 +90,11 @@ def build(source: Path, mapping: dict, target: Path) -> list[str]:
                 problems.append(f"{where}: {raw} is not a file inside --source")
                 continue
             name = f"{entry_id}-{n}{path.suffix.lower()}"
-            shutil.copyfile(path, target / name)
+            if svg_fill and path.suffix.lower() == ".svg":
+                text = path.read_text(encoding="utf-8", errors="replace")
+                (target / name).write_text(recolour(text, svg_fill), encoding="utf-8")
+            else:
+                shutil.copyfile(path, target / name)
             alt = picture.get("alt") or {}
             lines += ["", f"[[exercises.{entry_id}]]", f"file = {_string(name)}"]
             for lang in exercise_pictures.LANGS:
@@ -98,7 +114,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--mapping", type=Path, required=True, help="the mapping TOML file")
     parser.add_argument("--root", type=Path, default=exercise_pictures.ROOT)
     parser.add_argument("--replace", action="store_true", help="replace an installed set")
+    parser.add_argument("--svg-fill", help="recolour SVG drawings, e.g. #172b35")
     args = parser.parse_args(argv)
+    if args.svg_fill and not COLOUR.match(args.svg_fill):
+        print("--svg-fill is a colour such as #172b35", file=sys.stderr)
+        return 2
     if not args.source.is_dir():
         print(f"--source {args.source} is not a directory", file=sys.stderr)
         return 2
@@ -119,11 +139,14 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(dir=args.root, prefix=".import-") as work:
         target = Path(work) / set_id
         target.mkdir()
-        problems = build(args.source, mapping, target)
+        problems = build(args.source, mapping, target, args.svg_fill)
         if problems:
             print("\n".join(problems), file=sys.stderr)
             return 1
         if final.exists():
+            # The set's LICENSE note is written by hand; a replaced set keeps it.
+            if (final / "LICENSE").is_file():
+                shutil.copyfile(final / "LICENSE", target / "LICENSE")
             shutil.rmtree(final)
         target.rename(final)
     count = len(mapping["exercises"])

@@ -1480,6 +1480,13 @@ ITEMS: tuple[Item, ...] = (
         " by id, name or Garmin code; without it, it lists the library. The library is the "
         "knowledge-base articles exercises-strength, -core, -mobility and -activation.",
     ),
+    Item(
+        "300-exercise-pictures",
+        "you",
+        "Many exercise explanations now show a drawing of the start and end position, with "
+        "who made it and its licence. With more than one picture set installed, choose one "
+        "under Settings, System.",
+    ),
 )
 
 VERSION = RELEASES[0].version

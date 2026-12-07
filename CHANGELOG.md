@@ -19,8 +19,12 @@ The short "What changed" the portal shows after an update is in
   found without code changes; Settings → System chooses between them when more than one is
   installed, and `vibesynergy_exercises` returns the pictures. A check holds every set to its
   licence, known exercise ids, files inside the set, allowed formats and sizes, and
-  `tools/import_exercise_pictures.py` turns a downloaded set into a module. No picture set
-  is included yet.
+  `tools/import_exercise_pictures.py` turns a downloaded set into a module.
+- Exercise pictures: the first picture set, Workout Guide line drawings (Bryl Lim, partly
+  after Everkinetic, CC BY-SA 4.0, recoloured), shows a start and end position or one
+  picture for 44 of the 67 exercises in the library. An exercise the chosen set lacks takes
+  its pictures from another installed set unless "Fill gaps from the other sets" is switched
+  off in Settings → System; each credit line names its own set and licence.
 - Exercise library (#300, part 1): every exercise in a strength, core or mobility workout
   opens in place to its explanation: the main point, how to do it, common mistakes, an
   easier and a harder version and when to take care, in Dutch and English. The 67 exercises
