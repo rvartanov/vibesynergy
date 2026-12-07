@@ -1,5 +1,6 @@
 // Settings → Sources (split from pages/settings.js): each source's card with its
 // connection, data and sync frequency, Garmin delivery per sport and intervals.icu notes.
+import { summarySpan } from "./accordion.js";
 import { get } from "./api.js";
 import { esc, longDate, number, sourceName, timeOfDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -18,10 +19,10 @@ export function sourcesTabHtml(s, { focus = null, shared = false } = {}) {
   const cards = ids.map((id) => connectionCard(byId[id], { shared, settings: s }));
   const calendar = shared
     ? ""
-    : `<details${focus === "calendar" ? " open" : ""}><summary>${t("Calendar")}</summary><section class="card" data-caldav></section></details>`;
+    : `<details name="sources-extra"${focus === "calendar" ? " open" : ""}><summary>${t("Calendar")} ${summarySpan(t("Calendar link and feed"))}</summary><section class="card" data-caldav></section></details>`;
   const upload = shared
     ? ""
-    : `<details><summary>${t("Upload activity files")}</summary><div data-file-import></div></details>`;
+    : `<details name="sources-extra"><summary>${t("Upload activity files")} ${summarySpan(t("FIT, GPX, TCX or zip"))}</summary><div data-file-import></div></details>`;
   const parts = focus === "calendar" ? [calendar, ...cards, upload] : [...cards, calendar, upload];
   return parts.filter(Boolean).join("");
 }
@@ -52,7 +53,7 @@ export function connectionCard(src, { shared, settings }) {
     ${shared ? "" : id === "garmin" ? garminDeliveryHtml(src) : ""}
     ${shared ? "" : `<p><button class="btn" type="button" data-sync-now="${esc(id)}">${t("Sync now")}</button></p>
       <p class="sub" data-sync-status role="status"></p>`}
-    ${!shared && ARCHIVE_TITLES[id] ? `<details><summary>${t(ARCHIVE_TITLES[id])}</summary><div data-archive-import="${esc(id)}"></div></details>` : ""}
+    ${!shared && ARCHIVE_TITLES[id] ? `<details name="source-${esc(id)}"><summary>${t(ARCHIVE_TITLES[id])} ${summarySpan(t("Import an export file"))}</summary><div data-archive-import="${esc(id)}"></div></details>` : ""}
     ${!shared && id === "withings" ? `<p class="sub">${t("Your Withings history comes in automatically, back to your first measurement. You don't need a Withings export.")}</p>` : ""}
     ${shared ? "" : sourceDataHtml(src, settings)}
   </section>`;
@@ -62,7 +63,7 @@ export function connectionCard(src, { shared, settings }) {
 // the form is the first thing on the card. One connection serves data and publishing.
 export function signInBlock(src, form) {
   if (src.login?.state !== "logged in") return form;
-  return `<details><summary>${t("Sign in again")}</summary>${form}</details>`;
+  return `<details name="source-${esc(src.id)}"><summary>${t("Sign in again")} ${summarySpan(t("Signed in"))}</summary>${form}</details>`;
 }
 
 export function garminConnect(src) {
@@ -208,9 +209,9 @@ export function sourceDataHtml(src, s) {
   if (!datasets && !schedule) return "";
   const synced = (src.datasets || []).filter((d) => d.synced).length;
   const summary = src.datasets?.length
-    ? t("Data and frequency: {n} of {total} kinds of data", { n: number(synced), total: number(src.datasets.length) })
-    : t("How often");
-  return `<details class="collapsible"><summary>${esc(summary)}</summary>${datasets}${schedule}</details>`;
+    ? `${esc(t("Data and frequency"))} ${summarySpan(t("{n} of {total} kinds of data", { n: number(synced), total: number(src.datasets.length) }))}`
+    : `${esc(t("How often"))} ${summarySpan(t("Per kind of data"))}`;
+  return `<details class="collapsible" name="source-${esc(src.id)}"><summary>${summary}</summary>${datasets}${schedule}</details>`;
 }
 
 export function datasetSection(src) {

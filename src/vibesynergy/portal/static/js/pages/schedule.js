@@ -7,6 +7,7 @@
 // (← → a day, ↑ ↓ a week); the day stays in the address so a reload keeps it. Weather comes
 // from Garmin or Open-Meteo, not intervals.icu: per outdoor session at its start and hour,
 // and a forecast for the coming days.
+import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
 import { addDays, esc, hoursMinutes, isNum, isoDay, longDate, monthYear, number, parseDay, weekday } from "../format.js";
 import { N, t } from "../i18n.js";
@@ -156,7 +157,7 @@ function multisportCard(h, partsHtml) {
 function plannedCard(p, edit = null) {
   const [tone, label] = p.tentative ? ["planned", TENTATIVE] : STATUS[p.status] || ["", ""];
   const facts = [isNum(p.planned_s) ? hoursMinutes(p.planned_s) : "", km(p.distance_m)].filter(Boolean).join(" · ");
-  const details = p.description ? `<details class="collapsible sched-details"><summary>${esc(t("Workout details"))}</summary>${workoutHtml(p.description)}</details>` : "";
+  const details = p.description ? `<details class="collapsible sched-details" name="sched-workouts"><summary>${esc(t("Workout details"))} ${summarySpan(workoutLine(p.description))}</summary>${workoutHtml(p.description)}</details>` : "";
   return `<li class="sched-entry is-planned" data-sport="${esc(sportKey(p.sport))}"><span class="sport-icon">${sportIcon(sportKey(p.sport))}</span>
     <div><b>${esc(p.title || "")}</b>${label ? ` <span class="chip ${tone}">${esc(t(label))}</span>` : ""}${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${details}${edit || ""}</div></li>`;
 }

@@ -9,6 +9,7 @@
 // Comment, and the downloads. Build a plan (#/planning/builder) is plan_builder.js.
 // The former Training analysis (#/planning/analysis) is part of Training → Form (#247);
 // the shell redirects its address there.
+import { shortText, summarySpan, workoutLine } from "../accordion.js";
 import { get, post, url } from "../api.js";
 import { mount, series, token, tooltipBase } from "../charts.js";
 import { addDays, esc, hoursMinutes, isNum, km, longDate, number, shortDate, sportName } from "../format.js";
@@ -194,7 +195,7 @@ function missingHtml(item) {
   const line = t("Not on your Garmin yet: {title} ({day}).", { title: item.title, day: longDate(item.date) });
   const why = GARMIN_CAUSES[item.cause] ? ` ${t(GARMIN_CAUSES[item.cause])}` : "";
   const details = item.error
-    ? `<details><summary>${esc(t("Details"))}</summary><p class="sub">${esc(item.error)}</p></details>`
+    ? `<details name="plan-missing"><summary>${esc(t("Details"))} ${summarySpan(shortText(item.error))}</summary><p class="sub">${esc(item.error)}</p></details>`
     : "";
   return `<li>${esc(line + why)}${details}</li>`;
 }
@@ -456,7 +457,7 @@ function sessionHtml(item, { today, editable, asks }) {
   // Done, the title links to the activity (#181); still planned, its steps fold open below.
   const done = item.done_by?.id;
   const text = item.description && !done
-    ? `<details class="collapsible"><summary>${t("Workout details")}</summary>${workoutHtml(item.description)}</details>`
+    ? `<details class="collapsible" name="plan-workouts"><summary>${t("Workout details")} ${summarySpan(workoutLine(item.description))}</summary>${workoutHtml(item.description)}</details>`
     : "";
   const change = editable && item.session_id && !done && item.date >= today && item.status !== "done"
     ? sessionEditHtml(item.session_id, item.date, today)

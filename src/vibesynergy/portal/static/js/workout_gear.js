@@ -5,6 +5,7 @@
 // With "Keep name, texts and gear the same on Strava and Garmin" on, the gear of a published workout goes to
 // Strava (one bike or pair of shoes) and to the Garmin items you mapped on the Gear page;
 // swim gear and other gear without a slot there stays in VibeSynergy.
+import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, userDate, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -54,7 +55,7 @@ function historyHtml(rows, tz) {
     const gear = h.names.length ? esc(h.names.join(", ")) : `<span class="muted">${esc(t("No gear"))}</span>`;
     return `<li><div class="sub">${esc(label)} · <time datetime="${esc(h.at)}">${esc(userDateTime(h.at, tz))}</time></div><div>${gear}</div></li>`;
   }).join("");
-  return `<details class="wt-history"><summary>${esc(t("History ({n})", { n: rows.length }))}</summary><ol class="wt-versions">${items}</ol></details>`;
+  return `<details class="wt-history" name="wt-history"><summary>${esc(t("History ({n})", { n: rows.length }))} ${summarySpan(t("Latest: {when}", { when: userDateTime(rows[0].at, tz) }))}</summary><ol class="wt-versions">${items}</ol></details>`;
 }
 
 function pickerHtml(d) {
