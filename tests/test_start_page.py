@@ -240,8 +240,14 @@ def test_best_runs_window_per_period(runtime) -> None:
     assert start_page.best_runs_window(engine, "all", today).start == today
     _activity(runtime, "g:old", date(2019, 4, 2), stream_key="old")
     assert start_page.best_runs_window(engine, "all", today).start == date(2019, 4, 2)
+    # Training → Performance asks for any period of the shared picker, or two dates (#296).
+    assert start_page.best_runs_window(engine, "last_7d", today).start == date(2026, 10, 26)
+    custom = start_page.best_runs_window(engine, None, today, "2026-03-01", "2026-03-31")
+    assert (custom.start, custom.end) == (date(2026, 3, 1), date(2026, 3, 31))
+    # This week ends today, not on Sunday.
+    assert start_page.best_runs_window(engine, "week", today).end == today
     with pytest.raises(ValueError):
-        start_page.best_runs_window(engine, "last_7d", today)
+        start_page.best_runs_window(engine, "forever", today)
 
 
 def test_best_runs_is_cached_until_activities_change(runtime, monkeypatch) -> None:

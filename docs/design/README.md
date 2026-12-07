@@ -1,17 +1,9 @@
 # VibeSynergy UI design, version 1
 
-> Issue and PR numbers in text written before 30-10-2026 refer to the old tracker (they are marked "old #N" where they were links); the GitHub tracker started fresh then.
-
-Status: design contract for later builds, 2026-10-05. Tracked in
-old with zone presentation in
-old. This is a researched design system,
-not a claim of user-tested usability or complete WCAG conformance. Existing data contracts
-and the coach rules ([COACH_PROTOCOL.md](../COACH_PROTOCOL.md)) apply.
-
-The portal already uses the shared tokens and the route map below. A populated task and
-axe pass has been done. What remains open is a
-screen-reader walkthrough and deployment with live verification. A merged design document
-is not a finished redesign.
+The design contract for the portal. This is a researched design system, not a claim of
+user-tested usability or complete WCAG conformance. Existing data contracts and the coach
+rules ([COACH_PROTOCOL.md](../COACH_PROTOCOL.md)) apply. The portal uses the shared tokens
+and the route map below.
 
 Open [the interactive prototype](index.html) through a static HTTP server rooted at the repository
 (`python3 -m http.server 18449 --bind 127.0.0.1`, then `/docs/design/`). It contains
@@ -146,7 +138,7 @@ as a side effect of a visual change. Moved pages redirect on load and keep their
 
 | Group | Route(s) | Template and primary contents |
 |---|---|---|
-| Day | `#/dashboard`, `#/dashboard/<date>` | The one start page (#247): the day as `h1` with a day switcher and the next race; eight tiles in the athlete's order (Advice and plan, Check-in, Recovery, Form, This week, Coming up, The day in numbers, Complaints last; a filled-in check-in moves to the bottom), most folded to their key line (`.dash-keep-line`) with the heading as disclosure button, the opened state remembered. One home per fact: body, best efforts, the diary and the calendar have their own pages; a decision is one line to Waiting for you. No own refresh button: the header's "Updated · Refresh" serves every page. A past day shows its plan and what was done, its coaching and the day tile, without advice or entry forms |
+| Day | `#/dashboard`, `#/dashboard/<date>` | The one start page (#247): the day as `h1` with a day switcher and the next race; eight tiles in the athlete's order (Advice and plan, Check-in, Recovery, Form, This week, Coming up, The day in numbers, Complaints last; a filled-in check-in moves to the bottom), most folded to their key line (`.dash-keep-line`) with the heading as disclosure button, the opened state remembered. One home per fact: body, best efforts, the diary and the calendar have their own pages; a decision is one line to Waiting for you. No own refresh button: the header's "Data from … · Refresh" serves every page. A past day shows its plan and what was done, its coaching and the day tile, without advice or entry forms |
 | Training | `#/activities` | Filterable list: date, sport, duration, distance, merged sources |
 | Training | `#/activity/<id>` | Summary, assessment, streams and map, laps, zones, source evidence in a disclosure |
 | Training | `#/training` | Period and sport controls, volume, fitness estimates, zones, best efforts |
@@ -191,7 +183,7 @@ plan is edited in intervals.icu. Do not ship a control that pretends to approve 
 
 ## 4. Visual system and reusable components
 
-Preserve the Confluence mark and [brand](../BRAND.md) until the **VibeSynergy** rebrand (decided 5-11-2026, see BRAND.md) is rolled out; new components should already work on the dark-first navy look and leave room for the cyan-to-violet brand accent, which is never a status or zone colour. Surfaces stay quiet, text stays
+The [brand](../BRAND.md) is dark first: components work on the navy look and leave room for the cyan-to-violet brand accent, which is never a status or zone colour. Surfaces stay quiet, text stays
 strong, primary actions use the teal action role, and charts use a restrained accent set.
 Zone colours are a separate ramp. These colour choices are VibeSynergy's; the contrast floors
 come from WCAG.
@@ -312,8 +304,7 @@ screen on a phone, history, logs, per-item settings, and "more" sections. They u
 
 ## 5. Zones, charts and evidence
 
-old uses a shared `zonePresentation`
-contract in implementation: metric + sport + boundary-source/version + ordered zone ID,
+Zone views use a shared `zonePresentation` contract: metric + sport + boundary-source/version + ordered zone ID,
 name, units, lower/upper bounds, measured time and coverage. Preserve configured zone count;
 never silently remap seven power zones to five heart-rate zones. Heart rate uses bpm, power W,
 and pace the user's distance/time unit with correctly ordered pace boundaries.
@@ -385,36 +376,22 @@ recover a field error; compare a report's captured profile with the active one. 
 an expert walkthrough with synthetic data, then get athlete feedback during ordinary use.
 Track task success and observed mistakes; any completion-time targets are provisional.
 
-What is already in the portal, and what still needs:
+In the portal:
 
 1. Shared tokens, focus, controls, zone presentation and state styles are in
-   `design-tokens.css` and `design.css`. Layout and type tokens name the values already shipping.
+   `design-tokens.css` and `design.css`. Layout and type tokens name the values in use.
 2. Shell, Training, activity zones, Today, Health, Insight, Data-under-Settings and the
    other routes use those roles.
-3. Still open on a screen-reader walkthrough, deployment, and live verification.
-   The populated axe and keyboard pass has been done.
-4. Colour themes (VibeSynergy (standard) plus Volt, Stroom and Hartslag
+3. Colour themes (VibeSynergy (standard) plus Volt, Stroom and Hartslag
    from RunSynergy. A theme is `data-palette` on `<html>` and only redefines the colour roles
    in `design-tokens.css` (light, explicit dark and system dark each). Light/dark/system stays
    the separate `data-theme` choice. Zones keep their own ramp in every theme. The choice is
    kept on the device and in the portal preferences (`palette`), so every device follows it.
    `check_design.py` checks every theme's token pairs, including `--muted` and text on `--subtle`.
 
-Link each further implementation PR to and record which templates are actually live.
-Do not declare the redesign finished because this specification is merged.
-
-
-Coach source selection addition (2026-09-30; retired 31-10-2026 with races now come from the
-plan calendar): show two labelled checkboxes for
-Garmin goals and Garmin events; all four combinations are valid. Preview the included items,
-provenance, freshness and duplicate/conflict status alongside manual context. Explain that
-switching off excludes items from coaching while keeping the source records. Follow the
-existing draft/preview/activation flow.
-The prototype does not yet implement these new controls.
-
-Assessment/dashboard refresh now preserves explicitly keyed disclosures and focus. Keys include
+Assessment/dashboard refresh preserves explicitly keyed disclosures and focus. Keys include
 activity identity, so a newly selected latest workout does not inherit the previous workout's
 open evidence state. The dashboard waits for its shared assessment card before restoring
 state; manual status refresh preserves the same card's disclosure. Restoration does not take
 focus away from a still-connected control the user selected during loading. Apply this shared
-helper progressively to other templates; it is not yet a site-wide focus/scroll audit.
+helper to other templates as they are touched.

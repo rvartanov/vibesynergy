@@ -1,7 +1,5 @@
 # Sources
 
-> Issue and PR numbers in text written before 30-10-2026 refer to the old tracker (they are marked "old #N" where they were links); the GitHub tracker started fresh then.
-
 Deployment (service, Funnel path, logins, webhooks): see deploy/README.md.
 
 How each source collects, what it stores and what is mapped into the canonical tables.
@@ -39,12 +37,12 @@ Demo data does not count as "a source connected" in the Get started guide.
 
 Connect Garmin in Settings → Sources. Enter the email and password there and, if Garmin
 asks, enter the sign-in code in the same page. The password is used once and is not saved.
-The session is encrypted in the server-side secret store. Settings shows when description
-writing is available; a live activity write is still verified separately.
+The session is encrypted in the server-side secret store. Settings → Publishing and sync
+shows whether VibeSynergy may edit activity descriptions.
 
 ```bash
 vibesynergy sync garmin              # incremental: last 7 days re-fetched (Garmin revises them)
-vibesynergy backfill garmin --start 2015-01-01          # history, month by month, resumable
+vibesynergy backfill garmin --start 2020-01-01          # history, month by month, resumable
 vibesynergy import garmin-export ~/Downloads/<export>.zip
 vibesynergy import files ~/old-files/                   # FIT, GPX and TCX files, zips of them
 ```
@@ -76,7 +74,7 @@ old workouts are removed. Assessment plan inputs use stable item fields in date,
 source and source-ID order; raw receipt metadata is excluded.
 
 The same reply can also leave out every scheduled workout (`itemType` `workout`) while the
-rest of the month is there (#323). Each finished `scheduled_workouts` read notes in its
+rest of the month is there. Each finished `scheduled_workouts` read notes in its
 `dataset_state.cursor` when it started, which days its window covered, and which months
 were doubtful: a month that came back without any scheduled workout while its stored reply
 had one dated today or later. The sync clears the cursor when it starts, so a running,
@@ -100,10 +98,11 @@ timeout, a lost connection or a gateway error (502-504) is asked again at the ne
 Laps keep coming from `splits` (`lapDTOs`, with `wktStepIndex` and `intensityType` per
 lap); the separate `laps` endpoint returns the same list and is not called.
 
-The library is `garminconnect` 0.3.20, pinned exactly; `tests/test_garmin_contract.py`
-checks that every method VibeSynergy calls exists on that version.
+The library is `garminconnect`, pinned to an exact version in `pyproject.toml`;
+`tests/test_garmin_contract.py` checks that every method VibeSynergy calls exists on that
+version.
 
-### Mapped so far
+### Mapping
 
 | Dataset | Canonical data |
 |---|---|
@@ -117,7 +116,7 @@ checks that every method VibeSynergy calls exists on that version.
 | `endurance_score` | `fitness.endurance_score` on the day of the month's latest score |
 | `hill_score` | `fitness.hill_score`, `fitness.hill_score.endurance/strength` per day |
 | `running_tolerance` | `training.running_tolerance`, `training.running_impact_load` per week, dated to its first day |
-| `lactate_threshold` | `fitness.lactate_threshold.hr` (bpm), `.pace` (s/km) and `.power` (W) per day, running series. Garmin's threshold speed, here and in the profile's `lactateThresholdSpeed`, is m/s divided by ten (12.0 km/h = 0.33333; its own values move in steps of 0.1 km/h): pace = 100 / speed (`sources/garmin/lactate_speed.py`, #320) |
+| `lactate_threshold` | `fitness.lactate_threshold.hr` (bpm), `.pace` (s/km) and `.power` (W) per day, running series. Garmin's threshold speed, here and in the profile's `lactateThresholdSpeed`, is m/s divided by ten (12.0 km/h = 0.33333; its own values move in steps of 0.1 km/h): pace = 100 / speed (`sources/garmin/lactate_speed.py`) |
 | `cycling_ftp` | `fitness.cycling_ftp` (W) on the day Garmin set it (history dataset) |
 | `max_metrics`, `fitness_age` | `fitness.vo2max.run/ride`, `fitness.fitness_age` |
 | `hydration` | `nutrition.hydration` |
@@ -139,14 +138,9 @@ whose values already come from a mapped one: `rhr` and `body_battery` (the daily
 `sleep_summary` (sleep), `hrv_range` (hrv), `max_metrics_range` (max_metrics), `weigh_ins`
 (body composition), `steps`, `floors` and `intensity_minutes` (the wellness FIT files and
 the summary), `weekly_steps`, `weekly_stress` and `weekly_intensity_minutes` (sums of
-days). Their history stays in the archive for a later mapper. A plain sync leaves those range datasets
-for an hour. `challenges` also stores available and non-completed badge challenges.
+days). Their history stays in the archive for a later mapper. A plain sync fetches those
+range datasets at most once an hour. `challenges` also stores available and non-completed badge challenges.
 Solar and challenges use the same `errors` field as an activity detail bundle.
-
-Checked against real payloads (via the Garmin connector, 2026-09-25): daily summary, sleep,
-body composition and HR zones have the fields and units assumed here. HRV, readiness and
-activity lists were only seen in the connector's simplified form; their raw shapes are
-confirmed at the first real sync.
 
 ### FIT files
 
@@ -161,12 +155,12 @@ confirmed at the first real sync.
 - **Identity:** a file's `fit_id` is `manufacturer-serial-time_created`, so the same file
   from the API, the export and a folder shares one stream file. When the same monitoring
   file arrives from both `garmin` and `garmin_export`, two wellness files exist; the query
-  layer (phase 3) deduplicates on `(ts, metric)`.
+  layer deduplicates on `(ts, metric)`.
 - **Activities from files:** files imported with `vibesynergy import files` (FIT, GPX and
   TCX, the same kinds as the upload and the drop folder) get an `activity`
   row keyed by `fit_id`, because they have no API summary. A GPX or TCX file records no
-  average speed; it is derived from distance over time. Linking these to the same
-  activity from other sources is phase 2 (dedup).
+  average speed; it is derived from distance over time. They are linked to the same
+  activity from other sources as described under [Combining sources](#combining-sources-dedup-and-best-source).
 
 ### Account export (`garmin_export`)
 
@@ -178,22 +172,17 @@ the same export again adds nothing.
 
 The export zip is imported file by file: FIT files (including those in the nested
 `UploadedFiles_*.zip`) by content hash, everything else by its path. The export is a separate
-source so export rows never overwrite API rows. Phase 2 links the two copies of an activity
-(same activityId).
+source so export rows never overwrite API rows. The two copies of an activity are linked
+by their shared activityId (see [Combining sources](#combining-sources-dedup-and-best-source)).
 
 Mapped: `*_summarizedActivities.json` (activities), `UDSFile_*.json` (daily summaries),
 `*_sleepData.json` (sleep), `MetricsMaxMetData*.json` (VO2max). All other files are archived.
+In `summarizedActivities`, times are epoch milliseconds, durations milliseconds, and distance
+and elevation centimetres. The activityId of a FIT file is read from its name
+(`_<digits>.fit`).
 
-**To verify on the first real import.** The export format is undocumented and these layouts
-come from public descriptions, not from the athlete's export:
-
-1. The units in `summarizedActivities`: epoch-ms times, ms durations, cm distance and
-   elevation. Compare a few activities with Garmin Connect.
-2. Whether the FIT file names carry the activityId (it is read from `_<digits>.fit`).
-3. Which other files hold data worth mapping (weight, HRV, training status, zones history).
-
-If a mapper is wrong, fix it and run `vibesynergy normalise garmin_export`. The raw files are
-kept, so nothing needs to be imported again.
+Garmin does not document the export format. After a mapper changes, `vibesynergy normalise
+garmin_export` maps the archived files again; nothing needs to be imported again.
 
 ## Withings (`withings`)
 
@@ -212,7 +201,7 @@ enabled = true
 
 ```bash
 vibesynergy auth withings        # Client ID + Secret once, then approve in a browser
-vibesynergy backfill withings --start 2012-01-01
+vibesynergy backfill withings --start 2020-01-01
 ```
 
 The Withings developer app must list `<public_url>/vibesynergy/withings/callback` as its
@@ -236,18 +225,18 @@ refresh token on every refresh, and the new one is saved immediately.
 
 Pulse (meastype 11) is `bp.pulse` when it comes with a blood-pressure reading and `hr.spot`
 otherwise (for example, standing on a scale). Where Withings and Garmin both report a
-metric, the best-source rules (phase 2) choose which one is shown; both are stored.
+metric, the [best-source rules](#combining-sources-dedup-and-best-source) choose which one is
+shown; both are stored.
 
-### Account data export: not imported (31-10-2026)
+### Account data export: not imported
 
-Withings' "Download my data" zip holds CSV files (`weight.csv`, `bp.csv`, `sleep.csv`,
-`activities.csv`, `raw_hr_hr.csv`, `raw_tracker_*.csv`, `raw_bed_*.csv`, …). For the athlete's
-devices (Body+ scale, BP Monitor V2, plus iPhone steps via HealthKit) it adds nothing the
-API sync lacks: the API already returned every measure group back to the first weigh-in
-(2014, including manual entries and the `comment` field), and activity and intraday
-from 2012. The raw `raw_bed_*` and `sleep.csv` files would matter only with a Withings sleep
-device or watch, which this account does not have. Revisit if one is added. The Withings
-card in Settings says no export is needed.
+Withings' "Download my data" zip (CSV files such as `weight.csv`, `bp.csv`, `sleep.csv`,
+`activities.csv`, `raw_tracker_*.csv`, `raw_bed_*.csv`) is not imported. A backfill over the
+API returns the full measure history, including manual entries and their `comment` field, and
+activity and intraday data, so for scales, blood-pressure monitors and phone steps the export
+adds nothing. The sleep files (`sleep.csv`, `raw_bed_*`) of Withings sleep devices and watches
+are not covered by an export import either. The Withings card in Settings says no export is
+needed.
 
 ## Strava (`strava`)
 
@@ -297,8 +286,8 @@ The zip arrives by email; import it as is:
 vibesynergy import strava-export ~/Downloads/export_<id>.zip
 ```
 
-or upload it on Settings → Sources → Strava: resumable (it is ~2 GB), with "Importing: 1,240 of
-7,300" while the server works. Activities already here (same Strava id, or the same start
+or upload it on Settings → Sources → Strava: resumable (an archive can be several GB), with
+a progress count ("Importing: 120 of 700") while the server works. Activities already here (same Strava id, or the same start
 time and distance as a Garmin recording) are recognised; importing twice is harmless.
 
 | Dataset | Canonical data |
@@ -329,9 +318,8 @@ carries a random token; a wrong token gets a 404. Strava events must also match 
 subscription id and athlete, `object_id` must be a number, and a fetched activity of
 another athlete is dropped.
 
-**Strava subscribed before the token (one-time step).** An install that subscribed before
-the token existed still receives events on the old `/vibesynergy/strava/webhook`, but only
-until it subscribes again. Run `vibesynergy webhooks subscribe strava` once (with
+**Subscription without a token.** A Strava subscription made to the untokenised
+`/vibesynergy/strava/webhook` still receives events there until it subscribes again. Run `vibesynergy webhooks subscribe strava` once (with
 `vibesynergy serve` running and reachable): it deletes the old subscription (Strava allows
 one per app), creates one with the tokenised URL and closes the old path.
 Scheduled syncs (`[schedule]`) remain the safety net if a notification is missed.
@@ -379,9 +367,8 @@ collection URLs**. All selected collections must return complete, successful mul
 responses with ETags and valid iCalendar data before one aggregate snapshot is archived.
 There are no PUT/DELETE methods in this source. Personal appointments remain user-owned.
 It works with any provider (iCloud, Google, Fastmail, Nextcloud, custom CalDAV servers).
-It was called `icloud` before. That source is retired: an old `[sources.icloud]` or
-`[schedule] icloud` entry is ignored with one warning, and its leftover sync state and queued
-jobs are not reported as problems.
+A `[sources.icloud]` or `[schedule] icloud` entry (the source's former name) is ignored with
+one warning, and its leftover sync state and queued jobs are not reported as problems.
 
 ### Setup (portal only)
 
@@ -414,7 +401,7 @@ or disconnecting clears a target that is no longer selected, and turns copying o
 **Copy your plan onto this calendar** is a separate switch, saved immediately as
 `[sources.caldav] mirror_enabled` (default off). While it is off, nothing is written.
 While it is on, one VibeSynergy job (`query/calendar_mirror.py`) copies **the VibeSynergy
-plan** onto that calendar (#229 phase 4): every planned session of the season (key
+plan** onto that calendar: every planned session of the season (key
 `vs:session:<id>`, its name), every race (`vs:race:<id>`, with its priority) and every
 other event (`vs:event:<id>`, over its days), as all-day events from today up to 400 days
 ahead. A moved session moves, a session taken out of the plan is removed; only copies it
@@ -422,15 +409,15 @@ owns (UID, resource name and `X-HERMES-*` proof, recorded in the ledger, content
 are ever changed. Personal appointments are never created, changed or deleted. Google
 sign-in stays read-only, so the switch cannot be turned on for Google.
 
-*From the Garmin schedule to the plan.* Before #229 the job copied the Garmin schedule
-(keys `garmin:…`). Those copies are no longer wanted: from today on, each one the job owns
-and nobody changed is removed (an unknown one is first recorded, then removed on a later
-run) and the plan's own copy is created in its place, so nothing shows twice. Past copies
-stay as they are, and a copy someone edited stays too (a conflict, left alone). The
-**Preview calendar changes** button counts these before copying is turned on. Garmin
-Coach and other workouts that are not in the VibeSynergy plan are no longer copied (#153).
+*Copies of the Garmin schedule.* Copies with keys `garmin:…` (copies of the Garmin
+schedule) are replaced: from today on, each one the job owns and nobody changed is removed
+(an unknown one is first recorded, then removed on a later run) and the plan's own copy is
+created in its place, so nothing shows twice. Past copies stay as they are, and a copy
+someone edited stays too (a conflict, left alone). The **Preview calendar changes** button
+counts these before copying is turned on. Garmin Coach and other workouts that are not in
+the VibeSynergy plan are not copied.
 
-**Calendar subscription (iCal)** (#132): Settings → Publishing and sync makes a secret
+**Calendar subscription (iCal)**: Settings → Publishing and sync makes a secret
 link to an iCal feed of the plan (`query/ical_feed.py`), served by the public app at
 `<public_url>/vibesynergy/calendar/<token>.ics` (also without the `/vibesynergy` prefix,
 like share links), where calendar apps can fetch it. It needs `[server] public_url`. The
@@ -445,9 +432,8 @@ OAuth *Web application* client ID and secret once, register the redirect URI the
 (`<portal address>/api/caldav/google/callback`), then **Sign in with Google**. Tokens are
 refreshed automatically; CalDAV requests use `Authorization: Bearer` against
 `https://apidata.googleusercontent.com/caldav/v2/`. The scope is
-`https://www.googleapis.com/auth/calendar.readonly`, the narrowest read-only calendar scope;
-Google's CalDAV guide does not list scopes, so if Google rejects it for an account, the broader
-`calendar` scope is the fallback (it also permits writes, which VibeSynergy never makes).
+`https://www.googleapis.com/auth/calendar.readonly`, the narrowest read-only calendar scope.
+If Google refuses that scope for an account, the sign-in reports it.
 
 **Credentials** live in the secret store (`<config dir>/secrets/caldav/*.enc`), encrypted with
 AES-256-GCM using a per-installation key in `<config dir>/keys/secrets.key` (0600, directory
@@ -461,7 +447,8 @@ moved/cancelled instances, all-day end-exclusive spans and DST. Floating times u
 configured timezone. A malformed series or more than 10,000 occurrences per resource fails
 processing rather than silently truncating it. Old context remains available with an error
 under Settings → Sources → Status. The snapshot preserves resource URLs, UID/recurrence identity, ETags and
-original calendar content in the private raw archive; do not paste these into GitHub.
+original calendar content in the private raw archive; they stay private and do not belong
+in issues or bug reports.
 
 Intervals default to the recent 30 days plus `[calendar] lookahead_months` ahead
 (12 months, one year, when that value is unset). Past snapshots remain archived.
@@ -488,8 +475,9 @@ enabled = true
 calendars = [{ name = "Workouts", url = "https://calendar.example.test/account/workouts/" }]
 ```
 
-Remap existing Garmin `scheduled_workouts` archives when adopting pre-existing rows
-that lack `native_calendar_key`; matching never falls back to a title/date guess.
+A mapped Garmin `scheduled_workouts` row without `native_calendar_key` (from an older
+mapper) needs `vibesynergy normalise garmin --dataset scheduled_workouts` before the mirror
+adopts it; matching never falls back to a title/date guess.
 
 Portal, API and MCP use the shared plan query. Personal commitments and unmatched mirrors do
 not enter completed-training or adherence totals. Verified legacy mirrors retain their
@@ -499,12 +487,11 @@ Malformed ownership signals stop processing. Personal context is excluded from e
 shared Today/Dashboard/Calendar pages. The Calendar page adds a dated agenda with source and
 receipt information; the original metric heatmap remains available.
 
-Read-only ingestion plus the guarded mirror (ledger, conditional writes, read-back) are the implementation. Copying stays off until the portal switch is on, and a failed Garmin or
-calendar read never deletes. Garmin
-workouts are only copied onto the calendar; this source never writes them back to Garmin.
+The source reads; the only writes are the guarded mirror's (ledger, conditional writes,
+read-back). Copying stays off until the portal switch is on, and a failed Garmin or calendar
+read never deletes. This source never writes anything back to Garmin.
 
-Migration 0020 adds the nullable `pending_write` checkpoint to the existing mirror ledger.
-Before each provider mutation the operation, intended fingerprint, date and sequence are
+The mirror ledger has a nullable `pending_write` checkpoint. Before each provider mutation the operation, intended fingerprint, date and sequence are
 committed while preserving the previous owned fingerprint. A process interruption, timeout,
 changed ETag or failed read-back leaves the checkpoint available for recovery. The next complete calendar read settles it without
 guessing: the object shows the intended content (verified), still shows the recorded content
@@ -520,8 +507,8 @@ receipt, including the actual date range and current raw IDs. Pending mapping, m
 months, interruptions, stale receipts and historical-only backfills cannot authorize writes;
 the cumulative historical `synced_until` is not proof. Garmin collection and mirror writes
 share a cross-process lock. Creates/updates are bounded by the receipt; deletion also stays
-inside the 183-day planning window. A pre-upgrade database stays non-writable until a new
-successful schedule sync records a receipt. Preview projects the post-adoption/recovery
+inside the 183-day planning window. Without a receipt nothing is written until a successful
+schedule sync records one. Preview projects the post-adoption/recovery
 writes in memory and does not mutate the ledger or provider.
 
 References: [CalDAV RFC 4791](https://www.rfc-editor.org/rfc/rfc4791),
@@ -540,20 +527,20 @@ planned training itself; one you coach becomes a workout proposal for that day's
 ## intervals.icu (`intervals_icu`)
 
 intervals.icu is where VibeSynergy puts the active plan, so its workouts reach Zwift and the
-other services connected there. Read: calendar events (cached in `icu_event`, migration 0032),
+other services connected there. Read: calendar events (cached in `icu_event`),
 the workout library, and activities for which plan workout intervals.icu paired them with
 and its compliance (raw archive, one payload per month). Fitness, fatigue, form, load and time in zones are VibeSynergy's own
 (`query/fitness_model.py`, `query/own_load.py`); intervals.icu's are not read, and its
-`wellness` dataset is no longer synced (since 11-11-2026).
+`wellness` dataset is not synced.
 Writes (plan events, descriptions, opt-in private notes) are described under
 `query/icu_plan.py`, `query/icu_notes.py` and `query/activity_effort.py`.
 
 The API key and athlete id are entered on the intervals.icu card under Settings → Sources
 and stored encrypted (`secrets/intervals_icu/api.enc`). The page only sees whether a
-key is set and the athlete id. Older installs passed `INTERVALS_ICU_API_KEY` and
-`INTERVALS_ICU_ATHLETE_ID` through the service environment; `vibesynergy serve` copies them
-into the store once at start (and logs that the environment entries can go), and until
-then a read still falls back to them with a deprecation warning. The stored key wins.
+key is set and the athlete id. When `INTERVALS_ICU_API_KEY` and `INTERVALS_ICU_ATHLETE_ID`
+are set in the service environment, `vibesynergy serve` copies them into the store once at
+start (and logs that the environment entries can go); until then a read falls back to them
+with a deprecation warning. The stored key wins.
 
 Turn the source on under Settings → Sources (`[sources.intervals_icu] enabled = true`). A
 scheduled sync runs every 60 minutes. The calendar window is 14 days back through 300 days
@@ -563,8 +550,8 @@ The whole calendar is one raw item (`events`, item key `calendar`), and each new
 replaces the previous one's `icu_event` rows. So every events fetch asks for at least that
 full span, even when the sync was given fewer days (Refresh today, `vibesynergy_refresh` with a
 period); a wider window is kept. A narrow fetch would otherwise leave only those days in the
-cache and drop races, later weeks and the last days' workouts until the next full sync
-(1 Nov 2026). The raw item stays a complete copy of the plan, so `rebuild` gives the same cache.
+cache and drop races, later weeks and the last days' workouts until the next full sync.
+The raw item stays a complete copy of the plan, so `rebuild` gives the same cache.
 
 Each plan workout's `external_id` is `<date>:<sport>`. Brick parts add `:fiets` (bike) or
 `:loop` (run) and share that calendar date as `session_key`. VibeSynergy's own plan writes
@@ -584,8 +571,7 @@ A Garmin workout with the same name and date as a plan workout is the copy inter
 pushed. It is folded into that plan workout so it is not counted twice. Any other Garmin
 workout on a plan day is listed as not in the plan; nothing is deleted on either side.
 
-Morning check-ins stay in VibeSynergy: they are not written to intervals.icu (since
-12-11-2026). RPE and Feel are not read from or written to intervals.icu either (see below).
+Morning check-ins stay in VibeSynergy: they are not written to intervals.icu. RPE and Feel are not read from or written to intervals.icu either (see below).
 
 **RPE and Feel.** From Garmin (`directWorkoutRpe` 10-100 and `directWorkoutFeel` 0-100, 100
 very strong, converted to RPE 1-10 and Feel 1 Strong … 5 Weak) or entered in VibeSynergy,
@@ -601,9 +587,8 @@ intervals.icu → "Copy my diary notes to intervals.icu" on, the athlete's own n
 `private_wellness_keys` (read before every write). An existing comment is only replaced
 when it is still what VibeSynergy sent last (audit `icu.wellness_comments`). Garmin has no
 private note field (the description follows the activity's privacy), so notes stay in
-VibeSynergy there. On 31-10-2026 the athlete's intervals.icu profile was private but
-`private_wellness_keys` did not include `comments`, so nothing is copied until the athlete adds
-Comments there.
+VibeSynergy there. While `comments` is not in `private_wellness_keys`, nothing is copied: add
+Comments to the private wellness fields in intervals.icu first.
 
 ## Strava request budget
 
