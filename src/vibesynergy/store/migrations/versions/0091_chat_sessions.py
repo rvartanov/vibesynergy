@@ -6,7 +6,7 @@
   turn, its cost, its status and the page it was sent from.
 
 Revision ID: 0091
-Revises: 0086
+Revises: 0087
 """
 
 import sqlalchemy as sa
@@ -15,7 +15,7 @@ from alembic import op
 from vibesynergy.store.types import UTCDateTime
 
 revision = "0091"
-down_revision = "0086"
+down_revision = "0087"
 branch_labels = None
 depends_on = None
 

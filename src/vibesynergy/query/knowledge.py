@@ -33,7 +33,7 @@ from sqlalchemy.engine import Connection, Engine
 
 from vibesynergy.core.ids import new_id
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import kb_fix, kb_lint, neutral, text_diff
+from vibesynergy.query import kb_fix, kb_lint, kb_seeds, neutral, text_diff
 from vibesynergy.store.schema import (
     kb_article,
     kb_article_revision,
@@ -54,6 +54,10 @@ STATUSES = frozenset({"draft", ACTIVE, ARCHIVED})
 # The name the archived status had before #331; still accepted, stored as ``archived``.
 STATUS_ALIASES = {"retired": ARCHIVED}
 KINDS = frozenset({"article", "rule", "source"})
+# The two layers (#331 step 3): ``product`` is seeded from the repository and the same for
+# every install; ``private`` is the athlete's own and only supplements a product article.
+PRODUCT = kb_seeds.PRODUCT
+PRIVATE = kb_seeds.PRIVATE
 # Coach → Methods & rules: the routine prompts, the working method and the evidence.
 PROMPT_TOPIC = "coach-prompts"
 # The workout method (#142): every coaching value of the workout library, read when a
@@ -154,11 +158,15 @@ def upsert_article(
     rules: list[dict[str, Any]] | None = None,
     sources: list[dict[str, Any]] | None = None,
     revert_to: int | None = None,
+    layer: str | None = None,
+    supplements: str | None = None,
 ) -> dict[str, Any]:
     """Create or update an article. Identical content does not add a version.
 
     ``revert_to`` copies that article version forward as the next version. Rules and sources
-    passed here are versioned on their own and are left alone when omitted.
+    passed here are versioned on their own and are left alone when omitted. ``layer``
+    (``product`` or ``private``) and ``supplements`` (a private article's product article,
+    ``check_layer``) are kept when omitted; a new article is ``product``.
     """
     slug = _slug(slug)
     author = _author(author)
@@ -177,6 +185,8 @@ def upsert_article(
             evidence_grade=evidence_grade,
             status=status,
             revert_to=revert_to,
+            layer=layer,
+            supplements=supplements,
         )
         article = _one(conn, kb_article, kb_article.c.slug == slug)
         for rule in rule_rows:
@@ -276,6 +286,8 @@ def list_articles(engine: Engine, *, status: str | None = None) -> list[dict[str
                 "topic": row["topic"],
                 "status": row["status"],
                 "evidence_grade": row["evidence_grade"],
+                "layer": row["layer"],
+                "supplements": row["supplements"],
                 "version": row["version"],
                 "updated_at": _iso(row["updated_at"]),
             }
@@ -299,7 +311,11 @@ def legacy_plan(engine: Engine) -> dict[str, Any] | None:
     with engine.connect() as conn:
         rows = conn.execute(
             select(kb_article.c.id, kb_article.c.slug)
-            .where(kb_article.c.status == ACTIVE, kb_article.c.slug.like("%" + LEGACY_PLAN_SUFFIX))
+            .where(
+                kb_article.c.status == ACTIVE,
+                kb_article.c.slug.like("%" + LEGACY_PLAN_SUFFIX),
+                kb_article.c.layer != PRIVATE,
+            )
             .order_by(kb_article.c.slug)
         ).all()
         if not rows:
@@ -593,11 +609,11 @@ def in_threshold_scope(slug: str | None, topic: str | None) -> bool:
     return method_group({"topic": topic, "slug": slug or ""}) in {"prompts", "method"}
 
 
-def is_product(slug: str | None, topic: str | None) -> bool:
-    """Is this article product text (the same for every install, in the repository) rather
-    than the athlete's own? Every article is, until the private layer of #331 has its own
-    field; that layer's articles will be the ones this returns False for."""
-    return True
+def is_product(layer: str | None) -> bool:
+    """Is an article of this layer product text (the same for every install, seeded from the
+    repository) rather than the athlete's own (``private``, #331 step 3)? Only product text
+    is held to the install's personal markers."""
+    return layer != PRIVATE
 
 
 def private_markers(settings: Any) -> tuple[str, ...]:
@@ -720,6 +736,7 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
                 kb_article.c.title,
                 kb_article.c.body_md,
                 kb_article.c.topic,
+                kb_article.c.layer,
             )
             .where(kb_article.c.status == "active")
             .order_by(kb_article.c.slug)
@@ -735,11 +752,11 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
                     (row.title, row.body_md),
                     prompt=row.topic == PROMPT_TOPIC,
                     thresholds=in_threshold_scope(row.slug, row.topic),
-                    product=is_product(row.slug, row.topic),
+                    product=is_product(row.layer),
                 )
             )
             out.extend(_workout_warnings("article", row.slug, row.body_md))
-            if is_legacy_plan(row.slug):
+            if is_legacy_plan(row.slug) and is_product(row.layer):
                 out.append(_warning("article", row.slug, row.slug, "legacy_plan", [row.slug]))
         rules = conn.execute(
             select(kb_rule.c.id, kb_rule.c.text, kb_rule.c.article_id)
@@ -760,7 +777,7 @@ def lint(engine: Engine, *, markers: tuple[str, ...] = ()) -> list[dict[str, Any
                     (row.text,),
                     prompt=coach,
                     thresholds=coach or in_threshold_scope(article.slug, article.topic),
-                    product=is_product(article.slug, article.topic),
+                    product=is_product(article.layer),
                 )
             )
     return out
@@ -789,7 +806,9 @@ def change_warnings(
                 (changes.get("title"), changes.get("body_md")),
                 prompt=topic == PROMPT_TOPIC,
                 thresholds=in_threshold_scope(slug, topic),
-                product=is_product(slug, topic),
+                product=is_product(
+                    changes.get("layer") or (current["layer"] if current is not None else None)
+                ),
             )
             if changes.get("body_md") is not None:
                 found += _workout_warnings("article", slug, changes["body_md"])
@@ -815,7 +834,7 @@ def change_warnings(
                 prompt=coach,
                 thresholds=coach
                 or (article is not None and in_threshold_scope(article["slug"], article["topic"])),
-                product=article is None or is_product(article["slug"], article["topic"]),
+                product=article is None or is_product(article["layer"]),
             )
         else:
             return []
@@ -1336,6 +1355,14 @@ def _change_undo(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
     return {"available": True}
 
 
+def _cause(grounds: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The grounds of a change as shown: without a sync's stored seed base (#331)."""
+    out = dict(grounds or {})
+    if isinstance(out.get("seed"), Mapping):
+        out["seed"] = {k: v for k, v in out["seed"].items() if k != "base_before"}
+    return out
+
+
 def _kb_entry(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
     from vibesynergy.query import change_entry
 
@@ -1347,7 +1374,7 @@ def _kb_entry(conn: Connection, row: Mapping[Any, Any]) -> dict[str, Any]:
         author=row["author"],
         status=row["status"],
         reason=row["reason"],
-        cause=dict(row["grounds"] or {}),
+        cause=_cause(row["grounds"]),
         diff={"kind": "lines", "fields": list(row["diff"] or [])},
         undo=_change_undo(conn, row),
         comments=change_entry.comments_of(conn, change_entry.KB_CHANGE, row["id"]),
@@ -1441,6 +1468,7 @@ def revert_change(engine: Engine, change_id: int, *, author: str) -> dict[str, A
     now = utc_now()
     with engine.begin() as conn:
         version = _version_of(conn, kind, target)
+        kb_seeds.restore_seed_base(conn, row["article"], dict(row["grounds"] or {}))
         conn.execute(
             kb_change.update()
             .where(kb_change.c.id == int(change_id))
@@ -1791,8 +1819,28 @@ def _apply_article(
     evidence_grade: str | None,
     status: str | None,
     revert_to: int | None,
+    layer: str | None = None,
+    supplements: str | None = None,
 ) -> None:
     current = _one(conn, kb_article, kb_article.c.slug == slug)
+    if layer is not None or supplements is not None:
+        layer = _layer(layer or (current["layer"] if current is not None else PRODUCT))
+        if supplements is None and current is not None and layer == current["layer"]:
+            supplements = current["supplements"]
+        supplements = canonical_slug(supplements.strip()) if supplements else None
+        if layer == PRODUCT and supplements:
+            raise KnowledgeError(
+                "only a private article supplements another article", code="layer_supplements"
+            )
+        check_layer(conn, slug, layer, supplements)
+        if current is not None and (
+            layer != current["layer"] or supplements != current["supplements"]
+        ):
+            conn.execute(
+                kb_article.update()
+                .where(kb_article.c.id == current["id"])
+                .values(layer=layer, supplements=supplements)
+            )
     if revert_to is not None:
         if current is None:
             raise LookupError(f"no article {slug}")
@@ -1822,6 +1870,8 @@ def _apply_article(
                 created_at=now,
                 updated_at=now,
                 author=author,
+                layer=layer or PRODUCT,
+                supplements=supplements,
             )
         )
         _insert_article_revision(
@@ -1860,6 +1910,38 @@ def _apply_article(
     _insert_article_revision(
         conn, current["id"], version, slug, topic, title, body_md, grade, state, author, now
     )
+
+
+def check_layer(conn: Connection, slug: str, layer: str, supplements: str | None) -> None:
+    """A private article only supplements a product article, never replaces one (#331):
+    it has its own slug (not a product seed's, and not ``evidence-*``, ``method-*`` or
+    ``coach-prompt-*``) and names in ``supplements`` a product article that exists."""
+    if layer != PRIVATE:
+        return
+    if slug in kb_seeds.product_slugs() or slug.startswith(kb_seeds.PRODUCT_PREFIXES):
+        raise KnowledgeError(
+            f"{slug} is a product article. A private article never replaces one: give it its "
+            "own slug and name the product article in supplements",
+            code="private_replaces_product",
+        )
+    if not supplements:
+        raise KnowledgeError(
+            "a private article names the product article it supplements (supplements)",
+            code="private_supplements",
+        )
+    target = _one(conn, kb_article, kb_article.c.slug == supplements)
+    if target is None or target["layer"] != PRODUCT or supplements == slug:
+        raise KnowledgeError(
+            f"supplements must name a product article; {supplements} is not one",
+            code="private_supplements",
+        )
+
+
+def _layer(value: str | None) -> str:
+    layer = (value or PRODUCT).strip()
+    if layer not in kb_seeds.LAYERS:
+        raise ValueError("layer must be product or private")
+    return layer
 
 
 def _insert_article_revision(
@@ -1913,6 +1995,15 @@ def _apply_rule(
         raise ValueError(
             f"rule {rule_id} belongs to the article {owner!r}; choose another id for this article"
         )
+    if article_id is not None and rule_id in kb_seeds.product_rule_ids():
+        layer = conn.execute(
+            select(kb_article.c.layer).where(kb_article.c.id == article_id)
+        ).scalar()
+        if layer == PRIVATE:
+            raise KnowledgeError(
+                f"rule {rule_id} is a product rule; a private article only adds rules of its own",
+                code="private_replaces_product",
+            )
     if current is None:
         if article_id is None:
             raise ValueError("a new rule needs article_slug")
@@ -2244,6 +2335,24 @@ def _article_view(conn: Connection, article) -> dict[str, Any]:
         .all()
     )
     view = _public(article)
+    # The seed sync's base (#331) is bookkeeping: only which seed, not its whole text.
+    base = view.pop("seed_base", None)
+    view["seed"] = (
+        {"file": base.get("file"), "hash": str(base.get("hash") or "")[:12]}
+        if isinstance(base, Mapping)
+        else None
+    )
+    view["supplemented_by"] = list(
+        conn.execute(
+            select(kb_article.c.slug)
+            .where(
+                kb_article.c.supplements == article["slug"],
+                kb_article.c.layer == PRIVATE,
+                kb_article.c.status == ACTIVE,
+            )
+            .order_by(kb_article.c.slug)
+        ).scalars()
+    )
     view["history"] = _history(
         conn, kb_article_revision, kb_article_revision.c.article_id == article["id"]
     )

@@ -19,6 +19,15 @@ The short "What changed" the portal shows after an update is in
   is done at once with an Undo, the answer comes in as it is written, a Stop button ends it,
   and each answer shows its cost. What you type stays until you send it. AI apps read the
   conversation with `vibesynergy_chat_history`.
+- The knowledge base that comes with VibeSynergy is now in the repository, complete (#331):
+  the AI coach's prompts and working method, every training method, the season and workout
+  methods, the reference tables and the evidence with its rules and sources. A new install
+  gets all of it (`vibesynergy init`). `vibesynergy kb sync` brings a newer product text to
+  your install with a three-way merge: an article you did not edit follows the update, your
+  own edit is kept and merged, and a conflict is shown for you to decide; nothing of yours
+  is overwritten, and every change has an undo. Articles now have a layer: product, or
+  private for your own additions, which add to a product article and never replace one.
+  `vibesynergy kb check-seeds` checks the product texts for your own personal words.
 - One open collapsible at a time on every page (#334), not only in the plan builder: opening
   a row closes the others in its set (settings cards, gear cards, workout details, history
   lists, the coach log, the source cards and more) and scrolls it into view when its title is

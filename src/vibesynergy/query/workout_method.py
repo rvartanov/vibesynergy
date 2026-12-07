@@ -660,27 +660,35 @@ def _fixed_templates_settings(
     return out or None
 
 
+def _structured(value: Any) -> bool:
+    return isinstance(value, dict) and "structure" in value
+
+
 def merge_all(
     data: dict[str, Any] | None, seed: dict[str, Any]
 ) -> tuple[dict, dict, list[str], list[str], dict[str, dict[str, Any]]]:
     """``merge`` plus the tables that come from the article only (mobility, #126):
     (templates, fallback, problems, missing, settings)."""
     data = data or {}
+    # A template with its own ``structure`` (#253) is read whole, never key by key over the
+    # seed: from the article, else from the seed (which holds the methods' shared templates
+    # since #331).
+    seeded = {k for k, v in seed.items() if _structured(v) and not kb_only(k)}
     templates, fallbacks, problems = merge(
-        {k: v for k, v in data.items() if not kb_only(k)},
-        {k: v for k, v in seed.items() if not kb_only(k)},
+        {k: v for k, v in data.items() if not kb_only(k) and k not in seeded},
+        {k: v for k, v in seed.items() if not kb_only(k) and k not in seeded},
     )
     problems += [
         f"{tid} is not a template"
         for tid in data
         if kb_only(tid) and tid not in seed and tid not in SETTING_TABLES
     ]
-    # Templates from the knowledge base only, with their structure (#253).
     structured = {
-        tid: v
-        for tid, v in data.items()
-        if tid not in seed and isinstance(v, dict) and "structure" in v
+        tid: v for tid, v in data.items() if (tid not in seed or tid in seeded) and _structured(v)
     }
+    for tid in sorted(seeded - set(structured)):
+        structured[tid] = seed[tid]
+        fallbacks[tid] = ["*"]
     problems[:] = [p for p in problems if p.split(" ", 1)[0] not in structured]
     missing: list[str] = []
     for tid in seed:
