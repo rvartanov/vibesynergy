@@ -14,7 +14,7 @@ import {
   sourceName,
 } from "../format.js";
 import { N, t } from "../i18n.js";
-import { bindPeriodPicker, periodPickerHtml, resolvePeriod } from "../period_picker.js";
+import { NO_ALL_TIME, bindPeriodPicker, periodPickerHtml, resolvePeriod } from "../period_picker.js";
 import { syncAdvice, syncDetails } from "../sync_error.js";
 import { mb, uploadResumable } from "./history.js";
 
@@ -123,6 +123,7 @@ export async function render(view, { query, meta, stale }, { embedded = false } 
     today,
     max: today,
     applyButton: false,
+    omit: NO_ALL_TIME,
     onChange: () => {},
   });
   form.addEventListener("submit", (event) => {
@@ -256,7 +257,7 @@ function resyncHtml(sources, today) {
     <form class="resync filters">
       <label>${t("Source")} <select class="btn" name="source">${enabled.map((s) => `<option value="${esc(s.id)}">${esc(sourceTitle(s))}</option>`).join("")}</select></label>
       <label>${t("Dataset")} <select class="btn" name="dataset"></select></label>
-      ${periodPickerHtml({ id: "resync", value, today, max: today, applyButton: false })}
+      ${periodPickerHtml({ id: "resync", value, today, max: today, applyButton: false, omit: NO_ALL_TIME })}
       <button class="btn primary" type="submit">${t("Queue sync")}</button>
     </form>`;
 }

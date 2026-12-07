@@ -1306,6 +1306,14 @@ ITEMS: tuple[Item, ...] = (
         "plan writes and revision_tune return findings for the weeks they touched. "
         "Information only: nothing is refused.",
     ),
+    Item(
+        "296-period-picker",
+        "you",
+        "Every page with charts now chooses its period the same way, with the picker the "
+        "Health pages had: the same choices, from 7 days to all time or your own dates. "
+        "Training → Form and Performance use it too, one choice for all charts on the page, "
+        "and each page remembers what you chose last.",
+    ),
 )
 
 VERSION = RELEASES[0].version
