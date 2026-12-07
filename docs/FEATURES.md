@@ -944,8 +944,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the page stays underneath. The AI coach knows the page you write from, today's advice
   and your races. What you ask it to change (a session, a week, a race, a setting, the
   knowledge base) is done at once as your own request, with its Undo in the answer; an
-  agreement goes to its memory, a complaint or note you mention can go in your diary. Each
-  thing it changed or wrote is a short line under the answer. A change that cannot be made
+  agreement goes to its memory, a complaint or note you mention can go in your diary. What it
+  changed or wrote in an answer is one collapsed line under it ("5 changes made", with a
+  count per kind when there are several kinds). Opened, each change is told in plain words
+  (the race and its date, the session and its day, the first words of a memory note, and
+  from what to what where that is short), with its own Undo and Comment; several writes to
+  the same thing in one answer are one entry showing the end result. "Undo everything from
+  this answer" shows only when every change can be undone there, with one confirmation. A
+  change that waits for you stays visible above the line; an answer that changed nothing
+  has no line. A change that cannot be made
   (a day in the past, beyond the plan) it explains; what the safety rules or your targets
   say about a change it tells you, and adapts or asks. The answer appears as it is written, a Stop button ends
   it, and closing the page loses nothing: the answer is there when you open the chat

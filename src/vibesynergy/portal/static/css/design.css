@@ -723,12 +723,22 @@ a.foot-link { display: inline-flex; align-items: center; }
 .chat-mine { align-self: flex-end; background: var(--subtle); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
 .chat-coach { align-self: flex-start; }
 .chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-msg .chat-doing, .chat-msg .chat-note, .chat-msg .chat-meta, .chat-msg .chat-tools { margin-top: var(--space-1); }
+.chat-msg .chat-doing, .chat-msg .chat-note, .chat-msg .chat-meta, .chat-msg .chat-tools, .chat-msg .chat-changes { margin-top: var(--space-1); }
 .chat-meta { text-align: end; }
 .chat-coach .chat-meta { text-align: start; }
 .chat-tools { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: var(--space-1); }
 .chat-tools li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .chat-tools a { text-decoration: underline; }
+/* What the AI coach changed in an answer (#423): waiting items above, then one collapsed line. */
+.chat-changes { display: grid; gap: var(--space-1); min-width: 0; }
+.chat-changes-fold > summary { min-height: var(--control); display: flex; align-items: center; cursor: pointer; overflow-wrap: anywhere; }
+.chat-change-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.chat-change { min-width: 0; overflow-wrap: anywhere; }
+.chat-change p { margin: 0; }
+.chat-change-fields { margin: 0; padding-inline-start: var(--space-4, 1.25rem); }
+.chat-change-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.chat-change-actions a { text-decoration: underline; }
+.chat-changes-fold > .btn { margin-top: var(--space-2); }
 .chat-form { display: grid; gap: var(--space-1); }
 .chat-form[hidden], .chat-state[hidden] { display: none; }
 .chat-input { box-sizing: border-box; width: 100%; min-height: var(--control); max-height: 40vh; resize: vertical; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2); }
