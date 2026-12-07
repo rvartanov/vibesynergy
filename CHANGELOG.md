@@ -29,6 +29,10 @@ The short "What changed" the portal shows after an update is in
   where, what was found, which knowledge-base rule or setting it rests on and whether it is
   worth a look or likely a problem. They inform and never block; a check that cannot be read
   reliably from a stored plan is listed as not checked, with why.
+- AI coach updates (#169): Settings → AI coach has a tick box "Limit updates to n per day",
+  on by default with 10 (a number you saved before stays, ticked). Unticked there is no daily
+  limit: only your monthly budget stops updates, and quick changes still join one update.
+  `vibesynergy_coach_state` shows the limit as `update_limit`.
 - One data time in the header (#271): the line under the header now says "Gegevens van 21:40 ·
   Vernieuwen", the time of the newest sync of your data, instead of when the page was drawn
   (that is in its tooltip and read by screen readers). A live source that is six hours or more
