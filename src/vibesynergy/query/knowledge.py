@@ -65,6 +65,9 @@ PROMPT_TOPIC = "coach-prompts"
 WORKOUT_METHOD_TOPIC = "workout-method"
 METHOD_TOPICS = frozenset({"coach-loop", "intervals-icu", WORKOUT_METHOD_TOPIC})
 EVIDENCE_PREFIX = "evidence-"
+# The longest article text. The workout method holds every session template of the library
+# (mobility alone has eighteen since #292), so it needs more room than prose does.
+BODY_MAX = 100_000
 # Old slug -> the slug an article has now (#96). An old slug keeps working wherever a slug is
 # read: kb_get, kb_search, proposals, the portal. It can no longer be taken by a new article.
 SLUG_ALIASES = {"claude-coach-loop": "ai-coach-loop"}
@@ -2006,7 +2009,7 @@ def _apply_article(
         evidence_grade, status = previous["evidence_grade"], previous["status"]
     if current is None:
         title = _bounded(title, "title", 200)
-        body_md = _bounded(body_md, "body_md", 50_000)
+        body_md = _bounded(body_md, "body_md", BODY_MAX)
         topic = _bounded(topic, "topic", 80)
         grade = _grade(evidence_grade or "C")
         state = _status(status or "active")
@@ -2034,7 +2037,7 @@ def _apply_article(
         )
         return
     title = current["title"] if title is None else _bounded(title, "title", 200)
-    body_md = current["body_md"] if body_md is None else _bounded(body_md, "body_md", 50_000)
+    body_md = current["body_md"] if body_md is None else _bounded(body_md, "body_md", BODY_MAX)
     topic = current["topic"] if topic is None else _bounded(topic, "topic", 80)
     grade = current["evidence_grade"] if evidence_grade is None else _grade(evidence_grade)
     state = current["status"] if status is None else _status(status)
@@ -2851,7 +2854,7 @@ def _clean_changes(kind: str, changes: dict[str, Any]) -> dict[str, Any]:
         elif key == "title":
             cleaned[key] = _bounded(value, "title", 200)
         elif key == "body_md":
-            cleaned[key] = _bounded(value, "body_md", 50_000)
+            cleaned[key] = _bounded(value, "body_md", BODY_MAX)
         elif key == "topic":
             cleaned[key] = _bounded(value, "topic", 80)
         elif key == "text":

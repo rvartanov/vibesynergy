@@ -693,6 +693,16 @@ Details: [SOURCES.md](SOURCES.md).
   the calendar and iCal feed like every session. A mobility, yoga or pilates activity counts
   as done for a planned mobility session. The AI coach adds, moves or skips mobility like any
   session (harness rules v15). `vibesynergy plan mobility on|off` switches it.
+  The knowledge base explains mobility for the AI coach (#292): an evidence article
+  (`evidence-mobility`: range of motion, timing before hard work, and what mobility does not
+  do: it does not prevent injuries or speed recovery), a method (`mobility-method`: dose,
+  which kind of mobility suits which kind of session, progression over the season, when not
+  to stretch and when to see a professional) and eighteen sessions of four kinds: a block in
+  or after a strength session, a short session (per area, per sport, after a hard day, a
+  full-body rest-day session), a short activation before a run, ride or swim, and a focus
+  session on one area (hips, ankles, upper back, shoulders). Every exercise names its cue,
+  its hold or reps and a lighter and a harder variant. The AI coach chooses and places them
+  with that guidance; the builder's own placement is unchanged.
 - **Core & stability** (#250): its own choice in the plan builder next to strength and
   mobility: on or off, sessions per week, minutes per session and when (after an easy
   session, on a rest day, or after a strength session; each explained on the page). What you

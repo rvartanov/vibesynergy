@@ -24,6 +24,7 @@ from test_plan_methods import METHODS, _draft, _offered_for, _settings
 
 from vibesynergy.query import (
     coach_prompts,
+    fitness_model,
     kb_seeds,
     knowledge,
     plan_methods,
@@ -64,6 +65,8 @@ def test_every_product_seed_reads_and_names_its_parts() -> None:
         "injury-method",
         "swim-data-quality",
         "swim-technique-drills",
+        "mobility-method",
+        "evidence-mobility",
     } <= slugs
     assert len([s for s in slugs if s.startswith("evidence-")]) >= 10
     for seed in seeds:
@@ -80,11 +83,15 @@ def test_the_seeds_are_what_the_code_reads() -> None:
     assert by_slug["workout-method"].body_md == workout_method.seed_body()
     for job in coach_prompts.JOBS:
         assert by_slug[coach_prompts.slug_for(job)].body_md == coach_prompts.seed_text(job)
-    # The form zones of migration 0077 are the seed's.
+    # The form zones migration 0077 seeded are the seed's zones (the seed has grown since:
+    # the absolute bands of #281 are in it, which the reader takes from there).
     from importlib import import_module
 
     form_zones = import_module("vibesynergy.store.migrations.versions.0077_form_zones")
-    assert by_slug["form-zones"].body_md == form_zones.BODY.strip()
+    assert fitness_model.parse_zones(by_slug["form-zones"].body_md) == fitness_model.parse_zones(
+        form_zones.BODY
+    )
+    assert fitness_model.parse_bands(by_slug["form-zones"].body_md) is not None
 
 
 def test_every_rule_the_methods_cite_is_in_the_seeds() -> None:
