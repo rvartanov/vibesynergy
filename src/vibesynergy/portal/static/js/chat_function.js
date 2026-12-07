@@ -1,17 +1,22 @@
 // Functions in the chat with the AI coach (#382 step 3b): a conversation with a helpful form.
-// One shared component for every place a function's form shows: the quiet request block on
-// a page (the plan builder), the chat's own menu, and the questions the AI coach asks inline.
-// The form comes from the server (coach_runner/functions.py: fields, choices, prefill); its
-// choices follow from earlier answers, and a choice that does not fit is greyed with the
-// reason, not hidden. Only choices are clicked here: the one typed field is the athlete's
-// own words, never redrawn while he types. The result of "make my plan" is a preview card
-// of the concept with Doorvoeren and Concept; everything is set as text, never as HTML.
+// One shared component for every place a function's form shows: the plan builder page, the
+// chat's own menu, and the questions the AI coach asks inline (#417: one form, the same
+// everywhere). The form comes from the server (coach_runner/functions.py: fields, groups,
+// choices, prefill). Its choices sit in closed groups, one open at a time, each with a
+// one-line summary; the free text sits below them, then one button. After every choice the
+// form asks the server for the option state of every field (one call, `fit`): an option that
+// does not fit the answers before it is greyed with the reason (aria-disabled, its reason in
+// a line it is described by), never hidden; a later choice that no longer fits is cleared
+// with one short notice, never kept or replaced. Only attributes and those lines change: no
+// field is drawn again, so the typed text and the focus stay. The result of "make my plan"
+// is a preview card of the concept with Doorvoeren and Concept; everything is set as text,
+// never as HTML.
+import { scrollOnOpen, oneOpenPerGroup } from "./accordion.js";
 import { ApiError, get, post } from "./api.js";
 import { DAYS, chipValues, chipsHtml, shortWeekday, toggleChip } from "./chips.js";
 import { esc, hoursMinutes, shortDate, sportName } from "./format.js";
 import { N, language, t } from "./i18n.js";
 
-const ENDURANCE = ["run", "ride", "swim"];
 const COACH = "coach";
 const PHASES = { base: N("Base"), build: N("Build"), peak: N("Peak"), taper: N("Taper"), race: N("Race week"), recovery: N("Recovery") };
 const KINDS = { load: N("load week"), recovery: N("recovery week"), taper: N("taper"), race: N("race") };
@@ -32,16 +37,10 @@ export function errorText(error) {
   return t(known || "This part could not load right now.");
 }
 
-// --- the choices, and which fit --------------------------------------------------------------
-
-// The plan's sports as the methods name them: two or more endurance sports are a triathlon.
-function builderSports(sports) {
-  const picked = (sports || []).filter((s) => ENDURANCE.includes(s));
-  return new Set(picked.length >= 2 ? [...picked, "triathlon"] : picked);
-}
+// --- the choices, and which fit ----------------------------------------------------------------
 
 // Whether a field is asked with these answers (``when``: only while an earlier answer has
-// this value; with a race, the sports follow from it).
+// this value; with a race, the sports follow from it). The server's `fit.asked` says the same.
 export function asked(field, answers) {
   return Object.entries(field.when || {}).every(([key, value]) => (answers || {})[key] === value);
 }
@@ -60,21 +59,9 @@ export function raceFacts(race) {
   return parts.length ? t("From the race: {facts}", { facts: parts.join(" · ") }) : "";
 }
 
-// Whether one option fits the answers so far, and if not, why (English; the page translates).
-export function optionState(fieldId, option, answers) {
-  const a = answers || {};
-  if (fieldId === "period" && option.needs?.goal === "race" && (!a.goal || a.goal === "none")) {
-    return { disabled: true, reason: N("Pick a race first.") };
-  }
-  if (fieldId === "method" && option.value !== COACH) {
-    if (option.incomplete) return { disabled: true, reason: N("Not complete in the knowledge base yet.") };
-    const sports = builderSports(a.sports);
-    if (option.sports?.length && sports.size && !option.sports.some((s) => sports.has(s))) {
-      return { disabled: true, reason: N("Does not fit the sports you picked.") };
-    }
-    if (a.goal === "none" && option.no_race === false) return { disabled: true, reason: N("Needs a race.") };
-  }
-  return { disabled: false, reason: null };
+// Why an option does not fit, in the athlete's language (the server's English with its values).
+export function reasonText(reason) {
+  return reason?.text ? t(reason.text, reason) : "";
 }
 
 function optionLabel(fieldId, option) {
@@ -84,35 +71,60 @@ function optionLabel(fieldId, option) {
   return option.value;
 }
 
-// The answers as one short line: "No race · 12 weeks · Running, Strength · 4 days · 6–8 h".
+function valueLabel(field, value) {
+  if (field.id === "days") return t(DAYS[Number(value)] || value);
+  const option = (field.options || []).find((o) => o.value === value);
+  return option ? optionLabel(field.id, option) : value;
+}
+
+// One field's answer in a few words; "" when it is open.
+function answerText(field, answers) {
+  const value = answers[field.id];
+  if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) return "";
+  if (field.id === "days") return value.length === 7 ? t("every day") : t("{n} days a week", { n: value.length });
+  if (field.id === "method" && value === COACH) return t("AI coach chooses the method");
+  return (Array.isArray(value) ? value : [value]).map((v) => valueLabel(field, v)).join(", ");
+}
+
+// A closed group's one-line summary: its answers, or that the AI coach works it out.
+export function groupSummary(data, groupId, answers, isAsked = () => true) {
+  const parts = data.fields
+    .filter((f) => f.group === groupId && f.kind !== "text" && isAsked(f))
+    .map((f) => answerText(f, answers || {}))
+    .filter(Boolean);
+  return parts.join(" · ") || t("Open: your AI coach works it out");
+}
+
+// The answers as one short line: "No race · 12 weeks · Running · 4 days a week · 6–8 h".
 export function formSummary(data, answers) {
-  const options = Object.fromEntries(data.fields.map((f) => [f.id, f.options]));
-  const one = (id) => {
-    const found = (options[id] || []).find((o) => o.value === answers[id]);
-    return found ? optionLabel(id, found) : "";
-  };
-  const sports = (answers.sports || []).map((v) => t((options.sports?.find((o) => o.value === v) || {}).label || v));
-  const days = answers.days || [];
-  return [
-    one("goal"),
-    one("period"),
-    sports.join(", "),
-    days.length ? (days.length === 7 ? t("every day") : t("{n} days a week", { n: days.length })) : "",
-    one("hours"),
-    answers.method === COACH ? t("AI coach chooses the method") : one("method"),
-  ].filter(Boolean).join(" · ") || t("Nothing chosen: your AI coach works it out");
+  const order = ["goal", "period", "sports", "extras", "days", "hours", "method"];
+  return order
+    .map((id) => data.fields.find((f) => f.id === id))
+    .filter(Boolean)
+    .map((f) => answerText(f, answers || {}))
+    .filter(Boolean)
+    .join(" · ") || t("Nothing chosen: your AI coach works it out");
+}
+
+// The one short notice for choices cleared because an earlier one changed what fits.
+export function clearedNotice(data, cleared) {
+  return (cleared || []).map((c) => {
+    const field = data.fields.find((f) => f.id === c.field);
+    const choice = field ? valueLabel(field, c.value) : c.value;
+    return t("{choice} no longer fits and is cleared: {reason}", { choice, reason: reasonText(c.reason) });
+  }).join(" ");
 }
 
 function fieldHtml(field, answers, prefix) {
   const key = `${prefix}-${field.id}`;
   if (field.kind === "text") {
-    return `<label class="fn-text" for="${key}">${esc(t(field.label))}<span class="sub field-help" id="${key}-hint">${esc(t(field.hint))}</span>
-      <textarea id="${key}" class="chat-input" name="${esc(field.id)}" rows="2" maxlength="1000" aria-describedby="${key}-hint" data-fn-text></textarea></label>`;
+    return `<label class="fn-text" for="${key}"><span>${esc(t(field.label))}</span><span class="sub field-help" id="${key}-hint">${esc(t(field.hint))}</span>
+      <textarea id="${key}" class="chat-input fn-text-input" name="${esc(field.id)}" rows="2" maxlength="1000" aria-describedby="${key}-hint" data-fn-text></textarea></label>`;
   }
   const chosen = field.kind === "many" ? answers[field.id] || [] : answers[field.id] ? [answers[field.id]] : [];
   const values = field.id === "days"
     ? DAYS.map((d, i) => [String(i), shortWeekday(i), t(d)])
-    : field.options.map((o) => [o.value, optionLabel(field.id, o), optionLabel(field.id, o)]);
+    : field.options.map((o) => [o.value, optionLabel(field.id, o), optionLabel(field.id, o), Boolean(o.alone)]);
   const hide = field.when && Object.keys(field.when).length && !asked(field, answers) ? " hidden" : "";
   const facts = field.id === "goal" ? '<p class="sub fn-facts" data-fn-facts hidden></p>' : "";
   return `<div class="fn-field" data-fn-field="${esc(field.id)}"${hide}>${chipsHtml(key, chosen, {
@@ -122,15 +134,26 @@ function fieldHtml(field, answers, prefix) {
     values,
     min: field.min || 0,
     single: field.kind === "one",
-  })}${facts}<p class="sub fn-reasons" data-fn-reasons hidden></p></div>`;
+  })}${facts}<ul class="sub fn-reasons" data-fn-reasons hidden></ul></div>`;
 }
 
-// The form's fields (all, or only `fields`) as HTML, with the answers given.
-export function formHtml(data, answers, { fields = null, prefix = "fn" } = {}) {
+// The form's fields (all, or only `fields`) as HTML with the answers given: the choices in
+// their groups (closed rows with a summary; `open`: the group drawn open, by default the
+// first), the free text below them.
+export function formHtml(data, answers, { fields = null, prefix = "fn", open = undefined } = {}) {
   const shown = data.fields.filter((f) => !fields || fields.includes(f.id));
   const ids = new Set(shown.map((f) => f.id));
   // A field depends on another only where that one is asked in the same form.
-  return shown.map((f) => fieldHtml({ ...f, when: Object.fromEntries(Object.entries(f.when || {}).filter(([k]) => ids.has(k))) }, answers, prefix)).join("");
+  const html = (f) => fieldHtml({ ...f, when: Object.fromEntries(Object.entries(f.when || {}).filter(([k]) => ids.has(k))) }, answers, prefix);
+  const choices = shown.filter((f) => f.kind !== "text");
+  const text = shown.filter((f) => f.kind === "text").map(html).join("");
+  const groups = (data.groups || []).filter((g) => choices.some((f) => f.group === g.id));
+  const loose = choices.filter((f) => !groups.some((g) => g.id === f.group)).map(html).join("");
+  const first = open === undefined ? groups[0]?.id : open;
+  const grouped = groups.map((g) => `<details class="collapsible fn-group" name="${esc(prefix)}-groups" data-fn-group="${esc(g.id)}"${g.id === first ? " open" : ""}>
+      <summary><span>${esc(t(g.title))}</span> <span class="sub" data-summary data-fn-group-summary>${esc(groupSummary(data, g.id, answers, (f) => ids.has(f.id) && asked(f, answers)))}</span></summary>
+      <div class="fn-group-body">${choices.filter((f) => f.group === g.id).map(html).join("")}</div></details>`).join("");
+  return `<div class="fn-groups" data-fn-groups>${grouped}${loose}</div><p class="sub fn-notice" role="status" data-fn-notice></p>${text}`;
 }
 
 // What the shown fields say now, on top of `base` (the prefill).
@@ -154,67 +177,98 @@ export function readAnswers(root, data, prefix = "fn", base = {}) {
   return out;
 }
 
-// Grey out what does not fit the answers now, with the reason next to it; a chosen choice
-// that no longer fits is let go (left open for the AI coach, never another picked for him).
-// A field asked only with another answer shows or hides; the race's own facts show under
-// it. Only attributes and these lines change: no field is drawn again.
-export function refreshStates(root, data, prefix = "fn", base = {}) {
-  let answers = readAnswers(root, data, prefix, base);
+// The server's option state on the form: which fields are asked, which options are greyed
+// and why, the answers it cleared (with one short notice), the race's facts and the groups'
+// summaries. Only attributes and these lines change; no field is drawn again.
+export function applyFit(root, data, fit, prefix = "fn", base = {}) {
   for (const field of data.fields) {
     const host = root.querySelector(`[data-fn-field="${field.id}"]`);
     if (!host || !Object.keys(field.when || {}).length) continue;
     const controlled = Object.keys(field.when).every((k) => root.querySelector(`[data-fn-field="${k}"]`));
-    if (controlled) host.hidden = !asked(field, answers);
+    if (controlled && fit.asked && field.id in fit.asked) host.hidden = !fit.asked[field.id];
   }
-  answers = readAnswers(root, data, prefix, base);
-  const race = raceOf(data, answers);
-  const facts = root.querySelector("[data-fn-facts]");
-  if (facts) {
-    facts.textContent = raceFacts(race);
-    facts.hidden = !facts.textContent;
+  for (const c of fit.cleared || []) {
+    const chip = root.querySelector(`[data-chips="${prefix}-${c.field}"] [data-chip-value="${CSS.escape(c.value)}"]`);
+    chip?.setAttribute("aria-pressed", "false");
   }
   for (const field of data.fields) {
-    if (field.kind !== "one") continue;
     const host = root.querySelector(`[data-fn-field="${field.id}"]`);
-    if (!host) continue;
-    // The race's sports count for the methods that fit.
-    const effective = race?.sports ? { ...answers, sports: race.sports } : answers;
-    const reasons = [];
-    for (const option of field.options) {
-      const chip = host.querySelector(`[data-chip-value="${CSS.escape(option.value)}"]`);
-      const state = optionState(field.id, option, effective);
-      if (!chip) continue;
-      chip.disabled = state.disabled;
-      if (state.disabled) reasons.push(`${optionLabel(field.id, option)}: ${t(state.reason)}`);
-    }
-    const chosen = field.options.find((o) => o.value === answers[field.id]);
-    if (chosen && optionState(field.id, chosen, effective).disabled) {
-      for (const chip of host.querySelectorAll("[data-chip-value]")) chip.setAttribute("aria-pressed", "false");
-      answers = readAnswers(root, data, prefix, base);
-    }
-    const line = host.querySelector("[data-fn-reasons]");
-    line.textContent = reasons.length ? `${t("Not now:")} ${reasons.join(" · ")}` : "";
-    line.hidden = !reasons.length;
+    if (!host || field.kind === "text") continue;
+    const states = fit.states?.[field.id] || {};
+    const list = host.querySelector("[data-fn-reasons]");
+    const items = [];
+    host.querySelectorAll("[data-chip-value]").forEach((chip, i) => {
+      const reason = states[chip.dataset.chipValue];
+      if (!reason) {
+        chip.removeAttribute("aria-disabled");
+        chip.removeAttribute("aria-describedby");
+        delete chip.dataset.why;
+        return;
+      }
+      const id = `${prefix}-${field.id}-why-${i}`;
+      const why = `${valueLabel(field, chip.dataset.chipValue)}: ${reasonText(reason)}`;
+      chip.setAttribute("aria-disabled", "true");
+      chip.setAttribute("aria-describedby", id);
+      chip.dataset.why = why;
+      items.push(`<li id="${esc(id)}">${esc(why)}</li>`);
+    });
+    list.innerHTML = items.join("");
+    list.hidden = !items.length;
   }
+  const answers = readAnswers(root, data, prefix, base);
+  const facts = root.querySelector("[data-fn-facts]");
+  if (facts) {
+    facts.textContent = raceFacts(raceOf(data, answers));
+    facts.hidden = !facts.textContent;
+  }
+  for (const group of root.querySelectorAll("[data-fn-group]")) {
+    const line = group.querySelector("[data-fn-group-summary]");
+    const shown = (f) => {
+      const host = group.querySelector(`[data-fn-field="${f.id}"]`);
+      return Boolean(host) && !host.hidden;
+    };
+    if (line) line.textContent = groupSummary(data, group.dataset.fnGroup, answers, shown);
+  }
+  const notice = root.querySelector("[data-fn-notice]");
+  if (notice) notice.textContent = clearedNotice(data, fit.cleared);
   return answers;
 }
 
-// Chips toggle on click; the fields that follow from the answer change with it (a race
-// sets the period to "up to the race"), then the states and `changed(answers)` follow.
+// Chips toggle on click; after every choice the server gives the option state of the whole
+// form (`fit`), and `changed(answers)` follows. A race chosen with no period yet takes "up to
+// the race". The answers sent are the choices only: the typed text stays in the page. A
+// reply that an earlier one overtook is dropped.
 export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {}, changed = () => {} } = {}) {
   let goal = readAnswers(root, data, prefix, base).goal;
+  let asking = 0;
+  oneOpenPerGroup(root);
+  scrollOnOpen(root, "details.fn-group");
+  const refresh = async () => {
+    const mine = ++asking;
+    const { request, ...choices } = readAnswers(root, data, prefix, base);
+    try {
+      const { data: fit } = await post(`chat/functions/${data.function.id}/fit`, { answers: choices });
+      if (mine !== asking) return;
+      changed(applyFit(root, data, fit, prefix, base));
+    } catch {
+      // the choices stand; the server checks them again when they are sent
+    }
+  };
   root.addEventListener("click", (event) => {
     if (!event.target.closest?.(`[data-chips^="${prefix}-"]`)) return;
     if (!toggleChip(event, say)) return;
     const now = readAnswers(root, data, prefix, base);
-    if (now.goal !== goal && raceOf(data, now)) {
-      const period = root.querySelector(`[data-chips="${prefix}-period"]`);
-      for (const chip of period?.querySelectorAll("[data-chip-value]") || []) chip.setAttribute("aria-pressed", String(chip.dataset.chipValue === "race"));
+    if (now.goal !== goal && raceOf(data, now) && !now.period) {
+      const race = root.querySelector(`[data-chips="${prefix}-period"] [data-chip-value="race"]`);
+      race?.setAttribute("aria-pressed", "true");
     }
     goal = now.goal;
-    changed(refreshStates(root, data, prefix, base));
+    changed(readAnswers(root, data, prefix, base));
+    refresh();
   });
-  return refreshStates(root, data, prefix, base);
+  if (data.fit) return applyFit(root, data, data.fit, prefix, base);
+  refresh();
+  return readAnswers(root, data, prefix, base);
 }
 
 export async function loadForm(id) {
@@ -377,9 +431,11 @@ export function cardNode(card, { onDone = () => {} } = {}) {
 
 // --- the request block on a page -----------------------------------------------------------
 
-// A quiet block: the athlete's own words, the choices (closed, with a one-line summary),
-// and one button that opens the chat with the function active. Without an AI coach it says
-// so and links to the setting. Concepts kept from the chat can be shown again.
+// The plan form on a page (#417): one form. The choices in their groups, one open at a time
+// with a summary on the closed ones; below them a small field for anything to add in his own
+// words; then one button that opens the chat with the function active and sends the choices
+// and the words together. Without an AI coach it says so and links to the setting. Concepts
+// kept from the chat can be shown again.
 export async function mountRequest(host, id = "plan") {
   let data;
   try {
@@ -397,26 +453,19 @@ export async function mountRequest(host, id = "plan") {
     return;
   }
   const answers = { ...data.prefill };
-  const text = data.fields.find((f) => f.kind === "text");
   // Kept concepts can be shown again; one left unfinished (a stop, an error, a limit) can
   // only be set aside.
   const kept = (data.kept || []).map((c) => `<li data-fn-item="${esc(c.id)}">${esc(c.title)}${c.kept ? "" : ` <span class="sub">(${esc(t("not finished"))})</span>`}
     ${c.kept ? `<button class="btn small" type="button" data-fn-show="${esc(c.id)}">${esc(t("Show"))}</button>` : ""}
     <button class="btn small" type="button" data-fn-discard="${esc(c.id)}">${esc(t("Set aside"))}</button></li>`).join("");
   host.innerHTML = `<h2 id="fn-request-title">${esc(title)}</h2>
-    <p class="sub">${esc(t("Tell your AI coach what you want; it makes the plan with you in the chat, and you apply it or keep it as a concept."))} ${esc(t("What you leave open, your AI coach works out."))}</p>
-    ${text ? fieldHtml(text, answers, "req") : ""}
-    <details class="collapsible fn-choices" name="fn-request">
-      <summary><span>${esc(t("Your choices"))}</span> <span class="sub" data-fn-summary></span></summary>
-      ${formHtml(data, answers, { prefix: "req", fields: data.fields.filter((f) => f.kind !== "text").map((f) => f.id) })}
-    </details>
+    <p class="sub">${esc(t("Choose what you want; what you leave open, your AI coach works out. You see the plan first, then apply it or keep it as a concept."))}</p>
+    ${formHtml(data, answers, { prefix: "req" })}
     <p class="actions"><button class="btn primary" type="button" data-fn-send>${esc(title)}</button></p>
     <p class="sub" role="status" data-fn-status></p>
     ${kept ? `<h3>${esc(t("Concepts from the chat"))}</h3><ul class="fn-kept">${kept}</ul>` : ""}`;
   const say = (line) => { host.querySelector("[data-fn-status]").textContent = line || ""; };
-  const summary = host.querySelector("[data-fn-summary]");
-  const show = (a) => { summary.textContent = formSummary(data, a); };
-  show(bindForm(host, data, { prefix: "req", base: answers, say, changed: show }));
+  bindForm(host, data, { prefix: "req", base: answers, say });
   host.querySelector("[data-fn-send]").addEventListener("click", async (event) => {
     const all = readAnswers(host, data, "req", answers);
     const { askChat } = await import("./chat.js");

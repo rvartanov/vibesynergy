@@ -13,6 +13,17 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Making a plan is one form (#417): on Plan → Build a plan your choices sit in closed
+  groups (goal, sports, days and time, method), one open at a time with a one-line summary;
+  below them a small field for anything you want to add in your own words; then one
+  **Make my plan** button. The chat's plan form is the same form. After every choice the
+  form asks VibeSynergy what still fits: an option that does not fit what you chose before
+  is greyed with the reason (a triathlon greys the methods not made for one, a few hours a
+  week greys the methods that ask for more, "no race" leaves the stay-fit method) and
+  cannot be chosen; a later choice that no longer fits is cleared with a short note. What
+  you add (strength, mobility and core, or nothing extra) is its own choice, with or without
+  a race. The detailed settings (fixed moments, day preferences, race blocks) moved to their
+  own page, Plan settings, linked under the form.
 - Log in with a passkey (#405): Face ID, a fingerprint or your device's PIN. Add one in
   Settings → Account (it asks your password once), with a name you choose; the list shows when
   each was added and last used, and **Remove** takes one away (your password keeps working).

@@ -634,7 +634,7 @@ Details: [SOURCES.md](SOURCES.md).
   back unchanged is fine (it stays ignored), a new value is refused, and `[]` removes it.
   #339 adds at most sessions a day, two sessions on one day, the strength days and how
   often and on which days for mobility and core to these.
-- **The plan builder in sections** (#270, #334, #339): six closed rows with a one-line
+- **The plan builder in sections** (#270, #334, #339; on Plan settings since #417): six closed rows with a one-line
   summary, the first open: Doel en sport, Methode (with the strength, mobility and core
   ticks), Uren en trainingsdagen, Vaste momenten, Voorkeuren, Wedstrijden. They are one accordion: opening a section closes the
   others and, when its title is out of sight, scrolls it to the top; a closed section keeps
@@ -920,15 +920,30 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
   read it with `vibesynergy_chat_history`.
-- **Make my plan in the chat** (#382): the plan builder page starts with a short request
-  block: a field for what you want in your own words and, closed under one summary line, a
-  few choices (the race you train for or none, how long, training days, time a week, the
-  method or "let the AI coach choose"; the sports only when you pick no race). Pick a race
-  and what VibeSynergy knows of it comes with it: its date sets the period, and its sport,
-  distance and goal time show under it instead of being asked. Only what you set yourself
-  (in the builder or with your races) is filled in; what you leave open, your AI coach works
-  out, and it is told what came from the race, from your settings or was chosen now. A
-  choice that does not fit an earlier answer is greyed with the reason and let go. Its
+- **Make my plan in the chat** (#382, one form since #417): Plan → Build a plan is one form.
+  First the choices, in closed groups with a one-line summary, one open at a time: Goal (the
+  race you train for or none, and how long), Sports (the sports only when you pick no race;
+  what you add: strength, mobility and core, or nothing extra), Days and time (training
+  days, time a week) and Method (a method or "let the AI coach choose"). Below them a small
+  field, "Anything to add?", for anything in your own words; then one **Make my plan**
+  button that sends the choices and your words together. The chat's own plan form and the
+  questions the AI coach asks there are the same form. Pick a race and what VibeSynergy knows
+  of it comes with it: its date sets the period, and its sport, distance and goal time show
+  under it instead of being asked. Only what you set yourself (in the builder or with your
+  races) is filled in; what you leave open, your AI coach works out, and it is told what came
+  from the race, from your settings or was chosen now. After every choice the form asks the
+  server what still fits (`POST /api/chat/functions/plan/fit`, one call for every field, from
+  the knowledge-base methods: their sports, `no_race`, hours a week and the add-ons they
+  leave out). An option that does not fit the answers before it is greyed (a dashed edge)
+  with its reason in a line under the field that the option is described by, stays
+  reachable by keyboard and cannot be chosen: a triathlon greys the methods not made for
+  one, a few hours a week greys a method that asks for more, "no race" leaves only the
+  stay-fit method, and a period longer than the time up to the race is greyed. A later
+  choice that no longer fits after an earlier one changed is cleared with one short notice,
+  never kept or swapped for another; the server refuses on sending exactly what the form
+  greys. The refresh never redraws a field, so what you typed and the focus stay. The
+  detailed builder settings (fixed moments, day preferences, race blocks and the rest) are on
+  their own page, Plan settings (`#/planning/builder/settings`), linked under the form. The
   button opens the chat with "make my plan"
   active. Your AI coach reads the methods, your builder settings, races, limits and
   complaints, recent training, fitness and your present plan; asks only for what it still

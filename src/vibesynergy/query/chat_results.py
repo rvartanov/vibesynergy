@@ -370,10 +370,16 @@ def settings_change(answers: dict[str, Any], stored: dict[str, Any]) -> dict[str
             change["sport"] = "triathlon"
         elif len(endurance) == 1 and endurance[0] in plan_builder.SPORTS:
             change["sport"] = endurance[0]
-        change["strength"] = "strength" in sports
+    # Strength and mobility are their own choice since #417 ("extras"); answers sent before
+    # it had them among the sports.
+    extras = answers.get("extras")
+    if extras is None and isinstance(sports, list) and sports:
+        extras = [s for s in sports if s in functions.EXTRAS]
+    if isinstance(extras, list) and extras:
+        change["strength"] = "strength" in extras
         found = stored.get("mobility")
         mobility: dict[str, Any] = dict(found) if isinstance(found, dict) else {}
-        change["mobility"] = {**mobility, "on": "mobility" in sports}
+        change["mobility"] = {**mobility, "on": "mobility" in extras}
     days = answers.get("days")
     if isinstance(days, list) and len(days) >= plan_builder.MIN_TRAINING_DAYS:
         change["training_days"] = sorted(int(d) for d in days)

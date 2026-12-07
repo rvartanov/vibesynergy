@@ -566,22 +566,19 @@ async function openPanel(id) {
   host.innerHTML = `<div class="chat-fn-head"><h3 id="chat-fn-title">${esc(t(data.function.title))}</h3>
       <button class="btn small" type="button" data-chat-fn-close>${esc(t("Without the form"))}</button></div>
     <p class="sub">${esc(t("Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below."))}</p>
-    <details class="collapsible fn-choices" name="chat-fn" open><summary><span>${esc(t("Your choices"))}</span> <span class="sub" data-fn-summary></span></summary>
-    ${fn.formHtml(data, data.prefill, { fields, prefix: "panel" })}</details>`;
-  const summary = host.querySelector("[data-fn-summary]");
-  const show = (a) => { summary.textContent = fn.formSummary(data, a); };
+    ${fn.formHtml(data, data.prefill, { fields, prefix: "panel" })}`;
   if (!host.dataset.bound) {
     host.dataset.bound = "1";
     host.addEventListener("click", (event) => {
       if (event.target.closest?.("[data-chat-fn-close]")) closePanel();
     });
   }
-  show(fn.bindForm(host, data, { prefix: "panel", base: data.prefill, say, changed: show }));
+  fn.bindForm(host, data, { prefix: "panel", base: data.prefill, say });
   panel = { data, read: (root) => fn.readAnswers(root, data, "panel", data.prefill) };
   host.hidden = false;
   const input = dialog.querySelector("#chat-input");
   input.placeholder = t("Anything else? For example: no pool on Fridays.");
-  host.querySelector("[data-chips] button")?.focus();
+  host.querySelector("[data-fn-group] > summary, [data-chips] button")?.focus();
 }
 
 function closePanel() {

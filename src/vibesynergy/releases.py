@@ -1525,6 +1525,13 @@ ITEMS: tuple[Item, ...] = (
         "You can log in with a passkey: Face ID, a fingerprint or your device's PIN. Add one "
         "in Settings → Account; it replaces the second step, and your password keeps working.",
     ),
+    Item(
+        "417-plan-form",
+        "you",
+        "Making a plan is now one form: your choices in short groups, then a small field for "
+        "anything you want to add, then one button. A choice that does not fit what you chose "
+        "before is greyed with the reason, and one that no longer fits is cleared with a note.",
+    ),
 )
 
 VERSION = RELEASES[0].version

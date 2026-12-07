@@ -8,7 +8,8 @@ plain English (or a ``code``) for the page to translate; the text is never logge
 
 Functions (#382 step 3b): ``GET /chat/functions/{id}`` gives a function's form (its fields
 with their choices and the prefill) and whether a turn can start; a message sent with
-``form`` makes that function active. ``POST /chat/function`` makes one active on a concept
+``form`` makes that function active; ``POST /chat/functions/{id}/fit`` gives the option state of
+the whole form for its answers now (#417). ``POST /chat/function`` makes one active on a concept
 kept before (to show it again). ``GET /chat/concepts/{id}`` is a concept's preview card,
 ``POST /chat/concepts/{id}/apply`` applies it (Doorvoeren: the athlete himself, one plan
 revision with undo; only the version the card showed, never while the AI coach answers),
@@ -47,6 +48,13 @@ class FunctionStart(BaseModel):
 
     function: str
     concept_id: int | None = None
+
+
+class FormFit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The form's answers now (#417): the option state of every field follows from them.
+    answers: dict[str, Any] = {}
 
 
 class ApplyConcept(BaseModel):
@@ -188,6 +196,20 @@ def build_chat_router(rt: Runtime) -> APIRouter:
                 "kept": chat_results.kept(engine),
             }
         }
+
+    @router.post("/chat/functions/{function_id}/fit")
+    def chat_function_fit(function_id: str, body: FormFit) -> Any:
+        """The option state of a function's whole form for its answers now (#417): per field
+        whether it is asked, per option that does not fit why, and the answers cleared
+        because an earlier one changed. No model call; nothing is stored."""
+        from vibesynergy.coach_runner import functions
+
+        try:
+            fn = functions.get(function_id)
+        except functions.FormError as exc:
+            return _error(str(exc), 404, "no_function")
+        day = _today()
+        return {"data": functions.fit(fn, fn.form(rt, day), body.answers, day)}
 
     @router.post("/chat/function")
     def chat_function_start(body: FunctionStart) -> Any:

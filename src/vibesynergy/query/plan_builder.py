@@ -1027,6 +1027,120 @@ def check_choices(
         raise ValueError("plan_builder: " + "; ".join(p["text"] for p in found))
 
 
+# --- the plan form's option state (#417) -------------------------------------------------------
+
+# Why an option of the plan form does not fit, in English (the portal translates; every text
+# has its Dutch entry). Plain words, no coaching values: what fits comes from the knowledge-base
+# methods (their sports, ``no_race``, hours and add-ons) and the athlete's own races.
+NOT_FOR_SPORT = {
+    "run": "Not made for running.",
+    "triathlon": "Not made for a triathlon.",
+    "ride": "Not made for cycling.",
+    "swim": "Not made for swimming.",
+}
+FORM_REASONS = {
+    "no_race_period": "Pick a race first.",
+    "past_race": "Longer than the time up to your race.",
+    "incomplete": "Not complete in the knowledge base yet.",
+    "needs_race": "Needs a race.",
+    "sports": "Does not fit the sports you picked.",
+    "hours_min": "Asks for at least {n} hours a week.",
+    "hours_max": "Made for at most {n} hours a week.",
+    "excludes_strength": "Leaves out strength training.",
+    "excludes_mobility": "Leaves out mobility and core.",
+}
+# The plan form's extras as the methods' add-ons name them.
+EXTRA_ADDONS = {"strength": ("strength",), "mobility": ("mobility", "core")}
+ENDURANCE_SPORTS = ("run", "ride", "swim")
+
+
+def _reason(key: str, **values: Any) -> dict[str, Any]:
+    return {"text": FORM_REASONS[key], **values}
+
+
+def _plan_sports(answers: dict[str, Any], goal: dict[str, Any] | None) -> set[str]:
+    """The builder sports the plan is for: the race's (``RACE_PLAN_SPORTS``), or without a
+    race the sports picked (two or more endurance sports are a triathlon). Empty: not known."""
+    if goal is not None:
+        return set(RACE_PLAN_SPORTS.get(str(goal.get("sport") or "").lower(), ()))
+    picked = [s for s in answers.get("sports") or [] if s in ENDURANCE_SPORTS]
+    return set(picked) | ({"triathlon"} if len(picked) >= 2 else set())
+
+
+def _weeks_end(today: date, weeks: int) -> date:
+    """The last day of a plan of ``weeks`` weeks from next Monday."""
+    monday = today + timedelta(days=7 - today.weekday())
+    return monday + timedelta(weeks=weeks, days=-1)
+
+
+def form_reasons(
+    field: str, options: dict[str, list[dict[str, Any]]], answers: dict[str, Any], today: date
+) -> dict[str, dict[str, Any]]:
+    """Per option of ``field`` that does not fit the ``answers`` given so far, why
+    (``{"text", ...values}``); an option not named fits. Generous: an option is left open
+    unless it truly does not fit. The plan form (``coach_runner.functions``) asks this per
+    field in the form's order with the answers of the fields before it, so a choice never
+    greys an earlier one and a later choice that no longer fits is cleared, never kept."""
+    goal_value = answers.get("goal")
+    goal = next(
+        (
+            o
+            for o in options.get("goal", [])
+            if goal_value not in (None, "none") and o["value"] == goal_value
+        ),
+        None,
+    )
+    out: dict[str, dict[str, Any]] = {}
+    if field == "period":
+        for option in options.get("period", []):
+            if option["value"] == "race":
+                if goal is None:
+                    out["race"] = _reason("no_race_period")
+            elif goal is not None and goal.get("date"):
+                race_day = date.fromisoformat(str(goal["date"])[:10])
+                if _weeks_end(today, int(option["value"])) > race_day:
+                    out[option["value"]] = _reason("past_race")
+        return out
+    if field != "method":
+        return out
+    sports = _plan_sports(answers, goal)
+    hours = next((o for o in options.get("hours", []) if o["value"] == answers.get("hours")), None)
+    extras = answers.get("extras") or []
+    for option in options.get("method", []):
+        if option.get("coach"):
+            continue  # "let the AI coach choose" always fits
+        value = option["value"]
+        if option.get("incomplete"):
+            out[value] = _reason("incomplete")
+            continue
+        own = set(option.get("sports") or [])
+        if goal is not None and sports and own and not (own & sports):
+            sport = next(iter(sorted(sports)))
+            out[value] = {"text": NOT_FOR_SPORT.get(sport, FORM_REASONS["sports"])}
+            continue
+        if goal_value == "none" and not option.get("no_race"):
+            out[value] = _reason("needs_race")
+            continue
+        if goal is None and sports and own and not (own & sports):
+            out[value] = _reason("sports")
+            continue
+        span = option.get("hours")
+        if hours is not None and isinstance(span, list) and len(span) == 2:
+            low, high = hours.get("from") or 0, hours.get("to")
+            if high is not None and high < span[0]:
+                out[value] = _reason("hours_min", n=span[0])
+                continue
+            if low >= span[1]:
+                out[value] = _reason("hours_max", n=span[1])
+                continue
+        left_out = set(option.get("excludes") or [])
+        for extra in extras:
+            if left_out & set(EXTRA_ADDONS.get(extra, ())):
+                out[value] = _reason(f"excludes_{extra}")
+                break
+    return out
+
+
 def method_choices(engine: Any, current: dict[str, Any], workout: Any) -> dict[str, Any]:
     """The methods for the builder (#252, #253): the ids on offer for this sport and distance
     (and the chosen one, also when it is not), per method its card, add-ons, defaults and

@@ -58,7 +58,7 @@ def test_the_preview_by_keyboard(runtime):
 
         # The builder: Wednesday no longer a training day (#339), then Save → preview →
         # Opslaan als concept.
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-builder]").wait_for()
         open_section(page, "hours")  # Uren en trainingsdagen: the days are chips (#270, #339)
         assert tab_until(

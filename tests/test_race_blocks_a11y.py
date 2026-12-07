@@ -62,7 +62,7 @@ def test_race_blocks_by_keyboard(runtime):
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-builder]").wait_for()
         # The builder's sections are closed rows (#270): Wedstrijden opens by keyboard.
         open_section(page, "races")
