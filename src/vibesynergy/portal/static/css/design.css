@@ -723,12 +723,22 @@ a.foot-link { display: inline-flex; align-items: center; }
 .chat-mine { align-self: flex-end; background: var(--subtle); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
 .chat-coach { align-self: flex-start; }
 .chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-msg .chat-doing, .chat-msg .chat-note, .chat-msg .chat-meta, .chat-msg .chat-tools { margin-top: var(--space-1); }
+.chat-msg .chat-doing, .chat-msg .chat-note, .chat-msg .chat-meta, .chat-msg .chat-tools, .chat-msg .chat-changes { margin-top: var(--space-1); }
 .chat-meta { text-align: end; }
 .chat-coach .chat-meta { text-align: start; }
 .chat-tools { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: var(--space-1); }
 .chat-tools li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .chat-tools a { text-decoration: underline; }
+/* What the AI coach changed in an answer (#423): waiting items above, then one collapsed line. */
+.chat-changes { display: grid; gap: var(--space-1); min-width: 0; }
+.chat-changes-fold > summary { min-height: var(--control); display: flex; align-items: center; cursor: pointer; overflow-wrap: anywhere; }
+.chat-change-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.chat-change { min-width: 0; overflow-wrap: anywhere; }
+.chat-change p { margin: 0; }
+.chat-change-fields { margin: 0; padding-inline-start: var(--space-4, 1.25rem); }
+.chat-change-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.chat-change-actions a { text-decoration: underline; }
+.chat-changes-fold > .btn { margin-top: var(--space-2); }
 .chat-form { display: grid; gap: var(--space-1); }
 .chat-form[hidden], .chat-state[hidden] { display: none; }
 .chat-input { box-sizing: border-box; width: 100%; min-height: var(--control); max-height: 40vh; resize: vertical; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2); }
@@ -763,8 +773,17 @@ a.foot-link { display: inline-flex; align-items: center; }
 .fn-card ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .fn-card .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .fn-card-status:empty { display: none; }
-.fn-reasons { margin: var(--space-1) 0 0; }
+.fn-reasons { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .fn-text { display: grid; gap: var(--space-1); }
+/* The plan form (#417): the choices in closed groups, the free text small and quiet below. */
+.fn-groups { display: grid; gap: var(--space-1); min-width: 0; }
+.fn-group { border-top: 1px solid var(--line); padding: var(--space-1) 0; min-width: 0; }
+.fn-group-body { padding-bottom: var(--space-2); min-width: 0; }
+.fn-notice { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.fn-notice p { margin: 0; }
+.fn-notice:has(p:not(:empty)) { margin-top: var(--space-2); }
+.fn-request .fn-text { margin-top: var(--space-3); font-weight: 400; }
+.fn-request .fn-text > span:first-child { font-weight: 600; }
 .fn-request .actions { margin: var(--space-2) 0 0; }
 .fn-request .fn-choices { margin-top: var(--space-2); }
 .fn-kept { padding-left: var(--space-4); }
@@ -986,6 +1005,9 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 .day-chip[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .day-chip[aria-pressed="true"]::before { content: "\2713\00a0"; content: "\2713\00a0" / ""; }
 .day-chip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Greyed with its reason (#417): not colour alone, a dashed edge and the reason in a line. */
+.day-chip[aria-disabled="true"] { color: var(--muted); border-style: dashed; cursor: not-allowed; }
+.day-chip[aria-disabled="true"]:hover { border-color: var(--line); }
 .builder-actions { position: sticky; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-2) 0; margin-top: var(--space-3); }
 .builder-actions .actions { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .builder-actions [data-builder-status] { margin: var(--space-1) 0 0; }

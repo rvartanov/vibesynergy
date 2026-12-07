@@ -28,6 +28,7 @@ ROUTES = (
     "schedule",
     "planning/season",
     "planning/builder",
+    "planning/builder/settings",
     "activities",
     "zones/form",
     "zones/bests",
@@ -125,7 +126,7 @@ def test_the_bottom_bar_stays_at_the_bottom(runtime) -> None:
             page.wait_for_load_state("networkidle")
             _at_bottom(page, route)
 
-            if route == "planning/builder":
+            if route == "planning/builder/settings":
                 # Opening each section by hand scrolls it into view; the bar stays put.
                 sections = page.locator("details.builder-section > summary")
                 for i in range(sections.count()):

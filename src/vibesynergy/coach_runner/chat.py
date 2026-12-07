@@ -87,7 +87,7 @@ from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.query import chat as chat_q
-from vibesynergy.query import chat_results
+from vibesynergy.query import chat_changes, chat_results
 from vibesynergy.store.schema import coach_run
 
 log = logging.getLogger(__name__)
@@ -606,9 +606,10 @@ def form_of(rt, form: Any) -> tuple[dict[str, Any], str]:
     try:
         fn = functions.get(form.get("function"))
         built = fn.form(rt, day)
-        answers = functions.clean_answers(fn, form.get("answers") or {}, built)
+        answers = functions.clean_answers(fn, form.get("answers") or {}, built, day)
     except functions.FormError as exc:
-        raise chat_q.ChatError(str(exc), "form") from exc
+        values = {"cleared": exc.cleared} if exc.cleared else None
+        raise chat_q.ChatError(str(exc), "form", values) from exc
     kept: dict[str, Any] = {
         "function": fn.id,
         "answers": {k: v for k, v in answers.items() if k != "request"},
@@ -867,11 +868,17 @@ def _data(text: str) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def tool_item(name: str, result: str, is_error: bool) -> dict[str, Any]:
+def tool_item(
+    name: str,
+    result: str,
+    is_error: bool,
+    args: dict[str, Any] | None = None,
+    engine: Any = None,
+) -> dict[str, Any]:
     """What the chat keeps of one tool call: the tool, whether it worked, and for a write
     (``write``) where it is seen: a plan change's own undo (its id), a proposal that waits
     (``waiting``, its link), or the page where it can be undone (``undo.link``) or seen
-    (``link``)."""
+    (``link``). A write also says what it changed (``what``, ``query.chat_changes``)."""
     item: dict[str, Any] = {"tool": name, "ok": not is_error}
     if is_error:
         return item
@@ -900,6 +907,10 @@ def tool_item(name: str, result: str, is_error: bool) -> dict[str, Any]:
         item["undo"] = {"link": link}
     if link:
         item["link"] = link
+    if name in WRITE_TOOLS:
+        what = chat_changes.describe(engine, name, args, data)
+        if what:
+            item["what"] = what
     if name.startswith("vibesynergy_plan_concept"):
         concept = data.get("concept") if isinstance(data.get("concept"), dict) else {}
         found = concept.get("id") or data.get("concept_id")
@@ -1521,7 +1532,7 @@ def turn(
                     item["ok"] = not is_error
                 else:
                     text, is_error = live["box"].call(name, block.get("input"))
-                    item = tool_item(name, text, is_error)
+                    item = tool_item(name, text, is_error, block.get("input"), rt.engine)
                     concept = item.get("concept")
                     if live["fn"] is not None and name in live["fn"].tools | set(live["fn"].checks):
                         live["worked"] = True

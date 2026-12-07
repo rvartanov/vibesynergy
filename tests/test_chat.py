@@ -690,7 +690,15 @@ def test_every_write_is_a_line_with_where_to_see_it(rt):
         "write": True,
         "undo": {"link": "#/coach/log"},
         "link": "#/coach/log",
+        "what": {
+            "kind": "memory",
+            "action": "add",
+            "key": "memory:coach-f5824d241c",
+            "text": "Liever geen intervallen op maandag",
+        },
     }
+    shown = chat_q.message_view(answer)["changes"]
+    assert shown["total"] == 1 and shown["entries"][0]["text"] == item["what"]["text"]
 
 
 def test_a_crash_closes_the_turn_and_its_run_row(rt, monkeypatch):

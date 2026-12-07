@@ -179,7 +179,7 @@ function revisionsHtml(data, { canAct, focus }) {
 // event draft opens in the race card on this page (`editRaceDraft`).
 function draftsSectionHtml(drafts, { raceEdits }) {
   if (!drafts.length) return "";
-  const editHref = (d) => (d.kind === "settings" ? "#/planning/builder" : raceEdits ? null : "#/planning/season");
+  const editHref = (d) => (d.kind === "settings" ? "#/planning/builder/settings" : raceEdits ? null : "#/planning/season");
   return `<section class="card" aria-labelledby="season-drafts-title" data-season-drafts>
     <h2 id="season-drafts-title" tabindex="-1">${esc(t("Drafts"))}</h2>
     ${draftsHtml(drafts, { heading: false, editHref, all: true })}

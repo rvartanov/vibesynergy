@@ -11,14 +11,14 @@
 Existing rows keep every value; none of them repeats.
 
 Revision ID: 0097
-Revises: 0095
+Revises: 0096
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "0097"
-down_revision = "0095"
+down_revision = "0096"
 branch_labels = None
 depends_on = None
 
