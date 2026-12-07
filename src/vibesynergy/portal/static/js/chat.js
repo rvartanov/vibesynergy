@@ -14,6 +14,7 @@
 // chat is made here once.
 import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
+import { renderIntro } from "./chat_intro.js";
 import { N, t } from "./i18n.js";
 
 const DRAFT_KEY = "vibesynergy-chat-draft";
@@ -325,8 +326,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       log.append(...nodes);
     }
     if (!log.children.length) {
-      const empty = el("p", "sub chat-empty", t("Ask anything about your training, your plan or how you feel. What you ask the AI coach to change is done at once, and you can undo it."));
-      log.append(empty);
+      // The introduction with example questions (#403), in every session's empty log.
+      log.append(renderIntro(q("[data-chat-form]").hidden ? null : q("[data-chat-input]")));
     }
     hydrate();
   }

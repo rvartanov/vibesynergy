@@ -929,6 +929,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   yourself may take more steps than a normal answer (its own ceilings), and the monthly cap
   still holds. Without an AI coach the block says so and links to the setting; the builder
   below it works as before.
+  A chat without messages opens with a short introduction (fixed text, not written by the
+  AI coach, so also shown when the chat is off): grouped example questions that fill the
+  message field when pressed, without sending and without replacing what you typed.
 - **Model levels** (Settings → AI coach → Model levels, #382): three levels, light, medium
   and heavy, each a model with a reasoning level and one line on what it is for. Every task
   runs on a level (light: the line under an activity and the check-in reaction; heavy: plan
