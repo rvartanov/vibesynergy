@@ -1,8 +1,9 @@
 // The Coach page: Advice (coach notes, the active profile, daily and weekly reviews)
 // and the tabs Knowledge, Methods & rules, Memory, Change log and Settings.
+import { summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
-import { esc, longDate, sportName, userDate, userDateTime } from "../format.js";
+import { dayDateTime, esc, longDate, shortDay, sportName, userDateTime } from "../format.js";
 import { coachMemory, coachSettings } from "../coach_settings.js";
 import { coachHeadHtml, coachShell } from "../coach_tabs.js";
 import { coachRunnerSettings } from "../coach_runner_settings.js";
@@ -419,10 +420,10 @@ function revisionLine(plan) {
 function planChangeLine(plan) {
   if (!plan || !plan.action) return "";
   const name = plan.name || "";
-  const date = userDate(plan.date);
+  const date = shortDay(plan.date);
   const sport = plan.sport ? sportName(plan.sport) : "";
   if (plan.action === "session_move" || (plan.action === "session_change" && plan.from_date)) {
-    return t("Session moved: {name}, {from} to {date}", { name, from: userDate(plan.from_date), date });
+    return t("Session moved: {name}, {from} to {date}", { name, from: shortDay(plan.from_date), date });
   }
   if (plan.action === "session_add") return t("Session added: {name}, {date}", { name, date });
   if (plan.action === "session_change") return t("Session changed: {name}, {date}", { name, date });
@@ -476,7 +477,7 @@ function coachDetailsHtml(entry, names) {
     bits.push(`${t(COACH_ADVICE_LABEL)}: ${esc((meta.coach_text || entry.entry_text).split("\n")[0])}`);
   }
   if (!bits.length) return "";
-  return `<details><summary>${t("Details")}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
+  return `<details name="coach-entry-details"><summary>${t("Details")} ${summarySpan(t("{n} facts", { n: bits.length }))}</summary><p class="sub">${bits.join("<br>")}</p></details>`;
 }
 
 function retractorLabel(author, names) {
@@ -498,7 +499,7 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
   // (#147), the same words as its notice; any other message keeps its type and time.
   const view = entry.advice_view || null;
   const type = view ? t("Advice") : t(COACH_ENTRY_TYPES[entry.entry_type] || entry.entry_type);
-  const when = entry.at ? userDateTime(entry.at) : "";
+  const when = entry.at ? dayDateTime(entry.at) : "";
   // Only "out of date" is worth a chip; the rest of the bookkeeping sits in Details.
   const stale = entry.freshness === "stale" ? ` <span class="chip warning">${esc(t(COACH_FRESHNESS.stale))}</span>` : "";
   // An advisory AI coach's entry (#118): in the same day thread, marked, with who wrote it.
@@ -530,7 +531,7 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
         <button class="btn" type="button" data-retract-undo="${esc(String(entry.id))}">${esc(t("Undo retraction"))}</button></p>`
     : "";
   const menu = !entry.retracted && entry.id
-    ? `<details class="coach-entry-menu"><summary>${esc(t("Retract this message"))}</summary>
+    ? `<details class="coach-entry-menu" name="coach-retract"><summary>${esc(t("Retract this message"))}</summary>
         <label for="retract-reason-${esc(String(entry.id))}">${esc(t("Why should it go?"))}</label>
         <input class="btn" id="retract-reason-${esc(String(entry.id))}" type="text" maxlength="500" data-retract-reason>
         <button class="btn" type="button" data-retract="${esc(String(entry.id))}">${esc(t("Retract"))}</button>

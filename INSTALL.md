@@ -106,6 +106,43 @@ Never publish port 8447 without HTTPS. The login needs a
 secure connection (or the computer itself), so it won't work over plain `http://` from
 another device. See [deploy/README.md](deploy/README.md).
 
+## Own server without Tailscale
+
+On a VPS or your own server with a domain, one name can do everything: logins, webhooks,
+coach apps, the portal and share links (#231).
+
+1. Point the domain (here `app.example.org`) at the server.
+2. Put a reverse proxy in front that sends `/vibesynergy/` to the service port (default
+   8448) and everything else to the portal port (default 8447). With Caddy:
+
+   ```
+   app.example.org {
+       handle /vibesynergy/* {
+           reverse_proxy 127.0.0.1:8448
+       }
+       handle {
+           reverse_proxy 127.0.0.1:8447
+       }
+   }
+   ```
+
+3. Settings → System → Addresses: set the public address and the own address both to
+   `https://app.example.org`, and "Share links use" to the own address. Or in the config:
+
+   ```toml
+   [server]
+   public_url = "https://app.example.org"
+   canonical_url = "https://app.example.org"
+   share_links = "own"
+   ```
+
+4. Restart VibeSynergy.
+
+Share links (`/vibesynergy/share/<code>/`) open on both addresses, without a login, so a link
+made earlier keeps working when you switch. When the address you choose for share links is
+only reachable inside your own network (a tailnet name, a private range), Settings warns you
+before saving; the choice stays yours.
+
 ## Problems
 
 | What you see | What to do |

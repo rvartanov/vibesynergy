@@ -6,7 +6,7 @@
 // and a day in an outer zone (transition, high risk) gets a marker: never colour alone.
 // rows: [date, load, ctl, atl, tsb, …, …, source] as the training-load query returns them.
 import { alpha, mount, rangeVisualMap, series, token, tooltipBase } from "./charts.js";
-import { dayMonth, esc, monthYear, number, shortDate } from "./format.js";
+import { esc, monthYear, number, shortDate } from "./format.js";
 import { t } from "./i18n.js";
 
 // The tone token per range role, for the legend's swatches (charts.js rangeColour).
@@ -34,8 +34,7 @@ export function fitnessChart(el, rows, { projection = null, zoneText = () => "",
   const n = rows.length;
   const dates = [...rows.map((r) => r[0]), ...ahead.map((r) => r.date)];
   const muted = token("muted");
-  const narrow = el.clientWidth < 520;
-  const label = (v) => (dates.length > 400 ? monthYear(v) : narrow ? dayMonth(v) : shortDate(v));
+  const label = (v) => (dates.length > 400 ? monthYear(v) : shortDate(v));
   const axis = (i, show) => ({
     type: "category",
     gridIndex: i,

@@ -12,6 +12,10 @@ docs
 # #119, #142).
 !docs/COACH_PROTOCOL.md
 !docs/workout-method.md
+# The product knowledge base seeds (#331).
+!docs/kb
+!docs/coach-prompts
+!docs/plan-methods
 tools
 node_modules
 *.sqlite

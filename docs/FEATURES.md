@@ -114,8 +114,8 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Season and Build a plan; Training has Activities, Form,
-  Performance, Zones & thresholds and Gear; Health has Recovery, Sleep, Body, Complaints and
-  Diary; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
+  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery, Sleep, Body and
+  Complaints; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
   bell (Waiting for you) and **More** (Search, Insight: Metrics, Correlations and SQL, and
@@ -127,7 +127,7 @@ Details: [SOURCES.md](SOURCES.md).
   page and also when the phone threw the page away and loads it anew (kept per tab in
   `sessionStorage` for 12 hours; a reload by hand still asks before putting typed input
   back). What you typed in the plan builder comes back without asking.
-- **Old addresses keep working**: `#/calendar` opens Plan → Calendar, `#/diary` Health →
+- **Old addresses keep working**: `#/calendar` opens Plan → Calendar, `#/diary` Today →
   Diary, and the older ones still redirect; share links open the same pages as before. The
   order of the homes and tabs, and which tabs show, are set under Settings → System → Menu.
 
@@ -221,7 +221,8 @@ Details: [SOURCES.md](SOURCES.md).
   A marked test or race gives its thresholds as proposals for you to take over: FTP from a
   ride test (a share of the mean power over the test length; the 20' step, else the best
   20 minutes), CSS from the 400 and 200 m swims, LTHR (the last 20' of the 30' run test)
-  and threshold pace (the whole 30'), and a higher max heart rate from a run or ride. Test
+  and threshold pace (the whole 30'), the running power threshold over the same 30' when the
+  run has power (#327), and a higher max heart rate from a run or ride. Test
   lengths and distances come from the training method in the knowledge base. A test the plan
   splits into parts (the run test's first 10' and last 20') counts when it is recorded as
   laps in a row with no break between them (#317): no warm-up, cool-down, rest or recovery
@@ -262,7 +263,7 @@ Details: [SOURCES.md](SOURCES.md).
 - **Projection to the races**: fitness and form per day if the plan is done as written, from
   each planned session's steps and intensity; the projected form on each race day.
 - **Training → Form** (#247, took in the former Training analysis; its old address
-  redirects): one row of choices for the page (range, sport, and folded away how load is
+  redirects): one row of choices for the page (the period, sport, and folded away how load is
   counted: VibeSynergy, heart-rate TRIMP, TSS or Garmin's load, with or without coaching),
   the fitness chart with the projection, the volume per week per sport, and the time in
   heart-rate, power and pace zones (counted from the streams with the zones of that day,
@@ -272,10 +273,29 @@ Details: [SOURCES.md](SOURCES.md).
   in transition or high risk, and the zone's name in the tooltip and the key; the same on
   the Vorm tile. `charts.js` has the shared range colours (`rangeColour`,
   `rangeVisualMap`) for the next charts.
-- **Training → Performance** (#247): best efforts per sport and period, the race
-  predictions, the fitness markers (VO2max running and cycling, fitness age over the last
-  12 months, `/api/fitness-markers`) and the power curve, closed until you open it because
-  it reads every power file.
+- **Charts by range** (#218): a value past a limit takes the limit's colour (danger for the
+  strictest step, warning for a milder one) and a triangle (lines) or stripes (bars); the
+  limit is a dashed line and the key and tooltip name it. The limits come with the data
+  from `query/chart_ranges.py`, never from chart code: the safety floor's rules (resting
+  heart rate `rhr_up_bpm` above the athlete's own 60-day norm, short sleep, low readiness,
+  pain flag and refuse) and the blood-pressure stages of each reading's category. On Health
+  → Recovery (resting heart rate, readiness), Sleep (short nights, per day only), Body
+  (blood pressure), Complaints (pain) and the start page's readiness tile. Left one colour,
+  for want of a known limit: weight, body composition, sleep score, bedtimes, Body
+  Battery, stress, VO2max, volume, the planned-and-done trend, the metric explorer,
+  correlations, SQL charts, the day timeline and the pain chart's load line. Already by
+  range: HRV against the device's normal band, form by form zone, activity streams by the
+  athlete's zones.
+- **Training → Performance** (#247): best efforts per sport, the race predictions, the
+  fitness markers (VO2max running and cycling, fitness age, `/api/fitness-markers`) and the
+  power curve, closed until you open it because it reads every power file. One period
+  choice sets the period of the best efforts, the markers and the power curve (#296).
+- **One period picker** (#296): every page with charts (Training → Form and Performance,
+  Health → Recovery, Sleep, Body and Diary, Training → Activities, Insight → Metrics and
+  Correlations) chooses its period with the same picker: 7 days, this week, 2 weeks, a
+  month, 3 or 6 months, year to date, 12 months, all time, a calendar year or your own
+  dates. One choice sets every chart on the page; each page remembers its last choice in
+  this browser and keeps it in the address. A page leaves out a choice it cannot show.
 - **Zones & thresholds**: FTP, LTHR, max heart rate, threshold pace and CSS per sport, their
   zones, the history of each value with the test or race it came from (date and link),
   what Garmin and intervals.icu hold, the proposals from your tests and races and from the
@@ -286,6 +306,15 @@ Details: [SOURCES.md](SOURCES.md).
   current at once. Where a platform differs, "Not the same everywhere" names each
   difference once with both values (the platform's and your plan's); a push that a
   platform partly kept names the part it kept (#320).
+- **Running power** (#327): a run test with running power also proposes a running power
+  threshold, from the same part of the test as the threshold pace, with the share and the
+  power zones the training method in the knowledge base gives (none without them). Running
+  power zones show next to the heart rate and pace zones, and go to Garmin and intervals.icu
+  with the same "Also in …" boxes. Every power threshold says what it was measured with
+  (the watch, a foot pod, a chest strap; for cycling the power meter or trainer), with the
+  value, in the proposal and in the history; you can type it when you change a value.
+  Running power differs between devices, so a run whose power comes from another source
+  than your threshold says your power zones may not fit it.
 - **Calendar** (Plan → Calendar, `#/schedule`): month or week grid, sessions in their sport's
   colour with their title (week: also time and distance; on a phone the week is a list of
   days); without a view in the address a phone opens on the week and a laptop on the month
@@ -397,7 +426,7 @@ Details: [SOURCES.md](SOURCES.md).
   Portal API: `POST /api/plan/preview`, `POST /api/plan/changes`, `GET`/`POST
   /api/plan/drafts`, `POST /api/plan/drafts/{id}/delete`.
 - **A revision in progress** (#267): while a revision runs, a status line next to
-  "Bijgewerkt · Vernieuwen" in the header (the polite live region), on the plan pages and in
+  "Gegevens van … · Vernieuwen" in the header (the polite live region), on the plan pages and in
   the plan builder says where it is: "Schema wordt herzien… (stap 1 van 3: de planbouwer
   bouwt het seizoen opnieuw op)", stap 2 the AI coach's fine-tuning, stap 3 the copy to
   intervals.icu and from there Garmin. It updates by itself (every few seconds while one
@@ -498,7 +527,8 @@ Details: [SOURCES.md](SOURCES.md).
   (filled from RunSynergy's group training when there is one, #235), a class one open step
   until you stop it, delivered as its Garmin type (pilates, yoga, mobility, strength,
   cardio), a sport moment the method's template at its load (`[fixed_templates]`) or one
-  timed step with its name and load. Moments saved before #249 read in the new shape.
+  timed step with its name and load. Moments stored in the older shape are read in the
+  current one (#249).
 - **Complete weeks at once** (#268): every week of the season gets its full set of sessions
   from the first build, not later. A key session (or a long one, a brick or a test) that
   cannot stay on its pattern day, because of a fixed moment, a day kept light, a rest day or
@@ -567,8 +597,8 @@ Details: [SOURCES.md](SOURCES.md).
   the draft marks "jouw dag" or "niet op jouw dag" per session. A long-session or swim day
   that is also a rest day is warned in the form and named in the notes.
 - **Fewer day choices** (#335): the run and ride days, the key-session days per sport, the
-  brick, test and open-water days, the days that stay easy and every time of day are gone
-  from the builder. A value you stored for one of them stays in your settings but the
+  brick, test and open-water days, the days that stay easy and times of day are not in the
+  builder. A value you stored for one of them stays in your settings but the
   builder ignores it; the builder page and the preview name them once ("Niet meer
   gebruikt"), and your next Save in the builder removes them. An AI client that sends one
   back unchanged is fine (it stays ignored), a new value is refused, and `[]` removes it.
@@ -596,7 +626,7 @@ Details: [SOURCES.md](SOURCES.md).
   method, `--json` a machine-readable report. It reads the installed database read-only and
   builds in a scratch copy of the KB; nothing is written to your plan. The fast set runs in
   the tests on the seed KB, with today's known failures listed there.
-- **Fixes from the audit** (#290, phase B): a workout never has a step without a length (a
+- **Workout lengths and long sessions** (#290): a workout never has a step without a length (a
   session too short for its warm-up and cool-down is one easy step; the smallest main part
   is `min_minutes` in the workout method). Key sessions keep the length of their structure
   (`[limits.<sport>.key]`); leftover minutes go to the easy and long sessions. A long
@@ -605,7 +635,7 @@ Details: [SOURCES.md](SOURCES.md).
   (`grow.step`), also across a phase boundary, and is named in the plan notes when it stays
   below what you do now or below the KB's build-up. A phase can name the limits it follows
   (`limits_as`), so reverse periodisation builds its long sessions in the volume block.
-- **Tests and race weeks** (#290, phase B): two tests of a sport are at least the season
+- **Tests and race weeks** (#290): two tests of a sport are at least the season
   method's `test_fresh_weeks` apart (a test done before the plan counts), within the method's
   `every_weeks`; a method's test `phases` are kept; with several sports due the one that
   waited longest goes first. With `race_counts` a hard test or a B/C race takes one of the
@@ -617,7 +647,7 @@ Details: [SOURCES.md](SOURCES.md).
   session a day: a second one joins the first. Long sessions right after a race simulation
   (a multisport session you or the AI coach planned) are shorter by the season method's
   `[race_sim]`. What the KB does not say is named in the plan notes.
-- **Race weeks and the days after a race** (#290, phase B): a B race's week loses volume:
+- **Race weeks and the days after a race** (#290): a B race's week loses volume:
   what cannot stay on its day for the easy days before the race becomes its easier template
   or goes (named), nothing moves onto the week's other days, and its long sessions keep the
   season method's `[races.<P>] long_share` of their minutes. A B or C race that takes at
@@ -625,8 +655,8 @@ Details: [SOURCES.md](SOURCES.md).
   goal time, else its distance at `[race_length] minutes_per_km`). The days after a B or C
   race, as many as `[races.<P>] recovery_days` gives for the race's length, hold no test and
   no key or hard session. What the KB does not say is named in the plan notes.
-- **Day choices per sport** (#290, phase B): the builder's general "hard days" and "longest
-  session" are gone; stored choices move on load to the key-session and long-session days
+- **Day choices per sport** (#290): the builder has no general "hard days" or "longest
+  session"; such stored choices move on load to the key-session and long-session days
   of each sport (within the sport's own days, never a day that stays easy when another is
   left). The Voorkeuren section warns before a build when chosen days contradict each
   other (a key day that stays easy or is a rest day, a key or long day outside the sport's
@@ -718,6 +748,10 @@ Details: [SOURCES.md](SOURCES.md).
   gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
   herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
   and reads it as `start_point` in `vibesynergy_plan_preview`.
+- **One open at a time, everywhere (#334)**: every set of sibling collapsibles in the portal is a named
+  `<details name>` group (`accordion.js`, bound once in `app.js`); opening one closes the others and scrolls it
+  into view, and a closed row shows a one-line summary. Alone-in-place collapsibles, the per-source tables under
+  Data (compared side by side) and a multisport's open parts are the listed exceptions.
 - **Gear**: shoes, bikes and the rest as an accordion (#247): each item one closed row with
   its distance against its lifetime and what needs attention, one open at a time; open, its
   details, your status, lifetime and note (kept with **Save**, never while you type; saving
@@ -817,7 +851,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   AI coach) and makes a new version when new data comes in: sleep or HRV, your check-in, a
   note, pain or an injury (at once), a workout, a plan change for today or tomorrow, or your
   reply. It waits until the data has been quiet for a few minutes (you set how long), so
-  several syncs give one update, up to a daily maximum you set, with its cost shown; at the maximum the fixed rules give the advice. The evening
+  several syncs give one update, up to a daily maximum you set with the tick box "Limit updates to n per day" (default on, 10; unticked there is no daily limit and your monthly budget is the limit), with its cost shown; at the maximum the fixed rules give the advice. The evening
   review's advice is for tomorrow. There is one current advice per day: the start page says
   when it was written and why, the Coach page lists the earlier versions, and a push or mail
   comes only for a new day's advice or a real change (#147).
@@ -879,8 +913,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the feed, search, the alerts, the brief and context of your AI coach and does not count as
   a run of its task (a missed run stays visible); **Show retracted messages** lists it struck
   through with who, when and why. An AI app retracts only what it wrote itself, with
-  `vibesynergy_coach_retract`. One entry (779) was removed for good by a one-off data
-  migration, the only exception.
+  `vibesynergy_coach_retract`.
 - **Coach page**: Messages (advice and the active profile), Memory, Working method (with
   Knowledge) and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Season).
@@ -899,7 +932,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   context, and neither are its rules. It stays readable with its history in the archive
   under Coach → Working method → Knowledge, and you can bring it back. No article is the plan:
   the plan is VibeSynergy's own, and the booklet and the export print the rules of the
-  training method you chose (only rules in use). A fix of such a
+  training method you chose (only rules in use).
+  **Product and private (#331).** The knowledge base that ships with VibeSynergy (prompts,
+  working method, training methods, season and workout methods, reference tables and
+  evidence) is in the repository (`docs/kb/seeds.toml`); a new install gets all of it, and
+  `vibesynergy kb sync` brings a newer version with a three-way merge that keeps your own
+  edits and shows a conflict instead of overwriting (each change with an undo). Your own
+  additions go in a private article that names the product article it supplements; it never
+  replaces a product article or rule, and the booklet and the export print its rules after
+  the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.
+  A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
   from your own agent or primary AI coach, never from an advisory AI coach; Working method
@@ -924,9 +966,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Events for AI coaches** ([EVENTS.md](EVENTS.md)): VibeSynergy notes when a new workout is
   in, when you make it public on Strava and when a coach run was missed. Your AI coach inside
   VibeSynergy writes its insight as soon as a workout goes public; AI apps read the same
-  events over MCP (`vibesynergy_events`). VibeSynergy sends them nowhere: the outgoing coach
-  links (webhooks to routines in an AI app, "AI coach after a workout" in the AI coach
-  settings) were removed (#182); their stored secrets are deleted on the update, their history stays.
+  events over MCP (`vibesynergy_events`). VibeSynergy sends them nowhere: there are no outgoing coach
+  links (#182); stored secrets of such links from an older version are deleted, their history stays.
 - **Coach apps** (Settings → Sharing): the connected apps, their scopes and activity, revoke.
 - **More than one AI coach, with roles** (Settings → Sharing → Coach apps): each app and
   token is your own agent (writes count as approved), the primary AI coach (exactly one;
@@ -957,8 +998,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Garmin (Zwift's upload and the watch) takes its figures from one copy. A copy deleted on
   Garmin is marked removed (kept on the workout page, "Garmin-kopie verwijderd op Garmin") and
   the description goes to the copy that is left. When nothing can be published, the workout
-  page still shows your AI coach's insight and says why. Nothing is written to intervals.icu
-  any more: it passed the text on to Strava and lost yours there (#160); intervals.icu reads
+  page still shows your AI coach's insight and says why. Nothing is written to intervals.icu: it
+  would pass the text on to Strava and overwrite yours there (#160); intervals.icu reads
   your activities itself.
 - **Workout texts** (#114): every workout has its own name, public text and private text in
   VibeSynergy, with every change kept (when, from VibeSynergy, Strava, Garmin or the AI
@@ -980,9 +1021,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   by default; Garmin without Strava works too). Each place keeps its own text above
   VibeSynergy's block; *Keep name, texts and gear the same everywhere* makes them the same.
   One status line per place says whether it is connected, whether VibeSynergy may write
-  there, when it last synced and which workouts need a look, with a link to the first. The
-  earlier "Copy the Strava text to Garmin too" switch is now the Garmin tick (an older
-  setting carries over), and its separate 7-day copy is gone.
+  there, when it last synced and which workouts need a look, with a link to the first. An older
+  "Copy the Strava text to Garmin too" setting carries over as the Garmin tick.
 - **Automatic workout names** (#114, #188, Settings → Publishing and sync → *Give workouts a
   name automatically*, on by default): when the AI coach writes the insight of a new workout,
   it writes a short name too, in the language of the published text, from what was actually
@@ -990,7 +1030,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   intensity, distance or duration, and the place of an outdoor workout. The plan only says
   what the session was meant to be; its title is not copied (a planned MTB ride done on Zwift
   is named as a Zwift ride). Without an insight the workout keeps its name from Garmin or
-  Strava; VibeSynergy no longer makes names by a rule. The name is a version in the name's
+  Strava; VibeSynergy does not make names by a rule. The name is a version in the name's
   history (*AI coach · Named automatically*) and goes out with the text sync like a name you
   type. A new insight (*Write the insight again*, a changed text, a correction) may rename it.
   A name you change yourself (here, or on Strava or Garmin and pulled in by the sync), or a
@@ -1011,7 +1051,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **Names and texts the same everywhere** (#114, Settings → Publishing and sync → *Keep
   name, texts and gear the same everywhere*, off by default): a published workout's name and
   public text are kept the same in VibeSynergy and on the places under *Publish to* (Strava,
-  Garmin); since #175 this is the only thing that writes them to Garmin; the description is
+  Garmin); this is the only thing that writes them to Garmin (#175); the description is
   your public text, then VibeSynergy's block. A change in VibeSynergy, on Strava or on Garmin
   is taken in (with its source and time in the history) and passed on within a few minutes;
   when two places changed, the latest change wins and the other version stays in the history
@@ -1020,7 +1060,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   read, never touches a hand-edited block (that workout waits for review) and never sends the
   private text. Strava visibility is not changed: Strava's API can only make an activity more
   private, so the workout page says when only you can see it on Strava. A multisport
-  (#114, phase 7b) gets its text once on Garmin, on the multisport activity; every part on
+  (#114) gets its text once on Garmin, on the multisport activity; every part on
   Strava gets the same public text under a short part line (*Deel 2/3: fietsen*) and the
   workout's name with the part (*Example sim – zwemmen*), in the publication language. A text
   changed on one part becomes the workout's text and reaches Garmin and the other parts; a
@@ -1040,6 +1080,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   page says so, and the texts keep syncing.
 - **Share links** (Settings → Sharing): read-only views of chosen pages, optionally with diary
   writing.
+- **The address share links use** (#231, Settings → System → Addresses): the public address
+  (`[server] public_url`, the default) or the own address (`canonical_url`), saved as
+  `[server] share_links = "public" | "own"`. Both addresses, also editable there (https,
+  no path, applied after a restart), serve every link without a login through the same
+  share guard and tile limit, so existing links keep working after a switch. Before saving,
+  an address that resolves only to a private or CGNAT range (or not at all) gets a warning;
+  the choice stays the athlete's. Settings → Sharing shows the address new links start
+  with. OAuth redirects, webhooks and the MCP endpoint stay on the public address. Install
+  without Tailscale: [INSTALL.md](../INSTALL.md#own-server-without-tailscale).
 
 ## Alerts
 

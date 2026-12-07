@@ -1,8 +1,9 @@
 // Waiting for you: the proposals only you can take or leave, then notices about
 // what went wrong or needs attention, and what changed per version (#140). Each line links to the page where it is handled; once handled there it leaves
 // this list by itself.
+import { shortText, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
-import { esc, longDate, number, userDateTime } from "../format.js";
+import { dayDateTime, esc, longDate, number } from "../format.js";
 import { N, t } from "../i18n.js";
 import { linesHtml } from "../kb_diff.js";
 import { bindGroupTrainings, groupMarksHtml, groupWhen } from "../group_training.js";
@@ -101,7 +102,7 @@ function proposalHtml(item) {
     ? t("Proposed by {name}, advisory AI coach.", { name: item.author_name || t("an AI coach") })
     : t("Proposed by your AI coach.");
   const text = item.change?.text
-    ? `<details><summary>${esc(t("What it would say"))}</summary><p class="sub proposal-text">${esc(item.change.text)}</p></details>`
+    ? `<details name="inbox-proposals"><summary>${esc(t("What it would say"))} ${summarySpan(shortText(item.change.text))}</summary><p class="sub proposal-text">${esc(item.change.text)}</p></details>`
     : "";
   return `<li data-plan-proposal="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>
     <span>${esc(planChangeText(item.change))}</span>
@@ -142,7 +143,7 @@ function decisionHtml(item) {
     // What changes, not the whole article (#137).
     const lines = (item.diff || []).filter((change) => change.type === "text").flatMap((change) => change.lines);
     const diff = lines.length
-      ? `<details data-kb-diff><summary>${esc(t("What changes"))}</summary>${linesHtml(lines)}</details>`
+      ? `<details name="inbox-proposals" data-kb-diff><summary>${esc(t("What changes"))} ${summarySpan(t("{n} lines", { n: lines.length }))}</summary>${linesHtml(lines)}</details>`
       : "";
     return `<li><span class="chip info">${esc(t("Knowledge base"))}</span>
       <a href="${esc(item.link)}">${esc(t("Change to the {what} {target}", { what, target: item.target || "" }))}</a>
@@ -191,7 +192,7 @@ export function conflictText(item) {
   const all = item.names || [];
   const shown = all.slice(0, SHOWN).join(", ");
   const names = all.length > SHOWN ? t("{names} and {n} more", { names: shown, n: all.length - SHOWN }) : shown;
-  const parts = [t("Another app or device keeps changing your plan in {mirror} (since {since}): {names}.", { mirror: t(MIRRORS[item.mirror] || item.mirror), since: userDateTime(item.since), names })];
+  const parts = [t("Another app or device keeps changing your plan in {mirror} (since {since}): {names}.", { mirror: t(MIRRORS[item.mirror] || item.mirror), since: dayDateTime(item.since), names })];
   if (item.writer) parts.push(t("It was written by {writer}.", { writer: writerText(item.writer) }));
   if (item.mirror === "calendar") parts.push(t("VibeSynergy leaves calendar items as they are, so nothing was put back."));
   else if (item.held) parts.push(t("VibeSynergy put your plan back {n} times and has now stopped. Stop the other app first, then put your plan back here.", { n: item.count }));
@@ -218,10 +219,10 @@ function noticeHtml(n) {
 // and how it ended (#224).
 function resolvedHtml(item) {
   const how = item.by === "athlete" ? t("You resolved it") : t("It ended by itself");
-  const started = item.since ? `${t("Started {when}", { when: userDateTime(item.since) })} · ` : "";
+  const started = item.since ? `${t("Started {when}", { when: dayDateTime(item.since) })} · ` : "";
   return `<li data-resolved-alert="${esc(item.key)}"><span class="chip info">${esc(t("Resolved"))}</span>
     <span>${esc(item.title)}</span>
-    <span class="sub">${esc(item.text)} ${esc(started)}${esc(t("Ended {when}", { when: userDateTime(item.ended) }))} · ${esc(how)}</span></li>`;
+    <span class="sub">${esc(item.text)} ${esc(started)}${esc(t("Ended {when}", { when: dayDateTime(item.ended) }))} · ${esc(how)}</span></li>`;
 }
 
 export async function render(view, { stale }) {

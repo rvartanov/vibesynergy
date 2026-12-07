@@ -32,10 +32,11 @@ never less than ``MAX_WAIT``) after the first change. A note or an injury does n
 Before the day's fixed advice run, changes for today wait for it (it reads them), except a
 note or an injury.
 
-Limit: at most ``max_runs`` automatic runs per local day (Coach → Settings, default
-``DEFAULT_MAX_RUNS``; 0 switches the updates off). Scheduled runs and "Update advice" do
-not count. When the limit is reached and new data is waiting, the fixed rules give the
-advice with the reason ``limit`` (``daily_advice.REASONS``).
+Limit: with the tick box on (Coach → Settings, ``advice.limited``, default on), at most
+``max_runs`` automatic runs per local day (default ``DEFAULT_MAX_RUNS``; 0 switches the
+updates off). With it off there is no daily limit (#169): only the monthly budget stops runs.
+Scheduled runs and "Update advice" do not count. When the limit is reached and new data is
+waiting, the fixed rules give the advice with the reason ``limit`` (``daily_advice.REASONS``).
 
 Which task runs: for tomorrow (after the evening run) the ``evening`` task; for today the
 ``injury`` task when pain or an injury came in, the ``checkin`` task when the check-in did,
@@ -81,8 +82,8 @@ IMMEDIATE = frozenset({"note", "injury"})
 DEFAULT_COLLAPSE_MINUTES = 5
 COLLAPSE_MIN, COLLAPSE_MAX = 1, 60
 MAX_WAIT = timedelta(minutes=30)
-DEFAULT_MAX_RUNS = 4
-MAX_RUNS_LIMIT = 24
+DEFAULT_MAX_RUNS = 10
+MAX_RUNS_LIMIT = 1000
 # Runs that count against the daily limit: these triggers and #89's new-signal re-run.
 AUTO_TRIGGERS = ("event", "signal")
 TRIGGER = "event"
@@ -363,8 +364,22 @@ def runs_today(rt, now: datetime | None = None) -> int:
         )
 
 
-def max_runs(cfg) -> int:
-    return int((getattr(cfg, "advice", None) or {}).get("max_runs", DEFAULT_MAX_RUNS))
+def max_runs(cfg) -> int | None:
+    """The daily maximum of automatic updates, or ``None`` when the limit is switched off
+    (#169): then only the monthly budget stops them."""
+    advice = getattr(cfg, "advice", None) or {}
+    if advice.get("limited") is False:
+        return None
+    return int(advice.get("max_runs", DEFAULT_MAX_RUNS))
+
+
+def update_limit(rt, cfg) -> dict[str, Any]:
+    """The one description of the daily limit, for the settings page and the MCP state."""
+    return {
+        "limited": max_runs(cfg) is not None,
+        "max_runs": int((getattr(cfg, "advice", None) or {}).get("max_runs", DEFAULT_MAX_RUNS)),
+        "runs_today": runs_today(rt),
+    }
 
 
 def collapse_window(cfg) -> timedelta:
@@ -384,7 +399,8 @@ def max_wait(cfg) -> timedelta:
 
 
 def limit_reached(rt, cfg, now: datetime | None = None) -> bool:
-    return runs_today(rt, now) >= max_runs(cfg)
+    most = max_runs(cfg)
+    return most is not None and runs_today(rt, now) >= most
 
 
 def cost_per_run(rt, now: datetime | None = None) -> float | None:
@@ -458,7 +474,7 @@ def check(rt, cfg, now: datetime | None = None, *, remember: bool = False) -> di
         "changes": [],
         "held": False,
         "limit": False,
-        "off": max_runs(cfg) <= 0,
+        "off": max_runs(cfg) == 0,
         "busy": False,
         "seen": False,
         "due": False,

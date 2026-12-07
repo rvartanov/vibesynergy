@@ -512,8 +512,12 @@ def propose_threshold_change(
     method: str = "estimate",
     activity_id: str | None = None,
     date_set: date | None = None,
+    power_source: str | None = None,
 ) -> dict[str, Any]:
     """The AI coach proposes a threshold change; invisible to workout gen until confirmed.
+
+    ``power_source``: for a power threshold (FTP, running power), the device or power source
+    it was measured with (#327); kept with the value.
 
     ``activity_id`` links the test or race it came from; ``date_set`` is when it was
     measured (default today). Nothing goes to Garmin or intervals.icu: the athlete takes
@@ -546,6 +550,9 @@ def propose_threshold_change(
         unit=unit,
         method=method,
         date_set=date_set or utc_now().date(),
+        source_device=((power_source or "").strip()[:80] or None)
+        if metric in thresholds.POWER_METRICS
+        else None,
         history=[{"event": "coach_proposal", "activity_id": group_id}] if group_id else None,
     )
     meta = {

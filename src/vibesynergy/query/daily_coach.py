@@ -19,6 +19,7 @@ from vibesynergy.query import (
     assessments,
     coach,
     evidence,
+    fitness_model,
     journal,
     plan,
     rhythm,
@@ -485,6 +486,11 @@ def _capture(
                 if (load.get("hr_profile") or {}).get("max_hr")
                 else None,
             },
+            # Deep form as a signal for the AI coach (#281): value, band, since when. It is
+            # not a safety rule here; the coach weighs it.
+            "form": fitness_model.deep_signal(
+                load["rows"], fitness_model.bands_from_payload(load.get("form_bands"))
+            ),
             "plan_today": _plan_items(calendar["items"], day),
             "plan_tomorrow": _plan_items(calendar["items"], day + timedelta(days=1)),
             "done_today": [] if safety_only else _day_activities(rt, conn, day),

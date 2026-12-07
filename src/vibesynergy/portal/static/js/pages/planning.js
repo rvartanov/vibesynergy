@@ -9,9 +9,10 @@
 // Comment, and the downloads. Build a plan (#/planning/builder) is plan_builder.js.
 // The former Training analysis (#/planning/analysis) is part of Training → Form (#247);
 // the shell redirects its address there.
+import { shortText, summarySpan, workoutLine } from "../accordion.js";
 import { get, post, url } from "../api.js";
 import { mount, series, token, tooltipBase } from "../charts.js";
-import { addDays, dayMonth, esc, hoursMinutes, isNum, km, longDate, number, shortDate, sportName } from "../format.js";
+import { addDays, esc, hoursMinutes, isNum, km, longDate, number, shortDate, sportName } from "../format.js";
 import { N, language, t } from "../i18n.js";
 import { workoutHtml } from "../workout_text.js";
 import { workoutRefHtml } from "../workout_ref.js";
@@ -194,7 +195,7 @@ function missingHtml(item) {
   const line = t("Not on your Garmin yet: {title} ({day}).", { title: item.title, day: longDate(item.date) });
   const why = GARMIN_CAUSES[item.cause] ? ` ${t(GARMIN_CAUSES[item.cause])}` : "";
   const details = item.error
-    ? `<details><summary>${esc(t("Details"))}</summary><p class="sub">${esc(item.error)}</p></details>`
+    ? `<details name="plan-missing"><summary>${esc(t("Details"))} ${summarySpan(shortText(item.error))}</summary><p class="sub">${esc(item.error)}</p></details>`
     : "";
   return `<li>${esc(line + why)}${details}</li>`;
 }
@@ -289,7 +290,7 @@ function weekCardHtml(progress, weeks, today) {
     <div class="plan-week-head">
       <div>
         <h2 id="plan-week-title">${esc(title)}${current}</h2>
-        <p class="sub">${esc(`${dayMonth(progress.start)} – ${dayMonth(progress.end)}`)}${meta ? ` · ${esc(meta)}` : ""}</p>
+        <p class="sub">${esc(`${shortDate(progress.start)} – ${shortDate(progress.end)}`)}${meta ? ` · ${esc(meta)}` : ""}</p>
       </div>
       <nav class="stepper" aria-label="${esc(t("Weeks"))}">
         ${link(addDays(progress.start, -7), t("Previous week"), "prev")}
@@ -375,7 +376,7 @@ function trendChart(el, weeks) {
     xAxis: {
       type: "category",
       data: labels,
-      axisLabel: { color: muted, hideOverlap: true, formatter: (v) => (narrow ? dayMonth(v) : shortDate(v)) },
+      axisLabel: { color: muted, hideOverlap: true, formatter: (v) => shortDate(v) },
       axisLine: { lineStyle: { color: token("axis") } },
       axisTick: { show: false },
     },
@@ -435,7 +436,7 @@ function upcomingHtml(upcoming, { today, editable = false, waiting = [] } = {}) 
     byDay.get(item.date).push(item);
   }
   const days = [...byDay.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([date, rows]) => `<li class="plan-day">
-      <h3>${esc(longDate(date).replace(/\s\d{4}$/, ""))}</h3>
+      <h3>${esc(longDate(date))}</h3>
       ${rows.map((item) => (item.skipped ? skippedHtml(item, { tag: "div", cls: "plan-session" }) : sessionHtml(item, { today, editable, asks }))).join("")}
     </li>`).join("");
   return `<section class="card" aria-labelledby="plan-next-title" data-plan-days>
@@ -456,7 +457,7 @@ function sessionHtml(item, { today, editable, asks }) {
   // Done, the title links to the activity (#181); still planned, its steps fold open below.
   const done = item.done_by?.id;
   const text = item.description && !done
-    ? `<details class="collapsible"><summary>${t("Workout details")}</summary>${workoutHtml(item.description)}</details>`
+    ? `<details class="collapsible" name="plan-workouts"><summary>${t("Workout details")} ${summarySpan(workoutLine(item.description))}</summary>${workoutHtml(item.description)}</details>`
     : "";
   const change = editable && item.session_id && !done && item.date >= today && item.status !== "done"
     ? sessionEditHtml(item.session_id, item.date, today)

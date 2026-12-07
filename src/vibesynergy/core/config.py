@@ -31,6 +31,7 @@ _RETIRED_SOURCES_WARNED: set[tuple[str, str]] = set()  # (config table, source i
 
 UNITS = ("metric", "imperial")
 DEFAULT_PORTAL_PORT = 8447  # [portal] port when the config does not set one
+DEFAULT_SERVICE_PORT = 8448  # [server] port (API, webhooks, MCP) when the config does not set one
 DEFAULT_CALENDAR_LOOKAHEAD_MONTHS = 12
 MAX_CALENDAR_LOOKAHEAD_MONTHS = 60
 
@@ -73,6 +74,12 @@ class Settings:
         OAuth redirects and webhooks are served under ``<public_url>/vibesynergy/``."""
         url = self.server.get("public_url")
         return str(url).rstrip("/") if url else None
+
+    @property
+    def service_port(self) -> int:
+        """Port of the service (API, webhooks, MCP): ``[server] port``. The one place that
+        knows the default; ``serve`` and the local MCP address both read it from here."""
+        return int(self.server.get("port", DEFAULT_SERVICE_PORT))
 
     @property
     def db_path(self) -> Path:
@@ -359,6 +366,9 @@ def _validate(settings: Settings) -> None:
     if url and not str(url).startswith("https://"):
         raise ConfigError("[server] public_url must start with https://")
     _check_addresses(settings.server)
+    service_port = settings.server.get("port", DEFAULT_SERVICE_PORT)
+    if not isinstance(service_port, int) or not 0 < service_port < 65536:
+        raise ConfigError(f"[server] port must be a port number, got {service_port!r}")
     port = settings.portal.get("port", DEFAULT_PORTAL_PORT)
     if not isinstance(port, int) or not 0 < port < 65536:
         raise ConfigError(f"[portal] port must be a port number, got {port!r}")
@@ -437,6 +447,10 @@ _HOSTNAME = re.compile(
 )
 
 
+# [server] share_links (#231): which address new share links start with.
+SHARE_LINK_BASES = ("public", "own")
+
+
 def _check_addresses(server: dict[str, Any]) -> None:
     """[server] canonical_url, aliases and redirect_aliases (#117)."""
     from urllib.parse import urlsplit
@@ -470,6 +484,8 @@ def _check_addresses(server: dict[str, Any]) -> None:
     redirect = server.get("redirect_aliases")
     if redirect is not None and not isinstance(redirect, bool):
         raise ConfigError("[server] redirect_aliases must be true or false")
+    if server.get("share_links") not in (None, *SHARE_LINK_BASES):
+        raise ConfigError('[server] share_links must be "public" or "own"')
 
 
 DEFAULT_CONFIG = """\
@@ -499,6 +515,9 @@ units = "metric"   # metric | imperial
 # aliases = ["server.example.ts.net"]
 # Send portal pages opened on an alias to canonical_url (default false).
 # redirect_aliases = false
+# The address new share links start with: "public" (public_url, the default) or "own"
+# (canonical_url). Both addresses serve every link; this only picks the one shown.
+# share_links = "public"
 
 # Sources are disabled until enabled here. Each source documents its own options.
 # See docs/SOURCES.md. To try VibeSynergy without any account, enable the demo source

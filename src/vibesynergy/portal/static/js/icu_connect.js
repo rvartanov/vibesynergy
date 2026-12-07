@@ -1,6 +1,7 @@
 // Settings → Sources → intervals.icu: the API key and athlete id, entered here and
 // stored encrypted on the server. The key field is write-only: the page only learns whether
 // a key is set. An empty key field keeps the stored key (to change only the athlete id).
+import { summarySpan } from "./accordion.js";
 import { post } from "./api.js";
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -18,7 +19,7 @@ export function icuConnectHtml(src) {
   // key still comes from the server's settings file and needs one save here.
   const summary = connected ? t("Change the intervals.icu key") : t("Connect intervals.icu");
   return `<div data-source-connect data-icu-connect data-autosave-skip>
-    <details${legacy ? " open" : ""}><summary>${esc(summary)}</summary>
+    <details name="source-intervals_icu"${legacy ? " open" : ""}><summary>${esc(summary)} ${summarySpan(connected ? t("Connected") : t("Not connected"))}</summary>
     <div class="settings-grid">
       <label>${t("Athlete id")} <input class="btn" name="icu_athlete" autocomplete="off" spellcheck="false" maxlength="40" value="${esc(login.account || "")}" aria-describedby="icu-key-note"></label>
       <label>${t("API key")} <input class="btn" name="icu_key" type="password" autocomplete="off" maxlength="200" placeholder="${esc(connected ? t("saved") : "")}" aria-describedby="icu-key-note"></label>

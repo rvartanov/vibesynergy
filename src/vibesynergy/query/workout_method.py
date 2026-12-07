@@ -20,6 +20,7 @@ warning on the article).
 
 from __future__ import annotations
 
+import itertools
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -122,8 +123,12 @@ FIXED_KINDS = "fixed_kinds"
 FIXED_TEMPLATES = "fixed_templates"
 FIXED_CATEGORIES = ("mobility", "core", "strength")
 FIXED_TEMPLATE_SPORTS = ("run", "ride", "swim")
+# Running power zones (#327): the zone model the run test's power threshold gives. Running
+# power is an estimate that differs between devices, so which zones fit is a coaching choice
+# of the method: from the article only. Without the table there are no running power zones.
+RUN_POWER = "run_power"
 # Tables that are not templates.
-SETTING_TABLES = (MOBILITY, CORE, GARMIN_SWIM, FIXED_KINDS, FIXED_TEMPLATES)
+SETTING_TABLES = (MOBILITY, CORE, GARMIN_SWIM, FIXED_KINDS, FIXED_TEMPLATES, RUN_POWER)
 
 
 def kb_only(table: str) -> bool:
@@ -286,6 +291,52 @@ GARMIN_SWIM_FIELDS = {
     "words": _intensities(lambda k: bool(k.strip()) and " " not in k),
     "pace_zone": _intensities(lambda k: k.isdigit()),
 }
+
+
+def _ascending(value: Any) -> bool:
+    """Zone upper bounds in % of the threshold: at least two, each above the one before."""
+    return (
+        isinstance(value, list)
+        and len(value) >= 2
+        and all(_number(v) and v > 0 for v in value)
+        and all(a < b for a, b in itertools.pairwise(value))
+    )
+
+
+# The [run_power] table (#327): ``model`` (a name), ``upper_pct`` (the top of each zone in %
+# of the running power threshold; the last zone is open) and, optionally, ``names`` (one per
+# zone, ``len(upper_pct) + 1``).
+RUN_POWER_FIELDS = {
+    "model": lambda v: isinstance(v, str) and bool(v.strip()),
+    "upper_pct": _ascending,
+    "names": _strings,
+}
+
+
+def _run_power_settings(mine: Any, problems: list[str], missing: list[str]) -> dict | None:
+    """The [run_power] table from the article alone (#327), or None when it is not complete."""
+    if not isinstance(mine, dict):
+        if mine is not None:
+            problems.append(f"{RUN_POWER} is not a table")
+        missing.append(RUN_POWER)
+        return None
+    out: dict[str, Any] = {}
+    for key, value in mine.items():
+        check = RUN_POWER_FIELDS.get(key)
+        if check is None:
+            problems.append(f"{RUN_POWER}.{key} is not a running power value")
+        elif check(value):
+            out[key] = value
+        else:
+            problems.append(f"{RUN_POWER}.{key} has the wrong form")
+    if "names" in out and len(out["names"]) != len(out.get("upper_pct") or []) + 1:
+        problems.append(f"{RUN_POWER}.names must name each zone")
+        del out["names"]
+    lacking = [key for key in ("model", "upper_pct") if key not in out]
+    if lacking:
+        missing += [f"{RUN_POWER}.{key}" for key in lacking]
+        return None
+    return out
 
 
 def _exercises_ok(value: Any) -> bool:
@@ -609,27 +660,35 @@ def _fixed_templates_settings(
     return out or None
 
 
+def _structured(value: Any) -> bool:
+    return isinstance(value, dict) and "structure" in value
+
+
 def merge_all(
     data: dict[str, Any] | None, seed: dict[str, Any]
 ) -> tuple[dict, dict, list[str], list[str], dict[str, dict[str, Any]]]:
     """``merge`` plus the tables that come from the article only (mobility, #126):
     (templates, fallback, problems, missing, settings)."""
     data = data or {}
+    # A template with its own ``structure`` (#253) is read whole, never key by key over the
+    # seed: from the article, else from the seed (which holds the methods' shared templates
+    # since #331).
+    seeded = {k for k, v in seed.items() if _structured(v) and not kb_only(k)}
     templates, fallbacks, problems = merge(
-        {k: v for k, v in data.items() if not kb_only(k)},
-        {k: v for k, v in seed.items() if not kb_only(k)},
+        {k: v for k, v in data.items() if not kb_only(k) and k not in seeded},
+        {k: v for k, v in seed.items() if not kb_only(k) and k not in seeded},
     )
     problems += [
         f"{tid} is not a template"
         for tid in data
         if kb_only(tid) and tid not in seed and tid not in SETTING_TABLES
     ]
-    # Templates from the knowledge base only, with their structure (#253).
     structured = {
-        tid: v
-        for tid, v in data.items()
-        if tid not in seed and isinstance(v, dict) and "structure" in v
+        tid: v for tid, v in data.items() if (tid not in seed or tid in seeded) and _structured(v)
     }
+    for tid in sorted(seeded - set(structured)):
+        structured[tid] = seed[tid]
+        fallbacks[tid] = ["*"]
     problems[:] = [p for p in problems if p.split(" ", 1)[0] not in structured]
     missing: list[str] = []
     for tid in seed:
@@ -658,6 +717,10 @@ def merge_all(
     found = _fixed_templates_settings(data.get(FIXED_TEMPLATES), templates, problems)
     if found is not None:
         settings[FIXED_TEMPLATES] = found
+    if RUN_POWER in seed:
+        found = _run_power_settings(data.get(RUN_POWER), problems, missing)
+        if found is not None:
+            settings[RUN_POWER] = found
     return templates, fallbacks, problems, missing, settings
 
 

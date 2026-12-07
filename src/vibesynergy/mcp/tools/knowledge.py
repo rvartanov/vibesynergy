@@ -15,6 +15,7 @@ from vibesynergy.mcp.server import (
 )
 from vibesynergy.query import (
     knowledge,
+    plan_gate,
 )
 
 
@@ -189,10 +190,17 @@ def register(kit: ToolKit) -> None:
         rules: list[knowledge.KbRuleInput] | None = None,
         sources: list[knowledge.KbSourceInput] | None = None,
         revert_to: int | None = None,
+        layer: Literal["product", "private"] | None = None,
+        supplements: str | None = None,
     ) -> dict[str, Any]:
         """Write an article and, when sent, its rules and sources.
 
         Each change keeps the old version.
+
+        ``layer``: ``product`` (the default; the same for every install, from the repository)
+        or ``private`` (the athlete's own: agreements, limits, preferences, race notes). A
+        private article names in ``supplements`` the product article it adds to; it has its
+        own slug and its own rule ids and never replaces a product article or rule.
 
         Author comes from the connection. ``revert_to`` copies that article version forward.
         Omit rules or sources to leave them as they are.
@@ -216,6 +224,14 @@ def register(kit: ToolKit) -> None:
                 "athlete's approval. Propose the whole new article text with "
                 "vibesynergy_kb_propose_change (kind 'article', target 'workout-method')."
             )
+        # A method or the season method changes plans (#290 phase C): the builder runs
+        # the method's fast cases with the new text first, and a change that breaks plans
+        # is not written.
+        verdict = plan_gate.check_article(
+            engine, slug, knowledge.candidate_body(engine, slug, body_md, revert_to)
+        )
+        if not verdict.ok:
+            raise ToolError(verdict.message())
         try:
             saved = knowledge.upsert_article(
                 engine,
@@ -229,8 +245,10 @@ def register(kit: ToolKit) -> None:
                 rules=[item.model_dump() for item in rules] if rules is not None else None,
                 sources=[item.model_dump() for item in sources] if sources is not None else None,
                 revert_to=revert_to,
+                layer=layer,
+                supplements=supplements,
             )
-        except LookupError as exc:
+        except (LookupError, knowledge.KnowledgeError) as exc:
             raise ToolError(str(exc)) from exc
         return envelope(saved)
 
@@ -340,6 +358,9 @@ def register(kit: ToolKit) -> None:
                 + ". It waits for the athlete's approval."
             )
         check = proposal.get("editorial") or {}
+        gate = check.get("plan_audit") or {}
+        if gate and not gate.get("ok"):
+            warnings.append(str(gate.get("message")))
         if editorial and not check.get("applied"):
             warnings.append(
                 "Not applied as an editorial fix: "

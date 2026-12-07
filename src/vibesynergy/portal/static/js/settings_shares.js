@@ -1,4 +1,5 @@
 // Settings → Sharing: share links, split from pages/settings.js.
+import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { bindAutosave } from "./settings_autosave.js";
 import { ago, esc, number, userDate } from "./format.js";
@@ -81,7 +82,8 @@ export async function loadShares(el, stale, created = null) {
     <p class="sub">${t("A secret public address that shows the pages you choose, for example to a coach. Anyone with the link can open it until it expires or you revoke it. Settings is never shared.")}</p>
     ${created ? `<div class="share-new"><b>${esc(t("Link for {name}", { name: created.link.title }))}</b><code>${esc(created.url)}</code>
       <div><button class="btn primary" type="button" data-copy>${t("Copy link")}</button> <span class="sub">${t("Shown only now: VibeSynergy keeps just a fingerprint of it. If it's lost, revoke it and make a new one.")}</span></div></div>` : ""}
-    ${reply.data.ready === false ? `<p class="notice" data-share-not-ready>${esc(t("To make share links, VibeSynergy needs the address where others can reach it. Whoever runs this server sets it as public_url under [server] in config.toml, then restarts VibeSynergy."))}</p>` : `<form class="share-form">
+    ${reply.data.base ? `<p class="sub" data-share-base>${esc(t("New links start with {base}.", { base: `${reply.data.base}/vibesynergy/share/` }))} <a href="#/settings/system">${esc(t("Change the address"))}</a></p>` : ""}
+    ${reply.data.ready === false ? `<p class="notice" data-share-not-ready>${esc(t("To make share links, VibeSynergy needs the address where others can reach it. Set it on Settings → System → Addresses, then restart VibeSynergy."))}</p>` : `<form class="share-form">
       <div class="settings-grid">
         <label>${t("Title (who it's for)")} <input class="btn" name="title" maxlength="80" placeholder="${esc(t("e.g. Coach Anna"))}" required></label>
         <label>${t("Expires after")} ${select("expires", EXPIRIES.map(([v, label]) => [v, t(label)]), "7")}</label>
@@ -157,7 +159,7 @@ export async function loadShares(el, stale, created = null) {
 // Change an open link in place: same address, saved directly.
 function shareEditHtml(link, pages, all) {
   const id = esc(link.id);
-  return `<details class="collapsible" data-share-edit="${id}"><summary>${esc(t("Change the link for {name}", { name: link.title }))}</summary>
+  return `<details class="collapsible" name="share-edit" data-share-edit="${id}"><summary>${esc(t("Change the link for {name}", { name: link.title }))} ${summarySpan(t("{n} pages", { n: (link.pages || []).length }))}</summary>
     <label>${t("Title (who it's for)")} <input class="btn" name="title" maxlength="80" value="${esc(link.title)}"></label>
     <fieldset><legend>${esc(t("Pages"))}</legend>${sharePagesHtml(pages, all, link.pages, `pages-${id}`)}</fieldset>
     <label class="check"><input type="checkbox" name="can_write"${link.can_write ? " checked" : ""}> ${t("Allow changes (e.g. re-sync on Sync)")}</label>

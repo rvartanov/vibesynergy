@@ -71,6 +71,10 @@ packages = ["src/vibesynergy"]
 [tool.hatch.build.targets.wheel.force-include]
 "docs/COACH_PROTOCOL.md" = "vibesynergy/_docs/COACH_PROTOCOL.md"
 "docs/workout-method.md" = "vibesynergy/_docs/workout-method.md"
+# The product knowledge base (#331): the manifest and every seed it lists.
+"docs/kb" = "vibesynergy/_docs/kb"
+"docs/coach-prompts" = "vibesynergy/_docs/coach-prompts"
+"docs/plan-methods" = "vibesynergy/_docs/plan-methods"
 
 [tool.ruff]
 line-length = 100

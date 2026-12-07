@@ -376,6 +376,19 @@ def projection(
     }
 
 
+def _fitness_part(fitness: dict[str, Any]) -> dict[str, Any]:
+    """What the fitness chart and its tiles need from ``training.training_load``."""
+    return {
+        "columns": fitness["columns"],
+        "rows": fitness["rows"],
+        "current": fitness["current"],
+        "source": fitness["source"],
+        "days_by_source": fitness["days_by_source"],
+        "row_zones": fitness.get("row_zones", []),
+        "form_bands": fitness.get("form_bands"),
+    }
+
+
 # The page ------------------------------------------------------------------------------
 
 
@@ -425,30 +438,43 @@ def form(
     fitness_days: int = 90,
     overview: dict[str, Any] | None = None,
     parquet=None,
+    window: Window | None = None,
 ) -> dict[str, Any]:
-    """Fitness, fatigue and form over ``fitness_days`` and the projection to the races:
-    the Form tab under Fitness and the race cards on Planning & progress."""
-    if fitness_days not in FITNESS_RANGES:
-        raise ValueError(f"fitness range must be one of {sorted(FITNESS_RANGES)} days")
+    """Fitness, fatigue and form over ``fitness_days`` (or the chosen ``window``, the page's
+    period, #296) and the projection to the races: the Form tab under Fitness and the race
+    cards on Planning & progress. A window that ends before today has no projection: the
+    projection starts today."""
+    if window is None:
+        if fitness_days not in FITNESS_RANGES:
+            raise ValueError(f"fitness range must be one of {sorted(FITNESS_RANGES)} days")
+        window = Window(today - timedelta(days=fitness_days - 1), today)
+    elif window.end > today:
+        window = Window(min(window.start, today), today)
     overview = overview or training_plan.overview(engine, today)
     fitness = training.training_load(
         engine,
-        Window(today - timedelta(days=fitness_days - 1), today),
+        window,
         load="vibesynergy",
         athlete=athlete,
         raw=raw,
         parquet=parquet,
     )
+    if window.end < today:
+        return {
+            "fitness": _fitness_part(fitness),
+            "projection": {
+                "label": "projection",
+                "start": str(today),
+                "end": str(today),
+                "assumptions": list(ASSUMPTIONS),
+                "fitness_source": None,
+                "rows": [],
+                "races": [],
+                "basis": None,
+            },
+        }
     return {
-        "fitness": {
-            "columns": fitness["columns"],
-            "rows": fitness["rows"],
-            "current": fitness["current"],
-            "source": fitness["source"],
-            "days_by_source": fitness["days_by_source"],
-            "row_zones": fitness.get("row_zones", []),
-            "form_bands": fitness.get("form_bands"),
-        },
+        "fitness": _fitness_part(fitness),
         "projection": projection(
             engine,
             raw,

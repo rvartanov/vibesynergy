@@ -363,7 +363,7 @@ def evaluate(signals: dict, day: date | None = None) -> dict[str, Any]:
     if acwr is not None and acwr > THRESHOLDS["acwr_high"]:
         hit("acwr_high", "flag", "training load rising fast")
     tsb = signals.get("tsb")
-    if tsb is not None and tsb < bands.deep:
+    if tsb is not None and bands.deep is not None and tsb < bands.deep:
         hit("tsb_deep", "ease", "fatigue well above fitness")
     if rhr_high and "hrv_rhr" not in rules:
         hit(

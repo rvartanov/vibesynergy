@@ -17,9 +17,13 @@
   ``optimal_training``; below the last one is ``overreaching risk``. ``bands`` is the ONE
   reader of them: the label on the load (``current.form``), the safety rules (deep form),
   the dashboard alert and the line in the form chart all take them from it, so they always
-  agree. When the article has no valid ``[absolute]`` table, ``bands`` returns
-  ``FALLBACK_ABSOLUTE``, says so (``source`` is ``fallback``, with the reason) and logs a
-  warning once. That is the only place these numbers live in code.
+  agree. The numbers live in the product seed ``docs/kb/form-zones.md`` (#331) and nowhere in
+  code. When the install's article has no valid ``[absolute]`` table (before ``vibesynergy kb
+  sync --apply`` brought it), ``bands`` uses the seed's table, says so (``source`` is
+  ``fallback``, with the reason) and logs a warning once. Without the seed too the bands are
+  ``source: none``: no label and no deep-form signal.
+- ``deep_signal`` turns the bands and the daily form into a SIGNAL for the AI coach (value,
+  band, since when). Code computes it; it forbids and decides nothing.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import cache
 from typing import Any
 
 from sqlalchemy import select
@@ -53,9 +58,6 @@ log = logging.getLogger(__name__)
 ABSOLUTE_KEYS = ("fresh", "neutral", "optimal_training")
 ABSOLUTE_NAMES = ("fresh", "neutral", "optimal training")
 OVERREACHING = "overreaching risk"
-# The documented last resort when the knowledge base has no valid ``[absolute]`` table: the
-# numbers of the seeded article (migration 0087). Read through ``bands``, never directly.
-FALLBACK_ABSOLUTE = (5.0, -10.0, -30.0)
 _warned: set[str] = set()
 
 # ((lower bound in % of fitness, zone), ...) high to low, the last one without a bound.
@@ -125,19 +127,19 @@ class FormBands:
     """The absolute form bands in use: ``lower`` are the lower bounds (TSB points) of
     ``ABSOLUTE_NAMES``, ``source`` is ``kb`` or ``fallback`` (then ``reason`` says why)."""
 
-    lower: tuple[float, float, float]
+    lower: tuple[float, float, float] | None
     source: str
     version: int | None = None
     reason: str | None = None
 
     @property
-    def deep(self) -> float:
+    def deep(self) -> float | None:
         """Form below this is the overreaching band (the safety rule, the chart's line)."""
-        return self.lower[-1]
+        return self.lower[-1] if self.lower else None
 
     def label(self, tsb: float | None) -> str | None:
         """The band of this form, high to low; None without a value."""
-        if tsb is None:
+        if tsb is None or self.lower is None:
             return None
         for low, name in zip(self.lower, ABSOLUTE_NAMES, strict=True):
             if tsb > low:
@@ -147,7 +149,7 @@ class FormBands:
     def payload(self) -> dict[str, Any]:
         """What the portal and the coach read: the same numbers the rules use."""
         return {
-            "absolute": dict(zip(ABSOLUTE_KEYS, self.lower, strict=True)),
+            "absolute": dict(zip(ABSOLUTE_KEYS, self.lower, strict=True)) if self.lower else None,
             "deep_tsb": self.deep,
             "source": self.source,
             "version": self.version,
@@ -159,6 +161,8 @@ def bands_from_payload(found: Any) -> FormBands:
     """The bands out of a ``FormBands.payload`` that travelled with the load numbers (the
     dashboard's load block, the training-load result); the named fallback when they did not."""
     if isinstance(found, dict):
+        if found.get("source") == "none" and found.get("absolute") is None:
+            return FormBands(None, "none", None, found.get("reason"))
         deep = found.get("absolute")
         if isinstance(deep, dict):
             try:
@@ -198,13 +202,28 @@ def parse_bands(body_md: str | None) -> tuple[float, float, float] | None:
     return bounds[0], bounds[1], bounds[2]
 
 
+@cache
+def _seed_lower() -> tuple[float, float, float] | None:
+    """The ``[absolute]`` table of the product seed ``kb/form-zones.md``, or None."""
+    from vibesynergy.query import kb_seeds
+
+    root = kb_seeds.seed_root()
+    path = root / "kb" / "form-zones.md" if root else None
+    if path is None or not path.is_file():
+        return None
+    return parse_bands(path.read_text(encoding="utf-8"))
+
+
 def fallback_bands(reason: str) -> FormBands:
-    """The documented last resort, named (``source`` fallback) and logged once per reason."""
+    """The last resort, named (``source`` fallback) and logged once per reason: the product
+    seed's bands; ``source`` none when even the seed cannot be read."""
+    lower = _seed_lower()
     if reason not in _warned:
         _warned.add(reason)
-        log.warning("form bands: using the code fallback (%s)", reason)
-    lower = FALLBACK_ABSOLUTE
-    return FormBands((lower[0], lower[1], lower[2]), "fallback", None, reason)
+        log.warning("form bands: using the product seed (%s)", reason)
+    if lower is None:
+        return FormBands(None, "none", None, reason)
+    return FormBands(lower, "fallback", None, reason)
 
 
 def bands(engine: Engine | None) -> FormBands:
@@ -226,6 +245,38 @@ def bands(engine: Engine | None) -> FormBands:
     if lower is None:
         return fallback_bands("article form-zones has no valid [absolute] table")
     return FormBands(lower, "kb", row["version"])
+
+
+def deep_signal(
+    rows: list[list[Any]], found: FormBands, today: date | None = None
+) -> dict[str, Any] | None:
+    """The deep-form signal for the AI coach: today's form, its band, the deep bound and
+    since when form has been below it. ``rows`` are the load rows (date, load, ctl, atl,
+    form, …), oldest first. None without bands or rows. A signal, not a rule: nothing here
+    blocks a session or asks for rest; the AI coach weighs it."""
+    deep = found.deep
+    if deep is None or not rows:
+        return None
+    tsb = rows[-1][4]
+    below = tsb is not None and tsb < deep
+    since = None
+    days = 0
+    if below:
+        for row in reversed(rows):
+            if row[4] is None or row[4] >= deep:
+                break
+            since, days = row[0], days + 1
+    return {
+        "date": rows[-1][0],
+        "tsb": tsb,
+        "band": found.label(tsb),
+        "deep_tsb": deep,
+        "below_deep": below,
+        "since": since,
+        "days_below": days,
+        "window_days": len(rows),
+        "bands_source": found.source,
+    }
 
 
 def step(ctl: float, atl: float, load: float) -> tuple[float, float]:

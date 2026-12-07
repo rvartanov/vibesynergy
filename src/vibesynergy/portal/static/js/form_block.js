@@ -15,14 +15,6 @@ export const FORM_ZONE = {
   high_risk: [N("High risk"), N("very tired; plan rest soon")],
 };
 
-// The past shown on Training → Form; the projection to the races always follows.
-export const FITNESS_RANGES = [
-  ["42", N("6 weeks")],
-  ["90", N("3 months")],
-  ["182", N("6 months")],
-  ["365", N("1 year")],
-];
-
 // Fitness and the projection ------------------------------------------------------------
 
 export function zoneText(zone) {

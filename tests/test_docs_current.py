@@ -39,7 +39,13 @@ USER_DOCS = [
     ROOT / "INSTALL.md",
     ROOT / "CONTRIBUTING.md",
     ROOT / "deploy" / "README.md",
-    *sorted((ROOT / "docs").rglob("*.md")),
+    # The knowledge-base seeds in docs/kb are article texts for the AI coach (#331), not
+    # user docs; their arrows are steps, not menu paths. The folder's README is a doc.
+    *sorted(
+        p
+        for p in (ROOT / "docs").rglob("*.md")
+        if p.parent != ROOT / "docs" / "kb" or p.name == "README.md"
+    ),
 ]
 LINK_DOCS = [*USER_DOCS, ROOT / "CHANGELOG.md", ROOT / "THIRD_PARTY.md"]
 
@@ -57,7 +63,6 @@ def _without_fences(text: str) -> str:
 # Named on purpose as gone or refused, in the sentence that says so.
 CLI_NAMED_AS_GONE = {
     ("docs/MCP.md", "plan source"),  # "`vibesynergy plan source` is gone"
-    ("docs/design/plan-model.md", "plan source"),  # the design record of the change-over
     ("docs/SOURCES.md", "auth caldav"),  # "only says where to go and exits non-zero"
 }
 # `vibesynergy` as a command: not a path (`/vibesynergy`, `src/vibesynergy`), a unit name
@@ -373,3 +378,47 @@ def test_anchors_are_githubs() -> None:
     )
     assert _anchor("Withings (`withings`)") == "withings-withings"
     assert "versions-and-changelog" in _anchors(ROOT / "CONTRIBUTING.md")
+
+
+# --- (e) neutral, durable docs --------------------------------------------------------------
+
+# The docs say what VibeSynergy does for any user, in the present tense: no dated observations
+# ("On 31-10-2026 the profile was private"), no work notes ("to verify on the first real
+# import", "revisit if"). Dates in code (commands, JSON examples) are examples and are fine.
+# History belongs in CHANGELOG.md, which is not a user doc.
+MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
+NOT_NEUTRAL = re.compile(
+    r"\b\d{1,2}-\d{1,2}-20\d{2}\b"  # 31-10-2026
+    rf"|\b\d{{1,2}} {MONTH} 20\d{{2}}\b"  # 1 Nov 2026
+    r"|\b20\d{2}-\d{2}-\d{2}\b"  # 2026-09-25 in prose
+    r"|\bto (?:be )?verif(?:y|ied)\b|\brevisit\b|\bfirst real (?:sync|import|run)\b"
+    r"|\bchecked against real\b",
+    re.I,
+)
+# Files whose subject is a date (none yet). Add a file here only with a reason.
+NEUTRAL_ALLOWED: set[str] = set()
+
+
+def _not_neutral(text: str) -> list[str]:
+    prose = re.sub(r"`[^`\n]+`", "", _without_fences(text))
+    prose = re.sub(r"<!--.*?-->", "", prose, flags=re.S)
+    return [m.group(0) for m in NOT_NEUTRAL.finditer(prose)]
+
+
+@pytest.mark.parametrize("doc", USER_DOCS, ids=_rel)
+def test_docs_are_neutral_and_durable(doc: Path) -> None:
+    if _rel(doc) in NEUTRAL_ALLOWED:
+        return
+    found = _not_neutral(doc.read_text())
+    assert not found, f"{_rel(doc)}: dated observation or work note in the docs: {found}"
+
+
+def test_the_neutral_check_catches_dates_and_work_notes() -> None:
+    assert _not_neutral("On 31-10-2026 the profile was private.")
+    assert _not_neutral("Decided on 1 Nov 2026.")
+    assert _not_neutral("The design of 2026-09-25.")
+    assert _not_neutral("To verify on the first real import.")
+    assert _not_neutral("Revisit if one is added.")
+    assert not _not_neutral("`vibesynergy backfill garmin --start 2020-01-01`")
+    assert not _not_neutral('```json\n{"day": "2026-09-24"}\n```\n')
+    assert not _not_neutral("The server verifies the token.")

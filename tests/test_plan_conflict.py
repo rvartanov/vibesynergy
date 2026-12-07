@@ -129,11 +129,11 @@ def test_an_outside_writer_in_intervals_is_found_named_and_stopped_until_confirm
     assert datetime.fromisoformat(fight["since"]) == changed
     text = plan_conflict.alert_text(fight, i18n.ENGLISH, "Europe/Amsterdam")
     assert "intervals.icu" in text and "Looptest 30'" in text
-    assert "since 18-11-2026 20:41" in text
+    assert "since Wed 18-11-2026 20:41" in text
     assert "the app with number 4242 in intervals.icu" in text
     assert "put your plan back 2 times" in text
     dutch = plan_conflict.alert_text(fight, NL, "Europe/Amsterdam")
-    assert "sinds 18-11-2026 20:41" in dutch and "Een andere app" in dutch
+    assert "sinds wo 18-11-2026 20:41" in dutch and "Een andere app" in dutch
 
     rt_ = SimpleNamespace(engine=runtime.engine, settings=runtime.settings)
     (alert,) = alerts._plan_conflicts(rt_)

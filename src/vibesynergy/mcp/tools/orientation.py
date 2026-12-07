@@ -76,14 +76,17 @@ def register(kit: ToolKit) -> None:
         unavailable; add or change them with vibesynergy_event_add and
         vibesynergy_race_update), and contact_window: when an AI coach may reach the athlete
         (start, end, time zone, open_now, opens_at) and the one urgent safety exception;
-        outside it write entries as usual but send him nothing. limits: the athlete's
+        outside it write entries as usual but send him nothing. update_limit: the daily limit on
+        automatic advice updates (limited, max_runs, runs_today); limited=false means no
+        daily limit, only the monthly budget. limits: the athlete's
         limits in force (his words, the reading, in_force today; vibesynergy_limits for all
         and their history): train around them. The training plan is
         VibeSynergy's own (vibesynergy_plan_model); method is the training method it follows
         (its article to read with vibesynergy_kb_get, its adjust rules with the KB rules in
         use behind them, its intensity split and hard days), or null without one.
         """
-        from vibesynergy.coach_runner import contact
+        from vibesynergy.coach_runner import contact, triggers
+        from vibesynergy.coach_runner import settings as runner_settings
         from vibesynergy.query import knowledge
 
         snap = coach.snapshot(engine)
@@ -98,6 +101,8 @@ def register(kit: ToolKit) -> None:
                 "events": race_events.upcoming_events(engine, today()),
                 # When an AI coach may reach the athlete (#119): keep to it.
                 "contact_window": contact.state(rt),
+                # The daily limit on automatic advice updates (#169).
+                "update_limit": triggers.update_limit(rt, runner_settings.load(rt)),
                 # The athlete's limits in force (#332): lasting conditions he trains around.
                 # They narrow what the method offers and never loosen a safety rule; the
                 # plan builder already applies them. History: vibesynergy_limits.
@@ -1568,7 +1573,7 @@ def register(kit: ToolKit) -> None:
         status (current, replaced or invalid), current_id, replaced_by} and its
         changed_because, the same thread as the start page and vibesynergy_today, and
         advice_view (#147): the one view every place shows: label (the day it is for,
-        "Advice for tomorrow - Sat 21 Nov"), stamp (when and why this version came,
+        "Advice for tomorrow - Sat 21-11-2026"), stamp (when and why this version came,
         "Updated 13:48, after your ride"), state (colour, or done once the day's sessions
         are done), verdict, recovery, notice and push, the same words as the notice.
         Newest first.
@@ -1618,6 +1623,7 @@ def register(kit: ToolKit) -> None:
         method: str = "estimate",
         activity_id: str | None = None,
         date_set: str | None = None,
+        power_source: str | None = None,
     ) -> dict[str, Any]:
         """Propose a new threshold, e.g. after a test or race; nothing changes until the
         athlete takes it over on Training → Zones & thresholds.
@@ -1628,8 +1634,11 @@ def register(kit: ToolKit) -> None:
         (CSS); m/s and min/km are converted. method: test, race, field, device_auto or
         estimate. activity_id: the test or race (group id or garmin:/strava: id).
         date_set: when it was measured (YYYY-MM-DD, default today). summary is what the
-        athlete reads next to the proposal. Never pushed to Garmin or intervals.icu by
-        itself: the athlete chooses that when taking it over.
+        athlete reads next to the proposal. power_source: for ftp or threshold_power, the
+        device or power source it was measured with (watch wrist power, foot pod, chest
+        strap, bike power meter); running power from different sources is not comparable.
+        Never pushed to Garmin or intervals.icu by itself: the athlete chooses that when
+        taking it over.
         """
         try:
             row = coach_workouts.propose_threshold_change(
@@ -1643,6 +1652,7 @@ def register(kit: ToolKit) -> None:
                 method=method,
                 activity_id=activity_id,
                 date_set=_date(date_set) if date_set else None,
+                power_source=power_source,
             )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
@@ -1651,9 +1661,12 @@ def register(kit: ToolKit) -> None:
     @tool(READ, "read")
     def vibesynergy_thresholds() -> dict[str, Any]:
         """Confirmed thresholds per sport (the values plans must use), their zones (Friel HR,
-        power, pace/CSS), what Garmin and intervals.icu hold now with mismatches, measured
-        references (resting HR, HRV, VO2max) and open proposals. Proposed values are not in
-        sports.*.values until the athlete takes them over."""
+        power, pace/CSS; running power zones from the KB method's [run_power]), what Garmin
+        and intervals.icu hold now with mismatches, measured references (resting HR, HRV,
+        VO2max) and open proposals. A power threshold (ftp, threshold_power) carries the
+        power_source it was measured with; running power from another source does not fit
+        its zones. Proposed values are not in sports.*.values until the athlete takes them
+        over."""
         return envelope(thresholds.for_coach(engine, today=today()))
 
     @tool(WRITE, "coach.write")
@@ -1825,8 +1838,9 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_threshold_test(id: str) -> dict[str, Any]:
         """What a marked test or race gives, computed by VibeSynergy (#84): per threshold
         the value and how it was found (``values``), or why there is none (``missing``:
-        no power, no laps of the test, same as now). FTP, CSS, LTHR and threshold pace
-        from a test; max HR from a test or race. Lengths come from the KB method
+        no power, no laps of the test, same as now). FTP, CSS, LTHR, threshold pace and
+        running power threshold (threshold_power, with its power_source) from a test; max
+        HR from a test or race. Lengths and factors come from the KB method
         (workout-method). Read only; the proposals themselves are in vibesynergy_thresholds."""
         from vibesynergy.query import threshold_tests
 

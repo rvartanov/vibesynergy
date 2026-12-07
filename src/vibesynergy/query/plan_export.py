@@ -18,6 +18,8 @@ from xml.sax.saxutils import escape
 
 from sqlalchemy.engine import Engine
 
+from vibesynergy.core.user_datetime import format_user_date, format_user_short_day
+
 HEADERS = {
     "nl": ["Datum", "Week", "Fase", "Soort week", "Sport", "Naam", "Workout"],
     "en": ["Date", "Week", "Phase", "Week kind", "Sport", "Name", "Workout"],
@@ -78,6 +80,7 @@ def extras(
         for sport, metrics in thresholds.current_values(engine).items()
     }
     rows: list[list[Any]] = []
+    run_power = thresholds.run_power_model(engine)
     for sport, metrics in values.items():
         for metric, value in metrics.items():
             shown = {
@@ -85,7 +88,7 @@ def extras(
                 "css": _pace(value, "/100m"),
             }.get(metric, f"{value:g}")
             rows.append([sport, metric, shown, ""])
-        for kind, found in thresholds.derived_zones(sport, metrics).items():
+        for kind, found in thresholds.derived_zones(sport, metrics, run_power).items():
             for z in found.get("zones") or []:
                 if kind == "pace":
                     per = "/100m" if sport == "swim" else "/km"
@@ -259,17 +262,16 @@ def _lines(items: list[dict[str, Any]], lang: str, title: str) -> list[tuple[str
     for item in items:
         if not item.get("sport"):
             out.append(("F1", ""))
-            week = f"{item['date']}  {item.get('name', '')}  {item.get('phase', '')}"
+            monday = format_user_date(date.fromisoformat(item["date"]))
+            week = f"{monday}  {item.get('name', '')}  {item.get('phase', '')}"
             out.append(("F2", week.strip()))
             for para in str(item.get("workout") or "").splitlines():
                 for line in textwrap.wrap(para, CHARS - 2) or [""]:
                     out.append(("F1", "  " + line))
             continue
         day = date.fromisoformat(item["date"])
-        names = ["ma", "di", "wo", "do", "vr", "za", "zo"] if lang == "nl" else [
-            "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun",
-        ]  # fmt: skip
-        out.append(("F2", f"{names[day.weekday()]} {day:%d-%m}  {item['sport']}  {item['name']}"))
+        when = format_user_short_day(day, lang)
+        out.append(("F2", f"{when}  {item['sport']}  {item['name']}"))
         for para in str(item.get("workout") or "").splitlines():
             if para.strip().startswith("[garmin]"):
                 break  # the Garmin block is for the watch, not the page
