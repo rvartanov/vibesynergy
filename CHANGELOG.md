@@ -13,6 +13,72 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- RunSynergy's MCP as a source (#166): Settings → Sources → RunSynergy has **Connect with
+  RunSynergy**. You sign in at RunSynergy with your own login and two-factor step (OAuth, no
+  keys) and VibeSynergy reads, read only: the trainings you join as a runner, your Cooper
+  tests and race results, and your messages with the group coach (under Waiting for you, private).
+  The card shows your role per running group. The calendar link stays as the fallback and
+  for the trainings you give; no training shows twice. **Unlink RunSynergy** revokes the
+  link at RunSynergy. AI apps see the trainings (with your role) and results in
+  `vibesynergy_day`, `vibesynergy_plan` and `vibesynergy_calendar`.
+- The start page is calmer (#168, #230): every tile is one row with its title and one line
+  of key figures, such as "Form -5 · High risk", the recovery summary or what is coming
+  tomorrow. Tap a tile to open its details; only one is open at a time, so opening another
+  closes the one before. The page opens with today's advice; a check-in still to fill in stays
+  open until it is done. Which tile you opened is kept while you use the page, not for the
+  next visit. The Form tile opens to fitness, fatigue and form with the last six weeks and a
+  link to Training → Form.
+- Chat with the AI coach (#382): the speech-bubble button at the top of every page opens one
+  ongoing conversation with your AI coach (full screen on a phone, a side panel on a
+  computer). Ask about your training, your plan or how you feel; what you ask it to change
+  is done at once with an Undo, the answer comes in as it is written, a Stop button ends it,
+  and each answer shows its cost. What you type stays until you send it. AI apps read the
+  conversation with `vibesynergy_chat_history`.
+- Mobility in the knowledge base (#292, first part): an evidence article with grades and
+  sources, a mobility method (dose, a table of which kind of mobility suits which kind of
+  session, progression over the season, when not to stretch) and fourteen new mobility
+  sessions next to the four that exist: a block after strength, short sessions per sport,
+  after a hard day and for a rest day, a short activation before a run, ride or swim, and a
+  focus session on one area. Each exercise has a cue, its hold or reps and a lighter and a
+  harder variant, and every session reaches the watch as a mobility workout. They arrive with
+  `vibesynergy kb sync`. A knowledge-base article may now be up to 100,000 characters long.
+- The absolute form bands (fresh, neutral, optimal training, overreaching risk) now come from
+  the knowledge-base article `form-zones`, in an `[absolute]` table (in the product seed, so
+  `vibesynergy kb sync --apply` brings it to an existing install), instead of fixed numbers
+  in the code (#281). The label on your load, the attention alert and the -30 line in the form
+  chart all read the same one, so they always show the same bands. The numbers are the same
+  as before; change them with `vibesynergy_kb_propose_change`. Until the table is in your
+  article, the product seed's table is used and `form_bands.source` says `fallback`. Your AI
+  coach now also gets deep form as a signal (today's form, its band, since when form has been
+  below the deep bound), not as a rule: it weighs it itself.
+- Concept plans for an AI coach (#382, second step), and two knowledge-base read tools (#83,
+  #81): an AI app opens a concept for a date range with your request, writes weeks and
+  sessions into it, checks it with the plan checks and shows the preview, all without
+  touching your plan, calendar or watch; applied, it is one plan revision with an entry,
+  undo and room for your comment (new tools `vibesynergy_plan_concept_open`, `_write`,
+  `_check`, `_submit`, `_discard` and `vibesynergy_plan_concept`). Agreements and sessions
+  you made yourself change only through a proposal; a concept kept for later stays usable
+  (what moved into the past is left out, and the preview says what changed in the plan
+  since), and with no plan yet a concept makes the first one. `vibesynergy_kb_rules` gives
+  the text of many rules in one call, `vibesynergy_kb_proposals` lists the knowledge-base
+  proposals, and each version of a text names the proposal it came from.
+- Published texts end with a fixed closing line (#325): every activity text VibeSynergy publishes on Strava or Garmin ends with a link to VibeSynergy and the slogan "Your data, your health, your potential." It is on from installation and cannot be switched off or edited, so the opening and closing line settings are removed. Texts already published change at their next publication; restoring your own text removes the block with the line. `vibesynergy_activity_publication_preview` shows it.
+- Plan checks on any plan (#382, first step): the checks the plan builder runs on its own
+  draft now also run on the plan as it is stored, whoever made it. An AI app reads them with
+  the new tool `vibesynergy_plan_check` (the whole plan, a range of weeks or one revision),
+  and the plan writes return the findings for the weeks they touched. Each finding says
+  where, what was found, which knowledge-base rule or setting it rests on and whether it is
+  worth a look or likely a problem. They inform and never block; a check that cannot be read
+  reliably from a stored plan is listed as not checked, with why.
+- The knowledge base that comes with VibeSynergy is now in the repository, complete (#331):
+  the AI coach's prompts and working method, every training method, the season and workout
+  methods, the reference tables and the evidence with its rules and sources. A new install
+  gets all of it (`vibesynergy init`). `vibesynergy kb sync` brings a newer product text to
+  your install with a three-way merge: an article you did not edit follows the update, your
+  own edit is kept and merged, and a conflict is shown for you to decide; nothing of yours
+  is overwritten, and every change has an undo. Articles now have a layer: product, or
+  private for your own additions, which add to a product article and never replace one.
+  `vibesynergy kb check-seeds` checks the product texts for your own personal words.
 - One open collapsible at a time on every page (#334), not only in the plan builder: opening
   a row closes the others in its set (settings cards, gear cards, workout details, history
   lists, the coach log, the source cards and more) and scrolls it into view when its title is

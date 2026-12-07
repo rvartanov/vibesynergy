@@ -389,8 +389,10 @@ def register(kit: ToolKit) -> None:
         date, start (local HH:MM or null), when (e.g. "Thu 20-11-2026 19:30"), state
         (proposed: a workout waiting for the athlete's yes in the portal; adopted;
         cancelled), past (its moment has gone by), same_day (the plan's other sessions that
-        day) and the workout text. this_week and week are Monday to Sunday. Default: the
-        last 7 days and the next 28."""
+        day) and the workout text. runsynergy_trainings: every RunSynergy training in the
+        span (calendar link and MCP link, without duplicates) with role coach (he gives it)
+        or runner (he joins it), club, kind, start, cancelled and via. this_week and week are
+        Monday to Sunday. Default: the last 7 days and the next 28."""
         named = (period or "").strip().lower()
         if named in {"this_week", "week"} and not start and not end:
             span = plan_q.calendar_week_window(today())
@@ -401,6 +403,9 @@ def register(kit: ToolKit) -> None:
             span = Window(now - timedelta(days=7), now + timedelta(days=28))
         data = plan_q.plan(engine, span, today())
         data["group_trainings"] = _group_trainings(span)
+        from vibesynergy.query import runsynergy
+
+        data["runsynergy_trainings"] = runsynergy.group_trainings(engine, span.start, span.end)
         data["calendar_mirror"] = {
             **data["calendar_mirror"],
             "enabled": calendar_mirror.mirror_active(rt.settings),

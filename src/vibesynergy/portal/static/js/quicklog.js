@@ -26,6 +26,12 @@ export function checkinComplete(checkin) {
   return Boolean(checkin) && DASHBOARD_QUESTIONS.every(([field]) => checkin[field] != null);
 }
 
+/** The closed check-in tile's line once it is filled in: "Checked in · Sleep 4 · Mood 3 · …". */
+export function checkinLine(checkin) {
+  const answers = DASHBOARD_QUESTIONS.filter(([field]) => checkin?.[field] != null).map(([field, name]) => `${t(name)} ${checkin[field]}`);
+  return [t("Checked in"), ...answers].join(" · ");
+}
+
 function qlScaleHtml(field, checkin, label, low, high) {
   const dot = (n) =>
     `<button type="button" class="ql-dot${checkin[field] === n ? " on" : ""}" data-field="${field}" data-value="${n}" aria-pressed="${checkin[field] === n}">${n}</button>`;

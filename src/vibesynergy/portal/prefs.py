@@ -258,9 +258,10 @@ VALIDATORS = {
     # the blocks and their default order; an id it no longer has is ignored.
     "dashboard_order": lambda value: _ids(value, "dashboard_order"),
     "dashboard_hidden": lambda value: _ids(value, "dashboard_hidden"),
-    # Blocks folded to their heading, remembered per user.
+    # Folded and opened blocks (#247). No longer read: since #168 the start page does not
+    # remember its open tile between visits. Kept so saved values and an open older page
+    # still validate.
     "dashboard_collapsed": lambda value: _ids(value, "dashboard_collapsed"),
-    # Blocks folded by default (Form, The day in numbers) that the athlete opened (#247).
     "dashboard_expanded": lambda value: _ids(value, "dashboard_expanded"),
     # Blocks kept on the start page even while they have no data (otherwise left out).
     "dashboard_pinned": lambda value: _ids(value, "dashboard_pinned"),

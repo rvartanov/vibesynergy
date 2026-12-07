@@ -107,7 +107,8 @@ favicon of the connector's site instead, is up to the app.
   (active rules of active articles, with their article); `start_here`; and `access`
   (the connection's `scopes`, `needed` = `read`, `coach.write`, `plan.propose`,
   `plan.write`, `optional`, `missing`, with a warning when something is missing).
-  `include_protocol=false` leaves out the text for later runs. The same text is the
+  `include_protocol=false` leaves out the text for later runs; `include_rule_text=true`
+  adds each rule's `text` to `knowledge.rules`. The same text is the
   resource `vibesynergy://coach/handbook`, and the server instructions start by pointing to
   it.
 - Coach handbook, generated (#119): the wheel carries `docs/COACH_PROTOCOL.md` (as
@@ -296,7 +297,28 @@ favicon of the connector's site instead, is up to the app.
   markers in a product article (`private_marker`): the words in `[knowledge]
   private_markers` of the install's config.toml (names, places, races; the list stays in
   the install, never in the repository). `vibesynergy_kb_upsert` (`coach.write`) writes a new version
-  and keeps every older one; `revert_to` copies an older article version forward.
+  and keeps every older one; `revert_to` copies an older article version forward. Each
+  article has a `layer` (#331 step 3): `product` (seeded from the repository, the same for
+  every install) or `private` (the athlete's own). A private article names in `supplements`
+  the product article it adds to; it has its own slug (never a product seed's, `evidence-*`,
+  `method-*` or `coach-prompt-*`) and its own rule ids, and never replaces a product article
+  or rule (refused with `private_replaces_product` or `private_supplements`).
+  `vibesynergy_kb_get` shows `layer`, `supplements`, `supplemented_by` (the private
+  articles that add to a product article) and `seed` (the seed file and hash it was last
+  synced with); the article list shows `layer` and `supplements`.
+  `vibesynergy_kb_rules(ids, article, prefix)` (`read`) gives the text of many rules in one
+  call: per active rule of an article in use `id`, `text`, `grade`, `version`, `article`
+  (its slug) and `updated_at`, without history. `ids` lists rules, in any case (an unknown
+  or inactive one is named in `missing`, not an error), `article` is one article's slug,
+  `prefix` the start of the ids (`HRV` for HRV-1..n); filters combine, none gives every
+  active rule, sorted by id, at most 200 (`truncated` when there were more).
+  `vibesynergy_kb_proposals(status, target, limit=20)` (`read`) lists the proposals, newest
+  first: `id`, `kind`, `target`, `base_version`, `status` (`pending`, `approved`, `applied`,
+  `rejected`, `superseded`), `author`, `created_at`, `decided_at`, `decided_by`,
+  `rationale` (cut to 300 characters) and `summary` (its changes in one line). Every version
+  in a `history` of `vibesynergy_kb_get` carries `proposal`: the proposal it came from
+  (`id`, `decided_by`, `decided_at`), or null for a direct write. The version's `author`
+  stays the proposer; who decided is read from the proposal.
   `vibesynergy_kb_propose_change` (`plan.propose`) stores a suggestion. The athlete approves
   or rejects it on the portal (Coach → Working method → Knowledge, and Coach → Working method for the texts
   there), where it shows as a diff: the changed lines with two lines of context
@@ -349,6 +371,13 @@ favicon of the connector's site instead, is up to the app.
   `task="insight"` with `activity_id` writes that activity's public insight again (#158), with
   its own idempotency key: the newest wins, the earlier entry stays in the coach log. The
   same redo runs by itself when the workout's texts change after its insight (#114).
+- The chat (#382): `vibesynergy_chat_history(before?, limit?)` (`read`) is the athlete's chat
+  with the AI coach in VibeSynergy, the main session: its rolling summary of the older
+  conversation and a page of messages, oldest first (at most 100; `before` is a message's
+  `seq`, `has_more` says whether older ones exist). Each message has its role, text and the
+  portal page it was sent from; an answer also its status (`done`, `running`, `stopped`,
+  `limit`, `budget` or `failed`), its cost and the tools used in that turn, with the undo of a
+  change it applied. `session` is null while the chat was never used.
 - Task instructions: `vibesynergy_coach_prompt(job, include_context?, date?, activity_ids?)`
   (`read`; `job` is one of the harness's model tasks, e.g. `morning`, `evening`, `weekly` or
   `insight`) returns what the coach inside VibeSynergy gets for that task, from the same
@@ -741,7 +770,7 @@ Differences from the specification below:
   twice (Garmin and Strava not merged) counts once. Fitness and fatigue are 42/7-day EWMAs with
   weights `1 - e^(-1/n)`, form = same-day CTL - ATL, and `current.form_zone` is the zone on
   form % of fitness (`transition` > +20, `fresh` +5..+20, `grey` -10..+5, `optimal` -30..-10,
-  `high_risk` < -30). `current.form` keeps the older absolute band. `load="trimp"` uses TRIMP (Banister, from each activity's duration and
+  `high_risk` < -30). `current.form` is the older absolute band (fresh, neutral, optimal training, overreaching risk, in TSB points); its bounds, and `form_bands` next to `current`, come from the `[absolute]` table of the knowledge-base article `form-zones` (the safety rules and the form chart use the same ones; `form_bands.source` says `kb`, `fallback` (the product seed's table, until `vibesynergy kb sync --apply`) or `none`). The daily coaching inputs carry `form`: today's form, its band, the deep bound and since when form has been below it, a signal for the AI coach to weigh. `load="trimp"` uses TRIMP (Banister, from each activity's duration and
   average heart rate), which covers every activity with heart rate; `load="garmin"` uses
   Garmin's per-activity load, which only activities from the Garmin API carry; `load_metric="tss"`
   uses TSS from power (normalized power when present, else average) where a power zone/FTP
@@ -1012,6 +1041,11 @@ Everything about one day, unified.
   workouts, weigh-in and BP, notes. With `intraday`: downsampled HR, stress and body battery
   curves.
 - Also compares each key value with the personal baseline (`+0.8 σ above your 60-day norm`).
+- `runsynergy` (#166, only when there is any): that day's RunSynergy trainings
+  (`group_trainings`: `club`, `role` coach or runner, `kind`, `start`, `cancelled`, `via`
+  `calendar_link` or `mcp`), own `results` (Cooper test, race; `source` RunSynergy) and
+  `messages` with the group coach (`private: true`: never for public texts). RunSynergy's own tools
+  are not proxied; an AI app can link RunSynergy's MCP itself.
 
 #### `vibesynergy_period`
 A digest of a period, for "how was my week/month".
@@ -1026,6 +1060,8 @@ Compact grid for scanning longer periods.
 - Params: `period` (default `last_28d`), `metrics` (default: load, sleep score, HRV, RHR,
   activities).
 - Returns: one row per day, one column per metric. Good for "show me the last month".
+  With RunSynergy data in the span: `runsynergy` with its `group_trainings` and `results`
+  (#166).
 
 ### 3.3 Time series (the backbone of analysis)
 
@@ -1292,7 +1328,8 @@ Create or change one session.
   (`workout.template`); `name` and `sport` default to the template's. A session whose text
   is exactly a template's workout under the template's name is recognised and recorded too.
   Only such sessions are rebuilt by `vibesynergy_workout_rerender`.
-- Returns: `session_id`, `version`.
+- Returns: `session_id`, `version`, `findings` (the plan checks on the week it touched, see
+  `vibesynergy_plan_check`; information, never a refusal).
 
 #### `vibesynergy_workout_rerender` *(scope `plan.write`)*
 Build planned sessions again with the current workout method (#142), after an approved
@@ -1313,7 +1350,8 @@ change to the knowledge-base article `workout-method`.
 #### `vibesynergy_plan_session_move` *(scope `plan.write`)*
 Move one planned session to another day.
 - Params: `reason`, `session_id`, `date`.
-- Returns: `session_id`, `date`, `version`.
+- Returns: `session_id`, `date`, `version`, `findings` (the plan checks on the weeks it
+  touched, see `vibesynergy_plan_check`).
 
 #### `vibesynergy_plan_session_skip` *(scope `plan.write`)*
 Take one planned session out of the plan. Its intervals.icu copy is removed; the session
@@ -1333,7 +1371,8 @@ Change one week in one plan version: its note (intent and structure) and its sea
   `recovery`, `taper`, `race`), `hours` (hours per sport, `{"run": 3.5}`; sets the hours
   label too), `targets` (per sport `{"time_s", "distance_m", "load"}`; no values removes that
   target), `approval_id`.
-- Returns: `week`, `version`, the fields that were set and `targets`.
+- Returns: `week`, `version`, the fields that were set, `targets` and `findings` (the plan
+  checks on that week, see `vibesynergy_plan_check`).
 
 #### `vibesynergy_plan_preview`
 What a change of the plan builder settings or of races and events would do to the season
@@ -1435,6 +1474,121 @@ approved.
 - Params: `reason`, `revision_id`, `approval_id`.
 - Returns: `revision`, `version`, `restored` (counts), `kept`.
 
+#### `vibesynergy_plan_check`
+Check the plan as it is now against the plan invariants (#382): the checks the plan
+builder's audit runs on its draft, here on any stored plan, whoever made it (the builder, an
+AI coach, another app, the athlete by hand). Information for the AI coach to weigh with the
+athlete: no finding blocks, refuses or changes anything.
+- Params: `revision_id` (only the weeks that revision touched), `from_week` and `to_week`
+  (a range of plan weeks); neither: the whole plan.
+- Returns: `plan_id`, `weeks` (the range checked), `findings`, `counts` (per severity),
+  `checked` (the invariants that ran), `not_checked` and a `note`; with `revision_id` also
+  `revision` (`id`, `status`).
+- Per finding: `id` (the invariant), `where` (`week`, `monday`, and for a session `date`,
+  `session_id`, `name`; `also_on`: other days with the same session text), `found` (what was
+  found in plain words, `en` and `nl`), `seen` (the raw line), `check` (the invariant in one
+  line), `severity` (`likely a problem` or `worth a look`), `named` (the plan's own notes
+  already tell the athlete) and `rests_on` (the knowledge-base rule or method value, with its
+  reason, or the athlete's setting).
+- `not_checked`: each invariant that did not run, or ran on part of the plan, with what it
+  lacks. A check is skipped rather than guessed: a stored session keeps no role when it was
+  written by hand, a week without a stored kind is not checked as a load or recovery week,
+  and checks about the builder's own run (`season.builds`, `season.deterministic`,
+  `input.named`, `revise.*`, `kb.*`, `block.sized`) never run on a stored plan. Every item
+  has `ids` (the invariants, or for an error the check that raised) and `why` (`en`, `nl`),
+  and where it applies `missing` (what the plan lacks), `partly` (it ran on the rest of the
+  plan), `sessions`, `weeks` or `races` (a race without a set priority: the race checks used
+  the proposed one) and `error` (the error's type, when a check raised on this plan). The
+  plan's own notes count as `named` only from revisions still applied, and only where their
+  week, day or session is still in the plan.
+
+#### Concept plans: `vibesynergy_plan_concept_open`, `_write`, `_check`, `_submit`, `_discard` and `vibesynergy_plan_concept`
+A concept is a staged plan for a date range (#382). An AI session opens one with the
+athlete's request, writes weeks and sessions into it, checks it, shows the athlete the
+preview, and submits it as one plan revision or keeps it as a concept. Until it is
+submitted it changes nothing in the plan, the calendar copy or a device. The concept keeps
+its items in the shape a revision takes (`query/plan_concepts.py`); the preview and the
+check work on the plan as it would be once applied, without writing it.
+
+- `vibesynergy_plan_concept_open` *(scope `plan.write`)*: `start`, `end` (days after
+  today, at most 400 days), `request` (what was asked, in the athlete's words),
+  `request_ref` (the athlete's own message it rests on: `comment:<id>` of his comment on a
+  change, `reply:<id>` of his reply in the coach feed, or `chat:<id>` of his message in the
+  chat with the AI coach; the message must exist and be his, and its text is the request
+  when `request` is empty), `choices` (the preset choices of the request, an
+  object), `start_from`, `title`. `start_from` `stored` (default): only what is written
+  changes. `empty`: on submit every planned session of the range after today that the
+  concept does not write is taken out, every week of the range that has not started keeps
+  only the fields the concept writes (phase, kind, hours and note it does not write are
+  cleared), and every target of those weeks it does not write is taken out. Either way
+  agreements, sessions the athlete made himself and what was added to the plan after the
+  concept was opened stay. The concept records its author, the plan version and the
+  range's sessions, weeks and targets at that moment. Without a plan the concept is for
+  the first plan, made when it is submitted. Returns `concept` with its `id`. At most 20
+  concepts are open at a time.
+- `vibesynergy_plan_concept_write` *(scope `plan.write`)*: `concept_id`, `sessions`,
+  `weeks`, `targets` in the shapes of `vibesynergy_revision_tune`. A week's fields add to
+  what the concept has for that week; a target or a session replaces the concept's one with
+  the same week and sport or session id; `{session_id, remove: true}` takes a stored session
+  out, or drops one the concept added. A new session gets its id here (in `weeks[].added`).
+  Every item lies in the concept's range and is checked as a plan write is (steps
+  understood, complete on its own, not on or before today); the concept is kept only when
+  all of it can be applied. `drop` forgets the concept's own change, so the stored plan
+  stays as it is there: `{session_id}`, `{monday}` (its fields for that week) or
+  `{monday, sport}` (its target); that differs from `{session_id, remove: true}`, which
+  takes a stored session out. Only the concept's author or the athlete's own agent writes
+  into it. Returns `concept`, `counts`, `weeks` (per week added, changed, moved, removed)
+  and `left_out`.
+- `vibesynergy_plan_concept` *(scope `read`)*: without `concept_id` the concepts
+  (`status` `open` by default, or `submitted`, `discarded`, `all`), newest first, without
+  their items. With `concept_id` the preview: `concept` (request, choices, `items`),
+  `weeks` and `counts` (the revision it would be against the stored plan), `flags` (what
+  the revision's entry would say), `ownership` (changes that touch an agreement or a
+  session the athlete made himself, each with `why` `agreement` or `own_session`),
+  `changed_since_open` (stored sessions, weeks and targets of the range changed or added
+  after the concept was opened, each with `effect`: `overwritten` or `removed` by the
+  submit, or `kept` when it was added later and the concept starts empty; to inform, it
+  blocks nothing), `left_out` (items that moved into the past since they were written:
+  sessions on or before today, weeks that ended; left out of the submit, not refused),
+  `first_plan` (the submit makes the first plan) and `plan` (the range as it would be: per
+  week `phase`, `kind`, `hours`, `note` and its sessions). `full=true` adds `changes` with
+  every state before and after.
+- `vibesynergy_plan_concept_check` *(scope `read`)*: the findings of
+  `vibesynergy_plan_check` on the plan as it would be once the concept is applied, in the
+  concept's weeks and season-wide, in the same shape, plus `concept_id`, `counts_changed`
+  and `left_out`. Information only, never a refusal.
+- `vibesynergy_plan_concept_submit` *(scope `plan.write`)*: `concept_id`, `reason` (the
+  entry's text for the athlete), `approval_id`, `athlete_confirmed`, `confirmation`. It
+  applies as one plan revision through the
+  same path as every revision (`plan_revision.apply`): one plan version, cause `build` with
+  the concept id and the request, the change-log entry and notice, undo with
+  `vibesynergy_plan_revision_revert`, comments, and the copy to intervals.icu and Garmin as
+  for any revision. Who applies at once: the athlete's own agent; the primary AI coach with
+  `approval_id` (the approval is taken only when the revision is applied, not when the
+  submit waits or fails); VibeSynergy's own AI coach (`coach-runner`) when the concept's
+  `request_ref` is a comment, reply or chat message the athlete wrote, at most 48 hours old and not used
+  by an earlier submit (its use is recorded as `plan.request_ref.used` in the revision's
+  transaction, so one message carries one submit); an app set as primary AI coach
+  when the athlete switched on "May apply plan changes I agreed to in the chat" for it and
+  the call carries `athlete_confirmed=true` and his words of yes in `confirmation`
+  (audited as `plan.chat_change.apply`). Otherwise, and always for an advisory AI coach,
+  nothing changes and the answer is `status: concept` (the athlete applies it himself).
+  Only the concept's author or the athlete's own agent submits it. The concept is marked
+  submitted in the revision's own transaction while it is still open, so it makes one
+  revision at most; without a plan the first one is made in that transaction (undoing the
+  revision leaves it empty). Items that moved into the past are left out (`left_out`).
+  Sessions it writes carry `workout.origin` `concept`, so they never count as the
+  athlete's own later. Unless the athlete's own agent
+  submits, a change to an agreement or to a session the athlete made himself is left out of
+  the revision and stored as a proposal for the matching plan tool (`proposals`, each with
+  `proposal_id` and `link`). While a revision runs nothing is submitted (`status: waiting`).
+  Returns `status` (`applied` or `nothing_changed`), `revision`, `version`, `counts`,
+  `held` (counts), `held_changes`, `left_out`, `changed_since_open`, `flags`, `weeks`,
+  `proposals`.
+- `vibesynergy_plan_concept_discard` *(scope `plan.write`)*: `concept_id`; the concept
+  stays listed as `discarded` and changed nothing. Only its author or the athlete's own
+  agent discards it. Keeping a concept for later needs no call: it stays open.
+
 #### `vibesynergy_revision_comment` *(scope `coach.write`)*
 Add a comment to a revision; it changes nothing in the plan.
 - Params: `revision_id`, `text`.
@@ -1467,7 +1621,8 @@ call makes one with the run's cause. Comments get `read_at`, `read_run_id`, `ans
   template_id?, template_params?}` or `{session_id, remove: true}`), `weeks` (`{monday,
   note?, phase?, kind?, hours?}`), `targets` (`{monday, sport, time_s?, distance_m?,
   load?}`), `answers` (`{comment_id, answer}`).
-- Returns: `revision`, `changed` (counts), `flags`, `weeks`, `answered`.
+- Returns: `revision`, `changed` (counts), `flags`, `weeks`, `answered`, `findings` (the plan
+  checks on the weeks this call touched, see `vibesynergy_plan_check`).
 
 #### `vibesynergy_plan_target_set` *(scope `plan.write`)*
 Set one weekly target for a sport.
@@ -1774,7 +1929,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 126 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 136 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
@@ -1901,7 +2056,9 @@ preview is blocked. Private coach, diary, recovery, calendar and goal text is ex
 Quote and weather are off in this preview.
 
 `vibesynergy_activity_publication_preview(id, destination, language="en")` reads the selected
-provider description and returns the exact composed text with `preview_version`.
+provider description and returns the exact composed text with `preview_version`. The
+section always ends with the fixed closing line (link to VibeSynergy and its slogan); it is
+not a setting and the preview shows it.
 `vibesynergy_activity_publish(id, destination, preview_version, language="en")` writes once on
 explicit request and returns `verified` only after provider read-back. Destinations are
 `garmin` and `strava`. A changed preview, unknown marker or uncertain previous write blocks

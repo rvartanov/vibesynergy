@@ -1143,6 +1143,24 @@ ITEMS: tuple[Item, ...] = (
         "references and personal markers in product articles.",
     ),
     Item(
+        "331-kb-seeds",
+        "you",
+        "The knowledge base that comes with VibeSynergy is now complete in every install: the "
+        "AI coach's working method, the training methods, the season and workout methods and the "
+        "evidence. Your own additions can live in a private article that adds to a product "
+        "article and never replaces it. A product update never overwrites your own edits: it "
+        "is merged, and a conflict is shown for you to decide.",
+    ),
+    Item(
+        "331-ai-kb-seeds",
+        "ai",
+        "Knowledge-base articles have a layer: product (the same for every install) or private "
+        "(the athlete's own). vibesynergy_kb_upsert takes layer and supplements: a private "
+        "article has its own slug and rule ids and names the product article it supplements; "
+        "it never replaces a product article or rule. vibesynergy_kb_get shows layer, "
+        "supplements, supplemented_by and seed. Keep product text free of anything personal.",
+    ),
+    Item(
         "335-builder-fewer-days",
         "you",
         "The plan builder asks for fewer days: your swim days and the day of your long run "
@@ -1275,6 +1293,23 @@ ITEMS: tuple[Item, ...] = (
         "a coach-memory item into a limit word for word.",
     ),
     Item(
+        "166-runsynergy-mcp",
+        "you",
+        "Settings → Sources → RunSynergy has Connect with RunSynergy: sign in with your own "
+        "login and two-factor step, and the trainings you join, your Cooper tests and race "
+        "results and your messages with the group coach come in. Messages show under Waiting for "
+        "you and stay private. The calendar link stays as the fallback, and no training shows "
+        "twice.",
+    ),
+    Item(
+        "166-ai-runsynergy-mcp",
+        "ai",
+        "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) and vibesynergy_calendar "
+        "carry the RunSynergy trainings with the athlete's role in each (coach or runner) and "
+        "his own results; vibesynergy_day also his messages with the group coach, marked private: "
+        "never for public texts.",
+    ),
+    Item(
         "218-chart-limits",
         "you",
         "Charts colour what crosses a limit: resting heart rate well above your usual, a short "
@@ -1288,6 +1323,13 @@ ITEMS: tuple[Item, ...] = (
         "Approving an AI app now uses your portal login: the same password, link by mail and "
         "second step. Already logged in on that address? Then you only confirm what the app may "
         "do. The separate passphrase is only for an installation without a portal account.",
+    ),
+    Item(
+        "168-start-tiles",
+        "you",
+        "The start page is calmer: each tile is one row with one line of key figures, such as "
+        "your form and its zone. Tap a tile for its details; one is open at a time. The page "
+        "opens with today's advice, and the Form tile opens to fitness, fatigue and form.",
     ),
     Item(
         "373-dates",
@@ -1326,6 +1368,40 @@ ITEMS: tuple[Item, ...] = (
         "lists it with who, when and why.",
     ),
     Item(
+        "382-ai-plan-concepts",
+        "ai",
+        "Concept plans: vibesynergy_plan_concept_open opens a staged plan for a date "
+        "range with the athlete's request and choices; vibesynergy_plan_concept_write "
+        "takes weeks, targets and sessions in the shapes of revision_tune; "
+        "vibesynergy_plan_concept_check runs the plan checks on it as it would be; "
+        "vibesynergy_plan_concept is the preview; vibesynergy_plan_concept_submit "
+        "applies it as one revision with undo (the primary AI coach with approval_id, "
+        "VibeSynergy's own AI coach on the athlete's own comment or reply, an app he "
+        "allowed to apply what he agreed to in the chat; agreements and his own sessions "
+        "become proposals); "
+        "vibesynergy_plan_concept_discard sets it aside. Nothing reaches the plan "
+        "before the submit.",
+    ),
+    Item(
+        "83-ai-kb-rules-proposals",
+        "ai",
+        "vibesynergy_kb_rules gives the text of many active rules in one call (ids, "
+        "article or prefix; unknown ids in missing); vibesynergy_kb_proposals lists the "
+        "knowledge-base proposals with their status and who decided; each version in "
+        "vibesynergy_kb_get names its proposal; "
+        "vibesynergy_coach_handbook(include_rule_text=true) adds rule texts.",
+    ),
+    Item(
+        "382-ai-plan-check",
+        "ai",
+        "vibesynergy_plan_check checks the stored plan, whoever made it, against the plan "
+        "builder's invariants: the whole plan, from_week/to_week or one revision_id. Each "
+        "finding gives where, what was found, the rule it rests on and a severity (worth a "
+        "look, likely a problem); not_checked says what could not be read reliably. The "
+        "plan writes and revision_tune return findings for the weeks they touched. "
+        "Information only: nothing is refused.",
+    ),
+    Item(
         "169-update-limit",
         "you",
         'Settings → AI coach has a tick box "Limit updates to n per day", on by default with '
@@ -1346,6 +1422,36 @@ ITEMS: tuple[Item, ...] = (
         "Health pages had: the same choices, from 7 days to all time or your own dates. "
         "Training → Form and Performance use it too, one choice for all charts on the page, "
         "and each page remembers what you chose last.",
+    ),
+    Item(
+        "382-chat",
+        "you",
+        "Chat with your AI coach from every page: the speech-bubble button at the top "
+        "opens it. Ask about your training, your plan or how you feel; what you ask it to "
+        "change is done at once and shows an Undo. What you type stays until you send it, "
+        "the answer comes in as it is written, and each answer shows what it cost.",
+    ),
+    Item(
+        "382-ai-chat-history",
+        "ai",
+        "vibesynergy_chat_history reads the athlete's chat with the AI coach in "
+        "VibeSynergy: the rolling summary and a page of messages with what each answer "
+        "did and its undo.",
+    ),
+    Item(
+        "325-closing-line",
+        "you",
+        "Every text VibeSynergy publishes on Strava or Garmin now ends with a link to "
+        "VibeSynergy and its slogan, in English. It cannot be switched off or changed, so "
+        "the opening and closing line settings are gone. Texts already published change at "
+        "their next publication; restoring your own text removes the block with the line.",
+    ),
+    Item(
+        "325-ai-closing-line",
+        "ai",
+        "Published activity blocks end with a fixed closing line (product link and slogan). "
+        "vibesynergy_activity_publication_preview and vibesynergy_activity_publish show it in "
+        "the text; the publication opener and closer settings are removed.",
     ),
 )
 

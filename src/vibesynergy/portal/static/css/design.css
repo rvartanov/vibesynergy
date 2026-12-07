@@ -307,14 +307,17 @@ a.week-day:hover { background: var(--wash); }
   .dash-blocks, .dash-flow, .dash-block-group { gap: var(--space-3); }
 }
 .dash-block-title { margin: 0 0 var(--space-2); }
-/* A start-page block folds to its heading: the heading is the button (disclosure
-   pattern), the same chevron as .collapsible; a one-line summary may stay visible. */
-.dash-collapse { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; width: 100%; min-height: var(--control); display: flex; align-items: center; gap: var(--space-2); text-align: start; cursor: pointer; }
-.dash-collapse::after { content: "\25BE"; content: "\25BE" / ""; margin-left: auto; padding-left: var(--space-2); color: var(--focus); transition: transform 150ms ease; transform: rotate(180deg); }
-.dash-block[data-collapsed] .dash-collapse::after { transform: none; }
-.dash-block[data-collapsed] h2 ~ :not(.dash-keep-line):not(:has(.dash-keep-line)),
-.dash-block[data-collapsed] h2 ~ :has(.dash-keep-line) :not(.dash-keep-line, .dash-keep-line *, :has(.dash-keep-line)) { display: none; }
-@media (prefers-reduced-motion: reduce) { .dash-collapse::after { transition: none; } }
+/* A start-page tile (dash_tile.js, #168): one row of the "dash-tiles" accordion. Closed, its
+   title and one line of key figures (a `[data-summary]`, cut with an ellipsis by the rule below); open, the
+   line gives way to the details. The chevron is the one of .collapsible. */
+.dash-fold > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); min-height: var(--control); }
+.dash-fold > summary::-webkit-details-marker { display: none; }
+.dash-fold > summary > .dash-tile-title { grid-column: 1; margin: 0; }
+.dash-fold > summary::after { grid-column: 2; grid-row: 1 / span 2; }
+.dash-tile-line { grid-column: 1; color: var(--secondary); font-weight: 400; }
+.dash-tile-line:empty, .dash-fold[open] > summary > .dash-tile-line { display: none; }
+.dash-tile-body { margin-top: var(--space-2); }
+.dash-today .dash-tile-line { color: var(--ink); font-weight: 600; }
 .dash-block-plain .tiles { margin-top: 0; }
 /* Get started: three steps with their state; the first one still to do is the main action.
    A disclosure, closed on a phone (the page decides), so it costs one line there. */
@@ -590,12 +593,12 @@ table.activities td { vertical-align: middle; }
    A visible chevron on the right, so a closed block reads as one that opens. */
 .collapsible > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); font-weight: 600; }
 .collapsible > summary::-webkit-details-marker { display: none; }
-.collapsible > summary::after { content: "\25BE"; content: "\25BE" / ""; margin-left: auto; padding-left: var(--space-2); color: var(--focus); transition: transform 150ms ease; }
-.collapsible[open] > summary::after { transform: rotate(180deg); }
+.collapsible > summary::after, .dash-fold > summary::after { content: "\25BE"; content: "\25BE" / ""; margin-left: auto; padding-left: var(--space-2); color: var(--focus); transition: transform 150ms ease; }
+.collapsible[open] > summary::after, .dash-fold[open] > summary::after { transform: rotate(180deg); }
 .collapsible > summary .sub { font-weight: 400; }
 /* A one-line summary after the title (#334) stays on that line, cut with an ellipsis, so a closed row keeps its height. */
-.collapsible > summary > [data-summary] { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .collapsible > summary::after { transition: none; } }
+.collapsible > summary > [data-summary], .dash-fold > summary > [data-summary] { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .collapsible > summary::after, .dash-fold > summary::after { transition: none; } }
 
 
 /* Coach messages: the verdict per session */
@@ -677,6 +680,38 @@ a.foot-link { display: inline-flex; align-items: center; }
 .quick-dialog::backdrop { background: rgb(0 0 0 / 40%); }
 .quick-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
 .quick-head h2 { margin: 0; }
+/* The chat with the AI coach (#382): one window over every page, from the header. On a phone
+   it fills the screen above the keyboard (--chat-height and --chat-top follow the visible
+   part, visualViewport); on a wider
+   screen it is a panel on the right. The log scrolls; the message field stays at the bottom. */
+.chat-dialog { box-sizing: border-box; width: 100vw; max-width: 100vw; height: var(--chat-height, 100dvh); max-height: none; top: var(--chat-top, 0px); bottom: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: var(--surface); color: var(--ink); }
+.chat-dialog::backdrop { background: rgb(0 0 0 / 40%); }
+.chat-frame { display: flex; flex-direction: column; height: 100%; padding: var(--space-3); padding-bottom: max(var(--space-3), env(safe-area-inset-bottom, 0px)); box-sizing: border-box; gap: var(--space-2); }
+.chat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.chat-head h2 { margin: 0; }
+.chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-1); border-radius: var(--radius); }
+.chat-log:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-msg { max-width: 88%; min-width: 0; }
+.chat-msg p { margin: 0; }
+.chat-mine { align-self: flex-end; background: var(--subtle); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
+.chat-coach { align-self: flex-start; }
+.chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-msg .chat-doing, .chat-msg .chat-note, .chat-msg .chat-meta, .chat-msg .chat-tools { margin-top: var(--space-1); }
+.chat-meta { text-align: end; }
+.chat-coach .chat-meta { text-align: start; }
+.chat-tools { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: grid; gap: var(--space-1); }
+.chat-tools li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.chat-tools a { text-decoration: underline; }
+.chat-form { display: grid; gap: var(--space-1); }
+.chat-form[hidden], .chat-state[hidden] { display: none; }
+.chat-input { box-sizing: border-box; width: 100%; min-height: var(--control); max-height: 40vh; resize: vertical; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2); }
+.chat-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.chat-status { margin: 0 auto 0 0; flex: 1 1 10rem; min-width: 0; }
+.chat-state .notice { margin: 0; }
+@media (min-width: 768px) {
+  .chat-dialog { width: min(460px, 100vw); height: 100vh; margin: 0 0 0 auto; border-left: 1px solid var(--line); }
+}
+
 /* The preview before your own plan change (#245): what changes, then Carry out, Save as draft
    or Cancel. The same dialog frame as Quick add, wider for the week table. */
 .plan-preview-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); padding: var(--space-3); }

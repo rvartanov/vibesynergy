@@ -771,6 +771,18 @@ quickDialog?.addEventListener("close", () => {
   window.dispatchEvent(new CustomEvent("vibesynergy-diary-changed"));
 });
 
+// The chat with the AI coach (#382): one window over every page, from the header.
+const chatButton = header.querySelector(".chat-open");
+const openChat = () => import("./chat.js").then((chat) => chat.openChat(chatButton));
+function chatWasOpen() {
+  try {
+    return sessionStorage.getItem("vibesynergy-chat-open") === "1";
+  } catch {
+    return false;
+  }
+}
+chatButton?.addEventListener("click", openChat);
+
 // "/" opens Search from anywhere, unless you are typing in a field.
 document.addEventListener("keydown", (event) => {
   if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -794,6 +806,7 @@ function labelHeader() {
   label("a.inbox-link:not(.search-link)", t("Waiting for you"));
   label("a.search-link", t("Search (/)"));
   label(".quick-add", t("Quick add"));
+  label(".chat-open", t("Chat with the AI coach"));
   const bug = document.querySelector(".foot .bug-report");
   if (bug) {
     bug.textContent = t("Report a bug");
@@ -821,6 +834,8 @@ loadPrefs().then(async (prefs) => {
   await openPending();
   render();
   checkVersion();
+  // The chat was open when the browser put the page away: it opens again (#382).
+  if (chatButton?.isConnected && chatWasOpen()) openChat();
 });
 // The language changed in Settings: everything again.
 window.addEventListener("vibesynergy-language", async (event) => {

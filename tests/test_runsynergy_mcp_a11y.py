@@ -1,0 +1,89 @@
+"""The RunSynergy card and its messages in a real browser (#166): linked with roles per group,
+Unlink by keyboard, a message under Waiting for you, axe clean and nothing wider than a
+phone. A fake RunSynergy and made-up groups only."""
+
+import json
+import time
+
+from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from runsynergy_mcp_fake import BASE, FakeRunSynergy
+
+from vibesynergy.core import config_edit
+from vibesynergy.portal import prefs
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.sources.runsynergy import mcp_link
+
+
+def _clean(page, width: int) -> None:
+    violations = run_axe(page)
+    assert not violations, json.dumps(violations, indent=2)
+    wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    assert wide <= 1, f"the page scrolls sideways at {width}px"
+
+
+def _linked(runtime, fake: FakeRunSynergy) -> None:
+    """A link as the OAuth flow leaves it, with tokens the fake knows."""
+    store = mcp_link.store_for(runtime.settings.secrets_dir)
+    server = mcp_link.discover(BASE, fake.sync_client())
+    fake.access["access-made-up"] = 1
+    fake.refresh["refresh-made-up"] = 1
+    store.set(mcp_link.CLIENT, {"client_id": "client-1", "redirect_uri": "x", "issuer": BASE})
+    store.set(mcp_link.SERVER, server)
+    store.set(
+        mcp_link.TOKENS,
+        {
+            "access_token": "access-made-up",
+            "refresh_token": "refresh-made-up",
+            "expires_at": time.time() + 3600,
+        },
+    )
+    config_edit.apply_changes(
+        runtime.settings.config_path, {"sources": {"runsynergy": {"enabled": True}}}
+    )
+
+
+def test_runsynergy_card_and_messages_by_keyboard(runtime, monkeypatch):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    fake = FakeRunSynergy()
+    fake.install(monkeypatch)
+    _linked(runtime, fake)
+    runtime.sync.sync("runsynergy")
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        for width in (1280, 375):
+            context = browser.new_context(viewport={"width": width, "height": 800})
+            context.add_init_script(axe_script())
+            page = context.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
+            page.goto(f"{base}/#/inbox")
+            message = page.locator("[data-runsynergy-message]").first
+            message.wait_for()
+            assert "Run group" in message.inner_text()
+            _clean(page, width)
+            page.goto(f"{base}/#/settings/sources")
+            roles = page.locator("[data-runsynergy-roles]")
+            roles.wait_for(state="attached")
+            assert "Run group: loper" in roles.inner_text()
+            assert "Track group: coach" in roles.inner_text()
+            roles.scroll_into_view_if_needed()
+            _clean(page, width)
+            assert not errors, errors
+            context.close()
+        # Unlink by keyboard, after the confirmation.
+        context = browser.new_context(viewport={"width": 375, "height": 800})
+        page = context.new_page()
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.goto(f"{base}/#/settings/sources")
+        unlink = page.locator("[data-unlink-runsynergy]")
+        unlink.wait_for(state="attached")
+        unlink.focus()
+        page.keyboard.press("Enter")
+        page.locator("[data-connect-runsynergy]").wait_for(state="attached")
+        assert not mcp_link.linked(mcp_link.store_for(runtime.settings.secrets_dir))
+        assert fake.revoked == {1}
+        context.close()
+        browser.close()

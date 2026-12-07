@@ -100,7 +100,7 @@ export function formHtml(fitness, projection, { note = "" } = {}) {
 export function mountForm(root, fitness, projection) {
   const el = root.querySelector(".form-chart");
   if (el && hasLoad(fitness)) {
-    fitnessChart(el, fitness.rows || [], { projection, zoneText, rowZones: fitness.row_zones || null, zones: FORM_ZONES_CHART });
+    fitnessChart(el, fitness.rows || [], { projection, zoneText, rowZones: fitness.row_zones || null, zones: FORM_ZONES_CHART, deepTsb: fitness.form_bands?.deep_tsb });
   }
 }
 
@@ -121,17 +121,29 @@ function change(now, before) {
   return t("{diff} on a week ago", { diff: `${diff > 0 ? "+" : ""}${number(diff, Math.abs(diff) < 10 ? 1 : 0)}` });
 }
 
+const signedForm = (v) => (isNum(v) ? `${v > 0 ? "+" : ""}${number(v)}` : "–");
+
 /**
- * The tile's body after its heading. Folded: today's form with its zone and meaning, and
- * fitness and fatigue with the change on a week ago. Open: the last six weeks with the
- * projection to the races (drawn by mountFormTileChart), the ramp rate, this week's load per
- * sport, where the numbers come from and the way to Training → Form.
+ * The closed tile's one line (html): today's form and its zone, the zone as a chip with its
+ * name (never colour alone). The zone is named by the server from the knowledge base's
+ * bounds; without one, only the number.
+ */
+export function formTileLine(load) {
+  const found = FORM_ZONE[load?.form_zone];
+  const chip = found ? ` · <span class="chip ${CHIP_CLASS[ZONE_ROLE[load.form_zone]] || ""}" data-form-zone="${esc(load.form_zone)}">${esc(t(found[0]))}</span>` : "";
+  return `${esc(t("Form {tsb}", { tsb: signedForm(load?.tsb) }))}${chip}`;
+}
+
+/**
+ * The open tile: today's form with its zone and meaning, fitness and fatigue with the change
+ * on a week ago, the last six weeks with the projection to the races (drawn by
+ * mountFormTileChart), the ramp rate, this week's load per sport, where the numbers come from
+ * and the way to Training → Form.
  */
 export function formTileHtml(load, { linkForm = true } = {}) {
-  const signed = (v) => (isNum(v) ? `${v > 0 ? "+" : ""}${number(v)}` : "–");
   const chip = zoneChipHtml(load.form_zone);
-  const zoneLine = `<p class="dash-keep-line dash-form-zone">${esc(t("Form {tsb}", { tsb: signed(load.tsb) }))}${chip ? ` · ${chip}` : ""}</p>`;
-  const numbers = `<dl class="dash-form-numbers dash-keep-line">
+  const zoneLine = `<p class="dash-form-zone">${esc(t("Form {tsb}", { tsb: signedForm(load.tsb) }))}${chip ? ` · ${chip}` : ""}</p>`;
+  const numbers = `<dl class="dash-form-numbers">
       <div><dt>${esc(t("Fitness"))}</dt><dd>${esc(number(load.ctl))} <span class="sub">${esc(change(load.ctl, load.ctl_7d_ago))}</span></dd></div>
       <div><dt>${esc(t("Fatigue"))}</dt><dd>${esc(number(load.atl))} <span class="sub">${esc(change(load.atl, load.atl_7d_ago))}</span></dd></div>
     </dl>`;
@@ -164,7 +176,7 @@ export async function mountFormTileChart(host, stale) {
     const zoned = (data.fitness.row_zones || []).some(Boolean);
     host.innerHTML = `${fitnessLegendHtml({ projection, zones: zoned ? FORM_ZONES_CHART : null })}
       <div class="chart pmc form-chart dash-form-chart" role="img" aria-label="${esc(t("Fitness, fatigue and form over the last six weeks and projected to the races"))}"></div>`;
-    fitnessChart(host.querySelector(".form-chart"), data.fitness.rows || [], { projection: data.projection, zoneText, rowZones: data.fitness.row_zones || null, zones: FORM_ZONES_CHART });
+    fitnessChart(host.querySelector(".form-chart"), data.fitness.rows || [], { projection: data.projection, zoneText, rowZones: data.fitness.row_zones || null, zones: FORM_ZONES_CHART, deepTsb: data.fitness.form_bands?.deep_tsb });
   } catch (error) {
     if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
   }

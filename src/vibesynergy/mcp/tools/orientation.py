@@ -39,6 +39,16 @@ from vibesynergy.query import plan as plan_q
 log = logging.getLogger(__name__)
 # vibesynergy_model_runs(model_id=AI_COACH_RUNS): the AI coach's cost and cache report (#260).
 AI_COACH_RUNS = "ai_coach"
+# The built-in chat (#382): the plan changes the athlete asks for there are applied at once
+# and recorded with their undo, named after this "app" in the change log.
+CHAT_APP = "AI coach (chat)"
+CHAT_TURN_TOOLS = (
+    "vibesynergy_plan_session_set",
+    "vibesynergy_plan_session_move",
+    "vibesynergy_plan_session_skip",
+    "vibesynergy_plan_week_set",
+    "vibesynergy_plan_target_set",
+)
 
 
 def register(kit: ToolKit) -> None:
@@ -119,7 +129,9 @@ def register(kit: ToolKit) -> None:
         )
 
     @tool(READ, "read")
-    def vibesynergy_coach_handbook(include_protocol: bool = True) -> dict[str, Any]:
+    def vibesynergy_coach_handbook(
+        include_protocol: bool = True, include_rule_text: bool = False
+    ) -> dict[str, Any]:
         """Read this first when you coach. The coach protocol (docs/COACH_PROTOCOL.md) for
         any AI coach: roles and what needs the athlete's akkoord, the morning, evening, weekly and
         insight runs, tool order, idempotency keys, privacy rules for public text, replies
@@ -134,7 +146,9 @@ def register(kit: ToolKit) -> None:
         primary AI coach or advisory AI coach), what that role may write, the author
         suffix for your idempotency keys and plan_horizon (the days, from today, that the
         AI coach adapts daily and may fill; the athlete sets it). include_protocol=false
-        returns only the index and protocol_version, for later runs.
+        returns only the index and protocol_version, for later runs. include_rule_text=true
+        puts each active rule's text in knowledge.rules, so one call gives every rule (or
+        read a selection with vibesynergy_kb_rules).
         """
         from vibesynergy.mcp import roles
 
@@ -144,6 +158,7 @@ def register(kit: ToolKit) -> None:
             engine,
             scopes=current_scopes(),
             include_protocol=include_protocol,
+            include_rule_text=include_rule_text,
             rt=rt,
             connection={
                 "role": role,
@@ -371,36 +386,142 @@ def register(kit: ToolKit) -> None:
                 raise ToolError(str(exc)) from exc
         else:
             found = {**found, "replay": True}
+        return _applied(found, name, cleaned), []
+
+    def _applied(found: dict[str, Any], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """The answer for a change applied from a chat (#319, #382): done, with its undo,
+        and the plan checks' findings for the weeks it touched (not on a replay)."""
         result = found.get("result") or {}
-        return (
-            envelope(
-                {
-                    **result,
-                    "status": "applied",
-                    "written": True,
-                    "change_id": found["id"],
-                    "version": found.get("version"),
-                    "replay": bool(found.get("replay")),
-                    "confirmation": found.get("confirmation"),
-                    "link": f"#/inbox?change={found['id']}",
-                    "undo": {
-                        "how": "The athlete undoes it under Waiting for you (Undo on this "
-                        "change, at link). If he asks you to, send this call with his new "
-                        "agreement (athlete_confirmed, confirmation).",
-                        "call": found.get("undo"),
-                    },
-                    "note": (
-                        "Sent before with this idempotency key: nothing changed again. "
-                        if found.get("replay")
-                        else ""
-                    )
-                    + "Applied as agreed in the chat; the plan's change log shows your app, "
-                    "'agreed in chat' and the athlete's words. Tell the athlete it is done "
-                    "and that he can undo it.",
-                }
-            ),
-            [],
+        if not found.get("replay"):
+            result = _with_findings(name, arguments, dict(result))
+        return envelope(
+            {
+                **result,
+                "status": "applied",
+                "written": True,
+                "change_id": found["id"],
+                "version": found.get("version"),
+                "replay": bool(found.get("replay")),
+                "confirmation": found.get("confirmation"),
+                "link": f"#/inbox?change={found['id']}",
+                "undo": {
+                    "how": "The athlete undoes it under Waiting for you (Undo on this "
+                    "change, at link). If he asks you to, send this call with his new "
+                    "agreement (athlete_confirmed, confirmation).",
+                    "call": found.get("undo"),
+                },
+                "note": (
+                    "Sent before with this idempotency key: nothing changed again. "
+                    if found.get("replay")
+                    else ""
+                )
+                + "Applied as agreed in the chat; the plan's change log shows your app, "
+                "'agreed in chat' and the athlete's words. Tell the athlete it is done "
+                "and that he can undo it.",
+            }
         )
+
+    def _chat_turn() -> dict[str, Any] | None:
+        """The built-in chat's turn this call belongs to (#382), else None: what the athlete
+        asks there is his own request."""
+        from vibesynergy.coach_runner import contract as harness_contract
+
+        run = harness_contract.current_run() or {}
+        return run if run.get("task") == "chat" and run.get("message_id") else None
+
+    def _chat_turn_apply(
+        name: str, arguments: dict[str, Any], reason: str, turn: dict[str, Any]
+    ) -> dict[str, Any]:
+        """A plan change the athlete asked for in the built-in chat (#382): applied at once
+        as his own request, recorded like a change agreed in an app's chat (#319), so the
+        coach feed and Waiting for you show it with Undo. Only a change that cannot be made
+        is refused (``chat_approval.VALIDITY``: a past day, beyond the plan horizon, a
+        running revision), with the reason. The coaching checks (``chat_approval.FINDINGS``:
+        a week's phase, kind or hours, the day's safety rules, a higher weekly target) never
+        refuse: they come back as ``coaching_findings`` for the AI coach to weigh with the
+        athlete."""
+        import hashlib
+        import json
+
+        from vibesynergy.query import chat_approval, horizon
+
+        cleaned = {k: v for k, v in arguments.items() if v is not None}
+        digest = hashlib.sha256(
+            json.dumps([name, cleaned], sort_keys=True, default=str).encode()
+        ).hexdigest()[:16]
+        key = f"chat-{turn['message_id']}-{digest}"
+        author = current_author() or "mcp"
+        # The plan log's words: the athlete's message that asked for it, when it fits; else
+        # a neutral line that names that message in the chat.
+        words = " ".join(str(turn.get("request") or "").split())
+        if not words or len(words) > chat_approval.CONFIRMATION_LIMIT:
+            words = f"Asked in the chat (message {turn['message_id']})"
+        findings: list[str] = []
+        try:
+            found = chat_approval.replay(engine, author, key, name, cleaned)
+            if found is None:
+                day = today()
+                why = chat_approval.blockers(
+                    rt,
+                    name,
+                    cleaned,
+                    confirmation=words,
+                    today=day,
+                    horizon=horizon.window(rt.settings.data_dir, day),
+                    revision_running=_revision_running() is not None,
+                )
+                refused = [c for c in why if c in chat_approval.VALIDITY]
+                if refused:
+                    raise ToolError(
+                        "Not changed: "
+                        + chat_approval.held_text(refused)
+                        + ". Tell the athlete why, and what can be done instead."
+                    )
+                findings = [chat_approval.FINDINGS[c] for c in why if c in chat_approval.FINDINGS]
+                found = chat_approval.apply(
+                    rt,
+                    tool=name,
+                    arguments=cleaned,
+                    reason=reason,
+                    confirmation=words,
+                    key=key,
+                    author=author,
+                    app=CHAT_APP,
+                )
+            else:
+                found = {**found, "replay": True}
+        except chat_approval.ChatError as exc:
+            raise ToolError(str(exc)) from exc
+        out = _applied(found, name, cleaned)
+        if findings:
+            out["data"]["coaching_findings"] = findings
+            out["data"]["note"] += (
+                " Findings for you to weigh: tell the athlete what you see in them, and adapt "
+                "the change or ask him."
+            )
+        return out
+
+    # The plan writes whose result carries the plan checks' findings for the weeks they
+    # touched (#382): information for the AI coach to weigh, never a refusal.
+    findings_tools = frozenset(
+        {
+            "vibesynergy_plan_session_set",
+            "vibesynergy_plan_session_move",
+            "vibesynergy_plan_week_set",
+        }
+    )
+
+    def _with_findings(name: str, arguments: dict[str, Any], out: Any) -> Any:
+        if name not in findings_tools or not isinstance(out, dict):
+            return out
+        from vibesynergy.query import plan_checks
+
+        days = [arguments.get("date"), out.get("date"), out.get("from_date")]
+        weeks = [arguments.get("week")] if name == "vibesynergy_plan_week_set" else []
+        return {
+            **out,
+            "findings": plan_checks.after_write(engine, rt.settings.data_dir, days, weeks),
+        }
 
     def _plan_write(
         name: str,
@@ -421,6 +542,9 @@ def register(kit: ToolKit) -> None:
 
         author = current_author() or "mcp"
         held_because: list[str] = []
+        turn = _chat_turn()
+        if turn is not None and name in CHAT_TURN_TOOLS:
+            return _chat_turn_apply(name, arguments, reason, turn)
         if chat and chat.get("confirmed"):
             applied, held_because = _chat_apply(name, arguments, reason, approval_id, chat)
             if applied is not None:
@@ -479,6 +603,7 @@ def register(kit: ToolKit) -> None:
                 }
             )
         out = plan_proposals.execute(engine, name, arguments, author=author, reason=reason, rt=rt)
+        out = _with_findings(name, arguments, out)
         plan_model.mirror_soon(rt.jobs)
         warnings = out.pop("warnings", None) if name in limits.TOOLS else None
         return envelope(out, warnings=warnings) if warnings else envelope(out)
@@ -865,6 +990,43 @@ def register(kit: ToolKit) -> None:
                 raise ToolError(str(exc)) from exc
         return envelope({"revisions": plan_revision.latest(engine, limit), "progress": progress})
 
+    @tool(READ, "read")
+    def vibesynergy_plan_check(
+        revision_id: int | None = None,
+        from_week: int | None = None,
+        to_week: int | None = None,
+    ) -> dict[str, Any]:
+        """Check the plan as it is now against the plan invariants (#382): the same checks
+        the plan builder's audit runs, here on any plan, whoever made it (the builder, you,
+        another app, the athlete by hand). Information for you to weigh with the athlete:
+        no finding blocks, refuses or changes anything. revision_id: only the weeks that
+        revision touched; from_week and to_week: a range of plan weeks; neither: the whole
+        plan. Per finding: id (the invariant), where (week, monday, date, session_id, name;
+        also_on: other days with the same session text), found (what was found, en and nl),
+        seen (the raw line), check (the invariant in one line), severity ("likely a problem"
+        or "worth a look"), named (the plan's own notes already tell the athlete) and
+        rests_on (the knowledge-base rule, its value and reason, or the athlete's setting).
+        not_checked lists each invariant that did not run, or ran on part of the plan, with
+        what it lacks (a stored plan keeps no session roles for hand-written sessions, for
+        instance). The plan writes return the findings for the weeks they touched as
+        findings; call this for the whole picture."""
+        from vibesynergy.query import plan_checks
+
+        weeks = None
+        if from_week is not None or to_week is not None:
+            low = from_week if from_week is not None else 1
+            high = to_week if to_week is not None else 10**6
+            if high < low:
+                raise ToolError("to_week comes before from_week")
+            weeks = (low, high)
+        try:
+            found = plan_checks.check(
+                engine, rt.settings.data_dir, revision=revision_id, weeks=weeks
+            )
+        except LookupError as exc:
+            raise ToolError(str(exc)) from exc
+        return envelope(found)
+
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_revision_revert(
         reason: str,
@@ -929,13 +1091,7 @@ def register(kit: ToolKit) -> None:
         before today, an ended week, an agreement or the athlete's own session."""
         from vibesynergy.coach_runner import contract as harness_contract
         from vibesynergy.coach_runner.runner import RUNNER_AUTHOR
-        from vibesynergy.query import (
-            plan_revision,
-            self_contained,
-            workout_library,
-            workout_method,
-            workout_rerender,
-        )
+        from vibesynergy.query import plan_concepts, plan_revision
 
         under = harness_contract.current_run()
         if not under or under.get("task") != "replan":
@@ -946,73 +1102,12 @@ def register(kit: ToolKit) -> None:
             )
         if not (reason or "").strip():
             raise ToolError("a reason is required")
-        method = None
-        items: list[dict[str, Any]] = []
-        for raw in sessions or []:
-            if not isinstance(raw, dict):
-                raise ToolError("each session is an object")
-            ident = raw.get("session_id") or raw.get("id")
-            if raw.get("remove"):
-                if not ident:
-                    raise ToolError("a session to take out needs its session_id")
-                items.append({"id": str(ident), "remove": True})
-                continue
-            if not raw.get("date"):
-                raise ToolError("each session needs a date")
-            name = str(raw.get("name") or "").strip()
-            sport = raw.get("sport")
-            description = str(raw.get("description") or "")
-            template = None
-            if raw.get("template_id"):
-                if description.strip():
-                    raise ToolError("pass description or template_id, not both")
-                method = method or workout_method.load(engine)
-                try:
-                    built = workout_library.render(
-                        str(raw["template_id"]), "nl", method, **(raw.get("template_params") or {})
-                    )
-                except (TypeError, ValueError) as exc:
-                    raise ToolError(str(exc)) from exc
-                description = built["text"]
-                name = name or built["name"]
-                sport = sport or built["type"]
-                template = workout_rerender.stamp(built, method, "nl")
-            elif not description.strip():
-                raise ToolError("each session needs a description or a template_id")
-            if not name:
-                raise ToolError("each session needs a name")
-            try:
-                self_contained.refuse(description)
-            except ValueError as exc:
-                raise ToolError(str(exc)) from exc
-            items.append(
-                {
-                    "id": str(ident) if ident else None,
-                    "date": _date(str(raw["date"])),
-                    "name": name,
-                    "sport": sport,
-                    "description": description,
-                    "slot": raw.get("slot"),
-                    "template": template,
-                    "layer": "season",
-                }
+        try:
+            items, week_items, target_items = plan_concepts.parse_items(
+                engine, sessions=sessions, weeks=weeks, targets=targets
             )
-        week_items = []
-        for raw in weeks or []:
-            if not isinstance(raw, dict) or not raw.get("monday"):
-                raise ToolError("each week needs its monday")
-            week_items.append(
-                {"monday": _date(str(raw["monday"]))}
-                | {k: raw[k] for k in ("note", "phase", "kind", "hours") if k in raw}
-            )
-        target_items = []
-        for raw in targets or []:
-            if not isinstance(raw, dict) or not raw.get("monday") or not raw.get("sport"):
-                raise ToolError("each target needs its monday and sport")
-            target_items.append(
-                {"monday": _date(str(raw["monday"])), "sport": raw["sport"]}
-                | {k: raw.get(k) for k in ("time_s", "distance_m", "load")}
-            )
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
         day = today()
         horizon_end = (
             _date(str(under["horizon_end"]))
@@ -1020,6 +1115,11 @@ def register(kit: ToolKit) -> None:
             else day + timedelta(days=8)
         )
         out: dict[str, Any] = {"revision": under.get("revision"), "changed": None}
+        from vibesynergy.query import plan_checks
+
+        # The days of the sessions this call removes or moves, before it does (#382): the
+        # weeks they leave are checked too.
+        left = plan_checks.session_dates(engine, [i["id"] for i in items if i.get("id")])
         try:
             if items or week_items or target_items:
                 if under.get("revision"):
@@ -1053,6 +1153,15 @@ def register(kit: ToolKit) -> None:
                     "changed": found.get("counts"),
                     "flags": found.get("flags"),
                     "weeks": found.get("weeks"),
+                    # The plan checks on the weeks this call touched (#382): information.
+                    "findings": plan_checks.after_write(
+                        engine,
+                        rt.settings.data_dir,
+                        [i.get("date") for i in items]
+                        + left
+                        + [i["monday"] for i in week_items]
+                        + [i["monday"] for i in target_items],
+                    ),
                 }
                 # No mirror here: the run queues one mirror of the whole revision when it
                 # ends (``replan.after_run``, #229 phase 4).

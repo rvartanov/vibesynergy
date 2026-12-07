@@ -1,5 +1,8 @@
 """Phone dashboard: today's advice and plan fill the first screen, the check-in follows.
 
+The other tiles are one row each of a one-open accordion (#168): closed, a title and one live
+line of key figures; opening one closes the one that was open; nothing runs sideways.
+
 The start page leads with today's advice (docs/design/README.md, route map): the
 advice-and-plan card must fit in the first screen of a 390x844 phone, and the check-in card
 comes right after it, starting inside that first screen so it is in view without searching.
@@ -89,6 +92,12 @@ def _seed(rt: Runtime) -> None:
     unify.rebuild(rt.engine)
 
 
+def _open_tiles(page) -> list[str]:
+    return page.eval_on_selector_all(
+        "details[data-tile][open]", "els => els.map((el) => el.dataset.tile)"
+    )
+
+
 def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
@@ -139,14 +148,35 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
                     (sel) => document.querySelector(sel)?.getBoundingClientRect().top ?? null)"""
             )
             assert None not in tops and tops == sorted(tops), tops
-            # Folded by default, Coming up still shows the next days; the week its summary.
-            assert page.get_attribute("[data-collapse='upcoming']", "aria-expanded") == "false"
-            assert page.locator("[data-block='upcoming'] .dash-upcoming > li").first.is_visible()
-            # The Form tile (#230): folded, the zone and fitness and fatigue; opened, the
-            # six-week chart is drawn.
+            # Only today's advice is open. Every other tile is closed to a title and one
+            # line, the line on one row (cut, never wrapped or running sideways).
+            assert _open_tiles(page) == ["advice"]
+            lines = page.evaluate(
+                """() => [...document.querySelectorAll('details[data-tile]:not([open])')].map(
+                    (d) => {
+                        const line = d.querySelector('[data-tile-line]');
+                        const box = line.getBoundingClientRect();
+                        const tall = parseFloat(getComputedStyle(line).lineHeight) * 1.5;
+                        return [d.dataset.tile, line.textContent.trim(), box.height <= tall,
+                            box.right <= window.innerWidth];
+                    })"""
+            )
+            assert {tile for tile, *_ in lines} >= {"recovery", "form", "week", "upcoming"}
+            for tile, text, one_row, inside in lines:
+                assert text and one_row and inside, (tile, text, one_row, inside)
+            # Coming up's line comes in when it has loaded: the next day with a plan.
+            upcoming = page.locator("[data-block='upcoming'] [data-tile-line]")
+            deadline = time.time() + 20
+            while "Long run" not in upcoming.inner_text() and time.time() < deadline:
+                time.sleep(0.1)
+            assert "Long run" in upcoming.inner_text()
+            assert not page.locator("[data-block='upcoming'] .dash-upcoming").is_visible()
+            # The Form tile (#230): closed, form and its zone; open, fitness, fatigue and form
+            # with the six-week chart.
             form = page.locator("[data-block='form']")
             assert form.count() == 1
-            assert form.locator(".dash-form-numbers").is_visible()
+            assert form.locator("[data-tile-line]").inner_text().startswith("Form")
+            assert not form.locator(".dash-form-numbers").is_visible()
             assert not form.locator("[data-form-chart-host]").is_visible()
             # One "Updated · Refresh" in the header (#266), no second one on the page or
             # at the bottom.
@@ -174,10 +204,27 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
                     found = True
                     break
             assert found, seen
-            page.click("[data-collapse='form']")
+            page.click("details[data-tile='form'] > summary")
             form.locator(".dash-form-chart svg").first.wait_for(timeout=20000)
+            assert form.locator(".dash-form-numbers").is_visible()
+            # One open at a time: the advice closed to its line, still on the first screen.
+            assert _open_tiles(page) == ["form"]
+            advice_line = page.locator("[data-block='advice'] [data-tile-line]")
+            assert advice_line.is_visible()
+            # Opening scrolls the opened tile's title into view at once.
+            title = page.locator("#dash-form-title").bounding_box()
+            assert title is not None and 0 <= title["y"] <= PHONE["height"], title
+            width = page.evaluate("() => document.documentElement.scrollWidth")
+            assert width <= PHONE["width"], width
             violations = run_axe(page)
             assert not violations, violations
+            # Keyboard: Enter on a closed tile's title opens it and closes the form tile.
+            page.focus("details[data-tile='recovery'] > summary")
+            page.keyboard.press("Enter")
+            deadline = time.time() + 10
+            while _open_tiles(page) != ["recovery"] and time.time() < deadline:
+                time.sleep(0.1)
+            assert _open_tiles(page) == ["recovery"]
             # A header warning gets its own row: it used to sit on top of the name.
             page.evaluate(
                 """() => {

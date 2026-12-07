@@ -1,7 +1,8 @@
 <!-- Seed of the knowledge-base article `workout-method` (#142). The knowledge base is the live
-source: migration 0058 copies this file in once, when the article is missing, and from then on
-the article changes only through the knowledge base (a proposal the athlete approves). A later
-edit of this file does not change an install's article. The leading comment is not copied. -->
+source: migration 0058 copies this file in once, when the article is missing. A later edit of
+this file reaches an install only through the seed sync (`vibesynergy kb sync`, #331), which
+merges it with the install's own edits and never overwrites them. It holds the shared templates
+of the training methods (#253). The leading comment is not copied. -->
 # Trainingsmethode: waarden van de workoutbibliotheek
 
 ## Wat dit is
@@ -51,7 +52,13 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   `sets = "sets"` vaker: één keer per `round_minutes`. `code` is een Garmin-oefening (de
   rekoefeningen staan onder `WARM_UP`) of `timed` voor een stap zonder Garmin-oefening (een
   tijd en de tekst, zoals foamrollen). Materiaal (matje, band, foamroller) noem je in `cue`
-  of `label`; het komt als regel "Materiaal: …" bovenaan.
+  of `label`; het komt als regel "Materiaal: …" bovenaan. Elk `mobility_*`-sjabloon met
+  oefeningen is een sessie van de bibliotheek. Er zijn vier soorten (#292): een blok in of na
+  kracht (`mobility_block_*`), een korte losse sessie (`mobility_hips`, `_ankle`,
+  `_thoracic`, `_general`, `_run`, `_ride`, `_swim`, `_after_hard`, `_rest_day`), activatie
+  vóór een training (`mobility_activate_*`) en een focussessie op één gebied
+  (`mobility_focus_*`). Elk label geeft de aanwijzing, een lichtere en een zwaardere variant.
+  Wanneer welke past, staat in `mobility-method`; de onderbouwing in evidence-mobility.
 - `[mobility]`: de standaard van de planbouwer als de atleet mobiliteit aanzet en zelf niets
   kiest: `per_week` (sessies per week), `minutes` (lengte per sessie), `placement`
   (`after_easy`: na een rustige training; `rest_day`: op een rustdag; `before_run`: vóór
@@ -515,6 +522,247 @@ exercises = [
   { code = "WARM_UP/STRETCH_LYING_SPINAL_TWIST", sets = "sets", time = "45s", side = "both", label = "Liggende draai: schouders op de mat" },
 ]
 
+# Mobiliteit per soort sessie (#292); waarom, wanneer en hoe zwaar staat in mobility-method,
+# de onderbouwing in evidence-mobility. A: blok in of na kracht. B: korte losse sessie (ook
+# mobility_hips, _ankle, _thoracic en _general hierboven). C: activatie vóór een training.
+# D: focussessie op één gebied.
+
+[mobility_block_lower]
+name = { nl = "Mobiliteitsblok heupen en benen {minutes}'", en = "Mobility block hips and legs {minutes}'" }
+purpose = { nl = "Kort blok na de krachtoefeningen: heupbuigers, hamstrings, kuiten en heuprotatie, de ruimte die de pas en de trap vragen.", en = "Short block after the lifts: hip flexors, hamstrings, calves and hip rotation, the range the stride and the pedal stroke need." }
+cue = { nl = "Na de laatste krachtoefening, op een matje. Houd vast op lichte spanning, nooit pijn; adem rustig door.", en = "After the last lift, on a mat. Hold at light tension, never pain; keep breathing calmly." }
+phases = ["base", "build", "peak", "recovery"]
+load = "easy"
+params = { minutes = 10 }
+round_minutes = 5
+kb_rules = ["MOB-1", "MOB-4"]
+exercises = [
+  { code = "WARM_UP/STRETCH_LUNGING_HIP_FLEXOR", sets = "sets", time = "30s", side = "both", label = "Heupbuiger in halfgeknielde stand: bil aan, bekken recht, schuif licht naar voren. Lichter: kleinere pas. Zwaarder: arm van de knielende kant omhoog en licht opzij" },
+  { code = "WARM_UP/STANDING_HAMSTRING_STRETCH", sets = "sets", time = "30s", side = "both", label = "Hamstring staand, hiel op een verhoging: rug lang, kantel vanuit de heup. Lichter: lagere verhoging, knie licht gebogen. Zwaarder: hogere verhoging" },
+  { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "30s", side = "both", label = "Kuit tegen de muur: eerst achterste knie gestrekt, de tweede set gebogen; hiel blijft neer. Lichter: kleinere pas. Zwaarder: grotere pas" },
+  { code = "WARM_UP/STRETCH_90_90", sets = "sets", time = "30s", side = "both", label = "90/90-heup: borst hoog, kantel rustig over de voorste knie. Lichter: handen achter je op de mat. Zwaarder: zonder handen rechtop" },
+]
+
+[mobility_block_upper]
+name = { nl = "Mobiliteitsblok bovenrug en schouders {minutes}'", en = "Mobility block upper back and shoulders {minutes}'" }
+purpose = { nl = "Kort blok na de krachtoefeningen: draaien en strekken in de bovenrug en reiken met de schouders, voor de zwemslag en een open houding op de fiets.", en = "Short block after the lifts: rotation and extension in the upper back and reach in the shoulders, for the swim stroke and an open position on the bike." }
+cue = { nl = "Na de laatste krachtoefening, op een matje. Houd vast op lichte spanning, nooit pijn; adem rustig door.", en = "After the last lift, on a mat. Hold at light tension, never pain; keep breathing calmly." }
+phases = ["base", "build", "peak", "recovery"]
+load = "easy"
+params = { minutes = 10 }
+round_minutes = 4
+kb_rules = ["MOB-1", "MOB-4"]
+exercises = [
+  { code = "WARM_UP/THORACIC_ROTATION", sets = "sets", reps = 6, side = "both", label = "Open boek in zijlig, knieën op elkaar: volg je hand met je ogen, 2 s open en uitademen. Lichter: kleinere boog. Zwaarder: 3 s vasthouden en de bovenste knie op de mat houden" },
+  { code = "WARM_UP/STRETCH_LAT", sets = "sets", time = "30s", side = "both", label = "Lat: handen op een bank, heupen naar achteren, arm lang. Lichter: hogere steun. Zwaarder: lagere steun, borst iets naar de vloer" },
+  { code = "WARM_UP/STRETCH_PECTORAL", sets = "sets", time = "30s", side = "both", label = "Borst in een deuropening, elleboog op schouderhoogte, draai rustig weg. Lichter: elleboog lager. Zwaarder: een kleine stap verder door" },
+  { code = "WARM_UP/STRETCH_TRICEPS", sets = "sets", time = "30s", side = "both", label = "Triceps boven het hoofd: elleboog naar het plafond, ribben laag. Lichter: hand op de schouder. Zwaarder: elleboog iets verder achter het hoofd" },
+  { code = "SHOULDER_STABILITY/FLOOR_Y_RAISE", sets = "sets", reps = 8, label = "Y-heffen op de buik: armen in een Y, duimen omhoog, til 2 s en zak rustig. Lichter: kleinere boog. Zwaarder: 3 s boven vasthouden" },
+]
+
+[mobility_after_hard]
+name = { nl = "Rustige mobiliteit na een zware dag {minutes}'", en = "Gentle mobility after a hard day {minutes}'" }
+purpose = { nl = "Een rustige ronde voor een los gevoel na een zware training. Het versnelt het herstel niet; daarom alleen lichte houdingen, geen PNF en geen nieuwe diepte.", en = "A gentle round for a loose feeling after a hard session. It does not speed recovery; so only light holds, no PNF and no new depth." }
+cue = { nl = "Op een matje, op lichte spanning, nooit pijn. Adem langzaam uit in elke houding.", en = "On a mat, at light tension, never pain. Breathe out slowly in every hold." }
+phases = ["base", "build", "peak", "recovery", "taper", "race"]
+load = "easy"
+params = { minutes = 6 }
+round_minutes = 6
+kb_rules = ["MOB-3"]
+exercises = [
+  { code = "WARM_UP/STRETCH_CAT_COW", sets = "sets", reps = 8, label = "Kat-koe: wervel voor wervel, rustig in je adem. Lichter: kleinere beweging. Zwaarder: langzamer, 2 s in elke stand" },
+  { code = "WARM_UP/STRETCH_LYING_KNEE_TO_CHEST", sets = "sets", time = "30s", side = "both", label = "Knie naar de borst op je rug: andere been lang op de mat. Lichter: hand achter de knie. Zwaarder: beide knieën samen" },
+  { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "30s", side = "both", label = "Kuit tegen de muur, achterste knie gestrekt, hiel neer. Lichter: kleinere pas. Zwaarder: grotere pas" },
+  { code = "WARM_UP/STRETCH_LYING_SPINAL_TWIST", sets = "sets", time = "30s", side = "both", label = "Liggende draai: schouders op de mat, knie rustig over. Lichter: kussen onder de knie. Zwaarder: bovenste been gestrekt" },
+  { code = "WARM_UP/STRETCH_CHILDS_POSE", sets = "sets", time = "45s", label = "Kindhouding: billen naar de hielen, adem naar je onderrug. Lichter: knieën wijder. Zwaarder: handen verder vooruit" },
+]
+
+[mobility_rest_day]
+name = { nl = "Mobiliteit hele lichaam {minutes}'", en = "Full-body mobility {minutes}'" }
+purpose = { nl = "Een gemengde sessie voor een rustdag: heupen, rug, kuiten en schouders. Ze geeft bewegingsruimte en een los gevoel; ze versnelt het herstel niet en voorkomt geen blessures.", en = "A mixed session for a rest day: hips, back, calves and shoulders. It gives range of motion and a loose feeling; it does not speed recovery or prevent injuries." }
+cue = { nl = "Op een matje. Rustig tot lichte spanning, nooit pijn; adem door.", en = "On a mat. Easy to light tension, never pain; keep breathing." }
+phases = ["base", "build", "peak", "recovery", "taper"]
+load = "easy"
+params = { minutes = 20 }
+round_minutes = 7
+kb_rules = ["MOB-1", "MOB-3"]
+exercises = [
+  { code = "WARM_UP/STRETCH_CAT_COW", sets = 1, reps = 8, label = "Kat-koe: wervel voor wervel. Lichter: kleinere beweging. Zwaarder: 2 s in elke stand" },
+  { code = "WARM_UP/STRETCH_LUNGE_WITH_SPINAL_TWIST", sets = "sets", reps = 5, side = "both", label = "Uitvalspas met draai: elleboog naar de voet, dan arm open naar het plafond. Lichter: achterste knie op de mat. Zwaarder: 2 s open vasthouden" },
+  { code = "WARM_UP/STRETCH_LUNGING_HIP_FLEXOR", sets = "sets", time = "30s", side = "both", label = "Heupbuiger in halfgeknielde stand: bil aan, bekken recht. Lichter: kleinere pas. Zwaarder: arm omhoog en licht opzij" },
+  { code = "WARM_UP/STRETCH_90_90", sets = "sets", time = "30s", side = "both", label = "90/90-heup: borst hoog, kantel rustig over de voorste knie. Lichter: handen achter je. Zwaarder: zonder handen" },
+  { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "30s", side = "both", label = "Kuit tegen de muur, achterste knie gestrekt, hiel neer. Lichter: kleinere pas. Zwaarder: grotere pas" },
+  { code = "WARM_UP/STRETCH_LAT", sets = "sets", time = "30s", side = "both", label = "Lat: handen op een stoel, heupen naar achteren, arm lang. Lichter: hogere steun. Zwaarder: lagere steun" },
+]
+
+[mobility_run]
+name = { nl = "Mobiliteit voor lopers {minutes}'", en = "Mobility for runners {minutes}'" }
+purpose = { nl = "Enkel, kuit, heupbuiger, hamstring en heuprotatie: de ruimte die een vrije pas en een goede afzet vragen.", en = "Ankle, calf, hip flexor, hamstring and hip rotation: the range a free stride and a good push-off need." }
+cue = { nl = "Op een matje. Rustig tot lichte spanning, nooit pijn; adem door.", en = "On a mat. Easy to light tension, never pain; keep breathing." }
+phases = ["base", "build", "peak", "recovery", "taper"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 5
+kb_rules = ["MOB-1"]
+exercises = [
+  { code = "WARM_UP/FORWARD_AND_BACKWARD_LEG_SWINGS", sets = 1, reps = 10, side = "both", label = "Beenzwaai voor-achter, gecontroleerd, romp stil. Lichter: kleinere zwaai, hand tegen de muur. Zwaarder: grotere zwaai zonder steun" },
+  { code = "WARM_UP/STRETCH_CALF", sets = "sets", time = "30s", side = "both", label = "Kuit tegen de muur, achterste knie licht gebogen, hiel neer. Lichter: kleinere pas. Zwaarder: grotere pas" },
+  { code = "WARM_UP/STRETCH_LUNGING_HIP_FLEXOR", sets = "sets", time = "30s", side = "both", label = "Heupbuiger in halfgeknielde stand: bil aan, bekken recht. Lichter: kleinere pas. Zwaarder: arm omhoog en licht opzij" },
+  { code = "WARM_UP/STANDING_HAMSTRING_STRETCH", sets = "sets", time = "30s", side = "both", label = "Hamstring staand, hiel op een verhoging: rug lang, kantel vanuit de heup. Lichter: lagere verhoging. Zwaarder: hogere verhoging" },
+  { code = "WARM_UP/STRETCH_90_90", sets = "sets", time = "30s", side = "both", label = "90/90-heup: borst hoog, kantel rustig over de voorste knie. Lichter: handen achter je. Zwaarder: zonder handen" },
+]
+
+[mobility_ride]
+name = { nl = "Mobiliteit voor fietsers {minutes}'", en = "Mobility for cyclists {minutes}'" }
+purpose = { nl = "Heupbuigers, hamstrings, bilspieren, bovenrug en nek: de ruimte voor een open houding op de fiets.", en = "Hip flexors, hamstrings, glutes, upper back and neck: the range for an open position on the bike." }
+cue = { nl = "Op een matje. Rustig tot lichte spanning, nooit pijn; adem door.", en = "On a mat. Easy to light tension, never pain; keep breathing." }
+phases = ["base", "build", "peak", "recovery", "taper"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 5
+kb_rules = ["MOB-1"]
+exercises = [
+  { code = "WARM_UP/STRETCH_CAT_COW", sets = 1, reps = 8, label = "Kat-koe: wervel voor wervel. Lichter: kleinere beweging. Zwaarder: 2 s in elke stand" },
+  { code = "WARM_UP/STRETCH_HIP_FLEXOR_AND_QUAD", sets = "sets", time = "30s", side = "both", label = "Heupbuiger en bovenbeen: knie op de mat, pak de achterste voet, bil aan. Lichter: voet niet vastpakken. Zwaarder: voet tegen een bank" },
+  { code = "WARM_UP/STANDING_HAMSTRING_STRETCH", sets = "sets", time = "30s", side = "both", label = "Hamstring staand, hiel op een verhoging: rug lang, kantel vanuit de heup. Lichter: lagere verhoging. Zwaarder: hogere verhoging" },
+  { code = "WARM_UP/STRETCH_PIGEON_POSE", sets = "sets", time = "30s", side = "both", label = "Duif: heup recht naar de mat, rustig uitademen. Lichter: figuur-4 op je rug. Zwaarder: romp naar voren over het voorste been" },
+  { code = "WARM_UP/STRETCH_COBRA", sets = "sets", time = "30s", label = "Cobra: handen onder de schouders, borst omhoog, bekken op de mat. Lichter: op de onderarmen. Zwaarder: armen verder gestrekt" },
+  { code = "WARM_UP/STRETCH_NECK", sets = "sets", time = "20s", side = "both", label = "Nek: oor rustig naar de schouder, andere schouder laag. Lichter: kleiner. Zwaarder: hand licht op het hoofd" },
+]
+
+[mobility_swim]
+name = { nl = "Mobiliteit voor zwemmers {minutes}'", en = "Mobility for swimmers {minutes}'" }
+purpose = { nl = "Draaien in de bovenrug en reiken boven het hoofd: de ruimte voor een lange zwemslag.", en = "Rotation in the upper back and reach overhead: the range for a long swim stroke." }
+cue = { nl = "Op een matje. Rustig tot lichte spanning, nooit pijn; adem door.", en = "On a mat. Easy to light tension, never pain; keep breathing." }
+phases = ["base", "build", "peak", "recovery", "taper"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 5
+kb_rules = ["MOB-1"]
+exercises = [
+  { code = "WARM_UP/THORACIC_ROTATION", sets = "sets", reps = 6, side = "both", label = "Open boek in zijlig: volg je hand met je ogen, 2 s open en uitademen. Lichter: kleinere boog. Zwaarder: 3 s vasthouden" },
+  { code = "WARM_UP/STRETCH_LAT", sets = "sets", time = "30s", side = "both", label = "Lat: handen op een bank, heupen naar achteren, arm lang. Lichter: hogere steun. Zwaarder: lagere steun" },
+  { code = "WARM_UP/STRETCH_TRICEPS", sets = "sets", time = "30s", side = "both", label = "Triceps boven het hoofd: elleboog naar het plafond, ribben laag. Lichter: hand op de schouder. Zwaarder: elleboog iets verder achter het hoofd" },
+  { code = "WARM_UP/STRETCH_PECTORAL", sets = "sets", time = "30s", side = "both", label = "Borst in een deuropening, elleboog op schouderhoogte. Lichter: elleboog lager. Zwaarder: kleine stap verder door" },
+  { code = "SHOULDER_STABILITY/FLOOR_Y_RAISE", sets = "sets", reps = 8, label = "Y-heffen op de buik: armen in een Y, duimen omhoog, til 2 s. Lichter: kleinere boog. Zwaarder: 3 s boven vasthouden" },
+]
+
+[mobility_activate_run]
+name = { nl = "Activatie voor het lopen {minutes}'", en = "Activation before running {minutes}'" }
+purpose = { nl = "Dynamisch losmaken vlak voor een loop: geen lange houdingen, zodat de benen hun kracht houden.", en = "Dynamic loosening just before a run: no long holds, so the legs keep their power." }
+cue = { nl = "Staand, vlak voor de training. Vloeiend en gecontroleerd, groter per herhaling.", en = "Standing, just before the session. Smooth and controlled, bigger with every rep." }
+phases = ["base", "build", "peak", "recovery", "taper", "race"]
+load = "easy"
+params = { minutes = 5 }
+round_minutes = 5
+kb_rules = ["MOB-2"]
+exercises = [
+  { code = "WARM_UP/FORWARD_AND_BACKWARD_LEG_SWINGS", sets = "sets", reps = 10, side = "both", label = "Beenzwaai voor-achter, romp stil. Lichter: kleinere zwaai, hand tegen de muur. Zwaarder: grotere zwaai zonder steun" },
+  { code = "WARM_UP/SIDE_TO_SIDE_LEG_SWINGS", sets = "sets", reps = 10, side = "both", label = "Beenzwaai zijwaarts voor het standbeen langs. Lichter: kleinere zwaai. Zwaarder: grotere zwaai" },
+  { code = "WARM_UP/ELBOW_TO_FOOT_LUNGE", sets = "sets", reps = 4, side = "both", label = "Uitvalspas, elleboog naar de voet, 1 s en door. Lichter: achterste knie op de grond. Zwaarder: draai de arm open naar het plafond" },
+  { code = "CALF_RAISE/STANDING_CALF_RAISE", sets = "sets", reps = 12, label = "Kuitheffen: vlot omhoog, rustig omlaag. Lichter: hand tegen de muur. Zwaarder: op één been" },
+]
+
+[mobility_activate_ride]
+name = { nl = "Activatie voor het fietsen {minutes}'", en = "Activation before riding {minutes}'" }
+purpose = { nl = "Heupen en rug losmaken vlak voor een rit, vooral voor een harde of een lange.", en = "Loosen the hips and back just before a ride, above all a hard or a long one." }
+cue = { nl = "Staand of op een matje, vlak voor de training. Vloeiend en gecontroleerd.", en = "Standing or on a mat, just before the session. Smooth and controlled." }
+phases = ["base", "build", "peak", "recovery", "taper", "race"]
+load = "easy"
+params = { minutes = 5 }
+round_minutes = 5
+kb_rules = ["MOB-2"]
+exercises = [
+  { code = "WARM_UP/STRETCH_CAT_COW", sets = "sets", reps = 6, label = "Kat-koe: wervel voor wervel. Lichter: kleinere beweging. Zwaarder: langzamer" },
+  { code = "HIP_STABILITY/HIP_CIRCLES", sets = "sets", reps = 5, side = "both", label = "Heupcirkels staand: knie hoog, maak langzaam een grote cirkel naar buiten, romp stil. Lichter: hand tegen de muur. Zwaarder: zonder steun" },
+  { code = "WARM_UP/FORWARD_AND_BACKWARD_LEG_SWINGS", sets = "sets", reps = 10, side = "both", label = "Beenzwaai voor-achter, romp stil. Lichter: kleinere zwaai. Zwaarder: grotere zwaai" },
+  { code = "WARM_UP/WALKING_KNEE_HUGS", sets = "sets", reps = 5, side = "both", label = "Knie naar de borst, op de tenen van het standbeen. Lichter: met steun. Zwaarder: 2 s vasthouden" },
+]
+
+[mobility_activate_swim]
+name = { nl = "Activatie voor het zwemmen {minutes}'", en = "Activation before swimming {minutes}'" }
+purpose = { nl = "Schouders en bovenrug opwarmen op de kant, vlak voor het zwemmen.", en = "Warm up the shoulders and upper back on the side, just before swimming." }
+cue = { nl = "Staand, op de kant of thuis, met een lichte band. Vloeiend en gecontroleerd.", en = "Standing, on the pool side or at home, with a light band. Smooth and controlled." }
+phases = ["base", "build", "peak", "recovery", "taper", "race"]
+load = "easy"
+params = { minutes = 5 }
+round_minutes = 5
+kb_rules = ["MOB-2"]
+exercises = [
+  { code = "WARM_UP/ARM_CIRCLES", sets = "sets", reps = 10, label = "Armcirkels, groot en rustig, 5 vooruit en 5 achteruit. Lichter: kleiner. Zwaarder: één arm tegelijk, zo groot mogelijk" },
+  { code = "BANDED_EXERCISES/PULL_APART", sets = "sets", reps = 12, label = "Band uit elkaar trekken: schouderbladen samen, schouders laag. Lichter: lichtere band. Zwaarder: zwaardere band" },
+  { code = "BANDED_EXERCISES/EXTERNAL_ROTATION", sets = "sets", reps = 10, side = "both", label = "Buitenwaarts draaien met de band, elleboog tegen de zij. Lichter: lichtere band. Zwaarder: 2 s buiten vasthouden" },
+  { code = "WARM_UP/THORACIC_ROTATION", sets = "sets", reps = 5, side = "both", label = "Bovenrug draaien, staand: handen op de borst, heupen stil. Lichter: kleinere draai. Zwaarder: armen gestrekt" },
+]
+
+[mobility_focus_hips]
+name = { nl = "Focus heupen {minutes}'", en = "Focus hips {minutes}'" }
+purpose = { nl = "Eén gebied, in vier stappen: losmaken, ruimte winnen, ruimte vasthouden met PNF en kracht in de nieuwe ruimte.", en = "One area, in four steps: loosen, gain range, keep it with PNF and strength in the new range." }
+cue = { nl = "Op een matje, op een rustige dag. Lichte spanning, nooit pijn. PNF: licht aanspannen tegen de rek in (ongeveer een vijfde van je kracht), 5 s, ontspannen, uitademen en iets dieper.", en = "On a mat, on an easy day. Light tension, never pain. PNF: tense lightly against the stretch (about a fifth of your strength), 5 s, relax, breathe out and go a little deeper." }
+phases = ["base", "build", "recovery"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 15
+kb_rules = ["MOB-1", "MOB-2", "MOB-5"]
+exercises = [
+  { code = "HIP_STABILITY/HIP_CIRCLES", sets = 1, reps = 5, side = "both", label = "Heupcirkels op handen en knieën: langzaam, zo groot als gaat, alleen de heup beweegt. Lichter: kleiner. Zwaarder: 3 s per cirkel" },
+  { code = "WARM_UP/STRETCH_LUNGING_HIP_FLEXOR", sets = 2, time = "30s", side = "both", label = "Heupbuiger in halfgeknielde stand: bil aan, bekken recht. Lichter: kleinere pas. Zwaarder: arm omhoog en licht opzij" },
+  { code = "WARM_UP/STRETCH_90_90", sets = 3, time = "30s", side = "both", label = "90/90 met PNF: 5 s de voorste knie licht in de mat drukken, ontspan en kantel iets verder. Lichter: zonder PNF, handen achter je. Zwaarder: zonder handen" },
+  { code = "HIP_STABILITY/QUADRUPED_HIP_EXTENSION", sets = 2, reps = 8, side = "both", label = "Heupstrekken op handen en knieën: bil aan, onderrug stil, 2 s boven. Lichter: kleinere beweging. Zwaarder: 3 s boven, knie gebogen" },
+  { code = "SQUAT/GOBLET_SQUAT", sets = 2, reps = 6, label = "Diepe squat met gewicht voor de borst: 3 s onder, knieën over de tenen, rug lang. Lichter: zonder gewicht, aan een paal. Zwaarder: 5 s onder" },
+]
+
+[mobility_focus_ankle]
+name = { nl = "Focus enkel en kuit {minutes}'", en = "Focus ankle and calf {minutes}'" }
+purpose = { nl = "Eén gebied, in vier stappen: losmaken, ruimte winnen, ruimte vasthouden met PNF en kracht in de nieuwe ruimte.", en = "One area, in four steps: loosen, gain range, keep it with PNF and strength in the new range." }
+cue = { nl = "Op een matje en bij een muur en een traptrede, op een rustige dag. Lichte spanning, nooit pijn. PNF: licht aanspannen tegen de rek in (ongeveer een vijfde van je kracht), 5 s, ontspannen, uitademen en iets dieper.", en = "On a mat, by a wall and a stair, on an easy day. Light tension, never pain. PNF: tense lightly against the stretch (about a fifth of your strength), 5 s, relax, breathe out and go a little deeper." }
+phases = ["base", "build", "recovery"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 15
+kb_rules = ["MOB-1", "MOB-2", "MOB-5"]
+exercises = [
+  { code = "WARM_UP/ANKLE_CIRCLES", sets = 1, reps = 10, side = "both", label = "Enkelcirkels, langzaam en zo groot als gaat, beide richtingen. Lichter: kleiner. Zwaarder: staand op het andere been" },
+  { code = "WARM_UP/STRETCH_CALF", sets = 2, time = "30s", side = "both", label = "Kuit tegen de muur, achterste knie gestrekt, hiel neer. Lichter: kleinere pas. Zwaarder: grotere pas" },
+  { code = "WARM_UP/STRETCH_CALF", sets = 3, time = "30s", side = "both", label = "Kuit met gebogen knie en PNF: 5 s de bal van de voet licht in de grond drukken, ontspan, knie iets verder. Lichter: zonder PNF. Zwaarder: knie verder voor de tenen" },
+  { code = "WARM_UP/ANKLE_DORSIFLEXION_WITH_BAND", sets = 2, reps = 10, side = "both", label = "Knie naar de muur: voet een hand van de muur, knie over de tweede teen naar voren, hiel neer, 2 s. Lichter: voet dichter bij de muur. Zwaarder: verder van de muur" },
+  { code = "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE", sets = 2, reps = 10, side = "both", label = "Kuitheffen op één been op een trede: 1 s omhoog, 3 s zakken tot onder de trede. Lichter: op twee benen. Zwaarder: 5 s zakken" },
+]
+
+[mobility_focus_thoracic]
+name = { nl = "Focus bovenrug {minutes}'", en = "Focus upper back {minutes}'" }
+purpose = { nl = "Eén gebied, in vier stappen: losmaken, ruimte winnen, ruimte vasthouden en kracht in de nieuwe ruimte.", en = "One area, in four steps: loosen, gain range, keep it and strength in the new range." }
+cue = { nl = "Op een matje met een foamroller, op een rustige dag. Lichte spanning, nooit pijn; adem uit aan het eind van elke beweging.", en = "On a mat with a foam roller, on an easy day. Light tension, never pain; breathe out at the end of every movement." }
+phases = ["base", "build", "recovery"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 15
+kb_rules = ["MOB-1", "MOB-5"]
+exercises = [
+  { code = "WARM_UP/STRETCH_CAT_COW", sets = 1, reps = 8, label = "Kat-koe: wervel voor wervel. Lichter: kleinere beweging. Zwaarder: 2 s in elke stand" },
+  { code = "timed", sets = 2, time = "60s", label = "Foamroller bovenrug in strekking: roller onder de schouderbladen, handen achter het hoofd, 5 keer rustig achterover. Lichter: alleen rollen. Zwaarder: 3 s achterover vasthouden" },
+  { code = "WARM_UP/THORACIC_ROTATION", sets = 3, reps = 6, side = "both", label = "Open boek in zijlig: 3 s open, uitademen, bovenste knie blijft op de mat. Lichter: kleinere boog. Zwaarder: 5 s vasthouden" },
+  { code = "LUNGE/REVERSE_LUNGE_WITH_TWIST_AND_OVERHEAD_REACH", sets = 2, reps = 5, side = "both", label = "Uitvalspas achteruit met draai en reiken boven het hoofd: draai naar het voorste been. Lichter: zonder reiken. Zwaarder: 2 s vasthouden" },
+  { code = "SHOULDER_STABILITY/FLOOR_Y_RAISE", sets = 3, reps = 8, label = "Y-heffen op de buik: duimen omhoog, borst blijft laag, 2 s boven. Lichter: kleinere boog. Zwaarder: 3 s boven" },
+]
+
+[mobility_focus_shoulders]
+name = { nl = "Focus schouders {minutes}'", en = "Focus shoulders {minutes}'" }
+purpose = { nl = "Eén gebied, in vier stappen: losmaken, ruimte winnen, ruimte vasthouden met PNF en kracht in de nieuwe ruimte.", en = "One area, in four steps: loosen, gain range, keep it with PNF and strength in the new range." }
+cue = { nl = "Op een matje met een lichte band, op een rustige dag. Lichte spanning, nooit pijn. PNF: licht aanspannen tegen de rek in (ongeveer een vijfde van je kracht), 5 s, ontspannen, uitademen en iets dieper.", en = "On a mat with a light band, on an easy day. Light tension, never pain. PNF: tense lightly against the stretch (about a fifth of your strength), 5 s, relax, breathe out and go a little deeper." }
+phases = ["base", "build", "recovery"]
+load = "easy"
+params = { minutes = 15 }
+round_minutes = 15
+kb_rules = ["MOB-1", "MOB-2", "MOB-5"]
+exercises = [
+  { code = "WARM_UP/ARM_CIRCLES", sets = 1, reps = 10, label = "Schoudercirkels: arm gestrekt, langzaam zo groot als gaat, romp stil; 5 per richting. Lichter: kleiner. Zwaarder: 3 s per cirkel" },
+  { code = "WARM_UP/STRETCH_PECTORAL", sets = 2, time = "30s", side = "both", label = "Borst in een deuropening, elleboog op schouderhoogte. Lichter: elleboog lager. Zwaarder: kleine stap verder door" },
+  { code = "WARM_UP/STRETCH_LAT", sets = 3, time = "30s", side = "both", label = "Lat met PNF: handen op een bank, 5 s licht in de bank drukken, ontspan, borst iets dieper. Lichter: zonder PNF, hogere steun. Zwaarder: lagere steun" },
+  { code = "BANDED_EXERCISES/WALL_CRAWL_WITH_EXTERNAL_ROTATION", sets = 2, reps = 8, label = "Langs de muur omhoog met een band om de polsen: duw de band iets uit elkaar, ribben laag. Lichter: zonder band. Zwaarder: 2 s boven, handen even van de muur" },
+  { code = "SHOULDER_STABILITY/LYING_EXTERNAL_ROTATION", sets = 2, reps = 12, side = "both", label = "Buitenwaarts draaien in zijlig, elleboog tegen de zij, rustig 3 s terug. Lichter: zonder gewicht. Zwaarder: een licht gewicht" },
+]
+
 [core]
 per_week = 2
 minutes = 20
@@ -589,4 +837,219 @@ exercises = [
   { code = "SHOULDER_STABILITY/FLOOR_Y_RAISE", sets = "sets", reps = 10, rest_s = 15, label = "Y-raise op de buik: duimen omhoog, schouderbladen naar achteren en omlaag" },
   { code = "PLANK/SIDE_PLANK", sets = "sets", time = "25s", side = "both", rest_s = 15, label = "Zijplank: heup hoog, bovenste arm lang naar het plafond" },
 ]
+
+[run_strides]
+structure = "strides"
+name = { nl = "Duurloop met versnellingen {minutes}'", en = "Easy run with strides {minutes}'" }
+purpose = { nl = "Aerobe basis plus loopsnelheid en techniek, zonder dat het een harde dag wordt.", en = "Aerobic base plus speed and form, without making it a hard day." }
+cue = { nl = "Rustig lopen; aan het eind de versnellingen: soepel snel, niet sprinten, volledig herstel.", en = "Easy running; strides at the end: fast and relaxed, not a sprint, full recovery." }
+phases = ["base", "build", "peak", "taper"]
+load = "easy"
+params = { minutes = 40, reps = 6 }          # 6 x ~20 s: interpretatie (Daniels/Lydiard: strides 15–20 s)
+easier = "run_easy"
+kb_rules = ["TID-1"]
+
+[run_strides.steps]
+work = { hr_zone = [2] }
+stride = { seconds = 20, rpe = [8, 9], cue = "Versnelling: soepel snel" }
+stride_rest = { seconds = 60, hr_zone = [1], cue = "Wandelen of uitdribbelen" }
+
+[run_tempo]
+structure = "endurance"
+name = { nl = "Tempoloop {minutes}'", en = "Tempo run {minutes}'" }
+purpose = { nl = "Drempelvermogen: aan één stuk net onder de drempel.", en = "Threshold ability: continuous, just below threshold." }
+cue = { nl = "Comfortabel zwaar: je kunt nog een paar woorden zeggen, geen zinnen. Alleen bij goed herstel.", en = "Comfortably hard. Only when recovered." }
+phases = ["build", "peak"]
+load = "hard"
+params = { minutes = 50 }                      # tempo-deel 20' bij 50' totaal (Daniels: T aan één stuk ~20'; Pfitzinger: LT-loop 20–40')
+easier = "run_easy"
+kb_rules = ["TID-4"]
+
+[run_tempo.steps]
+warmup = { minutes = 15, hr_zone = [1, 2] }
+work = { lthr_pct = [95, 100] }                # Friel Z4–Z5a-onderkant; interpretatie voor "tempo/LT"
+cooldown = { minutes = 15, hr_zone = [1] }
+
+[run_threshold]
+structure = "intervals"
+name = { nl = "Drempelintervallen {reps}x{work_min}'", en = "Threshold intervals {reps}x{work_min}'" }
+purpose = { nl = "Drempel in blokken met korte rust: veel tijd rond de drempel met weinig vermoeidheid.", en = "Threshold in blocks with short rests." }
+cue = { nl = "Gelijkmatig, niet sneller dan gepland. Alleen bij goed herstel.", en = "Even pace, never faster than planned." }
+phases = ["build", "peak"]
+load = "hard"
+params = { reps = 4, work_min = 8, rest_min = 1, low = 95, high = 100 }   # Daniels cruise intervals: korte rust (~1'), T totaal ≤ 10 % van het weekvolume
+easier = "run_easy"
+kb_rules = ["TID-4"]
+
+[run_threshold.steps]
+warmup = { minutes = 15, hr_zone = [1, 2] }
+work = { target = "lthr_pct" }
+recovery = { hr_zone = [1] }
+cooldown = { minutes = 10, hr_zone = [1] }
+
+[run_vo2]
+structure = "intervals"
+name = { nl = "VO2max-intervallen {reps}x{work_min}'", en = "VO2max intervals {reps}x{work_min}'" }
+purpose = { nl = "Maximale zuurstofopname: zwaar, met evenveel of iets minder rust.", en = "VO2max: hard, with equal or slightly shorter rest." }
+cue = { nl = "Zwaar maar gelijkmatig; de laatste herhaling even snel als de eerste. Alleen bij goed herstel.", en = "Hard but even. Only when recovered." }
+phases = ["build", "peak"]
+load = "hard"
+params = { reps = 5, work_min = 3, rest_min = 3, low = 103, high = 106 }   # Daniels I: 3–5' per herhaling, rust ≤ werk; Friel Z5b op LTHR (hartslag loopt achter: interpretatie)
+easier = "run_easy"
+kb_rules = ["TID-4"]
+
+[run_vo2.steps]
+warmup = { minutes = 15, hr_zone = [1, 2] }
+work = { target = "lthr_pct" }
+recovery = { hr_zone = [1] }
+cooldown = { minutes = 10, hr_zone = [1] }
+
+[run_hills]
+structure = "intervals"
+name = { nl = "Heuvelherhalingen {reps}x{work_min}'", en = "Hill repeats {reps}x{work_min}'" }
+purpose = { nl = "Kracht in de afzet en loopeconomie, bergop.", en = "Push-off strength and economy, uphill." }
+cue = { nl = "Bergop krachtig met hoge knieën en actieve armen; terug wandelend of dribbelend.", en = "Strong uphill; walk or jog back down." }
+phases = ["base", "build"]
+load = "hard"
+params = { reps = 8, work_min = 1, rest_min = 2, low = 100, high = 106 }   # interpretatie
+easier = "run_strides"
+
+[run_hills.steps]
+warmup = { minutes = 15, hr_zone = [1, 2] }
+work = { target = "lthr_pct", cue = "Bergop" }
+recovery = { hr_zone = [1], cue = "Terug naar beneden" }
+cooldown = { minutes = 10, hr_zone = [1] }
+
+[run_mp]
+structure = "two_part"
+name = { nl = "Duurloop met racetempo {minutes}'", en = "Long run with race pace {minutes}'" }
+purpose = { nl = "Racetempo leren lopen op vermoeide benen.", en = "Practise race pace on tired legs." }
+cue = { nl = "Eerst rustig, dan het blok op het geplande racetempo; voeding zoals in de race.", en = "Easy first, then the block at goal race pace; fuel as in the race." }
+phases = ["build", "peak"]
+load = "moderate"
+params = { minutes = 100, block_minutes = 40 }   # Pfitzinger: MP-blok in de lange loop; lengtes interpretatie
+easier = "run_long"
+
+[run_mp.steps]
+warmup = { minutes = 10, hr_zone = [1] }
+part_a = { hr_zone = [2] }
+part_b = { race_pace = ["marathon"], cue = "Racetempo" }
+
+[ride_tempo]
+structure = "intervals"
+name = { nl = "Tempo op de fiets {reps}x{work_min}'", en = "Tempo ride {reps}x{work_min}'" }
+purpose = { nl = "Gespierd uithoudingsvermogen op Coggan-niveau 3.", en = "Muscular endurance at Coggan level 3." }
+cue = { nl = "Gelijkmatig, rustige ademhaling, cadans naar eigen keuze.", en = "Steady, own cadence." }
+phases = ["base", "build", "peak"]
+load = "moderate"
+params = { reps = 2, work_min = 20 }
+easier = "ride_endurance"
+
+[ride_tempo.steps]
+warmup = { minutes = 15, ftp_pct = [50, 65], cadence = [85, 95] }
+work = { ftp_pct = [76, 90] }                  # Coggan L3
+recovery = { minutes = 5, ftp_pct = [55] }
+cooldown = { minutes = 10, ftp_pct = [50, 60] }
+
+[ride_threshold]
+structure = "intervals"
+name = { nl = "Drempel op de fiets {reps}x{work_min}'", en = "Threshold ride {reps}x{work_min}'" }
+purpose = { nl = "FTP verhogen: lang rond de drempel (Coggan-niveau 4).", en = "Raise FTP: long efforts at Coggan level 4." }
+cue = { nl = "Gelijkmatig rond de drempel; niet harder beginnen. Alleen bij goed herstel.", en = "Even, around threshold. Only when recovered." }
+phases = ["build", "peak"]
+load = "hard"
+params = { reps = 2, work_min = 20 }           # 2x20' is de bekende vorm; interpretatie als standaard
+easier = "ride_endurance"
+kb_rules = ["TID-4"]
+
+[ride_threshold.steps]
+warmup = { minutes = 15, ftp_pct = [50, 65], cadence = [85, 95] }
+work = { ftp_pct = [95, 100] }                 # binnen Coggan L4 (91–105)
+recovery = { minutes = 5, ftp_pct = [55] }
+cooldown = { minutes = 10, ftp_pct = [50, 60] }
+
+[ride_vo2]
+structure = "intervals"
+name = { nl = "VO2max op de fiets {reps}x{work_min}'", en = "VO2max ride {reps}x{work_min}'" }
+purpose = { nl = "Lange intervallen op het hoogste houdbare niveau (Seiler: 4x8' werkte het best).", en = "Long intervals at the highest sustainable effort (Seiler: 4x8' worked best)." }
+cue = { nl = "Zwaarst houdbaar voor alle herhalingen samen, niet voor de eerste. Alleen bij goed herstel.", en = "Hardest you can hold for the whole set. Only when recovered." }
+phases = ["build", "peak"]
+load = "hard"
+params = { reps = 4, work_min = 8 }            # Seiler et al. 2013: 4x8' met 2' rust (~90 % HRmax)
+easier = "ride_endurance"
+kb_rules = ["TID-4"]
+
+[ride_vo2.steps]
+warmup = { minutes = 20, ftp_pct = [50, 70], cadence = [85, 95] }
+work = { ftp_pct = [100, 108], rpe = [8, 9] }  # wattbereik = interpretatie; de bron stuurt op "maximaal houdbaar"
+recovery = { minutes = 2, ftp_pct = [50] }
+cooldown = { minutes = 10, ftp_pct = [50, 60] }
+
+[swim_css]
+structure = "swim_sets"
+name = { nl = "Zwemmen CSS {reps}x{metres}", en = "Swim CSS {reps}x{metres}" }
+purpose = { nl = "Drempel in het water: herhalingen op CSS-tempo met korte rust.", en = "Threshold swimming: repeats at CSS pace with short rest." }
+cue = { nl = "Zwaar = op CSS-tempo; gelijkmatig, korte rust.", en = "Hard = CSS pace; even, short rest." }
+phases = ["build", "peak"]
+load = "hard"
+params = { reps = 8, metres = 100 }            # Swim Smooth: drempelsessie op CSS; 8x100 interpretatie
+scale = { param = "reps", min = 6, max = 20 }  # #285: de herhalingen volgen de zwemminuten (interpretatie)
+easier = "swim_endurance"
+
+[swim_css.steps]
+warmup = { metres = 400, pace_zone = [1], cue = "Licht" }
+work = { css_offset = [0], pace_zone = [3], cue = "Zwaar" }
+rest = { seconds = 15 }                        # interpretatie
+cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
+
+[swim_steady]
+structure = "swim_sets"
+name = { nl = "Zwemmen steady {reps}x{metres}", en = "Swim steady {reps}x{metres}" }
+purpose = { nl = "Aerobe duur net onder CSS (CSS + 6 s/100 m).", en = "Aerobic endurance just below CSS (CSS + 6 s/100 m)." }
+cue = { nl = "Middel = ongeveer 6 seconden per 100 m trager dan je CSS.", en = "Moderate = about 6 seconds per 100 m slower than your CSS." }
+phases = ["base", "build", "peak"]
+load = "moderate"
+params = { reps = 4, metres = 400 }
+scale = { param = "reps", min = 2, max = 8 }   # #285
+easier = "swim_technique"
+
+[swim_steady.steps]
+warmup = { metres = 300, pace_zone = [1], cue = "Licht" }
+work = { css_offset = [6], pace_zone = [2], cue = "Middel" }   # Swim Smooth: steady = CSS + 6 s/100 m
+rest = { seconds = 20 }
+cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
+
+# De lange zwemtraining (#285): lange herhalingen in een gelijkmatig duurtempo, opbouwend tot
+# ongeveer de wedstrijdafstand. Het aantal herhalingen volgt de zwemminuten van de week
+# (`scale`), binnen [limits.swim.long] van season-method. 400 m per herhaling en de rust zijn
+# interpretatie van VS.
+[swim_long]
+structure = "swim_sets"
+name = { nl = "Zwemmen lang {reps}x{metres}", en = "Long swim {reps}x{metres}" }
+purpose = { nl = "Zwemduur voor de wedstrijdafstand: lang en gelijkmatig.", en = "Swim endurance for the race distance: long and even." }
+cue = { nl = "Middel = RPE 5-6: gelijkmatig duurtempo dat je de hele set vasthoudt; let op je techniek als je moe wordt.", en = "Moderate = RPE 5-6: an even endurance pace you hold for the whole set; mind your technique when tired." }
+phases = ["base", "build", "peak"]
+load = "moderate"
+params = { reps = 4, metres = 400 }
+scale = { param = "reps", min = 3, max = 12 }
+easier = "swim_technique"
+
+[swim_long.steps]
+warmup = { metres = 300, pace_zone = [1], cue = "Licht" }
+work = { pace_zone = [2], cue = "Middel" }
+rest = { seconds = 20 }
+cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
+
+[run_easy_cap]
+structure = "one_step"
+name = { nl = "Duurloop onder je hartslagplafond {minutes}'", en = "Easy run under your HR cap {minutes}'" }
+purpose = { nl = "Aerobe basis met een harde bovengrens.", en = "Aerobic base with a hard ceiling." }
+cue = { nl = "Blijf onder het plafond, ook bergop: wandel als het moet.", en = "Stay under the cap, also uphill: walk if needed." }
+phases = ["base", "build", "peak", "recovery", "taper"]
+load = "easy"
+params = { minutes = 45 }
+kb_rules = ["TID-1"]
+
+[run_easy_cap.steps]
+work = { hr_cap = "lt1", hr_zone = [2] }       # het plafond als woord; op het horloge Friel Z2 tot VS LT1 kent (interpretatie)
 ```

@@ -55,7 +55,7 @@ from vibesynergy.query import (
     views,
 )
 from vibesynergy.query import best_source as best_source_q
-from vibesynergy.query.publication_format import DEFAULT_CLOSER, DEFAULT_OPENER, LABELS
+from vibesynergy.query.publication_format import LABELS
 from vibesynergy.query.publication_plugins import COLLECTIONS, PROVIDERS, THEMES, quotes_left
 from vibesynergy.runtime import Runtime
 from vibesynergy.sources import oauth as source_oauth
@@ -420,9 +420,12 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     @router.post("/sources/{source_id}/disconnect")
     def source_disconnect(source_id: str) -> dict[str, Any]:
         if source_id == "runsynergy":
-            from vibesynergy.sources.runsynergy import feed
+            from vibesynergy.sources.runsynergy import feed, forget_mcp_data, mcp_link
 
             feed.clear(settings.secrets_dir)
+            mcp_link.disconnect(mcp_link.store_for(settings.secrets_dir))
+            # Private results and messages go; the trainings stay as before #166.
+            forget_mcp_data(rt.sync, trainings=False)
             config_edit.apply_changes(
                 settings.config_path, {"sources": {"runsynergy": {"enabled": False}}}
             )
@@ -531,13 +534,9 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                     rt, on_disk.publication.get("quote_themes", list(THEMES))
                 ),
                 "themes": list(THEMES),
-                "opener": on_disk.publication.get("opener") or DEFAULT_OPENER,
-                "closer": on_disk.publication.get("closer") or DEFAULT_CLOSER,
                 "label_stats": on_disk.publication.get("label_stats"),
                 "label_quote": on_disk.publication.get("label_quote"),
                 "defaults": {
-                    "opener": DEFAULT_OPENER,
-                    "closer": DEFAULT_CLOSER,
                     "labels": {
                         lang: {k: LABELS[lang][k] for k in ("stats", "quote")} for lang in LABELS
                     },
@@ -620,13 +619,16 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 "setup": "#/settings/calendar",
             }
         if sid == "runsynergy":
-            from vibesynergy.sources.runsynergy import feed
+            from vibesynergy.sources.runsynergy import feed, mcp_link
 
             link = feed.status(settings.secrets_dir)
+            mcp = mcp_link.status(mcp_link.store_for(settings.secrets_dir))
             problems = views.sync_status(rt.engine, sid)["problems"]
             return {
-                "state": "logged in" if link["set"] else "not logged in",
-                "account": link["host"],
+                "state": "logged in" if link["set"] or mcp["linked"] else "not logged in",
+                "account": link["host"] or mcp["host"],
+                "calendar_link": link["set"],
+                "mcp": mcp,
                 "error": (problems[0]["last_error"] or "")[:200] or None if problems else None,
                 "write_access": None,
                 "app_set": None,
