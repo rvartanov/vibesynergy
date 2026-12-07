@@ -16,7 +16,8 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   one with `vibesynergy login-link`. **Password reset from the terminal**:
   `vibesynergy password-reset` mails (or with `--show`, prints) a 15-minute one-time link to
   choose a new password without the old one, clears the login lockout and audits
-  `auth.reset.cli`; `--reset-mfa` also turns the second step off. Command line only (shell
+  `auth.reset.cli`; `--reset-mfa` also turns the second step off and removes every passkey (a
+  plain reset says that passkeys keep working). Command line only (shell
   access is the proof), not in the portal or the AI apps.
 - **Login**: password, or a one-time link by mail; "Forgot your password?" by mail.
   Optional second step: a code by mail, or an authenticator app (TOTP) with 10 backup codes.
@@ -31,7 +32,8 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   device's PIN; no address or password needed. A passkey replaces the second step, also when
   that step is on; a password login keeps its second step. User verification is required, so a
   passkey that does not check who you are is refused. The same brake on failed attempts, the
-  same audit log (`auth.login.passkey`) and the same mail on a new login as the password.
+  same audit log (`auth.login.passkey`) and the same mail on a new login as the password;
+  adding or removing a passkey is mailed too. Starting passkey sign-ins is limited per visitor.
   A passkey works on the address it was added on (INSTALL.md, "Passkeys and the address").
   Not behind share links; linked AI apps and their sign-in are unchanged.
 - **Settings → Account**: change the password and the second step (asks the password again),

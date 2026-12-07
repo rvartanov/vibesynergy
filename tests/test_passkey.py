@@ -291,10 +291,15 @@ def test_the_lockout_holds_for_passkeys_too(runtime, portal, account):
     device = SoftAuthenticator(ORIGIN)
     _register(portal, device)
     portal.post("/auth/logout", headers=WRITE)
+    options = portal.post("/auth/passkey/signin/start", json={}, headers=WRITE).json()
     for _ in range(auth.MAX_FAILURES_CLIENT):
         auth.note_attempt(runtime.engine, "someone@example.com", "testclient", False)
-    locked = _signin(portal, device)
+    locked = portal.post(
+        "/auth/passkey/signin", json={"credential": device.get(options)}, headers=WRITE
+    )
     assert locked.status_code == 429
+    # A locked address cannot start a new ceremony either.
+    assert portal.post("/auth/passkey/signin/start", json={}, headers=WRITE).status_code == 429
     assert ("auth.login.passkey", "locked") in _actions(runtime)
     assert portal.get("/api/meta").status_code == 401
 
@@ -359,3 +364,154 @@ def test_a_bad_passkey_rp_id_is_refused(tmp_path, value):
         '[user]\ntimezone = "Europe/Amsterdam"\n\n[portal]\npasskey_rp_id = "example.org"\n'
     )
     assert load_settings(path).portal["passkey_rp_id"] == "example.org"
+
+
+# --- review follow-ups: recovery, mails, malformed answers, more refusals -------------------
+
+
+@pytest.fixture
+def mail(monkeypatch):
+    from vibesynergy import mailer
+
+    sent: list[tuple[str, str, str]] = []
+    monkeypatch.setattr(mailer, "configured", lambda settings: True)
+    monkeypatch.setattr(
+        mailer,
+        "send",
+        lambda settings, to, subject, body, html=None: sent.append((to, subject, body)),
+    )
+    return sent
+
+
+def test_adding_and_removing_a_passkey_is_mailed(runtime, portal, account, mail):
+    _login(portal)
+    _register(portal, SoftAuthenticator(ORIGIN), "Work laptop")
+    added = [m for m in mail if m[1] == "New passkey for VibeSynergy"]
+    assert added and added[0][0] == EMAIL and "Work laptop" in added[0][2]
+    listed = portal.get("/auth/account").json()["passkeys"]
+    portal.post("/auth/passkey/remove", json={"id": listed[0]["id"]}, headers=WRITE)
+    removed = [m for m in mail if m[1] == "Passkey removed from VibeSynergy"]
+    assert removed and "Work laptop" in removed[0][2]
+    # In Dutch when the browser asks for Dutch.
+    nl = {**WRITE, "accept-language": "nl-NL"}
+    _register_with(portal, SoftAuthenticator(ORIGIN), nl)
+    assert mail[-1][1] == "Nieuwe toegangssleutel bij VibeSynergy"
+
+
+def _register_with(portal, device, headers):
+    options = portal.post("/auth/passkey/register/start", json={"current": GOOD}, headers=headers)
+    reply = portal.post(
+        "/auth/passkey/register",
+        json={"credential": device.create(options.json()), "name": "x"},
+        headers=headers,
+    )
+    assert reply.status_code == 200, reply.text
+
+
+def test_recovery_with_reset_mfa_removes_every_passkey(runtime, portal, account, monkeypatch):
+    from typer.testing import CliRunner
+
+    from vibesynergy.cli.main import app as cli
+
+    _login(portal)
+    device = SoftAuthenticator(ORIGIN)
+    _register(portal, device)
+    _register(portal, SoftAuthenticator(ORIGIN))
+    runner = CliRunner()
+    plain = runner.invoke(cli, ["password-reset", "--show"])
+    assert plain.exit_code == 0, plain.output
+    assert "2 passkey(s) keep working" in plain.output and "--reset-mfa" in plain.output
+    assert len(passkey.passkeys(runtime.engine, account["id"])) == 2
+    reset = runner.invoke(cli, ["password-reset", "--reset-mfa", "--show"])
+    assert reset.exit_code == 0, reset.output
+    assert "Every passkey is removed (2)" in reset.output
+    assert passkey.passkeys(runtime.engine, account["id"]) == []
+    portal.post("/auth/logout", headers=WRITE)
+    assert _signin(portal, device).json()["error"] == passkey.NOT_KNOWN
+
+
+@pytest.mark.parametrize(
+    "spoil",
+    [
+        lambda a: a["response"].update(authenticatorData=a["response"]["authenticatorData"][:10]),
+        lambda a: a["response"].update(authenticatorData="!!not-base64!!"),
+        lambda a: a["response"].update(clientDataJSON="e30"),  # "{}"
+        lambda a: a["response"].update(signature=""),
+        lambda a: a["response"].pop("signature"),
+        lambda a: a.update(rawId=12345),
+    ],
+)
+def test_a_malformed_answer_is_refused_and_counted(runtime, portal, account, spoil):
+    _login(portal)
+    device = SoftAuthenticator(ORIGIN)
+    _register(portal, device)
+    portal.post("/auth/logout", headers=WRITE)
+    options = portal.post("/auth/passkey/signin/start", json={}, headers=WRITE).json()
+    answer = device.get(options)
+    spoil(answer)
+    reply = portal.post("/auth/passkey/signin", json={"credential": answer}, headers=WRITE)
+    assert reply.status_code == 401, reply.text
+    assert ("auth.login.passkey", "refused") in _actions(runtime)
+    with runtime.engine.connect() as conn:
+        from vibesynergy.store.schema import auth_attempt
+
+        failed = conn.execute(
+            select(auth_attempt.c.id).where(
+                auth_attempt.c.key == "client:testclient", auth_attempt.c.ok.is_(False)
+            )
+        ).all()
+    assert failed
+
+
+def test_a_malformed_registration_is_refused(runtime, portal, account):
+    _login(portal)
+    options = portal.post("/auth/passkey/register/start", json={"current": GOOD}, headers=WRITE)
+    created = SoftAuthenticator(ORIGIN).create(options.json())
+    created["response"]["attestationObject"] = created["response"]["attestationObject"][:20]
+    reply = portal.post(
+        "/auth/passkey/register", json={"credential": created, "name": "x"}, headers=WRITE
+    )
+    assert reply.status_code == 400 and reply.json()["error"] == passkey.REFUSED
+
+
+def test_bad_signature_missing_presence_and_wrong_user_are_refused(runtime, portal, account):
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    _login(portal)
+    device = SoftAuthenticator(ORIGIN)
+    _register(portal, device)
+    portal.post("/auth/logout", headers=WRITE)
+    # The same credential id, signed with another key.
+    forger = SoftAuthenticator(
+        ORIGIN,
+        credential_id=device.credential_id,
+        key=ec.generate_private_key(ec.SECP256R1()),
+        counter=100,
+    )
+    forger.user_handle = device.user_handle
+    assert _signin(portal, forger).status_code == 401
+    # The user-present flag missing.
+    device.user_present = False
+    assert _signin(portal, device).status_code == 401
+    device.user_present = True
+    # A user handle of another account, and none at all.
+    real = device.user_handle
+    device.user_handle = b"someone-else-entirely-0000000000"
+    assert _signin(portal, device).status_code == 401
+    device.user_handle = None
+    assert _signin(portal, device).status_code == 401
+    device.user_handle = real
+    assert _signin(portal, device).json() == {"next": "done"}
+    assert portal.get("/api/meta").status_code == 200
+
+
+def test_starting_sign_ins_is_limited_per_client(runtime, portal, account):
+    for _ in range(auth.MAX_CEREMONIES_CLIENT):
+        assert portal.post("/auth/passkey/signin/start", json={}, headers=WRITE).status_code == 200
+    assert portal.post("/auth/passkey/signin/start", json={}, headers=WRITE).status_code == 429
+
+
+def test_the_fido2_library_does_not_log_credential_ids():
+    import logging
+
+    assert logging.getLogger("fido2").getEffectiveLevel() >= logging.WARNING

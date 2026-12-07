@@ -18,13 +18,15 @@ device's PIN, next to the password.
   a cookie (stored only as a SHA-256 hash); to add a passkey also to the signed-in session.
 - The signature counter: when the authenticator keeps one, it must go up; a counter that
   does not is treated as a cloned passkey and refused. Passkeys that keep none (0) are fine.
-- Only the public key is stored. Nothing here logs a challenge, key or credential.
+- Only the public key is stored. Nothing here logs a challenge, key or credential id; the
+  library's own INFO lines (which name credential ids) are turned down to warnings.
 """
 
 from __future__ import annotations
 
 import hashlib
 import ipaddress
+import logging
 import secrets
 from datetime import timedelta
 from typing import Any
@@ -49,6 +51,9 @@ from sqlalchemy.engine import Engine
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import auth_passkey, auth_passkey_challenge
+
+# fido2 logs every registered and used credential id at INFO: not secret, but not needed.
+logging.getLogger("fido2").setLevel(logging.WARNING)
 
 CHALLENGE_TTL = timedelta(minutes=10)
 TIMEOUT_MS = 5 * 60 * 1000  # what the browser waits for the person
@@ -224,15 +229,18 @@ def begin_signin(engine: Engine, settings: Any, origin: str | None) -> tuple[str
 def finish_signin(engine: Engine, cookie: str | None, response: dict[str, Any]) -> int:
     """The account a valid passkey belongs to; its counter and "last used" are updated."""
     row = _take(engine, cookie, "signin")
+    # Any malformed answer (garbage, truncated authenticator data, a key that does not parse)
+    # is a refusal like a wrong signature: counted and audited by the caller, never a 500.
     try:
         answer = AuthenticationResponse.from_dict(response)
-    except (KeyError, TypeError, ValueError):
+        credential_id = websafe_encode(answer.raw_id)
+    except Exception:
         raise PasskeyError(REFUSED) from None
     with engine.connect() as conn:
         stored = (
             conn.execute(
                 select(auth_passkey).where(
-                    auth_passkey.c.credential_id == websafe_encode(answer.raw_id),
+                    auth_passkey.c.credential_id == credential_id,
                     auth_passkey.c.rp_id == row["rp_id"],
                 )
             )
@@ -241,25 +249,31 @@ def finish_signin(engine: Engine, cookie: str | None, response: dict[str, Any]) 
         )
     if stored is None:
         raise PasskeyError(NOT_KNOWN, "unknown")
-    credential = AttestedCredentialData(websafe_decode(stored["credential"]))
     try:
+        credential = AttestedCredentialData(websafe_decode(stored["credential"]))
         _server(row["origin"], row["rp_id"]).authenticate_complete(
             _state(row["challenge"]), [credential], answer
         )
-    except ValueError:
+        handle = answer.response.user_handle
+        counter = answer.response.authenticator_data.counter
+    except Exception:
         raise PasskeyError(REFUSED) from None
-    handle = answer.response.user_handle
-    if handle is not None and websafe_encode(handle) != stored["user_handle"]:
+    # A discoverable passkey always names its account; one that does not, or names another,
+    # is refused.
+    if handle is None or websafe_encode(handle) != stored["user_handle"]:
         raise PasskeyError(REFUSED)
-    counter = answer.response.authenticator_data.counter
-    if (counter or stored["sign_count"]) and counter <= stored["sign_count"]:
-        raise PasskeyError(REFUSED, "clone")
+    now = utc_now()
     with engine.begin() as conn:
-        conn.execute(
-            update(auth_passkey)
-            .where(auth_passkey.c.id == stored["id"])
-            .values(sign_count=counter, last_used_at=utc_now())
-        )
+        stmt = update(auth_passkey).where(auth_passkey.c.id == stored["id"])
+        if counter or stored["sign_count"]:
+            # The counter must go up; checked in the same statement, so two uses of one
+            # answer at the same moment cannot both pass.
+            stmt = stmt.where(auth_passkey.c.sign_count < counter)
+        else:
+            stmt = stmt.where(auth_passkey.c.sign_count == 0)
+        moved = conn.execute(stmt.values(sign_count=counter, last_used_at=now)).rowcount
+    if not moved:
+        raise PasskeyError(REFUSED, "clone")
     return int(stored["account_id"])
 
 
@@ -342,11 +356,11 @@ def finish_register(
         auth_data = _server(row["origin"], row["rp_id"]).register_complete(
             _state(row["challenge"]), answer
         )
-    except (KeyError, TypeError, ValueError):
+        credential = auth_data.credential_data
+        if credential is None:
+            raise ValueError("no credential")
+    except Exception:
         raise PasskeyError(REFUSED) from None
-    credential = auth_data.credential_data
-    if credential is None:
-        raise PasskeyError(REFUSED)
     now = utc_now()
     with engine.begin() as conn:
         taken = conn.execute(
@@ -396,6 +410,14 @@ def passkeys(engine: Engine, account_id: int) -> list[dict[str, Any]]:
             }
             for r in rows
         ]
+
+
+def remove_all(engine: Engine, account_id: int) -> int:
+    """Forget every passkey of the account (recovery from the command line)."""
+    with engine.begin() as conn:
+        return conn.execute(
+            delete(auth_passkey).where(auth_passkey.c.account_id == account_id)
+        ).rowcount
 
 
 def remove(engine: Engine, account_id: int, passkey_id: int) -> bool:

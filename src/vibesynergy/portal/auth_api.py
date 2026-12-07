@@ -194,6 +194,36 @@ TEXT = {
             "new password and log out everywhere (Settings → Account).",
         ),
     },
+    "passkey_added": {
+        "nl": (
+            "Nieuwe toegangssleutel bij VibeSynergy",
+            "Er is net een toegangssleutel (passkey) toegevoegd aan je VibeSynergy-account: "
+            "{name}, vanaf {client}. Daarmee kun je inloggen zonder wachtwoord en tweede stap."
+            "\n\nWas jij dit niet? Verwijder hem in Instellingen → Account, kies een nieuw "
+            "wachtwoord en log overal uit.",
+        ),
+        "en": (
+            "New passkey for VibeSynergy",
+            "A passkey was just added to your VibeSynergy account: {name}, from {client}. It "
+            "logs in without the password and the second step.\n\nWasn't this you? Remove it "
+            "in Settings → Account, choose a new password and log out everywhere.",
+        ),
+    },
+    "passkey_removed": {
+        "nl": (
+            "Toegangssleutel verwijderd bij VibeSynergy",
+            "Er is net een toegangssleutel (passkey) verwijderd uit je VibeSynergy-account: "
+            "{name}, vanaf {client}. Je wachtwoord en tweede stap werken gewoon."
+            "\n\nWas jij dit niet? Kies een nieuw wachtwoord en log overal uit "
+            "(Instellingen → Account).",
+        ),
+        "en": (
+            "Passkey removed from VibeSynergy",
+            "A passkey was just removed from your VibeSynergy account: {name}, from {client}. "
+            "Your password and second step keep working.\n\nWasn't this you? Choose a new "
+            "password and log out everywhere (Settings → Account).",
+        ),
+    },
 }
 
 
@@ -566,12 +596,24 @@ def build_auth_router(rt) -> APIRouter:
         )
         return response
 
+    def security_mail(request: Request, kind: str, name: str) -> None:
+        """Like the mail on a new login: a passkey is a full way in, so adding or removing
+        one is told to the account's address."""
+        acc = auth.account(engine)
+        if acc is not None:
+            _send(rt, request, kind, acc["email"], name=name, client=_client(request) or "?")
+
     def ceremony_done(response: JSONResponse) -> JSONResponse:
         response.delete_cookie(PASSKEY_COOKIE, path=PASSKEY_PATH)
         return response
 
     @router.post("/auth/passkey/signin/start")
     def passkey_signin_start(request: Request) -> JSONResponse:
+        client = _client(request)
+        if auth.lock_reason(engine, "", client) == "client" or not auth.ceremony_allowed(
+            engine, client
+        ):
+            return JSONResponse({"error": _LOCKED["client"]}, 429)
         try:
             cookie, options = passkey.begin_signin(
                 engine, rt.settings, request.headers.get("origin")
@@ -633,6 +675,7 @@ def build_auth_router(rt) -> APIRouter:
             audit("auth.passkey.add", request, exc.kind)
             return ceremony_done(JSONResponse({"error": str(exc)}, 400))
         audit("auth.passkey.add", request)
+        security_mail(request, "passkey_added", added["name"])
         return ceremony_done(JSONResponse(added))
 
     @router.post("/auth/passkey/remove")
@@ -640,9 +683,14 @@ def build_auth_router(rt) -> APIRouter:
         """One confirmation on the page (rule 15). The password and its second step stay,
         so removing the last passkey never locks you out."""
         _, current = me(request)
+        name = next(
+            (p["name"] for p in passkey.passkeys(engine, current.account_id) if p["id"] == body.id),
+            "",
+        )
         removed = passkey.remove(engine, current.account_id, body.id)
         if removed:
             audit("auth.passkey.remove", request)
+            security_mail(request, "passkey_removed", name)
         return {"removed": removed}
 
     return router

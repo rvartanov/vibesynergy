@@ -30,6 +30,7 @@ class SoftAuthenticator:
     origin: str
     rp_id: str | None = None  # what the device puts in its data; None: the options' rpId
     user_verified: bool = True
+    user_present: bool = True
     counter: int = 0
     step: int = 1  # how much the counter goes up per use (0: a passkey without a counter)
     key: ec.EllipticCurvePrivateKey = field(
@@ -45,7 +46,7 @@ class SoftAuthenticator:
         ).encode()
 
     def _flags(self, *extra: FLAG) -> FLAG:
-        flags = FLAG.UP
+        flags = FLAG.UP if self.user_present else FLAG(0)
         if self.user_verified:
             flags |= FLAG.UV
         for flag in extra:

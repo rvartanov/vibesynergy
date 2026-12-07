@@ -18,7 +18,9 @@ The short "What changed" the portal shows after an update is in
   each was added and last used, and **Remove** takes one away (your password keeps working).
   The login page has **Log in with a passkey**, and where the browser can, the address field
   offers your passkeys too. A passkey replaces the second step; a password login keeps it.
-  A passkey works on the address it was added on (INSTALL.md).
+  A passkey works on the address it was added on (INSTALL.md). Adding or removing a passkey
+  is mailed to you, and `vibesynergy password-reset --reset-mfa` now also removes every
+  passkey.
 - A training method to stay fit without a goal race (#287): with "No race" the plan builder
   now offers **Stay fit**. It is varied, fitness-focused training over one or more sports in
   blocks of three or four weeks, each with its own theme, mostly easy with one harder
