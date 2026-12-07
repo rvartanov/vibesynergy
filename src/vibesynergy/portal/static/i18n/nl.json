@@ -4601,9 +4601,9 @@
  "Not signed in to this provider": "Niet ingelogd bij deze aanbieder",
  "Log in first": "Log eerst in",
  "The sign-in address must start with https://": "Het inlogadres moet beginnen met https://",
- "The sign-in with the provider has ended. Sign in again under Coach → Settings.": "Het inloggen bij de aanbieder is verlopen. Log opnieuw in onder Coach → Instellingen.",
+ "The sign-in with the provider has ended. Sign in again under Settings → AI coach.": "Het inloggen bij de aanbieder is verlopen. Log opnieuw in onder Instellingen → AI-coach.",
  "Your plan's usage limit for the AI coach is reached. Check your usage with the provider.": "De gebruikslimiet van je abonnement voor de AI-coach is bereikt. Bekijk je gebruik bij de aanbieder.",
  "This account's plan cannot be used by the AI coach. Use an API key instead.": "Het abonnement van dit account kan niet door de AI-coach worden gebruikt. Gebruik een API-sleutel.",
  "The provider could not check your plan's usage just now. It is tried again later.": "De aanbieder kon het gebruik van je abonnement nu niet controleren. Het wordt later opnieuw geprobeerd.",
- "Your AI coach can run on your ChatGPT plan instead of an API key: Coach → Settings → AI providers → OpenAI → Sign in. Runs on it show as included in your plan, and Unlink ends it.": "Je AI-coach kan op je ChatGPT-abonnement draaien in plaats van op een API-sleutel: Coach → Instellingen → AI-aanbieders → OpenAI → Inloggen. Runs daarop staan als inbegrepen in je abonnement, en Ontkoppelen beëindigt het."
+ "Your AI coach can run on your ChatGPT plan instead of an API key: Settings → AI coach → AI providers → OpenAI → Sign in. Runs on it show as included in your plan, and Unlink ends it.": "Je AI-coach kan op je ChatGPT-abonnement draaien in plaats van op een API-sleutel: Instellingen → AI-coach → AI-aanbieders → OpenAI → Inloggen. Runs daarop staan als inbegrepen in je abonnement, en Ontkoppelen beëindigt het."
 }

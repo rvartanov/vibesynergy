@@ -145,10 +145,10 @@ before saving; the choice stays yours.
 
 ## Signing in to an AI provider instead of an API key (optional)
 
-The AI coach inside VibeSynergy (Coach → Settings) runs on an API key per provider. For some
-providers it can also run on your own account: **Sign in** next to the key field (#399). A
-linked account wins over the key; **Unlink** removes it again. Tokens are kept encrypted
-like the keys and never shown.
+The AI coach inside VibeSynergy runs on an API key per provider, set under Settings → AI
+coach → AI providers. For some providers it can also run on your own account: **Sign in**
+next to the key field (#399). A linked account wins over the key; **Unlink** removes it
+again. Tokens are kept encrypted like the keys and never shown.
 
 **OpenAI: works without any setup.** OpenAI offers "Sign in with ChatGPT" with *ChatGPT plan
 usage* to open-source and locally hosted apps (a preview;

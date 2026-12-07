@@ -1468,8 +1468,8 @@ ITEMS: tuple[Item, ...] = (
     Item(
         "399-sign-in",
         "you",
-        "Your AI coach can run on your ChatGPT plan instead of an API key: Coach → Settings "
-        "→ AI providers → OpenAI → Sign in. Runs on it show as included in your plan, and "
+        "Your AI coach can run on your ChatGPT plan instead of an API key: Settings → AI "
+        "coach → AI providers → OpenAI → Sign in. Runs on it show as included in your plan, and "
         "Unlink ends it.",
     ),
 )

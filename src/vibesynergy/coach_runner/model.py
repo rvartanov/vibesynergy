@@ -211,7 +211,7 @@ class AnthropicClient:
 STOPPED = "stopped"  # the athlete stopped the answer (the chat's stop button)
 # What a run says when a signed-in account cannot be used (#399); plain sentences the page
 # translates (i18n), never a token or a provider's raw error.
-SIGNED_OUT = "The sign-in with the provider has ended. Sign in again under Coach → Settings."
+SIGNED_OUT = "The sign-in with the provider has ended. Sign in again under Settings → AI coach."
 PLAN_LIMIT = (
     "Your plan's usage limit for the AI coach is reached. Check your usage with the provider."
 )
