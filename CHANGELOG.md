@@ -13,6 +13,15 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- An update no longer cuts off your AI coach in the middle of an answer (#422).
+  `vibesynergy update` waits (up to 15 minutes, with one line saying what runs and since
+  when) until a chat answer or a scheduled report is finished; `--no-wait` stops at once
+  with that message and `--force` updates anyway. **Update now** says the AI coach is busy;
+  try again when it is done. When the service stops anyway, a running answer ends
+  after its current step and keeps what it made; after the restart the chat says the
+  answer was interrupted and what was kept (for a plan: how many weeks are written, the
+  concept stays open), and a plan you asked for goes on by itself, once. A scheduled
+  report that had not written anything yet is simply tried again.
 - Making a plan in the chat no longer stops halfway with "this answer reached its length
   limit" (#382): your AI coach's answers have no length limit of their own any more. An
   answer that runs out at the model's own limit goes on by itself, a plan is finished in the

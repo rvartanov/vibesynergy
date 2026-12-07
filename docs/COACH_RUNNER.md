@@ -717,6 +717,27 @@ and the run says its cost is unknown. Instead of limits, the loop is guarded
   failed.
 - **Money.** The monthly cap is read fresh before every model call, so chat turns and runs
   in parallel cannot overrun it together; thinking tokens count as output as before.
+- **A restart** (#422, `coach_runner/restart.py`). Every save of a running `coach_run` row
+  stamps its owner (`harness.owner`, `host:pid`). The row counts as running while that
+  process exists and started before the row; a row without an owner on this host counts only
+  while saved in the last 15 minutes. Anything else is an orphan and blocks nothing.
+  `vibesynergy update` waits up to 15 minutes for a running turn (`--no-wait`, `--force`),
+  and **Update now** is refused while one runs. On SIGTERM the service asks every turn to
+  stop at its next safe point: a chat turn ends after its current model response and tool
+  round, keeps its text and what its tools wrote, and notes `restart` (with a plan:
+  `plan_partial:<written>:<weeks>:restart`, the concept kept open); its run row has that
+  stop reason and `harness.restart`. A scheduled run that wrote nothing yet ends to be
+  retried after the restart (that attempt does not count); one whose tools wrote records
+  its result. After 60 seconds what still runs is stopped at once (the same notes), within
+  systemd's 90-second stop timeout. At the next start the service closes what the stop cut
+  off (also an answer still marked running because the old process was killed) and goes on
+  **once** with a function turn the athlete started, when its function is still active,
+  its result not yet shown, its concept still open, the answer the last of its session and
+  the AI coach available within the monthly cap: a new turn with a note to go on where it
+  was (the chat shows "Going on by itself after the restart" and the interrupted answer's
+  note becomes `restart_resumed`). Otherwise the note becomes `restart_kept` ("ask me to go
+  on"). A continuation is never continued again. A scheduled run left running that already
+  wrote is marked done; one that wrote nothing is retried by its job as before.
 
 `chat_max_output_tokens`, `chat_max_input_tokens`, `chat_function_max_output_tokens`,
 `chat_function_max_input_tokens` and `max_output_tokens` may still be set in

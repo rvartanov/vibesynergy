@@ -71,6 +71,7 @@ from vibesynergy.coach_runner import (
     pricing,
     prompts,
     registry,
+    restart,
     runner,
 )
 from vibesynergy.coach_runner import settings as runner_settings
@@ -652,12 +653,14 @@ def send(
     session_id: Any = None,
     client: ModelClient | None = None,
     background: bool = True,
+    resume_of: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Take the athlete's message and start the AI coach's turn. Returns (the message, the
     answer to come). ``form``: a function's form (``{"function", "answers", "concept_id"?}``)
     sent with it; it makes that function active. ``session_id``: an extra session (else the
-    main one). Raises ``ChatUnavailable``, ``Busy`` or ``chat_q.ChatError``."""
-    kept = None
+    main one). ``resume_of``: the answer a restart interrupted, which this turn goes on with
+    (``restart.after_restart``). Raises ``ChatUnavailable``, ``Busy`` or ``chat_q.ChatError``."""
+    kept = {"resume_of": int(resume_of)} if resume_of else None
     if form is not None:
         kept, fallback = form_of(rt, form)
         text = str(text or "").strip() or fallback
@@ -932,6 +935,7 @@ def _new_run(rt, run_key: str, day: date, model: str) -> dict[str, Any]:
                 cache_write_tokens=0,
                 cache_read_tokens=0,
                 cost_usd=0.0,
+                harness=restart.stamp(None),  # its owner: a restart tells it from an orphan
             )
             .returning(coach_run.c.id)
         ).scalar_one()
@@ -942,6 +946,8 @@ def _new_run(rt, run_key: str, day: date, model: str) -> dict[str, Any]:
 
 def _save_run(rt, run_id: int, **values: Any) -> None:
     values.setdefault("updated_at", utc_now())
+    if "harness" in values:
+        values["harness"] = restart.stamp(values["harness"])
     with rt.engine.begin() as conn:
         conn.execute(update(coach_run).where(coach_run.c.id == run_id).values(**values))
 
@@ -1374,6 +1380,9 @@ def turn(
             if rounds >= max_rounds:  # the last-resort backstop, far beyond normal use
                 status, note = chat_q.LIMIT, NOTE_MAX_ROUNDS
                 break
+            if restart.draining():  # the service stops (#422): a safe point, what is made stays
+                status, note = chat_q.LIMIT, restart.NOTE
+                break
             if lane.stop.is_set():
                 status, note = chat_q.STOPPED, NOTE_STOPPED
                 break
@@ -1571,6 +1580,10 @@ def turn(
     except Exception as exc:  # whatever broke, the turn and its run row are closed
         log.exception("chat: turn %s broke off", answer["id"])
         status, note, error = chat_q.FAILED, NOTE_ERROR, f"crashed ({type(exc).__name__})"
+    if restart.draining() and status == chat_q.STOPPED:
+        status, note = chat_q.LIMIT, restart.NOTE  # stopped at once at the end of the drain
+    if note == restart.NOTE:
+        harness["restart"] = {"rounds": rounds, "tools": len(tools), "text": bool(parts)}
     with contextlib.suppress(Exception):
         after = state()
         if after is not None and after.get("shown") and not live["worked"]:
@@ -1602,7 +1615,7 @@ def turn(
     _release(answer["id"])  # the session is free: the summary below runs on its own
     with contextlib.suppress(Exception):
         runner.check_budget(rt, cfg)
-    if status != chat_q.FAILED:
+    if status != chat_q.FAILED and not restart.draining():
         try:
             summarize(rt, session["id"], cfg, client)
         except Exception:

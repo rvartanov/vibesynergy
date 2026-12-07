@@ -43,7 +43,9 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   see and end your sessions.
 - **Updates**: Settings → System → About this version shows waiting updates with what they
   bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks your password, or the coach passphrase when there is no account). On the command line
-  `vibesynergy update` (`--check`). Each update backs up the database right before the migrations and logs what
+  `vibesynergy update` (`--check`). An update waits for a running AI coach answer or report
+  (#422; `--no-wait`, `--force`); one cut off anyway keeps what it made and a plan goes on by
+  itself after the restart. Each update backs up the database right before the migrations and logs what
   it did; a failed migration puts the backup back only when nothing else wrote to the database
   since (#305), otherwise it leaves the database as it is and says so. A container updates by pulling the new image.
 - **Versions and "What changed"** (#140): the version (`0.1.0-beta.0.1`, `0.1.0-beta.0.2`, …;

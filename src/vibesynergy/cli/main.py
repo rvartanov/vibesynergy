@@ -120,6 +120,9 @@ def version() -> None:
     console.print(__version__)
 
 
+UPDATE_WAIT_MINUTES = 15  # how long `vibesynergy update` waits for a running AI coach turn
+
+
 @app.command()
 def update(
     check: Annotated[
@@ -129,7 +132,15 @@ def update(
     restart: Annotated[
         bool, typer.Option(help="Restart the user service afterwards (when it runs).")
     ] = True,
-    force: Annotated[bool, typer.Option(help="Update even while a job runs.")] = False,
+    force: Annotated[
+        bool, typer.Option(help="Update even while a job or an AI coach turn runs.")
+    ] = False,
+    no_wait: Annotated[
+        bool,
+        typer.Option(
+            "--no-wait", help="Don't wait for a running AI coach turn; stop with a message."
+        ),
+    ] = False,
     release: Annotated[
         bool,
         typer.Option(
@@ -175,8 +186,30 @@ def update(
             "try again when it has finished (or use --force)."
         )
         raise typer.Exit(1)
+    from vibesynergy.coach_runner import restart as coach_restart
+
+    # A running AI coach turn (chat, chat function, scheduled run) would be cut off by the
+    # restart (#422); one whose process is gone does not count.
+    turns = [] if force else coach_restart.busy(rt.engine)
+    working = coach_restart.describe(turns[0], rt.settings.timezone) if turns else ""
+    if turns and no_wait:
+        console.print(
+            f"The AI coach is working ({working}); try again when it has finished (or use --force)."
+        )
+        raise typer.Exit(1)
     if not yes and not typer.confirm("Back up the database and update now?", default=True):
         raise typer.Exit(0)
+    if turns:
+        console.print(
+            f"The AI coach is working ({working}); waiting up to "
+            f"{UPDATE_WAIT_MINUTES} minutes for it to finish.",
+            soft_wrap=True,
+        )
+        if not coach_restart.wait_idle(rt.engine, UPDATE_WAIT_MINUTES * 60):
+            console.print(
+                "The AI coach is still working; try again when it has finished (or use --force)."
+            )
+            raise typer.Exit(1)
     from functools import partial
 
     from vibesynergy import cut_release
@@ -762,6 +795,14 @@ def serve(
         port = rt.settings.service_port
     _score_open_predictions(rt)
     _move_icu_key_from_env(rt)
+    from vibesynergy.coach_runner import restart as coach_restart
+
+    try:
+        # Before the portal opens: answers the last stop cut off get their note, and a safe
+        # function turn goes on once (#422).
+        coach_restart.after_restart(rt)
+    except Exception:
+        logging.getLogger(__name__).exception("serve: handling cut-off AI coach turns failed")
     stop = threading.Event()
     threads = []
     portal_server = None
@@ -882,6 +923,8 @@ def serve(
             portal_server.should_exit = True
         for thread in threads:
             thread.join(timeout=0.5)
+        # A running AI coach turn stops at a safe point and stores what it made (#422).
+        coach_restart.wait_for_turns()
         rt.close()
         if server._exit_watchdog_started and any(
             thread.is_alive() and not thread.daemon and thread is not threading.current_thread()

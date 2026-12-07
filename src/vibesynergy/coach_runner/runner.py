@@ -39,6 +39,7 @@ from vibesynergy.coach_runner import (
     prompts,
     registry,
     report,
+    restart,
 )
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
@@ -274,6 +275,7 @@ def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[di
                     cache_write_tokens=0,
                     cache_read_tokens=0,
                     cost_usd=0.0,
+                    harness=restart.stamp(None),  # its owner (#422)
                 )
                 .returning(coach_run.c.id)
             ).scalar_one()
@@ -282,7 +284,23 @@ def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[di
         row = dict(row)
         if row["status"] in ("done", "skipped"):
             return row, False
-        budget_retry = row["status"] == "budget"
+        harness = row["harness"] if isinstance(row["harness"], dict) else {}
+        if (
+            row["status"] == "running"
+            and (row["entry_id"] or harness.get("wrote"))
+            and not restart.alive(row)
+        ):
+            # A restart cut it off after it wrote (#422): what it made stands; never again.
+            conn.execute(
+                update(coach_run)
+                .where(coach_run.c.id == row["id"])
+                .values(status="done", stop_reason=restart.NOTE, finished_at=now, updated_at=now)
+            )
+            row.update(status="done", stop_reason=restart.NOTE)
+            return row, False
+        # Held by the monthly limit, or stopped by a restart before it wrote (#422): that
+        # attempt does not count.
+        budget_retry = row["status"] == "budget" or row["stop_reason"] == restart.NOTE
         if not budget_retry and row["attempts"] >= MAX_ATTEMPTS:
             if row["status"] != "failed":  # a crash on the last attempt
                 conn.execute(
@@ -305,6 +323,8 @@ def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[di
                 trigger=trigger,
                 updated_at=now,
                 error=None,
+                stop_reason=None,
+                harness=restart.stamp(row["harness"]),
             )
         )
         row.update(status="running")
@@ -313,6 +333,8 @@ def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[di
 
 def _save(rt, run_id: int, **values: Any) -> None:
     values.setdefault("updated_at", utc_now())
+    if "harness" in values:
+        values["harness"] = restart.stamp(values["harness"])
     with rt.engine.begin() as conn:
         conn.execute(update(coach_run).where(coach_run.c.id == run_id).values(**values))
 
@@ -763,7 +785,8 @@ def run(
     # saved, however it ended; the mirror waits while the run writes.
     try:
         try:
-            result = _loop(rt, cfg, row, job, for_date, payload, client, started)
+            with restart.running(row["id"]):
+                result = _loop(rt, cfg, row, job, for_date, payload, client, started)
         except RunnerError as exc:
             _save(rt, row["id"], status="failed", error=str(exc)[:500], finished_at=utc_now())
             failed = get_run(rt, job, run_key) or row
@@ -777,7 +800,7 @@ def run(
             _audit(rt, row, result)
             log.warning("coach runner: %s %s failed: %s", job, run_key, exc)
             check_budget(rt, cfg)
-            if exc.retry and row["attempts"] < MAX_ATTEMPTS:
+            if exc.retry and (row["attempts"] < MAX_ATTEMPTS or restart.draining()):
                 raise
             notify_failure(rt, job, for_date, result.error or "")
             return result
@@ -1087,6 +1110,14 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
         if stopped():
             stop = "interrupted"
             break
+        if restart.draining():
+            # The service stops (#422), at a safe point: what the tools wrote stands and the
+            # run records it; a run that wrote nothing yet is tried again after the restart.
+            if not guard.wrote:
+                saved(restart.NOTE)
+                raise RunnerError("interrupted by a restart", retry=True)
+            stop = restart.NOTE
+            break
         if cfg.max_output_tokens is not None and totals["output"] >= cfg.max_output_tokens:
             stop = "max_output_tokens"  # only when config.toml sets a total
             break
@@ -1181,6 +1212,9 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             name, arguments = block.get("name", ""), block.get("input")
             text, is_error = box.call(name, arguments)
             tripped = guard.tool(name, arguments, text, is_error) or tripped
+            if guard.wrote and not harness.get("wrote"):
+                harness["wrote"] = True  # a restart after this never runs it again whole
+                _save(rt, row["id"], harness=harness)
             results.append(
                 {
                     "type": "tool_result",
