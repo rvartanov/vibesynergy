@@ -268,10 +268,16 @@ def _execute_race(
             reason=reason,
             author=author,
             expect=expect,
+            scope=a.get("scope"),
         )
     if action == "delete":
         return race_events.delete(
-            engine, str(a.get("race_id") or ""), reason=reason, author=author, expect=expect
+            engine,
+            str(a.get("race_id") or ""),
+            reason=reason,
+            author=author,
+            expect=expect,
+            scope=a.get("scope"),
         )
     if action == "priority":
         from vibesynergy.query import race_priority
@@ -488,7 +494,11 @@ def describe(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, 
                 str(arguments.get("source_id") or ""),
                 arguments.get("priority") or None,
             )
-        values = {**_race_values(arguments), "race_id": arguments.get("race_id")}
+        values = {
+            **_race_values(arguments),
+            "race_id": arguments.get("race_id"),
+            "scope": arguments.get("scope"),
+        }
         if action == "add" and expect == "race":
             values["kind"] = "race"
         if action == "revert":

@@ -246,6 +246,12 @@ class RaceForm(BaseModel):
     url: str | None = Field(default=None, max_length=1000)
     goal_time: str | None = Field(default=None, max_length=12)
     notes: str | None = Field(default=None, max_length=4000)
+    # A repeating event (#424): its rule, how long it takes and the workout that goes with
+    # it; ``scope`` says which dates a change of one date of it is for.
+    repeat: dict[str, Any] | str | None = None
+    duration_min: int | str | None = None
+    session: dict[str, Any] | str | None = None
+    scope: str | None = Field(default=None, max_length=20)
 
 
 class RaceRevert(BaseModel):

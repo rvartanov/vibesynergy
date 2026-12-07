@@ -51,7 +51,18 @@ RACE = "race"
 ACTIONS = ("add", "change", "delete")
 # The race fields the season engine reads; a change to another field (the name, a note,
 # the start time) does not reshape the plan, so it needs no preview (#245).
-PLAN_FIELDS = ("date", "end_date", "priority", "distance_m", "distance_km", "sport", "kind")
+PLAN_FIELDS = (
+    "date",
+    "end_date",
+    "priority",
+    "distance_m",
+    "distance_km",
+    "sport",
+    "kind",
+    "repeat",
+    "duration_min",
+    "session",
+)
 # How many weeks with session changes list them one by one in the preview (presentation).
 LIST_WEEKS = 4
 # The weeks shown around a race for its taper and recovery: before the race week and after.
@@ -137,13 +148,21 @@ def check(engine: Engine, edit: Any) -> dict[str, Any]:
     current = race_events.get(engine, ident) if ident else None
     if current is None or current.get("deleted_at") is not None:
         raise ChangeError(f"there is no race or event {ident!r}")
+    # One date of a repeating event (#424): which dates the edit is for.
+    scope = edit.get("scope") if current.get("series_id") else None
+    if current.get("series_id") and scope not in race_events.SCOPES:
+        raise ChangeError("this is one date of a repeating event: scope is one, following or all")
+    extra = {"scope": scope} if scope else {}
     if action == "delete":
-        return {"subject": RACE, "action": "delete", "id": ident}
+        return {"subject": RACE, "action": "delete", "id": ident, **extra}
     try:
-        race_events.validate(values, current)
+        if scope:
+            race_events.pending_rows(engine, ident, values, scope)
+        else:
+            race_events.validate(values, current)
     except race_events.RaceError as exc:
         raise _race_error(exc) from exc
-    return {"subject": RACE, "action": "change", "id": ident, "values": values}
+    return {"subject": RACE, "action": "change", "id": ident, "values": values, **extra}
 
 
 def check_all(engine: Engine, edits: Any) -> list[dict[str, Any]]:
@@ -165,8 +184,11 @@ def reshapes(engine: Engine, edit: dict[str, Any]) -> bool:
 
     if edit["subject"] == SETTINGS or edit["action"] in ("add", "delete"):
         return True
+    if edit.get("scope") in ("following", "all"):
+        return True  # more dates of a repeating event
     current = race_events.get(engine, edit["id"]) or {}
-    row = race_events.validate(edit["values"], current)
+    values = {**edit["values"], "repeat": None} if edit.get("scope") else edit["values"]
+    row = race_events.validate(values, current)
     return any(row.get(k) != current.get(k) for k in PLAN_FIELDS if k in row)
 
 
@@ -197,6 +219,10 @@ def _pending(engine: Engine, data_dir: Any, edits: list[dict[str, Any]]):
             chosen = plan_builder.merge_settings(
                 chosen or plan_builder.chosen_settings(data_dir), edit["settings"]
             )
+            continue
+        if edit.get("scope"):  # a date of a repeating event (#424)
+            values = None if edit["action"] == "delete" else edit["values"]
+            rows += race_events.pending_rows(engine, edit["id"], values, edit["scope"])
             continue
         if edit["action"] == "delete":
             rows.append({"id": edit["id"], "row": None})
@@ -711,10 +737,17 @@ def _save(
                 done = race_events.add(engine, edit["values"], reason=reason, author=author)
             elif edit["action"] == "change":
                 done = race_events.change(
-                    engine, edit["id"], edit["values"], reason=reason, author=author
+                    engine,
+                    edit["id"],
+                    edit["values"],
+                    reason=reason,
+                    author=author,
+                    scope=edit.get("scope"),
                 )
             else:
-                done = race_events.delete(engine, edit["id"], reason=reason, author=author)
+                done = race_events.delete(
+                    engine, edit["id"], reason=reason, author=author, scope=edit.get("scope")
+                )
         except race_events.RaceError as exc:
             raise _race_error(exc) from exc
         out.append(

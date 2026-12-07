@@ -309,7 +309,7 @@ def render(
             stamp=stamp,
             categories=tr("Race"),
         )
-    for e in races.event_rows(engine, start):
+    for e in races.event_rows(engine, start, today=today):
         end = date.fromisoformat(e["extra"]["end"])
         kind = e.get("event_kind") or "other"
         lines += _event(

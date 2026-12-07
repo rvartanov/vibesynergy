@@ -10,6 +10,9 @@ never read into VibeSynergy. Garmin is never written.
 
 Only races and events that are not over yet are copied; past ones stay as they are. It runs
 with the plan mirror (``plan_model.run_mirror``): after a sync and soon after every write.
+A repeating event (#424) is copied as one ``NOTE`` per date for the next
+``race_series.MIRROR_DAYS`` only (``race_series.mirror_rows``), so an open-ended series never
+writes without end; the copy of a date that is skipped or no longer in it is removed.
 """
 
 from __future__ import annotations
@@ -134,7 +137,7 @@ def mirror(
 
     A copy another app changed is put back and noted in ``plan_conflict`` (#110), with the
     plan's sessions under the same mirror; while it is held, it is left as it is."""
-    from vibesynergy.query import icu_plan, plan_conflict
+    from vibesynergy.query import icu_plan, plan_conflict, race_series
     from vibesynergy.query.icu_plan import version_token
 
     today = today or date.today()
@@ -179,6 +182,10 @@ def mirror(
             ).mappings()
         }
     by_external = {r["external_id"]: r for r in cached.values()}
+    copied = {k.removeprefix("race:") for k in links} | {
+        str(r["external_id"]).removeprefix(PREFIX) for r in cached.values()
+    }
+    rows = race_series.mirror_rows(rows, copied, today)
     for r in rows:
         ident = r["id"]
         last = r.get("end_date") or r["date"]

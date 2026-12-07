@@ -13,6 +13,14 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Events can repeat (#424): every week or every few weeks on the days you choose, until a
+  date or without an end, as one event. Skip one date, or change only this date, this date
+  and the ones after it, or every date, each with undo. An event can say how long it takes
+  and carry a workout that starts empty (sport and minutes) and is never sent to your watch
+  until it is filled in. Its kind decides what it does to your training: not available
+  blocks the day, a training you give counts as light load. Your AI coach makes "every
+  Tuesday I give a training" one repeating event, and intervals.icu gets the dates of the
+  next 8 weeks.
 - Making a plan in the chat no longer stops halfway with "this answer reached its length
   limit" (#382): your AI coach's answers have no length limit of their own any more. An
   answer that runs out at the model's own limit goes on by itself, a plan is finished in the

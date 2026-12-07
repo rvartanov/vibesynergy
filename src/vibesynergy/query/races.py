@@ -188,7 +188,11 @@ def rows(
                 select(race).where(race.c.deleted_at.is_(None)).order_by(race.c.date, race.c.id)
             ).mappings()
         ]
-    found = [r for r in _with_pending(found) if (r.get("kind") or RACE) == RACE]
+    found = [
+        r
+        for r in _with_pending(found)
+        if (r.get("kind") or RACE) == RACE and not r.get("series_id") and not r.get("repeat")
+    ]
     lead = primary_id(found, today)
     return [
         _row(r, lead)
@@ -198,11 +202,18 @@ def rows(
 
 
 def event_rows(
-    engine: Engine, since: date | None = None, until: date | None = None
+    engine: Engine,
+    since: date | None = None,
+    until: date | None = None,
+    today: date | None = None,
 ) -> list[dict[str, Any]]:
     """VibeSynergy's other events (#91: a group training, a camp, a holiday, a time you are
     not available) that touch ``since`` to ``until``, as calendar rows (``is_race`` false).
-    A multi-day event carries ``extra.end`` (the day after its last day) and ``all_day``."""
+    A multi-day event carries ``extra.end`` (the day after its last day) and ``all_day``.
+    A repeating event gives one row per date (``source_id`` its occurrence id,
+    ``series_id``; #424); without ``until`` a year from ``since`` (or ``today``). Every row
+    carries ``effect`` (``race_events.effect``: blocks_day, counts_as_load, load,
+    duration_min) and, with a workout, ``session`` (its sport, minutes and state)."""
     with engine.connect() as conn:
         found = [
             dict(r)
@@ -211,8 +222,14 @@ def event_rows(
             ).mappings()
         ]
     found = [r for r in _with_pending(found) if (r.get("kind") or RACE) != RACE]
+    from vibesynergy.query import race_events, race_series, season_method
+
+    # A repeating event is one row per date (#424), at most a year ahead without ``until``.
+    expanded = race_series.expand(found, since, until, today or since or date.today())
+    states = race_events.session_states(engine, expanded) if expanded else {}
+    method = season_method.load(engine) if expanded else {}
     out = []
-    for r in found:
+    for r in expanded:
         last = r.get("end_date") or r["date"]
         if (since is not None and last < since) or (until is not None and r["date"] > until):
             continue
@@ -220,13 +237,23 @@ def event_rows(
         row["is_race"] = False
         row["priority"] = None
         row["event_kind"] = r["kind"]
+        row["effect"] = race_events.effect(r, method)
         row["extra"] = {
             **row["extra"],
             "ownership": "vibesynergy_plan",
             "event_kind": r["kind"],
             "all_day": True,
             "end": (last + timedelta(days=1)).isoformat(),
+            "duration_min": r.get("duration_min"),
+            "effect": row["effect"],
         }
+        if r.get("series_id"):
+            row["series_id"] = r["series_id"]
+            row["extra"]["series_id"] = r["series_id"]
+            row["extra"]["occurrence"] = r["occurrence"].isoformat()
+        if str(r["id"]) in states:
+            row["session"] = states[str(r["id"])]
+            row["extra"]["session"] = states[str(r["id"])]
         out.append(row)
     return out
 

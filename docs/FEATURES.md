@@ -515,6 +515,21 @@ Details: [SOURCES.md](SOURCES.md).
   and Garmin is only read. Your own request through your agent is carried out at once; the
   AI coach's own race change waits for your yes under Waiting for you. The events are on the
   calendar and in the AI coach's state.
+- **Repeating events and the workout that goes with them** (#424): an event can repeat every
+  week or every few weeks, on one or more weekdays, until a date or without an end, like an
+  item in a phone calendar. It is one event, not a row per date: every view (calendar,
+  Today, the plan pages, the calendar feed and calendar copy, the AI coach) sees its dates
+  in the period it shows, at most a year ahead, and intervals.icu gets a note for each date
+  of the next 8 weeks. One date can be skipped or changed on its own, and a change or delete
+  can be for only this date, this date and the ones after it, or every date; each can be
+  undone. An event can carry how long it takes and a workout that starts empty (only its
+  sport and minutes): an empty workout is never sent to your watch or to intervals.icu; a
+  planned session of that sport made for that day (by hand or by the AI coach) fills it.
+  What an event does to your training follows from its kind: not available blocks the
+  day, a kind the season method marks without training blocks it too, and a training you
+  give, or an event with a workout, counts as load at the level the season method gives
+  (`[events.<kind>] load`). The AI coach turns "every Tuesday I give a training" into one
+  repeating event.
 - **Workout library from the method**: run, ride, swim and strength templates whose every
   coaching value (cadence band, cues, % FTP and zones, warm-up and cool-down minutes,
   distances, exercises, names) is the knowledge-base article `workout-method` (Coach →

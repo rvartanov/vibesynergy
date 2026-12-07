@@ -24,7 +24,9 @@ bij de volgende herziening. Wijzigen gaat via `vibesynergy_kb_propose_change`: o
   doeltijd duurt. Een B- of C-race die minstens zo lang duurt als de lange training van die
   sport in die week is de lange training van die week; de hersteldagen gaan naar de lengte.
 - `[events.<soort>]`: `train = false` voor een soort evenement zonder training op die dagen.
-  "Niet beschikbaar" betekent dat al.
+  "Niet beschikbaar" betekent dat al. `load` (`easy`, `moderate` of `hard`): hoe zwaar een
+  evenement telt dat zelf training is (een training die je geeft, of een evenement met een
+  training erbij), voor de belasting en de spreiding van de week.
 - `[builder]`: de verdeling van de uren. `recovery_share` (herstelweek als deel van de laatste
   laadweek), `taper_shares` (per taperweek, als deel van de maximale uren), `race_share`
   (raceweek), `peak_share` (piekweek), `peak_weeks`.
@@ -187,6 +189,10 @@ train = true
 
 [events.camp]
 train = true
+
+[events.group_training]
+# #424: een training die je geeft loop je rustig mee; hij telt als lichte belasting.
+load = "easy"
 
 [builder]
 recovery_share = 0.65

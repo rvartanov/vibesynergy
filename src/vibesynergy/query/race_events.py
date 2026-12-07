@@ -19,13 +19,13 @@ coach's own initiative becomes a proposal.
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, insert, select, update
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import races
+from vibesynergy.query import race_series, races
 from vibesynergy.store.schema import audit_log, coach_decision_log, icu_event, planned_item, race
 
 RACE = races.RACE
@@ -46,14 +46,26 @@ FIELDS = (
     "url",
     "goal_time",
     "notes",
+    "repeat",
+    "duration_min",
+    "session",
 )
 ACTOR = "race"  # audit_log.actor of the revertable snapshots
 ICU_CATEGORIES = ("RACE_A", "RACE_B", "RACE_C", "NOTE")  # what an intervals.icu copy can be
+# Which dates of a repeating event a change or delete is for (#424): only this date, this
+# date and the ones after it, or every date.
+SCOPES = ("one", "following", "all")
+# The sports of a workout that goes with an event (#424): the race sports and strength.
+SESSION_SPORTS = (*races.SPORTS, "strength")
+# Event kinds that count as training load without a workout of their own: giving a training
+# (the owner's rule of 07-12-2026). How heavy comes from the KB season method.
+LOAD_KINDS = ("group_training",)
 
 # Input limits: field sizes, not coaching values.
 _TEXT_MAX = {"name": 200, "location": 200, "url": 500, "notes": 2000}
 _MAX_SPAN_DAYS = 366
 _MAX_DISTANCE_M = 1_000_000.0
+_MAX_MINUTES = 24 * 60
 _TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 _DURATION = re.compile(r"^(\d{1,3}):([0-5]\d):([0-5]\d)$")
 _URL = re.compile(r"^https?://\S+$", re.IGNORECASE)
@@ -122,6 +134,11 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
     for key, value in given.items():
         if key in FIELDS:
             merged[key] = value
+    rule = given.get("repeat")
+    before = (current or {}).get("repeat")
+    if isinstance(rule, dict) and rule and "exdates" not in rule and isinstance(before, dict):
+        # A new rule from a form keeps the dates skipped before.
+        merged["repeat"] = {**rule, "exdates": before.get("exdates") or []}
     if "distance_km" in given or "distance_m" in given:
         merged["distance_m"] = _distance(given)
     else:
@@ -190,7 +207,50 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
         raise RaceError("only a race has a goal time")
     row["goal_time"] = goal
     row["notes"] = _text(merged, "notes")
+    row["duration_min"] = _minutes(merged.get("duration_min"), "duration_min")
+    row["session"] = _session(merged.get("session"))
+    if kind == RACE and row["session"]:
+        raise RaceError("a race is its own session: only an event carries a workout")
+    try:
+        row["repeat"] = race_series.check(merged.get("repeat"), day)
+    except race_series.RepeatError as exc:
+        raise RaceError(str(exc)) from exc
+    if row["repeat"]:
+        if kind == RACE:
+            raise RaceError("a race does not repeat: add each race on its own date")
+        if end is not None:
+            raise RaceError("a repeating event lasts one day: leave the last day empty")
     return row
+
+
+def _minutes(value: Any, key: str, low: int = 1) -> int | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise RaceError(f"{key} is a whole number of minutes")
+    try:
+        minutes = int(str(value).strip())
+    except ValueError as exc:
+        raise RaceError(f"{key} is a whole number of minutes") from exc
+    if not low <= minutes <= _MAX_MINUTES:
+        raise RaceError(f"{key} is {low} to {_MAX_MINUTES} minutes")
+    return minutes
+
+
+def _session(value: Any) -> dict[str, Any] | None:
+    """The workout that goes with an event, as stored: ``{"sport", "duration_min"}``. It
+    starts empty (only these two); the workout itself is a plan session on that day."""
+    if value in (None, "", {}, False):
+        return None
+    if not isinstance(value, dict):
+        raise RaceError("session is an object like {'sport': 'run', 'duration_min': 60}")
+    sport = str(value.get("sport") or "").strip().lower()
+    if sport not in SESSION_SPORTS:
+        raise RaceError(f"the workout's sport must be one of {', '.join(SESSION_SPORTS)}")
+    minutes = _minutes(value.get("duration_min"), "session.duration_min", low=5)
+    if minutes is None:
+        raise RaceError("the workout needs its minutes (session.duration_min)")
+    return {"sport": sport, "duration_min": minutes}
 
 
 # Dedupe -------------------------------------------------------------------------------
@@ -207,11 +267,12 @@ def _same_sport(mine: str | None, theirs: str | None) -> bool:
 
 def _duplicate(conn: Any, row: dict[str, Any], exclude: str | None) -> dict[str, Any] | None:
     """A race or event VibeSynergy already has: same date, name and sport."""
+    series, _ = race_series.split_id(exclude or "")
     for other in conn.execute(
         select(race).where(race.c.date == row["date"], race.c.deleted_at.is_(None))
     ).mappings():
-        if other["id"] == exclude:
-            continue
+        if other["id"] == exclude or (exclude and series in (other["id"], other["series_id"])):
+            continue  # itself, or its own series and the dates of it changed on their own
         if _key(other["name"]) == _key(row["name"]) and (other["sport"] or None) == row["sport"]:
             return dict(other)
     return None
@@ -285,9 +346,12 @@ def copies(conn: Any, row: dict[str, Any], exclude: str | None = None) -> dict[s
 
 
 def public(r: dict[str, Any]) -> dict[str, Any]:
-    """One race or event as the MCP and the portal show it."""
+    """One race or event as the MCP and the portal show it. A repeating event carries its
+    rule (``repeat``, and ``rrule`` as RFC 5545 text); one date of it carries ``series_id``
+    and ``occurrence`` (the date it stands for, ``changed`` when changed on its own)."""
     links = r.get("links") or {}
-    return {
+    occurrence = r.get("occurrence")
+    out = {
         "id": r["id"],
         "kind": r.get("kind") or RACE,
         "name": r["name"],
@@ -297,19 +361,133 @@ def public(r: dict[str, Any]) -> dict[str, Any]:
         "distance_m": r.get("distance_m"),
         "priority": r.get("priority") if (r.get("kind") or RACE) == RACE else None,
         "start_time": r.get("start_time"),
+        "duration_min": r.get("duration_min"),
         "location": r.get("location"),
         "url": r.get("url"),
         "goal_time": r.get("goal_time"),
         "notes": r.get("notes"),
+        "session": dict(r["session"]) if r.get("session") else None,
+        "repeat": r.get("repeat") or None,
+        "rrule": race_series.text(r.get("repeat")),
         "copies": {k: v for k, v in links.items() if k in ("garmin", "intervals") and v},
         "origin": r.get("origin"),
         "deleted": r.get("deleted_at") is not None,
     }
+    if r.get("series_id"):
+        out["series_id"] = r["series_id"]
+        out["occurrence"] = occurrence.isoformat() if isinstance(occurrence, date) else occurrence
+        out["changed"] = bool(r.get("changed", True))
+        out["series_repeat"] = r.get("series_repeat")
+    return out
+
+
+# The effect of an event on the plan (#424) ----------------------------------------------
+
+
+def effect(row: dict[str, Any], method: dict[str, Any]) -> dict[str, Any]:
+    """What an event does to the training of its days, decided by its kind in this one
+    place, for the plan builder and the AI coach:
+
+    - ``blocks_day``: no training on its days (``unavailable``, or a kind whose KB season
+      method rule ``[events.<kind>]`` says ``train = false``);
+    - ``counts_as_load``: it is training load itself: it carries a workout (``session``),
+      or its kind is one you train at (giving a training, ``LOAD_KINDS``);
+    - ``load``: how heavy, from ``[events.<kind>] load`` (``easy``, ``moderate``, ``hard``)
+      in the KB season method; None when the method does not say (``rule_missing`` names
+      the rule);
+    - ``duration_min``: how long it is expected to take (its workout's minutes, else its
+      own).
+
+    ``method``: the KB season method (``season_method.load``). A race is none of these:
+    the race rules decide it."""
+    from vibesynergy.query import season_method
+
+    kind = row.get("kind") or RACE
+    session = row.get("session") or None
+    minutes = (session or {}).get("duration_min") or row.get("duration_min")
+    if kind == RACE:
+        return {"blocks_day": False, "counts_as_load": False, "load": None, "duration_min": minutes}
+    blocks = not season_method.trains_on(method, kind)
+    counts = not blocks and (session is not None or kind in LOAD_KINDS)
+    rule = (method.get("events") or {}).get(kind) if isinstance(method, dict) else None
+    level = rule.get("load") if isinstance(rule, dict) else None
+    level = level if level in ("easy", "moderate", "hard") else None
+    out: dict[str, Any] = {
+        "blocks_day": blocks,
+        "counts_as_load": counts,
+        "load": level if counts else None,
+        "duration_min": minutes,
+    }
+    if counts and level is None:
+        out["rule_missing"] = f"events.{kind}.load"
+    return out
+
+
+def session_states(engine: Engine, rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Per event row that carries a workout (by id), the workout as the portal and the AI
+    coach show it: ``sport``, ``duration_min`` and ``state`` ``empty`` or ``filled``.
+
+    A workout is filled when the plan VibeSynergy leads has a planned session of that sport
+    on the event's day that was made for it (by hand, by the AI coach or taken over), not
+    one the plan builder took from a template: ``session_id`` and ``name`` then name it, and
+    it is delivered like every planned session. An empty one is only these facts: it is
+    never sent to a watch or to intervals.icu as a workout."""
+    from vibesynergy.query import plan, plan_model
+    from vibesynergy.store.schema import plan_session
+
+    wanted = [r for r in rows if r.get("session")]
+    if not wanted:
+        return {}
+    plan_id = plan_model.leading_plan(engine)
+    days = {r["date"] for r in wanted}
+    found: dict[date, list[dict[str, Any]]] = {}
+    if plan_id is not None:
+        with engine.connect() as conn:
+            for s in conn.execute(
+                select(
+                    plan_session.c.id,
+                    plan_session.c.date,
+                    plan_session.c.name,
+                    plan_session.c.sport,
+                    plan_session.c.slot,
+                    plan_session.c.workout,
+                ).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.status == "planned",
+                    plan_session.c.date.in_(days),
+                )
+            ).mappings():
+                workout = s["workout"] or {}
+                if workout.get("template") or workout.get("origin") == plan_model.CONCEPT:
+                    continue  # the builder's or a concept's session, not this event's
+                found.setdefault(s["date"], []).append(dict(s))
+    out: dict[str, dict[str, Any]] = {}
+    for r in wanted:
+        sess = r["session"]
+        fam = plan.family(sess["sport"]) or sess["sport"]
+        same = [
+            s
+            for s in found.get(r["date"], [])
+            if (plan.family(s["sport"]) or (s["sport"] or "").lower()) == fam
+        ]
+        same.sort(key=lambda s: (races._key(s["name"]) != races._key(r["name"]), str(s["id"])))  # pyright: ignore[reportPrivateUsage]
+        item: dict[str, Any] = {**sess, "state": "empty"}
+        if same:
+            item.update(state="filled", session_id=same[0]["id"], name=same[0]["name"])
+        out[str(r["id"])] = item
+    return out
 
 
 def get(engine: Engine, ident: str) -> dict[str, Any] | None:
+    """A race or event by its id. An occurrence id (``<series>@<date>``) gives that date of
+    a repeating event: the row of it changed on its own, else the series' values on it."""
     with engine.connect() as conn:
         found = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+        if found is not None and found["deleted_at"] is None:
+            return dict(found)
+        hit = _series_of(conn, ident)
+    if hit is not None:
+        return hit[2]
     return dict(found) if found else None
 
 
@@ -319,9 +497,16 @@ def listing(
     since: date | None = None,
     until: date | None = None,
     kind: str | None = None,
+    today: date | None = None,
 ) -> list[dict[str, Any]]:
-    """Races and events (not deleted) that touch ``since`` to ``until``, oldest first.
-    ``kind`` ``race`` or ``event`` narrows to one of both."""
+    """Races and events (not deleted) that touch ``since`` to ``until``, by their first date
+    in it. ``kind`` ``race`` or ``event`` narrows to one of both. A repeating event is one
+    item with ``occurrences``: its dates in the window (at most a year ahead when there is
+    no ``until``), each with its id, date, start time and whether it was changed on its own;
+    ``next`` is the first of them. Every event carries ``effect`` and its workout's state."""
+    from vibesynergy.query import season_method
+
+    today = today or since or date.today()
     with engine.connect() as conn:
         found = [
             dict(r)
@@ -329,18 +514,58 @@ def listing(
                 select(race).where(race.c.deleted_at.is_(None)).order_by(race.c.date, race.c.id)
             ).mappings()
         ]
-    out = []
+    expanded = race_series.expand(found, since, until, today)
+    by_series: dict[str, list[dict[str, Any]]] = {}
+    for r in expanded:
+        if r.get("series_id"):
+            by_series.setdefault(str(r["series_id"]), []).append(r)
+    states = session_states(engine, [r for r in expanded if (r.get("kind") or RACE) != RACE])
+    method: dict[str, Any] | None = None
+    out: list[tuple[date, dict[str, Any]]] = []
     for r in found:
-        last = r.get("end_date") or r["date"]
-        if since is not None and last < since:
-            continue
-        if until is not None and r["date"] > until:
-            continue
+        if r.get("series_id"):
+            continue  # shown under its series
         is_race = (r.get("kind") or RACE) == RACE
         if (kind == RACE and not is_race) or (kind == "event" and is_race):
             continue
-        out.append(public(r))
-    return out
+        if race_series.is_series(r):
+            dates = by_series.get(str(r["id"]), [])
+            if not dates:
+                continue
+            item = public(r)
+            item["occurrences"] = [
+                {
+                    "id": o["id"],
+                    "date": o["date"].isoformat(),
+                    "occurrence": o["occurrence"].isoformat(),
+                    "name": o["name"],
+                    "start_time": o.get("start_time"),
+                    "changed": bool(o.get("changed")),
+                    **({"session": states[o["id"]]} if o["id"] in states else {}),
+                }
+                for o in dates
+            ]
+            item["next"] = next(
+                (o["date"] for o in item["occurrences"] if o["date"] >= today.isoformat()), None
+            )
+            first = dates[0]["date"]
+        else:
+            last = r.get("end_date") or r["date"]
+            if since is not None and last < since:
+                continue
+            if until is not None and r["date"] > until:
+                continue
+            item = public(r)
+            if str(r["id"]) in states:
+                item["session"] = states[str(r["id"])]
+            first = r["date"]
+        if not is_race:
+            if method is None:
+                method = season_method.load(engine)
+            item["effect"] = effect(r, method)
+        out.append((first, item))
+    out.sort(key=lambda pair: (pair[0], pair[1]["id"]))
+    return [item for _, item in out]
 
 
 # Writing ------------------------------------------------------------------------------
@@ -470,7 +695,7 @@ def add(
         n = 2
         while ident in ids:
             ident, n = f"{base}-{n}", n + 1
-        links = copies(conn, row)
+        links = {} if row["repeat"] else copies(conn, row)
         conn.execute(
             insert(race).values(
                 id=ident,
@@ -496,6 +721,206 @@ def _live(conn: Any, ident: str) -> dict[str, Any]:
     return dict(found)
 
 
+# Dates of a repeating event (#424) ------------------------------------------------------
+
+
+def _series_of(conn: Any, ident: str) -> tuple[dict[str, Any], date, dict[str, Any]] | None:
+    """For an occurrence id: the series row, the date it stands for, and that date as a row
+    (the row changed on its own, else the series' values on it). None for any other id, or
+    a date that is not one of the series."""
+    series_id, day = race_series.split_id(ident)
+    if day is None:
+        return None
+    series = conn.execute(select(race).where(race.c.id == series_id)).mappings().first()
+    if series is None or series["deleted_at"] is not None or not series["repeat"]:
+        return None
+    series = dict(series)
+    own = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    if own is not None and own["deleted_at"] is None:
+        return series, day, {**race_series.occurrence(series, day, dict(own)), **dict(own)}
+    if day not in race_series.dates(series["repeat"], series["date"], day, day):
+        return None
+    return series, day, race_series.occurrence(series, day, None)
+
+
+def _first_date(series: dict[str, Any]) -> date | None:
+    return race_series.next_date(series["repeat"], series["date"], series["date"])
+
+
+def _new_id(conn: Any, day: date, name: str) -> str:
+    ids = {r for (r,) in conn.execute(select(race.c.id))}
+    ident = base = races.slug(day, name)
+    n = 2
+    while ident in ids:
+        ident, n = f"{base}-{n}", n + 1
+    return ident
+
+
+def _scope(scope: str | None, name: str) -> str:
+    if scope not in SCOPES:
+        raise RaceError(
+            f"{name} repeats: say which dates with scope one (only this date), following "
+            "(this date and the ones after it) or all",
+            "scope",
+        )
+    return scope
+
+
+def _set_rule(
+    conn: Any, series: dict[str, Any], rule: dict[str, Any] | None, *, why: str, author: str
+) -> int:
+    """Store a series' new rule (a skipped date, a new end) as one change with undo."""
+    conn.execute(
+        update(race).where(race.c.id == series["id"]).values(repeat=rule, updated_at=utc_now())
+    )
+    stored = dict(conn.execute(select(race).where(race.c.id == series["id"])).mappings().one())
+    return _record(
+        conn,
+        action="update",
+        reason=why,
+        author=author,
+        before=_snapshot(series),
+        after=_snapshot(stored),
+    )
+
+
+def _change_occurrence(
+    conn: Any,
+    found: tuple[dict[str, Any], date, dict[str, Any]],
+    values: dict[str, Any],
+    scope: str | None,
+    *,
+    why: str,
+    author: str,
+) -> dict[str, Any]:
+    series, day, current = found
+    scope = _scope(scope, series["name"])
+    if scope == "following" and day == _first_date(series):
+        scope = "all"  # from its first date on is every date
+    if scope == "all":
+        given = dict(values)
+        moved = given.pop("date", None)
+        if moved not in (None, "") and race_series.split_id(f"x@{moved}")[1] != current["date"]:
+            raise RaceError("to move every date, change the repeat days of the series", "move_all")
+        return _change_row(conn, series["id"], series, given, why=why, author=author)
+    if scope == "one":
+        if values.get("repeat") not in (None, "", {}):
+            raise RaceError("one date of a repeating event does not repeat on its own")
+        row = validate({**values, "repeat": None}, current)
+        own = conn.execute(select(race).where(race.c.id == current["id"])).mappings().first()
+        if own is not None and own["deleted_at"] is None:
+            return _change_row(conn, current["id"], dict(own), values, why=why, author=author)
+        if all(row[k] == current.get(k) for k in FIELDS):
+            return {"race": public(current), "audit_id": None, "changed": False}
+        same = _duplicate(conn, row, current["id"])
+        if same is not None:
+            raise _twice(same, "change that one instead")
+        now = utc_now()
+        fields = {
+            **row,
+            "series_id": series["id"],
+            "occurrence": day,
+            "links": {},
+            "updated_at": now,
+            "deleted_at": None,
+        }
+        if own is not None:  # changed on its own before, and given back since: again
+            conn.execute(update(race).where(race.c.id == current["id"]).values(**fields))
+        else:
+            conn.execute(
+                insert(race).values(
+                    id=current["id"],
+                    subject_id=races.SUBJECT,
+                    origin=series.get("origin") or "vibesynergy",
+                    created_at=now,
+                    **fields,
+                )
+            )
+        stored = dict(conn.execute(select(race).where(race.c.id == current["id"])).mappings().one())
+        audit_id = _record(
+            conn, action="add", reason=why, author=author, before=None, after=_snapshot(stored)
+        )
+        return {"race": public({**stored, "changed": True}), "audit_id": audit_id, "changed": True}
+    # This date and the ones after it: the series ends the day before, a new one starts.
+    rule = dict(series["repeat"])
+    later = [d for d in rule.get("exdates") or [] if d >= day.isoformat()]
+    ending = {
+        **rule,
+        "until": (day - timedelta(days=1)).isoformat(),
+        "exdates": [d for d in rule.get("exdates") or [] if d < day.isoformat()],
+    }
+    ended = _set_rule(conn, series, ending, why=why, author=author)
+    base = {k: series.get(k) for k in FIELDS}
+    base.update({"date": day, "repeat": {**rule, "exdates": later}})
+    merged = {**base, **{k: v for k, v in values.items() if v is not None}}
+    if isinstance(values.get("repeat"), dict) and "exdates" not in values["repeat"]:
+        merged["repeat"] = {**values["repeat"], "exdates": later}
+    if values.get("date") in (None, ""):
+        merged["date"] = day
+    row = validate(merged)
+    if row["repeat"] is None:
+        raise RaceError("the dates from here on need a repeat rule; to stop them, delete them")
+    new_id = _new_id(conn, row["date"], row["name"])
+    now = utc_now()
+    conn.execute(
+        insert(race).values(
+            id=new_id,
+            subject_id=races.SUBJECT,
+            links={},
+            origin=series.get("origin") or "vibesynergy",
+            created_at=now,
+            updated_at=now,
+            **row,
+        )
+    )
+    stored = dict(conn.execute(select(race).where(race.c.id == new_id)).mappings().one())
+    audit_id = _record(
+        conn, action="add", reason=why, author=author, before=None, after=_snapshot(stored)
+    )
+    return {
+        "race": public(stored),
+        "audit_id": audit_id,
+        "audit_ids": [ended, audit_id],
+        "ended": series["id"],
+        "changed": True,
+    }
+
+
+def _change_row(
+    conn: Any, ident: str, current: dict[str, Any], values: dict[str, Any], *, why: str, author: str
+) -> dict[str, Any]:
+    row = validate(values, current)
+    same = _duplicate(conn, row, ident)
+    if same is not None:
+        raise _twice(same, "change that one instead")
+    if all(row[k] == current.get(k) for k in FIELDS):
+        return {"race": public(current), "audit_id": None, "changed": False}
+    links = dict(current.get("links") or {})
+    if row["date"] != current["date"] or _key(row["name"]) != _key(current["name"]):
+        # A Garmin event, or an intervals.icu event VibeSynergy did not make, is the copy
+        # of the day and name it had. VibeSynergy's own intervals.icu copy follows the
+        # change (race_mirror).
+        links.pop("garmin", None)
+        if links.get("intervals") and not _own_copy(conn, str(links["intervals"])):
+            links.pop("intervals")
+    if not row["repeat"]:
+        for target, ref in copies(conn, row, ident).items():
+            links.setdefault(target, ref)
+    conn.execute(
+        update(race).where(race.c.id == ident).values(links=links, updated_at=utc_now(), **row)
+    )
+    stored = dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
+    audit_id = _record(
+        conn,
+        action="update",
+        reason=why,
+        author=author,
+        before=_snapshot(current),
+        after=_snapshot(stored),
+    )
+    return {"race": public(stored), "audit_id": audit_id, "changed": True}
+
+
 def change(
     engine: Engine,
     ident: str,
@@ -504,62 +929,122 @@ def change(
     reason: str,
     author: str,
     expect: str | None = None,
+    scope: str | None = None,
 ) -> dict[str, Any]:
-    """Change one race or event: what ``values`` sets (None keeps, "" clears)."""
+    """Change one race or event: what ``values`` sets (None keeps, "" clears). For one date
+    of a repeating event (its occurrence id) ``scope`` says which dates: ``one`` (only this
+    one: a row of its own), ``following`` (the series ends the day before and a new one
+    starts with the change) or ``all`` (the series itself)."""
     why = _reason(reason)
     with engine.begin() as conn:
-        current = _live(conn, ident)
+        current = get_on(conn, ident)
+        if current is None:
+            raise RaceError(f"there is no race or event {ident!r}")
         _expect(current, expect)
-        row = validate(values, current)
-        same = _duplicate(conn, row, ident)
-        if same is not None:
-            raise _twice(same, "change that one instead")
-        if all(row[k] == current.get(k) for k in FIELDS):
-            return {"race": public(current), "audit_id": None, "changed": False}
-        links = dict(current.get("links") or {})
-        if row["date"] != current["date"] or _key(row["name"]) != _key(current["name"]):
-            # A Garmin event, or an intervals.icu event VibeSynergy did not make, is the copy
-            # of the day and name it had. VibeSynergy's own intervals.icu copy follows the
-            # change (race_mirror).
-            links.pop("garmin", None)
-            if links.get("intervals") and not _own_copy(conn, str(links["intervals"])):
-                links.pop("intervals")
-        for target, ref in copies(conn, row, ident).items():
-            links.setdefault(target, ref)
-        conn.execute(
-            update(race).where(race.c.id == ident).values(links=links, updated_at=utc_now(), **row)
-        )
-        stored = dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
-        audit_id = _record(
-            conn,
-            action="update",
-            reason=why,
-            author=author,
-            before=_snapshot(current),
-            after=_snapshot(stored),
-        )
-    return {"race": public(stored), "audit_id": audit_id, "changed": True}
+        return _change_on(conn, ident, values, why=why, author=author, scope=scope)
+
+
+def get_on(conn: Any, ident: str) -> dict[str, Any] | None:
+    """``get`` inside a transaction; None for a deleted one."""
+    found = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    if found is not None and found["deleted_at"] is None:
+        return dict(found)
+    hit = _series_of(conn, ident)
+    return hit[2] if hit is not None else None
 
 
 def delete(
-    engine: Engine, ident: str, *, reason: str, author: str, expect: str | None = None
+    engine: Engine,
+    ident: str,
+    *,
+    reason: str,
+    author: str,
+    expect: str | None = None,
+    scope: str | None = None,
 ) -> dict[str, Any]:
     """Delete one race or event. The row stays (``deleted_at``), so ``revert`` brings it
-    back; the mirror removes its intervals.icu copy. Garmin is never touched."""
+    back; the mirror removes its intervals.icu copy. Garmin is never touched. For one date
+    of a repeating event ``scope``: ``one`` skips that date (``exdates``), ``following`` ends
+    the series the day before, ``all`` deletes the series."""
     why = _reason(reason)
     with engine.begin() as conn:
-        current = _live(conn, ident)
+        return _delete_on(conn, ident, why=why, author=author, expect=expect, scope=scope)
+
+
+def _delete_on(
+    conn: Any, ident: str, *, why: str, author: str, expect: str | None, scope: str | None
+) -> dict[str, Any]:
+    found = _series_of(conn, ident)
+    if found is not None:
+        series, day, current = found
         _expect(current, expect)
-        conn.execute(update(race).where(race.c.id == ident).values(deleted_at=utc_now()))
-        audit_id = _record(
-            conn,
-            action="delete",
-            reason=why,
-            author=author,
-            before=_snapshot(current),
-            after=None,
-        )
+        scope = _scope(scope, series["name"])
+        if scope == "following" and day == _first_date(series):
+            scope = "all"
+        if scope != "all":
+            rule = dict(series["repeat"])
+            if scope == "one":
+                rule["exdates"] = sorted({*(rule.get("exdates") or []), day.isoformat()})
+            else:
+                rule["until"] = (day - timedelta(days=1)).isoformat()
+                rule["exdates"] = [d for d in rule.get("exdates") or [] if d < day.isoformat()]
+            audit_id = _set_rule(conn, series, rule, why=why, author=author)
+            return {"race": {**public(current), "deleted": True}, "audit_id": audit_id}
+        ident = series["id"]
+    current = _live(conn, ident)
+    _expect(current, expect)
+    conn.execute(update(race).where(race.c.id == ident).values(deleted_at=utc_now()))
+    audit_id = _record(
+        conn,
+        action="delete",
+        reason=why,
+        author=author,
+        before=_snapshot(current),
+        after=None,
+    )
     return {"race": {**public(current), "deleted": True}, "audit_id": audit_id}
+
+
+def _change_on(
+    conn: Any, ident: str, values: dict[str, Any], *, why: str, author: str, scope: str | None
+) -> dict[str, Any]:
+    found = _series_of(conn, ident)
+    own = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    if found is not None:
+        if scope == "one" and own is not None and own["deleted_at"] is None:
+            return _change_row(conn, ident, dict(own), values, why=why, author=author)
+        return _change_occurrence(conn, found, values, scope, why=why, author=author)
+    return _change_row(conn, ident, _live(conn, ident), values, why=why, author=author)
+
+
+def pending_rows(
+    engine: Engine, ident: str, values: dict[str, Any] | None, scope: str | None
+) -> list[dict[str, Any]]:
+    """The rows a change (``values``) or delete (None) of a date of a repeating event would
+    leave, without writing: ``[{"id", "row"}]`` (``row`` None when it is gone), for the
+    preview (``races.pending``). The write is done and rolled back, so the preview and the
+    save never disagree."""
+    with engine.connect() as conn:
+        trans = conn.begin()
+        try:
+            if values is None:
+                done = _delete_on(
+                    conn, ident, why="preview", author="preview", expect=None, scope=scope
+                )
+            else:
+                done = _change_on(conn, ident, values, why="preview", author="preview", scope=scope)
+            series, _ = race_series.split_id(ident)
+            touched = {ident, series, str(done["race"]["id"])}
+            rows = {
+                r["id"]: dict(r)
+                for r in conn.execute(select(race).where(race.c.id.in_(touched))).mappings()
+            }
+        finally:
+            trans.rollback()
+    return [
+        {"id": key, "row": None if row["deleted_at"] is not None else row}
+        for key, row in rows.items()
+    ]
 
 
 def revert(engine: Engine, audit_id: int, *, reason: str, author: str) -> dict[str, Any]:
@@ -658,7 +1143,7 @@ def history(engine: Engine, ident: str | None = None, limit: int = 20) -> list[d
 def describe(engine: Engine, action: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """What a proposed race or event change would do, checked without writing, for the
     athlete under Waiting for you (``plan_proposals``)."""
-    a = {k: v for k, v in arguments.items() if k != "race_id"}
+    a = {k: v for k, v in arguments.items() if k not in ("race_id", "scope")}
     if action == "add":
         row = validate(a)
         noun = "race" if row["kind"] == RACE else "event"
@@ -685,15 +1170,25 @@ def describe(engine: Engine, action: str, arguments: dict[str, Any]) -> dict[str
         shown = detail.get("before") or detail.get("after") or {}
         noun = "race" if (shown.get("kind") or RACE) == RACE else "event"
         return {**_summary(f"{noun}_revert", _from_snapshot(shown))}
+    ident = str(arguments.get("race_id") or "")
     with engine.connect() as conn:
-        current = _live(conn, str(arguments.get("race_id") or ""))
+        found = _series_of(conn, ident)
+        current = found[2] if found is not None else _live(conn, ident)
+    scope = None
+    if found is not None:
+        scope = _scope(arguments.get("scope"), found[0]["name"])
     noun = "race" if (current.get("kind") or RACE) == RACE else "event"
     if action == "delete":
-        return _summary(f"{noun}_delete", current)
-    row = validate(a, current)
-    out = _summary(f"{noun}_change", row)
-    if row["date"] != current["date"]:
-        out["from_date"] = current["date"].isoformat()
+        out = _summary(f"{noun}_delete", current)
+    else:
+        if found is not None and scope == "all":
+            a.pop("date", None)
+        row = validate({**a, "repeat": None} if scope == "one" else a, current)
+        out = _summary(f"{noun}_change", row)
+        if row["date"] != current["date"]:
+            out["from_date"] = current["date"].isoformat()
+    if scope is not None:
+        out["scope"] = scope
     return out
 
 
