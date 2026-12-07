@@ -168,15 +168,15 @@ def test_the_chat_opens_keeps_the_draft_and_answers(rt, monkeypatch) -> None:
         assert page.locator("#chat-input").input_value() == ""
         assert page.evaluate("() => localStorage.getItem('vibesynergy-chat-draft')") is None
         _fits(page, "after an answer")
-        assert (
-            page.locator(".chat-coach .chat-tools li")
-            .inner_text()
-            .startswith("Vastgelegd in het geheugen van de AI-coach")
-        )
+        fold = page.locator(".chat-coach .chat-changes-fold")
+        assert fold.locator("summary").inner_text() == "1 wijziging gedaan"
+        fold.locator("summary").click()
+        assert "Vastgelegd in het geheugen" not in fold.inner_text()
+        assert "Liever op donderdag" in fold.locator("li").inner_text()
         assert run_axe(page) == []
 
         # Following the line's link closes the chat; the focus goes to that page's heading.
-        page.locator(".chat-coach .chat-tools a").click()
+        fold.locator("a").click()
         page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
         page.wait_for_function("() => location.hash === '#/coach/log'", timeout=5000)
         page.wait_for_function(
