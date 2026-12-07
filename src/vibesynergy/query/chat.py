@@ -43,9 +43,13 @@ class ChatError(ValueError):
     """A message was not taken; plain English for the page to translate, and a ``code``
     where the page has its own text for it."""
 
-    def __init__(self, message: str, code: str | None = None) -> None:
+    def __init__(
+        self, message: str, code: str | None = None, values: dict[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
+        # Details for the page's own text, e.g. the choices that did not fit (#417).
+        self.values = values or {}
 
 
 class Busy(ChatError):

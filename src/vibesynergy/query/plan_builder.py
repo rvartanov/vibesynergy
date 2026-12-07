@@ -127,6 +127,39 @@ def _km(target: Any) -> float | None:
     return value / 1000 if target.get("unit") == "meter" else value
 
 
+# The standard race distances of the builder's sports in km (vocabulary, the same as the
+# ``SPORTS`` distance names; no coaching value): a race within 10 % of one is that distance.
+_STANDARD_KM = {
+    "run": {"5k": 5.0, "10k": 10.0, "half": 21.1, "marathon": 42.2},
+    "swim": {"750m": 0.75, "1500m": 1.5, "3800m": 3.8, "5k": 5.0},
+}
+
+
+def race_distance(sport: str | None, km: float | None, title: str = "") -> str | None:
+    """The builder distance of a race of this builder sport, from its distance in km and its
+    name (#339, #417). None: the race does not say (no usable distance)."""
+    if sport == "triathlon":
+        if _FULL.search(title) or (km is not None and km >= 180):
+            return "full"
+        if _MIDDLE.search(title) or (km is not None and km >= 100):
+            return "middle"
+        if km is None:
+            return None
+        if 40 <= km < 100:
+            return "olympic"
+        if 20 <= km < 40:
+            return "sprint"
+        return "super_sprint" if km < 20 else "custom"
+    if km is None:
+        return None
+    for name, standard in _STANDARD_KM.get(sport or "", {}).items():
+        if abs(km - standard) <= standard * 0.1:
+            return name
+    if sport == "run":
+        return "ultra" if km > 42.2 * 1.1 else "custom"
+    return "custom" if sport == "swim" else None
+
+
 def _guess_sport(title: str, target: Any = None) -> dict[str, Any]:
     """The sport and distance of a race, from its title and, when it has one, its distance.
     Beyond 100 km (and not a trail) only a triathlon fits; a name alone often says nothing."""
@@ -134,27 +167,49 @@ def _guess_sport(title: str, target: Any = None) -> dict[str, Any]:
     km = _km(target)
     long_tri = km is not None and km >= 100 and "trail" not in low and "ultra" not in low
     if "tri" in low or _FULL.search(title) or long_tri:
-        full = _FULL.search(title) or (km is not None and km >= 180)
-        middle = _MIDDLE.search(title) or (km is not None and km >= 100)
-        distance = "full" if full else "middle" if middle else "olympic"
         return {
             "sport": "triathlon",
-            "distance": distance,
+            "distance": race_distance("triathlon", km, title) or "olympic",
             "type": "cross" if "cross" in low else "road",
         }
     trail = "trail" in low
     return {
         "sport": "run",
-        "distance": "ultra" if trail else "marathon",
+        "distance": race_distance("run", km) or ("ultra" if trail else "marathon"),
         "type": "trail" if trail else "road",
     }
 
 
-def defaults(engine: Any, today: date) -> dict[str, Any]:
-    """The current plan, read as builder settings."""
+def race_settings(race: dict[str, Any]) -> dict[str, Any]:
+    """What a goal race decides of the plan's builder settings (#417): the sport its sport
+    allows (``RACE_PLAN_SPORTS``, when that is one), the type (``RACE_TYPES``) and the
+    distance (``race_distance``) when the race says it. Empty for a race whose sport says
+    nothing (duathlon, other)."""
+    kind = str(race.get("sport") or "").lower()
+    allowed = RACE_PLAN_SPORTS.get(kind) or ()
+    if len(allowed) != 1:
+        return {}
+    sport = allowed[0]
+    out: dict[str, Any] = {"sport": sport}
+    extra = race.get("extra") if isinstance(race.get("extra"), dict) else {}
+    km = _km(extra.get("completionTarget")) if extra else None
+    if km is None and isinstance(race.get("distance_km"), (int, float)):
+        km = float(race["distance_km"])
+    distance = race_distance(sport, km, str(race.get("title") or race.get("name") or ""))
+    if distance and distance in SPORTS[sport]["distances"]:
+        out["distance"] = distance
+    if kind in RACE_TYPES:
+        out["type"] = RACE_TYPES[kind]
+    return out
+
+
+def defaults(engine: Any, today: date, overview: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The current plan, read as builder settings. ``overview``: the plan overview when the
+    caller read it already."""
     from vibesynergy.query import plan_model, training_plan
 
-    overview = training_plan.overview(engine, today)
+    if overview is None:
+        overview = training_plan.overview(engine, today)
     races = overview["races"]
     goal = next((r for r in races if r.get("priority") == "A"), races[-1] if races else None)
     loading = [
@@ -948,14 +1003,18 @@ CHAIN = ("goal", "sport", "distance", "type", "method")
 
 
 def choice_problems(
-    engine: Any, chosen: dict[str, Any], races: list[dict[str, Any]]
+    engine: Any,
+    chosen: dict[str, Any],
+    races: list[dict[str, Any]],
+    defs: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Where the main race, the sport and the method do not fit each other (#339), as the
     builder form shows them: the main race decides the sport (and a trail race the type), the
     sport and distance decide the methods (the KB method's ``sports`` and ``distances``), and
     without a main race only a method that says it works without one (``no_race``). Each
     ``{"kind", "text"}``; empty when they fit. A method the KB does not have is not checked
-    here (the builder names it)."""
+    here (the builder names it). ``defs``: the KB methods when the caller read them already.
+    The plan form (#417) greys a method by this same judgement."""
     from vibesynergy.query import plan_methods
 
     out: list[dict[str, Any]] = []
@@ -979,8 +1038,14 @@ def choice_problems(
         if wanted and chosen.get("type") not in (None, wanted) and sport in (allowed or ()):
             out.append({"kind": "type", "text": f"the main race is {kind}: the type is {wanted}"})
     method = chosen.get("method")
-    defn = plan_methods.get(engine, method) if method else None
-    if defn is not None and defn.method and not defn.fits(sport, distance):
+    if defs is not None:  # the methods read once by the caller (#417)
+        defn = defs.get(method) if method else None
+    else:
+        defn = plan_methods.get(engine, method) if method else None
+    # A distance that is not one of the sport's (a race without a usable distance left an
+    # older sport's distance) is not known: the method is judged on the sport (#417).
+    known = distance if distance in (SPORTS.get(str(sport), {}).get("distances") or ()) else None
+    if defn is not None and defn.method and not defn.fits(sport, known):
         out.append(
             {
                 "kind": "method",
@@ -1031,7 +1096,8 @@ def check_choices(
 
 # Why an option of the plan form does not fit, in English (the portal translates; every text
 # has its Dutch entry). Plain words, no coaching values: what fits comes from the knowledge-base
-# methods (their sports, ``no_race``, hours and add-ons) and the athlete's own races.
+# methods (their sports, distances, ``no_race``, hours and add-ons) and the athlete's own
+# races and settings, judged as the builder judges them (``choice_problems``).
 NOT_FOR_SPORT = {
     "run": "Not made for running.",
     "triathlon": "Not made for a triathlon.",
@@ -1044,27 +1110,23 @@ FORM_REASONS = {
     "incomplete": "Not complete in the knowledge base yet.",
     "needs_race": "Needs a race.",
     "sports": "Does not fit the sports you picked.",
+    "distance": "Not made for this race distance.",
+    "race_sports": "Not made for the sports of this race.",
     "hours_min": "Asks for at least {n} hours a week.",
     "hours_max": "Made for at most {n} hours a week.",
     "excludes_strength": "Leaves out strength training.",
-    "excludes_mobility": "Leaves out mobility and core.",
+    "excludes_mobility": "Leaves out mobility.",
+    "excludes_core": "Leaves out core and stability.",
 }
-# The plan form's extras as the methods' add-ons name them.
-EXTRA_ADDONS = {"strength": ("strength",), "mobility": ("mobility", "core")}
-ENDURANCE_SPORTS = ("run", "ride", "swim")
+# A line under a field, not about one option.
+FORM_NOTES = {
+    "weigh_race": "Your AI coach weighs which method suits this race.",
+    "fixed_day": "{name} is a fixed moment on {day}: it stays in your week, also on a rest day.",
+}
 
 
 def _reason(key: str, **values: Any) -> dict[str, Any]:
     return {"text": FORM_REASONS[key], **values}
-
-
-def _plan_sports(answers: dict[str, Any], goal: dict[str, Any] | None) -> set[str]:
-    """The builder sports the plan is for: the race's (``RACE_PLAN_SPORTS``), or without a
-    race the sports picked (two or more endurance sports are a triathlon). Empty: not known."""
-    if goal is not None:
-        return set(RACE_PLAN_SPORTS.get(str(goal.get("sport") or "").lower(), ()))
-    picked = [s for s in answers.get("sports") or [] if s in ENDURANCE_SPORTS]
-    return set(picked) | ({"triathlon"} if len(picked) >= 2 else set())
 
 
 def _weeks_end(today: date, weeks: int) -> date:
@@ -1073,14 +1135,75 @@ def _weeks_end(today: date, weeks: int) -> date:
     return monday + timedelta(weeks=weeks, days=-1)
 
 
+def race_sports(race_sport: Any) -> set[str] | None:
+    """The sports a race of a sport is made of, from the vocabulary the builder has
+    (``RACE_PLAN_SPORTS``, ``race_blocks.MULTI``). None: unknown (other, swimrun, none)."""
+    from vibesynergy.query import race_blocks
+
+    kind = str(race_sport or "").lower()
+    if kind in race_blocks.MULTI:
+        return set(race_blocks.MULTI[kind])
+    allowed = RACE_PLAN_SPORTS.get(kind)
+    return set(allowed) if allowed else None
+
+
+@dataclass(frozen=True)
+class FormJudge:
+    """What the plan form is judged against, read once per call (#417): the builder settings
+    as stored over the defaults, the goal races as ``choice_problems`` reads them, the KB
+    methods, and how the form's answers become a settings change (the same change applying
+    a concept saves, ``chat_results.settings_change``)."""
+
+    current: dict[str, Any]
+    races: list[dict[str, Any]]
+    defs: dict[str, Any]
+    change: Callable[[dict[str, Any]], dict[str, Any]]
+
+    def problems(self, answers: dict[str, Any]) -> list[dict[str, Any]]:
+        """``choice_problems`` on the settings the answers would save, as the builder checks
+        them when they are saved; only for a change that sets a part of the chain."""
+        change = self.change(answers)
+        if not any(k in change for k in CHAIN):
+            return []
+        merged = {**self.current, **change}
+        found = choice_problems(None, merged, self.races, self.defs)
+        return [{**p, "sport": merged.get("sport")} for p in found]
+
+
+def _method_reason(
+    option: dict[str, Any], answers: dict[str, Any], judge: FormJudge | None
+) -> dict[str, Any] | None:
+    """Why a method does not fit (the builder's judgement on what would be saved)."""
+    if judge is None:
+        if answers.get("goal") == "none" and not option.get("no_race"):
+            return _reason("needs_race")
+        return None
+    for problem in judge.problems({**answers, "method": option["value"]}):
+        if problem["kind"] == "no_race":
+            return _reason("needs_race")
+        if problem["kind"] == "method":
+            sport = problem.get("sport")
+            if sport and sport not in (option.get("sports") or []):
+                if answers.get("goal") == "none":
+                    return _reason("sports")
+                return {"text": NOT_FOR_SPORT.get(str(sport), FORM_REASONS["sports"])}
+            return _reason("distance")
+    return None
+
+
 def form_reasons(
-    field: str, options: dict[str, list[dict[str, Any]]], answers: dict[str, Any], today: date
+    field: str,
+    options: dict[str, list[dict[str, Any]]],
+    answers: dict[str, Any],
+    today: date,
+    judge: FormJudge | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Per option of ``field`` that does not fit the ``answers`` given so far, why
     (``{"text", ...values}``); an option not named fits. Generous: an option is left open
     unless it truly does not fit. The plan form (``coach_runner.functions``) asks this per
     field in the form's order with the answers of the fields before it, so a choice never
-    greys an earlier one and a later choice that no longer fits is cleared, never kept."""
+    greys an earlier one and a later choice that no longer fits is cleared, never kept.
+    A method is judged as the builder judges the settings it would save (``judge``)."""
     goal_value = answers.get("goal")
     goal = next(
         (
@@ -1103,9 +1226,12 @@ def form_reasons(
         return out
     if field != "method":
         return out
-    sports = _plan_sports(answers, goal)
     hours = next((o for o in options.get("hours", []) if o["value"] == answers.get("hours")), None)
     extras = answers.get("extras") or []
+    race_kind = str(goal.get("sport") or "").lower() if goal is not None else ""
+    # A race of several sports the builder has no plan sport for (a duathlon): a method that
+    # covers none of them does not fit.
+    made_of = race_sports(race_kind) if race_kind not in RACE_PLAN_SPORTS else None
     for option in options.get("method", []):
         if option.get("coach"):
             continue  # "let the AI coach choose" always fits
@@ -1114,15 +1240,12 @@ def form_reasons(
             out[value] = _reason("incomplete")
             continue
         own = set(option.get("sports") or [])
-        if goal is not None and sports and own and not (own & sports):
-            sport = next(iter(sorted(sports)))
-            out[value] = {"text": NOT_FOR_SPORT.get(sport, FORM_REASONS["sports"])}
+        if made_of and own and not (own & made_of):
+            out[value] = _reason("race_sports")
             continue
-        if goal_value == "none" and not option.get("no_race"):
-            out[value] = _reason("needs_race")
-            continue
-        if goal is None and sports and own and not (own & sports):
-            out[value] = _reason("sports")
+        found = _method_reason(option, answers, judge)
+        if found is not None:
+            out[value] = found
             continue
         span = option.get("hours")
         if hours is not None and isinstance(span, list) and len(span) == 2:
@@ -1135,9 +1258,43 @@ def form_reasons(
                 continue
         left_out = set(option.get("excludes") or [])
         for extra in extras:
-            if left_out & set(EXTRA_ADDONS.get(extra, ())):
+            if extra in left_out:
                 out[value] = _reason(f"excludes_{extra}")
                 break
+    return out
+
+
+def form_notes(
+    field: str,
+    options: dict[str, list[dict[str, Any]]],
+    answers: dict[str, Any],
+    current: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Lines under a field of the plan form that are about the field, not one option
+    (#417): a race whose sports the builder cannot read (the AI coach weighs the method),
+    and a saved fixed moment on a day not picked as a training day (it stays in the week,
+    as the builder places it, ``_place``)."""
+    out: list[dict[str, Any]] = []
+    if field == "method":
+        goal = next((o for o in options.get("goal", []) if o["value"] == answers.get("goal")), None)
+        if (
+            goal is not None
+            and goal.get("value") != "none"
+            and race_sports(goal.get("sport")) is None
+        ):
+            out.append({"text": FORM_NOTES["weigh_race"]})
+    if field == "days" and current is not None and answers.get("days"):
+        days = {int(d) for d in answers["days"]}
+        for moment in fixed_moments(current):
+            day = moment.get("day")
+            if isinstance(day, int) and day not in days:
+                out.append(
+                    {
+                        "text": FORM_NOTES["fixed_day"],
+                        "name": str(moment.get("name") or moment.get("kind") or ""),
+                        "weekday": day,
+                    }
+                )
     return out
 
 

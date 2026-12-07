@@ -64,10 +64,17 @@ class ApplyConcept(BaseModel):
     version: str
 
 
-def _error(message: str, status: int = 400, code: str | None = None) -> JSONResponse:
+def _error(
+    message: str,
+    status: int = 400,
+    code: str | None = None,
+    values: dict[str, Any] | None = None,
+) -> JSONResponse:
     body: dict[str, Any] = {"error": message}
     if code:
         body["code"] = code
+    if values:
+        body["values"] = values
     return JSONResponse(status_code=status, content=body)
 
 
@@ -123,7 +130,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         except chat_q.Busy as exc:
             return _error(str(exc), 409, "busy")
         except chat_q.ChatError as exc:
-            return _error(str(exc), 400, exc.code)
+            return _error(str(exc), 400, exc.code, exc.values)
         return {
             "data": {"message": chat_q.message_view(user), "answer": chat_q.message_view(answer)}
         }

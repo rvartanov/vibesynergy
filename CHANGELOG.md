@@ -20,8 +20,15 @@ The short "What changed" the portal shows after an update is in
   form asks VibeSynergy what still fits: an option that does not fit what you chose before
   is greyed with the reason (a triathlon greys the methods not made for one, a few hours a
   week greys the methods that ask for more, "no race" leaves the stay-fit method) and
-  cannot be chosen; a later choice that no longer fits is cleared with a short note. What
-  you add (strength, mobility and core, or nothing extra) is its own choice, with or without
+  cannot be chosen; a later choice that no longer fits is cleared with a short note that
+  stays until you close it. A method is judged as the plan builder judges it, with the
+  race's own distance (a 10 km race greys a method made for the half marathon and longer);
+  a race without a usable distance leaves the methods of its sport open, and a race whose
+  sports VibeSynergy cannot tell says your AI coach weighs the method. A duathlon greys the
+  methods made for none of its sports. A saved fixed moment on a day you leave out is named
+  under the days. Choosing a race also sets the plan's sport and distance when the choices
+  are saved, so what the form accepted is saved whole. What you add (strength, mobility,
+  core, or nothing extra) is its own choice, each read and saved as itself, with or without
   a race. The detailed settings (fixed moments, day preferences, race blocks) moved to their
   own page, Plan settings, linked under the form.
 - Exercise pictures (#300, part 2): an exercise's explanation can show one or two pictures

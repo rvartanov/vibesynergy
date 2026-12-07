@@ -473,7 +473,8 @@ def form_of(rt, form: Any) -> tuple[dict[str, Any], str]:
         built = fn.form(rt, day)
         answers = functions.clean_answers(fn, form.get("answers") or {}, built, day)
     except functions.FormError as exc:
-        raise chat_q.ChatError(str(exc), "form") from exc
+        values = {"cleared": exc.cleared} if exc.cleared else None
+        raise chat_q.ChatError(str(exc), "form", values) from exc
     kept: dict[str, Any] = {
         "function": fn.id,
         "answers": {k: v for k, v in answers.items() if k != "request"},

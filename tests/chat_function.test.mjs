@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { asked, clearedNotice, formSummary, groupSummary, raceOf, reasonText } = await import("../src/vibesynergy/portal/static/js/chat_function.js");
+const { ApiError } = await import("../src/vibesynergy/portal/static/js/api.js");
+const { asked, clearedNotice, errorText, formSummary, groupSummary, raceOf, reasonText, settled } = await import("../src/vibesynergy/portal/static/js/chat_function.js");
 
 const DATA = {
   groups: [{ id: "goal", title: "Goal" }, { id: "time", title: "Days and time" }, { id: "method", title: "Method" }],
@@ -34,6 +35,31 @@ test("the sports are asked only without a race; a race brings its own facts", ()
 test("a reason is the server's words with their values", () => {
   assert.equal(reasonText({ text: "Asks for at least {n} hours a week.", n: 8 }), "Asks for at least 8 hours a week.");
   assert.equal(reasonText(null), "");
+  // A fixed moment on a day left out names the day in words.
+  const fixed = { text: "{name} is a fixed moment on {day}: it stays in your week, also on a rest day.", name: "Club run", weekday: 3 };
+  assert.equal(reasonText(fixed), "Club run is a fixed moment on Thursday: it stays in your week, also on a rest day.");
+});
+
+test("a refused form names the choice that did not fit, with its reason", () => {
+  const error = new ApiError("These choices do not fit together", "form", {
+    cleared: [{ field: "method", value: "runner", label: "Runner method", reason: { text: "Not made for a triathlon." } }],
+  });
+  assert.equal(errorText(error), "These choices do not fit: Runner method (Not made for a triathlon.).");
+  assert.equal(errorText(new ApiError("x", "form")), "These choices could not be taken. Check them and send again.");
+});
+
+test("a send waits for the option state of the last choice", async () => {
+  let release;
+  const root = { fnPending: new Promise((resolve) => { release = resolve; }) };
+  let waited = false;
+  const waiting = settled(root).then(() => { waited = true; });
+  await Promise.resolve();
+  assert.equal(waited, false);
+  root.fnPending = null;
+  release();
+  await waiting;
+  assert.equal(waited, true);
+  await settled({}); // nothing pending: at once
 });
 
 test("a closed group sums up its answers, or says it is left open", () => {

@@ -188,9 +188,12 @@ class Definition:
         return self.method.get("no_race") is True
 
     def fits(self, sport: str | None, distance: str | None) -> bool:
-        """Whether the method is offered for this builder sport and distance."""
+        """Whether the method is offered for this builder sport and distance. A distance
+        not known (None) leaves every distance of the sport open (#417: generous)."""
         if sport not in (self.method.get("sports") or []):
             return False
+        if distance is None:
+            return True
         distances = _dict(self.method.get("distances")).get(sport or "")
         if distances is None:
             return True  # every distance of the sport
@@ -476,7 +479,11 @@ def usable(defn: Definition, workout: Any) -> list[str]:
 
 
 def offered(
-    engine: Engine | None, sport: str | None, distance: str | None, workout: Any = None
+    engine: Engine | None,
+    sport: str | None,
+    distance: str | None,
+    workout: Any = None,
+    defs: dict[str, Definition] | None = None,
 ) -> list[dict[str, Any]]:
     """Every method the knowledge base has (and Friel), with whether it is offered for this
     sport and distance and, when not, why: ``missing`` (parts the definition lacks) or
@@ -484,7 +491,7 @@ def offered(
     from vibesynergy.query import workout_method
 
     workout = workout if workout is not None else workout_method.load(engine)
-    found = definitions(engine)
+    found = defs if defs is not None else definitions(engine)
     out = []
     for ident in sorted(found, key=lambda i: (i != BUILTIN, found[i].name())):
         defn = found[ident]

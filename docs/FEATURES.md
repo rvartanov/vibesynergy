@@ -964,10 +964,22 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   with its reason in a line under the field that the option is described by, stays
   reachable by keyboard and cannot be chosen: a triathlon greys the methods not made for
   one, a few hours a week greys a method that asks for more, "no race" leaves only the
-  stay-fit method, and a period longer than the time up to the race is greyed. A later
-  choice that no longer fits after an earlier one changed is cleared with one short notice,
-  never kept or swapped for another; the server refuses on sending exactly what the form
-  greys. The refresh never redraws a field, so what you typed and the focus stay. The
+  stay-fit method, and a period longer than the time up to the race is greyed. A method is
+  judged by the plan builder's own check (`choice_problems`, the method's `sports` and
+  `distances`) on the settings the choices would save: the race's sport, and its distance
+  read from the race as the builder reads it. A race without a usable distance leaves every
+  method of its sport open; a duathlon greys a method whose sports cover none of the race's;
+  a race whose sports the data cannot tell leaves the methods open with a line that the AI
+  coach weighs the method. A saved fixed moment on a day you leave out is named under the
+  days (it stays in your week, also on a rest day). A later choice that no longer fits after
+  an earlier one changed is cleared with one short notice (a polite live region) that stays
+  until you close it or the next clearing replaces it, never kept or swapped for another;
+  the server refuses on sending exactly what the form greys, and the refusal names the
+  choice and its reason. The form waits for the answer to the last choice before it sends
+  (one call about 150 ms after a quick run of choices, the last one wins). When the concept
+  is applied the choices are saved whole: a goal race sets the plan's sport and distance
+  with it, and strength, mobility and core are each written as themselves (the form applied
+  unchanged leaves the settings as they were). The refresh never redraws a field, so what you typed and the focus stay. The
   detailed builder settings (fixed moments, day preferences, race blocks and the rest) are on
   their own page, Plan settings (`#/planning/builder/settings`), linked under the form. The
   button opens the chat with "make my plan"

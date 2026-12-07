@@ -60,12 +60,40 @@ def _races(rt) -> dict[str, str]:
     }
 
 
+def _distance_races(rt) -> dict[str, str]:
+    """Made-up races with a distance: a 10 km run and a full-distance triathlon."""
+    return {
+        "10k": add_race(
+            rt.engine,
+            "Example 10 km",
+            DAY + timedelta(weeks=12),
+            "B",
+            sport="run",
+            distance_m=10000.0,
+        ),
+        "full": add_race(
+            rt.engine,
+            "Example full tri",
+            DAY + timedelta(weeks=40),
+            "A",
+            sport="triathlon",
+            distance_m=226000.0,
+        ),
+    }
+
+
+def _store(rt, settings) -> None:
+    from vibesynergy.portal import prefs
+
+    prefs.save(rt.settings.data_dir, {"plan_builder": settings})
+
+
 def _values(built, field):
     return [o["value"] for o in built["options"][field]]
 
 
 def test_every_greyed_option_has_a_reason_and_submit_refuses_exactly_what_is_greyed(rt):
-    races = _races(rt)
+    races = {**_races(rt), **_distance_races(rt)}
     built = PLAN.form(rt, DAY)
     methods = _values(built, "method")
     assert len(methods) > 5  # the seed methods are there
@@ -173,7 +201,12 @@ def test_a_later_choice_that_no_longer_fits_is_cleared_with_its_reason(rt):
     assert functions.fit(PLAN, built, answers, DAY)["cleared"] == []
     found = functions.fit(PLAN, built, {**answers, "goal": races["triathlon"]}, DAY)
     assert found["cleared"] == [
-        {"field": "method", "value": "hansons", "reason": {"text": "Not made for a triathlon."}}
+        {
+            "field": "method",
+            "value": "hansons",
+            "label": next(o["name"] for o in built["options"]["method"] if o["value"] == "hansons"),
+            "reason": {"text": "Not made for a triathlon."},
+        }
     ]
     assert "method" not in found["answers"]  # cleared, never replaced by another
     assert found["answers"]["period"] == "8" and found["answers"]["hours"] == "8"
@@ -217,8 +250,11 @@ def test_extras_are_asked_with_or_without_a_race_and_nothing_extra_stands_alone(
     from vibesynergy.query import chat_results
 
     assert chat_results.settings_change({"extras": ["none"]}, {})["strength"] is False
+    # Only what he set or turns on is written; a key left alone keeps its value.
     change = chat_results.settings_change({"extras": ["strength"]}, {})
-    assert change["strength"] is True and change["mobility"] == {"on": False}
+    assert change == {"strength": True}
+    none = chat_results.settings_change({"extras": ["none"]}, {})
+    assert none["mobility"] == {"on": False} and none["core"] == {"on": False}
     # Answers from before #417 had strength among the sports.
     old = chat_results.settings_change({"sports": ["run", "strength"]}, {})
     assert old["sport"] == "run" and old["strength"] is True
@@ -250,7 +286,147 @@ def test_a_greyed_choice_sent_anyway_is_refused(rt):
 
 def test_the_reasons_are_the_builders_own_words(rt):
     """Every reason the options logic can give has its Dutch entry."""
-    texts = {*plan_builder.FORM_REASONS.values(), *plan_builder.NOT_FOR_SPORT.values()}
+    texts = {
+        *plan_builder.FORM_REASONS.values(),
+        *plan_builder.NOT_FOR_SPORT.values(),
+        *plan_builder.FORM_NOTES.values(),
+    }
     texts |= {label for _, label in functions.PLAN_GROUPS}
     missing = sorted(t for t in texts if t not in NL)
     assert not missing, missing
+
+
+def test_the_race_distance_greys_the_methods_not_made_for_it(rt):
+    """The form judges a method as the builder does (``choice_problems``, the KB method's
+    ``distances``), with the race's own distance; a race without one leaves it open."""
+    races = {**_races(rt), **_distance_races(rt)}
+    built = PLAN.form(rt, DAY)
+    distance = {"text": "Not made for this race distance."}
+    ten = functions.fit(PLAN, built, {"goal": races["10k"]}, DAY)["states"]["method"]
+    assert ten["maf"] == distance  # made for the half marathon and longer
+    assert "daniels" not in ten and "block" not in ten
+    full = functions.fit(PLAN, built, {"goal": races["full"]}, DAY)["states"]["method"]
+    assert full["block"] == distance and full["norwegian"] == distance
+    assert "friel" not in full and "maf" not in full
+    # A triathlon without a distance over a run plan's marathon: no usable distance, so
+    # every triathlon method stays open (generous).
+    _store(rt, {"sport": "run", "distance": "marathon"})
+    built = PLAN.form(rt, DAY)
+    open_tri = functions.fit(PLAN, built, {"goal": races["triathlon"]}, DAY)["states"]["method"]
+    assert "block" not in open_tri and "norwegian" not in open_tri and "maf" not in open_tri
+
+
+def test_nothing_the_form_accepts_is_dropped_when_the_choices_are_saved(rt):
+    """Every goal x method the form leaves open is saved whole when the concept is applied
+    (``chat_results.save_change``, over the builder's own check), also over a stored sport
+    and distance the race does not have, and when the AI coach chooses the method."""
+    from vibesynergy.query import chat_results
+
+    races = {**_races(rt), **_distance_races(rt)}
+    before = {"sport": "run", "distance": "marathon"}
+    _store(rt, before)
+    built = PLAN.form(rt, DAY)
+    own = chat_results.own_races(rt.engine, DAY)
+    checked = 0
+    for goal in [*races.values(), "none"]:
+        for method in _values(built, "method"):
+            answers = {"goal": goal, "method": method}
+            if goal == "none":
+                answers["sports"] = ["run"]
+            if functions.fit(PLAN, built, answers, DAY)["cleared"]:
+                continue
+            _store(rt, before)
+            change = chat_results.settings_change(answers, before, own)
+            saved = chat_results.save_change(
+                rt, change, today=DAY, coach_chooses=method == functions.COACH_CHOOSES
+            )
+            assert saved == sorted(change), (answers, change, saved)
+            checked += 1
+    assert checked > 20
+    # The plan's sport and distance follow the race when the goal is saved.
+    _store(rt, before)
+    change = chat_results.settings_change({"goal": races["full"], "method": "friel"}, before, own)
+    assert change["sport"] == "triathlon" and change["distance"] == "full"
+    chat_results.save_change(rt, change, today=DAY)
+    saved = plan_builder.chosen_settings(rt.settings.data_dir)
+    assert saved["goal"] == {"race": races["full"]} and saved["sport"] == "triathlon"
+
+
+@pytest.mark.parametrize(
+    ("core", "mobility", "prefill"),
+    [(True, False, ["core"]), (False, True, ["mobility"])],
+)
+def test_core_and_mobility_are_each_read_and_written_as_themselves(rt, core, mobility, prefill):
+    from vibesynergy.query import chat_results
+
+    stored = {
+        "strength": False,
+        "core": {"on": core, "per_week": 2},
+        "mobility": {"on": mobility, "minutes": 10},
+    }
+    _store(rt, stored)
+    built = PLAN.form(rt, DAY)
+    assert built["prefill"]["extras"] == prefill
+    # Applying the form unchanged leaves his settings exactly as they were.
+    kept = plan_builder.chosen_settings(rt.settings.data_dir)
+    change = chat_results.settings_change(built["prefill"], kept)
+    assert plan_builder.merge_settings(kept, change) == kept
+
+
+def test_a_race_of_sports_the_builder_has_no_plan_for_is_judged_by_the_methods_sports(rt):
+    built_races = {
+        "duathlon": add_race(
+            rt.engine, "Example duathlon", DAY + timedelta(weeks=14), "B", sport="duathlon"
+        ),
+        "other": add_race(rt.engine, "Example swim run", DAY + timedelta(weeks=16), "B"),
+    }
+    built = PLAN.form(rt, DAY)
+    duo = functions.fit(PLAN, built, {"goal": built_races["duathlon"]}, DAY)
+    # A swim method covers none of a duathlon's sports; a run or triathlon method does.
+    assert duo["states"]["method"]["css"] == {"text": "Not made for the sports of this race."}
+    assert "friel" not in duo["states"]["method"] and "daniels" not in duo["states"]["method"]
+    assert "method" not in duo["notes"]
+    # A race whose sports the data cannot tell: left open, with a hint.
+    other = functions.fit(PLAN, built, {"goal": built_races["other"]}, DAY)
+    assert "daniels" not in other["states"]["method"] and "friel" not in other["states"]["method"]
+    assert other["notes"]["method"] == [
+        {"text": "Your AI coach weighs which method suits this race."}
+    ]
+
+
+def test_a_saved_fixed_moment_on_a_day_left_out_is_named_under_the_days(rt):
+    _store(rt, {"fixed": [{"day": 3, "kind": "run", "name": "Club run", "minutes": 60}]})
+    built = PLAN.form(rt, DAY)
+    found = functions.fit(PLAN, built, {"goal": "none", "days": ["0", "2", "4"]}, DAY)
+    assert found["notes"]["days"] == [
+        {
+            "text": "{name} is a fixed moment on {day}: it stays in your week, also on a rest day.",
+            "name": "Club run",
+            "weekday": 3,
+        }
+    ]
+    picked = functions.fit(PLAN, built, {"goal": "none", "days": ["0", "3", "5"]}, DAY)
+    assert "days" not in picked["notes"]
+
+
+def test_a_refused_form_names_the_choice_that_did_not_fit(rt):
+    races = _races(rt)
+    enable(rt)
+    client = portal(rt)
+    reply = client.post(
+        "/api/chat/messages",
+        json={
+            "text": "",
+            "form": {
+                "function": "plan",
+                "answers": {"goal": races["triathlon"], "method": "hansons"},
+            },
+        },
+        headers=WRITE,
+    )
+    assert reply.status_code == 400
+    body = reply.json()
+    assert body["code"] == "form"
+    (item,) = body["values"]["cleared"]
+    assert item["value"] == "hansons" and item["label"].startswith("Hansons")
+    assert item["reason"] == {"text": "Not made for a triathlon."}

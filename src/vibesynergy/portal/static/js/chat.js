@@ -489,6 +489,7 @@ function pageContext() {
 async function send() {
   const input = dialog.querySelector("#chat-input");
   const text = input.value.trim();
+  if (panel) await (await import("./chat_function.js")).settled(dialog.querySelector("[data-chat-fn-panel]"));
   const form = panel ? panelForm() : null;
   if (!text && !form) {
     say(t("Write a message first."));
@@ -535,7 +536,8 @@ async function sendMessage(text, form = null) {
 // The answers to the AI coach's questions under its answer.
 async function sendAsked(button) {
   const box = button.closest(".chat-ask");
-  const { readAnswers } = await import("./chat_function.js");
+  const { readAnswers, settled } = await import("./chat_function.js");
+  await settled(box);
   const asked = readAnswers(box, box.formData, "ask", {});
   const input = dialog.querySelector("#chat-input");
   if (await sendMessage(input.value.trim() || t("Here are my answers."), { function: box.dataset.function, answers: asked })) {

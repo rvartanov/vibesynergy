@@ -2,7 +2,8 @@
 time, the free text below them. Choosing a triathlon greys the methods not made for it, with
 the reason in a line the chip is described by (not colour alone), and a greyed chip never
 turns on. The option state comes from the server after every choice; while it refreshes the
-text typed in the bottom field and its focus stay. Nothing sideways; axe finds nothing.
+text typed in the bottom field and its focus stay. A choice cleared because an earlier one
+changed gets a notice that stays until it is closed. Nothing sideways; axe finds nothing.
 
 A throwaway portal with synthetic data in Chrome's phone emulation; nothing leaves the test.
 """
@@ -49,6 +50,7 @@ def test_a_triathlon_greys_the_methods_not_made_for_it_and_the_text_stays(
     runner_settings.save(rt, {"enabled": True})
     prefs.save(rt.settings.data_dir, {"language": "nl"})
     tri = add_race(rt.engine, "Example lake tri", DAY + timedelta(weeks=20), "A", sport="triathlon")
+    run = add_race(rt.engine, "Example city run", DAY + timedelta(weeks=12), "B", sport="run")
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         context = browser.new_context(
@@ -103,5 +105,27 @@ def test_a_triathlon_greys_the_methods_not_made_for_it_and_the_text_stays(
         summary = form.locator('details[data-fn-group="time"] [data-fn-group-summary]')
         assert "6\u20138" in summary.inner_text()
         assert run_axe(page) == []
+
+        # A choice that no longer fits is cleared with a notice in a polite live region; it
+        # stays through the next choice until it is closed.
+        form.locator('details[data-fn-group="method"] > summary').click()
+        form.locator('[data-fn-field="method"] [data-chip-value="css"]').click()
+        form.locator('details[data-fn-group="goal"] > summary').click()
+        with page.expect_response(lambda r: "/fit" in r.url):
+            form.locator(f'[data-fn-field="goal"] [data-chip-value="{run}"]').click()
+        notice = form.locator("[data-fn-notice]")
+        notice.filter(has_text="past niet meer").wait_for(timeout=10000)
+        assert notice.get_attribute("role") == "status"
+        close = form.locator("[data-fn-notice-close]")
+        assert close.is_visible()
+        form.locator('details[data-fn-group="time"] > summary').click()
+        with page.expect_response(lambda r: "/fit" in r.url):
+            form.locator('[data-fn-field="hours"] [data-chip-value="8"]').click()
+        page.wait_for_timeout(300)
+        assert "past niet meer" in notice.inner_text()  # not wiped by a choice that clears nothing
+        assert run_axe(page) == []
+        close.click()
+        assert notice.inner_text() == "" and not close.is_visible()
+        assert page.evaluate(SIDEWAYS) <= 0
         assert not errors, errors
         browser.close()

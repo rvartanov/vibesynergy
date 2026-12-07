@@ -4666,7 +4666,6 @@
  "No race: stay fit": "Geen wedstrijd: fit blijven",
  "Up to the race": "Tot de wedstrijd",
  "Let the AI coach choose": "Laat de AI-coach kiezen",
- "Mobility & core": "Mobiliteit en core",
  "up to 4 h": "tot 4 u",
  "4–6 h": "4–6 u",
  "6–8 h": "6–8 u",
@@ -4761,7 +4760,6 @@
  "Asks for at least {n} hours a week.": "Vraagt minstens {n} uur per week.",
  "Made for at most {n} hours a week.": "Gemaakt voor hoogstens {n} uur per week.",
  "Leaves out strength training.": "Laat krachttraining weg.",
- "Leaves out mobility and core.": "Laat mobiliteit en core weg.",
  "Goal": "Doel",
  "Sports": "Sporten",
  "Days and time": "Dagen en tijd",
@@ -4776,5 +4774,13 @@
  "fixed moments, day preferences and race blocks.": "vaste momenten, dagvoorkeuren en wedstrijdblokken.",
  "Plan settings": "Schema-instellingen",
  "Back to Make my plan": "Terug naar Maak mijn schema",
- "Making a plan is now one form: your choices in short groups, then a small field for anything you want to add, then one button. A choice that does not fit what you chose before is greyed with the reason, and one that no longer fits is cleared with a note.": "Een schema maken is nu één formulier: je keuzes in korte groepen, dan een klein veld voor wat je nog wilt toevoegen, dan één knop. Een keuze die niet past bij wat je eerder koos is grijs met de reden, en een keuze die niet meer past wordt weggehaald met een melding."
+ "Making a plan is now one form: your choices in short groups, then a small field for anything you want to add, then one button. A choice that does not fit what you chose before is greyed with the reason, and one that no longer fits is cleared with a note.": "Een schema maken is nu één formulier: je keuzes in korte groepen, dan een klein veld voor wat je nog wilt toevoegen, dan één knop. Een keuze die niet past bij wat je eerder koos is grijs met de reden, en een keuze die niet meer past wordt weggehaald met een melding.",
+ "Not made for this race distance.": "Niet gemaakt voor de afstand van deze wedstrijd.",
+ "Not made for the sports of this race.": "Niet gemaakt voor de sporten van deze wedstrijd.",
+ "Leaves out mobility.": "Laat mobiliteit weg.",
+ "Leaves out core and stability.": "Laat core en stabiliteit weg.",
+ "Your AI coach weighs which method suits this race.": "Je AI-coach weegt welke methode bij deze wedstrijd past.",
+ "{name} is a fixed moment on {day}: it stays in your week, also on a rest day.": "{name} is een vast moment op {day}: dat blijft in je week, ook op een rustdag.",
+ "These choices do not fit: {choices}.": "Deze keuzes passen niet: {choices}.",
+ "Close this note": "Sluit deze melding"
 }

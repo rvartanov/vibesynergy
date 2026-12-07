@@ -33,6 +33,12 @@ const ERRORS = {
 };
 
 export function errorText(error) {
+  // A form refused because choices do not fit (#417): name each with its reason.
+  const cleared = error instanceof ApiError && error.code === "form" ? error.values?.cleared : null;
+  if (cleared?.length) {
+    const choices = cleared.map((c) => `${t(c.label || c.value)} (${reasonText(c.reason)})`).join("; ");
+    return t("These choices do not fit: {choices}.", { choices });
+  }
   const known = error instanceof ApiError && ERRORS[error.code];
   return t(known || "This part could not load right now.");
 }
@@ -61,7 +67,10 @@ export function raceFacts(race) {
 
 // Why an option does not fit, in the athlete's language (the server's English with its values).
 export function reasonText(reason) {
-  return reason?.text ? t(reason.text, reason) : "";
+  if (!reason?.text) return "";
+  const values = { ...reason };
+  if (Number.isInteger(reason.weekday)) values.day = t(DAYS[reason.weekday]);
+  return t(reason.text, values);
 }
 
 function optionLabel(fieldId, option) {
@@ -153,7 +162,11 @@ export function formHtml(data, answers, { fields = null, prefix = "fn", open = u
   const grouped = groups.map((g) => `<details class="collapsible fn-group" name="${esc(prefix)}-groups" data-fn-group="${esc(g.id)}"${g.id === first ? " open" : ""}>
       <summary><span>${esc(t(g.title))}</span> <span class="sub" data-summary data-fn-group-summary>${esc(groupSummary(data, g.id, answers, (f) => ids.has(f.id) && asked(f, answers)))}</span></summary>
       <div class="fn-group-body">${choices.filter((f) => f.group === g.id).map(html).join("")}</div></details>`).join("");
-  return `<div class="fn-groups" data-fn-groups>${grouped}${loose}</div><p class="sub fn-notice" role="status" data-fn-notice></p>${text}`;
+  // The cleared notice: a polite live region that is always there, so the line is read out
+  // once when it is set; it stays until he closes it or the next clearing replaces it.
+  const notice = `<div class="fn-notice" data-fn-notice-box><p class="sub" role="status" data-fn-notice></p>
+      <button class="btn small" type="button" data-fn-notice-close hidden>${esc(t("Close this note"))}</button></div>`;
+  return `<div class="fn-groups" data-fn-groups>${grouped}${loose}</div>${notice}${text}`;
 }
 
 // What the shown fields say now, on top of `base` (the prefill).
@@ -196,7 +209,9 @@ export function applyFit(root, data, fit, prefix = "fn", base = {}) {
     if (!host || field.kind === "text") continue;
     const states = fit.states?.[field.id] || {};
     const list = host.querySelector("[data-fn-reasons]");
-    const items = [];
+    // Lines about the field itself (a race the AI coach weighs, a fixed moment on a day
+    // left out), then why each greyed option does not fit.
+    const items = (fit.notes?.[field.id] || []).map((note) => `<li>${esc(reasonText(note))}</li>`);
     host.querySelectorAll("[data-chip-value]").forEach((chip, i) => {
       const reason = states[chip.dataset.chipValue];
       if (!reason) {
@@ -229,10 +244,25 @@ export function applyFit(root, data, fit, prefix = "fn", base = {}) {
     };
     if (line) line.textContent = groupSummary(data, group.dataset.fnGroup, answers, shown);
   }
-  const notice = root.querySelector("[data-fn-notice]");
-  if (notice) notice.textContent = clearedNotice(data, fit.cleared);
+  if (fit.cleared?.length) showNotice(root, clearedNotice(data, fit.cleared));
   return answers;
 }
+
+function showNotice(root, text) {
+  const notice = root.querySelector("[data-fn-notice]");
+  if (!notice) return;
+  notice.textContent = text;
+  const close = root.querySelector("[data-fn-notice-close]");
+  if (close) close.hidden = !text;
+}
+
+// The form's last option state, once every choice made so far has its answer: a send waits
+// for it, so what is sent is what the form showed.
+export async function settled(root) {
+  while (root?.fnPending) await root.fnPending;
+}
+
+const QUIET_MS = 150; // one call after a quick run of choices; the last one wins
 
 // Chips toggle on click; after every choice the server gives the option state of the whole
 // form (`fit`), and `changed(answers)` follows. A race chosen with no period yet takes "up to
@@ -241,20 +271,42 @@ export function applyFit(root, data, fit, prefix = "fn", base = {}) {
 export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {}, changed = () => {} } = {}) {
   let goal = readAnswers(root, data, prefix, base).goal;
   let asking = 0;
+  let timer = null;
+  let done = null;
+  // A host drawn again (the chat's panel) is bound once: the earlier binding goes.
+  root.fnBinding?.abort();
+  root.fnBinding = new AbortController();
+  root.fnPending = null;
   oneOpenPerGroup(root);
   scrollOnOpen(root, "details.fn-group");
   const refresh = async () => {
+    timer = null;
     const mine = ++asking;
     const { request, ...choices } = readAnswers(root, data, prefix, base);
     try {
       const { data: fit } = await post(`chat/functions/${data.function.id}/fit`, { answers: choices });
-      if (mine !== asking) return;
-      changed(applyFit(root, data, fit, prefix, base));
+      if (mine === asking && !timer) changed(applyFit(root, data, fit, prefix, base));
     } catch {
       // the choices stand; the server checks them again when they are sent
+    } finally {
+      if (mine === asking && !timer) {
+        root.fnPending = null;
+        done?.();
+      }
     }
   };
+  const later = () => {
+    clearTimeout(timer);
+    if (!root.fnPending) root.fnPending = new Promise((resolve) => { done = resolve; });
+    timer = setTimeout(refresh, QUIET_MS);
+  };
   root.addEventListener("click", (event) => {
+    const close = event.target.closest?.("[data-fn-notice-close]");
+    if (close && root.contains(close)) {
+      showNotice(root, "");
+      root.querySelector("[data-fn-group] > summary, [data-chips] button")?.focus();
+      return;
+    }
     if (!event.target.closest?.(`[data-chips^="${prefix}-"]`)) return;
     if (!toggleChip(event, say)) return;
     const now = readAnswers(root, data, prefix, base);
@@ -264,10 +316,10 @@ export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {},
     }
     goal = now.goal;
     changed(readAnswers(root, data, prefix, base));
-    refresh();
-  });
+    later();
+  }, { signal: root.fnBinding.signal });
   if (data.fit) return applyFit(root, data, data.fit, prefix, base);
-  refresh();
+  later();
   return readAnswers(root, data, prefix, base);
 }
 
@@ -467,9 +519,11 @@ export async function mountRequest(host, id = "plan") {
   const say = (line) => { host.querySelector("[data-fn-status]").textContent = line || ""; };
   bindForm(host, data, { prefix: "req", base: answers, say });
   host.querySelector("[data-fn-send]").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    await settled(host); // the option state of the last choice first
     const all = readAnswers(host, data, "req", answers);
     const { askChat } = await import("./chat.js");
-    askChat(event.currentTarget, { text: all.request || t("Make my plan with these choices."), form: { function: data.function.id, answers: all } });
+    askChat(button, { text: all.request || t("Make my plan with these choices."), form: { function: data.function.id, answers: all } });
   });
   host.addEventListener("click", async (event) => {
     const aside = event.target.closest?.("[data-fn-discard]");
