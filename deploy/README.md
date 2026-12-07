@@ -32,6 +32,7 @@ timezone = "Europe/Amsterdam"
 
 [server]
 public_url = "https://server.your-tailnet.ts.net"     # the Funnel address, no path
+# port = 8448                                         # local port of the service (API, webhooks, MCP)
 
 [sources.garmin]
 enabled = true
@@ -60,7 +61,7 @@ loginctl enable-linger "$USER"
 curl -s http://127.0.0.1:8448/vibesynergy/health
 ```
 
-The service listens on 127.0.0.1:8448 only. It runs the webhook receivers, the job worker
+The service listens on 127.0.0.1 only, on `[server] port` (8448 unless you set it). It runs the webhook receivers, the job worker
 and the scheduler.
 
 **Update now** (Settings → System → About this version) updates a `uv tool` install: it
@@ -161,7 +162,7 @@ optional:
 
 ```toml
 [portal]
-port = 8447          # local port (must differ from the service port 8448)
+port = 8447          # local port (must differ from `[server] port`)
 enabled = true
 hosts = []           # extra host names to accept besides localhost and the tailnet name;
                      # the first one is the own address (see "Own address and aliases")
@@ -223,7 +224,7 @@ logged in on the own address.
 `public_url` stays the address that services on the internet call: coach apps (MCP and its
 OAuth), Strava and Withings logins and webhooks, and share links. Your own domain takes that
 over only when it is reachable from the internet with `/vibesynergy` sent to the service port
-(8448 by default); then set `public_url` to it, add the old name to `aliases`, and register the
+(`[server] port`, 8448 by default); then set `public_url` to it, add the old name to `aliases`, and register the
 new callback addresses with Strava and Withings. The Google calendar login keeps using the
 tailnet name, because that address is registered at Google.
 

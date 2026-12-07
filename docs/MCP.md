@@ -85,6 +85,15 @@ provider or model, and the server enforces them for every write tool
 - `vibesynergy_coach_handbook` returns `connection`: `role`, `may`, `author`, `key_suffix`,
   `idempotency_key_example`, `writes_daily_advice`.
 
+## App icon
+
+When `[server] public_url` is set, `initialize` returns `serverInfo.icons` and `websiteUrl`
+(MCP 2025-11-25): PNG icons of 48x48 and 192x192 and the SVG (`sizes: "any"`), each an absolute
+https address under `<public_url>/vibesynergy/icons/`. Without a public address no icons are
+announced. The service serves these files, and `/favicon.ico` (also under `/vibesynergy/`),
+without login and with a 30-day cache. Whether an AI app draws the icon, or looks up the
+favicon of the connector's site instead, is up to the app.
+
 ## Implementation status
 
 **Done (phases 3a to 3c, and the diary of phase 6):** read and action tools, 8 prompts and 5 resources, in
