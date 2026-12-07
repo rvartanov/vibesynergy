@@ -22,6 +22,25 @@ The short "What changed" the portal shows after an update is in
   article, the product seed's table is used and `form_bands.source` says `fallback`. Your AI
   coach now also gets deep form as a signal (today's form, its band, since when form has been
   below the deep bound), not as a rule: it weighs it itself.
+- Concept plans for an AI coach (#382, second step), and two knowledge-base read tools (#83,
+  #81): an AI app opens a concept for a date range with your request, writes weeks and
+  sessions into it, checks it with the plan checks and shows the preview, all without
+  touching your plan, calendar or watch; applied, it is one plan revision with an entry,
+  undo and room for your comment (new tools `vibesynergy_plan_concept_open`, `_write`,
+  `_check`, `_submit`, `_discard` and `vibesynergy_plan_concept`). Agreements and sessions
+  you made yourself change only through a proposal; a concept kept for later stays usable
+  (what moved into the past is left out, and the preview says what changed in the plan
+  since), and with no plan yet a concept makes the first one. `vibesynergy_kb_rules` gives
+  the text of many rules in one call, `vibesynergy_kb_proposals` lists the knowledge-base
+  proposals, and each version of a text names the proposal it came from.
+- Published texts end with a fixed closing line (#325): every activity text VibeSynergy publishes on Strava or Garmin ends with a link to VibeSynergy and the slogan "Your data, your health, your potential." It is on from installation and cannot be switched off or edited, so the opening and closing line settings are removed. Texts already published change at their next publication; restoring your own text removes the block with the line. `vibesynergy_activity_publication_preview` shows it.
+- Plan checks on any plan (#382, first step): the checks the plan builder runs on its own
+  draft now also run on the plan as it is stored, whoever made it. An AI app reads them with
+  the new tool `vibesynergy_plan_check` (the whole plan, a range of weeks or one revision),
+  and the plan writes return the findings for the weeks they touched. Each finding says
+  where, what was found, which knowledge-base rule or setting it rests on and whether it is
+  worth a look or likely a problem. They inform and never block; a check that cannot be read
+  reliably from a stored plan is listed as not checked, with why.
 - The knowledge base that comes with VibeSynergy is now in the repository, complete (#331):
   the AI coach's prompts and working method, every training method, the season and workout
   methods, the reference tables and the evidence with its rules and sources. A new install

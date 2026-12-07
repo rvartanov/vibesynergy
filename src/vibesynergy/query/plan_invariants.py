@@ -313,7 +313,8 @@ def _sessions(season: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, An
 
 
 def _races(season: dict[str, Any], case: Any) -> list[tuple[date, str]]:
-    out = [(date.fromisoformat(season["race_date"]), "A")]
+    # A stored plan without a main race has no A race (``plan_checks``).
+    out = [(date.fromisoformat(season["race_date"]), "A")] if season.get("race_date") else []
     for w in season["weeks"]:
         out += [(date.fromisoformat(r["date"]), r.get("priority") or "C") for r in w["races"]]
     return sorted(set(out))
@@ -329,37 +330,7 @@ def check(ctx: Context, case: Any, season: dict[str, Any], again: Any) -> list[F
         out.append(_fail("season.deterministic", case, "", "two builds differ"))
     plan = ctx.plan(case)
     kb = ctx.season_kb(plan)
-    for fn in (
-        _input_named,
-        _phase_order,
-        _phase_weeks,
-        _recovery,
-        _taper,
-        _ramp,
-        _hours,
-        _complete,
-        _limits,
-        _long_reaches,
-        _long_grows,
-        _hard,
-        _before_race,
-        _test_long,
-        _test_spacing,
-        _race_easy_days,
-        _race_week_load,
-        _race_long_session,
-        _race_recovery,
-        _endurance_once,
-        _intensity_split,
-        _rest_days,
-        _race_days,
-        _fixed,
-        _prefs,
-        _key_day,
-        _blocks,
-        _progression,
-        _variety,
-    ):
+    for fn in SEASON_CHECKS:
         out += fn(ctx, case, season, plan, kb)
     out += _workouts(ctx, case, season)
     return out
@@ -1045,7 +1016,11 @@ def _race_easy_days(ctx, case, season, plan, kb) -> list[Failure]:
 
 
 def _case_races(case: Any) -> list[dict[str, Any]]:
-    """The case's B and C races as the builder reads them (``plan_audit.with_races``)."""
+    """The case's B and C races as the builder reads them (``plan_audit.with_races``); a
+    stored plan's case (``plan_checks``) carries its races from the calendar as they are."""
+    stored = getattr(case, "season_races", None)
+    if stored is not None:
+        return list(stored)
     return [
         {
             "date": case.start + timedelta(days=7 * r.week + 6),
@@ -1518,6 +1493,41 @@ def _variety(ctx, case, season, plan, kb) -> list[Failure]:
     return []
 
 
+# The season and week checks, each ``fn(ctx, case, season, plan, kb) -> [Failure]``, in the
+# order ``check`` runs them; ``plan_checks`` runs the same ones on a stored plan (#382).
+SEASON_CHECKS = (
+    _input_named,
+    _phase_order,
+    _phase_weeks,
+    _recovery,
+    _taper,
+    _ramp,
+    _hours,
+    _complete,
+    _limits,
+    _long_reaches,
+    _long_grows,
+    _hard,
+    _before_race,
+    _test_long,
+    _test_spacing,
+    _race_easy_days,
+    _race_week_load,
+    _race_long_session,
+    _race_recovery,
+    _endurance_once,
+    _intensity_split,
+    _rest_days,
+    _race_days,
+    _fixed,
+    _prefs,
+    _key_day,
+    _blocks,
+    _progression,
+    _variety,
+)
+
+
 # --- workouts -----------------------------------------------------------------------------------
 
 _TARGETS = {
@@ -1552,6 +1562,11 @@ def _workouts(ctx: Context, case: Any, season: dict[str, Any]) -> list[Failure]:
                 reported.add(f.invariant)
                 out.append(f)
     return out
+
+
+def workout_failures(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
+    """Every workout invariant for one session (``plan_checks`` reports each session)."""
+    return _workout(ctx, case, s)
 
 
 def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:

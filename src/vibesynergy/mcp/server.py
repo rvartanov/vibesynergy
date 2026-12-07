@@ -342,6 +342,7 @@ def build_server(rt: Runtime) -> MCPServer:
     from vibesynergy.mcp.tools import harness as tools_harness
     from vibesynergy.mcp.tools import knowledge as tools_knowledge
     from vibesynergy.mcp.tools import orientation as tools_orientation
+    from vibesynergy.mcp.tools import plan_concepts as tools_plan_concepts
     from vibesynergy.mcp.tools import power as tools_power
     from vibesynergy.mcp.tools import races as tools_races
     from vibesynergy.mcp.tools import series as tools_series
@@ -363,6 +364,7 @@ def build_server(rt: Runtime) -> MCPServer:
 
     tools_orientation.register(kit)
     tools_races.register(kit)
+    tools_plan_concepts.register(kit)
     tools_harness.register(kit)
     tools_days.register(kit)
     tools_series.register(kit)
