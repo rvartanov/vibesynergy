@@ -308,7 +308,9 @@ export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {},
       return;
     }
     if (!event.target.closest?.(`[data-chips^="${prefix}-"]`)) return;
-    if (!toggleChip(event, say)) return;
+    // A greyed chip only says why: nothing changed, so nothing to ask.
+    const greyed = event.target.closest?.("[data-chips] button")?.getAttribute("aria-disabled") === "true";
+    if (!toggleChip(event, say) || greyed) return;
     const now = readAnswers(root, data, prefix, base);
     if (now.goal !== goal && raceOf(data, now) && !now.period) {
       const race = root.querySelector(`[data-chips="${prefix}-period"] [data-chip-value="race"]`);

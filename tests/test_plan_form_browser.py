@@ -103,7 +103,7 @@ def test_a_triathlon_greys_the_methods_not_made_for_it_and_the_text_stays(
         assert box.input_value() == "Op vrijdag kan ik niet zwemmen, dinsdag de gym"
         assert page.evaluate("() => document.activeElement.matches('[data-fn-text]')")
         summary = form.locator('details[data-fn-group="time"] [data-fn-group-summary]')
-        assert "6\u20138" in summary.inner_text()
+        summary.filter(has_text="6\u20138").wait_for(timeout=10000)  # after the slow answer
         assert run_axe(page) == []
 
         # A choice that no longer fits is cleared with a notice in a polite live region; it
