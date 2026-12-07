@@ -13,6 +13,9 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- On your phone an opened planned workout on Today no longer pushes the page wider than the
+  screen: long text wraps inside the card, the list shows one bullet per row, and the section
+  names and "free" steps of a workout read in your language.
 - On your phone the Today and Diary tabs now sit above the page on both, in the same place,
   instead of below Today.
 - Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the

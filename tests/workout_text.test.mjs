@@ -49,10 +49,16 @@ test("the strength block reads as exercises", () => {
   assert.match(html, /<li>Back squat 60 kg <span class="sub">3 × 10 · 60 kg · rest 2 min<\/span><\/li>/);
   assert.match(html, /<li>inverted row <span class="sub">3 × 10 · bodyweight · rest 75 s<\/span><\/li>/);
   assert.match(html, /<li>Zijplank <span class="sub">3 × 30 s · both sides · rest 30 s<\/span><\/li>/);
-  assert.match(html, /<ul class="workout-steps"><li>40m free<\/li><\/ul>/);
+  assert.match(html, /<ul class="workout-steps"><li>40 min free<\/li><\/ul>/);
 });
 
 test("free text stays as written and everything is escaped", () => {
   assert.equal(workoutHtml("Rustig <b>los</b>\nmet vrienden"), '<div class="plan-note">Rustig &lt;b&gt;los&lt;/b&gt;<br>met vrienden</div>');
   assert.doesNotMatch(workoutHtml('- 10m <img src=x> Z2\n[garmin]\nX sets=1 "<script>"'), /<img|<script>/);
+});
+
+test("a free step reads as a duration, and a known section name goes through t()", () => {
+  const html = workoutHtml("Main set\n- 15m free");
+  assert.match(html, /<b>Main set<\/b>/);
+  assert.match(html, /<li>15 min free<\/li>/);
 });
