@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The chat shows what your AI coach changed in an answer as one collapsed line ("5 changes made") instead of a stack of identical lines (#423). Opened, each change says what it is (the race and its date, the session and its day, the first words of a memory note, and from what to what), with its own Undo and Comment; several writes to the same thing become one entry, and "Undo everything from this answer" appears where every change can be undone. A change waiting for you stays visible above the line.
 - Making a plan in the chat no longer stops halfway with "this answer reached its length
   limit" (#382): your AI coach's answers have no length limit of their own any more. An
   answer that runs out at the model's own limit goes on by itself, a plan is finished in the
