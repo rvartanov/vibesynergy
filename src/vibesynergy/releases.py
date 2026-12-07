@@ -1532,6 +1532,13 @@ ITEMS: tuple[Item, ...] = (
         "anything you want to add, then one button. A choice that does not fit what you chose "
         "before is greyed with the reason, and one that no longer fits is cleared with a note.",
     ),
+    Item(
+        "300-exercise-pictures",
+        "you",
+        "Many exercise explanations now show a drawing of the start and end position, with "
+        "who made it and its licence. With more than one picture set installed, choose one "
+        "under Settings, System.",
+    ),
 )
 
 VERSION = RELEASES[0].version

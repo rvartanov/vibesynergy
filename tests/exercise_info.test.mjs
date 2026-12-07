@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { explanationHtml, normalize, resolveExercise } from "../src/vibesynergy/portal/static/js/exercise_info.js";
+import { explanationHtml, normalize, picturesHtml, resolveExercise } from "../src/vibesynergy/portal/static/js/exercise_info.js";
 
 // The shape /api/exercises/library sends (exercise_library.portal), made up.
 const ENTRY = {
@@ -46,4 +46,25 @@ test("the explanation puts the cue first and escapes everything", () => {
   assert.match(html, /<ol><li>Lie on your front\.<\/li><li>Lift\.<\/li><\/ol>/);
   assert.match(html, /<dt>Easier<\/dt><dd>On your knees\.<\/dd><dt>Harder<\/dt><dd>Lift a foot\.<\/dd><dt>Take care<\/dt>/);
   assert.doesNotMatch(html, /<b>$|<script/);
+});
+
+test("pictures show lazily in a fixed box, with alt text and one credit line with the licence", () => {
+  const set = { id: "example", licence: "CC BY-SA 4.0", licence_url: "https://example.test/licence" };
+  const pictures = [
+    { src: "exercises/pictures/example/plank-1.svg", alt: "Start <position>", credit: "Drawing: A" },
+    { src: "exercises/pictures/example/plank-2.svg", alt: "End", credit: "Drawing: A" },
+  ];
+  const html = explanationHtml({ ...ENTRY, pictures }, set);
+  assert.ok(html.startsWith('<p class="exercise-cue">'), "the cue stays first");
+  assert.equal((html.match(/<img /g) || []).length, 2);
+  assert.match(html, /src="api\/exercises\/pictures\/example\/plank-1\.svg" alt="Start &lt;position&gt;" width="160" height="160" loading="lazy"/);
+  assert.match(html, /data-count="2"/);
+  assert.match(html, /<figcaption class="sub">Pictures: Drawing: A · <a href="https:\/\/example\.test\/licence" target="_blank" rel="noopener noreferrer">CC BY-SA 4\.0<\/a><\/figcaption>/);
+  assert.ok(html.indexOf("exercise-pictures") < html.indexOf("<ol>"), "pictures come before the steps");
+});
+
+test("without pictures there is no figure", () => {
+  assert.doesNotMatch(explanationHtml({ ...ENTRY, pictures: [] }, null), /<figure|<img/);
+  assert.equal(picturesHtml(undefined, null), "");
+  assert.match(picturesHtml([{ src: "x.svg", alt: "x", credit: "C" }], { licence: "CC0" }), /Picture: C · CC0<\/figcaption>/);
 });
