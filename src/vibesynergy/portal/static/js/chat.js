@@ -9,6 +9,9 @@
 // form above the message field (the field stays the athlete's own words); a page's request
 // block sends its form here (askChat); a question of the AI coach shows its form fields
 // under the answer; a result shows as a card with Doorvoeren and Concept.
+// Extra sessions (#382 step 3c): the same window, made once per session in a page of its own
+// (mountChat); the overlay is always the main session. One component, so a change to the
+// chat is made here once.
 import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
 import { renderIntro } from "./chat_intro.js";
@@ -47,18 +50,30 @@ const NOTES = {
   max_rounds: N("I stopped here: this answer reached its step limit. Ask me to go on."),
   max_output: N("I stopped here: this answer reached its length limit. Ask me to go on."),
   max_input: N("I stopped here: this answer read as much as one answer may. Ask me to go on."),
+  loop: N("I stopped here: I was going round in circles. What I did so far is kept; ask me to go on or put it differently."),
+  context_full: N("I stopped here: this answer got too long to keep in mind at once. What I did so far is kept; ask me to go on."),
   monthly_cap: N("The AI coach reached its monthly limit, so this answer stopped."),
   stopped: N("Stopped."),
   error: N("The AI coach could not answer. Try again."),
   interrupted: N("This answer was cut off when the server restarted. Try again."),
 };
 
-let dialog = null;
-let opener = null;
-let state = null; // {running, firstSeq, hasMore, loading, source}
-let followed = null; // a link closed the chat: its page's heading gets the focus
-let panel = null; // the function form open above the message field: {data, answers}
+// A turn stopped (#382 step 3c) while the plan was not whole yet: why, and how far it got.
+const PLAN_PARTIAL = N("The plan is not finished: the concept has {written} of {weeks} weeks; {missing} still missing. What I wrote is kept; ask me to go on and I finish it.");
+
+function noteText(note) {
+  const partial = /^plan_partial:(\d+):(\d+)(?::(.*))?$/.exec(note || "");
+  if (partial) {
+    const [written, weeks] = [Number(partial[1]), Number(partial[2])];
+    const why = NOTES[partial[3]] ? `${t(NOTES[partial[3]])} ` : "";
+    return why + t(PLAN_PARTIAL, { written, weeks, missing: weeks - written });
+  }
+  return NOTES[note] ? t(NOTES[note]) : "";
+}
+
 const FUNCTION_TITLES = { plan: N("Make my plan") };
+// The model level an answer ran on (#382 step 3c), in its cost line.
+const LEVEL_NAMES = { light: N("Light"), medium: N("Medium"), heavy: N("Heavy"), own: N("Own model") };
 
 function doing(tool) {
   const found = DOING.find(([pattern]) => pattern.test(tool));
@@ -70,18 +85,23 @@ function done(tool) {
   return found ? found[1] : N("Saved");
 }
 
-function readDraft() {
+// What you type stays on this device until you send it: one draft per session.
+function draftKey(session) {
+  return session ? `${DRAFT_KEY}-${session}` : DRAFT_KEY;
+}
+
+function readDraft(session) {
   try {
-    return localStorage.getItem(DRAFT_KEY) || "";
+    return localStorage.getItem(draftKey(session)) || "";
   } catch {
     return "";
   }
 }
 
-function keepDraft(text) {
+function keepDraft(session, text) {
   try {
-    if (text) localStorage.setItem(DRAFT_KEY, text);
-    else localStorage.removeItem(DRAFT_KEY);
+    if (text) localStorage.setItem(draftKey(session), text);
+    else localStorage.removeItem(draftKey(session));
   } catch {
     // a private window: the text stays in the field until the page closes
   }
@@ -109,94 +129,26 @@ function el(tag, className, text) {
   return node;
 }
 
-function build() {
-  const node = document.createElement("dialog");
-  node.className = "chat-dialog";
-  node.setAttribute("aria-labelledby", "chat-title");
-  node.innerHTML = `<div class="chat-frame">
-    <div class="chat-head"><h2 id="chat-title"></h2><button class="btn" type="button" data-chat-close></button></div>
+// The window's parts; `ids` keeps its element ids unique when the overlay and a session's
+// page are both in the document. The overlay has its own head with Close.
+function frameHtml(ids, { head }) {
+  return `<div class="chat-frame">
+    ${head ? `<div class="chat-head"><h2 id="${ids}-title"></h2><button class="btn" type="button" data-chat-close></button></div>` : ""}
     <div class="chat-log" data-chat-log role="log" aria-live="off" tabindex="0"></div>
     <div class="chat-state" data-chat-state hidden></div>
     <form class="chat-form" data-chat-form novalidate>
-      <section class="chat-fn-panel" data-chat-fn-panel aria-labelledby="chat-fn-title" hidden></section>
-      <label class="visually-hidden" for="chat-input" data-chat-label></label>
-      <textarea id="chat-input" class="chat-input" rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>
+      <section class="chat-fn-panel" data-chat-fn-panel aria-labelledby="${ids}-fn-title" hidden></section>
+      <label class="visually-hidden" for="${ids}-input" data-chat-label></label>
+      <textarea id="${ids}-input" class="chat-input" data-chat-input rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>
       <div class="chat-actions">
         <p class="sub chat-status" data-chat-status role="status" aria-live="polite"></p>
-        <details class="chat-menu" name="chat-menu" data-chat-menu><summary data-chat-menu-label></summary>
+        <details class="chat-menu" name="${ids}-menu" data-chat-menu><summary data-chat-menu-label></summary>
           <div class="chat-menu-items"><button class="btn small" type="button" data-chat-fn="plan"></button></div></details>
         <button class="btn" type="button" data-chat-stop hidden></button>
         <button class="btn primary" type="submit" data-chat-send></button>
       </div>
     </form>
   </div>`;
-  document.body.append(node);
-  const input = node.querySelector("#chat-input");
-  input.value = readDraft();
-  input.addEventListener("input", () => keepDraft(input.value));
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-      event.preventDefault();
-      node.querySelector("[data-chat-form]").requestSubmit();
-    }
-  });
-  node.querySelector("[data-chat-close]").addEventListener("click", () => node.close());
-  node.querySelector("[data-chat-form]").addEventListener("submit", (event) => {
-    event.preventDefault();
-    send();
-  });
-  node.querySelector("[data-chat-stop]").addEventListener("click", stop);
-  node.querySelector("[data-chat-fn]").addEventListener("click", (event) => {
-    node.querySelector("[data-chat-menu]").open = false;
-    openPanel(event.currentTarget.dataset.chatFn);
-  });
-  node.addEventListener("close", () => {
-    markOpen(false);
-    window.visualViewport?.removeEventListener("resize", fit);
-    window.visualViewport?.removeEventListener("scroll", fit);
-    if (followed) focusHeading(followed);
-    else opener?.focus();
-    followed = null;
-  });
-  const log = node.querySelector("[data-chat-log]");
-  log.addEventListener("scroll", () => {
-    if (log.scrollTop < OLDER_AT) older();
-  });
-  // A link in an answer (an undo, a proposal) leads to its page: the chat steps aside.
-  log.addEventListener("click", (event) => {
-    const link = event.target.closest?.("a[href^='#/']");
-    if (link) {
-      // Said now: by the time the window has closed the address has changed already.
-      followed = { same: link.getAttribute("href") === location.hash };
-      node.close();
-    }
-    const undo = event.target.closest?.("[data-chat-undo]");
-    if (undo) undoChange(undo);
-    const answer = event.target.closest?.("[data-chat-ask-send]");
-    if (answer) sendAsked(answer);
-  });
-  return node;
-}
-
-function label() {
-  dialog.querySelector("#chat-title").textContent = t("AI coach");
-  dialog.querySelector("[data-chat-close]").textContent = t("Close");
-  dialog.querySelector("[data-chat-label]").textContent = t("Your message to the AI coach");
-  dialog.querySelector("#chat-input").placeholder = t("Ask your AI coach");
-  dialog.querySelector("[data-chat-send]").textContent = t("Send");
-  dialog.querySelector("[data-chat-stop]").textContent = t("Stop");
-  dialog.querySelector("[data-chat-log]").setAttribute("aria-label", t("Conversation with the AI coach"));
-  dialog.querySelector("[data-chat-menu-label]").textContent = t("What do you want to do?");
-  dialog.querySelector("[data-chat-fn]").textContent = t("Make my plan");
-}
-
-// The window fits the part of the screen above the phone's keyboard: the visible part's
-// height and where it starts (the page may scroll under an open keyboard).
-function fit() {
-  const viewport = window.visualViewport;
-  if (!dialog || !viewport?.height) return;
-  dialog.style.setProperty("--chat-height", `${Math.round(viewport.height)}px`);
-  dialog.style.setProperty("--chat-top", `${Math.round(viewport.offsetTop)}px`);
 }
 
 // After a link in the chat: the focus goes to the main heading of the page it opens.
@@ -219,18 +171,8 @@ function focusHeading({ same }) {
   setTimeout(() => watch.disconnect(), 10000);
 }
 
-function say(text) {
-  const status = dialog.querySelector("[data-chat-status]");
-  status.textContent = text || "";
-}
-
 function nearBottom(log) {
   return log.scrollHeight - log.scrollTop - log.clientHeight < NEAR_BOTTOM;
-}
-
-function toBottom() {
-  const log = dialog.querySelector("[data-chat-log]");
-  log.scrollTop = log.scrollHeight;
 }
 
 function toolsList(tools) {
@@ -255,6 +197,13 @@ function toolsList(tools) {
     list.append(li);
   }
   return list;
+}
+
+// The cost line of an answer: its cost and the model level it ran on.
+export function costLine(message) {
+  if (message.role === "user" || message.status === "running") return "";
+  const level = LEVEL_NAMES[message.level] ? t("{level} level", { level: t(LEVEL_NAMES[message.level]) }) : "";
+  return [dollars(message.cost_usd), level].filter(Boolean).join(" · ");
 }
 
 function messageNode(message) {
@@ -284,201 +233,14 @@ function messageNode(message) {
       node.append(slot);
     }
   }
-  if (!mine && message.note && NOTES[message.note]) node.append(el("p", "sub chat-note", t(NOTES[message.note])));
+  if (!mine && noteText(message.note)) node.append(el("p", "sub chat-note", noteText(message.note)));
   if (!mine && message.status === "running" && !message.text) {
     doingLine.hidden = false;
     doingLine.textContent = t("Thinking…");
   }
-  const meta = [message.at ? userDateTime(message.at) : "", !mine && message.status !== "running" ? dollars(message.cost_usd) : ""].filter(Boolean);
+  const meta = [message.at ? userDateTime(message.at) : "", costLine(message)].filter(Boolean);
   if (meta.length) node.append(el("p", "sub chat-meta", meta.join(" · ")));
   return node;
-}
-
-function drawState(data) {
-  const box = dialog.querySelector("[data-chat-state]");
-  const form = dialog.querySelector("[data-chat-form]");
-  if (!data.state) {
-    box.hidden = true;
-    box.replaceChildren();
-    form.hidden = false;
-    return;
-  }
-  const text = data.state === "budget" ? t("The AI coach reached its monthly limit.") : t("An AI coach is needed for the chat.");
-  const p = el("p", "notice", `${text} `);
-  const link = el("a", null, data.state === "budget" ? t("Raise the limit") : t("Set up the AI coach"));
-  link.href = data.settings_link || "#/coach/settings";
-  link.addEventListener("click", () => dialog.close());
-  p.append(link);
-  box.replaceChildren(p);
-  box.hidden = false;
-  form.hidden = true;
-}
-
-function drawMessages(messages, { prepend = false } = {}) {
-  const log = dialog.querySelector("[data-chat-log]");
-  const nodes = messages.map(messageNode);
-  if (prepend) {
-    const before = log.scrollHeight;
-    log.prepend(...nodes);
-    log.scrollTop += log.scrollHeight - before;
-  } else {
-    log.append(...nodes);
-  }
-  if (!log.children.length) {
-    const field = dialog.querySelector("[data-chat-form]").hidden ? null : dialog.querySelector("#chat-input");
-    log.append(renderIntro(field));
-  }
-  hydrate();
-}
-
-// The result cards and the coach's questions: a card shows on the newest answer that showed
-// that concept (an older one says where it is); a question's form only on the last message.
-async function hydrate() {
-  const log = dialog.querySelector("[data-chat-log]");
-  const slots = [...log.querySelectorAll("[data-chat-card]")];
-  const newest = new Map();
-  for (const slot of slots) newest.set(slot.dataset.chatCard, slot);
-  const { cardNode, formHtml, loadForm, bindForm } = await import("./chat_function.js");
-  for (const slot of slots) {
-    // An older card of the same concept, also one drawn before: only the line, no buttons.
-    if (newest.get(slot.dataset.chatCard) !== slot) {
-      if (slot.dataset.drawn !== "older") {
-        slot.dataset.drawn = "older";
-        slot.replaceChildren(el("p", "sub", t("A newer version of this plan is shown further down.")));
-      }
-      continue;
-    }
-    if (slot.dataset.drawn) continue;
-    slot.dataset.drawn = "1";
-    try {
-      const { data } = await get(`chat/concepts/${slot.dataset.chatCard}`);
-      slot.replaceChildren(cardNode(data.concept, { onDone: say }));
-    } catch {
-      slot.append(el("p", "sub", t("This plan preview could not load right now.")));
-    }
-  }
-  const asks = [...log.querySelectorAll("[data-chat-ask]")];
-  const lastMessage = log.querySelector(".chat-msg:last-of-type");
-  for (const slot of asks) {
-    if (slot.dataset.drawn) continue;
-    slot.dataset.drawn = "1";
-    if (!lastMessage?.contains(slot)) continue;
-    const ask = JSON.parse(slot.dataset.chatAsk);
-    try {
-      const data = await loadForm(ask.function);
-      if (data.state) continue;
-      const box = el("div", "chat-ask");
-      box.dataset.function = ask.function;
-      box.innerHTML = `${formHtml(data, data.prefill, { fields: ask.fields, prefix: "ask" })}<p class="actions"><button class="btn primary" type="button" data-chat-ask-send>${esc(t("Send my answers"))}</button></p>`;
-      slot.append(box);
-      bindForm(box, data, { prefix: "ask", base: data.prefill, say });
-      box.formData = data;
-    } catch {
-      // the athlete answers in words
-    }
-  }
-}
-
-async function load() {
-  const log = dialog.querySelector("[data-chat-log]");
-  log.replaceChildren(el("p", "sub", t("Loading…")));
-  closeStream();
-  try {
-    const { data } = await get("chat");
-    state = { running: data.running, firstSeq: data.messages[0]?.seq ?? null, hasMore: data.has_more, loading: false, source: null };
-    log.replaceChildren();
-    drawState(data);
-    drawMessages(data.messages);
-    toBottom();
-    if (data.running) follow(data.running);
-    setBusy(Boolean(data.running));
-  } catch (error) {
-    log.replaceChildren(el("p", "notice error", t(error.message || "This part could not load right now.")));
-  }
-}
-
-async function older() {
-  if (!state || state.loading || !state.hasMore || state.firstSeq === null) return;
-  state.loading = true;
-  try {
-    const { data } = await get("chat/messages", { before: state.firstSeq });
-    state.hasMore = data.has_more;
-    if (data.messages.length) state.firstSeq = data.messages[0].seq;
-    drawMessages(data.messages, { prepend: true });
-  } catch {
-    // the next scroll tries again
-  } finally {
-    state.loading = false;
-  }
-}
-
-function setBusy(busy) {
-  if (state) state.running = busy ? state.running || true : null;
-  dialog.querySelector("[data-chat-stop]").hidden = !busy;
-}
-
-function closeStream() {
-  state?.source?.close();
-  if (state) state.source = null;
-}
-
-function answerNode(id) {
-  return dialog.querySelector(`[data-chat-id="${id}"]`);
-}
-
-// Follow one answer as it is written: text, what the AI coach is doing, then the result.
-function follow(id) {
-  closeStream();
-  state.running = id;
-  const source = new EventSource(url(`chat/messages/${id}/stream`));
-  state.source = source;
-  const log = dialog.querySelector("[data-chat-log]");
-  let text = "";
-  const parts = () => {
-    const node = answerNode(id);
-    return node && { text: node.querySelector(".chat-text"), doing: node.querySelector(".chat-doing") };
-  };
-  source.addEventListener("reset", () => {
-    text = "";
-    const p = parts();
-    if (p) p.text.textContent = "";
-  });
-  source.addEventListener("delta", (event) => {
-    const stick = nearBottom(log);
-    text += JSON.parse(event.data).text || "";
-    const p = parts();
-    if (!p) return;
-    p.text.textContent = text;
-    p.doing.hidden = true;
-    if (stick) toBottom();
-  });
-  source.addEventListener("tool", (event) => {
-    const p = parts();
-    if (!p) return;
-    p.doing.hidden = false;
-    p.doing.textContent = `${t(doing(JSON.parse(event.data).tool))}…`;
-  });
-  source.addEventListener("done", (event) => {
-    source.close();
-    if (state.source === source) state.source = null;
-    const message = JSON.parse(event.data).message;
-    const node = answerNode(id);
-    if (message && node) {
-      const stick = nearBottom(log);
-      node.replaceWith(messageNode(message));
-      hydrate().then(() => { if (stick) toBottom(); });
-      if (stick) toBottom();
-    }
-    setBusy(false);
-    say(message?.status === "done" ? t("The AI coach answered.") : t(NOTES[message?.note] || ""));
-  });
-  source.addEventListener("error", () => {
-    // The browser tries again by itself; a closed stream means the turn is over: read it.
-    if (source.readyState === EventSource.CLOSED && state.source === source) {
-      state.source = null;
-      load();
-    }
-  });
 }
 
 function pageContext() {
@@ -486,171 +248,491 @@ function pageContext() {
   return { hash: location.hash || "#/", title: (heading?.textContent || "").trim().slice(0, 160) };
 }
 
-async function send() {
-  const input = dialog.querySelector("#chat-input");
-  const text = input.value.trim();
-  if (panel) await (await import("./chat_function.js")).settled(dialog.querySelector("[data-chat-fn-panel]"));
-  const form = panel ? panelForm() : null;
-  if (!text && !form) {
-    say(t("Write a message first."));
-    return;
-  }
-  if (await sendMessage(text || t("Make my plan with these choices."), form)) {
-    input.value = "";
-    keepDraft("");
-    if (form) closePanel();
-  }
-}
+// One chat window over one session (`session`: an extra session's id; null: the main one).
+// `root` holds the window; `close` (the overlay only) closes it when a link is followed.
+function createView(root, { session = null, ids = "chat", head = false, close = null } = {}) {
+  let state = null; // {running, firstSeq, hasMore, loading, source}
+  let panel = null; // the function form open above the message field: {data, answers}
+  const q = (selector) => root.querySelector(selector);
+  const params = (more = {}) => (session ? { ...more, session } : more);
+  const withSession = (body) => (session ? { ...body, session_id: session } : body);
+  // The form fields' ids: the overlay's as they were, a session page's with its own start.
+  const pre = ids === "chat" ? "" : `${ids}-`;
 
-// Send a message (with a function's form) and follow the answer. True when it was taken.
-async function sendMessage(text, form = null) {
-  if (state?.running) {
-    say(t("The AI coach is still answering. Wait for it, or stop it."));
-    return false;
-  }
-  const button = dialog.querySelector("[data-chat-send]");
-  button.disabled = true;
-  say(t("Sending…"));
-  try {
-    const { data } = await post("chat/messages", { text, page: pageContext(), ...(form ? { form } : {}) });
-    say("");
-    dialog.querySelector(".chat-empty")?.remove();
-    for (const old of dialog.querySelectorAll(".chat-ask")) old.remove();
-    if (state && state.firstSeq === null) state.firstSeq = data.message.seq;
-    drawMessages([data.message, data.answer]);
-    toBottom();
-    setBusy(true);
-    follow(data.answer.id);
-    return true;
-  } catch (error) {
-    if (error instanceof ApiError && error.code === "busy") say(t("The AI coach is still answering. Wait for it, or stop it."));
-    else if (error instanceof ApiError && (error.code === "off" || error.code === "budget")) load();
-    else if (form) say((await import("./chat_function.js")).errorText(error));
-    else say(t(error.message || "This part could not load right now."));
-    return false;
-  } finally {
-    button.disabled = false;
-  }
-}
+  root.innerHTML = frameHtml(ids, { head });
+  const input = q("[data-chat-input]");
+  input.value = readDraft(session);
+  input.addEventListener("input", () => keepDraft(session, input.value));
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      q("[data-chat-form]").requestSubmit();
+    }
+  });
+  q("[data-chat-form]").addEventListener("submit", (event) => {
+    event.preventDefault();
+    send();
+  });
+  q("[data-chat-stop]").addEventListener("click", stop);
+  q("[data-chat-fn]").addEventListener("click", (event) => {
+    q("[data-chat-menu]").open = false;
+    openPanel(event.currentTarget.dataset.chatFn);
+  });
+  const log = q("[data-chat-log]");
+  log.addEventListener("scroll", () => {
+    if (log.scrollTop < OLDER_AT) older();
+  });
+  log.addEventListener("click", (event) => {
+    // A link in an answer (an undo, a proposal) leads to its page: the overlay steps aside.
+    const link = event.target.closest?.("a[href^='#/']");
+    if (link && close) close({ same: link.getAttribute("href") === location.hash });
+    const undo = event.target.closest?.("[data-chat-undo]");
+    if (undo) undoChange(undo);
+    const answer = event.target.closest?.("[data-chat-ask-send]");
+    if (answer) sendAsked(answer);
+  });
 
-// The answers to the AI coach's questions under its answer.
-async function sendAsked(button) {
-  const box = button.closest(".chat-ask");
-  const { readAnswers, settled } = await import("./chat_function.js");
-  await settled(box);
-  const asked = readAnswers(box, box.formData, "ask", {});
-  const input = dialog.querySelector("#chat-input");
-  if (await sendMessage(input.value.trim() || t("Here are my answers."), { function: box.dataset.function, answers: asked })) {
-    input.value = "";
-    keepDraft("");
+  function label() {
+    if (head) q(`#${ids}-title`).textContent = t("AI coach");
+    if (head) q("[data-chat-close]").textContent = t("Close");
+    q("[data-chat-label]").textContent = t("Your message to the AI coach");
+    input.placeholder = t("Ask your AI coach");
+    q("[data-chat-send]").textContent = t("Send");
+    q("[data-chat-stop]").textContent = t("Stop");
+    log.setAttribute("aria-label", t("Conversation with the AI coach"));
+    q("[data-chat-menu-label]").textContent = t("What do you want to do?");
+    q("[data-chat-fn]").textContent = t("Make my plan");
   }
-}
 
-// --- the function form above the message field ------------------------------------------
-
-function panelForm() {
-  const host = dialog.querySelector("[data-chat-fn-panel]");
-  const answers = panel.read(host);
-  return { function: panel.data.function.id, answers };
-}
-
-async function openPanel(id) {
-  const host = dialog.querySelector("[data-chat-fn-panel]");
-  const fn = await import("./chat_function.js");
-  let data;
-  try {
-    data = await fn.loadForm(id);
-  } catch (error) {
-    say(fn.errorText(error));
-    return;
+  function say(text) {
+    q("[data-chat-status]").textContent = text || "";
   }
-  const fields = data.fields.filter((f) => f.kind !== "text").map((f) => f.id);
-  host.innerHTML = `<div class="chat-fn-head"><h3 id="chat-fn-title">${esc(t(data.function.title))}</h3>
-      <button class="btn small" type="button" data-chat-fn-close>${esc(t("Without the form"))}</button></div>
-    <p class="sub">${esc(t("Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below."))}</p>
-    ${fn.formHtml(data, data.prefill, { fields, prefix: "panel" })}`;
-  if (!host.dataset.bound) {
-    host.dataset.bound = "1";
-    host.addEventListener("click", (event) => {
-      if (event.target.closest?.("[data-chat-fn-close]")) closePanel();
+
+  function toBottom() {
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function drawState(data) {
+    const box = q("[data-chat-state]");
+    const form = q("[data-chat-form]");
+    if (!data.state) {
+      box.hidden = true;
+      box.replaceChildren();
+      form.hidden = false;
+      return;
+    }
+    const text = data.state === "budget" ? t("The AI coach reached its monthly limit.") : t("An AI coach is needed for the chat.");
+    const p = el("p", "notice", `${text} `);
+    const link = el("a", null, data.state === "budget" ? t("Raise the limit") : t("Set up the AI coach"));
+    link.href = data.settings_link || "#/coach/settings";
+    p.append(link);
+    box.replaceChildren(p);
+    box.hidden = false;
+    form.hidden = true;
+  }
+
+  function drawMessages(messages, { prepend = false } = {}) {
+    const nodes = messages.map(messageNode);
+    if (prepend) {
+      const before = log.scrollHeight;
+      log.prepend(...nodes);
+      log.scrollTop += log.scrollHeight - before;
+    } else {
+      log.append(...nodes);
+    }
+    if (!log.children.length) {
+      // The introduction with example questions (#403), in every session's empty log.
+      log.append(renderIntro(q("[data-chat-form]").hidden ? null : q("[data-chat-input]")));
+    }
+    hydrate();
+  }
+
+  // The result cards and the coach's questions: a card shows on the newest answer that
+  // showed that concept (an older one says where it is); a question's form only on the last
+  // message.
+  async function hydrate() {
+    const slots = [...log.querySelectorAll("[data-chat-card]")];
+    const newest = new Map();
+    for (const slot of slots) newest.set(slot.dataset.chatCard, slot);
+    const { cardNode, formHtml, loadForm, bindForm } = await import("./chat_function.js");
+    for (const slot of slots) {
+      // An older card of the same concept, also one drawn before: only the line, no buttons.
+      if (newest.get(slot.dataset.chatCard) !== slot) {
+        if (slot.dataset.drawn !== "older") {
+          slot.dataset.drawn = "older";
+          slot.replaceChildren(el("p", "sub", t("A newer version of this plan is shown further down.")));
+        }
+        continue;
+      }
+      if (slot.dataset.drawn) continue;
+      slot.dataset.drawn = "1";
+      try {
+        const { data } = await get(`chat/concepts/${slot.dataset.chatCard}`);
+        slot.replaceChildren(cardNode(data.concept, { onDone: say, session }));
+      } catch {
+        slot.append(el("p", "sub", t("This plan preview could not load right now.")));
+      }
+    }
+    const asks = [...log.querySelectorAll("[data-chat-ask]")];
+    const lastMessage = log.querySelector(".chat-msg:last-of-type");
+    for (const slot of asks) {
+      if (slot.dataset.drawn) continue;
+      slot.dataset.drawn = "1";
+      if (!lastMessage?.contains(slot)) continue;
+      const ask = JSON.parse(slot.dataset.chatAsk);
+      try {
+        const data = await loadForm(ask.function, session);
+        if (data.state) continue;
+        const box = el("div", "chat-ask");
+        box.dataset.function = ask.function;
+        box.innerHTML = `${formHtml(data, data.prefill, { fields: ask.fields, prefix: `${pre}ask` })}<p class="actions"><button class="btn primary" type="button" data-chat-ask-send>${esc(t("Send my answers"))}</button></p>`;
+        slot.append(box);
+        bindForm(box, data, { prefix: `${pre}ask`, base: data.prefill, say });
+        box.formData = data;
+      } catch {
+        // the athlete answers in words
+      }
+    }
+  }
+
+  async function load() {
+    log.replaceChildren(el("p", "sub", t("Loading…")));
+    closeStream();
+    try {
+      const { data } = await get("chat", params());
+      state = { running: data.running, firstSeq: data.messages[0]?.seq ?? null, hasMore: data.has_more, loading: false, source: null };
+      log.replaceChildren();
+      drawState(data);
+      drawMessages(data.messages);
+      toBottom();
+      if (data.running) follow(data.running);
+      setBusy(Boolean(data.running));
+      return data;
+    } catch (error) {
+      log.replaceChildren(el("p", "notice error", t(error.message || "This part could not load right now.")));
+      return null;
+    }
+  }
+
+  async function older() {
+    if (!state || state.loading || !state.hasMore || state.firstSeq === null) return;
+    state.loading = true;
+    try {
+      const { data } = await get("chat/messages", params({ before: state.firstSeq }));
+      state.hasMore = data.has_more;
+      if (data.messages.length) state.firstSeq = data.messages[0].seq;
+      drawMessages(data.messages, { prepend: true });
+    } catch {
+      // the next scroll tries again
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  function setBusy(busy) {
+    if (state) state.running = busy ? state.running || true : null;
+    q("[data-chat-stop]").hidden = !busy;
+  }
+
+  function closeStream() {
+    state?.source?.close();
+    if (state) state.source = null;
+  }
+
+  function answerNode(id) {
+    return q(`[data-chat-id="${id}"]`);
+  }
+
+  // Follow one answer as it is written: text, what the AI coach is doing, then the result.
+  function follow(id) {
+    closeStream();
+    state.running = id;
+    const source = new EventSource(url(`chat/messages/${id}/stream`));
+    state.source = source;
+    let text = "";
+    const parts = () => {
+      const node = answerNode(id);
+      return node && { text: node.querySelector(".chat-text"), doing: node.querySelector(".chat-doing") };
+    };
+    source.addEventListener("reset", () => {
+      text = "";
+      const p = parts();
+      if (p) p.text.textContent = "";
+    });
+    source.addEventListener("delta", (event) => {
+      const stick = nearBottom(log);
+      text += JSON.parse(event.data).text || "";
+      const p = parts();
+      if (!p) return;
+      p.text.textContent = text;
+      p.doing.hidden = true;
+      if (stick) toBottom();
+    });
+    source.addEventListener("tool", (event) => {
+      const p = parts();
+      if (!p) return;
+      p.doing.hidden = false;
+      p.doing.textContent = `${t(doing(JSON.parse(event.data).tool))}…`;
+    });
+    source.addEventListener("done", (event) => {
+      source.close();
+      if (state.source === source) state.source = null;
+      const message = JSON.parse(event.data).message;
+      const node = answerNode(id);
+      if (message && node) {
+        const stick = nearBottom(log);
+        node.replaceWith(messageNode(message));
+        hydrate().then(() => { if (stick) toBottom(); });
+        if (stick) toBottom();
+      }
+      setBusy(false);
+      say(message?.status === "done" ? t("The AI coach answered.") : noteText(message?.note));
+    });
+    source.addEventListener("error", () => {
+      // The browser tries again by itself; a closed stream means the turn is over: read it.
+      if (source.readyState === EventSource.CLOSED && state.source === source) {
+        state.source = null;
+        load();
+      }
     });
   }
-  fn.bindForm(host, data, { prefix: "panel", base: data.prefill, say });
-  panel = { data, read: (root) => fn.readAnswers(root, data, "panel", data.prefill) };
-  host.hidden = false;
-  const input = dialog.querySelector("#chat-input");
-  input.placeholder = t("Anything else? For example: no pool on Fridays.");
-  host.querySelector("[data-fn-group] > summary, [data-chips] button")?.focus();
-}
 
-function closePanel() {
-  const host = dialog.querySelector("[data-chat-fn-panel]");
-  panel = null;
-  host.hidden = true;
-  host.replaceChildren();
-  dialog.querySelector("#chat-input").placeholder = t("Ask your AI coach");
-  dialog.querySelector("#chat-input").focus();
-}
-
-async function stop() {
-  if (!state?.running) return;
-  try {
-    await post(`chat/messages/${state.running}/stop`);
-    say(t("Stopping…"));
-  } catch (error) {
-    say(t(error.message || "This part could not load right now."));
+  async function send() {
+    const text = input.value.trim();
+    // The option state of the last choice first, so what is sent is what the form showed.
+    if (panel) await (await import("./chat_function.js")).settled(q("[data-chat-fn-panel]"));
+    const form = panel ? panelForm() : null;
+    if (!text && !form) {
+      say(t("Write a message first."));
+      return;
+    }
+    if (await sendMessage(text || t("Make my plan with these choices."), form)) {
+      input.value = "";
+      keepDraft(session, "");
+      if (form) closePanel();
+    }
   }
+
+  // Send a message (with a function's form) and follow the answer. True when it was taken.
+  async function sendMessage(text, form = null) {
+    if (state?.running) {
+      say(t("The AI coach is still answering. Wait for it, or stop it."));
+      return false;
+    }
+    const button = q("[data-chat-send]");
+    button.disabled = true;
+    say(t("Sending…"));
+    try {
+      const { data } = await post("chat/messages", withSession({ text, page: pageContext(), ...(form ? { form } : {}) }));
+      say("");
+      q(".chat-empty")?.remove();
+      for (const old of root.querySelectorAll(".chat-ask")) old.remove();
+      if (state && state.firstSeq === null) state.firstSeq = data.message.seq;
+      drawMessages([data.message, data.answer]);
+      toBottom();
+      setBusy(true);
+      follow(data.answer.id);
+      root.dispatchEvent(new CustomEvent("chat-sent", { detail: data }));
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "busy") say(t("The AI coach is still answering. Wait for it, or stop it."));
+      else if (error instanceof ApiError && (error.code === "off" || error.code === "budget")) load();
+      else if (form) say((await import("./chat_function.js")).errorText(error));
+      else say(t(error.message || "This part could not load right now."));
+      return false;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  // The answers to the AI coach's questions under its answer.
+  async function sendAsked(button) {
+    const box = button.closest(".chat-ask");
+    const { readAnswers, settled } = await import("./chat_function.js");
+    await settled(box);
+    const asked = readAnswers(box, box.formData, `${pre}ask`, {});
+    if (await sendMessage(input.value.trim() || t("Here are my answers."), { function: box.dataset.function, answers: asked })) {
+      input.value = "";
+      keepDraft(session, "");
+    }
+  }
+
+  // --- the function form above the message field ----------------------------------------
+
+  function panelForm() {
+    const host = q("[data-chat-fn-panel]");
+    const answers = panel.read(host);
+    return { function: panel.data.function.id, answers };
+  }
+
+  async function openPanel(id) {
+    const host = q("[data-chat-fn-panel]");
+    const fn = await import("./chat_function.js");
+    let data;
+    try {
+      data = await fn.loadForm(id, session);
+    } catch (error) {
+      say(fn.errorText(error));
+      return;
+    }
+    const prefix = `${pre}panel`;
+    const fields = data.fields.filter((f) => f.kind !== "text").map((f) => f.id);
+    host.innerHTML = `<div class="chat-fn-head"><h3 id="${ids}-fn-title">${esc(t(data.function.title))}</h3>
+        <button class="btn small" type="button" data-chat-fn-close>${esc(t("Without the form"))}</button></div>
+      <p class="sub">${esc(t("Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below."))}</p>
+      ${fn.formHtml(data, data.prefill, { fields, prefix })}`;
+    if (!host.dataset.bound) {
+      host.dataset.bound = "1";
+      host.addEventListener("click", (event) => {
+        if (event.target.closest?.("[data-chat-fn-close]")) closePanel();
+      });
+    }
+    fn.bindForm(host, data, { prefix, base: data.prefill, say });
+    panel = { data, read: (from) => fn.readAnswers(from, data, prefix, data.prefill) };
+    host.hidden = false;
+    input.placeholder = t("Anything else? For example: no pool on Fridays.");
+    host.querySelector("[data-fn-group] > summary, [data-chips] button")?.focus();
+  }
+
+  function closePanel() {
+    const host = q("[data-chat-fn-panel]");
+    panel = null;
+    host.hidden = true;
+    host.replaceChildren();
+    input.placeholder = t("Ask your AI coach");
+    input.focus();
+  }
+
+  async function stop() {
+    if (!state?.running) return;
+    try {
+      await post(`chat/messages/${state.running}/stop`);
+      say(t("Stopping…"));
+    } catch (error) {
+      say(t(error.message || "This part could not load right now."));
+    }
+  }
+
+  async function undoChange(button) {
+    button.disabled = true;
+    try {
+      await post(`plan_chat_changes/${button.dataset.chatUndo}/undo`);
+      button.replaceWith(el("span", "chip", t("Undone")));
+    } catch (error) {
+      button.disabled = false;
+      say(t(error.message || "This part could not load right now."));
+    }
+  }
+
+  // A concept kept before: the function active on it in this session and its card at the
+  // end (no model call); an answer in words reworks it.
+  async function showConcept(id, conceptId) {
+    try {
+      await post("chat/function", withSession({ function: id, concept_id: conceptId }));
+      const { data } = await get(`chat/concepts/${conceptId}`);
+      const { cardNode } = await import("./chat_function.js");
+      const wrap = el("div", "chat-msg chat-coach chat-card-shown");
+      wrap.append(cardNode(data.concept, { onDone: say, session }));
+      log.append(wrap);
+      toBottom();
+      wrap.querySelector("button")?.focus();
+    } catch (error) {
+      say((await import("./chat_function.js")).errorText(error));
+    }
+  }
+
+  // The focus after opening: the message field, or the way to set up the AI coach.
+  function focus() {
+    if (!q("[data-chat-form]").hidden) input.focus();
+    else (q("[data-chat-state] a") || q("[data-chat-close]"))?.focus();
+  }
+
+  return {
+    load,
+    label,
+    focus,
+    sendMessage,
+    showConcept,
+    formShown: () => !q("[data-chat-form]").hidden,
+    destroy: () => closeStream(),
+  };
 }
 
-async function undoChange(button) {
-  button.disabled = true;
-  try {
-    await post(`plan_chat_changes/${button.dataset.chatUndo}/undo`);
-    button.replaceWith(el("span", "chip", t("Undone")));
-  } catch (error) {
-    button.disabled = false;
-    say(t(error.message || "This part could not load right now."));
-  }
+// --- the overlay: always the main session ---------------------------------------------------
+
+let dialog = null;
+let main = null; // the main session's view in the overlay
+let opener = null;
+let followed = null; // a link closed the chat: its page's heading gets the focus
+
+// The window fits the part of the screen above the phone's keyboard: the visible part's
+// height and where it starts (the page may scroll under an open keyboard).
+function fit() {
+  const viewport = window.visualViewport;
+  if (!dialog || !viewport?.height) return;
+  dialog.style.setProperty("--chat-height", `${Math.round(viewport.height)}px`);
+  dialog.style.setProperty("--chat-top", `${Math.round(viewport.offsetTop)}px`);
+}
+
+function build() {
+  const node = document.createElement("dialog");
+  node.className = "chat-dialog";
+  node.setAttribute("aria-labelledby", "chat-title");
+  document.body.append(node);
+  main = createView(node, {
+    ids: "chat",
+    head: true,
+    close: (where) => {
+      // Said now: by the time the window has closed the address has changed already.
+      followed = where;
+      node.close();
+    },
+  });
+  node.querySelector("[data-chat-close]").addEventListener("click", () => node.close());
+  node.querySelector("[data-chat-state]").addEventListener("click", (event) => {
+    if (event.target.closest?.("a")) node.close();
+  });
+  node.addEventListener("close", () => {
+    markOpen(false);
+    window.visualViewport?.removeEventListener("resize", fit);
+    window.visualViewport?.removeEventListener("scroll", fit);
+    if (followed) focusHeading(followed);
+    else opener?.focus();
+    followed = null;
+  });
+  return node;
 }
 
 // A page's request block (#382 step 3b): open the chat and send its words and form.
 export async function askChat(from, { text = "", form = null } = {}) {
   await openChat(from);
-  if (!dialog.querySelector("[data-chat-form]").hidden) await sendMessage(text, form);
+  if (main.formShown()) await main.sendMessage(text, form);
 }
 
 // A concept kept before: open the chat with the function active on it and show its card at
 // the end (no model call); an answer in words reworks it.
 export async function showConcept(from, id, conceptId) {
   await openChat(from);
-  try {
-    await post("chat/function", { function: id, concept_id: conceptId });
-    const { data } = await get(`chat/concepts/${conceptId}`);
-    const { cardNode } = await import("./chat_function.js");
-    const log = dialog.querySelector("[data-chat-log]");
-    const wrap = el("div", "chat-msg chat-coach chat-card-shown");
-    wrap.append(cardNode(data.concept, { onDone: say }));
-    log.append(wrap);
-    toBottom();
-    wrap.querySelector("button")?.focus();
-  } catch (error) {
-    say((await import("./chat_function.js")).errorText(error));
-  }
+  await main.showConcept(id, conceptId);
 }
 
 // Open the chat (from the header button). Focus goes to the message field.
 export function openChat(from) {
   opener = from || opener;
   dialog = dialog || build();
-  label();
+  main.label();
   if (!dialog.open) dialog.showModal();
   markOpen(true);
   fit();
   window.visualViewport?.addEventListener("resize", fit);
   window.visualViewport?.addEventListener("scroll", fit);
-  return load().then(() => {
-    const input = dialog.querySelector("#chat-input");
-    if (!dialog.querySelector("[data-chat-form]").hidden) input.focus();
-    else dialog.querySelector("[data-chat-close]").focus();
-  });
+  return main.load().then(() => main.focus());
+}
+
+// An extra session in a page of its own (#382 step 3c): the same window in `host`. Returns
+// its view (`load`, `focus`, `destroy`).
+export function mountChat(host, session) {
+  const view = createView(host, { session, ids: `chat-s${session}` });
+  view.label();
+  return view;
 }

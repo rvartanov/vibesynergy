@@ -32,16 +32,30 @@ def register(kit: ToolKit) -> None:
         return envelope({"runs": coach_runner.harness_runs(rt, task, limit)})
 
     @tool(READ, "read")
-    def vibesynergy_chat_history(before: int | None = None, limit: int = 20) -> dict[str, Any]:
-        """The athlete's chat with the AI coach in VibeSynergy (the main session, #382):
-        the rolling summary of the older conversation and a page of messages, oldest first
-        (at most 100; ``before`` is a message's ``seq`` to page back, ``has_more`` says
-        whether older ones exist). Each message has role (user or assistant), text, the
-        page it was sent from, and for an answer its status (done, running, stopped,
-        limit, budget or failed), its cost and the tools used in that turn (with the undo
-        of a change it applied). Read it to know what the athlete and the AI coach agreed;
-        null session when the chat was never used."""
-        return envelope(chat.history(rt.engine, before=before, limit=limit))
+    def vibesynergy_chat_history(
+        session_id: int | None = None,
+        before: int | None = None,
+        limit: int = 20,
+        list_sessions: bool = False,
+    ) -> dict[str, Any]:
+        """The athlete's chat with the AI coach in VibeSynergy (#382): one permanent main
+        session and extra sessions he started on their own page. Without ``session_id``
+        the main session, else that session: its rolling summary of the older conversation
+        and a page of messages, oldest first (at most 100; ``before`` is a message's
+        ``seq`` to page back, ``has_more`` says whether older ones exist). Each message has
+        role (user or assistant), text, the page it was sent from, and for an answer its
+        status (done, running, stopped, limit, budget or failed), its cost, its model level
+        and the tools used in that turn (with the undo of a change it applied). Read it to
+        know what the athlete and the AI coach agreed; null session when the chat was never
+        used. ``list_sessions``: instead, every session (main and extra, also those set
+        aside) with its id, title, dates, number of messages and the start of its summary."""
+        if list_sessions:
+            return envelope(chat.session_list(rt.engine))
+        try:
+            found = chat.history(rt.engine, session_id=session_id, before=before, limit=limit)
+        except LookupError as exc:
+            raise ToolError("There is no chat session with this id.") from exc
+        return envelope(found)
 
     @tool(WRITE, "coach.write")
     def vibesynergy_harness_run(task: str, activity_id: str | None = None) -> dict[str, Any]:

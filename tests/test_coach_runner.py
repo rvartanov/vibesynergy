@@ -17,7 +17,8 @@ from sqlalchemy import select
 from test_evidence import START, activity, put
 
 from vibesynergy import alerts, mailer
-from vibesynergy.coach_runner import MODEL, prompts, runner, schedule
+from vibesynergy.coach_runner import MODEL, guards, prompts, runner, schedule
+from vibesynergy.coach_runner import model as model_mod
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelError
 from vibesynergy.portal.app import create_portal_app
@@ -550,23 +551,148 @@ def test_eighty_percent_warning(rt, mail):
 
 
 def test_per_run_limits(runtime, mail):
-    rt = Runtime.open(
-        replace(runtime.settings, coach_runner={"max_turns": 2, "max_output_tokens": 50_000})
-    )
+    """#382 step 3c: no token total of our own by default; ``max_turns`` is the backstop,
+    each response may write up to the model's own limit, and a total set in config.toml
+    stops the run before the next call, never by cutting a response short."""
+    rt = Runtime.open(replace(runtime.settings, coach_runner={"max_turns": 2}))
     try:
         enable(rt)
-        loop = FakeModel(*(tool_use("vibesynergy_thresholds", {}, n=i) for i in range(5)))
-        result = runner.run(rt, "morning", DAY.isoformat(), DAY, client=loop)
-        assert result.stop == "max_turns" and len(loop.requests) == 2
-        assert loop.requests[0]["max_tokens"] == 16_000
+        assert runner_settings.load(rt).max_output_tokens is None
+        reads = FakeModel(*(tool_use("vibesynergy_thresholds", {"n": i}, n=i) for i in range(5)))
+        result = runner.run(rt, "morning", DAY.isoformat(), DAY, client=reads)
+        assert result.stop == "max_turns" and len(reads.requests) == 2
+        assert reads.requests[0]["max_tokens"] == model_mod.ASK_OUTPUT
+    finally:
+        rt.close()
+    rt = Runtime.open(replace(runtime.settings, coach_runner={"max_output_tokens": 50_000}))
+    try:
+        enable(rt)
         wordy = FakeModel(
-            *(tool_use("vibesynergy_thresholds", {}, n=i, out=40_000) for i in range(5))
+            *(tool_use("vibesynergy_thresholds", {"n": i}, n=i, out=40_000) for i in range(5))
         )
         result = runner.run(rt, "evening", DAY.isoformat(), DAY, client=wordy)
         assert result.stop == "max_output_tokens" and len(wordy.requests) == 2
-        assert wordy.requests[1]["max_tokens"] == 10_000  # what is left of the run's budget
+        assert wordy.requests[1]["max_tokens"] == model_mod.ASK_OUTPUT  # not what is left
     finally:
         rt.close()
+
+
+def cut(content, out=16_000):
+    """A response cut at the model's output limit."""
+    return {"content": content, "stop_reason": "max_tokens", "usage": usage(out=out)}
+
+
+def test_a_scheduled_run_goes_on_after_a_cut_and_redoes_a_cut_tool_call(rt, mail):
+    """#382 step 3c: a cut tool call is never run nor sent back but redone in smaller
+    steps; cut text goes on in the next turn; the run is done only when it is whole."""
+    enable(rt)
+    half = {"type": "tool_use", "id": "tu_cut", "name": "vibesynergy_coach_write", "input": {}}
+    model = FakeModel(
+        cut([half]),
+        tool_use("vibesynergy_coach_write", morning_write()),
+        cut([{"type": "text", "text": "Samengevat: rustig"}]),
+        done(" aan vandaag."),
+    )
+    result = runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+    assert result.status == "done"
+    second = model.requests[1]["messages"]
+    assert not [
+        b
+        for m in second
+        if isinstance(m["content"], list)
+        for b in m["content"]
+        if b.get("id") == "tu_cut"
+    ]
+    assert second[-1]["content"][-1]["text"] == runner.NOTE_SMALLER_STEPS
+    assert model.requests[3]["messages"][-1]["content"][-1]["text"] == runner.NOTE_GO_ON
+
+
+def test_a_scheduled_run_that_ends_on_a_cut_is_retried_unless_it_wrote(runtime, mail):
+    """Ending on a response cut at the model's limit: nothing written yet, the run fails to
+    be retried; its entry already written, the run is done and never run again whole."""
+    rt = Runtime.open(replace(runtime.settings, coach_runner={"max_turns": 2}))
+    try:
+        enable(rt)
+        model = FakeModel(
+            tool_use("vibesynergy_thresholds", {}),
+            cut([{"type": "text", "text": "Samengevat: rus"}]),
+        )
+        with pytest.raises(runner.RunnerError) as raised:
+            runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+        assert raised.value.retry
+        assert run_row(rt)["status"] == "failed"
+        wrote = FakeModel(
+            tool_use("vibesynergy_coach_write", morning_write(day=DAY + timedelta(days=1))),
+            cut([{"type": "text", "text": "Samengevat: rus"}]),
+        )
+        later = DAY + timedelta(days=1)
+        result = runner.run(rt, "morning", later.isoformat(), later, client=wrote)
+        assert result.status == "done" and result.entry_id
+    finally:
+        rt.close()
+
+
+def test_tool_calls_that_keep_being_cut_fail_the_run_to_be_retried(rt, mail):
+    enable(rt)
+    half = {"type": "tool_use", "id": "tu_cut", "name": "vibesynergy_coach_write"}
+    model = FakeModel(*(cut([half]) for _ in range(guards.CUTS_LIMIT)))
+    with pytest.raises(runner.RunnerError) as raised:
+        runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+    assert raised.value.retry and len(model.requests) == guards.CUTS_LIMIT
+    assert run_row(rt)["status"] == "failed"
+
+
+def test_a_scheduled_run_that_goes_round_in_circles_is_stopped(rt, mail):
+    """The loop guard holds in scheduled runs too: the same read with the same answer, round
+    after round, ends the run; it is not retried."""
+    enable(rt)
+    model = FakeModel(*(tool_use("vibesynergy_thresholds", {}, n=i) for i in range(10)))
+    result = runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+    assert result.stop == "loop" and len(model.requests) == guards.SAME_CALL_LIMIT
+    assert result.status == "failed"  # no entry was written
+
+
+def test_an_error_after_the_entry_was_written_keeps_the_run_done(rt, mail):
+    enable(rt)
+    model = FakeModel(
+        tool_use("vibesynergy_coach_write", morning_write()),
+        ModelError("API error 529", retry=True),
+    )
+    result = runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+    assert result.status == "done" and result.entry_id
+    assert run_row(rt)["attempts"] == 1
+
+
+def test_a_scheduled_run_reads_the_monthly_spend_before_every_call(rt, mail):
+    enable(rt, monthly_cap_usd=1.0)
+
+    def spend_elsewhere(request):
+        with rt.engine.begin() as conn:
+            now = datetime.now(UTC)
+            conn.execute(
+                coach_run.insert().values(
+                    job="evening",
+                    run_key="elsewhere",
+                    for_date=DAY,
+                    trigger="schedule",
+                    status="done",
+                    attempts=1,
+                    model=MODEL,
+                    started_at=now,
+                    updated_at=now,
+                    turns=1,
+                    input_tokens=1,
+                    output_tokens=1,
+                    cache_write_tokens=0,
+                    cache_read_tokens=0,
+                    cost_usd=5.0,
+                )
+            )
+        return tool_use("vibesynergy_thresholds", {})
+
+    model = FakeModel(spend_elsewhere, done())
+    result = runner.run(rt, "morning", DAY.isoformat(), DAY, client=model)
+    assert len(model.requests) == 1 and result.stop == "monthly_cap"
 
 
 # --- replies ---------------------------------------------------------------------------------
@@ -1002,7 +1128,12 @@ def test_provider_and_model_per_task(rt, mail) -> None:
         },
     )
     cfg = runner_settings.load(rt)
-    assert cfg.tasks["evening"] == {"provider": "xai", "model": "grok-4", "reasoning": ""}
+    assert cfg.tasks["evening"] == {
+        "level": "own",
+        "provider": "xai",
+        "model": "grok-4",
+        "reasoning": "",
+    }
     assert cfg.tasks["morning"]["provider"] == "anthropic" and cfg.usable("local")
     assert (
         runner.provider_for(cfg, "evening") == "xai"

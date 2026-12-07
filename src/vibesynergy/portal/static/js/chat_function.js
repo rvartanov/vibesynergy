@@ -323,8 +323,9 @@ export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {},
   return readAnswers(root, data, prefix, base);
 }
 
-export async function loadForm(id) {
-  const { data } = await get(`chat/functions/${id}`);
+// A function's form; `session`: the extra session it is asked in (else the main one).
+export async function loadForm(id, session = null) {
+  const { data } = await get(`chat/functions/${id}`, session ? { session } : {});
   return data;
 }
 
@@ -399,8 +400,9 @@ function openBody(card, node, name) {
   if (card.changed_since_open?.length) node.append(el("p", "sub", t("Your plan changed since this concept was made: {n} items. The concept overwrites or keeps them as it shows.", { n: card.changed_since_open.length })));
 }
 
-// A concept's preview card. `onDone(text)` after Doorvoeren or Concept.
-export function cardNode(card, { onDone = () => {} } = {}) {
+// A concept's preview card. `onDone(text)` after Doorvoeren or Concept; `session`: the extra
+// session it is shown in (else the main one).
+export function cardNode(card, { onDone = () => {}, session = null } = {}) {
   const node = el("section", "fn-card");
   const titleId = `fn-card-${card.id}-title`;
   node.setAttribute("aria-labelledby", titleId);
@@ -425,9 +427,10 @@ export function cardNode(card, { onDone = () => {} } = {}) {
       apply.disabled = keep.disabled = true;
       status.textContent = t("Saving…");
       try {
-        const { data } = await post(`chat/concepts/${card.id}/${path}`, path === "apply" ? { version: card.version } : {});
+        const where = session ? { session_id: session } : {};
+        const { data } = await post(`chat/concepts/${card.id}/${path}`, path === "apply" ? { version: card.version, ...where } : where);
         const fresh = await get(`chat/concepts/${card.id}`).then((r) => r.data.concept, () => null);
-        const next = cardNode(fresh || { ...card, status: path === "apply" ? "submitted" : "open", revision: data.revision }, { onDone });
+        const next = cardNode(fresh || { ...card, status: path === "apply" ? "submitted" : "open", revision: data.revision }, { onDone, session });
         if (path === "keep") next.querySelector(".fn-card-status").textContent = t("Kept as a draft. You find it again on the plan builder page.");
         node.replaceWith(next);
         next.querySelector(path === "apply" ? "[data-fn-undo]" : ".fn-card-status")?.focus?.();
@@ -437,7 +440,7 @@ export function cardNode(card, { onDone = () => {} } = {}) {
           // What he saw is not what is there now: show the concept as it is.
           const fresh = await get(`chat/concepts/${card.id}`).then((r) => r.data.concept, () => null);
           if (fresh) {
-            const next = cardNode(fresh, { onDone });
+            const next = cardNode(fresh, { onDone, session });
             next.querySelector(".fn-card-status").textContent = errorText(error);
             node.replaceWith(next);
             next.querySelector(".fn-card-status").focus();

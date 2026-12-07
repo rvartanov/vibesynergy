@@ -245,6 +245,14 @@ class ToolBox:
     def names(self) -> list[str]:
         return sorted(self._allowed)
 
+    def is_write(self, name: str) -> bool:
+        """Whether the tool changes state (its scope is not a read scope): the loop guard
+        counts a new write as progress, a repeated one not (#382 step 3c)."""
+        from vibesynergy.mcp.scopes import READ_SCOPES
+
+        scope = self._server.vibesynergy_tool_scopes.get(name)
+        return scope is not None and scope not in READ_SCOPES
+
     def definitions(self) -> list[dict[str, Any]]:
         """Tool definitions for the Messages API, sorted by name so the prefix (and the
         prompt cache) stays byte-identical between runs."""

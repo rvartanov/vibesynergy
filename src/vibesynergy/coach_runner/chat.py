@@ -20,13 +20,30 @@ recorded with its undo (``mcp/tools/orientation`` → ``query.chat_approval``). 
 to the coach memory through its own tool, so the scheduled runs know them.
 
 **Cost.** Every turn is a ``coach_run`` row (job ``chat``), so the monthly limit holds as for
-every other run: checked before the turn and before each model call. A turn has a ceiling on
-model calls (tool rounds) and output tokens (``settings.DEFAULT_CHAT_*``); reaching it ends
-the turn with what it has, and the answer says so (status ``limit``).
+every other run: checked before the turn and before each model call. A turn has no token
+limit of its own; the guards (``coach_runner.guards``, docs/COACH_RUNNER.md
+"Guards") end a turn that goes round in circles with what it has, and the answer says so
+(status ``limit``).
 
 **A long conversation stays small.** When more than ``chat_history`` + ``SUMMARY_SLACK``
 messages lie after the rolling summary, one extra call folds the older ones into it after the
-answer is done (the same model for now; model levels come in a later step of #382).
+answer is done, on the light model level.
+
+**Extra sessions** (#382 step 3c). Besides the permanent main session the athlete can start
+extra ones on their own page; a turn runs the same way in each (the same fixed context,
+tools and functions; one running turn per session; the monthly limit counts them all). The
+main session's context of now carries a short index of the extra sessions (title, last
+used, the start of the rolling summary), and an extra session's the main session's;
+``vibesynergy_chat_history`` reads one session's summary and messages on demand.
+
+**Model levels** (#382 step 3c). A turn starts on the chat task's level (medium by
+default), or on the level a function the athlete started declares (heavy for "make my
+plan"). The AI coach may raise it to heavy through its own tool (``chat_level``) when the
+request needs hard weighing; code never decides that from the message. Within the turn when
+that is clean (``clean_switch``), else from the next turn. The level an answer ran on is
+kept with it and in its run record (``harness.level``, ``harness.segments``), and shown in
+its cost line. The higher ceilings of a function hold only for a function the athlete
+started.
 
 Logging: which turn ran, how it ended, tokens and cost. The chat text never goes to the log
 or the audit log; it stays in the database and goes only to the configured provider.
@@ -40,7 +57,7 @@ import logging
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import insert, select, update
@@ -50,13 +67,20 @@ from vibesynergy.coach_runner import (
     catalog,
     context,
     functions,
+    guards,
     pricing,
     prompts,
     registry,
     runner,
 )
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.coach_runner.model import STOPPED, ModelClient, ModelError, request_options
+from vibesynergy.coach_runner.model import (
+    CONTEXT_FULL,
+    STOPPED,
+    ModelClient,
+    ModelError,
+    request_options,
+)
 from vibesynergy.coach_runner.model import capabilities as model_capabilities
 from vibesynergy.coach_runner.model import stream as model_stream
 from vibesynergy.coach_runner.tools import COACH_SCOPES, ToolBox
@@ -77,7 +101,13 @@ HEARTBEAT_SECONDS = 15.0
 # Why a turn ended early (``chat_message.note``); the portal says it in words.
 NOTE_MAX_ROUNDS = "max_rounds"
 NOTE_MAX_OUTPUT = "max_output"
+# A turn the loop guard stopped (it was not getting anywhere). A turn that stopped early
+# (the loop guard or a backstop) with a plan not yet whole says how far it got:
+# ``plan_partial:<weeks written>:<weeks>``; the concept stays open.
+NOTE_LOOP = "loop"
+NOTE_PLAN_PARTIAL = "plan_partial"
 NOTE_MAX_INPUT = "max_input"
+NOTE_CONTEXT_FULL = "context_full"  # the context window ran full twice in one turn
 NOTE_MONTHLY_CAP = "monthly_cap"
 NOTE_STOPPED = "stopped"
 NOTE_ERROR = "error"
@@ -220,6 +250,44 @@ FUNCTION_START = "chat_function_start"
 FUNCTION_RESULT = "chat_function_result"
 FUNCTION_END = "chat_function_end"
 LOCAL_TOOLS = frozenset({FUNCTION_START, FUNCTION_RESULT, FUNCTION_END})
+# The chat's own tool to go up a model level for the rest of a turn (#382 step 3c).
+LEVEL_TOOL = "chat_level"
+HEAVY = "heavy"
+LEVEL_RANK = {"light": 0, "medium": 1, runner_settings.OWN: 1, HEAVY: 2}
+# The ways a turn can end that leave a plan being built unfinished: the note then says how
+# far it got (``plan_partial``), with the reason after it.
+UNFINISHED = frozenset({chat_q.LIMIT, chat_q.BUDGET, chat_q.FAILED})
+# The loop guard (#382 step 3c, ``coach_runner.guards``): a turn stops, keeping what it made,
+# when it is not getting anywhere; also when a response only repeats text it wrote before in
+# the turn (at least this long, without a tool call).
+REPEAT_MIN_CHARS = 12
+# A response cut at the model's output limit goes on (text) or is redone in smaller steps
+# (a tool call); notes in the conversation, not the athlete's words.
+NOTE_GO_ON = runner.NOTE_GO_ON
+NOTE_SMALLER_STEPS = (
+    "(Je vorige stap werd afgebroken omdat de tool-aanroep te groot werd en is niet "
+    "uitgevoerd. Schrijf het schema in kleinere stappen, bijvoorbeeld per blok van een paar "
+    "weken met vibesynergy_plan_concept_write.)"
+)
+NOTE_NOT_WHOLE = (
+    "(Het concept is nog niet af: weken zonder weekinvulling, onder meer die van {missing}. "
+    "Maak het af met vibesynergy_plan_concept_write en controleer het daarna.)"
+)
+# The context window ran full: the turn goes on once in a fresh request from the rolling
+# summary, with what it did so far and the open concept.
+NOTE_FRESH = (
+    "(Deze beurt werd te lang voor één verzoek en begint hier opnieuw vanaf de samenvatting "
+    "van het gesprek. Wat je deze beurt al schreef: «{so_far}». {concept}Ga verder waar je "
+    "was, zonder te herhalen wat er al staat.)"
+)
+NOTE_FRESH_CONCEPT = (
+    "Het open concept {concept_id} heeft {written} van de {weeks} weken; lees het met "
+    "vibesynergy_plan_concept_check. "
+)
+NOTE_NOT_CHECKED = (
+    "(Het concept dekt alle weken, maar de laatste versie is nog niet gecontroleerd. Draai "
+    "vibesynergy_plan_concept_check, weeg de bevindingen en rond dan af.)"
+)
 NOTE_LAST_ROUND = (
     "(Dit is de laatste stap van deze beurt: rond af en zeg in een paar regels waar je staat "
     "en wat er nog komt.)"
@@ -277,6 +345,73 @@ def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]
             "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     ]
+
+
+def level_definitions(level: str) -> list[dict[str, Any]]:
+    """The tool to go up to the heavy level, offered while the turn runs below it."""
+    if level == HEAVY:
+        return []
+    return [
+        {
+            "name": LEVEL_TOOL,
+            "description": (
+                "Go up to the heavy level for the rest of this turn: for hard weighing, deep "
+                "analysis, or building or reshaping a plan. It costs more per step; ordinary "
+                "questions and short answers stay on the level you are on. reason: in a few "
+                "words why this request needs it."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {
+                    "level": {"type": "string", "enum": [HEAVY]},
+                    "reason": {"type": "string"},
+                },
+                "required": ["level"],
+                "additionalProperties": False,
+            },
+        }
+    ]
+
+
+def start_level(cfg, fn: functions.Function | None, *, raise_next: bool = False) -> dict[str, str]:
+    """The model level a turn starts on. ``fn``: a function the athlete started himself
+    (his form or a button); its own level holds when it declares a higher one. A function
+    the AI coach started stays on the chat's level unless it goes up. ``raise_next``: the
+    previous turn went up to heavy but could not switch within it (``clean_switch``).
+    Else the chat task's level, or its own model."""
+    base = runner_settings.choice(cfg, TASK)
+    if raise_next and LEVEL_RANK.get(base["level"], 1) < LEVEL_RANK[HEAVY]:
+        return runner_settings.level_choice(cfg, HEAVY)
+    if fn is not None and LEVEL_RANK.get(fn.level, 1) > LEVEL_RANK.get(base["level"], 1):
+        return runner_settings.level_choice(cfg, fn.level)
+    return base
+
+
+def clean_switch(now: dict[str, Any], heavy: dict[str, Any]) -> bool:
+    """Whether a turn can go on with the heavy level's client in the middle of its tool loop.
+    The turn's messages are in the Messages shape; within one provider and one thinking
+    setting they carry nothing the other model cannot take. Another provider, or thinking
+    switched on or off, would get parts it does not take (thinking blocks, the other
+    provider's cache hints) or miss one it needs (a model with thinking wants the assistant
+    step it continues to start with a thinking block). Thinking blocks are also signed by
+    the model that wrote them, so two models that both think do not share a tool loop
+    either. Then the raise holds from the next turn (``raise_next``)."""
+    if now["pick"]["provider"] != heavy["pick"]["provider"]:
+        return False
+    thinks = "thinking" in now["options"], "thinking" in heavy["options"]
+    if thinks[0] != thinks[1]:
+        return False
+    return not thinks[0] or now["pick"]["model"] == heavy["pick"]["model"]
+
+
+def raise_next(rt, session_id: int, before_id: int) -> bool:
+    """Whether the AI coach's last answer in the session, before ``before_id``, went up to
+    heavy for the next turn (``clean_switch``)."""
+    last = chat_q.last_answer(rt.engine, session_id, before_id)
+    return any(
+        isinstance(item, dict) and item.get("tool") == LEVEL_TOOL and item.get("next_turn")
+        for item in (last or {}).get("tools") or []
+    )
 
 
 def function_tools(active: functions.Function | None) -> frozenset[str]:
@@ -496,28 +631,44 @@ def form_of(rt, form: Any) -> tuple[dict[str, Any], str]:
     return kept, functions.request_text(fn, answers)
 
 
+def session_for(engine, session_id: Any = None) -> dict[str, Any]:
+    """The session a message goes to: the main one (made on first use), or an extra one
+    in use. Raises ``chat_q.ChatError`` (``no_session``, ``set_aside``)."""
+    if session_id is None:
+        return chat_q.main_session(engine) or {}
+    found = chat_q.extra_session(engine, session_id)
+    if found is None:
+        raise chat_q.ChatError("There is no such conversation.", "no_session")
+    if found["set_aside_at"] is not None:
+        raise chat_q.ChatError("This conversation is set aside: bring it back first.", "set_aside")
+    return found
+
+
 def send(
     rt,
     text: Any,
     page: Any = None,
     *,
     form: Any = None,
+    session_id: Any = None,
     client: ModelClient | None = None,
     background: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Take the athlete's message and start the AI coach's turn. Returns (the message, the
     answer to come). ``form``: a function's form (``{"function", "answers", "concept_id"?}``)
-    sent with it; it makes that function active. Raises ``ChatUnavailable``, ``Busy`` or
-    ``chat_q.ChatError``."""
+    sent with it; it makes that function active. ``session_id``: an extra session (else the
+    main one). Raises ``ChatUnavailable``, ``Busy`` or ``chat_q.ChatError``."""
     kept = None
     if form is not None:
         kept, fallback = form_of(rt, form)
         text = str(text or "").strip() or fallback
     chat_q.clean_text(text)  # a bad message is refused before anything else
+    if session_id is not None:
+        session_for(rt.engine, session_id)  # an unknown session is refused first
     reason = unavailable(rt)
     if reason:
         raise ChatUnavailable(reason)
-    session = chat_q.main_session(rt.engine) or {}
+    session = session_for(rt.engine, session_id)
     with _LOCK:
         if any(lane.session_id == session["id"] for lane in _LANES.values()):
             raise Busy("The AI coach is still answering your previous message.")
@@ -583,9 +734,46 @@ def _alternate(entries: list[tuple[str, str]]) -> list[dict[str, Any]]:
     return out
 
 
-def now_lines(rt, day: date, page: dict[str, Any] | None) -> str:
-    """The context of now for the last message: the moment, the page it was sent from and
-    the task's preloaded blocks (safety, race calendar, day thread)."""
+def sessions_block(rt, session: dict[str, Any] | None) -> str:
+    """What this session knows of the others (#382 step 3c): for the main session a short
+    index of the extra sessions in use, for an extra session the main session; each with
+    its title, last use and the start of its rolling summary. Empty when there are none."""
+    if not session or not session.get("id"):
+        return ""
+    found = chat_q.index(rt.engine, session)
+    if not found:
+        return ""
+    lines = []
+    for item in found:
+        when = item["last_used_at"]
+        when_text = (
+            format_user_date(datetime.fromisoformat(when).astimezone(runner.zone(rt)).date())
+            if when
+            else "?"
+        )
+        name = "het hoofdgesprek" if item["kind"] == chat_q.MAIN else f'"{item["title"] or "?"}"'
+        count = f", {item['messages']} berichten" if item.get("messages") is not None else ""
+        about = f": {item['summary']}" if item.get("summary") else ""
+        lines.append(f"- gesprek {item['id']}, {name}, laatst {when_text}{count}{about}")
+    if session.get("kind") == chat_q.MAIN:
+        head = (
+            "Losse gesprekken die de atleet naast dit hoofdgesprek voert (nieuwste eerst; "
+            "lees er een met vibesynergy_chat_history en session_id):"
+        )
+    else:
+        head = (
+            "Dit is een los gesprek naast het hoofdgesprek met de atleet. Het hoofdgesprek "
+            "(lees meer met vibesynergy_chat_history en session_id):"
+        )
+    return head + "\n" + "\n".join(lines)
+
+
+def now_lines(
+    rt, day: date, page: dict[str, Any] | None, session: dict[str, Any] | None = None
+) -> str:
+    """The context of now for the last message: the moment, the page it was sent from, the
+    other sessions (``sessions_block``) and the task's preloaded blocks (safety, race
+    calendar, day thread)."""
     name = prompts.athlete_name(rt.settings)
     local = utc_now().astimezone(runner.zone(rt))
     lines = [
@@ -599,6 +787,9 @@ def now_lines(rt, day: date, page: dict[str, Any] | None) -> str:
             if p
         )
         lines.append(f"{name} schrijft vanaf de pagina {where}.")
+    others = sessions_block(rt, session)
+    if others:
+        lines.append(others)
     found = context.preload(rt, TASK, day, skip=context.PREFIX_BLOCKS)
     lines.append(
         "Vooraf geladen context (stand van nu; haal meer op met de tools):\n" + found["text"]
@@ -638,7 +829,7 @@ def conversation(
     entries.append(
         (
             "user",
-            f"{now_lines(rt, day, user.get('page'))}\n\n---\nBericht van {name}{ref}:\n"
+            f"{now_lines(rt, day, user.get('page'), session)}\n\n---\nBericht van {name}{ref}:\n"
             + _with_form(user),
         )
     )
@@ -768,8 +959,17 @@ def turn(
     way out closes the turn's ``coach_run`` row with what it spent; the session is free for
     the next message before the rolling summary is rewritten."""
     cfg = runner_settings.load(rt)
-    provider = runner.provider_for(cfg, TASK)
-    model_name = runner.model_for(cfg, TASK)
+    # The model level this turn starts on (#382 step 3c); the AI coach may go up to heavy.
+    # A function's own level holds only for a function the athlete started himself.
+    begun = chat_q.active_function(chat_q.get_session(rt.engine, session["id"]))
+    by_athlete = bool(begun and begun.get("by") == chat_q.BY_ATHLETE)
+    pick = start_level(
+        cfg,
+        _active(rt, session["id"]) if by_athlete else None,
+        raise_next=raise_next(rt, session["id"], answer["id"]),
+    )
+    provider = pick["provider"]
+    model_name = pick["model"]
     day = utc_now().astimezone(runner.zone(rt)).date()
     with _LOCK:  # made and known as live at once: recover() never takes it for a lost one
         run = _new_run(rt, f"msg-{answer['id']}", day, model_name)
@@ -782,16 +982,31 @@ def turn(
     parts: list[str] = []  # the answer's text, one part per model call
     tools: list[dict[str, Any]] = []
     status, note, error = chat_q.DONE, None, None
-    harness: dict[str, Any] = {}
+    harness: dict[str, Any] = {"level": pick["level"]}
+    # What the calls run on now; ``raise_level`` changes it for the rest of the turn.
+    on: dict[str, Any] = {"pick": pick, "client": None, "options": {}}
+    # What each level spent, when a turn went up within it: the row's cost is split over
+    # them (``caching.report``).
+    segments: list[dict[str, Any]] = []
 
     def spend(usage: Any, stop_reason: str | None = None) -> None:
         nonlocal cost
         counts = pricing.tokens(usage)
         for key in pricing.COUNTERS:
             totals[key] += counts[key]
-        cost += runner.run_cost(provider, model, counts, model_name)
-        if getattr(model, "billing", None) == "plan":
+        now_on = on["pick"]
+        spent = runner.run_cost(now_on["provider"], on["client"], counts, now_on["model"])
+        cost += spent
+        if getattr(on["client"], "billing", None) == "plan":
             harness["billing"] = "plan"
+        if segments:
+            part = segments[-1]
+            part["turns"] += 1
+            for key in pricing.COUNTERS:
+                part[f"{key}_tokens"] += counts[key]
+            part["cost_usd"] = round(part["cost_usd"] + spent, 6)
+            if len(segments) > 1:
+                harness["segments"] = segments
         _save_run(
             rt,
             run["id"],
@@ -808,13 +1023,12 @@ def turn(
     def on_text(delta: str) -> None:
         if not delta:
             return
-        if not current and parts:
+        if not current and parts and not live.get("glue"):
             lane.publish("delta", {"text": "\n\n"})
         current.append(delta)
         lane.publish("delta", {"text": delta})
 
     current: list[str] = []
-    model: ModelClient | None = None
     from vibesynergy.mcp import roles
 
     scopes = COACH_SCOPES | set(registry.BY_ID[TASK].scopes)
@@ -842,6 +1056,95 @@ def turn(
     # Whether this turn did any of the function's work: a turn of ordinary chat after the
     # result was shown ends the function (its larger context and tools go).
     live["worked"] = False
+    # The texts of the turn so far (a response that only repeats one is going round).
+    live.update(said=set(), last_read=0, continued=0)
+
+    def concept_state() -> str | None:
+        """What the concept being built holds: a write that changes it is progress."""
+        concept = (state() or {}).get("concept_id")
+        if not concept:
+            return None
+        try:
+            return chat_results.concept_content(rt.engine, int(concept))
+        except LookupError:
+            return None
+
+    def is_write(name: str) -> bool:
+        # The concept tools count by what they change in the concept (``concept_state``).
+        return name not in READ_TOOLS and not name.startswith("vibesynergy_plan_concept_")
+
+    guard = guards.LoopGuard(is_write, state=concept_state)
+
+    def horizon_end(today: Any) -> Any:
+        from vibesynergy.query import horizon
+
+        return horizon.window(rt.settings.data_dir, today)[1]
+
+    def not_whole() -> tuple[int, str] | None:
+        """What the plan the turn builds still lacks, as (how much, the note that asks for
+        it): weeks without their week (``chat_results.coverage``), or a last version not yet
+        checked. None when there is nothing to finish: no plan function at work, a question
+        for the athlete, no concept yet, or a whole and checked one."""
+        fn = live["fn"]
+        if fn is None or fn.id != functions.PLAN.id or not live["worked"] or live.get("asked"):
+            return None
+        concept = (state() or {}).get("concept_id")
+        if not concept:
+            return None
+        try:
+            covered = chat_results.coverage(
+                rt.engine, int(concept), today=day, horizon_end=horizon_end(day)
+            )
+        except Exception:
+            log.exception("chat: checking whether concept %s is whole failed", concept)
+            return None
+        if covered["missing"]:
+            missing = covered["missing"]
+            return len(missing) + 1, NOTE_NOT_WHOLE.format(missing=", ".join(missing[:3]))
+        if not covered["weeks"]:
+            return None  # applied, kept aside or discarded: nothing open to finish
+        last = (state() or {}).get("checked") or {}
+        latest = chat_results.concept_version(rt.engine, int(concept))
+        if last.get("concept") != int(concept) or last.get("version") != latest:
+            return 1, NOTE_NOT_CHECKED
+        return None
+
+    def call(request: dict[str, Any]) -> dict[str, Any]:
+        """One model call; a refusal that names the model's output limit is learnt and the
+        call made again with it (``guards.create``)."""
+        return guards.create(
+            lambda r: model_stream(on["client"], r, on_text, lane.stop.is_set),
+            request,
+            (on["pick"]["provider"], on["pick"]["model"]),
+        )
+
+    def fresh(messages: list[dict[str, Any]]) -> bool:
+        """The context window ran full: once per turn, go on in a fresh request built from
+        the rolling summary, with what the turn did so far and the open concept."""
+        if live.get("fresh"):
+            return False
+        live["fresh"] = True
+        harness["fresh_context"] = True
+        concept_line = ""
+        concept = (state() or {}).get("concept_id")
+        if concept:
+            with contextlib.suppress(Exception):
+                covered = chat_results.coverage(
+                    rt.engine, int(concept), today=day, horizon_end=horizon_end(day)
+                )
+                concept_line = NOTE_FRESH_CONCEPT.format(
+                    concept_id=concept, written=covered["written"], weeks=covered["weeks"]
+                )
+        so_far = "\n\n".join(parts)
+        if len(so_far) > 3000:
+            so_far = "…" + so_far[-3000:]
+        rebuilt = conversation(rt, session, user, day, cache=live["ttl"] is not None)
+        note_text = NOTE_FRESH.format(so_far=so_far or "(nog niets)", concept=concept_line)
+        rebuilt.append(runner.with_note(rebuilt.pop(), note_text))
+        messages[:] = rebuilt
+        live["last_read"] = 0
+        live["glue"] = False
+        return True
 
     def setup() -> None:
         fn = live["fn"]
@@ -856,7 +1159,9 @@ def turn(
         )
         definitions = live["box"].definitions()
         prefix = caching.build_prefix(rt, FAMILY, definitions, day)
-        live["definitions"] = definitions + local_definitions(fn)
+        live["definitions"] = (
+            definitions + local_definitions(fn) + level_definitions(on["pick"]["level"])
+        )
         try:
             system = runner.system_blocks(rt, TASK, prefix, live["ttl"])
         except prompts.PromptError as exc:
@@ -868,7 +1173,15 @@ def turn(
         live["system"] = system
         live["prefix"] = prefix
 
-    def ceilings() -> tuple[int, int, int]:
+    def output_cap(messages: list[dict[str, Any]]) -> int | None:
+        """The most one response may write: the model's own output limit, within what the
+        context window has left where that is known (``guards.response_limit``). No cap of
+        our own."""
+        prov, name = on["pick"]["provider"], on["pick"]["model"]
+        room = guards.context_left(rt, prov, name, live["last_read"], messages)
+        return guards.response_limit(rt, prov, name, context_left=room)
+
+    def ceilings() -> tuple[int, int | None, int | None]:
         if live["raised"]:
             return (
                 cfg.chat_function_max_rounds,
@@ -877,9 +1190,77 @@ def turn(
             )
         return cfg.chat_max_rounds, cfg.chat_max_output_tokens, cfg.chat_max_input_tokens
 
+    def prepare(chosen: dict[str, str]) -> dict[str, Any]:
+        """What calls on ``chosen`` (a model level) run with: its client, model and reasoning."""
+        prov, name = chosen["provider"], chosen["model"]
+        if not cfg.usable(prov) and client is None:
+            raise runner.RunnerError(f"no key for the {chosen['level']} level", retry=False)
+        found = runner._client(rt, client, prov)
+        if not registry.model_ok(TASK, model_capabilities(prov, name)):
+            raise runner.RunnerError(f"{name} lacks what {TASK} needs", retry=False)
+        # The level's reasoning (#291), fitted to what the model takes (#295).
+        spec = catalog.reasoning(rt, prov, name)
+        reasoning = catalog.resolve(spec, chosen["reasoning"])
+        return {
+            "pick": chosen,
+            "client": found,
+            "options": request_options(prov, name, reasoning, spec),
+            "reasoning": reasoning,
+        }
+
+    def use(ready: dict[str, Any]) -> None:
+        """Run the next calls on ``ready`` (``prepare``)."""
+        on.update(ready)
+        chosen = ready["pick"]
+        segments.append(
+            {
+                "level": chosen["level"],
+                "provider": chosen["provider"],
+                "model": chosen["model"],
+                "reasoning": ready["reasoning"],
+                "turns": 0,
+                **{f"{key}_tokens": 0 for key in pricing.COUNTERS},
+                "cost_usd": 0.0,
+            }
+        )
+
+    def raise_level(args: dict[str, Any], item: dict[str, Any]) -> tuple[str, bool]:
+        """The AI coach goes up to the heavy level for the rest of the turn."""
+        if args.get("level") != HEAVY:
+            return "Only the heavy level can be chosen.", True
+        if on["pick"]["level"] == HEAVY:
+            return json.dumps({"level": HEAVY, "note": "Already on the heavy level."}), False
+        try:
+            ready = prepare(runner_settings.level_choice(cfg, HEAVY))
+        except runner.RunnerError as exc:
+            log.info("chat: the heavy level is not usable: %s", exc)
+            return "The heavy level cannot be used now: go on with this level.", True
+        live["definitions"] = [d for d in live["definitions"] if d.get("name") != LEVEL_TOOL]
+        if not clean_switch(on, ready):
+            # Another provider or thinking setting: this turn's tool loop stays on its
+            # level, and the next turn of this conversation starts on heavy.
+            harness["raise_next"] = True
+            item.update(level=HEAVY, next_turn=True)
+            return json.dumps(
+                {
+                    "level": HEAVY,
+                    "note": "The heavy level takes over from the next turn of this "
+                    "conversation. Finish this turn on the level you are on, or end it here "
+                    "and say that you go on in your next answer.",
+                }
+            ), False
+        use(ready)
+        harness["level"] = HEAVY
+        harness["reasoning"] = on.get("reasoning")
+        harness["raised"] = True
+        item["level"] = HEAVY
+        return json.dumps({"level": HEAVY, "note": "The rest of this turn runs on it."}), False
+
     def local(name: str, arguments: Any, item: dict[str, Any]) -> tuple[str, bool]:
         """The chat's own function tools."""
         args = arguments if isinstance(arguments, dict) else {}
+        if name == LEVEL_TOOL:
+            return raise_level(args, item)
         if name == FUNCTION_START:
             try:
                 fn = functions.get(args.get("function"))
@@ -899,6 +1280,7 @@ def turn(
             ]
             if ask:
                 item["form"] = {"function": fn.id, "fields": ask}
+                live["asked"] = True  # a question for the athlete: the turn ends there
             item["function"] = fn.id
             return json.dumps(
                 {
@@ -956,9 +1338,7 @@ def turn(
         ), False
 
     try:
-        model = runner._client(rt, client, provider)
-        if not registry.model_ok(TASK, model_capabilities(provider, model_name)):
-            raise runner.RunnerError(f"{model_name} lacks what {TASK} needs", retry=False)
+        use(prepare(pick))
         stamp = prompts.harness_stamp(rt.settings, TASK, rt.engine)
         under["stamp"] = stamp
         cached = "prompt_cache" in model_capabilities(provider, model_name)
@@ -966,14 +1346,10 @@ def turn(
         setup()
         ttl = live["ttl"]
         messages = conversation(rt, session, user, day, cache=ttl is not None)
-        # The chat's reasoning level (#291), fitted to what the model takes (#295).
-        spec = catalog.reasoning(rt, provider, model_name)
-        reasoning = catalog.resolve(spec, runner_settings.reasoning_choice(cfg, TASK))
-        options = request_options(provider, model_name, reasoning, spec)
         harness.update(
             {
                 "stamp": stamp,
-                "reasoning": reasoning,
+                "reasoning": on.get("reasoning"),
                 "rules": prompts.RULES_VERSION,
                 "prompt": prompts.prompt_version(rt.settings, TASK, rt.engine),
                 "session_id": session["id"],
@@ -993,50 +1369,67 @@ def turn(
         if live["fn"] is not None:
             harness["function"] = live["fn"].id
         _save_run(rt, run["id"], harness=harness)
-        month_before = runner.usage(rt)["cost_usd"]
         calls = 0
         while True:
             max_rounds, max_output, max_input = ceilings()
-            if rounds >= max_rounds:
+            if rounds >= max_rounds:  # the last-resort backstop, far beyond normal use
                 status, note = chat_q.LIMIT, NOTE_MAX_ROUNDS
                 break
             if lane.stop.is_set():
                 status, note = chat_q.STOPPED, NOTE_STOPPED
                 break
-            left = max_output - totals["output"]
-            if left <= 0:
+            if max_output is not None and totals["output"] >= max_output:
                 status, note = chat_q.LIMIT, NOTE_MAX_OUTPUT
                 break
             read = totals["input"] + totals["cache_write"] + totals["cache_read"]
-            if read >= max_input:
+            if max_input is not None and read >= max_input:
                 status, note = chat_q.LIMIT, NOTE_MAX_INPUT
                 break
-            if month_before + cost >= cfg.monthly_cap_usd:
+            # Read fresh before every call: other turns and runs spend in parallel.
+            if runner.usage(rt)["cost_usd"] >= cfg.monthly_cap_usd:
                 status, note = chat_q.BUDGET, NOTE_MONTHLY_CAP
                 break
             request = {
-                "model": model_name,
-                "max_tokens": min(runner_settings.RESPONSE_MAX_TOKENS, left),
+                "model": on["pick"]["model"],
                 "system": live["system"],
                 "tools": live["definitions"],
                 "messages": messages,
-                **options,
+                **on["options"],
             }
+            cap = output_cap(messages)
+            if cap:
+                request["max_tokens"] = cap  # the model's own limit, never a cap of ours
+            guards.fit_thinking(request)
             harness["cache"]["last_call"] = utc_now().isoformat()
             current = []
             rounds += 1
             try:
-                response = model_stream(model, request, on_text, lane.stop.is_set)
+                response = call(request)
             except ModelError as exc:
-                if exc.usage:  # what the call spent before it broke off
+                if exc.usage:  # what the call spent, or a high estimate when unknown
+                    if exc.cost_unknown:
+                        harness["cost_unknown"] = True
                     spend(exc.usage, "error")
+                if exc.context and fresh(messages):
+                    continue  # the context ran full: on in a fresh request
+                if exc.context:
+                    status, note = chat_q.LIMIT, NOTE_CONTEXT_FULL
+                    break
                 raise runner.RunnerError(str(exc), retry=exc.retry) from exc
             stop_reason = response.get("stop_reason")
             spend(response.get("usage"), stop_reason)
+            used = pricing.tokens(response.get("usage"))
+            live["last_read"] = used["input"] + used["cache_write"] + used["cache_read"]
             content = [b for b in response.get("content") or [] if isinstance(b, dict)]
-            said = "".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
-            if said:
-                parts.append(said)
+            raw = "".join(b.get("text", "") for b in content if b.get("type") == "text")
+            said = raw.strip()
+            glued = live.pop("glue", False)
+            cut = stop_reason in ("max_tokens", CONTEXT_FULL)
+            if glued and parts:
+                # The rest of a text cut at the response's limit: one answer, not two.
+                parts[-1] = (parts[-1] + raw).rstrip() if not cut else parts[-1] + raw
+            elif said:
+                parts.append(raw.lstrip() if cut else said)
             if stop_reason == STOPPED or lane.stop.is_set():
                 status, note = chat_q.STOPPED, NOTE_STOPPED
                 break
@@ -1044,23 +1437,86 @@ def turn(
                 status, note = chat_q.FAILED, NOTE_ERROR
                 error = "the model declined this turn"
                 break
+            calls_tool = any(b.get("type") == "tool_use" for b in content)
+            if (
+                said
+                and not glued
+                and not calls_tool
+                and len(said) >= REPEAT_MIN_CHARS
+                and said in live["said"]
+            ):
+                # The response only repeats what it wrote before in this turn: going round.
+                # (A short line before a tool call may well come back; the call guards
+                # below watch those rounds.)
+                parts.pop()
+                status, note = chat_q.LIMIT, NOTE_LOOP
+                harness["guard"] = "repeated_text"
+                break
+            if said and not glued:
+                live["said"].add(said)
+            if stop_reason == CONTEXT_FULL:
+                # The context window is full: what it wrote stays; on in a fresh request.
+                if calls_tool and said and not glued and parts and parts[-1] == raw.lstrip():
+                    parts.pop()
+                if fresh(messages):
+                    continue
+                status, note = chat_q.LIMIT, NOTE_CONTEXT_FULL
+                break
+            if cut and calls_tool:
+                # Cut inside a tool call: its input is incomplete. Nothing of this response
+                # goes back to the model; it redoes the step in smaller parts.
+                if said and not glued and parts and parts[-1] == raw.lstrip():
+                    parts.pop()
+                guard.cuts += 1
+                harness["cut_retries"] = guard.cuts
+                if guard.cuts >= guards.CUTS_LIMIT:
+                    status, note = chat_q.LIMIT, NOTE_LOOP
+                    harness["guard"] = "cut_tool_calls"
+                    break
+                messages.append(runner.with_note(messages.pop(), NOTE_SMALLER_STEPS))
+                continue
+            guard.cuts = 0
             messages.append({"role": "assistant", "content": content})
             if stop_reason == "pause_turn":
                 continue
-            if stop_reason == "max_tokens":
-                status, note = chat_q.LIMIT, NOTE_MAX_OUTPUT
-                break
+            if cut:
+                # Cut inside text: it goes on within the turn until it is whole, a few times.
+                live["continued"] += 1
+                harness["continuations"] = harness.get("continuations", 0) + 1
+                if live["continued"] > guards.CONTINUATIONS_LIMIT:
+                    status, note = chat_q.LIMIT, NOTE_MAX_OUTPUT
+                    harness["guard"] = "continuations"
+                    break
+                live["glue"] = True
+                messages.append({"role": "user", "content": [{"type": "text", "text": NOTE_GO_ON}]})
+                continue
+            live["continued"] = 0
             uses = [b for b in content if b.get("type") == "tool_use"]
             if stop_reason != "tool_use" or not uses:
-                break
+                lacking = not_whole()
+                if lacking is None:
+                    break
+                # The plan is not whole yet: the turn goes on by itself to finish it, as
+                # long as each nudge brings it further.
+                left, note_text = lacking
+                if live.get("missing") is not None and left >= live["missing"]:
+                    status, note = chat_q.LIMIT, NOTE_LOOP
+                    harness["guard"] = "plan_not_whole"
+                    break
+                live["missing"] = left
+                harness["not_whole"] = harness.get("not_whole", 0) + 1
+                messages.append({"role": "user", "content": [{"type": "text", "text": note_text}]})
+                continue
             results: list[dict[str, Any]] = []
+            tripped = None
+            guard.start_round()
             for block in uses:
                 if lane.stop.is_set():
                     break
                 name = str(block.get("name") or "")
                 lane.publish("tool", {"tool": name})
                 calls += 1
-                if name in LOCAL_TOOLS:
+                if name in LOCAL_TOOLS or name == LEVEL_TOOL:
                     item: dict[str, Any] = {"tool": name, "ok": True}
                     text, is_error = local(name, block.get("input"), item)
                     item["ok"] = not is_error
@@ -1087,6 +1543,9 @@ def turn(
                                     "version": chat_results.concept_version(rt.engine, concept),
                                 },
                             )
+                # The same call with the same answer again, the same error again, or nothing
+                # new (``guards.LoopGuard``); text in the round never counts as progress.
+                tripped = guard.tool(name, block.get("input"), text, is_error) or tripped
                 tools.append(item)
                 lane.publish("tool_done", item)
                 results.append(
@@ -1099,6 +1558,11 @@ def turn(
                 )
             if lane.stop.is_set():
                 status, note = chat_q.STOPPED, NOTE_STOPPED
+                break
+            tripped = tripped or guard.end_round()
+            if tripped:
+                status, note = chat_q.LIMIT, NOTE_LOOP
+                harness["guard"] = tripped
                 break
             if rounds == ceilings()[0] - 1:  # one model call left: it rounds off
                 results.append({"type": "text", "text": NOTE_LAST_ROUND})
@@ -1113,7 +1577,20 @@ def turn(
         if after is not None and after.get("shown") and not live["worked"]:
             # Ordinary chat after the result: the function and its context end here.
             chat_q.end_function(rt.engine, session["id"])
-    view = _close(rt, run, answer, lane, status, note, error, parts, tools, cost, rounds)
+        if status in UNFINISHED and live["worked"] and (after or {}).get("concept_id"):
+            # A plan is never left half-written in silence: whatever stopped the turn (the
+            # loop guard, the backstop, the monthly cap, an error), what was written is in
+            # the concept, which stays open, and the note says how far it got and why.
+            covered = chat_results.coverage(
+                rt.engine, int(after["concept_id"]), today=day, horizon_end=horizon_end(day)
+            )
+            if covered["missing"]:
+                note = f"{NOTE_PLAN_PARTIAL}:{covered['written']}:{covered['weeks']}:{note}"
+    with contextlib.suppress(Exception):
+        _save_run(rt, run["id"], model=on["pick"]["model"], harness=harness)
+    view = _close(
+        rt, run, answer, lane, status, note, error, parts, tools, cost, rounds, harness["level"]
+    )
     log.info(
         "chat: turn %s %s after %d model calls, %d tools, $%.4f, %.1fs",
         answer["id"],
@@ -1128,7 +1605,7 @@ def turn(
         runner.check_budget(rt, cfg)
     if status != chat_q.FAILED:
         try:
-            summarize(rt, session["id"], cfg, model)
+            summarize(rt, session["id"], cfg, client)
         except Exception:
             log.exception("chat: rewriting the summary failed")
     return view
@@ -1146,6 +1623,7 @@ def _close(
     tools: list[dict[str, Any]],
     cost: float,
     rounds: int,
+    level: str | None = None,
 ) -> dict[str, Any]:
     """Store the answer, close the run row, audit, and tell whoever follows."""
     chat_q.finish(
@@ -1157,6 +1635,7 @@ def _close(
         status=status,
         note=note,
         run_id=run["id"],
+        level=level,
     )
     run_status = {chat_q.FAILED: "failed", chat_q.BUDGET: "budget"}.get(status, "done")
     _save_run(
@@ -1194,13 +1673,14 @@ def summary_prompt(rt) -> str | None:
     return prompts.clean(found["body_md"]) or None
 
 
-def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
+def summarize(rt, session_id: int, cfg, client: ModelClient | None = None) -> bool:
     """Fold the messages older than the newest ``chat_history`` into the session's rolling
     summary, once more than ``SUMMARY_SLACK`` lie beyond that window. One call without tools,
-    with the chat's model (no reasoning: it is a plain summary). Its cost is its own
+    on the light model level, or the chat's own model when light cannot run
+    (``_summary_model``; no reasoning: it is a plain summary). Its cost is its own
     ``coach_run`` row. True when the summary was rewritten."""
     session = chat_q.get_session(rt.engine, session_id)
-    if session is None or model is None:
+    if session is None:
         return False
     rows = [
         r
@@ -1220,14 +1700,17 @@ def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
         text = (row["text"] or "").strip()
         if text:
             lines.append(f"{who}: {text}")
-    provider = runner.provider_for(cfg, TASK)
-    model_name = runner.model_for(cfg, TASK)
+    found = _summary_model(rt, cfg, client)
+    if found is None:
+        return False
+    provider, model_name, model, level = found
     day = utc_now().astimezone(runner.zone(rt)).date()
     through = int(fold[-1]["seq"])
     try:
         with _LOCK:
             run = _new_run(rt, f"summary-{session_id}-{through}", day, model_name)
             _SUMMARIES.add(run["id"])
+        _save_run(rt, run["id"], harness={"level": level, "job": SUMMARY_JOB})
     except Exception:  # the same fold already ran (another turn got here first)
         return False
     try:
@@ -1237,6 +1720,42 @@ def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
     finally:
         with _LOCK:
             _SUMMARIES.discard(run["id"])
+
+
+_WARNED: set[str] = set()
+
+
+def _warn_once(key: str, message: str, *args: Any) -> None:
+    """A warning in the log, once per process for each ``key``."""
+    if key not in _WARNED:
+        _WARNED.add(key)
+        log.warning(message, *args)
+
+
+def _summary_model(rt, cfg, client: ModelClient | None) -> tuple[str, str, Any, str] | None:
+    """(provider, model, client, level) for the rolling summary: the light level, or the chat's own
+    model when the light level cannot run (no key, a client that cannot be made), with a
+    warning in the log once. None, also logged, when neither can."""
+    tried: list[str] = []
+    for picked in (runner_settings.level_choice(cfg, "light"), runner_settings.choice(cfg, TASK)):
+        provider = picked["provider"]
+        if client is None and not cfg.usable(provider):
+            tried.append(f"{picked['level']}: no key for {provider}")
+            continue
+        try:
+            model = runner._client(rt, client, provider)
+        except runner.RunnerError as exc:
+            tried.append(f"{picked['level']}: {exc}")
+            continue
+        if tried:
+            _warn_once(
+                "summary-fallback",
+                "chat: the summary runs on the chat's own model; the light level cannot (%s)",
+                "; ".join(tried),
+            )
+        return provider, picked["model"], model, picked["level"]
+    _warn_once("summary-none", "chat: no model can write the summary (%s)", "; ".join(tried))
+    return None
 
 
 def _summarize(rt, session, run, instruction, lines, through, provider, model_name, model) -> bool:

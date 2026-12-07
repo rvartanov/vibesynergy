@@ -69,6 +69,21 @@ def concept_version(engine: Engine, concept_id: int) -> str:
     return version(plan_concepts.get(engine, concept_id))
 
 
+def concept_content(engine: Engine, concept_id: int) -> str:
+    """A fingerprint of what the concept holds (its items, range, title and status), without
+    when it was written: the same write again leaves it as it was (the loop guard)."""
+    import hashlib
+    import json
+
+    found = plan_concepts.get(engine, concept_id)
+    body = json.dumps(
+        [found.get(k) for k in ("items", "start", "end", "title", "status")],
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(body.encode()).hexdigest()[:16]
+
+
 def _session_of(engine: Engine, concept: dict[str, Any]) -> int | None:
     """The chat session the concept's request message is in."""
     number = str(concept.get("request_ref") or "").partition(":")[2]
@@ -81,16 +96,25 @@ def _session_of(engine: Engine, concept: dict[str, Any]) -> int | None:
 
 
 def _not_while_answering(engine: Engine, concept: dict[str, Any]) -> int | None:
+    """The concept's own session; refused while the AI coach answers there or in another
+    session that works on the concept."""
     session_id = _session_of(engine, concept)
-    if session_id is not None and chat_q.running(engine, session_id) is not None:
-        raise ResultError(
-            "The AI coach is still working on this concept: wait for its answer.", "busy"
-        )
+    for sid in _sessions(session_id, *chat_q.concept_sessions(engine, concept["id"])):
+        if chat_q.running(engine, sid) is not None:
+            raise ResultError(
+                "The AI coach is still working on this concept: wait for its answer.", "busy"
+            )
     return session_id
 
 
 def _sessions(*ids: int | None) -> list[int]:
     return sorted({i for i in ids if i is not None})
+
+
+def _end_everywhere(engine: Engine, concept_id: int, *ids: int | None) -> None:
+    """The function ends on this concept in ``ids`` and in every session working on it."""
+    for sid in _sessions(*ids, *chat_q.concept_sessions(engine, concept_id)):
+        chat_q.end_function(engine, sid, concept_id)
 
 
 def is_kept(engine: Engine, concept_id: int) -> bool:
@@ -149,6 +173,31 @@ def build_cost(engine: Engine, concept: dict[str, Any]) -> float | None:
         ):
             total += float(row.cost_usd or 0.0)
     return round(total, 4)
+
+
+def coverage(engine: Engine, concept_id: int, *, today: date, horizon_end: date) -> dict:
+    """Is the concept whole (#382 step 3c): every week of its range, from start to goal, has
+    its week (phase) in the plan as it would be once applied. A week that has already ended
+    cannot be written and does not count. ``weeks``: how many it covers, ``written``: how
+    many have their week, ``missing``: the Mondays without one."""
+    from datetime import timedelta
+
+    concept = plan_concepts.get(engine, concept_id)
+    if concept["status"] != plan_concepts.OPEN:
+        return {"weeks": 0, "written": 0, "missing": []}
+    first = date.fromisoformat(concept["start"])
+    first -= timedelta(days=first.weekday())
+    last = date.fromisoformat(concept["end"])
+    preview = plan_concepts.preview(engine, concept_id, today=today, horizon_end=horizon_end)
+    written = {w["monday"] for w in preview.get("plan") or [] if w.get("phase")}
+    mondays = []
+    day = first
+    while day <= last:
+        if day + timedelta(days=6) >= today:  # not ended yet: it can still be written
+            mondays.append(day.isoformat())
+        day += timedelta(days=7)
+    missing = [m for m in mondays if m not in written]
+    return {"weeks": len(mondays), "written": len(mondays) - len(missing), "missing": missing}
 
 
 def concept_card(
@@ -297,8 +346,7 @@ def apply(
     if out.get("revision"):
         plan_model.mirror_soon(rt.jobs)
     saved = save_choices(rt, concept, today=today)
-    for sid in _sessions(session_id, own_session):
-        chat_q.end_function(rt.engine, sid, concept_id)
+    _end_everywhere(rt.engine, concept_id, session_id, own_session)
     return {
         "revision": out.get("revision"),
         "counts": out.get("counts"),
@@ -515,8 +563,7 @@ def keep(engine: Engine, concept_id: int, *, session_id: int | None = None) -> d
     plan_concepts.use_request(
         engine, concept.get("request_ref"), author="portal", concept_id=concept_id
     )
-    for sid in _sessions(session_id, own_session):
-        chat_q.end_function(engine, sid, concept_id)
+    _end_everywhere(engine, concept_id, session_id, own_session)
     return {"id": concept["id"], "status": concept["status"], "title": concept["title"]}
 
 
@@ -530,21 +577,18 @@ def set_aside(engine: Engine, concept_id: int, *, session_id: int | None = None)
     plan_concepts.use_request(
         engine, concept.get("request_ref"), author="portal", concept_id=concept_id
     )
-    for sid in _sessions(session_id, own_session):
-        chat_q.end_function(engine, sid, concept_id)
+    _end_everywhere(engine, concept_id, session_id, own_session)
     return {"id": concept["id"], "status": plan_concepts.DISCARDED}
 
 
 def kept(engine: Engine, limit: int = 5) -> list[dict[str, Any]]:
     """The open concepts made in the chat, newest first: the ones he kept (``kept``, to show
     again) and the ones left unfinished (a stop, an error or a ceiling; only to set aside).
-    The one the active function works on is not listed."""
-    session = chat_q.main_session(engine, create=False)
-    state = chat_q.active_function(session) if session else None
-    active = (state or {}).get("concept_id")
+    The ones an active function works on, in any session, are not listed."""
+    active = chat_q.active_concepts(engine)
     out = []
     for c in plan_concepts.listing(engine, plan_concepts.OPEN, limit=50):
-        if not made_in_chat(c) or c["id"] == active:
+        if not made_in_chat(c) or c["id"] in active:
             continue
         out.append(
             {

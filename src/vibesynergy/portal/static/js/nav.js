@@ -62,6 +62,8 @@ export const HOMES = [
     label: N("Coach"),
     tabs: [
       tab("coach", N("Messages"), "coach"),
+      // Extra conversations with the AI coach next to the main chat (#382 step 3c).
+      tab("chats", N("Conversations"), "coach/chats", []),
       tab("memory", N("Memory"), "coach/memory", []),
       // Methods & rules and the knowledge articles, until they are one page.
       tab("methods", N("Working method"), "coach/methods", ["coach"], [
@@ -167,6 +169,7 @@ export function locate(name, args = []) {
       return at("today", "diary"); // Today → Diary (#336); #/diary is unchanged
     case "coach":
       if (first === "memory") return at("coach", "memory");
+      if (first === "chats") return at("coach", "chats");
       if (first === "methods") return at("coach", "methods", "coach/methods");
       if (first === "knowledge") return at("coach", "methods", "coach/knowledge");
       if (first === "log") return at("coach", "log");

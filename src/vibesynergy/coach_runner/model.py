@@ -12,6 +12,7 @@ asks.
 from __future__ import annotations
 
 import contextlib
+import re
 from collections.abc import Callable
 from typing import Any, Protocol
 
@@ -81,12 +82,65 @@ CACHE_CONTROL = {
 
 class ModelError(Exception):
     """A call failed. ``retry`` says whether trying again later can help; ``usage`` is what
-    a call that broke off mid-stream had spent (the response's ``usage`` form), or None."""
+    a call that broke off mid-stream had spent (the response's ``usage`` form), or None.
+    ``context``: the request did not fit the model's context window (#382 step 3c).
+    ``cost_unknown``: the call may have been billed without saying for what (a timeout);
+    ``usage`` is then a conservative estimate."""
 
-    def __init__(self, message: str, *, retry: bool, usage: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        retry: bool,
+        usage: dict[str, Any] | None = None,
+        context: bool = False,
+        cost_unknown: bool = False,
+    ) -> None:
         super().__init__(message)
         self.retry = retry
         self.usage = usage
+        self.context = context
+        self.cost_unknown = cost_unknown
+
+
+# The stop reason of a response that ran into the end of the context window, and how a
+# provider words a request refused for being too long for it.
+CONTEXT_FULL = "model_context_window_exceeded"
+_TOO_LONG = re.compile(
+    r"prompt is too long|context.?(length|window)|maximum context|too many (input )?tokens",
+    re.IGNORECASE,
+)
+
+
+def too_long(text: Any) -> bool:
+    """Whether a refusal says the request does not fit the context window."""
+    return bool(_TOO_LONG.search(str(text or "")))
+
+
+def estimate(body: Any, asked: int | None) -> dict[str, int]:
+    """A conservative usage for a call whose cost is not known: everything sent as input
+    (about three characters a token) and the whole output asked for."""
+    import json
+
+    sent = len(json.dumps(body, default=str)) // 3
+    return {"input_tokens": sent, "output_tokens": int(asked or UNKNOWN_OUTPUT)}
+
+
+UNKNOWN_OUTPUT = 16_000  # the output counted for a lost call that asked for no number
+
+
+# What a request asks per response when the model's own output limit is not known (#382
+# step 3c): the Messages API needs a number, so it asks high; a model with a lower limit
+# refuses with its own maximum (``accepted_limit``) and the call is made again with that.
+# The OpenAI format sends no number then: the provider's own maximum holds.
+ASK_OUTPUT = 128_000
+_LIMIT_SAID = re.compile(r"max_tokens:?\s*\d+\s*>\s*(\d+)")
+
+
+def accepted_limit(error: Exception) -> int | None:
+    """The most output a model takes, when a refusal of ``max_tokens`` says it."""
+    found = _LIMIT_SAID.search(str(error))
+    return int(found.group(1)) if found else None
 
 
 class ModelClient(Protocol):
@@ -200,7 +254,7 @@ class AnthropicClient:
             raise ModelError("rate limited by the API (429)", retry=True) from exc
         except sdk.BadRequestError as exc:
             message = f"the API refused the request (400): {exc.message}"
-            raise ModelError(message, retry=False) from exc
+            raise ModelError(message, retry=False, context=too_long(exc.message)) from exc
         except sdk.APIStatusError as exc:
             retry = exc.status_code >= 500 or exc.status_code in (408, 409)
             raise ModelError(f"API error {exc.status_code}", retry=retry) from exc
@@ -285,11 +339,16 @@ class OpenAICompatClient:
         provider: str = "openai",
         cache_key: str | None = None,
         local_hints: bool = False,
+        streaming: bool | None = None,
     ) -> None:
         import requests
 
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._key = api_key
+        # Streamed (#382 step 3c), so a long answer is not lost to a timeout: the read
+        # timeout runs between pieces, not over the whole answer. An injected ``http``
+        # answers in one piece unless asked otherwise.
+        self._streaming = http is None if streaming is None else streaming
         self._http = http or requests.post
         self._requests = requests
         self._provider = provider
@@ -419,6 +478,14 @@ class OpenAICompatClient:
         }
 
     def create(self, request: dict[str, Any]) -> dict[str, Any]:
+        return self.stream(request, lambda _text: None)
+
+    def stream(
+        self,
+        request: dict[str, Any],
+        on_text: Callable[[str], None],
+        stop: Callable[[], bool] | None = None,
+    ) -> dict[str, Any]:
         headers = {"Content-Type": "application/json"}
         if self._key:
             headers["Authorization"] = f"Bearer {self._key}"
@@ -428,8 +495,26 @@ class OpenAICompatClient:
         if self._provider == "openai" and "max_tokens" in body:
             # OpenAI's reasoning models refuse max_tokens; every OpenAI model takes this.
             body["max_completion_tokens"] = body.pop("max_tokens")
+        asked = request.get("max_tokens")
+        if self._streaming:
+            body["stream"] = True
+            if self._provider in ("openai", "xai"):
+                body["stream_options"] = {"include_usage": True}
         try:
-            response = self._http(self._url, json=body, headers=headers, timeout=600)
+            if self._streaming:
+                response = self._http(
+                    self._url, json=body, headers=headers, timeout=(15, 300), stream=True
+                )
+            else:
+                response = self._http(self._url, json=body, headers=headers, timeout=600)
+        except self._requests.Timeout as exc:
+            # Sent, maybe billed, no answer: its cost is not known, so it counts high.
+            raise ModelError(
+                "the API did not answer in time",
+                retry=True,
+                usage=estimate(body, asked),
+                cost_unknown=True,
+            ) from exc
         except self._requests.RequestException as exc:
             raise ModelError("could not reach the API", retry=True) from exc
         status = getattr(response, "status_code", 200)
@@ -443,15 +528,75 @@ class OpenAICompatClient:
             text = getattr(response, "text", "")[:200]
             if status == 400 and "tool" in text.lower() and "support" in text.lower():
                 raise ModelError(NO_TOOLS, retry=False)
-            raise ModelError(f"API error {status}: {text}", retry=status >= 500)
+            raise ModelError(
+                f"API error {status}: {text}",
+                retry=status >= 500,
+                context=status in (400, 413) and too_long(text),
+            )
+        kind = str((getattr(response, "headers", None) or {}).get("content-type") or "")
         try:
-            return self.from_openai(response.json())
+            if self._streaming and "event-stream" in kind:
+                return self._read_stream(response, on_text, stop)
+            answer = self.from_openai(response.json())
+        except self._requests.RequestException as exc:
+            raise ModelError(
+                BROKE_OFF, retry=True, usage=estimate(body, asked), cost_unknown=True
+            ) from exc
         except (ValueError, AttributeError, KeyError, TypeError, IndexError) as exc:
             # A 200 with an HTML page, an empty body or another shape (seen with local servers).
             raise ModelError(
                 f"the API answered in a form that could not be read ({type(exc).__name__})",
                 retry=True,
             ) from exc
+        for block in answer["content"]:
+            if block.get("type") == "text":
+                on_text(block["text"])
+        return answer
+
+    @staticmethod
+    def _read_stream(
+        response, on_text: Callable[[str], None], stop: Callable[[], bool] | None
+    ) -> dict[str, Any]:
+        """A streamed Chat Completions answer, put together as one ``from_openai`` body."""
+        text: list[str] = []
+        calls: dict[int, dict[str, Any]] = {}
+        finish: str | None = None
+        usage: dict[str, Any] = {}
+        for event in ResponsesClient._events(response):
+            if event.get("usage"):
+                usage = event["usage"]
+            for choice in event.get("choices") or []:
+                delta = choice.get("delta") or {}
+                if delta.get("content"):
+                    text.append(delta["content"])
+                    on_text(delta["content"])
+                for call in delta.get("tool_calls") or []:
+                    found = calls.setdefault(
+                        int(call.get("index") or 0), {"id": None, "name": "", "arguments": ""}
+                    )
+                    fn = call.get("function") or {}
+                    found["id"] = call.get("id") or found["id"]
+                    found["name"] += fn.get("name") or ""
+                    found["arguments"] += fn.get("arguments") or ""
+                finish = choice.get("finish_reason") or finish
+            if stop is not None and stop():
+                answer = OpenAICompatClient.from_openai(
+                    {"choices": [{"message": {"content": "".join(text)}}], "usage": usage}
+                )
+                return {**answer, "stop_reason": STOPPED}
+        message: dict[str, Any] = {"content": "".join(text) or None}
+        if calls:
+            message["tool_calls"] = [
+                {
+                    "id": c["id"],
+                    "type": "function",
+                    "function": {"name": c["name"], "arguments": c["arguments"]},
+                }
+                for _, c in sorted(calls.items())
+            ]
+        return OpenAICompatClient.from_openai(
+            {"choices": [{"message": message, "finish_reason": finish}], "usage": usage}
+        )
 
 
 class ResponsesClient:
@@ -652,7 +797,10 @@ class ResponsesClient:
         if status == 400 and "tool" in code and "support" in code:
             return ModelError(NO_TOOLS, retry=False)
         label = f" ({code})" if code.replace("_", "").isalnum() else ""
-        return ModelError(f"API error {status}{label}", retry=status >= 500 or status == 0)
+        full = status in (400, 413) and too_long(f"{code} {error.get('message') or ''}")
+        return ModelError(
+            f"API error {status}{label}", retry=status >= 500 or status == 0, context=full
+        )
 
     @classmethod
     def _lines(cls, response) -> Any:

@@ -1,10 +1,12 @@
 """The chat with the AI coach: sessions and messages (#382 step 3a, #124).
 
 One **main** session, continuous and permanent: the same conversation whatever page the
-athlete opens it from. It is made on first use; ``kind = extra`` sessions are for later
-(#382 step 3c) and use the same tables. A message keeps its text, its order (``seq``), the
-page it was sent from, and for an answer of the AI coach what it did in that turn (tools, in
-plain labels), its cost and its status.
+athlete opens it from. It is made on first use. **Extra** sessions (``kind = extra``, #382
+step 3c) are started on their own page, with a title (given, or the start of the first
+message); they use the same tables, can be set aside (hidden, restorable) and are never
+deleted, because plan concepts and changes refer to their messages. A message keeps its
+text, its order (``seq``), the page it was sent from, and for an answer of the AI coach what
+it did in that turn (tools, in plain labels), its cost, its model level and its status.
 
 The text is the athlete's private data: it stays in the database and is sent only to the
 configured AI provider. The audit log records that a message was sent (session, order,
@@ -22,6 +24,7 @@ from vibesynergy.core.timeutil import utc_now
 from vibesynergy.store.schema import audit_log, chat_message, chat_session, plan_chat_change
 
 MAIN = "main"
+EXTRA = "extra"
 USER = "user"
 ASSISTANT = "assistant"
 RUNNING, DONE, FAILED, STOPPED, LIMIT, BUDGET = (
@@ -37,6 +40,9 @@ MAX_CHARS = 4000  # one message of the athlete
 PAGE_CHARS = 160  # the page context: its address and its heading
 PAGE_SIZE = 20  # messages per page of history
 MAX_PAGE_SIZE = 100
+TITLE_CHARS = 80  # an extra session's title
+INDEX_SIZE = 8  # extra sessions in the main session's index
+INDEX_SUMMARY_CHARS = 400  # of each session's rolling summary in an index
 
 
 class ChatError(ValueError):
@@ -54,6 +60,34 @@ class ChatError(ValueError):
 
 class Busy(ChatError):
     """The AI coach is still answering the previous message in this session."""
+
+
+ELSEWHERE = "This concept is open in another conversation: go on with it there."
+
+
+class Elsewhere(ChatError):
+    """A function would work on a concept that is open in another session (#382 step 3c)."""
+
+    def __init__(self) -> None:
+        super().__init__(ELSEWHERE, "elsewhere")
+
+
+def _claim_concept(conn: Any, session_id: int, state: dict[str, Any] | None, now: Any) -> None:
+    """Inside the transaction that just wrote ``state`` for this session: refuse (rolling it
+    back) when its concept is open in another session. The write comes first, so two
+    sessions cannot both pass: the second waits for the first and then sees it."""
+    concept = (state or {}).get("concept_id")
+    if not concept:
+        return
+    rows = conn.execute(
+        select(chat_session).where(
+            chat_session.c.function.is_not(None), chat_session.c.id != session_id
+        )
+    ).mappings()
+    for row in rows:
+        other = active_function(row, now)
+        if other and other.get("concept_id") == int(concept):
+            raise Elsewhere()
 
 
 def _iso(value: Any) -> str | None:
@@ -93,7 +127,138 @@ def session_view(row: Any) -> dict[str, Any]:
         "last_used_at": _iso(row["last_used_at"]),
         "summary_through": row["summary_through"],
         "function": active_function(row),
+        "set_aside_at": _iso(row.get("set_aside_at")),
     }
+
+
+def clean_title(title: Any) -> str | None:
+    """An extra session's title: one line, at most ``TITLE_CHARS``; empty is none."""
+    value = " ".join(str(title or "").split())
+    if len(value) > TITLE_CHARS:
+        cut = value[: TITLE_CHARS - 1].rsplit(" ", 1)[0] or value[: TITLE_CHARS - 1]
+        value = cut.rstrip(" ,.;:") + "…"
+    return value or None
+
+
+def new_session(engine: Engine, title: Any = None, *, author: str = "user") -> dict[str, Any]:
+    """Start an extra session (its title, or none until the first message gives one)."""
+    now = utc_now()
+    with engine.begin() as conn:
+        session_id = conn.execute(
+            chat_session.insert()
+            .values(kind=EXTRA, title=clean_title(title), created_at=now, last_used_at=now)
+            .returning(chat_session.c.id)
+        ).scalar_one()
+        conn.execute(
+            audit_log.insert().values(
+                at=now,
+                actor="portal",
+                action="chat.session.new",
+                author=author,
+                target=f"chat_session:{session_id}",
+                detail={"session_id": session_id},
+            )
+        )
+    return get_session(engine, session_id) or {}
+
+
+def extra_session(engine: Engine, session_id: Any) -> dict[str, Any] | None:
+    """An extra session by its id (set aside or not), or None."""
+    try:
+        number = int(session_id)
+    except (TypeError, ValueError):
+        return None
+    found = get_session(engine, number)
+    return found if found is not None and found["kind"] == EXTRA else None
+
+
+def set_aside(engine: Engine, session_id: int, aside: bool, *, author: str = "user") -> dict:
+    """Set an extra session aside (hidden from the list and from the main session's index)
+    or bring it back. Refused with ``Busy`` while the AI coach answers in it; raises
+    LookupError for no such extra session."""
+    found = extra_session(engine, session_id)
+    if found is None:
+        raise LookupError(session_id)
+    if aside and running(engine, found["id"]) is not None:
+        raise Busy("The AI coach is still answering in this conversation.")
+    now = utc_now()
+    with engine.begin() as conn:
+        conn.execute(
+            update(chat_session)
+            .where(chat_session.c.id == found["id"])
+            .values(set_aside_at=now if aside else None)
+        )
+        conn.execute(
+            audit_log.insert().values(
+                at=now,
+                actor="portal",
+                action="chat.session.aside" if aside else "chat.session.restore",
+                author=author,
+                target=f"chat_session:{found['id']}",
+                detail={"session_id": found["id"]},
+            )
+        )
+    return get_session(engine, found["id"]) or {}
+
+
+def sessions(engine: Engine, *, aside: bool | None = False, limit: int = 100) -> list[dict]:
+    """The extra sessions, last used first, each with its number of messages: those in use
+    (``aside`` False), those set aside (True) or all (None)."""
+    count = (
+        select(func.count())
+        .where(chat_message.c.session_id == chat_session.c.id)
+        .scalar_subquery()
+        .label("messages")
+    )
+    query = select(chat_session, count).where(chat_session.c.kind == EXTRA)
+    if aside is True:
+        query = query.where(chat_session.c.set_aside_at.is_not(None))
+    elif aside is False:
+        query = query.where(chat_session.c.set_aside_at.is_(None))
+    query = query.order_by(chat_session.c.last_used_at.desc(), chat_session.c.id.desc())
+    with engine.connect() as conn:
+        rows = list(conn.execute(query.limit(min(max(int(limit), 1), 500))).mappings())
+    return [{**session_view(r), "messages": int(r["messages"] or 0)} for r in rows]
+
+
+def _snippet(text: Any, size: int) -> str:
+    value = " ".join(str(text or "").split())
+    return value if len(value) <= size else value[: size - 1].rstrip() + "…"
+
+
+def index(engine: Engine, session: dict[str, Any]) -> list[dict[str, Any]]:
+    """What a session knows of the other sessions (#382 step 3c), short: the main session
+    sees the newest extra sessions in use; an extra session sees the main session. Each with
+    its title, when it was last used, its number of messages and the start of its rolling
+    summary; the read tool (``history``) gives more."""
+    if session.get("kind") == MAIN:
+        found = sessions(engine, aside=False, limit=INDEX_SIZE)
+        ids = [s["id"] for s in found]
+    else:
+        main = main_session(engine, create=False)
+        if main is None:
+            return []
+        found = [{**session_view(main), "messages": None}]
+        ids = [main["id"]]
+    if not ids:
+        return []
+    with engine.connect() as conn:
+        summaries = dict(
+            conn.execute(
+                select(chat_session.c.id, chat_session.c.summary).where(chat_session.c.id.in_(ids))
+            ).all()
+        )
+    return [
+        {
+            "id": s["id"],
+            "kind": s["kind"],
+            "title": s["title"],
+            "last_used_at": s["last_used_at"],
+            "messages": s["messages"],
+            "summary": _snippet(summaries.get(s["id"]), INDEX_SUMMARY_CHARS) or None,
+        }
+        for s in found
+    ]
 
 
 def message_view(row: Any) -> dict[str, Any]:
@@ -109,6 +274,7 @@ def message_view(row: Any) -> dict[str, Any]:
         "note": row["note"],
         "page": row["page"],
         "form": row.get("form"),
+        "level": row.get("level"),
         "at": _iso(row["created_at"]),
         "updated_at": _iso(row["updated_at"]),
     }
@@ -145,6 +311,26 @@ def get_message(engine: Engine, message_id: int) -> dict[str, Any] | None:
     with engine.connect() as conn:
         row = (
             conn.execute(select(chat_message).where(chat_message.c.id == message_id))
+            .mappings()
+            .first()
+        )
+    return dict(row) if row else None
+
+
+def last_answer(engine: Engine, session_id: int, before_id: int) -> dict[str, Any] | None:
+    """The AI coach's newest answer in the session before message ``before_id``, or None."""
+    with engine.connect() as conn:
+        row = (
+            conn.execute(
+                select(chat_message)
+                .where(
+                    chat_message.c.session_id == session_id,
+                    chat_message.c.role == ASSISTANT,
+                    chat_message.c.id < before_id,
+                )
+                .order_by(chat_message.c.seq.desc())
+                .limit(1)
+            )
             .mappings()
             .first()
         )
@@ -223,12 +409,14 @@ def start_turn(
                 ).scalar_one()
             )
         values: dict[str, Any] = {"last_used_at": now}
+        session_row = (
+            conn.execute(select(chat_session).where(chat_session.c.id == session_id))
+            .mappings()
+            .first()
+        )
+        if session_row is not None and session_row["kind"] == EXTRA and not session_row["title"]:
+            values["title"] = clean_title(value)  # an extra session is named by its start
         if form and form.get("function"):
-            session_row = (
-                conn.execute(select(chat_session).where(chat_session.c.id == session_id))
-                .mappings()
-                .first()
-            )
             current = active_function(session_row, now)
             if current is not None and current["id"] == form["function"]:
                 # Answers to the same function (its question form): the function goes on
@@ -243,6 +431,7 @@ def start_turn(
                     form["function"], now, ids[0], form.get("concept_id"), BY_ATHLETE
                 )
         conn.execute(update(chat_session).where(chat_session.c.id == session_id).values(**values))
+        _claim_concept(conn, session_id, values.get("function"), now)
         conn.execute(
             audit_log.insert().values(
                 at=now,
@@ -337,13 +526,15 @@ def set_function(
     by: str = BY_COACH,
 ) -> dict[str, Any] | None:
     """Make ``function_id`` the active function of the session (None: none is). The
-    concept it works on, when known, is kept with it; ``by``: who started it."""
+    concept it works on, when known, is kept with it; ``by``: who started it. Raises
+    ``Elsewhere`` when that concept is open in another session."""
     now = utc_now()
     state = _function_state(function_id, now, message_id, concept_id, by) if function_id else None
     with engine.begin() as conn:
         conn.execute(
             update(chat_session).where(chat_session.c.id == session_id).values(function=state)
         )
+        _claim_concept(conn, session_id, state, now)
     return state
 
 
@@ -457,11 +648,74 @@ def _with_undone(engine: Engine, views: list[dict[str, Any]]) -> list[dict[str, 
     return views
 
 
-def history(engine: Engine, *, before: int | None = None, limit: int = PAGE_SIZE) -> dict:
-    """The main session for MCP (``vibesynergy_chat_history``): the session, its rolling
-    summary and a page of messages."""
-    session = main_session(engine, create=False)
+def history(
+    engine: Engine,
+    *,
+    session_id: int | None = None,
+    before: int | None = None,
+    limit: int = PAGE_SIZE,
+) -> dict:
+    """A session for MCP (``vibesynergy_chat_history``): the session, its rolling summary
+    and a page of messages; the main session without ``session_id``. Raises LookupError
+    for no such session."""
+    if session_id is None:
+        session = main_session(engine, create=False)
+    else:
+        session = get_session(engine, int(session_id))
+        if session is None:
+            raise LookupError(session_id)
     if session is None:
         return {"session": None, "summary": None, "messages": [], "has_more": False}
     found = page(engine, session["id"], before=before, limit=limit)
     return {"session": session_view(session), "summary": session["summary"], **found}
+
+
+def session_list(engine: Engine) -> dict[str, Any]:
+    """Every session for MCP: the main one and the extra ones (also those set aside), each
+    with its title, dates, number of messages and the start of its rolling summary."""
+    main = main_session(engine, create=False)
+    extra = sessions(engine, aside=None, limit=500)
+    ids = [s["id"] for s in extra] + ([main["id"]] if main else [])
+    with engine.connect() as conn:
+        summaries = (
+            dict(
+                conn.execute(
+                    select(chat_session.c.id, chat_session.c.summary).where(
+                        chat_session.c.id.in_(ids)
+                    )
+                ).all()
+            )
+            if ids
+            else {}
+        )
+    out = [{**session_view(main), "messages": None}] if main else []
+    out += extra
+    for item in out:
+        item["summary"] = _snippet(summaries.get(item["id"]), INDEX_SUMMARY_CHARS) or None
+    return {"sessions": out}
+
+
+def _concepts_at_work(engine: Engine) -> dict[int, list[int]]:
+    """Per concept an active function works on now: the sessions it is active in."""
+    with engine.connect() as conn:
+        rows = list(
+            conn.execute(
+                select(chat_session).where(chat_session.c.function.is_not(None))
+            ).mappings()
+        )
+    out: dict[int, list[int]] = {}
+    for row in rows:
+        state = active_function(row)
+        if state and state.get("concept_id"):
+            out.setdefault(int(state["concept_id"]), []).append(int(row["id"]))
+    return out
+
+
+def active_concepts(engine: Engine) -> set[int]:
+    """The concepts an active function works on now, in any session."""
+    return set(_concepts_at_work(engine))
+
+
+def concept_sessions(engine: Engine, concept_id: int) -> list[int]:
+    """The sessions where a function works on this concept now."""
+    return sorted(_concepts_at_work(engine).get(int(concept_id), []))

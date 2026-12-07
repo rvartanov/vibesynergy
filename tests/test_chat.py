@@ -730,9 +730,10 @@ def test_a_restart_closes_the_cut_off_run_row(rt):
     assert row.finished_at is not None
 
 
-def test_a_turn_ends_at_its_input_ceiling(rt, monkeypatch):
+def test_a_turn_ends_at_an_input_ceiling_when_one_is_set(rt):
+    """No ceiling by default (#382 step 3c); one set in config.toml still holds."""
+    rt.settings = replace(rt.settings, coach_runner={"chat_max_input_tokens": 1500})
     enable(rt)
-    monkeypatch.setattr(runner_settings, "DEFAULT_CHAT_MAX_INPUT_TOKENS", 1500)
     model = FakeModel(
         tool_use("vibesynergy_chat_history", {}, 1, text="Even kijken."),
         tool_use("vibesynergy_chat_history", {}, 2),
