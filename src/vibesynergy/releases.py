@@ -1466,6 +1466,20 @@ ITEMS: tuple[Item, ...] = (
         "applies it himself in the portal. No new MCP tools.",
     ),
     Item(
+        "382-chat-sessions",
+        "you",
+        "Start separate conversations with your AI coach under Coach → Conversations, next to "
+        "the main chat; the main chat knows what you discussed there. Settings → AI coach "
+        "now has three model levels (light, standard, heavy) that every task runs on, and "
+        "your AI coach in the chat goes up to heavy itself when a question needs it.",
+    ),
+    Item(
+        "382-ai-chat-sessions",
+        "ai",
+        "vibesynergy_chat_history takes a session_id for an extra session and lists every "
+        "session with list_sessions; each answer carries its model level.",
+    ),
+    Item(
         "325-closing-line",
         "you",
         "Every text VibeSynergy publishes on Strava or Garmin now ends with a link to "

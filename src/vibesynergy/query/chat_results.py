@@ -458,13 +458,11 @@ def set_aside(engine: Engine, concept_id: int, *, session_id: int | None = None)
 def kept(engine: Engine, limit: int = 5) -> list[dict[str, Any]]:
     """The open concepts made in the chat, newest first: the ones he kept (``kept``, to show
     again) and the ones left unfinished (a stop, an error or a ceiling; only to set aside).
-    The one the active function works on is not listed."""
-    session = chat_q.main_session(engine, create=False)
-    state = chat_q.active_function(session) if session else None
-    active = (state or {}).get("concept_id")
+    The ones an active function works on, in any session, are not listed."""
+    active = chat_q.active_concepts(engine)
     out = []
     for c in plan_concepts.listing(engine, plan_concepts.OPEN, limit=50):
-        if not made_in_chat(c) or c["id"] == active:
+        if not made_in_chat(c) or c["id"] in active:
             continue
         out.append(
             {

@@ -371,13 +371,17 @@ favicon of the connector's site instead, is up to the app.
   `task="insight"` with `activity_id` writes that activity's public insight again (#158), with
   its own idempotency key: the newest wins, the earlier entry stays in the coach log. The
   same redo runs by itself when the workout's texts change after its insight (#114).
-- The chat (#382): `vibesynergy_chat_history(before?, limit?)` (`read`) is the athlete's chat
-  with the AI coach in VibeSynergy, the main session: its rolling summary of the older
-  conversation and a page of messages, oldest first (at most 100; `before` is a message's
-  `seq`, `has_more` says whether older ones exist). Each message has its role, text and the
-  portal page it was sent from; an answer also its status (`done`, `running`, `stopped`,
-  `limit`, `budget` or `failed`), its cost and the tools used in that turn, with the undo of a
-  change it applied. `session` is null while the chat was never used.
+- The chat (#382): `vibesynergy_chat_history(session_id?, before?, limit?, list_sessions?)`
+  (`read`) is the athlete's chat with the AI coach in VibeSynergy: the main session, or with
+  `session_id` an extra session he started under Coach → Conversations; its rolling summary
+  of the older conversation and a page of messages, oldest first (at most 100; `before` is a
+  message's `seq`, `has_more` says whether older ones exist). Each message has its role,
+  text and the portal page it was sent from; an answer also its status (`done`, `running`,
+  `stopped`, `limit`, `budget` or `failed`), its cost, its model level and the tools used in
+  that turn, with the undo of a change it applied. `session` is null while the chat was never
+  used. `list_sessions=true` lists every session instead (main and extra, also those set
+  aside) with its id, title, dates, number of messages and the start of its summary. The
+  chat's own AI coach uses the same tool to read another session.
 - Task instructions: `vibesynergy_coach_prompt(job, include_context?, date?, activity_ids?)`
   (`read`; `job` is one of the harness's model tasks, e.g. `morning`, `evening`, `weekly` or
   `insight`) returns what the coach inside VibeSynergy gets for that task, from the same

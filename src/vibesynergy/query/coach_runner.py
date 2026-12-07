@@ -53,6 +53,17 @@ def overview(rt) -> dict[str, Any]:
         "reasoning_defaults": {
             task: runner_settings.default_reasoning(cfg, task) for task in runner_settings.TASKS
         },
+        # The three model levels (#382 step 3c): each a provider, a model and a reasoning
+        # level; every task points to one, or keeps its own choice.
+        "levels": cfg.levels,
+        "level_names": list(runner_settings.LEVELS),
+        "level_reasoning_defaults": {
+            level: runner_settings.level_reasoning(cfg, level) for level in runner_settings.LEVELS
+        },
+        "task_level_defaults": {
+            task: runner_settings.TASK_LEVELS.get(task, "standard")
+            for task in runner_settings.TASKS
+        },
         "max_turns": cfg.max_turns,
         "max_output_tokens": cfg.max_output_tokens,
         "usage": {**used, "share": round(used["cost_usd"] / cap, 4) if cap else None},
@@ -241,8 +252,10 @@ def report(rt, entry_id: int, tr=None) -> dict[str, Any]:
 
 
 def harness_tasks(rt) -> list[dict[str, Any]]:
-    """Every registry task with its switch, schedule, provider, model and last run."""
+    """Every registry task with its switch, schedule, model level, provider, model and last
+    run."""
     data = overview(rt)
+    cfg = runner_settings.load(rt)
     out = []
     for entry in data["registry"]:
         task = entry["id"]
@@ -254,13 +267,24 @@ def harness_tasks(rt) -> list[dict[str, Any]]:
                 **entry,
                 "on": sched["on"] if sched else spec.get("on", True),
                 "schedule": sched,
-                "provider": spec.get("provider"),
-                "model": spec.get("model"),
-                "reasoning": spec.get("reasoning") or data["reasoning_defaults"].get(task),
+                **_runs_on(cfg, task, spec),
                 "last_run": run,
             }
         )
     return out
+
+
+def _runs_on(cfg, task: str, spec: dict[str, Any]) -> dict[str, Any]:
+    """The level, provider, model and reasoning level a task runs on now."""
+    if task not in runner_settings.TASKS:
+        return {"level": None, "provider": spec.get("provider"), "model": spec.get("model")}
+    found = runner_settings.choice(cfg, task)
+    return {
+        "level": found["level"],
+        "provider": found["provider"],
+        "model": found["model"],
+        "reasoning": found["reasoning"],
+    }
 
 
 def harness_runs(rt, task: str | None = None, limit: int = 10) -> list[dict[str, Any]]:

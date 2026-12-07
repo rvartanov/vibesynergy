@@ -301,6 +301,7 @@ def test_settings_saved_before_keep_working(rt) -> None:
     )
     cfg = runner_settings.load(rt)
     assert cfg.tasks["weekly"] == {
+        "level": "own",  # another model than its level's: kept as its own (#382 step 3c)
         "provider": "anthropic",
         "model": "claude-sonnet-5",
         "reasoning": "",

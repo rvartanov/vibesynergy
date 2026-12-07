@@ -526,8 +526,8 @@ def _sums(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def report(rt, start: datetime, end: datetime | None = None) -> dict[str, Any]:
-    """Per task, provider and reasoning level: runs, input, cache write and read tokens,
-    cost and hit rate; the keep-warm calls with their cost against the writes they saved;
+    """Per task, provider, model level and reasoning level: runs, input, cache write and read
+    tokens, cost and hit rate; the keep-warm calls with their cost against the writes they saved;
     and when the shared prefix was written again, with the parts that changed."""
     from vibesynergy.store.schema import coach_run
 
@@ -545,14 +545,22 @@ def report(rt, start: datetime, end: datetime | None = None) -> dict[str, Any]:
                 .order_by(coach_run.c.started_at, coach_run.c.id)
             ).mappings()
         ]
-    groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = {}
     for row in rows:
         harness = row.get("harness") if isinstance(row.get("harness"), dict) else {}
-        level = str(harness.get("reasoning") or "")  # the reasoning level (#291)
-        groups.setdefault((row["job"], _provider(row), level), []).append(row)
+        # The model level (#382 step 3c) and the reasoning level (#291).
+        tier = str(harness.get("level") or "")
+        level = str(harness.get("reasoning") or "")
+        groups.setdefault((row["job"], _provider(row), tier, level), []).append(row)
     jobs = [
-        {"job": job, "provider": provider, "reasoning": level or None, **_sums(found)}
-        for (job, provider, level), found in sorted(groups.items())
+        {
+            "job": job,
+            "provider": provider,
+            "level": tier or None,
+            "reasoning": level or None,
+            **_sums(found),
+        }
+        for (job, provider, tier, level), found in sorted(groups.items())
     ]
     warm = [r for r in rows if r["job"] == KEEP_WARM_JOB]
     real = [r for r in rows if r["job"] != KEEP_WARM_JOB]

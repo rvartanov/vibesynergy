@@ -195,12 +195,22 @@ def get_run(rt, job: str, run_key: str) -> dict[str, Any] | None:
 
 
 def model_for(cfg, job: str) -> str:
-    """The model chosen in Coach → Settings for this task."""
-    return cfg.tasks[job]["model"] if job in cfg.tasks else cfg.models["coach"]
+    """The model this task runs on: its model level's (#382 step 3c) or its own choice, from
+    Settings → AI coach."""
+    if job not in cfg.tasks:
+        return cfg.models["coach"]
+    return runner_settings.choice(cfg, job)["model"]
 
 
 def provider_for(cfg, job: str) -> str:
-    return cfg.tasks[job]["provider"] if job in cfg.tasks else "anthropic"
+    if job not in cfg.tasks:
+        return "anthropic"
+    return runner_settings.choice(cfg, job)["provider"]
+
+
+def level_for(cfg, job: str) -> str | None:
+    """The model level this task runs on (light, standard, heavy or own), for the run log."""
+    return runner_settings.choice(cfg, job)["level"] if job in cfg.tasks else None
 
 
 def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[dict, bool]:
@@ -920,6 +930,7 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
     options = request_options(provider, model_name, reasoning, spec)
     harness: dict[str, Any] = {
         "version": contract.HARNESS_VERSION,
+        "level": level_for(cfg, job),
         "reasoning": reasoning,
         "stamp": stamp,
         "rules": prompts.RULES_VERSION,

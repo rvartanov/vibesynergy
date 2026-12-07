@@ -24,8 +24,10 @@ class RunnerChange(BaseModel):
     monthly_cap_usd: float | None = None
     schedule: dict[str, dict[str, Any]] | None = None
     models: dict[str, str] | None = None
-    # {"provider", "model", "reasoning"} per task; bool: an event task's "on"
+    # {"level", "provider", "model", "reasoning"} per task; bool: an event task's "on"
     tasks: dict[str, dict[str, str | bool]] | None = None
+    # {"provider", "model", "reasoning"} per model level (#382 step 3c)
+    levels: dict[str, dict[str, str]] | None = None
     local_url: str | None = None
     # {"limited": the tick box, "max_runs": updates per day, "collapse_minutes": the wait, #260}
     advice: dict[str, int | bool] | None = None

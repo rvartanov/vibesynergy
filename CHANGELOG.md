@@ -13,6 +13,16 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Conversations and model levels (#382, step 3c): under Coach → Conversations you start
+  separate conversations with your AI coach next to the main chat, in the same chat window
+  (making a plan works there too); the main chat knows what you discussed in them, and a
+  conversation can be set aside and brought back (nothing is deleted). Settings → AI coach
+  has three model levels, light, standard and heavy, each a model with a reasoning level;
+  every task runs on one (or keeps its own model), and your settings from before carry over
+  without loss. In the chat your AI coach starts on standard and goes up to heavy itself
+  when a question needs it; making a plan runs on heavy. Each answer's cost line shows its
+  level, and the cost report groups by level. For AI apps, `vibesynergy_chat_history` takes
+  a `session_id` and lists the sessions with `list_sessions`.
 - Make my plan in the chat (#382, step 3b): the plan builder page has a short request block
   (your own words and a few choices: race or none, how long, training days, time a week,
   method or "let the AI coach choose", and the sports only without a race; a race brings its

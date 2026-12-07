@@ -154,6 +154,7 @@ const SUBPAGES = {
   knowledge: async (view, ctx) => (await import("../coach_knowledge.js")).renderKnowledge(view, ctx),
   methods: async (view, ctx) => (await import("../coach_knowledge.js")).renderMethods(view, ctx),
   log: async (view, ctx) => (await import("../coach_log.js")).renderLog(view, ctx),
+  chats: async (view, ctx) => (await import("../coach_chats.js")).renderChats(view, ctx),
   memory: (view, { stale }) =>
     renderSection(view, stale, "memory", t("What your AI coach keeps about you. It reads this before every piece of advice; only you can change it."), coachMemory),
   tasks: (view, { stale, share }) =>

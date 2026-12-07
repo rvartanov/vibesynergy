@@ -1904,6 +1904,8 @@ chat_session = Table(
     # The function active in the session (#382 step 3b): {"id", "since", "message_id",
     # "concept_id"}, or null.
     Column("function", JSON),
+    # When an extra session was set aside (#382 step 3c): hidden, restorable, never deleted.
+    Column("set_aside_at", UTCDateTime),
     Index("uq_chat_session_main", "kind", unique=True, sqlite_where=text("kind = 'main'")),
 )
 
@@ -1927,6 +1929,8 @@ chat_message = Table(
     Column("run_id", Integer),
     # The preset choices the message was sent with (#382 step 3b): {"function", "answers"}.
     Column("form", JSON),
+    # The model level an answer ran on (#382 step 3c): light, standard, heavy or own.
+    Column("level", String),
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
     UniqueConstraint("session_id", "seq", name="uq_chat_message_session_id_seq"),

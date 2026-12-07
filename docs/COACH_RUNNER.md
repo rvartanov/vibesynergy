@@ -57,7 +57,8 @@ report), `query/coach_runner.py` and `query/coach_replies.py` for the portal,
    refused back to the model (INS-2).
 5. **Model loop.** One request per turn with tool use, through the adapter of the task's
    provider (the Messages format or the OpenAI format; `coach_runner/model.py`), with the
-   provider and model chosen per task in Settings → AI coach (the defaults are in
+   provider and model of the task's model level, or its own choice, in Settings → AI coach
+   (see "Model levels" below; the default models are in
    `coach_runner/__init__.py`; #88 and #96 changed none of them). Where the provider has
    them: the task's reasoning level (below) and prompt caching; elsewhere they are left out
    and the run is the same otherwise. Prompt caching: see
@@ -635,12 +636,16 @@ provider is an adapter and tests run on a scripted fake with no network.
   without tools (prompt: the KB article `coach-prompt-chat-summary`), its own `coach_run`
   row, after the session is free for the next message. Every way a turn ends (an error, a
   crash, stop, a server restart) closes its row with what it spent. Every chat turn is a `coach_run` row (job `chat`),
-  so the monthly cap holds for the chat as for every run.
+  so the monthly cap holds for the chat as for every run. The same holds per extra session
+  (#382 step 3c): one running turn per session, the same ceilings, and the monthly cap
+  counts every session together.
 - **Per chat turn of a function the athlete started** (#382, "make my plan": his form, or
   showing a kept concept again): the function's own ceilings replace the three above for
   the whole turn, `chat_function_max_rounds` (default 24),
   `chat_function_max_output_tokens` (48 000) and `chat_function_max_input_tokens`
-  (1 500 000). A function the AI coach starts itself keeps the chat's ceilings. The last
+  (1 500 000). These are the heavy level's ceilings: a turn the AI coach raises to heavy
+  itself (`chat_level`) runs on the heavy model but keeps the chat's ceilings. A function
+  the AI coach starts itself keeps the chat's ceilings too. The last
   round tells the model it is the last, so it ends with where it stands; a long build goes
   on in the next turn on the same concept. The monthly cap is checked before every model
   call.
@@ -703,8 +708,9 @@ still works: a run with "brick" in its name and that day's ride.
 2. In VibeSynergy, Settings → AI coach → Coach via API → AI providers: paste the key under its
    provider (it is never shown again; a key in another provider's form is refused), check
    the monthly limit, switch it on.
-3. Per task, choose the provider, the model and the reasoning level when you want another
-   than the default (see "Model list and reasoning level" below).
+3. Under Model levels, choose the model and reasoning level of the three levels; per task,
+   choose its level, or its own model when you want one (see "Model levels" and "Model list
+   and reasoning level" below).
 4. Turn off the routines in your AI app that do the same jobs ("Coach
    ochtend", "Coach avond", "Coach weekreview"). Otherwise both
    run: the entries stay single (same idempotency keys) but you pay twice and get two
@@ -713,9 +719,39 @@ still works: a run with "brick" in its name and that day's ride.
 
 Switching back: switch it off in VibeSynergy and turn the routines on again.
 
+## Model levels (#382 step 3c)
+
+Settings → AI coach → Model levels holds three levels, each a provider, a model (from the
+provider's list, below) and a reasoning level: **light** for short routine work (the line
+under a public activity, the check-in reaction, the chat's rolling summary), **standard**
+for the daily advice, the reviews and the chat, and **heavy** for building or revising a plan
+(`replan`, the block review) and hard weighing. Every task points to a level
+(`settings.TASK_LEVELS`; every task not listed there is standard) and shows its level in its
+card; **Own model for this task** keeps a provider, model and reasoning level for that task
+alone, as every task had before the levels. A level's provider and reasoning save at once,
+its typed model name with Save. Level reasoning defaults: light `low`, standard `medium`,
+heavy `high` (an `effort` in `[coach_runner]` is every default instead).
+
+**Settings from before the levels** are kept without loss: each level starts from the model
+of the task that fits it best (light from the insight task, standard from the chat, heavy
+from the plan revision), and a task whose saved provider and model match its level, with no
+reasoning level of its own or the level's, points to that level; every other task keeps
+its own choice (`own`). The first save after the update stores that, so a later change of a
+level cannot move a task that kept its own model.
+
+**The chat picks its level per turn itself.** A turn starts on the chat task's level
+(standard by default), or on the level the active function declares when that is higher
+("make my plan" declares heavy). The AI coach may go up to heavy for the rest of a turn
+through its own tool `chat_level` when a request needs hard weighing; code never decides
+that from the message. The level an answer ran on is stored with it (`chat_message.level`)
+and in its run row (`harness.level`, with `harness.raised` when the AI coach went up), shown
+in the answer's cost line, and the cost report groups by it. Nothing a model reads names a
+model or a provider.
+
 ## Model list and reasoning level (#295, #291)
 
-**Model list.** Settings → AI coach → Tasks picks a task's model from the provider's own list
+**Model list.** Settings → AI coach → Model levels (and a task with its own model) picks a
+model from the provider's own list
 (`coach_runner/catalog.py`), fetched with the athlete's key from the provider's model-list
 endpoint: Anthropic `GET /v1/models` (through the `anthropic` SDK), and `GET {base}/models`
 in the OpenAI format for OpenAI, xAI and a local server. The list is kept in the runner's
@@ -730,8 +766,9 @@ in the list is marked. On save a changed model must be in the provider's fetched
 list: any name); a model that left the list since does not block saving the rest. The key
 goes only to its own provider and is never in a list, an error, a log line or a response.
 
-**Reasoning level** per task: `off`, `low`, `medium`, `high`, `xhigh` or `max`, stored with
-the task's provider and model (`""` is the task's default). What a model takes comes from
+**Reasoning level** per model level, and per task with its own model: `off`, `low`,
+`medium`, `high`, `xhigh` or `max`, stored with its provider and model (`""` is the
+default). What a model takes comes from
 Anthropic's list (`capabilities`: effort levels with adaptive thinking, or a thinking
 budget); the OpenAI format lists ids only, so `catalog.REASONING_HINTS` is the one documented
 mapping: OpenAI's `o*` and `gpt-5*` models (not `*-chat`) take `reasoning_effort` low, medium
@@ -746,12 +783,14 @@ with neither has no setting and the page hides it. Sent as:
 | `reasoning_effort` (OpenAI format) | `reasoning_effort`; OpenAI also gets `max_completion_tokens` instead of `max_tokens` |
 
 A level the model does not take is fitted down to the nearest one it does (`catalog.resolve`),
-so a stored choice never fails a run. Defaults: `medium` for the morning and evening advice,
-the injury check and the check-in reaction, `low` for the line under a public activity, `high`
-for every other task. An `effort` in `[coach_runner]` of config.toml is every task's default
+so a stored choice never fails a run. Defaults: the level's (above); for a task with its own
+model, `medium` for the morning and evening advice, the injury check, the check-in reaction
+and the chat, `low` for the line under a public activity, `high` for every other task. An
+`effort` in `[coach_runner]` of config.toml is every task's default
 instead, as before. The level is not part of the shared cached prefix: the tools and system
 blocks are byte for byte the same at every level (a test checks it). Each run keeps its level
-in the run log (`harness.reasoning`) and the cost report groups by task, provider and level.
+in the run log (`harness.reasoning`) and the cost report groups by task, provider, model
+level and reasoning level.
 
 ## Prompt caching (#260)
 
@@ -815,9 +854,9 @@ and a check-in that come in close together make one update after the last data. 
 window collapses more re-runs at the cost of a later update. The daily maximum of
 updates still holds (#90, #169).
 
-**Model per task.** Each task has its own provider and model in Settings → AI coach → Tasks
-A smaller model (Sonnet 5.5, Haiku 5.5) for a light task
-such as the check-in reaction or the insight is cheaper; the report shows the cost per task.
+**Model per level.** Each task runs on a model level in Settings → AI coach (or its own
+model). A smaller model on the light level, for the check-in reaction or the insight, is
+cheaper; the report shows the cost per task and level.
 A cache never crosses models, so tasks on another model do not share the prefix.
 
 **Per provider.**

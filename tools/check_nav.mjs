@@ -17,7 +17,7 @@ assert.deepEqual(tabs("today"), ["Today", "Diary"]);
 assert.deepEqual(tabs("plan"), ["Week", "Calendar", "Season", "Build a plan"]);
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
 assert.deepEqual(tabs("health"), ["Recovery", "Sleep", "Body", "Complaints"]);
-assert.deepEqual(tabs("coach"), ["Messages", "Memory", "Working method", "Log"]);
+assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Working method", "Log"]);
 for (const home of [...HOMES, INSIGHT]) assert.ok(home.tabs.length <= 5, home.id);
 assert.deepEqual(INSIGHT.tabs.map((x) => x.href), ["metrics", "correlations", "sql"]);
 // Every tab id is unique: a hidden-page preference names one.
@@ -48,6 +48,7 @@ assert.equal(spot("coach", ["report", "7"]), "coach/coach");
 assert.equal(spot("coach", ["knowledge", "x"]), "coach/methods/coach/knowledge");
 assert.equal(spot("coach", ["methods"]), "coach/methods/coach/methods");
 assert.equal(spot("coach", ["log"]), "coach/log");
+assert.equal(spot("coach", ["chats", "3"]), "coach/chats");
 assert.equal(spot("coach", ["settings"]), null);
 assert.equal(spot("coach", ["tasks"]), null);
 assert.equal(spot("sql"), "insight/sql");

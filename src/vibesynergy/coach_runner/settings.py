@@ -91,6 +91,25 @@ DEFAULT_REASONING = {
     "insight": "low",
 }
 REASONING_CHOICES = ("off", *EFFORTS)
+# Three model levels (#382 step 3c): each a provider, a model and a reasoning level. Every
+# task points to a level instead of carrying its own model: light for short routine work,
+# standard for the daily advice, the reviews and the chat, heavy for building or revising a
+# plan. A task may keep its own choice instead (``OWN``), as every task had before levels;
+# the chat picks its level per turn itself (``coach_runner.chat``).
+LEVELS = ("light", "standard", "heavy")
+OWN = "own"
+TASK_LEVELS = {
+    "insight": "light",
+    "checkin": "light",
+    "catch_up": "light",
+    "replan": "heavy",
+    "block": "heavy",
+}  # every other task: standard
+LEVEL_REASONING = {"light": "low", "standard": "medium", "heavy": "high"}
+# Settings saved before the levels have none: each level starts from the model of the task
+# that fits it best, and a task whose model and reasoning match its level's points to it;
+# any other keeps its own choice, so nothing chosen is lost.
+LEVEL_SEEDS = {"light": "insight", "standard": "chat", "heavy": "replan"}
 MAX_CAP_USD = 1000.0
 EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 DEFAULT_SCHEDULE: dict[str, dict[str, Any]] = {
@@ -141,7 +160,7 @@ class RunnerSettings:
     api_key_set: bool
     schedule: dict[str, dict[str, Any]]
     models: dict[str, str]
-    tasks: dict[str, dict[str, str]]
+    tasks: dict[str, dict[str, Any]]
     keys: dict[str, bool]
     local_url: str | None
     # The advice during the day (#90, #169): {"limited": the tick box, "max_runs": automatic
@@ -163,6 +182,8 @@ class RunnerSettings:
     chat_function_max_rounds: int = DEFAULT_CHAT_FUNCTION_MAX_ROUNDS
     chat_function_max_output_tokens: int = DEFAULT_CHAT_FUNCTION_MAX_OUTPUT_TOKENS
     chat_function_max_input_tokens: int = DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS
+    # The three model levels (#382 step 3c): {level: {"provider", "model", "reasoning"}}.
+    levels: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def usable(self, provider: str) -> bool:
         if provider == "local":
@@ -197,7 +218,8 @@ def load(rt) -> RunnerSettings:
         api_key_set=any(api_key(rt, p) for p in PROVIDERS) or bool(saved.get("local_url")),
         schedule=_schedule(saved.get("schedule"), saved.get("schedule_version")),
         models=(models := _models(saved.get("models"))),
-        tasks=_tasks(saved.get("tasks"), models),
+        levels=(levels := _levels(saved.get("levels"), saved.get("tasks"), models)),
+        tasks=_tasks(saved.get("tasks"), models, levels),
         keys={p: bool(api_key(rt, p)) for p in PROVIDERS},
         local_url=saved.get("local_url") or None,
         advice=_advice(saved.get("advice")),
@@ -233,15 +255,50 @@ def load(rt) -> RunnerSettings:
 
 
 def default_reasoning(cfg: RunnerSettings, task: str) -> str:
-    """The task's level when none is chosen (#291)."""
+    """The task's reasoning level when none is chosen (#291): its model level's default, or
+    for a task with its own choice the task's own default."""
     if cfg.effort_set:
         return cfg.effort
+    level = (cfg.tasks.get(task) or {}).get("level")
+    if level in LEVELS:
+        return LEVEL_REASONING[level]
     return DEFAULT_REASONING.get(task, DEFAULT_EFFORT)
 
 
+def level_reasoning(cfg: RunnerSettings, level: str) -> str:
+    """A model level's reasoning level when none is chosen."""
+    return cfg.effort if cfg.effort_set else LEVEL_REASONING[level]
+
+
+def level_choice(cfg: RunnerSettings, level: str) -> dict[str, str]:
+    """A model level's provider, model and reasoning level (its chosen one or default)."""
+    spec = cfg.levels.get(level) or _default_level(level, cfg.models)
+    return {
+        "level": level,
+        "provider": spec["provider"],
+        "model": spec["model"],
+        "reasoning": spec.get("reasoning") or level_reasoning(cfg, level),
+    }
+
+
+def choice(cfg: RunnerSettings, task: str) -> dict[str, str]:
+    """What a task runs on: its level's provider, model and reasoning, or its own choice
+    (``level`` ``own``)."""
+    spec = cfg.tasks.get(task) or {}
+    level = spec.get("level") or TASK_LEVELS.get(task, "standard")
+    if level in LEVELS:
+        return level_choice(cfg, level)
+    return {
+        "level": OWN,
+        "provider": spec.get("provider") or "anthropic",
+        "model": spec.get("model") or cfg.models["coach"],
+        "reasoning": spec.get("reasoning") or default_reasoning(cfg, task),
+    }
+
+
 def reasoning_choice(cfg: RunnerSettings, task: str) -> str:
-    """The task's chosen level, or its default."""
-    return (cfg.tasks.get(task) or {}).get("reasoning") or default_reasoning(cfg, task)
+    """The task's chosen reasoning level, or its default."""
+    return choice(cfg, task)["reasoning"]
 
 
 # Prompt caching (#260, ``coach_runner.caching``). ``keep_warm``: refresh the shared cached
@@ -294,22 +351,74 @@ def _advice(saved: Any) -> dict[str, Any]:
     }
 
 
-def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, Any]]:
-    """Provider, model and reasoning level per task; without a choice, the default provider
-    with the kind's model and the task's default level (""). Settings saved before #291 have
-    no level and load with the default."""
+def _default_level(level: str, models: dict[str, str]) -> dict[str, str]:
+    return {
+        "provider": "anthropic",
+        "model": models["insight" if level == "light" else "coach"],
+        "reasoning": "",
+    }
+
+
+def _own(mine: dict[str, Any], default: str) -> dict[str, str]:
+    """A task's own provider, model and reasoning level as saved."""
+    return {
+        "provider": mine.get("provider") if mine.get("provider") in PROVIDERS else "anthropic",
+        "model": str(mine.get("model") or default),
+        "reasoning": mine.get("reasoning") if mine.get("reasoning") in REASONING_CHOICES else "",
+    }
+
+
+def _levels(saved: Any, tasks: Any, models: dict[str, str]) -> dict[str, dict[str, str]]:
+    """The three model levels. Saved ones as saved; before any was saved, each starts from
+    the task that fits it best (``LEVEL_SEEDS``), with the level's default reasoning."""
     saved = saved if isinstance(saved, dict) else {}
+    tasks = tasks if isinstance(tasks, dict) else {}
+    out = {}
+    for level in LEVELS:
+        mine = saved.get(level)
+        if isinstance(mine, dict):
+            out[level] = _own(mine, _default_level(level, models)["model"])
+            continue
+        seed = tasks.get(LEVEL_SEEDS[level])
+        if isinstance(seed, dict) and not saved:
+            found = _own(seed, _default_level(level, models)["model"])
+            out[level] = {**found, "reasoning": ""}
+        else:
+            out[level] = _default_level(level, models)
+    return out
+
+
+def _migrated_level(task: str, mine: dict[str, Any], own: dict[str, str], levels: dict) -> str:
+    """The level of a task saved before the levels: its level when its model and reasoning
+    match it, else its own choice (nothing chosen is lost)."""
+    level = TASK_LEVELS.get(task, "standard")
+    if not any(mine.get(key) for key in ("provider", "model", "reasoning")):
+        return level
+    spec = levels[level]
+    same = (own["provider"], own["model"]) == (spec["provider"], spec["model"])
+    if same and own["reasoning"] in ("", spec.get("reasoning") or LEVEL_REASONING[level]):
+        return level
+    return OWN
+
+
+def _tasks(
+    saved: Any, models: dict[str, str], levels: dict[str, dict[str, str]] | None = None
+) -> dict[str, dict[str, Any]]:
+    """Per task its model level (#382 step 3c) and its own provider, model and reasoning
+    level (used when ``level`` is ``own``); without a choice, the task's default level.
+    Settings saved before #291 have no reasoning level and load with the default; settings
+    saved before the levels get one (``_migrated_level``)."""
+    saved = saved if isinstance(saved, dict) else {}
+    levels = levels or _levels(None, saved, models)
     out = {}
     for task in TASKS:
         mine = saved.get(task) if isinstance(saved.get(task), dict) else {}
         default = models["insight" if task == "insight" else "coach"]
-        out[task] = {
-            "provider": mine.get("provider") if mine.get("provider") in PROVIDERS else "anthropic",
-            "model": str(mine.get("model") or default),
-            "reasoning": mine.get("reasoning")
-            if mine.get("reasoning") in REASONING_CHOICES
-            else "",
-        }
+        own = _own(mine, default)
+        level = mine.get("level")
+        if level not in (*LEVELS, OWN):
+            level = _migrated_level(task, mine, own, levels)
+        out[task] = {"level": level, **own}
         if task in EVENT_TASKS:
             out[task]["on"] = mine.get("on") is not False
     return out
@@ -411,6 +520,19 @@ def _check_model(
     return reasoning
 
 
+def _checked_choice(rt, before: dict[str, Any], spec: dict[str, Any]) -> dict[str, str]:
+    """A provider, model and reasoning level (of a level or a task) with ``spec`` on top,
+    checked against the provider's list."""
+    merged = {**before, **spec}
+    if merged.get("provider") not in PROVIDERS:
+        raise RunnerSettingsError("Choose one of the listed providers.")
+    model = str(merged.get("model") or "").strip()
+    if not model or len(model) > 100 or " " in model:
+        raise RunnerSettingsError("Give the model's name as the provider writes it.")
+    reasoning = _check_model(rt, before, merged["provider"], model, merged)
+    return {"provider": merged["provider"], "model": model, "reasoning": reasoning}
+
+
 def _key_doc(provider: str) -> str:
     return KEY_DOC if provider == "anthropic" else f"{KEY_DOC}_{provider}"
 
@@ -447,10 +569,17 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
         "advice",
         "contact",
         "caching",
+        "levels",
     }
     if unknown:
         raise RunnerSettingsError("Unknown setting.")
     doc = dict(store(rt).get(SETTINGS_DOC) or {})
+    if not isinstance(doc.get("levels"), dict) and {"levels", "tasks"} & set(changes):
+        # Settings from before the levels: the levels and each task's level are kept as
+        # they load now, so a change of a level cannot move a task that kept its own.
+        models = _models(doc.get("models"))
+        doc["levels"] = _levels(None, doc.get("tasks"), models)
+        doc["tasks"] = _tasks(doc.get("tasks"), models, doc["levels"])
     if "enabled" in changes:
         enabled = changes["enabled"]
         if not isinstance(enabled, bool):
@@ -485,29 +614,44 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
                 "Give the local server's address, e.g. http://localhost:11434/v1."
             )
         doc["local_url"] = url or None
+    if "levels" in changes:
+        value = changes["levels"]
+        if not isinstance(value, dict) or set(value) - set(LEVELS):
+            raise RunnerSettingsError("Unknown setting.")
+        current_levels = _levels(doc.get("levels"), doc.get("tasks"), _models(doc.get("models")))
+        for level, spec in value.items():
+            if not isinstance(spec, dict) or set(spec) - {"provider", "model", "reasoning"}:
+                raise RunnerSettingsError("Unknown setting.")
+            current_levels[level] = _checked_choice(rt, current_levels[level], spec)
+        doc["levels"] = current_levels
     if "tasks" in changes:
         value = changes["tasks"]
         if not isinstance(value, dict) or set(value) - set(TASKS):
             raise RunnerSettingsError("Unknown setting.")
-        current = _tasks(doc.get("tasks"), _models(doc.get("models")))
+        models = _models(doc.get("models"))
+        current = _tasks(doc.get("tasks"), models, _levels(doc.get("levels"), None, models))
         for task, spec in value.items():
-            allowed = {"provider", "model", "reasoning"} | (
+            allowed = {"level", "provider", "model", "reasoning"} | (
                 {"on"} if task in EVENT_TASKS else set()
             )
             if not isinstance(spec, dict) or set(spec) - allowed:
                 raise RunnerSettingsError("Unknown setting.")
             if "on" in spec and not isinstance(spec["on"], bool):
                 raise RunnerSettingsError("Choose on or off.")
-            merged = {**current[task], **spec}
-            if merged["provider"] not in PROVIDERS:
-                raise RunnerSettingsError("Choose one of the listed providers.")
-            model = str(merged["model"] or "").strip()
-            if not model or len(model) > 100 or " " in model:
-                raise RunnerSettingsError("Give the model's name as the provider writes it.")
-            reasoning = _check_model(rt, current[task], merged["provider"], model, merged)
-            current[task] = {"provider": merged["provider"], "model": model, "reasoning": reasoning}
+            level = spec.get("level")
+            if level is None and {"provider", "model", "reasoning"} & set(spec):
+                level = OWN  # a model chosen for the task itself (as before the levels)
+            if level is not None and level not in (*LEVELS, OWN):
+                raise RunnerSettingsError("Choose light, standard, heavy or an own model.")
+            own = {k: spec[k] for k in ("provider", "model", "reasoning") if k in spec}
+            mine = current[task]
+            if own:
+                mine = {**mine, **_checked_choice(rt, mine, own)}
+            current[task] = {**mine, "level": level or mine["level"]}
             if task in EVENT_TASKS:
-                current[task]["on"] = merged.get("on") is not False
+                current[task]["on"] = (
+                    spec["on"] if "on" in spec else current[task].get("on") is not False
+                )
         doc["tasks"] = current
     if "advice" in changes:
         from vibesynergy.coach_runner import triggers
