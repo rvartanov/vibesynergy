@@ -108,6 +108,8 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             yield _event("reset", {"id": message_id})
             lane = chat_runner.lane_for(message_id)
             if lane is None:
+                # Over: stored as it ended (or cut off by a restart, then marked so).
+                chat_runner.recover(engine, row["session_id"])
                 found = chat_q.get_message(engine, message_id)
                 yield _event("done", {"message": chat_q.message_view(found) if found else None})
                 return

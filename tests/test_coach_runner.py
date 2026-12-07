@@ -1205,7 +1205,10 @@ def test_only_the_test_task_may_propose_thresholds():
     proposers = {t.id for t in registry.TASKS if t.scopes}
     # The chat (#382) may propose too: a knowledge-base or threshold change the athlete asks.
     assert proposers == {"test", "thresholds", "kb", "chat"}
-    assert all(registry.BY_ID[i].scopes == ("plan.propose",) for i in proposers)
+    assert all(registry.BY_ID[i].scopes == ("plan.propose",) for i in proposers - {"chat"})
+    # The chat's tools are an explicit list (test_chat.py pins it); diary.write only for a
+    # note and a complaint.
+    assert registry.BY_ID["chat"].scopes == ("plan.propose", "diary.write")
 
 
 def test_threshold_check_runs_once_per_signal(rt, monkeypatch):

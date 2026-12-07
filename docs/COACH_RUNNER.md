@@ -625,11 +625,16 @@ provider is an adapter and tests run on a scripted fake with no network.
 
 - **Per run:** `max_turns` (default 40) and `max_output_tokens` for all turns together
   (default 60 000; at most 16 000 per response). Set in `[coach_runner]` in config.toml.
-- **Per chat turn** (#382): at most `chat_max_rounds` model calls (default 8) and
-  `chat_max_output_tokens` output tokens over them (default 12 000). A turn that reaches
-  either ends with what it has and says so. The newest `chat_history_messages` messages
+- **Per chat turn** (#382): at most `chat_max_rounds` model calls (default 8),
+  `chat_max_output_tokens` output tokens over them (default 12 000) and
+  `chat_max_input_tokens` input tokens, cached ones included (default 400 000); each tool
+  result is cut at `chat_tool_result_chars` characters (default 20 000). A turn that reaches
+  a ceiling ends with what it has and says so. A breakpoint on the last message before the
+  new one lets the next turn read the conversation so far from the cache. The newest `chat_history_messages` messages
   (default 12) go in full; older ones are folded into a rolling summary by one extra call
-  without tools, its own `coach_run` row. Every chat turn is a `coach_run` row (job `chat`),
+  without tools (prompt: the KB article `coach-prompt-chat-summary`), its own `coach_run`
+  row, after the session is free for the next message. Every way a turn ends (an error, a
+  crash, stop, a server restart) closes its row with what it spent. Every chat turn is a `coach_run` row (job `chat`),
   so the monthly cap holds for the chat as for every run.
 - **Per month:** the cap (default **$95**, `[coach_runner] monthly_cap_usd`, the portal
   value wins). Cost is computed from every response's `usage` with the model's list

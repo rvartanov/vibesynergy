@@ -426,12 +426,15 @@ def register(kit: ToolKit) -> None:
     ) -> dict[str, Any]:
         """A plan change the athlete asked for in the built-in chat (#382): applied at once
         as his own request, recorded like a change agreed in an app's chat (#319), so the
-        coach feed and Waiting for you show it with Undo. No setting and no hold: the
-        tools' own checks stay, nothing is added."""
+        coach feed and Waiting for you show it with Undo. Only a change that cannot be made
+        is refused (``chat_approval.VALIDITY``: a past day, beyond the plan horizon, season
+        planning, a running revision), with the reason. The coaching checks
+        (``chat_approval.FINDINGS``: the day's safety rules, a higher weekly target) never
+        refuse: they come back as ``findings`` for the AI coach to weigh with the athlete."""
         import hashlib
         import json
 
-        from vibesynergy.query import chat_approval
+        from vibesynergy.query import chat_approval, horizon
 
         cleaned = {k: v for k, v in arguments.items() if v is not None}
         digest = hashlib.sha256(
@@ -439,11 +442,33 @@ def register(kit: ToolKit) -> None:
         ).hexdigest()[:16]
         key = f"chat-{turn['message_id']}-{digest}"
         author = current_author() or "mcp"
+        # The plan log's words: the athlete's message that asked for it, when it fits; else
+        # a neutral line that names that message in the chat.
         words = " ".join(str(turn.get("request") or "").split())
-        words = words[: chat_approval.CONFIRMATION_LIMIT] or "(in the chat)"
+        if not words or len(words) > chat_approval.CONFIRMATION_LIMIT:
+            words = f"Asked in the chat (message {turn['message_id']})"
+        findings: list[str] = []
         try:
             found = chat_approval.replay(engine, author, key, name, cleaned)
             if found is None:
+                day = today()
+                why = chat_approval.blockers(
+                    rt,
+                    name,
+                    cleaned,
+                    confirmation=words,
+                    today=day,
+                    horizon=horizon.window(rt.settings.data_dir, day),
+                    revision_running=_revision_running() is not None,
+                )
+                refused = [c for c in why if c in chat_approval.VALIDITY]
+                if refused:
+                    raise ToolError(
+                        "Not changed: "
+                        + chat_approval.held_text(refused)
+                        + ". Tell the athlete why, and what can be done instead."
+                    )
+                findings = [chat_approval.FINDINGS[c] for c in why if c in chat_approval.FINDINGS]
                 found = chat_approval.apply(
                     rt,
                     tool=name,
@@ -458,7 +483,14 @@ def register(kit: ToolKit) -> None:
                 found = {**found, "replay": True}
         except chat_approval.ChatError as exc:
             raise ToolError(str(exc)) from exc
-        return _applied(found)
+        out = _applied(found)
+        if findings:
+            out["data"]["findings"] = findings
+            out["data"]["note"] += (
+                " Findings for you to weigh: tell the athlete what you see in them, and adapt "
+                "the change or ask him."
+            )
+        return out
 
     def _plan_write(
         name: str,
@@ -480,7 +512,7 @@ def register(kit: ToolKit) -> None:
         author = current_author() or "mcp"
         held_because: list[str] = []
         turn = _chat_turn()
-        if turn is not None and name in CHAT_TURN_TOOLS and _revision_running() is None:
+        if turn is not None and name in CHAT_TURN_TOOLS:
             return _chat_turn_apply(name, arguments, reason, turn)
         if chat and chat.get("confirmed"):
             applied, held_because = _chat_apply(name, arguments, reason, approval_id, chat)

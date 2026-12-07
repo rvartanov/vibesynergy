@@ -60,24 +60,142 @@ log = logging.getLogger(__name__)
 
 TASK = "chat"
 TRIGGER = "chat"
-FAMILY = "coach"
+FAMILY = "chat"  # its own tool list, so its own cached prefix (caching.family)
 SUMMARY_SLACK = 6  # messages beyond the window before the summary is rewritten
 SUMMARY_MAX_TOKENS = 1500
 HEARTBEAT_SECONDS = 15.0
 # Why a turn ended early (``chat_message.note``); the portal says it in words.
 NOTE_MAX_ROUNDS = "max_rounds"
 NOTE_MAX_OUTPUT = "max_output"
+NOTE_MAX_INPUT = "max_input"
 NOTE_MONTHLY_CAP = "monthly_cap"
 NOTE_STOPPED = "stopped"
 NOTE_ERROR = "error"
 NOTE_INTERRUPTED = "interrupted"  # the server stopped during the turn
 
-SUMMARY_PROMPT = (
-    "Je vat een gesprek tussen een atleet en zijn AI-coach samen, zodat de coach het later "
-    "kan voortzetten. Schrijf in het Nederlands, in korte regels: waar het over ging, wat "
-    "de atleet wil of niet wil, wat er is afgesproken en wat er is gewijzigd (met de dag), "
-    "en wat nog open staat. Neem de bestaande samenvatting mee en houd het geheel onder de "
-    "400 woorden. Geen inleiding, alleen de samenvatting."
+# What the chat may use (#382): an explicit list, pinned by a test, so a new MCP tool never
+# lands in the chat by accident. Every read tool, and these writes only.
+READ_TOOLS = frozenset(
+    {
+        "vibesynergy_activities",
+        "vibesynergy_activity",
+        "vibesynergy_activity_analyze",
+        "vibesynergy_activity_annotation_preview",
+        "vibesynergy_activity_assessment",
+        "vibesynergy_activity_insights",
+        "vibesynergy_activity_publication_preview",
+        "vibesynergy_activity_streams",
+        "vibesynergy_activity_texts",
+        "vibesynergy_anomalies",
+        "vibesynergy_athlete",
+        "vibesynergy_baselines",
+        "vibesynergy_bests",
+        "vibesynergy_blood_pressure",
+        "vibesynergy_body",
+        "vibesynergy_calendar",
+        "vibesynergy_catalog",
+        "vibesynergy_changes",
+        "vibesynergy_chat_history",
+        "vibesynergy_coach_entries",
+        "vibesynergy_coach_handbook",
+        "vibesynergy_coach_prompt",
+        "vibesynergy_coach_state",
+        "vibesynergy_compare_activities",
+        "vibesynergy_compare_periods",
+        "vibesynergy_correlate",
+        "vibesynergy_coverage",
+        "vibesynergy_daily_coaching",
+        "vibesynergy_data_quality",
+        "vibesynergy_day",
+        "vibesynergy_distribution",
+        "vibesynergy_events",
+        "vibesynergy_exercises",
+        "vibesynergy_explain",
+        "vibesynergy_fitness",
+        "vibesynergy_gear",
+        "vibesynergy_harness_runs",
+        "vibesynergy_harness_tasks",
+        "vibesynergy_icu_events",
+        "vibesynergy_injuries",
+        "vibesynergy_intensity_distribution",
+        "vibesynergy_intervals",
+        "vibesynergy_intraday",
+        "vibesynergy_kb_get",
+        "vibesynergy_kb_search",
+        "vibesynergy_latency",
+        "vibesynergy_limits",
+        "vibesynergy_metric_status",
+        "vibesynergy_model_runs",
+        "vibesynergy_notes",
+        "vibesynergy_overview",
+        "vibesynergy_period",
+        "vibesynergy_plan",
+        "vibesynergy_plan_model",
+        "vibesynergy_plan_preview",
+        "vibesynergy_plan_revisions",
+        "vibesynergy_plan_vs_done",
+        "vibesynergy_prediction_scores",
+        "vibesynergy_profile",
+        "vibesynergy_projection",
+        "vibesynergy_race_predictions",
+        "vibesynergy_races",
+        "vibesynergy_recovery",
+        "vibesynergy_series",
+        "vibesynergy_similar_activities",
+        "vibesynergy_sleep",
+        "vibesynergy_stats",
+        "vibesynergy_sync_status",
+        "vibesynergy_thresholds",
+        "vibesynergy_threshold_test",
+        "vibesynergy_today",
+        "vibesynergy_training_load",
+        "vibesynergy_trend",
+        "vibesynergy_volume",
+        "vibesynergy_weather",
+        "vibesynergy_week",
+        "vibesynergy_workout_library",
+    }
+)
+WRITE_TOOLS = frozenset(
+    {
+        "vibesynergy_plan_session_set",
+        "vibesynergy_plan_session_move",
+        "vibesynergy_plan_session_skip",
+        "vibesynergy_plan_week_set",
+        "vibesynergy_plan_target_set",
+        "vibesynergy_kb_propose_change",
+        "vibesynergy_coach_threshold_propose",
+        "vibesynergy_race_add",
+        "vibesynergy_race_update",
+        "vibesynergy_event_add",
+        "vibesynergy_coach_memory_write",
+        "vibesynergy_add_note",
+        "vibesynergy_log_injury",
+    }
+)
+CHAT_TOOLS = READ_TOOLS | WRITE_TOOLS
+
+SUMMARY_JOB = "chat-summary"  # its prompt: the KB article coach-prompt-chat-summary
+# Where a write of the chat is seen, and undone where its tool has an undo (the plan tools
+# have their own, inline: query.chat_approval).
+WRITE_LINKS = {
+    "vibesynergy_race_add": "#/planning/season",
+    "vibesynergy_race_update": "#/planning/season",
+    "vibesynergy_event_add": "#/planning/season",
+    "vibesynergy_kb_propose_change": "#/coach/knowledge",
+    "vibesynergy_coach_threshold_propose": "#/zones",
+    "vibesynergy_coach_memory_write": "#/coach/log",
+    "vibesynergy_add_note": "#/diary",
+    "vibesynergy_log_injury": "#/injuries",
+}
+UNDO_ELSEWHERE = frozenset(
+    {
+        "vibesynergy_race_add",
+        "vibesynergy_race_update",
+        "vibesynergy_event_add",
+        "vibesynergy_kb_propose_change",
+        "vibesynergy_coach_memory_write",
+    }
 )
 
 
@@ -155,10 +273,31 @@ def unavailable(rt) -> str | None:
 
 def recover(engine, session_id: int) -> None:
     """An answer still marked running without a lane in this process was cut off when the
-    server stopped: it is marked failed, so the session is free again."""
+    server stopped: it is marked failed and its ``coach_run`` row closed, so the session is
+    free again. Under the lanes' lock, so a turn that is just starting is never taken for
+    one that was cut off."""
+    with _LOCK:
+        _recover(engine, session_id)
+
+
+def _recover(engine, session_id: int) -> None:
     found = chat_q.running(engine, session_id)
-    if found is not None and found["id"] not in _LANES:
-        chat_q.finish(engine, found["id"], status=chat_q.FAILED, note=NOTE_INTERRUPTED)
+    if found is None or found["id"] in _LANES:
+        return
+    chat_q.finish(engine, found["id"], status=chat_q.FAILED, note=NOTE_INTERRUPTED)
+    if found.get("run_id"):
+        with engine.begin() as conn:
+            conn.execute(
+                update(coach_run)
+                .where(coach_run.c.id == found["run_id"], coach_run.c.status == "running")
+                .values(
+                    status="failed",
+                    stop_reason=NOTE_INTERRUPTED,
+                    error="the server stopped during the turn",
+                    finished_at=utc_now(),
+                    updated_at=utc_now(),
+                )
+            )
 
 
 def send(
@@ -179,7 +318,7 @@ def send(
     with _LOCK:
         if any(lane.session_id == session["id"] for lane in _LANES.values()):
             raise Busy("The AI coach is still answering your previous message.")
-        recover(rt.engine, session["id"])
+        _recover(rt.engine, session["id"])
         user, answer = chat_q.start_turn(rt.engine, session["id"], text, page)
         lane = Lane(session_id=session["id"], message_id=answer["id"])
         _LANES[answer["id"]] = lane
@@ -200,6 +339,13 @@ def stop(message_id: int) -> bool:
     return True
 
 
+def _release(message_id: int) -> None:
+    """The turn is over for the session: a next message may start (the rolling summary may
+    still be written after this)."""
+    with _LOCK:
+        _LANES.pop(message_id, None)
+
+
 def _run_safely(rt, session, user, answer, lane: Lane, client) -> None:
     try:
         turn(rt, session, user, answer, lane, client)
@@ -211,8 +357,7 @@ def _run_safely(rt, session, user, answer, lane: Lane, client) -> None:
             row = chat_q.get_message(rt.engine, answer["id"])
             lane.publish("done", {"message": chat_q.message_view(row) if row else None})
     finally:
-        with _LOCK:
-            _LANES.pop(answer["id"], None)
+        _release(answer["id"])
 
 
 # --- the conversation --------------------------------------------------------------------------
@@ -256,10 +401,12 @@ def now_lines(rt, day: date, page: dict[str, Any] | None) -> str:
 
 
 def conversation(
-    rt, session: dict[str, Any], user: dict[str, Any], day: date
+    rt, session: dict[str, Any], user: dict[str, Any], day: date, *, cache: bool = False
 ) -> list[dict[str, Any]]:
     """What a turn sends after the system prompt: the rolling summary, the messages after it
-    in full, and the context of now with the athlete's new message."""
+    in full, and the context of now with the athlete's new message. ``cache``: a breakpoint
+    on the last message before the new one, so the next turn reads the conversation so far
+    from the cache (its own context of now comes after it)."""
     name = prompts.athlete_name(rt.settings)
     entries: list[tuple[str, str]] = []
     if session.get("summary"):
@@ -287,7 +434,13 @@ def conversation(
             f"{now_lines(rt, day, user.get('page'))}\n\n---\nBericht van {name}:\n{user['text']}",
         )
     )
-    return _alternate(entries)
+    messages = _alternate(entries)
+    if cache and len(messages) > 1:
+        before = messages[-2]
+        before["content"] = [
+            {"type": "text", "text": before["content"], "cache_control": {"type": "ephemeral"}}
+        ]
+    return messages
 
 
 # --- tool results, compact ---------------------------------------------------------------------
@@ -303,9 +456,10 @@ def _data(text: str) -> dict[str, Any]:
 
 
 def tool_item(name: str, result: str, is_error: bool) -> dict[str, Any]:
-    """What the chat keeps of one tool call: the tool, whether it worked, and for a change
-    that was applied its undo (a plan change from the chat: its id; a knowledge-base change
-    or a plan revision: the link where its undo is) or a proposal's link."""
+    """What the chat keeps of one tool call: the tool, whether it worked, and for a write
+    (``write``) where it is seen: a plan change's own undo (its id), a proposal that waits
+    (``waiting``, its link), or the page where it can be undone (``undo.link``) or seen
+    (``link``)."""
     item: dict[str, Any] = {"tool": name, "ok": not is_error}
     if is_error:
         return item
@@ -319,11 +473,18 @@ def tool_item(name: str, result: str, is_error: bool) -> dict[str, Any]:
         ),
         None,
     )
+    if name in WRITE_TOOLS:
+        item["write"] = True
+        link = link or WRITE_LINKS.get(name)
     if data.get("status") == "applied" and data.get("change_id"):
         item["undo"] = {"plan_chat_change": int(data["change_id"])}
-    elif data.get("status") == "waiting" or (data.get("written") is False and link):
+        if data.get("findings"):
+            item["findings"] = len(data["findings"])
+    elif data.get("status") in ("waiting", "pending", "proposed") or (
+        data.get("written") is False and link
+    ):
         item["waiting"] = True
-    elif link and (data.get("undo") or inner.get("undo")):
+    elif link and (data.get("undo") or inner.get("undo") or name in UNDO_ELSEWHERE):
         item["undo"] = {"link": link}
     if link:
         item["link"] = link
@@ -376,12 +537,15 @@ def turn(
     lane: Lane,
     client: ModelClient | None = None,
 ) -> dict[str, Any]:
-    """One turn of the AI coach in the chat, start to end. Returns the stored answer."""
+    """One turn of the AI coach in the chat, start to end. Returns the stored answer. Every
+    way out closes the turn's ``coach_run`` row with what it spent; the session is free for
+    the next message before the rolling summary is rewritten."""
     cfg = runner_settings.load(rt)
     provider = runner.provider_for(cfg, TASK)
     model_name = runner.model_for(cfg, TASK)
     day = utc_now().astimezone(runner.zone(rt)).date()
     run = _new_run(rt, f"msg-{answer['id']}", day, model_name)
+    chat_q.finish(rt.engine, answer["id"], run_id=run["id"])  # a restart can close the row
     started = utc_now()
     totals = dict.fromkeys(pricing.COUNTERS, 0)
     cost = 0.0
@@ -389,6 +553,26 @@ def turn(
     parts: list[str] = []  # the answer's text, one part per model call
     tools: list[dict[str, Any]] = []
     status, note, error = chat_q.DONE, None, None
+    harness: dict[str, Any] = {}
+
+    def spend(usage: Any, stop_reason: str | None = None) -> None:
+        nonlocal cost
+        counts = pricing.tokens(usage)
+        for key in pricing.COUNTERS:
+            totals[key] += counts[key]
+        cost += 0.0 if provider == "local" else pricing.cost_usd(counts, model_name)
+        _save_run(
+            rt,
+            run["id"],
+            turns=rounds,
+            input_tokens=totals["input"],
+            output_tokens=totals["output"],
+            cache_write_tokens=totals["cache_write"],
+            cache_read_tokens=totals["cache_read"],
+            cost_usd=round(cost, 6),
+            stop_reason=stop_reason,
+            **({"harness": harness} if harness else {}),
+        )
 
     def on_text(delta: str) -> None:
         if not delta:
@@ -418,9 +602,10 @@ def turn(
         box = ToolBox(
             rt,
             COACH_SCOPES | set(registry.BY_ID[TASK].scopes),
+            only=CHAT_TOOLS,
             run=under,
-            offer=caching.offer_scopes(FAMILY),
             role=roles.OWN,
+            max_result_chars=cfg.chat_tool_result_chars,
         )
         definitions = box.definitions()
         prefix = caching.build_prefix(rt, FAMILY, definitions, day)
@@ -430,24 +615,26 @@ def turn(
             system = runner.system_blocks(rt, TASK, prefix, ttl)
         except prompts.PromptError as exc:
             raise runner.RunnerError(str(exc), retry=False) from exc
-        messages = conversation(rt, session, user, day)
-        harness: dict[str, Any] = {
-            "stamp": stamp,
-            "rules": prompts.RULES_VERSION,
-            "prompt": prompts.prompt_version(rt.settings, TASK, rt.engine),
-            "session_id": session["id"],
-            "message_id": answer["id"],
-            "cache": {
-                "family": FAMILY,
-                "provider": provider,
-                "model": model_name,
-                "fingerprint": prefix.fingerprint,
-                "parts": prefix.parts,
-                "job_block": caching.digest(system[-1]["text"]),
-                "ttl": ttl,
-                "prefix_tokens": prefix.tokens_estimate,
-            },
-        }
+        messages = conversation(rt, session, user, day, cache=ttl is not None)
+        harness.update(
+            {
+                "stamp": stamp,
+                "rules": prompts.RULES_VERSION,
+                "prompt": prompts.prompt_version(rt.settings, TASK, rt.engine),
+                "session_id": session["id"],
+                "message_id": answer["id"],
+                "cache": {
+                    "family": FAMILY,
+                    "provider": provider,
+                    "model": model_name,
+                    "fingerprint": prefix.fingerprint,
+                    "parts": prefix.parts,
+                    "job_block": caching.digest(system[-1]["text"]),
+                    "ttl": ttl,
+                    "prefix_tokens": prefix.tokens_estimate,
+                },
+            }
+        )
         _save_run(rt, run["id"], harness=harness)
         month_before = runner.usage(rt)["cost_usd"]
         for _ in range(cfg.chat_max_rounds):
@@ -457,6 +644,10 @@ def turn(
             left = cfg.chat_max_output_tokens - totals["output"]
             if left <= 0:
                 status, note = chat_q.LIMIT, NOTE_MAX_OUTPUT
+                break
+            read = totals["input"] + totals["cache_write"] + totals["cache_read"]
+            if read >= cfg.chat_max_input_tokens:
+                status, note = chat_q.LIMIT, NOTE_MAX_INPUT
                 break
             if month_before + cost >= cfg.monthly_cap_usd:
                 status, note = chat_q.BUDGET, NOTE_MONTHLY_CAP
@@ -471,28 +662,15 @@ def turn(
             }
             harness["cache"]["last_call"] = utc_now().isoformat()
             current = []
+            rounds += 1
             try:
                 response = model_stream(model, request, on_text, lane.stop.is_set)
             except ModelError as exc:
+                if exc.usage:  # what the call spent before it broke off
+                    spend(exc.usage, "error")
                 raise runner.RunnerError(str(exc), retry=exc.retry) from exc
-            counts = pricing.tokens(response.get("usage"))
-            for key in pricing.COUNTERS:
-                totals[key] += counts[key]
-            cost += 0.0 if provider == "local" else pricing.cost_usd(counts, model_name)
-            rounds += 1
             stop_reason = response.get("stop_reason")
-            _save_run(
-                rt,
-                run["id"],
-                turns=rounds,
-                input_tokens=totals["input"],
-                output_tokens=totals["output"],
-                cache_write_tokens=totals["cache_write"],
-                cache_read_tokens=totals["cache_read"],
-                cost_usd=round(cost, 6),
-                stop_reason=stop_reason,
-                harness=harness,
-            )
+            spend(response.get("usage"), stop_reason)
             content = [b for b in response.get("content") or [] if isinstance(b, dict)]
             said = "".join(b.get("text", "") for b in content if b.get("type") == "text").strip()
             if said:
@@ -539,11 +717,48 @@ def turn(
             status, note = chat_q.LIMIT, NOTE_MAX_ROUNDS
     except runner.RunnerError as exc:
         status, note, error = chat_q.FAILED, NOTE_ERROR, str(exc)
-    text = "\n\n".join(parts)
+    except Exception as exc:  # whatever broke, the turn and its run row are closed
+        log.exception("chat: turn %s broke off", answer["id"])
+        status, note, error = chat_q.FAILED, NOTE_ERROR, f"crashed ({type(exc).__name__})"
+    view = _close(rt, run, answer, lane, status, note, error, parts, tools, cost, rounds)
+    log.info(
+        "chat: turn %s %s after %d model calls, %d tools, $%.4f, %.1fs",
+        answer["id"],
+        status,
+        rounds,
+        len(tools),
+        cost,
+        (utc_now() - started).total_seconds(),
+    )
+    _release(answer["id"])  # the session is free: the summary below runs on its own
+    with contextlib.suppress(Exception):
+        runner.check_budget(rt, cfg)
+    if status != chat_q.FAILED:
+        try:
+            summarize(rt, session["id"], cfg, model)
+        except Exception:
+            log.exception("chat: rewriting the summary failed")
+    return view
+
+
+def _close(
+    rt,
+    run: dict[str, Any],
+    answer: dict[str, Any],
+    lane: Lane,
+    status: str,
+    note: str | None,
+    error: str | None,
+    parts: list[str],
+    tools: list[dict[str, Any]],
+    cost: float,
+    rounds: int,
+) -> dict[str, Any]:
+    """Store the answer, close the run row, audit, and tell whoever follows."""
     chat_q.finish(
         rt.engine,
         answer["id"],
-        text=text,
+        text="\n\n".join(parts),
         tools=tools,
         cost_usd=round(cost, 6),
         status=status,
@@ -562,30 +777,28 @@ def turn(
     result = runner.RunResult(
         status=run_status, run_id=run["id"], cost_usd=cost, turns=rounds, stop=note, error=error
     )
-    runner._audit(rt, run, result)
-    log.info(
-        "chat: turn %s %s after %d model calls, %d tools, $%.4f, %.1fs",
-        answer["id"],
-        status,
-        rounds,
-        len(tools),
-        cost,
-        (utc_now() - started).total_seconds(),
-    )
-    row = chat_q.get_message(rt.engine, answer["id"]) or {}
-    view = chat_q.message_view(row)
-    lane.publish("done", {"message": view})
     with contextlib.suppress(Exception):
-        runner.check_budget(rt, cfg)
-    if status != chat_q.FAILED:
-        try:
-            summarize(rt, session["id"], cfg, model)
-        except Exception:
-            log.exception("chat: rewriting the summary failed")
+        runner._audit(rt, run, result)
+    view = chat_q.message_view(chat_q.get_message(rt.engine, answer["id"]) or {})
+    lane.publish("done", {"message": view})
     return view
 
 
 # --- the rolling summary -----------------------------------------------------------------------
+
+
+def summary_prompt(rt) -> str | None:
+    """The summary's instruction: the knowledge-base article ``coach-prompt-chat-summary``
+    (its seed in ``docs/coach-prompts``), loaded as the task prompts are."""
+    from vibesynergy.query import coach_prompts
+
+    try:
+        found = coach_prompts.prompt(
+            rt.engine, SUMMARY_JOB, overlay=coach_prompts.overlay_dir(rt.settings)
+        )
+    except LookupError:
+        return None
+    return prompts.clean(found["body_md"]) or None
 
 
 def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
@@ -603,7 +816,8 @@ def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
     ]
     if len(rows) <= cfg.chat_history + SUMMARY_SLACK:
         return False
-    if runner.over_budget(rt, cfg):
+    instruction = summary_prompt(rt)
+    if instruction is None or runner.over_budget(rt, cfg):
         return False
     fold = rows[: len(rows) - cfg.chat_history]
     name = prompts.athlete_name(rt.settings)
@@ -624,7 +838,7 @@ def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
     request = {
         "model": model_name,
         "max_tokens": SUMMARY_MAX_TOKENS,
-        "system": [{"type": "text", "text": SUMMARY_PROMPT}],
+        "system": [{"type": "text", "text": instruction}],
         "messages": [
             {
                 "role": "user",
@@ -633,26 +847,33 @@ def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
             }
         ],
     }
+    response: dict[str, Any] = {}
     try:
         response = model.create(request)
     except ModelError as exc:
-        _save_run(rt, run["id"], status="failed", error=str(exc)[:500], finished_at=utc_now())
+        response = {"usage": exc.usage or {}, "stop_reason": "error"}
+        _save_run(rt, run["id"], status="failed", error=str(exc)[:500])
+    except Exception as exc:
+        _save_run(rt, run["id"], status="failed", error=f"crashed ({type(exc).__name__})")
+        raise
+    finally:
+        counts = pricing.tokens(response.get("usage"))
+        cost = 0.0 if provider == "local" else pricing.cost_usd(counts, model_name)
+        _save_run(
+            rt,
+            run["id"],
+            turns=1,
+            input_tokens=counts["input"],
+            output_tokens=counts["output"],
+            cache_write_tokens=counts["cache_write"],
+            cache_read_tokens=counts["cache_read"],
+            cost_usd=round(cost, 6),
+            stop_reason=response.get("stop_reason"),
+            finished_at=utc_now(),
+        )
+    if response.get("stop_reason") == "error":
         return False
-    counts = pricing.tokens(response.get("usage"))
-    cost = 0.0 if provider == "local" else pricing.cost_usd(counts, model_name)
-    _save_run(
-        rt,
-        run["id"],
-        status="done",
-        turns=1,
-        input_tokens=counts["input"],
-        output_tokens=counts["output"],
-        cache_write_tokens=counts["cache_write"],
-        cache_read_tokens=counts["cache_read"],
-        cost_usd=round(cost, 6),
-        stop_reason=response.get("stop_reason"),
-        finished_at=utc_now(),
-    )
+    _save_run(rt, run["id"], status="done")
     text = "".join(
         b.get("text", "")
         for b in response.get("content") or []
@@ -660,5 +881,4 @@ def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
     ).strip()
     if not text:
         return False
-    chat_q.set_summary(rt.engine, session_id, text, through)
-    return True
+    return chat_q.set_summary(rt.engine, session_id, text, through)

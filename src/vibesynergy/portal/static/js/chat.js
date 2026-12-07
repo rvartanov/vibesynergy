@@ -27,9 +27,20 @@ const DOING = [
   [/^vibesynergy_(activit|intervals|compare|similar|bests|training|volume|intensity|distribution)/, N("Looking at your training")],
   [/^vibesynergy_(sleep|recovery|today|day|notes|injuries|body|blood|checkin|baselines|trend|fitness)/, N("Looking at your recovery and diary")],
 ];
+// What the AI coach changed or wrote in this answer, one short line each.
+const DONE = [
+  [/^vibesynergy_plan_/, N("Changed your plan")],
+  [/^vibesynergy_(race|event)_/, N("Changed your races and events")],
+  [/^vibesynergy_kb_propose_change$/, N("A change to the knowledge base")],
+  [/^vibesynergy_coach_threshold_propose$/, N("Proposed new zones and thresholds")],
+  [/^vibesynergy_coach_memory_write$/, N("Noted this in the AI coach's memory")],
+  [/^vibesynergy_add_note$/, N("Added a note to your diary")],
+  [/^vibesynergy_log_injury$/, N("Logged the complaint in your diary")],
+];
 const NOTES = {
   max_rounds: N("I stopped here: this answer reached its step limit. Ask me to go on."),
   max_output: N("I stopped here: this answer reached its length limit. Ask me to go on."),
+  max_input: N("I stopped here: this answer read as much as one answer may. Ask me to go on."),
   monthly_cap: N("The AI coach reached its monthly limit, so this answer stopped."),
   stopped: N("Stopped."),
   error: N("The AI coach could not answer. Try again."),
@@ -39,10 +50,16 @@ const NOTES = {
 let dialog = null;
 let opener = null;
 let state = null; // {running, firstSeq, hasMore, loading, source}
+let followed = null; // a link closed the chat: its page's heading gets the focus
 
 function doing(tool) {
   const found = DOING.find(([pattern]) => pattern.test(tool));
   return found ? found[1] : N("Looking at your data");
+}
+
+function done(tool) {
+  const found = DONE.find(([pattern]) => pattern.test(tool));
+  return found ? found[1] : N("Saved");
 }
 
 function readDraft() {
@@ -121,7 +138,10 @@ function build() {
   node.addEventListener("close", () => {
     markOpen(false);
     window.visualViewport?.removeEventListener("resize", fit);
-    opener?.focus();
+    window.visualViewport?.removeEventListener("scroll", fit);
+    if (followed) focusHeading(followed);
+    else opener?.focus();
+    followed = null;
   });
   const log = node.querySelector("[data-chat-log]");
   log.addEventListener("scroll", () => {
@@ -130,7 +150,11 @@ function build() {
   // A link in an answer (an undo, a proposal) leads to its page: the chat steps aside.
   log.addEventListener("click", (event) => {
     const link = event.target.closest?.("a[href^='#/']");
-    if (link) node.close();
+    if (link) {
+      // Said now: by the time the window has closed the address has changed already.
+      followed = { same: link.getAttribute("href") === location.hash };
+      node.close();
+    }
     const undo = event.target.closest?.("[data-chat-undo]");
     if (undo) undoChange(undo);
   });
@@ -147,10 +171,33 @@ function label() {
   dialog.querySelector("[data-chat-log]").setAttribute("aria-label", t("Conversation with the AI coach"));
 }
 
-// The window fits the part of the screen above the phone's keyboard.
+// The window fits the part of the screen above the phone's keyboard: the visible part's
+// height and where it starts (the page may scroll under an open keyboard).
 function fit() {
-  const height = window.visualViewport?.height;
-  if (dialog && height) dialog.style.setProperty("--chat-height", `${Math.round(height)}px`);
+  const viewport = window.visualViewport;
+  if (!dialog || !viewport?.height) return;
+  dialog.style.setProperty("--chat-height", `${Math.round(viewport.height)}px`);
+  dialog.style.setProperty("--chat-top", `${Math.round(viewport.offsetTop)}px`);
+}
+
+// After a link in the chat: the focus goes to the main heading of the page it opens.
+function focusHeading({ same }) {
+  const view = document.getElementById("view");
+  if (!view) return;
+  const before = view.querySelector("h1");
+  const take = () => {
+    const heading = view.querySelector("h1");
+    if (!heading || (heading === before && !same)) return false;
+    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+    heading.focus();
+    return true;
+  };
+  if (take()) return;
+  const watch = new MutationObserver(() => {
+    if (take()) watch.disconnect();
+  });
+  watch.observe(view, { childList: true, subtree: true });
+  setTimeout(() => watch.disconnect(), 10000);
 }
 
 function say(text) {
@@ -168,18 +215,21 @@ function toBottom() {
 }
 
 function toolsList(tools) {
-  const shown = (tools || []).filter((item) => item.ok && (item.undo || item.waiting));
+  const shown = (tools || []).filter((item) => item.ok && (item.write || item.undo || item.waiting));
   if (!shown.length) return null;
   const list = el("ul", "chat-tools");
   for (const item of shown) {
-    const li = el("li", null, `${t(doing(item.tool))} `);
-    if (item.undo?.plan_chat_change) {
+    const li = el("li", null, `${t(done(item.tool))} `);
+    if (item.undo?.plan_chat_change && item.undone) {
+      li.append(el("span", "chip", t("Undone")));
+    } else if (item.undo?.plan_chat_change) {
       const button = el("button", "btn small", t("Undo"));
       button.type = "button";
       button.dataset.chatUndo = String(item.undo.plan_chat_change);
       li.append(button);
     } else if (item.link) {
-      const link = el("a", null, item.waiting ? t("Waiting for you") : t("Undo or comment"));
+      const words = item.waiting ? t("Waiting for you") : item.undo ? t("Undo or comment") : t("Show");
+      const link = el("a", null, words);
       link.href = item.link;
       li.append(link);
     }
@@ -416,6 +466,7 @@ export function openChat(from) {
   markOpen(true);
   fit();
   window.visualViewport?.addEventListener("resize", fit);
+  window.visualViewport?.addEventListener("scroll", fit);
   load().then(() => {
     const input = dialog.querySelector("#chat-input");
     if (!dialog.querySelector("[data-chat-form]").hidden) input.focus();

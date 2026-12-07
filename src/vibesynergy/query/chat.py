@@ -19,7 +19,7 @@ from sqlalchemy import Engine, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.store.schema import audit_log, chat_message, chat_session
+from vibesynergy.store.schema import audit_log, chat_message, chat_session, plan_chat_change
 
 MAIN = "main"
 USER = "user"
@@ -241,7 +241,8 @@ def page(
         )
     more = len(rows) > limit
     rows = rows[:limit]
-    return {"messages": [message_view(r) for r in reversed(rows)], "has_more": more}
+    views = [message_view(r) for r in reversed(rows)]
+    return {"messages": _with_undone(engine, views), "has_more": more}
 
 
 def after(engine: Engine, session_id: int, seq: int | None, *, until: int) -> list[dict]:
@@ -255,13 +256,48 @@ def after(engine: Engine, session_id: int, seq: int | None, *, until: int) -> li
         return [dict(r) for r in conn.execute(query.order_by(chat_message.c.seq)).mappings()]
 
 
-def set_summary(engine: Engine, session_id: int, summary: str, through: int) -> None:
+def set_summary(engine: Engine, session_id: int, summary: str, through: int) -> bool:
+    """Store the rolling summary up to ``seq`` ``through``; never an older one over a newer
+    (two summaries can be written at the same time). True when stored."""
     with engine.begin() as conn:
-        conn.execute(
+        done = conn.execute(
             update(chat_session)
-            .where(chat_session.c.id == session_id)
+            .where(
+                chat_session.c.id == session_id,
+                (chat_session.c.summary_through.is_(None))
+                | (chat_session.c.summary_through < through),
+            )
             .values(summary=summary, summary_through=through, summary_at=utc_now())
         )
+    return bool(done.rowcount)
+
+
+def _with_undone(engine: Engine, views: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Mark a plan change of an answer that was undone since (in the chat or under Waiting
+    for you), so its Undo shows as done after a reload too."""
+    ids = {
+        int(item["undo"]["plan_chat_change"])
+        for view in views
+        for item in view["tools"]
+        if isinstance(item.get("undo"), dict) and item["undo"].get("plan_chat_change")
+    }
+    if not ids:
+        return views
+    with engine.connect() as conn:
+        undone = {
+            r.id
+            for r in conn.execute(
+                select(plan_chat_change.c.id).where(
+                    plan_chat_change.c.id.in_(ids), plan_chat_change.c.status == "undone"
+                )
+            )
+        }
+    for view in views:
+        for item in view["tools"]:
+            change = (item.get("undo") or {}).get("plan_chat_change")
+            if change in undone:
+                item["undone"] = True
+    return views
 
 
 def history(engine: Engine, *, before: int | None = None, limit: int = PAGE_SIZE) -> dict:

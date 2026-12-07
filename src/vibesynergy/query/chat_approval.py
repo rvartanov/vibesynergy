@@ -89,6 +89,20 @@ HELD = {
     "revision": "a plan revision is running",
 }
 
+# The built-in chat (#382) applies what the athlete asks there as his own request. Of the
+# codes above only these are about whether the change can be made at all; they refuse it,
+# with the reason. ``not_yes``, ``setting_off`` and ``tool`` do not apply there.
+VALIDITY = ("past", "beyond_horizon", "season", "revision")
+# These are coaching signals: in the chat they never refuse. They go back to the AI coach
+# as findings with the applied change, so it weighs them with the athlete (code computes
+# signals, the AI coaches).
+FINDINGS = {
+    "target_up": "the new weekly target asks more than the one before",
+    "refuse": "the safety rules say rest or very easy on that day",
+    "flag": "the safety rules say no hard training on that day",
+    "safety_unknown": "the safety rules for that day could not be checked",
+}
+
 
 # For the coach handbook (``approval.chat_agreement``): how an AI app uses this.
 HANDBOOK = (

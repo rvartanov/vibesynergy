@@ -11,6 +11,7 @@ asks.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from typing import Any, Protocol
 
@@ -63,11 +64,13 @@ CACHE_CONTROL = {
 
 
 class ModelError(Exception):
-    """A call failed. ``retry`` says whether trying again later can help."""
+    """A call failed. ``retry`` says whether trying again later can help; ``usage`` is what
+    a call that broke off mid-stream had spent (the response's ``usage`` form), or None."""
 
-    def __init__(self, message: str, *, retry: bool) -> None:
+    def __init__(self, message: str, *, retry: bool, usage: dict[str, Any] | None = None) -> None:
         super().__init__(message)
         self.retry = retry
+        self.usage = usage
 
 
 class ModelClient(Protocol):
@@ -98,8 +101,11 @@ class AnthropicClient:
         ``stop`` is asked between events: when it says yes the call ends there, with the
         text so far and ``stop_reason`` ``stopped`` (an unfinished tool call is dropped)."""
 
+        seen: list[Any] = []  # the stream, to read what a failed call had spent
+
         def run() -> Any:
             with self._client.messages.stream(**request) as stream:
+                seen.append(stream)
                 for event in stream:
                     if stop is not None and stop():
                         try:
@@ -111,7 +117,13 @@ class AnthropicClient:
                         on_text(event.text)
                 return stream.get_final_message()
 
-        found = self._call(run)
+        try:
+            found = self._call(run)
+        except ModelError as exc:
+            # A call that broke off mid-stream was billed for what it read and wrote so far.
+            with contextlib.suppress(Exception):
+                exc.usage = seen[0].current_message_snapshot.usage.to_dict()
+            raise
         if found is None:
             return {"role": "assistant", "content": [], "stop_reason": STOPPED, "usage": {}}
         return found if isinstance(found, dict) else found.to_dict()

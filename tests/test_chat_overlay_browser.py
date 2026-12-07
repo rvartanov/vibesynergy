@@ -12,10 +12,11 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
-from browser_helpers import portal_server, require_browser
+from browser_helpers import axe_script, portal_server, require_browser, run_axe
 
 from vibesynergy.coach_runner import runner
 from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.runtime import Runtime
 
@@ -38,7 +39,31 @@ FITS = """() => {
 
 
 class Fake:
+    """Notes an agreement in the AI coach's memory, then answers."""
+
+    def __init__(self):
+        self.calls = 0
+
     def create(self, request):
+        self.calls += 1
+        if self.calls == 1:
+            return {
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "tu_1",
+                        "name": "vibesynergy_coach_memory_write",
+                        "input": {
+                            "action": "add",
+                            "kind": "preference",
+                            "text": "Liever op donderdag",
+                            "reason": "Zei hij in het gesprek",
+                        },
+                    }
+                ],
+                "stop_reason": "tool_use",
+                "usage": {"input_tokens": 900, "output_tokens": 40},
+            }
         return {
             "content": [{"type": "text", "text": "Prima: donderdag staat, rustig tempo."}],
             "stop_reason": "end_turn",
@@ -72,12 +97,13 @@ def _fits(page, where: str) -> None:
 
 
 def test_without_an_ai_coach_the_chat_links_to_the_setting(rt) -> None:
-    chrome = require_browser(axe=False)
+    chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        context.add_init_script(axe_script())
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -89,6 +115,7 @@ def test_without_an_ai_coach_the_chat_links_to_the_setting(rt) -> None:
         assert notice.get_attribute("href") == "#/coach/settings"
         assert not page.locator("#chat-input").is_visible()
         _fits(page, "off")
+        assert run_axe(page) == []
         page.keyboard.press("Escape")
         page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
         assert page.evaluate("() => document.activeElement.classList.contains('chat-open')")
@@ -97,15 +124,18 @@ def test_without_an_ai_coach_the_chat_links_to_the_setting(rt) -> None:
 
 
 def test_the_chat_opens_keeps_the_draft_and_answers(rt, monkeypatch) -> None:
-    chrome = require_browser(axe=False)
+    chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
     runner_settings.set_api_key(rt, KEY)
     runner_settings.save(rt, {"enabled": True})
-    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": Fake())
+    prefs.save(rt.settings.data_dir, {"language": "nl"})
+    fake = Fake()
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": fake)
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        context.add_init_script(axe_script())
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -138,5 +168,21 @@ def test_the_chat_opens_keeps_the_draft_and_answers(rt, monkeypatch) -> None:
         assert page.locator("#chat-input").input_value() == ""
         assert page.evaluate("() => localStorage.getItem('vibesynergy-chat-draft')") is None
         _fits(page, "after an answer")
+        assert (
+            page.locator(".chat-coach .chat-tools li")
+            .inner_text()
+            .startswith("Vastgelegd in het geheugen van de AI-coach")
+        )
+        assert run_axe(page) == []
+
+        # Following the line's link closes the chat; the focus goes to that page's heading.
+        page.locator(".chat-coach .chat-tools a").click()
+        page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
+        page.wait_for_function("() => location.hash === '#/coach/log'", timeout=5000)
+        page.wait_for_function(
+            "() => document.activeElement && document.activeElement.tagName === 'H1'"
+            " && document.activeElement.closest('#view')",
+            timeout=10000,
+        )
         assert not errors, errors
         browser.close()

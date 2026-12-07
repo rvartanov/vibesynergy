@@ -207,6 +207,7 @@ class ToolBox:
         run: dict[str, Any] | None = None,
         offer: frozenset[str] | None = None,
         role: str | None = None,
+        max_result_chars: int = MAX_RESULT_CHARS,
     ) -> None:
         from vibesynergy.mcp.server import build_server
 
@@ -220,6 +221,7 @@ class ToolBox:
         # the chat (#382) acts on the athlete's own request, so its writes run as his own
         # agent's. None: the stored role of the AI coach inside VibeSynergy.
         self._role = role
+        self._max_result_chars = max(1000, int(max_result_chars))
         by_scope: dict[str, str] = self._server.vibesynergy_tool_scopes
         self._allowed = {
             name
@@ -291,9 +293,9 @@ class ToolBox:
             _compact(block.text) for block in result.content if getattr(block, "type", "") == "text"
         ]
         text = "\n".join(parts) or "{}"
-        if len(text) > MAX_RESULT_CHARS:
+        if len(text) > self._max_result_chars:
             text = (
-                text[:MAX_RESULT_CHARS]
+                text[: self._max_result_chars]
                 + "\n[cut: the result was longer; ask for a shorter period or fewer points]"
             )
         return text, bool(getattr(result, "is_error", False))

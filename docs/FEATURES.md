@@ -833,7 +833,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the page stays underneath. The AI coach knows the page you write from, today's advice
   and your races. What you ask it to change (a session, a week, a race, a setting, the
   knowledge base) is done at once as your own request, with its Undo in the answer; an
-  agreement goes to its memory. The answer appears as it is written, a Stop button ends
+  agreement goes to its memory, a complaint or note you mention can go in your diary. Each
+  thing it changed or wrote is a short line under the answer. A change that cannot be made
+  (a day in the past, beyond the plan) it explains; what the safety rules or your targets
+  say about a change it tells you, and adapts or asks. The answer appears as it is written, a Stop button ends
   it, and closing the page loses nothing: the answer is there when you open the chat
   again. What you type stays on the device until you send it. Each answer shows its
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.

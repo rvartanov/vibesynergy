@@ -4358,5 +4358,13 @@
  "No such answer.": "Dat antwoord bestaat niet.",
  "Answers when you send a message in the chat, which opens from the button at the top of every page. Each answer counts toward the monthly limit.": "Antwoordt als je een bericht stuurt in de chat, die je opent met de knop bovenaan elke pagina. Elk antwoord telt mee voor de maandlimiet.",
  "Chat with your AI coach from every page: the speech-bubble button at the top opens it. Ask about your training, your plan or how you feel; what you ask it to change is done at once and shows an Undo. What you type stays until you send it, the answer comes in as it is written, and each answer shows what it cost.": "Chat met je AI-coach vanaf elke pagina: de knop met het tekstballonnetje bovenaan opent hem. Vraag naar je training, je schema of hoe je je voelt; wat je laat wijzigen gebeurt meteen en krijgt een knop Ongedaan maken. Wat je typt blijft staan tot je het verstuurt, het antwoord verschijnt terwijl het geschreven wordt, en bij elk antwoord staat wat het kostte.",
- "vibesynergy_chat_history reads the athlete's chat with the AI coach in VibeSynergy: the rolling summary and a page of messages with what each answer did and its undo.": "vibesynergy_chat_history leest het gesprek van de atleet met de AI-coach in VibeSynergy: de doorlopende samenvatting en een pagina berichten met wat elk antwoord deed en hoe het terug kan."
+ "vibesynergy_chat_history reads the athlete's chat with the AI coach in VibeSynergy: the rolling summary and a page of messages with what each answer did and its undo.": "vibesynergy_chat_history leest het gesprek van de atleet met de AI-coach in VibeSynergy: de doorlopende samenvatting en een pagina berichten met wat elk antwoord deed en hoe het terug kan.",
+ "Changed your plan": "Je schema aangepast",
+ "Changed your races and events": "Je wedstrijden en evenementen aangepast",
+ "A change to the knowledge base": "Een wijziging in de kennisbank",
+ "Proposed new zones and thresholds": "Nieuwe zones en drempels voorgesteld",
+ "Noted this in the AI coach's memory": "Vastgelegd in het geheugen van de AI-coach",
+ "Added a note to your diary": "Een notitie in je dagboek gezet",
+ "Logged the complaint in your diary": "De klacht in je dagboek vastgelegd",
+ "I stopped here: this answer read as much as one answer may. Ask me to go on.": "Ik stop hier: dit antwoord las al zoveel als één antwoord mag. Vraag me om verder te gaan."
 }
