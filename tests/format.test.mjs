@@ -24,8 +24,13 @@ test("a real date still parses as before", () => {
 // #373: day-month-year everywhere; the weekday in front where the day matters, short in lists
 // and tight rows, in full where there is room. Same output as core/user_datetime.py.
 test("dates are day-month-year with the weekday in front, in English", () => {
+  // Two digits for day and month (#387), also with a weekday.
+  assert.equal(userDate("2026-12-09"), "09-12-2026");
+  assert.equal(shortDay("2026-12-09"), "Wed 09-12-2026");
+  assert.equal(longDate("2026-12-09"), "Wednesday 09-12-2026");
+  assert.equal(dayDateTime("2026-12-09T08:05:00Z"), "Wed 09-12-2026 09:05");
   assert.equal(userDate("2026-11-12"), "12-11-2026");
-  assert.equal(shortDate("2026-09-05"), "5-9-2026");
+  assert.equal(shortDate("2026-09-05"), "05-09-2026");
   assert.equal(shortDay("2026-11-12"), "Thu 12-11-2026");
   assert.equal(longDate("2026-11-12"), "Thursday 12-11-2026");
   assert.equal(weekday("2026-11-15"), "Sun");

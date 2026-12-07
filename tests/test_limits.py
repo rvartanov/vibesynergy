@@ -138,10 +138,10 @@ def test_a_qualifier_narrows_an_exercise_to_care_never_to_more() -> None:
 def test_understood_as_in_both_languages() -> None:
     reading = limits.parse("no box jumps, lunges only half depth until 1-2-2027", TODAY)
     assert limits.understood(reading) == (
-        "Leave out jumping; take care with lunges; until 1-2-2027"
+        "Leave out jumping; take care with lunges; until 01-02-2027"
     )
     assert limits.understood(reading, Translator("nl")) == (
-        "Laat springen weg; let op bij uitvalspassen; tot 1-2-2027"
+        "Laat springen weg; let op bij uitvalspassen; tot 01-02-2027"
     )
     nothing = limits.parse("I'd rather train in the morning", TODAY)
     assert "AI coach reads your words" in limits.understood(nothing)

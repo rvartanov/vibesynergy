@@ -19,6 +19,8 @@ The short "What changed" the portal shows after an update is in
   paste the address the browser lands on after signing in. **Unlink** revokes it. The model
   list comes from your account. Anthropic does not allow other apps to offer sign-in, so it
   stays an API key there unless the installer has Anthropic's approval (INSTALL.md).
+- On your phone the Today and Diary tabs now sit above the page on both, in the same place,
+  instead of below Today.
 - Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the
   models your provider offers, fetched with your own key, newest first with their names,
   with a refresh button and when the list was fetched. When the provider can't be reached
@@ -136,6 +138,8 @@ The short "What changed" the portal shows after an update is in
   (a training, a planned session, a message, an alert) the weekday comes first: short in lists
   (`do 12-11-2026 19:30`, English `Thu 12-11-2026 19:30`), in full where there is room
   (`donderdag 12-11-2026`). Month names in dates (`12 nov`) are gone.
+- Dates always show two digits for the day and the month (#387): `09-12-2026`, with a weekday
+  `wo 09-12-2026` / `Wed 09-12-2026`, on every page and in mail and push texts.
 
 ## 0.1.0-beta.0.46 – 7-12-2026
 
