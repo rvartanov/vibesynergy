@@ -18,6 +18,11 @@ from vibesynergy.sync.scheduler import sync_job_timeout_seconds
 
 log = logging.getLogger(__name__)
 
+# Jobs this process is working on right now. Every lane's worker shares one worker id
+# (host:pid), so a running job under that id that is not in this set was left behind.
+_ACTIVE: set[int] = set()
+_ACTIVE_LOCK = threading.RLock()
+
 Handler = Callable[[Job], None]
 
 
@@ -104,29 +109,50 @@ class Worker:
 
     def run_once(self) -> bool:
         """Run one job if one is due. Returns whether a job ran."""
-        recover_stale_jobs(self._queue)
-        job = self._queue.claim(
-            self.worker_id, kinds=self._kinds, exclude_kinds=self._exclude_kinds
-        )
+        with _ACTIVE_LOCK:
+            recover_stale_jobs(self._queue)
+            job = self._queue.claim(
+                self.worker_id, kinds=self._kinds, exclude_kinds=self._exclude_kinds
+            )
+            if job is not None:
+                _ACTIVE.add(job.id)
         if job is None:
             return False
+        try:
+            self._run_job(job)
+        finally:
+            with _ACTIVE_LOCK:
+                _ACTIVE.discard(job.id)
+        return True
+
+    def _run_job(self, job: Job) -> None:
         handler = self._handlers.get(job.kind)
         try:
-            if handler is None:
-                raise JobError(f"no handler for job kind {job.kind!r}")
-            handler(job)
-        except Exception as exc:
-            error = f"{type(exc).__name__}: {exc}"
-            retry_at = getattr(exc, "retry_at", None)
-            if retry_at is not None:
-                log.info("job %s (%s) deferred; again at %s", job.id, job.kind, retry_at)
-                self._queue.defer(job.id, retry_at, error)
+            try:
+                if handler is None:
+                    raise JobError(f"no handler for job kind {job.kind!r}")
+                handler(job)
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+                retry_at = getattr(exc, "retry_at", None)
+                if retry_at is not None:
+                    log.info("job %s (%s) deferred; again at %s", job.id, job.kind, retry_at)
+                    self._queue.defer(job.id, retry_at, error)
+                else:
+                    log.warning("job %s (%s) failed: %s", job.id, job.kind, exc)
+                    self._queue.fail(job.id, error)
             else:
-                log.warning("job %s (%s) failed: %s", job.id, job.kind, exc)
-                self._queue.fail(job.id, error)
-        else:
-            self._queue.complete(job.id)
-        return True
+                self._queue.complete(job.id)
+        except Exception as exc:
+            # The bookkeeping itself failed (a lock that outlasted the retries). Release the
+            # job in a fresh transaction so it does not stay running; if even that fails,
+            # recover_stale_jobs takes it on a later poll because it is no longer active.
+            log.error("job %s (%s): could not record its end: %s", job.id, job.kind, exc)
+            try:
+                self._queue.fail(job.id, f"{type(exc).__name__}: {exc}")
+            except Exception:
+                log.exception("job %s (%s): could not release it", job.id, job.kind)
+            raise
 
     def run(self, poll_seconds: float = 5.0, stop: threading.Event | None = None) -> None:
         stop = stop or threading.Event()
@@ -151,10 +177,15 @@ def recover_stale_jobs(queue: JobQueue, *, startup: bool = False) -> int:
     container the service has the same pid on every start. A container also gets a new
     hostname when it is recreated (an update), and nothing else works on its database, so
     there every job still marked running is one the previous container left behind."""
-    if not startup:
-        return queue.requeue_abandoned(_owner_alive)
-    in_container = os.environ.get("VIBESYNERGY_CONTAINER") == "1"
     own = f"{socket.gethostname()}:{os.getpid()}"
+    if not startup:
+
+        def orphaned(job_id: int, owner: str | None) -> bool:
+            with _ACTIVE_LOCK:
+                return owner == own and job_id not in _ACTIVE
+
+        return queue.requeue_abandoned(_owner_alive, orphaned=orphaned)
+    in_container = os.environ.get("VIBESYNERGY_CONTAINER") == "1"
 
     def alive(owner: str | None) -> bool | None:
         if in_container or owner == own:
@@ -162,6 +193,14 @@ def recover_stale_jobs(queue: JobQueue, *, startup: bool = False) -> int:
         return _owner_alive(owner)
 
     return queue.requeue_abandoned(alive)
+
+
+def blocking_job(queue: JobQueue) -> dict | None:
+    """The job that stops an update: the oldest one still running after releasing the ones
+    whose owner is gone. None when nothing blocks."""
+    recover_stale_jobs(queue)
+    running = queue.running()
+    return running[0] if running else None
 
 
 def _owner_alive(owner: str | None) -> bool | None:
