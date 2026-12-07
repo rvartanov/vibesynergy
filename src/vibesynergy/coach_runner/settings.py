@@ -25,8 +25,9 @@ SETTINGS_DOC = "settings"
 KEY_DOC = "api_key"
 # AI providers: Anthropic's Messages API, and the OpenAI format for OpenAI, xAI and a
 # local server (Ollama, LM Studio, vLLM). A key per provider, in this store; the local server
-# needs its address and maybe no key. Signing in with a ChatGPT or Grok account is not offered
-# by OpenAI or xAI to other apps, so it is an API key for those.
+# needs its address and maybe no key. OpenAI (and Anthropic, where an installer has its
+# approval) can also be linked by signing in (``signin``, #399); a linked account wins over
+# the key. xAI offers no sign-in to other apps, so it is an API key there.
 PROVIDERS = ("anthropic", "openai", "xai", "local")
 PROVIDER_URLS = {"openai": "https://api.openai.com/v1", "xai": "https://api.x.ai/v1"}
 TASKS = (
@@ -164,10 +165,13 @@ class RunnerSettings:
     chat_function_max_output_tokens: int = DEFAULT_CHAT_FUNCTION_MAX_OUTPUT_TOKENS
     chat_function_max_input_tokens: int = DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS
 
+    # Providers the athlete signed in to (#399): {"openai": True, ...}.
+    linked: dict[str, bool] = field(default_factory=dict)
+
     def usable(self, provider: str) -> bool:
         if provider == "local":
             return bool(self.local_url)
-        return bool(self.keys.get(provider))
+        return bool(self.keys.get(provider) or self.linked.get(provider))
 
 
 def store(rt) -> SecretStore:
@@ -186,7 +190,9 @@ def load(rt) -> RunnerSettings:
     cfg = rt.settings.coach_runner or {}
     saved = store(rt).get(SETTINGS_DOC) or {}
     effort = str(cfg.get("effort") or DEFAULT_EFFORT)
+    linked = _linked(rt)
     return RunnerSettings(
+        linked=linked,
         enabled=bool(saved.get("enabled", False)),
         monthly_cap_usd=_number(
             saved.get("monthly_cap_usd"), _number(cfg.get("monthly_cap_usd"), DEFAULT_CAP_USD)
@@ -194,7 +200,9 @@ def load(rt) -> RunnerSettings:
         max_turns=int(_number(cfg.get("max_turns"), DEFAULT_MAX_TURNS)),
         max_output_tokens=int(_number(cfg.get("max_output_tokens"), DEFAULT_MAX_OUTPUT_TOKENS)),
         effort=effort if effort in EFFORTS else DEFAULT_EFFORT,
-        api_key_set=any(api_key(rt, p) for p in PROVIDERS) or bool(saved.get("local_url")),
+        api_key_set=any(api_key(rt, p) for p in PROVIDERS)
+        or bool(saved.get("local_url"))
+        or any(linked.values()),
         schedule=_schedule(saved.get("schedule"), saved.get("schedule_version")),
         models=(models := _models(saved.get("models"))),
         tasks=_tasks(saved.get("tasks"), models),
@@ -229,6 +237,22 @@ def load(rt) -> RunnerSettings:
                 cfg.get("chat_function_max_input_tokens"), DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS
             )
         ),
+    )
+
+
+def _linked(rt) -> dict[str, bool]:
+    from vibesynergy.coach_runner import signin
+
+    return {p: signin.linked(rt, p) for p in signin.PROVIDERS}
+
+
+def has_access(rt, doc: dict[str, Any] | None = None) -> bool:
+    """A key, a linked account or a local server: something the runner can call."""
+    doc = doc if doc is not None else (store(rt).get(SETTINGS_DOC) or {})
+    return (
+        any(api_key(rt, p) for p in PROVIDERS)
+        or bool(doc.get("local_url"))
+        or any(_linked(rt).values())
     )
 
 
@@ -455,11 +479,7 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
         enabled = changes["enabled"]
         if not isinstance(enabled, bool):
             raise RunnerSettingsError("Choose on or off.")
-        if enabled and not (
-            any(api_key(rt, p) for p in PROVIDERS)
-            or doc.get("local_url")
-            or changes.get("local_url")
-        ):
+        if enabled and not (has_access(rt, doc) or changes.get("local_url")):
             raise RunnerSettingsError("Add an API key first.")
         doc["enabled"] = enabled
     if "monthly_cap_usd" in changes:
@@ -594,13 +614,17 @@ def set_api_key(
 def clear_api_key(rt, *, provider: str = "anthropic", actor: str = "portal") -> RunnerSettings:
     """Remove a key; the runner switches off when no provider is left."""
     store(rt).delete(_key_doc(provider))
-    doc = dict(store(rt).get(SETTINGS_DOC) or {})
-    left = any(api_key(rt, p) for p in PROVIDERS) or doc.get("local_url")
-    if doc.get("enabled") and not left:
-        doc["enabled"] = False
-        store(rt).set(SETTINGS_DOC, doc)
+    switch_off_without_access(rt)
     _audit(rt, "coach_runner.api_key.clear", [f"api_key:{provider}"], actor)
     return load(rt)
+
+
+def switch_off_without_access(rt) -> None:
+    """After a key or a link is removed: switch the runner off when nothing is left."""
+    doc = dict(store(rt).get(SETTINGS_DOC) or {})
+    if doc.get("enabled") and not has_access(rt, doc):
+        doc["enabled"] = False
+        store(rt).set(SETTINGS_DOC, doc)
 
 
 def state(rt) -> dict[str, Any]:
