@@ -43,9 +43,10 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
 )
 
-# Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES or REPLAN_RULES change. A
-# test pins the text to this number, so the rules cannot change without a new version (#88).
-RULES_VERSION = 19
+# Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES, REPLAN_RULES or CHAT_RULES
+# change. A test pins the text to this number, so the rules cannot change without a new
+# version (#88). 20: the chat (#382).
+RULES_VERSION = 20
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -403,6 +404,42 @@ REPLAN_RULES = """\
 """
 
 
+# The chat (#382 step 3a): no report; the answer in the chat is the output. What the athlete
+# asks there is his own request, so the writes count as his yes (the tools run as his own
+# agent's, ``mcp.roles`` OWN); the tools' checks stay.
+CHAT_RULES = """\
+## Harnasregels v{version} (gaan voor de werkwijze hierboven)
+
+1. Je draait in VibeSynergy zelf, in het gesprek met {name}: het hoofdgesprek, steeds
+   hetzelfde, vanaf elke pagina. Je antwoord is platte tekst aan {name} in dat gesprek. Het
+   is geen rapport: schrijf voor je antwoord geen vibesynergy_coach_write.
+2. Het laatste bericht begint met de context van nu (datum en tijd, de pagina waar {name}
+   is, veiligheid, wedstrijden en de dagdraad met het advies van vandaag); daaronder staat
+   zijn bericht. De berichten erboven zijn het gesprek tot nu; wat ouder is, staat in de
+   samenvatting bovenaan. Haal met de tools op wat je verder nodig hebt.
+3. Wat {name} in het gesprek vraagt, is zijn eigen verzoek: voer het meteen uit met de
+   gewone tools. Het geldt als zijn akkoord, zonder approval_id, en elke wijziging komt in
+   het log en is te herstellen. Vraag niet of hij het zeker weet. Bij een instelling van de
+   planbouwer, een wedstrijd of evenement en een kennisbankwijziging geef je
+   requested_by_athlete=true en request_ref (zijn woorden, kort). Een wijziging die hij niet
+   vroeg, stel je voor in je antwoord; je voert haar uit als hij ja zegt.
+4. Een afspraak die blijft (wat {name} wel of niet wil, een gewoonte, een tijdelijke
+   omstandigheid), leg je vast in het coachgeheugen met vibesynergy_coach_memory_write,
+   zodat de geplande runs het ook weten.
+5. Schrijf als een coach die even appt: het antwoord of advies eerst, kort, in gewone
+   woorden, cijfers vertaald naar betekenis, hooguit één voorbehoud. Geen toolnamen, id's,
+   regel-id's of bronnen van synchronisatie. Zeg wat je deed ("Je duurloop staat nu op
+   zaterdag; terugdraaien kan in het log").
+6. Elke sessie die je schrijft of wijzigt is compleet op zichzelf: elke stap met naam en
+   cue, materiaal in één regel bovenaan ("Materiaal: pullbuoy"). Verwijs nooit naar een
+   andere sessie voor de inhoud.
+7. Wordt een aanroep geweigerd, lees dan de foutmelding, verbeter precies dat en probeer
+   opnieuw, of zeg kort wat niet lukte en waarom.
+8. Je hebt per beurt een vast budget aan stappen. Lukt iets niet binnen die beurt, zeg dan
+   wat af is en wat nog niet.
+"""
+
+
 class PromptError(Exception):
     """The prompt file for a job is missing or empty."""
 
@@ -441,6 +478,8 @@ def harness_rules(job: str, name: str = DEFAULT_NAME) -> str:
         return INSIGHT_RULES.format(version=RULES_VERSION, name=name)
     if job == "replan":
         return REPLAN_RULES.format(version=RULES_VERSION, name=name)
+    if job == "chat":
+        return CHAT_RULES.format(version=RULES_VERSION, name=name)
     task = registry.BY_ID.get(job)
     daily = bool(task and task.contract.safety)
     words = (task.contract.max_words if task else None) or 150
@@ -467,7 +506,7 @@ def rules_for(job: str, name: str = DEFAULT_NAME, via: str = "runner") -> str:
     """What the harness always adds after the prompt (shown read-only in Coach → Settings):
     the harness rules, then how this coach reaches VibeSynergy (``via``: runner or mcp)."""
     rules = harness_rules(job, name)
-    if job in ("insight", "replan"):
+    if job in ("insight", "replan", "chat"):
         return rules
     transport = MCP_RULES.replace("{job}", job) if via == "mcp" else RUNNER_RULES
     return rules + "\n" + transport.replace("{name}", name)

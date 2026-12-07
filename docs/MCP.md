@@ -349,6 +349,13 @@ favicon of the connector's site instead, is up to the app.
   `task="insight"` with `activity_id` writes that activity's public insight again (#158), with
   its own idempotency key: the newest wins, the earlier entry stays in the coach log. The
   same redo runs by itself when the workout's texts change after its insight (#114).
+- The chat (#382): `vibesynergy_chat_history(before?, limit?)` (`read`) is the athlete's chat
+  with the AI coach in VibeSynergy, the main session: its rolling summary of the older
+  conversation and a page of messages, oldest first (at most 100; `before` is a message's
+  `seq`, `has_more` says whether older ones exist). Each message has its role, text and the
+  portal page it was sent from; an answer also its status (`done`, `running`, `stopped`,
+  `limit`, `budget` or `failed`), its cost and the tools used in that turn, with the undo of a
+  change it applied. `session` is null while the chat was never used.
 - Task instructions: `vibesynergy_coach_prompt(job, include_context?, date?, activity_ids?)`
   (`read`; `job` is one of the harness's model tasks, e.g. `morning`, `evening`, `weekly` or
   `insight`) returns what the coach inside VibeSynergy gets for that task, from the same
@@ -1774,7 +1781,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 126 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 127 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

@@ -625,6 +625,12 @@ provider is an adapter and tests run on a scripted fake with no network.
 
 - **Per run:** `max_turns` (default 40) and `max_output_tokens` for all turns together
   (default 60 000; at most 16 000 per response). Set in `[coach_runner]` in config.toml.
+- **Per chat turn** (#382): at most `chat_max_rounds` model calls (default 8) and
+  `chat_max_output_tokens` output tokens over them (default 12 000). A turn that reaches
+  either ends with what it has and says so. The newest `chat_history_messages` messages
+  (default 12) go in full; older ones are folded into a rolling summary by one extra call
+  without tools, its own `coach_run` row. Every chat turn is a `coach_run` row (job `chat`),
+  so the monthly cap holds for the chat as for every run.
 - **Per month:** the cap (default **$95**, `[coach_runner] monthly_cap_usd`, the portal
   value wins). Cost is computed from every response's `usage` with the model's list
   price (`coach_runner/pricing.py`; a model without a listed price counts at the dearest

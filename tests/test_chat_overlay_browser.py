@@ -1,0 +1,142 @@
+"""The chat with the AI coach as an overlay at phone width (#382 step 3a). It opens from the
+header on any page, fills the screen without sideways scrolling, keeps what you typed when
+you close it or change page, sends a message and shows the answer, and closes with Escape,
+back to the button. Without an AI coach it says so, links to the setting and has no input.
+
+A throwaway portal with synthetic data in Chrome's phone emulation; the model is a scripted
+fake, so nothing leaves the test.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+from browser_helpers import portal_server, require_browser
+
+from vibesynergy.coach_runner import runner
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.runtime import Runtime
+
+pytestmark = pytest.mark.integration
+
+PHONE = {"width": 375, "height": 812}
+KEY = "sk-ant-api03-SYNTHETIC-chat-browser-key"
+DRAFT = "Kan de duurloop van morgen naar donderdag?"
+
+FITS = """() => {
+  const box = document.querySelector('dialog.chat-dialog').getBoundingClientRect();
+  const de = document.documentElement;
+  const input = document.querySelector('#chat-input');
+  return {sideways: Math.max(de.scrollWidth - de.clientWidth,
+                             document.querySelector('.chat-frame').scrollWidth - box.width),
+          left: Math.round(box.left), right: Math.round(box.right),
+          inputRight: input && input.offsetParent
+            ? Math.round(input.getBoundingClientRect().right) : null};
+}"""
+
+
+class Fake:
+    def create(self, request):
+        return {
+            "content": [{"type": "text", "text": "Prima: donderdag staat, rustig tempo."}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 900, "output_tokens": 40},
+        }
+
+
+@pytest.fixture
+def rt(runtime):
+    settings = replace(runtime.settings, server={"public_url": "https://server.example.ts.net"})
+    rt = Runtime.open(settings)
+    yield rt
+    rt.close()
+
+
+def _open(page) -> None:
+    page.locator("header .chat-open").click()
+    page.locator("dialog.chat-dialog[open]").wait_for(timeout=10000)
+    page.wait_for_function(
+        "() => !document.querySelector('dialog.chat-dialog [data-chat-log]')"
+        ".textContent.includes('…') || document.querySelector('.chat-empty, .chat-msg')",
+        timeout=10000,
+    )
+
+
+def _fits(page, where: str) -> None:
+    m = page.evaluate(FITS)
+    assert m["sideways"] <= 0 and m["left"] == 0 and m["right"] == PHONE["width"], (where, m)
+    if m["inputRight"] is not None:
+        assert m["inputRight"] <= PHONE["width"], (where, m)
+
+
+def test_without_an_ai_coach_the_chat_links_to_the_setting(rt) -> None:
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/dashboard")
+        page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+        _open(page)
+        notice = page.locator("dialog.chat-dialog [data-chat-state] a")
+        notice.wait_for(timeout=10000)
+        assert notice.get_attribute("href") == "#/coach/settings"
+        assert not page.locator("#chat-input").is_visible()
+        _fits(page, "off")
+        page.keyboard.press("Escape")
+        page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
+        assert page.evaluate("() => document.activeElement.classList.contains('chat-open')")
+        assert not errors, errors
+        browser.close()
+
+
+def test_the_chat_opens_keeps_the_draft_and_answers(rt, monkeypatch) -> None:
+    chrome = require_browser(axe=False)
+    from playwright.sync_api import sync_playwright
+
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.save(rt, {"enabled": True})
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": Fake())
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/dashboard")
+        page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+        _open(page)
+        page.locator(".chat-empty").wait_for(timeout=10000)
+        assert page.evaluate("() => document.activeElement.id") == "chat-input"
+        _fits(page, "open, empty")
+        page.locator("#chat-input").fill(DRAFT)
+
+        # Closed with Escape, another page, opened again: the draft is still there.
+        page.keyboard.press("Escape")
+        page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
+        page.goto(f"{base}/#/planning")
+        page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+        _open(page)
+        assert page.locator("#chat-input").input_value() == DRAFT
+
+        # Sent: the message and the answer show, the field is empty again.
+        page.locator("dialog.chat-dialog [data-chat-send]").click()
+        page.wait_for_function(
+            "() => document.querySelector('.chat-coach .chat-text')?.textContent"
+            " || document.querySelector('.chat-coach .chat-note')",
+            timeout=20000,
+        )
+        assert page.locator(".chat-coach .chat-note").count() == 0, page.inner_text(".chat-log")
+        assert page.locator(".chat-mine .chat-text").inner_text() == DRAFT
+        assert "donderdag staat" in page.locator(".chat-coach .chat-text").inner_text()
+        assert page.locator("#chat-input").input_value() == ""
+        assert page.evaluate("() => localStorage.getItem('vibesynergy-chat-draft')") is None
+        _fits(page, "after an answer")
+        assert not errors, errors
+        browser.close()

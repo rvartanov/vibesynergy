@@ -206,6 +206,7 @@ class ToolBox:
         guard: Guard | None = None,
         run: dict[str, Any] | None = None,
         offer: frozenset[str] | None = None,
+        role: str | None = None,
     ) -> None:
         from vibesynergy.mcp.server import build_server
 
@@ -215,6 +216,10 @@ class ToolBox:
         # The harness run these calls belong to (task, day, stamp): the write tools read it
         # to apply the task's contract and stamp the entry (coach_runner.contract).
         self._run = run
+        # The connection's role for these calls (``mcp.roles``), when the caller fixes it:
+        # the chat (#382) acts on the athlete's own request, so its writes run as his own
+        # agent's. None: the stored role of the AI coach inside VibeSynergy.
+        self._role = role
         by_scope: dict[str, str] = self._server.vibesynergy_tool_scopes
         self._allowed = {
             name
@@ -268,7 +273,7 @@ class ToolBox:
             return "Tool input must be a JSON object.", True
         if self._guard and (problem := self._guard(name, arguments)):
             return problem, True
-        tokens = set_connection(CLIENT_ID, scopes=self._scopes, label=LABEL)
+        tokens = set_connection(CLIENT_ID, scopes=self._scopes, label=LABEL, role=self._role)
         under = contract.set_run(self._run)
         try:
             result = anyio.run(self._server.call_tool, name, arguments)

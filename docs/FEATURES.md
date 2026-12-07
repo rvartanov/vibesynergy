@@ -828,6 +828,17 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule and model, a
   monthly cost cap with warnings.
+- **Chat with the AI coach** (#382): the speech-bubble button in the header of every page
+  opens one ongoing conversation, full screen on a phone and a side panel on a computer;
+  the page stays underneath. The AI coach knows the page you write from, today's advice
+  and your races. What you ask it to change (a session, a week, a race, a setting, the
+  knowledge base) is done at once as your own request, with its Undo in the answer; an
+  agreement goes to its memory. The answer appears as it is written, a Stop button ends
+  it, and closing the page loses nothing: the answer is there when you open the chat
+  again. What you type stays on the device until you send it. Each answer shows its
+  cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
+  Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
+  read it with `vibesynergy_chat_history`.
 - **Cache and cost** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,
   from how close your runs follow each other) and kept warm in your active hours only when a
@@ -945,7 +956,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 126 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 127 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an

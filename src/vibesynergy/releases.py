@@ -1318,6 +1318,21 @@ ITEMS: tuple[Item, ...] = (
         "Training → Form and Performance use it too, one choice for all charts on the page, "
         "and each page remembers what you chose last.",
     ),
+    Item(
+        "382-chat",
+        "you",
+        "Chat with your AI coach from every page: the speech-bubble button at the top "
+        "opens it. Ask about your training, your plan or how you feel; what you ask it to "
+        "change is done at once and shows an Undo. What you type stays until you send it, "
+        "the answer comes in as it is written, and each answer shows what it cost.",
+    ),
+    Item(
+        "382-ai-chat-history",
+        "ai",
+        "vibesynergy_chat_history reads the athlete's chat with the AI coach in "
+        "VibeSynergy: the rolling summary and a page of messages with what each answer "
+        "did and its undo.",
+    ),
 )
 
 VERSION = RELEASES[0].version

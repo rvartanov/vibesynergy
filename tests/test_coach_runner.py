@@ -1203,7 +1203,8 @@ def test_only_the_test_task_may_propose_thresholds():
     from vibesynergy.coach_runner import registry
 
     proposers = {t.id for t in registry.TASKS if t.scopes}
-    assert proposers == {"test", "thresholds", "kb"}
+    # The chat (#382) may propose too: a knowledge-base or threshold change the athlete asks.
+    assert proposers == {"test", "thresholds", "kb", "chat"}
     assert all(registry.BY_ID[i].scopes == ("plan.propose",) for i in proposers)
 
 
