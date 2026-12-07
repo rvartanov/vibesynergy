@@ -189,9 +189,6 @@ def test_role_check_knows_role_from_thing() -> None:
 
 # Portal texts that may name a provider: where the athlete picks one. Nothing else.
 PROVIDER_SETTINGS_TEXTS = {
-    # Coach → Settings → AI providers: why two of them take a key.
-    "Keys are kept encrypted and never shown again. OpenAI and xAI do not let other apps "
-    "sign in with your ChatGPT or Grok account, so those take an API key.",
     # What a key of each provider starts with.
     "This does not look like a key for this provider (it should start with xai-).",
 }

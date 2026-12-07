@@ -6,8 +6,8 @@ import { ApiError, get, post } from "./api.js";
 import { esc, number, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 import { modelNote, reasoningSpec, resolveLevel } from "./model_picker.js";
-import { signInUrl } from "./runsynergy_connect.js";
 import { bindAutosave } from "./settings_autosave.js";
+import { signInUrl } from "./sign_in_url.js";
 
 const JOBS = {
   morning: N("Morning advice"),
