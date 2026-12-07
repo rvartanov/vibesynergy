@@ -114,6 +114,12 @@ OWNER_ONLY = {
     ("POST", "/knowledge/seed-prompts"),
     ("POST", "/gear"),  # gear settings are the owner's
     ("GET", "/setup"),  # the "Get started" guide is the owner's; a shared view never asks
+    # The chat with the AI coach and what it applies or undoes are the owner's (#382); the
+    # plan page's request block that opens it is not drawn in a shared view.
+    ("GET", "/chat"),
+    ("POST", "/chat"),
+    ("POST", "/plan/revisions"),
+    ("POST", "/plan_chat_changes"),
 }
 # Diary reads and writes count under the Diary page, also where another page shows them.
 DIARY = {

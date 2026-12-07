@@ -40,7 +40,12 @@ MAX_PAGE_SIZE = 100
 
 
 class ChatError(ValueError):
-    """A message was not taken; plain English for the page to translate."""
+    """A message was not taken; plain English for the page to translate, and a ``code``
+    where the page has its own text for it."""
+
+    def __init__(self, message: str, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class Busy(ChatError):
@@ -83,6 +88,7 @@ def session_view(row: Any) -> dict[str, Any]:
         "created_at": _iso(row["created_at"]),
         "last_used_at": _iso(row["last_used_at"]),
         "summary_through": row["summary_through"],
+        "function": active_function(row),
     }
 
 
@@ -98,6 +104,7 @@ def message_view(row: Any) -> dict[str, Any]:
         "status": row["status"],
         "note": row["note"],
         "page": row["page"],
+        "form": row.get("form"),
         "at": _iso(row["created_at"]),
         "updated_at": _iso(row["updated_at"]),
     }
@@ -160,10 +167,19 @@ def running(engine: Engine, session_id: int) -> dict[str, Any] | None:
 
 
 def start_turn(
-    engine: Engine, session_id: int, text: Any, page: Any = None, *, author: str = "user"
+    engine: Engine,
+    session_id: int,
+    text: Any,
+    page: Any = None,
+    *,
+    author: str = "user",
+    form: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Store the athlete's message and the AI coach's answer to come (status running), in
-    one transaction. Refused with ``Busy`` while an answer in this session still runs."""
+    one transaction. Refused with ``Busy`` while an answer in this session still runs.
+    ``form``: the preset choices the message was sent with (``{"function", "answers"}``,
+    already checked by ``coach_runner.functions``); it also makes that function the active
+    one in the session."""
     value = clean_text(text)
     where = clean_page(page)
     now = utc_now()
@@ -195,15 +211,34 @@ def start_turn(
                         text=body,
                         status=status,
                         page=where,
+                        form=form if role == USER else None,
                         created_at=now,
                         updated_at=now,
                     )
                     .returning(chat_message.c.id)
                 ).scalar_one()
             )
-        conn.execute(
-            update(chat_session).where(chat_session.c.id == session_id).values(last_used_at=now)
-        )
+        values: dict[str, Any] = {"last_used_at": now}
+        if form and form.get("function"):
+            session_row = (
+                conn.execute(select(chat_session).where(chat_session.c.id == session_id))
+                .mappings()
+                .first()
+            )
+            current = active_function(session_row, now)
+            if current is not None and current["id"] == form["function"]:
+                # Answers to the same function (its question form): the function goes on
+                # with its request, concept, check and starter; his answers are on this
+                # message and count with the earlier ones.
+                current["used"] = now.isoformat()
+                if form.get("concept_id") and not current.get("concept_id"):
+                    current["concept_id"] = int(form["concept_id"])
+                values["function"] = current
+            else:
+                values["function"] = _function_state(
+                    form["function"], now, ids[0], form.get("concept_id"), BY_ATHLETE
+                )
+        conn.execute(update(chat_session).where(chat_session.c.id == session_id).values(**values))
         conn.execute(
             audit_log.insert().values(
                 at=now,
@@ -217,6 +252,124 @@ def start_turn(
         rows = conn.execute(select(chat_message).where(chat_message.c.id.in_(ids))).mappings()
         found = {r["role"]: dict(r) for r in rows}
     return found[USER], found[ASSISTANT]
+
+
+# --- the function active in a session (#382 step 3b) -------------------------------------------
+
+# A function not used for this long is over: the next message is ordinary chat again.
+FUNCTION_HOURS = 2
+# Who started it: the athlete (his form, or a button) or the AI coach (in a turn).
+BY_ATHLETE = "athlete"
+BY_COACH = "coach"
+
+
+def _function_state(
+    function_id: str,
+    now: Any,
+    message_id: int | None,
+    concept_id: Any = None,
+    by: str = BY_COACH,
+) -> dict[str, Any]:
+    return {
+        "id": str(function_id),
+        "since": now.isoformat(),
+        "used": now.isoformat(),
+        "message_id": message_id,
+        "concept_id": int(concept_id) if concept_id else None,
+        "by": by,
+        # The concept and its version at the last check, and whether a result was shown.
+        "checked": None,
+        "shown": None,
+    }
+
+
+def active_function(session: Any, now: Any = None) -> dict[str, Any] | None:
+    """The function active in a session, or None (none, or not used for ``FUNCTION_HOURS``)."""
+    from datetime import datetime, timedelta
+
+    state = session["function"] if session is not None else None
+    if not isinstance(state, dict) or not state.get("id"):
+        return None
+    try:
+        used = datetime.fromisoformat(str(state.get("used") or state.get("since")))
+    except ValueError:
+        return None
+    if used < (now or utc_now()) - timedelta(hours=FUNCTION_HOURS):
+        return None
+    return dict(state)
+
+
+def mark_started(engine: Engine, message_id: int, function_id: str) -> None:
+    """Note on the athlete's message that the AI coach started a function on it (his form,
+    when he sent one, already says so)."""
+    with engine.begin() as conn:
+        conn.execute(
+            update(chat_message)
+            .where(chat_message.c.id == int(message_id), chat_message.c.form.is_(None))
+            .values(form={"started": str(function_id)})
+        )
+
+
+def function_request(engine: Engine, ref: Any) -> bool:
+    """Whether ``ref`` (``chat:<id>``) is a message of the athlete that started a function
+    in the chat: a concept resting on it only the athlete applies (#382)."""
+    kind, _, number = str(ref or "").partition(":")
+    if kind != "chat" or not number.isdigit():
+        return False
+    with engine.connect() as conn:
+        form = conn.execute(
+            select(chat_message.c.form).where(chat_message.c.id == int(number))
+        ).scalar()
+    return isinstance(form, dict) and bool(form.get("function") or form.get("started"))
+
+
+def set_function(
+    engine: Engine,
+    session_id: int,
+    function_id: str | None,
+    *,
+    message_id: int | None = None,
+    concept_id: Any = None,
+    by: str = BY_COACH,
+) -> dict[str, Any] | None:
+    """Make ``function_id`` the active function of the session (None: none is). The
+    concept it works on, when known, is kept with it; ``by``: who started it."""
+    now = utc_now()
+    state = _function_state(function_id, now, message_id, concept_id, by) if function_id else None
+    with engine.begin() as conn:
+        conn.execute(
+            update(chat_session).where(chat_session.c.id == session_id).values(function=state)
+        )
+    return state
+
+
+def touch_function(engine: Engine, session_id: int, **values: Any) -> dict[str, Any] | None:
+    """Mark the active function used now, with ``values`` (``concept_id``) on top. None
+    when no function is active."""
+    session = get_session(engine, session_id)
+    state = active_function(session)
+    if state is None:
+        return None
+    state.update({k: v for k, v in values.items() if v is not None})
+    state["used"] = utc_now().isoformat()
+    with engine.begin() as conn:
+        conn.execute(
+            update(chat_session).where(chat_session.c.id == session_id).values(function=state)
+        )
+    return state
+
+
+def end_function(engine: Engine, session_id: int, concept_id: int | None = None) -> bool:
+    """End the active function (when ``concept_id`` is given: only while it works on that
+    concept). True when one ended."""
+    session = get_session(engine, session_id)
+    state = active_function(session)
+    if state is None:
+        return False
+    if concept_id is not None and state.get("concept_id") not in (None, int(concept_id)):
+        return False
+    set_function(engine, session_id, None)
+    return True
 
 
 def finish(engine: Engine, message_id: int, **values: Any) -> None:

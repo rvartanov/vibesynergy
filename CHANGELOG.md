@@ -13,6 +13,20 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Make my plan in the chat (#382, step 3b): the plan builder page has a short request block
+  (your own words and a few choices: race or none, how long, training days, time a week,
+  method or "let the AI coach choose", and the sports only without a race; a race brings its
+  date, sport, distance and goal time; only what you set yourself is filled in).
+  Its button opens the chat, where your AI coach makes a concept plan with you, checks it
+  and shows a preview card with what changes; **Carry out** (Doorvoeren) applies exactly
+  that version as one plan revision with Undo and stores your choices in the builder
+  settings, **Draft** (Concept) keeps it for later, and a concept can be set aside. A reply
+  in the chat reworks the same concept. In the chat the menu "What do you want to do?" opens
+  the same form, and asking in your own words works too. A concept made in the chat is only
+  applied by you, never by a run of the AI coach. The old builder stays as it is. A build
+  you start gets its own per-answer limits (`chat_function_max_rounds`,
+  `chat_function_max_output_tokens`, `chat_function_max_input_tokens`); the monthly limit
+  still holds.
 - On your phone an opened planned workout on Today no longer pushes the page wider than the
   screen: long text wraps inside the card, the list shows one bullet per row, and the section
   names and "free" steps of a workout read in your language.
