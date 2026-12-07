@@ -23,6 +23,14 @@ The short "What changed" the portal shows after an update is in
   when a question needs it; making a plan runs on heavy. Each answer's cost line shows its
   level, and the cost report groups by level. For AI apps, `vibesynergy_chat_history` takes
   a `session_id` and lists the sessions with `list_sessions`.
+- A training method to stay fit without a goal race (#287): with "No race" the plan builder
+  now offers **Stay fit**. It is varied, fitness-focused training over one or more sports in
+  blocks of three or four weeks, each with its own theme, mostly easy with one harder
+  session a week, strength twice a week and mobility, and no peak or taper. The AI coach
+  makes the plan from it in the chat and judges progress without a race (consistency,
+  easy pace at the same heart rate, an occasional simple test, strength). Its evidence, with
+  grades and sources, is the knowledge-base article `evidence-stay-fit`; run
+  `vibesynergy kb sync --apply` to get both articles.
 - Sign in instead of pasting a key (#399): Settings → AI coach → AI providers → OpenAI
   has **Sign in**. Your AI coach then runs on your ChatGPT plan instead of API credits; the run
   log and cost report say "included in your plan". On another device than the server you
