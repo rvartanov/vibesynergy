@@ -74,6 +74,7 @@ def _start(playwright, base):
 
 
 def test_the_intro_shows_in_the_off_state_as_plain_text(rt) -> None:
+    require_browser()
     from playwright.sync_api import sync_playwright
 
     prefs.save(rt.settings.data_dir, {"language": "nl"})
@@ -91,6 +92,7 @@ def test_the_intro_shows_in_the_off_state_as_plain_text(rt) -> None:
 
 
 def test_the_intro_examples_fill_the_field_and_go_after_the_first_message(rt, monkeypatch) -> None:
+    require_browser()
     from playwright.sync_api import sync_playwright
 
     runner_settings.set_api_key(rt, KEY)
