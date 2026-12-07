@@ -106,6 +106,27 @@ Never publish port 8447 without HTTPS. The login needs a
 secure connection (or the computer itself), so it won't work over plain `http://` from
 another device. See [deploy/README.md](deploy/README.md).
 
+### Passkeys and the address
+
+A passkey (Settings → Account) belongs to the address you added it on: the host name in the
+browser's address bar. VibeSynergy takes that name only when it is one of the names in the
+config (localhost, the own address, the tailnet name, `[portal] hosts`, `[server] aliases`),
+never from an unchecked request, and checks the exact address again when the passkey is used.
+Passkeys need `https://`, or `http://localhost` on the computer itself; on plain `http://` on
+another name the browser does not offer them, and the login page says so.
+
+- Reach the portal on more than one name? A passkey added on one name works only there. Add
+  one per name you use, or use one name for logging in.
+- All names under one domain (`vs.example.org`, `app.example.org`)? Set
+  `[portal] passkey_rp_id = "example.org"` before adding passkeys: then one passkey works on
+  every name under it. It must be a domain you own, not a shared suffix such as `ts.net`.
+- Change the address (or `passkey_rp_id`) later? Passkeys made for the old name stop working
+  on the new one. Log in with your password and second step, remove the old passkeys and add
+  new ones. Nothing else changes.
+
+Adding or removing a passkey sends a mail to the account's address (when mail is set up), like
+a new login does.
+
 ## Own server without Tailscale
 
 On a VPS or your own server with a domain, one name can do everything: logins, webhooks,
@@ -143,13 +164,68 @@ made earlier keeps working when you switch. When the address you choose for shar
 only reachable inside your own network (a tailnet name, a private range), Settings warns you
 before saving; the choice stays yours.
 
+## Signing in to an AI provider instead of an API key (optional)
+
+The AI coach inside VibeSynergy runs on an API key per provider, set under Settings → AI
+coach → AI providers. For some providers it can also run on your own account: **Sign in**
+next to the key field (#399). A linked account wins over the key; **Unlink** removes it
+again. Tokens are kept encrypted like the keys and never shown.
+
+**OpenAI: works without any setup, but unofficially.** **Sign in with OpenAI** uses the same
+device-code sign-in as OpenAI's own command-line tool and runs the AI coach on your ChatGPT
+plan instead of API credits. The card shows a link and a short code: open the link on any
+device, type the code, and the card turns to "Signed in" by itself. There is no address to
+copy or paste, whichever machine the browser is on. What to know:
+
+- **This route is not official.** OpenAI offers it to its own tool, not to other apps, and it
+  can change or stop working without notice; VibeSynergy uses that tool's public client
+  identifier for it (one named constant in `coach_runner/signin.py`). An API key always
+  works. You use it at your own risk, and it needs a ChatGPT plan that allows it.
+- The AI coach's use counts against your plan, with the limits you set at
+  [chatgpt.com/settings/usage](https://chatgpt.com/settings/usage); the cost report shows
+  those runs as "included in your plan", and the monthly dollar limit covers API-key runs
+  only.
+- The token goes to the ChatGPT backend's Responses endpoint, streamed; which models you get
+  is your account's own list. The code is valid for 15 minutes, then the card says so and
+  **Try again** gives a new one. Unlinking revokes the sign-in at OpenAI where it can; you
+  can also disconnect it in your ChatGPT settings.
+- To switch it off: `[coach_runner.signin.openai] enabled = false` in the config.
+
+**Anthropic: not offered to other apps.** Anthropic does not allow other apps to offer
+sign-in with a Claude account or to use Claude plan credentials, unless
+Anthropic approved that beforehand
+([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
+[Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview)). VibeSynergy ships
+no client id or endpoints for it, so the card says sign-in is not set up and you use an API
+key. Only an installer who has Anthropic's written approval and a client registration of
+their own fills in what Anthropic gave them; the redirect address to register is
+`<your portal address>/auth/callback`:
+
+```toml
+[coach_runner.signin.anthropic]
+client_id = "<the client id Anthropic issued to you>"
+authorize_url = "https://…"
+token_url = "https://…"
+revocation_url = "https://…"   # optional
+issuer = "https://…"           # needed when the sign-in returns an ID token
+jwks_uri = "https://…"         # optional: else found through the issuer's discovery document
+scopes = "…"
+base_url = "https://…"         # optional: another API address
+```
+
+An ID token from the sign-in is only accepted when its signature checks out against the
+provider's published keys and it names this issuer, this client and this sign-in attempt.
+
+The same keys can override OpenAI's defaults (`client_id` for a client id you requested from
+OpenAI, the endpoints for a test server). xAI offers no sign-in to other apps; it takes a key.
+
 ## Problems
 
 | What you see | What to do |
 |---|---|
 | The link says it expired or was used | Make a new one: `vibesynergy login-link` (container: `docker exec -it vibesynergy vibesynergy login-link`). |
-| Forgot your password | "Forgot your password?" on the login page (needs mail set up), a new login link as above, or `vibesynergy password-reset` (container: `docker exec -it vibesynergy vibesynergy password-reset`): mails a 15-minute link to choose a new password without the old one, or prints it when mail is not set up (`--show` always prints it). It also clears the login lockout. |
-| Locked out of the second step too (lost phone and backup codes) | `vibesynergy password-reset --reset-mfa`: as above, and the second step is turned off; set it up again in Settings → Account after logging in. Without `--reset-mfa` the second step is still asked after the new password. |
+| Forgot your password | "Forgot your password?" on the login page (needs mail set up), a new login link as above, or `vibesynergy password-reset` (container: `docker exec -it vibesynergy vibesynergy password-reset`): mails a 15-minute link to choose a new password without the old one, or prints it when mail is not set up (`--show` always prints it). It also clears the login lockout. Passkeys keep working after a plain reset (the command says so). |
+| Locked out of the second step too (lost phone and backup codes), or a device with a passkey lost | `vibesynergy password-reset --reset-mfa`: as above, the second step is turned off, every passkey is removed (a passkey is a full way in) and every device is logged out at once; set them up again in Settings → Account after logging in. Without `--reset-mfa` the second step is still asked after the new password, and passkeys keep working. |
 | Login keeps asking again from another device | You're on plain `http://`: use HTTPS (see above). |
 | `serve` refuses to start: old database | `vibesynergy db upgrade`, then start again. |
 | Port 8447 already in use | Container: change the left side of `127.0.0.1:8447:8447` (and use that port in the login link too). uv: `[portal] port = 8457` in the config. |

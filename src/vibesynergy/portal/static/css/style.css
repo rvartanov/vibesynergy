@@ -415,6 +415,9 @@ i.cov { display: inline-block; margin-right: 5px; vertical-align: -2px; }
 .settings-grid label.check, .settings-datasets label.check { min-height: 44px; flex-direction: row; align-items: flex-start; gap: 8px; color: var(--ink); }
 .settings-datasets { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 6px 16px; margin: 10px 0; font-size: 13px; }
 .settings-save { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.signin-steps { margin: 8px 0; padding-left: 20px; display: grid; gap: 10px; }
+.signin-code { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 6px 0 0; }
+.signin-code code { font-size: 28px; letter-spacing: 0.12em; padding: 6px 12px; }
 .settings-restart { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .settings-section .page-head { margin: 0; }
 input.btn.wide { width: 100%; }
@@ -543,12 +546,12 @@ input.btn.wide { width: 100%; }
 .verdict.amber { border-left-color: var(--msg-warning-border); }
 .verdict.red { border-left-color: var(--msg-danger); }
 .verdict h2.verdict-advice { margin: 0; font-size: 18px; font-weight: 650; }
-.attention, .trends { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.attention, .trends { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .attention li { display: flex; gap: 10px; align-items: baseline; }
-.trends li { padding-left: 14px; position: relative; }
-.trends li::before { content: ""; position: absolute; left: 0; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
-.trends li.good::before { background: var(--msg-success); }
-.trends li.bad::before { background: var(--msg-warning-border); }
+.trends > li { padding-left: 14px; position: relative; }
+.trends > li::before { content: ""; position: absolute; left: 0; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+.trends > li.good::before { background: var(--msg-success); }
+.trends > li.bad::before { background: var(--msg-warning-border); }
 .race { display: flex; gap: 14px; align-items: center; margin: 10px 0; padding: 10px 12px; background: var(--wash); border-radius: 8px; }
 .race-days { font-size: 22px; font-weight: 650; white-space: nowrap; }
 
@@ -788,6 +791,8 @@ table.activities .part-mark { color: var(--secondary); }
 .login-card form { display: grid; gap: 8px; margin: 12px 0; }
 .login-card .btn.link { background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; color: inherit; }
 .login-brand { font-weight: 600; margin: 0 0 4px; }
+.login-passkey { display: grid; gap: 4px; margin: 0 0 12px; }
+.login-passkey .sub { margin: 0; }
 
 /* The mark in front of VibeSynergy's Garmin workouts: one emoji, a narrow field. */
 input.garmin-mark {

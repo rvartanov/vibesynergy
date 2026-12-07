@@ -1451,6 +1451,21 @@ ITEMS: tuple[Item, ...] = (
         "did and its undo.",
     ),
     Item(
+        "382-plan-in-chat",
+        "you",
+        "Make my plan in the chat: on the plan builder page, say what you want and check "
+        "a few prefilled choices. Your AI coach makes a concept plan with you and shows "
+        "what changes; Carry out applies it with an Undo, Draft keeps it for later. "
+        "The old builder stays.",
+    ),
+    Item(
+        "382-ai-plan-in-chat",
+        "ai",
+        "While the athlete makes a plan in the chat, the AI coach writes a concept "
+        "(vibesynergy_plan_concept_open, _write, _check) and shows it; the athlete "
+        "applies it himself in the portal. No new MCP tools.",
+    ),
+    Item(
         "325-closing-line",
         "you",
         "Every text VibeSynergy publishes on Strava or Garmin now ends with a link to "
@@ -1466,6 +1481,30 @@ ITEMS: tuple[Item, ...] = (
         "the text; the publication opener and closer settings are removed.",
     ),
     Item(
+        "287-stay-fit",
+        "you",
+        'With "No race" the plan builder now offers Stay fit: varied training over one or '
+        "more sports, mostly easy with one harder session a week, strength twice a week "
+        "and mobility, in blocks of three or four weeks with a new theme each, without a "
+        "peak. Ask the AI coach in the chat to make the plan.",
+    ),
+    Item(
+        "287-ai-stay-fit",
+        "ai",
+        "The knowledge base has method-stayfit (no_race = true) and evidence-stay-fit with "
+        "the rules FIT-1 to FIT-8: how to plan without a goal race (weekly structures for 3 "
+        "to 7 days and several sports, themed blocks, strength and mobility, progress "
+        "without a race, moving to a race method). Read them with vibesynergy_kb_get or "
+        "vibesynergy_kb_rules.",
+    ),
+    Item(
+        "399-sign-in",
+        "you",
+        "Your AI coach can run on your own plan with a provider instead of an API key, where "
+        "the provider allows it: Settings → AI coach → AI providers → Sign in. Runs on it show "
+        "as included in your plan, and Unlink ends it.",
+    ),
+    Item(
         "300-exercise-library",
         "you",
         "Every exercise in a strength, core or mobility workout now opens to its explanation:"
@@ -1479,6 +1518,12 @@ ITEMS: tuple[Item, ...] = (
         " English (steps, cue, mistakes, easier and harder version, when to take care), found"
         " by id, name or Garmin code; without it, it lists the library. The library is the "
         "knowledge-base articles exercises-strength, -core, -mobility and -activation.",
+    ),
+    Item(
+        "405-passkeys",
+        "you",
+        "You can log in with a passkey: Face ID, a fingerprint or your device's PIN. Add one "
+        "in Settings → Account; it replaces the second step, and your password keeps working.",
     ),
     Item(
         "300-exercise-pictures",

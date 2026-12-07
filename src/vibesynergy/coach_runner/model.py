@@ -93,12 +93,44 @@ class ModelClient(Protocol):
     def create(self, request: dict[str, Any]) -> dict[str, Any]: ...
 
 
+# A bearer token from a signed-in account (#399): ``token()`` gives the current one,
+# ``token(rejected=old)`` a refreshed one after the provider refused ``old``.
+TokenSource = Callable[..., str]
+# Usage on a signed-in account is part of the athlete's plan: no per-token price here (#399).
+PLAN = "plan"
+
+
 class AnthropicClient:
-    def __init__(self, api_key: str) -> None:
+    """Anthropic's Messages API, with an API key or (#399) a signed-in account's bearer
+    token. On the token path a refused token is refreshed and the call tried once more."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        *,
+        token: TokenSource | None = None,
+        base_url: str | None = None,
+    ) -> None:
         import anthropic
 
         self._sdk = anthropic
-        self._client = anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=600.0)
+        self._token = token
+        self._base_url = base_url or None
+        self.billing = PLAN if token is not None else "api"
+        if token is not None:
+            self._bearer = token()
+            self._client = self._with_token(self._bearer)
+        else:
+            self._client = anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=600.0)
+
+    def _with_token(self, bearer: str):
+        return self._sdk.Anthropic(
+            api_key=None,
+            auth_token=bearer,
+            base_url=self._base_url,
+            max_retries=2,
+            timeout=600.0,
+        )
 
     def create(self, request: dict[str, Any]) -> dict[str, Any]:
         if request.get("max_tokens") == 0:
@@ -147,9 +179,21 @@ class AnthropicClient:
     def _call(self, fn: Callable[[], Any]) -> Any:
         sdk = self._sdk
         try:
-            return fn()
+            try:
+                return fn()
+            except sdk.AuthenticationError:
+                if self._token is None:
+                    raise
+                # The signed-in account's token was refused: refresh it once and try again.
+                try:
+                    self._bearer = self._token(rejected=self._bearer)
+                except ValueError as exc:
+                    raise token_failure(exc) from exc
+                self._client = self._with_token(self._bearer)
+                return fn()
         except (sdk.AuthenticationError, sdk.PermissionDeniedError) as exc:
-            raise ModelError(f"the API key was refused ({exc.status_code})", retry=False) from exc
+            what = "the sign-in" if self._token is not None else "the API key"
+            raise ModelError(f"{what} was refused ({exc.status_code})", retry=False) from exc
         except sdk.NotFoundError as exc:
             raise ModelError("the model or endpoint was not found (404)", retry=False) from exc
         except sdk.RateLimitError as exc:
@@ -165,6 +209,30 @@ class AnthropicClient:
 
 
 STOPPED = "stopped"  # the athlete stopped the answer (the chat's stop button)
+# What a run says when a signed-in account cannot be used (#399); plain sentences the page
+# translates (i18n), never a token or a provider's raw error.
+SIGNED_OUT = "The sign-in with the provider has ended. Sign in again under Settings → AI coach."
+PLAN_LIMIT = (
+    "Your plan's usage limit for the AI coach is reached. Check your usage with the provider."
+)
+BROKE_OFF = "the answer broke off before it was complete"
+SIGNIN_UNREACHABLE = (
+    "The provider's sign-in could not be checked just now. It is tried again later."
+)
+
+
+def token_failure(exc: Exception) -> ModelError:
+    """A signed-in token that could not be had: a provider that could not be reached (or
+    answered oddly) is tried again later; a refused or missing link means sign in again."""
+    if getattr(exc, "code", "") in ("network", "token_failed"):
+        return ModelError(SIGNIN_UNREACHABLE, retry=True)
+    return ModelError(SIGNED_OUT, retry=False)
+
+
+PLAN_NOT_ELIGIBLE = "This account's plan cannot be used by the AI coach. Use an API key instead."
+PLAN_UNAVAILABLE = (
+    "The provider could not check your plan's usage just now. It is tried again later."
+)
 
 
 def _stopped(message: dict[str, Any]) -> dict[str, Any]:
@@ -384,3 +452,357 @@ class OpenAICompatClient:
                 f"the API answered in a form that could not be read ({type(exc).__name__})",
                 retry=True,
             ) from exc
+
+
+class ResponsesClient:
+    """OpenAI's Responses API with a signed-in ChatGPT account's token (#399).
+
+    Both routes (the ChatGPT backend, and OpenAI's sharing program) work on
+    ``POST {base}/responses`` only, with ``store: false`` and ``stream: true`` on every call,
+    the system text as ``instructions`` (system messages are refused) and no
+    ``max_output_tokens``. The sharing program wants function tools grouped in a namespace
+    (``namespace=True``, developers.openai.com/siwc); the ChatGPT backend wants plain function
+    tools and the account headers (``namespace=False``, ``headers``). Like ``OpenAICompatClient``
+    it translates the runner's Messages shape both ways: text, tool calls (``function_call``
+    and ``function_call_output`` items), the reasoning level and the usage. The answer
+    streams; it counts only after ``response.completed``. A refused token is refreshed and
+    the call tried once more; a field the provider names as unsupported is left out and the
+    call tried once more.
+    """
+
+    NAMESPACE = "coach"
+    DEADLINE_S = 900.0  # one whole answer, however slowly it streams
+    MAX_LINE = 1_000_000  # one server-sent event line, in bytes
+
+    def __init__(
+        self,
+        base_url: str,
+        token: TokenSource,
+        *,
+        http=None,
+        headers: dict[str, str] | None = None,
+        namespace: bool = True,
+    ) -> None:
+        import requests
+
+        self._extra = dict(headers or {})
+        self._namespace = namespace  # False: plain function tools (the ChatGPT backend)
+        self._url = base_url.rstrip("/") + "/responses"
+        self._token = token
+        self._bearer: str | None = None
+        self._http = http or requests.post
+        self._requests = requests
+        self.billing = PLAN
+
+    @classmethod
+    def to_responses(cls, request: dict[str, Any], *, namespace: bool = True) -> dict[str, Any]:
+        import json
+
+        system = request.get("system") or ""
+        if isinstance(system, list):
+            system = "\n\n".join(b.get("text", "") for b in system if b.get("type") == "text")
+        items: list[dict[str, Any]] = []
+        for message in request.get("messages") or []:
+            content = message.get("content")
+            role = message.get("role")
+            if isinstance(content, str):
+                items.append({"role": role, "content": content})
+                continue
+            texts = [b.get("text", "") for b in content if b.get("type") == "text"]
+            if role == "assistant":
+                if texts and any(texts):
+                    items.append({"role": "assistant", "content": "\n".join(texts)})
+                for b in content:
+                    if b.get("type") == "tool_use":
+                        items.append(
+                            {
+                                "type": "function_call",
+                                "call_id": b["id"],
+                                "name": b["name"],
+                                "arguments": json.dumps(b.get("input") or {}),
+                            }
+                        )
+                continue
+            for b in content:
+                if b.get("type") == "tool_result":
+                    value = b.get("content")
+                    if isinstance(value, list):
+                        value = "\n".join(x.get("text", "") for x in value if isinstance(x, dict))
+                    items.append(
+                        {
+                            "type": "function_call_output",
+                            "call_id": b["tool_use_id"],
+                            "output": str(value or ""),
+                        }
+                    )
+            if texts:
+                items.append({"role": "user", "content": "\n".join(texts)})
+        body: dict[str, Any] = {
+            "model": request["model"],
+            "input": items,
+            "store": False,
+            "stream": True,
+        }
+        if system:
+            body["instructions"] = system
+        if request.get("tools"):
+            functions = [
+                {
+                    "type": "function",
+                    "name": t["name"],
+                    "description": t.get("description", ""),
+                    "parameters": t.get("input_schema") or {"type": "object"},
+                    "strict": False,
+                }
+                for t in request["tools"]
+            ]
+            body["tools"] = (
+                [
+                    {
+                        "type": "namespace",
+                        "name": cls.NAMESPACE,
+                        "description": "Tools to read and write the athlete's data.",
+                        "tools": functions,
+                    }
+                ]
+                if namespace
+                else functions
+            )
+        if request.get("reasoning_effort"):  # the task's reasoning level (#291)
+            body["reasoning"] = {"effort": request["reasoning_effort"]}
+        return body
+
+    @classmethod
+    def from_responses(cls, data: dict[str, Any]) -> dict[str, Any]:
+        """The final response (``response.completed``) in the runner's Messages shape."""
+        import json
+
+        content: list[dict[str, Any]] = []
+        for item in data.get("output") or []:
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") == "message":
+                text = "".join(
+                    part.get("text", "")
+                    for part in item.get("content") or []
+                    if isinstance(part, dict) and part.get("type") == "output_text"
+                )
+                if text:
+                    content.append({"type": "text", "text": text})
+            elif item.get("type") == "function_call":
+                try:
+                    arguments = json.loads(item.get("arguments") or "{}")
+                except ValueError:
+                    arguments = {}
+                name = str(item.get("name") or "")
+                # A call from the namespace may come back qualified with its name.
+                name = name.removeprefix(f"{cls.NAMESPACE}.")
+                content.append(
+                    {
+                        "type": "tool_use",
+                        "id": item.get("call_id") or item.get("id"),
+                        "name": name,
+                        "input": arguments if isinstance(arguments, dict) else {},
+                    }
+                )
+        incomplete = (data.get("incomplete_details") or {}).get("reason")
+        if any(b["type"] == "tool_use" for b in content):
+            stop = "tool_use"
+        elif data.get("status") == "incomplete" and incomplete == "max_output_tokens":
+            stop = "max_tokens"
+        else:
+            stop = "end_turn"
+        usage = data.get("usage") or {}
+        details = usage.get("input_tokens_details") or {}
+        try:
+            prompt = int(usage.get("input_tokens") or 0)
+            cached = min(prompt, int(details.get("cached_tokens") or 0))
+            output = int(usage.get("output_tokens") or 0)
+        except (TypeError, ValueError):
+            prompt, cached, output = 0, 0, 0
+        return {
+            "role": "assistant",
+            "content": content,
+            "stop_reason": stop,
+            "usage": {
+                "input_tokens": prompt - cached,
+                "output_tokens": output,
+                "cache_read_input_tokens": cached,
+            },
+        }
+
+    @staticmethod
+    def _error(status: int, body: Any) -> ModelError:
+        """A refused call as a plain sentence; the plan's own limits get their own."""
+        error = body.get("error") if isinstance(body, dict) else None
+        error = error if isinstance(error, dict) else {}
+        code = str(error.get("code") or "")
+        if code == "subscription_sharing_usage_limit_exceeded":
+            return ModelError(PLAN_LIMIT, retry=False)
+        if code in ("subscription_sharing_user_not_eligible", "subscription_sharing_invalid_user"):
+            return ModelError(PLAN_NOT_ELIGIBLE, retry=False)
+        if code.startswith("subscription_sharing_") and code.endswith("_unavailable"):
+            return ModelError(PLAN_UNAVAILABLE, retry=True)
+        if status in (401, 403):
+            return ModelError(f"the sign-in was refused ({status})", retry=False)
+        if status == 404:
+            return ModelError("the model or endpoint was not found (404)", retry=False)
+        if status == 429:
+            return ModelError("rate limited by the API (429)", retry=True)
+        if status == 400 and "tool" in code and "support" in code:
+            return ModelError(NO_TOOLS, retry=False)
+        label = f" ({code})" if code.replace("_", "").isalnum() else ""
+        return ModelError(f"API error {status}{label}", retry=status >= 500 or status == 0)
+
+    @classmethod
+    def _lines(cls, response) -> Any:
+        """The lines of the stream, refusing one longer than ``MAX_LINE`` and a stream that
+        runs past ``DEADLINE_S``."""
+        import time
+
+        deadline = time.monotonic() + cls.DEADLINE_S
+        buffer = b""
+        for chunk in response.iter_content(chunk_size=16384):
+            buffer += chunk.encode() if isinstance(chunk, str) else chunk
+            while b"\n" in buffer:
+                line, buffer = buffer.split(b"\n", 1)
+                if len(line) > cls.MAX_LINE or time.monotonic() > deadline:
+                    raise ModelError(BROKE_OFF, retry=True)
+                yield line.rstrip(b"\r").decode("utf-8", "replace")
+            if len(buffer) > cls.MAX_LINE or time.monotonic() > deadline:
+                raise ModelError(BROKE_OFF, retry=True)
+        if buffer:
+            yield buffer.decode("utf-8", "replace")
+
+    @classmethod
+    def _events(cls, response) -> Any:
+        """The server-sent events of a streamed answer, as dicts."""
+        import json
+
+        for line in cls._lines(response):
+            if not line.startswith("data:"):
+                continue
+            payload = line[5:].strip()
+            if not payload or payload == "[DONE]":
+                continue
+            try:
+                event = json.loads(payload)
+            except ValueError:
+                continue
+            if isinstance(event, dict):
+                yield event
+
+    def create(self, request: dict[str, Any]) -> dict[str, Any]:
+        return self.stream(request, lambda _text: None)
+
+    def stream(
+        self,
+        request: dict[str, Any],
+        on_text: Callable[[str], None],
+        stop: Callable[[], bool] | None = None,
+    ) -> dict[str, Any]:
+        body = self.to_responses(request, namespace=self._namespace)
+        refreshed = dropped = False
+        while True:
+            if self._bearer is None:
+                self._bearer = self._signed_in(None)
+            headers = {
+                **self._extra,
+                "Content-Type": "application/json",
+                "Accept": "text/event-stream",
+                "Authorization": f"Bearer {self._bearer}",
+            }
+            try:
+                response = self._http(
+                    self._url,
+                    json=body,
+                    headers=headers,
+                    timeout=(15, 300),
+                    stream=True,
+                    allow_redirects=False,  # the token goes to this address only
+                )
+            except self._requests.RequestException as exc:
+                raise ModelError("could not reach the API", retry=True) from exc
+            status = getattr(response, "status_code", 200)
+            if status == 401 and not refreshed:
+                refreshed = True
+                self._close(response)
+                self._bearer = self._signed_in(self._bearer)
+                continue
+            if status >= 300:
+                try:
+                    found = response.json()
+                except (ValueError, AttributeError):
+                    found = {}
+                error = found.get("error") if isinstance(found, dict) else None
+                param = str((error or {}).get("param") or "") if isinstance(error, dict) else ""
+                code = str((error or {}).get("code") or "") if isinstance(error, dict) else ""
+                top = param.split(".")[0]
+                if (
+                    code == "subscription_sharing_unsupported_capability"
+                    and top in body
+                    and top not in ("model", "input", "store", "stream")
+                    and not dropped
+                ):
+                    dropped = True  # leave the field out that the plan path does not take
+                    body.pop(top)
+                    continue
+                self._close(response)
+                raise self._error(status, found)
+            try:
+                return self._read(response, on_text, stop)
+            finally:
+                self._close(response)
+
+    @staticmethod
+    def _close(response) -> None:
+        close = getattr(response, "close", None)
+        if callable(close):
+            close()
+
+    def _signed_in(self, rejected: str | None) -> str:
+        try:
+            return self._token(rejected=rejected)
+        except ValueError as exc:  # OAuthError: no link, a refused refresh, or unreachable
+            raise token_failure(exc) from exc
+
+    def _read(self, response, on_text, stop) -> dict[str, Any]:
+        texts: list[str] = []
+        for event in self._events(response):
+            kind = event.get("type")
+            if kind == "response.output_text.delta":
+                delta = str(event.get("delta") or "")
+                texts.append(delta)
+                if delta:
+                    on_text(delta)
+                if stop is not None and stop():
+                    self._close(response)
+                    text = "".join(texts)
+                    content = [{"type": "text", "text": text}] if text else []
+                    return {
+                        "role": "assistant",
+                        "content": content,
+                        "stop_reason": STOPPED,
+                        "usage": {},
+                    }
+            elif kind == "response.completed":
+                return self.from_responses(event.get("response") or {})
+            elif kind == "response.incomplete":
+                found = event.get("response") or {}
+                if (found.get("incomplete_details") or {}).get("reason") == "max_output_tokens":
+                    return self.from_responses(found)
+                raise ModelError(BROKE_OFF, retry=True, usage=_usage_of(found))
+            elif kind in ("response.failed", "error"):
+                found = event.get("response") or {}
+                error = (
+                    found.get("error") if kind == "response.failed" else event.get("error", event)
+                )
+                raise self._error(0, {"error": error if isinstance(error, dict) else {}})
+        raise ModelError(BROKE_OFF, retry=True)
+
+
+def _usage_of(response: dict[str, Any]) -> dict[str, Any] | None:
+    usage = response.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    return ResponsesClient.from_responses({"usage": usage})["usage"]

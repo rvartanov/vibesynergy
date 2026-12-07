@@ -1,10 +1,10 @@
 """The plan builder's choices in the browser (#339) and coming back to it (#340).
 
 #339: choosing a triathlon as the main race makes the sport triathlon (the only sport left
-to choose) and the method one that fits, with one line that says why; "Geen wedstrijd" leaves
-no method yet (#287), says so, and Save refuses it. #340: a page the browser threw away
-comes back with the open section, the scroll position and the unsaved input. A throwaway
-portal with synthetic data."""
+to choose) and the method one that fits, with one line that says why; "Geen wedstrijd"
+without a method that works without a race leaves no method, says so, and Save refuses it.
+#340: a page the browser threw away comes back with the open section, the scroll position
+and the unsaved input. A throwaway portal with synthetic data."""
 
 import json
 
@@ -97,16 +97,18 @@ def test_the_main_race_sets_the_sport_and_no_race_has_no_method_yet(runtime):
         sports = page.locator("[name=sport] option").evaluate_all("os => os.map(o => o.value)")
         assert len(sports) > 1, sports  # a name never restricts the sport
 
-        # No race: no method works without one yet (#287); Save refuses.
+        # No race: without a method that works without one in this KB, the builder says so
+        # and Save refuses (the seed's stay-fit method is not loaded here).
         open_section(page, "goal")
         page.locator("[name=goal]").select_option("none")
         page.wait_for_function(
             "() => document.querySelector('[name=method]')?.disabled", timeout=5000
         )
-        assert "#287" in (page.locator("[data-no-method]").text_content() or "")
+        assert "werkt zonder wedstrijd" in (page.locator("[data-no-method]").text_content() or "")
         page.locator("[data-builder-save]").click()
         page.wait_for_function(
-            "() => document.querySelector('[data-builder-status]')?.textContent.includes('#287')",
+            "() => document.querySelector('[data-builder-status]')"
+            "?.textContent.includes('werkt zonder wedstrijd')",
             timeout=5000,
         )
         assert not page.locator("dialog.plan-preview-dialog[open]").count()

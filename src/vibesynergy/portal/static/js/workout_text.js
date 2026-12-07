@@ -13,8 +13,21 @@ import { zoneBadge } from "./zone_presentation.js";
 const REPEAT = /^(\d+)\s*x$/i;
 const STEP = /^-\s+/;
 
-// One step's text with its zone marks and rest wording.
+// The section names the plan text carries in English (intervals.icu syntax), in the athlete's
+// language; any other head stays as the coach wrote it.
+function headText(head) {
+  const known = {
+    warmup: () => t("Warmup"),
+    "main set": () => t("Main set"),
+    cooldown: () => t("Cooldown"),
+  };
+  return (known[head.trim().toLowerCase()] || (() => head))();
+}
+
+// One step's text with its zone marks and rest wording; "15m free" is "15 min free".
 function stepHtml(text) {
+  const free = /^(\d+[smh])\s+free$/i.exec(text.trim());
+  if (free) return esc(t("{time} free", { time: duration(free[1]) }));
   return esc(text)
     .replace(/\bintensity=rest\b/g, esc(t("rest")))
     .replace(/\bZ([1-7])\b/g, (_, n) => zoneBadge(Number(n)));
@@ -111,7 +124,7 @@ export function workoutHtml(description) {
     if (block.type === "head") {
       const head = block.items[0];
       const repeat = REPEAT.exec(head);
-      return `<p class="workout-head"><b>${esc(repeat ? t("{n}× repeat", { n: repeat[1] }) : head)}</b></p>`;
+      return `<p class="workout-head"><b>${esc(repeat ? t("{n}× repeat", { n: repeat[1] }) : headText(head))}</b></p>`;
     }
     if (block.type === "steps") return `<ul class="workout-steps">${block.items.map((s) => `<li>${stepHtml(s)}</li>`).join("")}</ul>`;
     if (block.type === "exercises") {

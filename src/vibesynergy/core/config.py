@@ -366,6 +366,13 @@ def _validate(settings: Settings) -> None:
     port = settings.portal.get("port", DEFAULT_PORTAL_PORT)
     if not isinstance(port, int) or not 0 < port < 65536:
         raise ConfigError(f"[portal] port must be a port number, got {port!r}")
+    rp_id = settings.portal.get("passkey_rp_id")
+    if rp_id is not None and not (
+        isinstance(rp_id, str) and _HOSTNAME.fullmatch(rp_id.strip().lower().rstrip("."))
+    ):
+        # Passkeys for every name under one domain (#405); the browser refuses a shared
+        # suffix such as ts.net itself.
+        raise ConfigError('[portal] passkey_rp_id must be a domain name, e.g. "example.org"')
     for source_id, cfg in settings.sources.items():
         if not isinstance(cfg, dict):
             raise ConfigError(f"[sources.{source_id}] must be a table")

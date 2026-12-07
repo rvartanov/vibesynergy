@@ -25,6 +25,50 @@ The short "What changed" the portal shows after an update is in
   picture for 44 of the 67 exercises in the library. An exercise the chosen set lacks takes
   its pictures from another installed set unless "Fill gaps from the other sets" is switched
   off in Settings → System; each credit line names its own set and licence.
+- Log in with a passkey (#405): Face ID, a fingerprint or your device's PIN. Add one in
+  Settings → Account (it asks your password once), with a name you choose; the list shows when
+  each was added and last used, and **Remove** takes one away (your password keeps working).
+  The login page has **Log in with a passkey**, and where the browser can, the address field
+  offers your passkeys too. A passkey replaces the second step; a password login keeps it.
+  A passkey works on the address it was added on (INSTALL.md). Adding or removing a passkey
+  is mailed to you, and `vibesynergy password-reset --reset-mfa` now also removes every
+  passkey.
+- A training method to stay fit without a goal race (#287): with "No race" the plan builder
+  now offers **Stay fit**. It is varied, fitness-focused training over one or more sports in
+  blocks of three or four weeks, each with its own theme, mostly easy with one harder
+  session a week, strength twice a week and mobility, and no peak or taper. The AI coach
+  makes the plan from it in the chat and judges progress without a race (consistency,
+  easy pace at the same heart rate, an occasional simple test, strength). Its evidence, with
+  grades and sources, is the knowledge-base article `evidence-stay-fit`; run
+  `vibesynergy kb sync --apply` to get both articles.
+- The plan check on a saved plan now agrees with the check on the draft for a season with a B or C
+  race in another sport (#408): the short sessions of that race's block are no longer reported
+  as too short for an easy run. A plan saved before this update gets the fix at its next change.
+- Sign in instead of pasting a key (#399): Settings → AI coach → AI providers → OpenAI
+  has **Sign in with OpenAI**. The card shows a link and a short code; type the code at that
+  link on any device and the card links by itself, with nothing to paste. Your AI coach then
+  runs on your ChatGPT plan instead of API credits; the run log and cost report say
+  "included in your plan". This is an unofficial route that may stop working (an API key
+  always works). **Unlink** revokes it. The model list comes from your account. Anthropic
+  does not allow other apps to offer sign-in, so it stays an API key there unless the
+  installer has Anthropic's approval (INSTALL.md).
+- Make my plan in the chat (#382, step 3b): the plan builder page has a short request block
+  (your own words and a few choices: race or none, how long, training days, time a week,
+  method or "let the AI coach choose", and the sports only without a race; a race brings its
+  date, sport, distance and goal time; only what you set yourself is filled in).
+  Its button opens the chat, where your AI coach makes a concept plan with you, checks it
+  and shows a preview card with what changes; **Carry out** (Doorvoeren) applies exactly
+  that version as one plan revision with Undo and stores your choices in the builder
+  settings, **Draft** (Concept) keeps it for later, and a concept can be set aside. A reply
+  in the chat reworks the same concept. In the chat the menu "What do you want to do?" opens
+  the same form, and asking in your own words works too. A concept made in the chat is only
+  applied by you, never by a run of the AI coach. The old builder stays as it is. A build
+  you start gets its own per-answer limits (`chat_function_max_rounds`,
+  `chat_function_max_output_tokens`, `chat_function_max_input_tokens`); the monthly limit
+  still holds.
+- On your phone an opened planned workout on Today no longer pushes the page wider than the
+  screen: long text wraps inside the card, the list shows one bullet per row, and the section
+  names and "free" steps of a workout read in your language.
 - Exercise library (#300, part 1): every exercise in a strength, core or mobility workout
   opens in place to its explanation: the main point, how to do it, common mistakes, an
   easier and a harder version and when to take care, in Dutch and English. The 67 exercises
@@ -32,6 +76,8 @@ The short "What changed" the portal shows after an update is in
   `-activation`); `vibesynergy_exercises(exercise=...)` gives the AI coach the same entry.
   The calendar's day list no longer pushes the page sideways on a phone when a workout has a
   long summary.
+- A new, empty chat with the AI coach now starts with a short introduction of what you can ask,
+  with example questions you can press to put them in the message field (nothing is sent).
 - The knowledge base has three new methods for the AI coach, each with its evidence and
   sources (#286): trail and ultra running (train for the race's terrain, time on feet,
   back-to-back long days, climbing and descending), a long distance on few hours a week (a

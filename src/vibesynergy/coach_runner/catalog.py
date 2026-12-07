@@ -58,7 +58,7 @@ FALLBACK: dict[str, tuple[str, ...]] = {
 REASONING_HINTS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ("anthropic", r"^claude-haiku-4-5", "budget", ("off", *BUDGETS)),
     ("anthropic", r"^claude", "effort", EFFORT_LEVELS),
-    ("openai", r"^(o\d|gpt-5)(?!.*-chat)", "effort", ("low", "medium", "high")),
+    ("openai", r"^(o\d|gpt-[5-9])(?!.*-chat)", "effort", ("low", "medium", "high")),
     ("xai", r"^grok-3-mini", "effort", ("low", "high")),
 )
 # Models in an OpenAI-format list that cannot hold a conversation (embeddings, speech,
@@ -206,6 +206,91 @@ def fetch_models(provider: str, key: str | None, base_url: str | None) -> list[d
     return _openai_format(provider, base_url, key)
 
 
+def _account_list(provider: str, rows: Any) -> list[dict[str, Any]]:
+    """A signed-in ChatGPT account's list: ``models`` with ``slug``, ``display_name`` and
+    ``visibility``; only those meant for a picker (``visibility`` "list")."""
+    out = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or row.get("visibility", "list") != "list":
+            continue
+        model = str(row.get("slug") or row.get("id") or "")
+        if not model or NOT_CHAT.search(model):
+            continue
+        out.append(
+            {
+                "id": model,
+                "name": str(row.get("display_name") or ""),
+                "created": _iso_from_unix(row.get("created")),
+                "reasoning": hinted(provider, model),
+            }
+        )
+    return out
+
+
+def fetch_signed_in_models(
+    provider: str,
+    token: str,
+    base_url: str | None,
+    *,
+    headers: dict[str, str] | None = None,
+    params: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """The model list of a signed-in account (#399). Tests replace this."""
+    if provider == "anthropic":
+        import anthropic
+
+        client = anthropic.Anthropic(
+            api_key=None, auth_token=token, base_url=base_url, max_retries=1, timeout=TIMEOUT
+        )
+        try:
+            found = [m.to_dict(mode="json") for m in client.models.list(limit=1000)]
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
+            raise CatalogError(f"the sign-in was refused ({exc.status_code})") from exc
+        except anthropic.APIStatusError as exc:
+            raise CatalogError(f"the provider answered with an error ({exc.status_code})") from exc
+        except anthropic.APIConnectionError as exc:
+            raise CatalogError("could not reach the provider") from exc
+        return [
+            {
+                "id": str(m["id"]),
+                "name": str(m.get("display_name") or ""),
+                "created": str(m.get("created_at") or ""),
+                "reasoning": anthropic_reasoning(m.get("capabilities")),
+            }
+            for m in found
+            if m.get("id")
+        ]
+    import requests
+
+    url = (base_url or "").rstrip("/") + "/models"
+    try:
+        response = requests.get(
+            url,
+            headers={**(headers or {}), "Authorization": f"Bearer {token}"},
+            params=params,
+            timeout=TIMEOUT,
+            allow_redirects=False,  # the token goes to this address only
+        )
+    except requests.RequestException as exc:
+        raise CatalogError("could not reach the provider") from exc
+    if response.status_code in (401, 403):
+        raise CatalogError(f"the sign-in was refused ({response.status_code})")
+    if response.status_code >= 400:
+        raise CatalogError(f"the provider answered with an error ({response.status_code})")
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise CatalogError("the model list could not be read") from exc
+    if not isinstance(body, dict):
+        raise CatalogError("the model list could not be read")
+    if isinstance(body.get("models"), list):
+        return _account_list(provider, body["models"])
+    rows = body.get("data")
+    if not isinstance(rows, list):
+        raise CatalogError("the model list could not be read")
+    return _account_list(provider, rows)
+
+
 def _newest_first(models: list[dict[str, Any]]) -> list[dict[str, Any]]:
     unique = {m["id"]: m for m in models}
     by_id = sorted(unique.values(), key=lambda m: m["id"])
@@ -238,9 +323,22 @@ def refresh(rt, provider: str) -> dict[str, Any]:
         if provider == "local"
         else runner_settings.PROVIDER_URLS.get(provider)
     )
+    from vibesynergy.coach_runner import signin
+
     try:
-        models = fetch_models(provider, runner_settings.api_key(rt, provider), base_url)
-    except CatalogError as exc:
+        if signin.linked(rt, provider):
+            # The signed-in account's own list (#399), with its token; it wins over the key.
+            found = signin.config(rt, provider)
+            models = fetch_signed_in_models(
+                provider,
+                signin.access_token(rt, provider),
+                found.get("base_url") or None,
+                headers=signin.request_headers(rt, provider),
+                params=found.get("models_query") or None,
+            )
+        else:
+            models = fetch_models(provider, runner_settings.api_key(rt, provider), base_url)
+    except (CatalogError, signin.OAuthError) as exc:
         entry.update(error=str(exc), error_at=now)
         log.info("model list for %s not fetched: %s", provider, exc)
     except Exception as exc:  # a list must never break the settings page

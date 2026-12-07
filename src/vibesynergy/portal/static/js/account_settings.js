@@ -1,9 +1,10 @@
 // Settings → Account: the login. Change the password, the optional second factor (a code by
-// mail or an authenticator app, with backup codes), the devices you are logged in on, and
-// log out here or everywhere. The account's own API lives under /auth.
+// mail or an authenticator app, with backup codes), passkeys (#405), the devices you are
+// logged in on, and log out here or everywhere. The account's own API lives under /auth.
 import { auth as call } from "./api.js";
-import { deviceName, esc, userDateTime } from "./format.js";
+import { deviceName, esc, userDate, userDateTime } from "./format.js";
 import { t } from "./i18n.js";
+import { createPasskey, passkeyBlocker, passkeyProblem } from "./passkey.js";
 
 const MFA = { none: "Off", mail: "A code by mail", totp: "An authenticator app" };
 
@@ -32,6 +33,7 @@ function html(a) {
     </div>
     ${a.mail_configured ? "" : `<p class="sub" id="account-mail-hint">${esc(t("A code by mail needs mail to be set up (Settings → Alerts)."))}</p>`}
     <div data-totp-setup></div>
+    ${passkeysHtml(a)}
     <h3 class="settings-subhead">${esc(t("Where you are logged in"))}</h3>
     <ul class="plain">${sessions}</ul>
     <div class="settings-save">
@@ -40,6 +42,29 @@ function html(a) {
     </div>
     <p class="sub" role="status" aria-live="polite" data-account-status></p>
   </section>`;
+}
+
+// A passkey belongs to the address it was made on; name it when that is not this one.
+function elsewhere(rpId) {
+  const here = location.hostname;
+  return here === rpId || here.endsWith(`.${rpId}`) ? "" : ` · ${esc(t("for {address}", { address: rpId }))}`;
+}
+
+function passkeysHtml(a) {
+  const blocker = passkeyBlocker();
+  const items = (a.passkeys || [])
+    .map((p) => `<li><strong>${esc(p.name)}</strong> · ${esc(t("added {when}", { when: userDate(p.created_at) }))} · ${esc(p.last_used_at ? t("last used {when}", { when: userDateTime(p.last_used_at) }) : t("not used yet"))}${elsewhere(p.rp_id)} <button class="btn" type="button" data-passkey-remove="${esc(p.id)}" data-name="${esc(p.name)}">${esc(t("Remove"))}</button></li>`)
+    .join("");
+  return `<h3 class="settings-subhead">${esc(t("Passkeys"))}</h3>
+    <p class="sub">${esc(t("Log in with Face ID, a fingerprint or your device's PIN. A passkey replaces the second step; your password keeps working."))}</p>
+    ${items ? `<ul class="plain">${items}</ul>` : `<p>${esc(t("No passkeys yet."))}</p>`}
+    <form data-passkey-add novalidate class="settings-grid">
+      <label for="passkey-name">${esc(t("Name of the passkey"))}</label>
+      <input class="btn" id="passkey-name" maxlength="60" autocomplete="off" value="${esc(deviceName(navigator.userAgent))}">
+      ${a.password_set ? `<label for="passkey-current">${esc(t("Your password, to confirm the change"))}</label><input class="btn" id="passkey-current" type="password" autocomplete="current-password" required>` : ""}
+      <div class="settings-save"><button class="btn" type="submit" aria-describedby="passkey-add-hint"${blocker ? " disabled" : ""}>${esc(t("Add a passkey"))}</button></div>
+      <p class="sub" id="passkey-add-hint">${esc(blocker ? t(blocker) : t("Your device asks for Face ID, a fingerprint or its PIN."))}</p>
+    </form>`;
 }
 
 // Hosts whose click handler is already there.
@@ -56,9 +81,10 @@ export async function mountAccount(host) {
   }
   host.innerHTML = html(data);
   // A redraw replaces the card but not the host: its click handler is bound once.
-  if (bound.has(host)) return bindPassword(host);
-  bound.add(host);
   bindPassword(host);
+  bindPasskeyAdd(host);
+  if (bound.has(host)) return;
+  bound.add(host);
   bindButtons(host);
 }
 
@@ -73,6 +99,34 @@ function say(host, text, error = false) {
 
 function confirmPassword(host) {
   return host.querySelector("#account-mfa-current")?.value || null;
+}
+
+function bindPasskeyAdd(host) {
+  host.querySelector("[data-passkey-add]").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.target.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+      const options = await call("POST", "/auth/passkey/register/start", {
+        current: host.querySelector("#passkey-current")?.value || null,
+      });
+      let credential;
+      try {
+        credential = await createPasskey(options);
+      } catch (error) {
+        const problem = passkeyProblem(error);
+        if (problem) say(host, problem.text, problem.error);
+        return;
+      }
+      await call("POST", "/auth/passkey/register", { credential, name: host.querySelector("#passkey-name").value });
+      await mountAccount(host);
+      say(host, "Passkey added. Next time you can log in with it.");
+    } catch (error) {
+      say(host, error.message, true);
+    } finally {
+      if (button.isConnected) button.disabled = Boolean(passkeyBlocker());
+    }
+  });
 }
 
 function bindPassword(host) {
@@ -130,6 +184,11 @@ function bindButtons(host) {
         redraw();
       } else if (button.dataset.refresh !== undefined) {
         redraw();
+      } else if (button.dataset.passkeyRemove) {
+        if (!window.confirm(t("Remove the passkey {name}? You can still log in with your password.", { name: button.dataset.name }))) return;
+        await call("POST", "/auth/passkey/remove", { id: Number(button.dataset.passkeyRemove) });
+        await mountAccount(host);
+        say(host, "Passkey removed.");
       } else if (button.dataset.endSession) {
         await call("POST", "/auth/sessions/end", { id: button.dataset.endSession });
         redraw();

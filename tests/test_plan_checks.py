@@ -144,6 +144,55 @@ def test_the_findings_equal_the_audit_on_the_same_draft(kb, name: str) -> None:
     assert expected - stored <= unread, sorted(expected - stored - unread)
 
 
+def _by_races() -> dict[str, plan_audit.Case]:
+    """For every level of the races option and every method that has one, the first fast
+    case: races in the season's sport, in another sport, both, and none (#408)."""
+    out: dict[str, plan_audit.Case] = {}
+    for case in FAST:
+        if case.expect:
+            continue
+        level = dict(case.levels).get("races")
+        out.setdefault(f"{case.method}-{level}", case)
+    return out
+
+
+MATRIX = _by_races()
+
+
+@pytest.mark.parametrize("name", sorted(MATRIX))
+def test_a_saved_plan_and_its_draft_agree_on_what_they_find(kb, name: str) -> None:
+    """The session-limits check on a saved plan finds no more than on its draft, finding by
+    finding (#408): a B race in another sport adds a race block's sessions, which the saved
+    plan reads as the draft does."""
+    case = MATRIX[name]
+    with applied(kb, case) as (rt, season):
+        ctx = plan_invariants.Context.load(rt.engine)
+        audit = plan_invariants.check(ctx, case, season, None)
+        found = plan_checks.plan_findings(_read(rt, case), ctx)
+    # The session limits, finding by finding: the same sessions, the same lengths and limits.
+    drafted = {f.seen.removesuffix(" (named)") for f in audit if f.invariant == "session.limits"}
+    stored = {f["seen"] for f in found["findings"] if f["id"] == "session.limits"}
+    assert stored <= drafted, sorted(stored - drafted)
+
+
+def test_a_race_block_session_keeps_its_mark_in_the_saved_plan(kb) -> None:
+    """A B race in another sport: its block's sessions are stored with the block they belong
+    to and get no pattern role, as in the draft, even where their template is an easy one."""
+    case = next(c for c in MATRIX.values() if dict(c.levels).get("races") == "b_other")
+    with applied(kb, case) as (rt, season):
+        found = _read(rt, case)
+    drafted = {s["date"] for w in season["weeks"] for s in w["sessions"] if s.get("block")}
+    stored = {s["date"] for w in found.season["weeks"] for s in w["sessions"] if s.get("block")}
+    assert drafted
+    assert stored == drafted
+    assert all(
+        s.get("role") is None
+        for w in found.season["weeks"]
+        for s in w["sessions"]
+        if s.get("block")
+    )
+
+
 def test_every_invariant_is_checked_or_named_with_why(kb) -> None:
     """The 54 invariants: each runs on a stored plan or is named as not for one, with why."""
     assert set(plan_checks.NEEDS) | set(plan_checks.NOT_FOR_STORED) == set(

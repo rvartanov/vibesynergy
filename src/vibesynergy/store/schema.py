@@ -1819,6 +1819,39 @@ auth_attempt = Table(
     Index("ix_auth_attempt_key_at", "key", "at"),
 )
 
+# Passkeys (WebAuthn, #405): the public half only; the private key never leaves the device.
+# A passkey belongs to one relying-party id (the host name it was made on).
+auth_passkey = Table(
+    "auth_passkey",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("account_id", Integer, ForeignKey("auth_account.id"), nullable=False),
+    Column("credential_id", String, nullable=False, unique=True),  # base64url
+    Column("credential", String, nullable=False),  # base64url attested credential data
+    Column("user_handle", String, nullable=False),  # base64url, the same for every passkey
+    Column("rp_id", String, nullable=False),
+    Column("name", String, nullable=False),
+    Column("sign_count", Integer, nullable=False),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("last_used_at", UTCDateTime),
+)
+
+# One passkey ceremony in progress: random, single use, short-lived, bound to the browser by
+# a cookie (the id is the SHA-256 of its value) and, to add a passkey, to the session.
+auth_passkey_challenge = Table(
+    "auth_passkey_challenge",
+    metadata,
+    Column("id", String, primary_key=True),
+    Column("purpose", String, nullable=False),  # signin | register
+    Column("challenge", String, nullable=False),  # base64url
+    Column("origin", String, nullable=False),
+    Column("rp_id", String, nullable=False),
+    Column("session_id", String),  # register: the session that asked
+    Column("user_handle", String),  # register: the WebAuthn user id it offered (base64url)
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("expires_at", UTCDateTime, nullable=False),
+)
+
 # The last version whose "What changed" an account saw (#140, vibesynergy.releases): the card
 # after a release shows once. account_id 0 on an install without a portal account.
 release_seen = Table(
@@ -1901,6 +1934,9 @@ chat_session = Table(
     Column("summary", Text),
     Column("summary_through", Integer),
     Column("summary_at", UTCDateTime),
+    # The function active in the session (#382 step 3b): {"id", "since", "message_id",
+    # "concept_id"}, or null.
+    Column("function", JSON),
     Index("uq_chat_session_main", "kind", unique=True, sqlite_where=text("kind = 'main'")),
 )
 
@@ -1922,6 +1958,8 @@ chat_message = Table(
     Column("note", String),
     Column("page", JSON),
     Column("run_id", Integer),
+    # The preset choices the message was sent with (#382 step 3b): {"function", "answers"}.
+    Column("form", JSON),
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
     UniqueConstraint("session_id", "seq", name="uq_chat_message_session_id_seq"),

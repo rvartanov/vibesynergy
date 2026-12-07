@@ -1845,6 +1845,19 @@ def test_plan_builder_light_tick_keyboard(portal, browser, axe, key) -> None:
             page.wait_for_timeout(200)
         else:
             findings.append({"where": f"{where} saved", "stored": stored})
+    # The stored value shows on the API before the page is done: the revision may still run
+    # behind the modal preview, then the dialog closes and the builder redraws and hands the
+    # focus back to Save. Axe measures the page, so wait until that has ended (#393): a
+    # modal dialog still open, or a redraw half way, covers the "Methode" row.
+    try:
+        page.wait_for_function(
+            """() => !document.querySelector('dialog.plan-preview-dialog')?.open
+              && document.activeElement?.hasAttribute('data-builder-save')""",
+            timeout=15000,
+        )
+    except Exception:
+        findings.append({"where": f"{where} saved", "missing": "dialog closed, Save focused"})
+    layout_settled(page, 1280)
     violations = run_axe(page)
     if violations:
         findings.append({"where": f"{where} on", "axe": violations})
