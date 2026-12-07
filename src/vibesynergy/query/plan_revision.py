@@ -104,6 +104,36 @@ def _target_state(row: Any) -> dict[str, Any] | None:
     return None if row is None else {k: row[k] for k in TARGET_KEYS}
 
 
+def overlay(
+    week_rows: list[dict[str, Any]],
+    session_rows: list[dict[str, Any]],
+    changes: dict[str, list[dict[str, Any]]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The plan's week rows and planned session rows as they would be once ``changes`` (a
+    revision's changes, ``apply(dry_run=True)``) are applied, in memory: nothing is written.
+    Weeks sorted by number, sessions by day and id; only planned sessions are kept."""
+    weeks = {int(r["n"]): dict(r) for r in week_rows}
+    for item in changes.get("weeks") or []:
+        n = int(item["week"])
+        if item["after"] is None:
+            weeks.pop(n, None)
+            continue
+        base = weeks.get(n) or {"n": n, "monday": date.fromisoformat(item["monday"])}
+        weeks[n] = {**base, **item["after"]}
+    sessions = {str(r["id"]): dict(r) for r in session_rows}
+    for item in changes.get("sessions") or []:
+        ident = str(item["id"])
+        after = item["after"]
+        if after is None or after.get("status") != "planned":
+            sessions.pop(ident, None)
+            continue
+        sessions[ident] = {**sessions.get(ident, {}), "id": ident, **_session_values(after)}
+    return (
+        [weeks[n] for n in sorted(weeks)],
+        sorted(sessions.values(), key=lambda r: (r["date"], r["id"])),
+    )
+
+
 # --- reading the plan ---------------------------------------------------------------------------
 
 

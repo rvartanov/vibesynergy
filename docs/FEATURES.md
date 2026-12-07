@@ -634,6 +634,13 @@ Details: [SOURCES.md](SOURCES.md).
   look" or "likely a problem"). Nothing is blocked, refused or changed. What cannot be read
   reliably from a stored plan (a hand-written session's role, a week without a kind) is
   skipped and listed as not checked, never guessed.
+- **Concept plans** (#382): an AI coach builds or reshapes a stretch of the plan as a
+  concept first. It keeps your request and choices, starts from the plan as it is or from an
+  empty range, and is written, checked with the plan checks and shown as a preview (per week
+  what is added, changed, moved or taken out) without touching your plan, calendar or watch.
+  Applied, it is one plan revision with an entry, a notice, undo and room for your comment;
+  until then it stays a concept. Your agreements and the sessions you made yourself change
+  only through a proposal you approve, unless you apply the concept yourself.
 - **Workout lengths and long sessions** (#290): a workout never has a step without a length (a
   session too short for its warm-up and cool-down is one easy step; the smallest main part
   is `min_minutes` in the workout method). Key sessions keep the length of their structure
@@ -950,10 +957,13 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   change with **Herstellen** (the previous version back) and **Commentaar geven** (a comment
   your AI coach reads at its next knowledge-base care run, and may answer or follow up). A
   plan revision on the coach feed has the same two buttons.
+  An AI coach reads the text of many rules in one call (`vibesynergy_kb_rules`), lists the
+  knowledge-base proposals and what became of them (`vibesynergy_kb_proposals`), and sees
+  per version of a text the proposal it came from and who approved it.
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 127 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 135 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an

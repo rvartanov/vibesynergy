@@ -477,7 +477,7 @@ def propose_change(
             _rebuild(conn)
         elif check["applied"]:
             row = {"kind": kind, "target": target, "changes": cleaned, "author": author}
-            _apply_proposal(conn, row, author=EDITORIAL_AUTHOR)
+            _apply_proposal(conn, row, author=EDITORIAL_AUTHOR, proposal_id=proposal_id)
             conn.execute(
                 kb_proposal.update()
                 .where(kb_proposal.c.id == proposal_id)
@@ -485,6 +485,117 @@ def propose_change(
             )
             _rebuild(conn)
     return get_proposal(engine, proposal_id)
+
+
+RULES_LIMIT = 200
+
+
+def rules(
+    engine: Engine,
+    *,
+    ids: list[str] | None = None,
+    article: str | None = None,
+    prefix: str | None = None,
+) -> dict[str, Any]:
+    """The active rules of the articles in use, with their text, in one call (#83): per
+    rule ``id, text, grade, version, article`` (its slug) and ``updated_at``, without
+    history. ``ids``: these rules (an unknown or inactive one is listed in ``missing``);
+    ``article``: one article's slug (an older slug works); ``prefix``: ids that start with
+    it (``HRV`` for HRV-1..n). The filters combine; none returns every active rule. Sorted
+    by id, at most ``RULES_LIMIT``."""
+    query = (
+        select(kb_rule, kb_article.c.slug)
+        .join(kb_article, kb_article.c.id == kb_rule.c.article_id)
+        .where(kb_rule.c.active.is_(True), kb_article.c.status == ACTIVE)
+        .order_by(kb_rule.c.id)
+    )
+    wanted = list(dict.fromkeys(" ".join(str(i).split()) for i in ids or []))
+    if ids is not None:
+        query = query.where(kb_rule.c.id.in_(wanted or [""]))
+    if article:
+        query = query.where(kb_article.c.slug == canonical_slug(_slug(article)))
+    if prefix:
+        start = " ".join(str(prefix).split()).upper()
+        query = query.where(kb_rule.c.id.startswith(start, autoescape=True))
+    with engine.connect() as conn:
+        rows = conn.execute(query.limit(RULES_LIMIT + 1)).mappings().all()
+    found = [
+        {
+            "id": r["id"],
+            "text": r["text"],
+            "grade": r["grade"],
+            "version": r["version"],
+            "article": r["slug"],
+            "updated_at": _iso(r["updated_at"]),
+        }
+        for r in rows[:RULES_LIMIT]
+    ]
+    seen = {r["id"] for r in found}
+    out: dict[str, Any] = {"rules": found, "missing": [i for i in wanted if i not in seen]}
+    if len(rows) > RULES_LIMIT:
+        out["truncated"] = True
+    return out
+
+
+PROPOSALS_LIMIT = 100
+RATIONALE_CUT = 300
+
+
+def _changes_line(kind: str, changes: Mapping[str, Any]) -> str:
+    """A proposal's changes in one line: the fields it sets, a text cut short."""
+    parts = []
+    for key, value in (changes or {}).items():
+        if key in ("body_md", "text", "citation") and isinstance(value, str):
+            flat = " ".join(value.split())
+            parts.append(f"{key}: {flat[:80]}{'…' if len(flat) > 80 else ''}")
+        elif key == "body_md":
+            parts.append(key)
+        else:
+            parts.append(f"{key}: {value}")
+    return f"{kind}: " + ("; ".join(parts) if parts else "no fields")
+
+
+def proposals(
+    engine: Engine,
+    *,
+    status: str | None = None,
+    target: str | None = None,
+    limit: int = 20,
+) -> list[dict[str, Any]]:
+    """The knowledge-base proposals, newest first (#81): per proposal ``id, kind, target,
+    base_version, status, author, created_at, decided_at, decided_by``, the rationale cut to
+    ``RATIONALE_CUT`` characters and a one-line ``summary`` of its changes. ``status``:
+    pending, approved, applied, rejected or superseded; ``target``: an article slug, a rule
+    id or a source id."""
+    query = select(kb_proposal).order_by(kb_proposal.c.created_at.desc(), kb_proposal.c.id)
+    if status:
+        query = query.where(kb_proposal.c.status == " ".join(str(status).split()).lower())
+    if target:
+        name = " ".join(str(target).split())
+        query = query.where(kb_proposal.c.target.in_({name, name.upper(), name.lower()}))
+    limit = max(1, min(int(limit), PROPOSALS_LIMIT))
+    with engine.connect() as conn:
+        rows = conn.execute(query.limit(limit)).mappings().all()
+    out = []
+    for r in rows:
+        rationale = " ".join(str(r["rationale"] or "").split())
+        out.append(
+            {
+                "id": r["id"],
+                "kind": r["kind"],
+                "target": r["target"],
+                "base_version": r["base_version"],
+                "status": r["status"],
+                "author": r["author"],
+                "created_at": _iso(r["created_at"]),
+                "decided_at": _iso(r["decided_at"]),
+                "decided_by": r["decided_by"],
+                "rationale": rationale[:RATIONALE_CUT]
+                + ("…" if len(rationale) > RATIONALE_CUT else ""),
+                "summary": _changes_line(r["kind"], r["changes"] or {}),
+            }
+        )
+    return out
 
 
 def pending_proposals(engine: Engine) -> list[dict[str, Any]]:
@@ -1288,7 +1399,11 @@ def _apply_grounded(
     ``kb_change`` row (short diff, reason, grounds) and the feed entry."""
     before = _current_snapshot(conn, kind, target)
     diff = _short_diff(kind, before, changes)
-    _apply_proposal(conn, {"kind": kind, "target": target, "changes": changes, "author": author})
+    _apply_proposal(
+        conn,
+        {"kind": kind, "target": target, "changes": changes, "author": author},
+        proposal_id=proposal_id,
+    )
     version = _version_of(conn, kind, target)
     if version == base:
         raise ValueError("this changes nothing: the text is already like this")
@@ -1747,9 +1862,45 @@ def reject_proposal(engine: Engine, proposal_id: str, *, actor: str) -> dict[str
     return get_proposal(engine, proposal_id)
 
 
-def _apply_proposal(conn: Connection, row: Any, *, author: str | None = None) -> None:
+def _apply_proposal(
+    conn: Connection, row: Any, *, author: str | None = None, proposal_id: str | None = None
+) -> None:
     """Write a proposal's change. The new version's author is the proposal's, or ``author``
-    (``lint/editorial`` for an editorial fix)."""
+    (``lint/editorial`` for an editorial fix); the version names the proposal it came from
+    (``proposal_id``, else the row's ``id``; #81)."""
+    before = _version_of(conn, row["kind"], row["target"])
+    _write_proposal(conn, row, author=author)
+    ident = proposal_id or row.get("id")
+    after = _version_of(conn, row["kind"], row["target"])
+    if ident and after != before:
+        _link_proposal(conn, row["kind"], row["target"], after, str(ident))
+
+
+# The revision table of each kind, and how a version row names its subject.
+_REVISIONS = {
+    "article": (kb_article_revision, "article_id"),
+    "rule": (kb_rule_revision, "rule_id"),
+    "source": (kb_source_revision, "source_id"),
+}
+
+
+def _link_proposal(conn: Connection, kind: str, target: str, version: int, ident: str) -> None:
+    table, column = _REVISIONS[kind]
+    if kind == "article":
+        found = _one(conn, kb_article, kb_article.c.slug == canonical_slug(target))
+        if found is None:
+            return
+        subject = found["id"]
+    else:
+        subject = target
+    conn.execute(
+        table.update()
+        .where(table.c[column] == subject, table.c.version == version)
+        .values(proposal_id=ident)
+    )
+
+
+def _write_proposal(conn: Connection, row: Any, *, author: str | None = None) -> None:
     changes = dict(row["changes"])
     author = str(author or row["author"])
     kind, target = row["kind"], row["target"]
@@ -2268,8 +2419,29 @@ def _source_view(conn: Connection, source) -> dict[str, Any]:
 
 
 def _history(conn: Connection, table, where) -> list[dict[str, Any]]:
+    """Every version, each with ``proposal``: the proposal it came from (id, who decided
+    and when), or null for a direct write (#81)."""
     rows = conn.execute(select(table).where(where).order_by(table.c.version)).mappings().all()
-    return [_public(row) for row in rows]
+    ids = {row["proposal_id"] for row in rows if row.get("proposal_id")}
+    decided = {
+        r["id"]: {"id": r["id"], "decided_by": r["decided_by"], "decided_at": _iso(r["decided_at"])}
+        for r in (
+            conn.execute(
+                select(kb_proposal.c.id, kb_proposal.c.decided_by, kb_proposal.c.decided_at).where(
+                    kb_proposal.c.id.in_(ids)
+                )
+            ).mappings()
+            if ids
+            else []
+        )
+    }
+    out = []
+    for row in rows:
+        view = _public(row)
+        ident = view.pop("proposal_id", None)
+        view["proposal"] = decided.get(ident) if ident else None
+        out.append(view)
+    return out
 
 
 def _proposal_view(conn: Connection, row) -> dict[str, Any]:

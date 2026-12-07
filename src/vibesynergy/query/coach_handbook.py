@@ -77,8 +77,9 @@ def article_kind(slug: str, topic: str) -> tuple[str, str]:
     return "method", "coach"
 
 
-def knowledge_index(engine: Engine) -> dict[str, Any]:
-    """Active articles and the active rules in them, in a stable order."""
+def knowledge_index(engine: Engine, *, rule_text: bool = False) -> dict[str, Any]:
+    """Active articles and the active rules in them, in a stable order. ``rule_text``: each
+    rule carries its text too (#83)."""
     with engine.connect() as conn:
         articles = (
             conn.execute(
@@ -137,6 +138,7 @@ def knowledge_index(engine: Engine) -> dict[str, Any]:
                 "article": slug_of[row["article_id"]],
                 "grade": row["grade"],
                 "version": row["version"],
+                **({"text": row["text"]} if rule_text else {}),
             }
             for row in rules
         ],
@@ -187,6 +189,13 @@ def approval_index() -> dict[str, Any]:
             "AI coach is refused and told what to do instead",
         },
         "tasks": {task.id: list(task.approval) for task in registry.TASKS if task.approval},
+        # #382: a concept changes nothing until it is submitted.
+        "concept_plans": "vibesynergy_plan_concept_open, _write and _discard change nothing "
+        "in the plan, for every role. vibesynergy_plan_concept_submit applies one revision: "
+        "the athlete's own agent at once; the primary AI coach when the concept carries the "
+        "athlete's request (requested_by_athlete) or with approval_id, else it stays a "
+        "concept; an advisory AI coach's concept stays a concept. Changes to agreements or "
+        "the athlete's own sessions become proposals unless his own agent submits.",
         # #236: a grounded KB change from a trusted author needs no approval.
         "kb_grounded": "vibesynergy_kb_propose_change applies at once, for the athlete's own "
         "agent and the primary AI coach, when the athlete asked for it (requested_by_athlete "
@@ -253,6 +262,7 @@ def handbook(
     include_protocol: bool = True,
     rt: Any | None = None,
     connection: dict[str, Any] | None = None,
+    include_rule_text: bool = False,
 ) -> tuple[dict[str, Any], list[str]]:
     """The handbook for one connection, and warnings for the envelope.
 
@@ -279,7 +289,7 @@ def handbook(
         ),
         "start_here": list(START_HERE),
         "harness": harness_index(),
-        "knowledge": knowledge_index(engine),
+        "knowledge": knowledge_index(engine, rule_text=include_rule_text),
         "tasks": _tasks(rt),
         "timezone": rt.settings.timezone if rt is not None else None,
         "contact_window": _contact(rt),

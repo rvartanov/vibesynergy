@@ -1297,6 +1297,28 @@ ITEMS: tuple[Item, ...] = (
         "lists it with who, when and why.",
     ),
     Item(
+        "382-ai-plan-concepts",
+        "ai",
+        "Concept plans: vibesynergy_plan_concept_open opens a staged plan for a date "
+        "range with the athlete's request and choices; vibesynergy_plan_concept_write "
+        "takes weeks, targets and sessions in the shapes of revision_tune; "
+        "vibesynergy_plan_concept_check runs the plan checks on it as it would be; "
+        "vibesynergy_plan_concept is the preview; vibesynergy_plan_concept_submit "
+        "applies it as one revision with undo (the primary AI coach on the athlete's "
+        "request or approval_id; agreements and his own sessions become proposals); "
+        "vibesynergy_plan_concept_discard sets it aside. Nothing reaches the plan "
+        "before the submit.",
+    ),
+    Item(
+        "83-ai-kb-rules-proposals",
+        "ai",
+        "vibesynergy_kb_rules gives the text of many active rules in one call (ids, "
+        "article or prefix; unknown ids in missing); vibesynergy_kb_proposals lists the "
+        "knowledge-base proposals with their status and who decided; each version in "
+        "vibesynergy_kb_get names its proposal; "
+        "vibesynergy_coach_handbook(include_rule_text=true) adds rule texts.",
+    ),
+    Item(
         "382-ai-plan-check",
         "ai",
         "vibesynergy_plan_check checks the stored plan, whoever made it, against the plan "

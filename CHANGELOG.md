@@ -13,6 +13,15 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Concept plans for an AI coach (#382, second step), and two knowledge-base read tools (#83,
+  #81): an AI app opens a concept for a date range with your request, writes weeks and
+  sessions into it, checks it with the plan checks and shows the preview, all without
+  touching your plan, calendar or watch; applied, it is one plan revision with an entry,
+  undo and room for your comment (new tools `vibesynergy_plan_concept_open`, `_write`,
+  `_check`, `_submit`, `_discard` and `vibesynergy_plan_concept`). Agreements and sessions
+  you made yourself change only through a proposal. `vibesynergy_kb_rules` gives the text of
+  many rules in one call, `vibesynergy_kb_proposals` lists the knowledge-base proposals, and
+  each version of a text names the proposal it came from.
 - Plan checks on any plan (#382, first step): the checks the plan builder runs on its own
   draft now also run on the plan as it is stored, whoever made it. An AI app reads them with
   the new tool `vibesynergy_plan_check` (the whole plan, a range of weeks or one revision),

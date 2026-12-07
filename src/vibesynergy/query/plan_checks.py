@@ -351,9 +351,12 @@ def stored(
     ctx: Any = None,
     plan_id: str | None = None,
     chosen: dict[str, Any] | None = None,
+    overlay: dict[str, list[dict[str, Any]]] | None = None,
 ) -> StoredPlan:
     """The plan as the invariants read it. ``chosen``: the builder settings (default: as
-    stored). Reads only; LookupError when there is no plan."""
+    stored). ``overlay``: a revision's changes (``plan_revision.apply(dry_run=True)``), to
+    read the plan as it would be once they are applied (a concept plan); nothing is
+    written. Reads only; LookupError when there is no plan."""
     from sqlalchemy import select
 
     from vibesynergy.query import (
@@ -390,6 +393,10 @@ def stored(
                 .order_by(plan_session.c.date, plan_session.c.id)
             ).mappings()
         ]
+    if overlay:
+        from vibesynergy.query import plan_revision
+
+        week_rows, session_rows = plan_revision.overlay(week_rows, session_rows, overlay)
     missing: set[str] = set()
     has_settings = bool(chosen.get("sport"))
     if not has_settings:
@@ -1491,6 +1498,27 @@ def check(
     if about is not None:
         out["revision"] = about
     return out
+
+
+def concept(
+    engine: Any,
+    data_dir: Any,
+    changes: dict[str, list[dict[str, Any]]],
+    *,
+    start: date,
+    end: date,
+    ctx: Any = None,
+) -> dict[str, Any]:
+    """The findings on a concept plan (#382): the plan as it would be once ``changes`` are
+    applied, in the plan weeks from ``start`` to ``end``, and season-wide ones. Nothing is
+    written. LookupError without a plan."""
+    from vibesynergy.query import plan_invariants
+
+    ctx = ctx or plan_invariants.Context.load(engine)
+    found = stored(engine, data_dir, ctx=ctx, overlay=changes)
+    first, last = _monday(start.isoformat()), _monday(end.isoformat())
+    numbers = sorted(n for monday, n in found.week_numbers.items() if first <= monday <= last)
+    return plan_findings(found, ctx, weeks=(numbers[0], numbers[-1]) if numbers else (0, -1))
 
 
 def _revision_days(entry: dict[str, Any]) -> list[str]:

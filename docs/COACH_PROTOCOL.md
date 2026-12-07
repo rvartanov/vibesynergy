@@ -122,6 +122,17 @@ days, agreements or hand edits, and answers each open comment. `vibesynergy_revi
 works only in that run; an AI coach over MCP uses the plan tools and their approval as above.
 It is off until the install switches it on (`[coach_runner] replan`).
 
+**Concept plans (#382).** To build or reshape a stretch of the plan, open a concept
+(`vibesynergy_plan_concept_open`, with the athlete's request and choices), write it
+(`vibesynergy_plan_concept_write`), check it (`vibesynergy_plan_concept_check`: findings to
+weigh, never a refusal) and go round again until it meets the request; say plainly what
+cannot be met and why. Show the athlete the preview (`vibesynergy_plan_concept`), then submit
+it (`vibesynergy_plan_concept_submit`: one revision with entry, notice and undo) or keep it
+as a concept. Nothing reaches the plan, the calendar or a device before the submit. The
+primary AI coach's submit applies at once when the athlete asked for it
+(`requested_by_athlete` on the concept) or with `approval_id`; changes to agreements and the
+athlete's own sessions become proposals.
+
 **Changes the athlete asks for apply at once (#245).** When the
 athlete asks you to change a plan builder setting (rest days, fixed moments, hours, strength,
 mobility or core and stability on or off, how often, how long, when) or a race or event, carry it out at once:
@@ -261,7 +272,10 @@ Every run starts the same way:
 2. `vibesynergy_sync_status`: were intervals.icu, Garmin and Withings updated in the last 24
    hours? If not, say so in the first line of your report (COACH-4).
 3. `vibesynergy_coach_state`: language, detail, tone, the athlete's notes, things to remember. Read `vibesynergy_notes` for the last days too: a note tagged `coach_question` is a question from the athlete (quick add); answer it in this run's entry, in one or two plain sentences. When the athlete says something durable (injury history, a preference, a fixed commitment, equipment) or a pattern repeats, add or update it with `vibesynergy_coach_memory_write` (one-line reason). You change only items you wrote; if one of the athlete's items looks outdated, ask him.
-4. `vibesynergy_kb_get` for the articles the run needs; `vibesynergy_kb_search` for evidence rules.
+4. `vibesynergy_kb_rules` for the text of the rules the run rests on, in one call (by `ids`,
+   `prefix` such as `HRV`, or `article`); `vibesynergy_kb_get` for a whole article or a
+   rule's history; `vibesynergy_kb_search` for evidence rules. `vibesynergy_kb_proposals`
+   shows what became of your knowledge-base proposals.
 
 Then, per run. The time of each is its `due` in `tasks` (local time, `timezone` in the
 handbook); the athlete changes it in Settings → AI coach, so read it, never assume it:
