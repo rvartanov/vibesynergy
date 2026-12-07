@@ -324,7 +324,10 @@ def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[di
                 updated_at=now,
                 error=None,
                 stop_reason=None,
-                harness=restart.stamp(row["harness"]),
+                # A new attempt: nothing of it is written yet (an earlier one's write or
+                # entry must not make a restart of this one count as done).
+                entry_id=None,
+                harness=restart.stamp({k: v for k, v in harness.items() if k != "wrote"}),
             )
         )
         row.update(status="running")

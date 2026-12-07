@@ -1546,6 +1546,13 @@ ITEMS: tuple[Item, ...] = (
         "who made it and its licence. With more than one picture set installed, choose one "
         "under Settings, System.",
     ),
+    Item(
+        "422-update-waits",
+        "you",
+        "An update waits until your AI coach has finished an answer or report. If the app "
+        "restarts anyway, what your AI coach made is kept, the chat says so, and a plan you "
+        "asked for goes on by itself.",
+    ),
 )
 
 VERSION = RELEASES[0].version

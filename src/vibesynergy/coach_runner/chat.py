@@ -504,6 +504,7 @@ class Lane:
     session_id: int
     message_id: int
     run_id: int | None = None  # its coach_run row, once made
+    by_restart: bool = False  # stopped at once by the service's stop, not by the athlete
     stop: threading.Event = field(default_factory=threading.Event)
     events: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     done: bool = False
@@ -659,7 +660,7 @@ def send(
     answer to come). ``form``: a function's form (``{"function", "answers", "concept_id"?}``)
     sent with it; it makes that function active. ``session_id``: an extra session (else the
     main one). ``resume_of``: the answer a restart interrupted, which this turn goes on with
-    (``restart.after_restart``). Raises ``ChatUnavailable``, ``Busy`` or ``chat_q.ChatError``."""
+    (``restart.go_on``). Raises ``ChatUnavailable``, ``Busy`` or ``chat_q.ChatError``."""
     kept = {"resume_of": int(resume_of)} if resume_of else None
     if form is not None:
         kept, fallback = form_of(rt, form)
@@ -986,6 +987,7 @@ def turn(
     rounds = 0
     parts: list[str] = []  # the answer's text, one part per model call
     tools: list[dict[str, Any]] = []
+    calls_made: list[dict[str, Any]] = []  # each tool call with its answer, compact (#422)
     status, note, error = chat_q.DONE, None, None
     harness: dict[str, Any] = {"level": pick["level"]}
     # What the calls run on now; ``raise_level`` changes it for the rest of the turn.
@@ -1554,6 +1556,7 @@ def turn(
                 # The same call with the same answer again, the same error again, or nothing
                 # new (``guards.LoopGuard``); text in the round never counts as progress.
                 tripped = guard.tool(name, block.get("input"), text, is_error) or tripped
+                calls_made.append(restart.call_record(name, block.get("input"), text, is_error))
                 tools.append(item)
                 lane.publish("tool_done", item)
                 results.append(
@@ -1580,10 +1583,12 @@ def turn(
     except Exception as exc:  # whatever broke, the turn and its run row are closed
         log.exception("chat: turn %s broke off", answer["id"])
         status, note, error = chat_q.FAILED, NOTE_ERROR, f"crashed ({type(exc).__name__})"
-    if restart.draining() and status == chat_q.STOPPED:
+    if lane.by_restart and status == chat_q.STOPPED:
         status, note = chat_q.LIMIT, restart.NOTE  # stopped at once at the end of the drain
     if note == restart.NOTE:
-        harness["restart"] = {"rounds": rounds, "tools": len(tools), "text": bool(parts)}
+        # What the turn did, with its tools' answers: the continuation reads them, also
+        # those of the last round the model never saw, so it repeats no write.
+        harness["restart"] = restart.kept(rounds, tools, parts, calls_made)
     with contextlib.suppress(Exception):
         after = state()
         if after is not None and after.get("shown") and not live["worked"]:

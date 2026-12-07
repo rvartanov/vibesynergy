@@ -3,9 +3,11 @@ what happens after the restart.
 
 **Who is working.** A ``coach_run`` row says ``running`` while a chat turn, a chat function
 or a scheduled run works. Every save of such a row stamps its owner (``harness.owner``,
-``host:pid`` of the process that runs it, like a job's ``locked_by``). A row is live when
-that process still exists and was started before the row (a pid used again after a restart
-is not the owner). A row without an owner on this host (an older version wrote it, or
+``host:pid`` of the process that runs it, like a job's ``locked_by``, and
+``harness.owner_since``, when it stamped). A row is live when that process still exists,
+was started before its stamp (a pid used again after a restart is not the owner) and saved
+the row in the last ``HUNG_MINUTES`` (a turn saves its row after every model call; one
+silent longer hangs). A row without an owner on this host (an older version wrote it, or
 another host) counts as live only while it was saved in the last ``STALE_MINUTES``. Anything
 else is an orphan: it never blocks an update. ``vibesynergy update`` and the portal's Update
 ask ``busy``.
@@ -16,10 +18,11 @@ made and notes ``restart``; a scheduled run that wrote nothing yet ends to be re
 that wrote goes on to record its result. ``wait_for_turns`` gives them ``DRAIN_SECONDS``,
 then stops what still runs at once (``HARD_SECONDS``), all inside systemd's stop timeout.
 
-**After the restart.** ``after_restart`` runs once at service start, before anything else
-uses the chat: an answer the restart interrupted (or one still marked running, when the old
-process was killed) is closed with a plain note of what was kept, and a function turn the
-athlete started continues by itself once where that is safe (``_may_go_on``).
+**After the restart.** At service start ``close_cut_off`` runs before anything else uses
+the chat, and ``go_on`` once the service runs: an answer the
+restart interrupted (or one still marked running, when the old process was killed) is
+closed with a plain note of what was kept, and a function turn the athlete started
+continues by itself once where that is safe (``_may_go_on``).
 """
 
 from __future__ import annotations
@@ -43,8 +46,16 @@ from vibesynergy.store.schema import chat_message, coach_run
 log = logging.getLogger(__name__)
 
 OWNER_KEY = "owner"
+SINCE_KEY = "owner_since"
 # A running row with no owner on this host is live only while saved this recently.
 STALE_MINUTES = 15
+# A row of a live process not saved for this long hangs (a turn saves after every model
+# call): it no longer blocks an update.
+HUNG_MINUTES = 30
+# What a stopped chat turn keeps of its tool calls for its continuation (#422).
+KEPT_CALLS = 12
+CALL_CHARS = 300
+GO_ON_CHARS = 3800  # a message's room (``chat_q.MAX_CHARS``) with some to spare
 DRAIN_SECONDS = 60.0  # a model response and its tool round, after SIGTERM
 HARD_SECONDS = 8.0  # then the rest is stopped at once and recorded
 WAIT_POLL_SECONDS = 5.0  # how often `vibesynergy update` looks again while it waits
@@ -59,6 +70,10 @@ RESUMED = "restart_resumed"
 GO_ON = (
     "(De app werd herstart terwijl je aan je vorige antwoord werkte. Wat je toen opsloeg is "
     "bewaard. Ga verder waar je was en maak de opdracht af, zonder opnieuw te beginnen.)"
+)
+GO_ON_CALLS = (
+    "\n\nWat je in die beurt al deed, met de antwoorden van de tools (ook van de laatste "
+    "ronde, die je nog niet zag). Dit is gedaan: doe het niet opnieuw.\n"
 )
 
 _DRAIN = threading.Event()
@@ -75,7 +90,11 @@ def owner() -> str:
 
 def stamp(harness: Any) -> dict[str, Any]:
     """A run row's harness with this process as its owner."""
-    return {**(harness if isinstance(harness, dict) else {}), OWNER_KEY: owner()}
+    return {
+        **(harness if isinstance(harness, dict) else {}),
+        OWNER_KEY: owner(),
+        SINCE_KEY: utc_now().isoformat(),
+    }
 
 
 def _process_started(pid: int) -> datetime | None:
@@ -106,11 +125,22 @@ def alive(row: Any, now: datetime | None = None) -> bool:
     state = _owner_alive(found) if isinstance(found, str) else None
     if state is False:
         return False
+    silent = (now or utc_now()) - _aware(row["updated_at"])
     if state is True:
+        if silent >= timedelta(minutes=HUNG_MINUTES):
+            return False  # its process lives, but this turn hangs
         began = _process_started(int(str(found).rpartition(":")[2]))
-        return began is None or began <= _aware(row["started_at"]) + timedelta(seconds=5)
+        return began is None or began <= _stamped(harness, row) + timedelta(seconds=5)
     # No owner on this host: only a row saved lately counts.
-    return (now or utc_now()) - _aware(row["updated_at"]) < timedelta(minutes=STALE_MINUTES)
+    return silent < timedelta(minutes=STALE_MINUTES)
+
+
+def _stamped(harness: dict[str, Any], row: Any) -> datetime:
+    """When the owner stamped the row; a retry keeps the first attempt's ``started_at``."""
+    try:
+        return _aware(datetime.fromisoformat(str(harness[SINCE_KEY])))
+    except (KeyError, ValueError):
+        return _aware(row["started_at"])
 
 
 def busy(engine) -> list[dict[str, Any]]:
@@ -190,6 +220,7 @@ def wait_for_turns(drain: float = DRAIN_SECONDS, hard: float = HARD_SECONDS) -> 
         if hard_stop:
             log.warning("service stop: an AI coach turn is still running; stopping it now")
             for lane in list(chat._LANES.values()):
+                lane.by_restart = True  # recorded as the restart, not as the athlete's Stop
                 lane.stop.set()
         deadline = time.monotonic() + limit
         while _working():
@@ -199,6 +230,51 @@ def wait_for_turns(drain: float = DRAIN_SECONDS, hard: float = HARD_SECONDS) -> 
         else:
             return True
     return not _working()
+
+
+def call_record(name: str, arguments: Any, text: str, is_error: bool) -> dict[str, Any]:
+    """One tool call of a chat turn, compact, for a continuation after a restart."""
+    import json
+
+    args = json.dumps(arguments, ensure_ascii=False, default=str) if arguments else ""
+    return {
+        "tool": name,
+        "input": args[:CALL_CHARS],
+        "result": str(text or "")[:CALL_CHARS],
+        **({"error": True} if is_error else {}),
+    }
+
+
+def kept(rounds: int, tools: list, parts: list, calls: list[dict[str, Any]]) -> dict[str, Any]:
+    """What a chat turn the restart stopped kept: its run row's ``harness.restart``."""
+    return {
+        "rounds": rounds,
+        "tools": len(tools),
+        "text": bool(parts),
+        "calls": calls[-KEPT_CALLS:],
+    }
+
+
+def go_on_text(rt, answer: dict[str, Any]) -> str:
+    """The continuation's note: go on, with the tool calls the stopped turn made and their
+    answers, so it repeats no write (the model never saw the last round's answers)."""
+    if not answer.get("run_id"):
+        return GO_ON
+    with rt.engine.connect() as conn:
+        harness = conn.execute(
+            select(coach_run.c.harness).where(coach_run.c.id == answer["run_id"])
+        ).scalar()
+    calls = ((harness or {}).get("restart") or {}).get("calls") or []
+    if not calls:
+        return GO_ON
+    lines = []
+    for call in calls:
+        mark = " (fout)" if call.get("error") else ""
+        lines.append(f"- {call['tool']}({call.get('input', '')}){mark}: {call.get('result', '')}")
+    text = GO_ON + GO_ON_CALLS
+    while lines and len(text) + len("\n".join(lines)) > GO_ON_CHARS:
+        lines.pop(0)  # the newest calls matter most: the oldest go first
+    return text + "\n".join(lines)
 
 
 # --- after the restart -------------------------------------------------------------------------
@@ -278,9 +354,10 @@ def _may_go_on(rt, answer: dict[str, Any]) -> bool:
     return chat.unavailable(rt) is None
 
 
-def after_restart(rt, client=None, *, background: bool = True) -> dict[str, int]:
-    """At service start: close what the last stop interrupted, then let each safe function
-    turn go on once. Returns counts (``closed``, ``resumed``)."""
+def close_cut_off(rt) -> list[dict[str, Any]]:
+    """At service start, before anything else uses the chat: close what the last stop
+    interrupted and mark each answer kept or to go on. Returns the answers to go on with
+    (``go_on``)."""
     from vibesynergy.coach_runner import chat, runner
     from vibesynergy.query import chat as chat_q
 
@@ -313,7 +390,7 @@ def after_restart(rt, client=None, *, background: bool = True) -> dict[str, int]
                 updated_at=utc_now(),
             )
         )
-    counts = {"closed": 0, "resumed": 0}
+    pending = []
     for answer in cut:
         note = answer["note"]
         if answer["status"] == chat_q.RUNNING:
@@ -321,32 +398,38 @@ def after_restart(rt, client=None, *, background: bool = True) -> dict[str, int]
             session = chat_q.get_session(rt.engine, answer["session_id"])
             note = _plan_note(rt, session, day)
             chat_q.finish(rt.engine, answer["id"], status=chat_q.LIMIT, note=note)
-            counts["closed"] += 1
+            log.info("restart: answer %s was cut off; closed", answer["id"])
         if not interrupted_note(note):
             continue
-        go_on = _may_go_on(rt, answer)
-        chat_q.finish(rt.engine, answer["id"], note=_with(note, RESUMED if go_on else KEPT))
-        if go_on:
-            try:
-                chat.send(
-                    rt,
-                    GO_ON,
-                    session_id=_session_arg(rt, answer["session_id"]),
-                    resume_of=answer["id"],
-                    client=client,
-                    background=background,
-                )
-                counts["resumed"] += 1
-            except Exception:
-                log.exception("restart: continuing answer %s failed", answer["id"])
-                chat_q.finish(rt.engine, answer["id"], note=_with(note, KEPT))
-    if counts["closed"] or counts["resumed"]:
-        log.info(
-            "restart: %d cut-off answer(s) closed, %d continued",
-            counts["closed"],
-            counts["resumed"],
-        )
-    return counts
+        ahead = _may_go_on(rt, answer)
+        chat_q.finish(rt.engine, answer["id"], note=_with(note, RESUMED if ahead else KEPT))
+        if ahead:
+            pending.append({**answer, "note": note})
+    return pending
+
+
+def go_on(rt, pending: list[dict[str, Any]], client=None, *, background: bool = True) -> int:
+    """Start the continuation of each answer ``close_cut_off`` found safe, once. Returns
+    how many started; one that cannot start is noted as kept."""
+    from vibesynergy.coach_runner import chat
+    from vibesynergy.query import chat as chat_q
+
+    started = 0
+    for answer in pending:
+        try:
+            chat.send(
+                rt,
+                go_on_text(rt, answer),
+                session_id=_session_arg(rt, answer["session_id"]),
+                resume_of=answer["id"],
+                client=client,
+                background=background,
+            )
+            started += 1
+        except Exception:
+            log.exception("restart: continuing answer %s failed", answer["id"])
+            chat_q.finish(rt.engine, answer["id"], note=_with(answer["note"], KEPT))
+    return started
 
 
 def _session_arg(rt, session_id: int) -> int | None:

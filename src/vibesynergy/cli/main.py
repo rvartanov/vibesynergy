@@ -797,10 +797,10 @@ def serve(
     _move_icu_key_from_env(rt)
     from vibesynergy.coach_runner import restart as coach_restart
 
+    pending: list = []
     try:
-        # Before the portal opens: answers the last stop cut off get their note, and a safe
-        # function turn goes on once (#422).
-        coach_restart.after_restart(rt)
+        # Before the portal opens: answers the last stop cut off get their note (#422).
+        pending = coach_restart.close_cut_off(rt)
     except Exception:
         logging.getLogger(__name__).exception("serve: handling cut-off AI coach turns failed")
     stop = threading.Event()
@@ -916,6 +916,8 @@ def serve(
     )
     server.portal_server = portal_server
     try:
+        # A safe function turn goes on once, inside the try: a stop waits for it (#422).
+        coach_restart.go_on(rt, pending)
         server.run()
     finally:
         stop.set()

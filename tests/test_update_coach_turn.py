@@ -63,8 +63,9 @@ def running_row(rt, *, job="chat", owner: str | None = "self", updated=None, **h
     nobody (None: an older version wrote it)."""
     now = utc_now()
     if owner == "self":
+        harness = restart.stamp(harness)  # as every save of a live turn does
         owner = restart.owner()
-    if owner is not None:
+    elif owner is not None:
         harness[restart.OWNER_KEY] = owner
     with rt.engine.begin() as conn:
         return conn.execute(
@@ -91,6 +92,12 @@ def running_row(rt, *, job="chat", owner: str | None = "self", updated=None, **h
         ).scalar_one()
 
 
+def after_restart(rt, client):
+    """What serve does at the next start: close what was cut off, then go on (in this
+    thread)."""
+    return restart.go_on(rt, restart.close_cut_off(rt), client, background=False)
+
+
 def finish_row(rt, run_id):
     with rt.engine.begin() as conn:
         conn.execute(update(coach_run).where(coach_run.c.id == run_id).values(status="done"))
@@ -109,6 +116,40 @@ def test_a_live_turn_is_busy_and_an_orphan_is_not(runtime):
     assert restart.describe(found[0], "UTC").startswith("a chat answer (making your plan), ")
     recent = running_row(rt, owner=None, job="morning")  # no owner, but saved just now
     assert recent in [r["id"] for r in restart.busy(rt.engine)]
+
+
+def test_a_retry_in_a_new_process_is_live(runtime):
+    """A retry keeps the first attempt's started_at, from before this process started;
+    its owner stamp is what counts."""
+    rt = runtime
+    run_id = running_row(rt)
+    with rt.engine.begin() as conn:
+        conn.execute(
+            update(coach_run)
+            .where(coach_run.c.id == run_id)
+            .values(started_at=utc_now() - timedelta(days=2))
+        )
+    assert [r["id"] for r in restart.busy(rt.engine)] == [run_id]
+
+
+def test_a_retry_claimed_by_the_runner_is_live(runtime):
+    enable(runtime)
+    row, _ = runner._claim(runtime, "morning", "retry-key", DAY, "schedule")
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            update(coach_run)
+            .where(coach_run.c.id == row["id"])
+            .values(status="failed", started_at=utc_now() - timedelta(days=2))
+        )
+    again, may_run = runner._claim(runtime, "morning", "retry-key", DAY, "schedule")
+    assert may_run
+    assert again["id"] in [r["id"] for r in restart.busy(runtime.engine)]
+
+
+def test_a_live_owned_row_silent_too_long_does_not_block(runtime):
+    rt = runtime
+    running_row(rt, updated=utc_now() - timedelta(minutes=restart.HUNG_MINUTES + 1))
+    assert restart.busy(rt.engine) == []
 
 
 def test_a_pid_used_again_is_not_the_owner(runtime, monkeypatch):
@@ -229,8 +270,50 @@ def test_a_stop_mid_turn_keeps_the_work_and_records_the_restart(rt):
     with rt.engine.connect() as conn:
         row = conn.execute(select(coach_run).where(coach_run.c.id == answer["run_id"])).one()
     assert row.stop_reason == answer["note"] and row.finished_at is not None
-    assert row.harness["restart"] == {"rounds": 2, "tools": 2, "text": False}
+    kept = row.harness["restart"]
+    assert (kept["rounds"], kept["tools"], kept["text"]) == (2, 2, False)
+    # The calls with their answers, also the last round's write the model never saw.
+    assert [c["tool"] for c in kept["calls"]] == [
+        "vibesynergy_plan_concept_open",
+        "vibesynergy_plan_concept_write",
+    ]
+    assert kept["calls"][-1]["result"] and not kept["calls"][-1].get("error")
     assert row.harness[restart.OWNER_KEY] == restart.owner()
+
+
+def test_the_athletes_own_stop_during_the_drain_stays_his_stop(rt):
+    """Stop pressed while the service drains is not relabelled as a restart, so it never
+    goes on by itself against his choice."""
+    enable(rt)
+    steps, write_first = half_plan(rt, stop_at_write=False)
+
+    def stop_now(request):
+        step = write_first(request)
+        restart.request_stop()
+        (lane,) = chat._LANES.values()
+        lane.stop.set()  # the athlete presses Stop
+        return step
+
+    _, answer = send_form(rt, FakeModel(steps[0], stop_now))
+    assert answer["status"] == chat_q.STOPPED and answer["note"] == chat.NOTE_STOPPED
+    restart._DRAIN.clear()
+    assert after_restart(rt, FakeModel()) == 0
+
+
+def test_the_hard_stop_at_the_end_of_the_drain_is_a_restart(rt):
+    enable(rt)
+    steps, write_first = half_plan(rt, stop_at_write=False)
+
+    def hard_stop(request):
+        step = write_first(request)
+        restart.request_stop()
+        (lane,) = chat._LANES.values()
+        lane.by_restart = True  # as wait_for_turns does after DRAIN_SECONDS
+        lane.stop.set()
+        return step
+
+    _, answer = send_form(rt, FakeModel(steps[0], hard_stop))
+    assert answer["status"] == chat_q.LIMIT and answer["note"].endswith(f":{restart.NOTE}")
 
 
 def test_wait_for_turns_stops_a_turn_at_once_after_the_drain(rt):
@@ -245,7 +328,7 @@ def test_wait_for_turns_stops_a_turn_at_once_after_the_drain(rt):
     watcher.start()
     assert restart.wait_for_turns(drain=0.1, hard=2) is True
     watcher.join()
-    assert restart.draining() and lane.stop.is_set()
+    assert restart.draining() and lane.stop.is_set() and lane.by_restart
     assert restart.wait_for_turns(drain=0, hard=0) is True  # nothing runs: at once
 
 
@@ -258,11 +341,13 @@ def test_after_a_restart_the_plan_turn_says_so_and_goes_on_once(rt):
     _, first = send_form(rt, FakeModel(steps[0], write_first))
     restart._DRAIN.clear()  # the new process
     go_on = FakeModel(said("Ik ga verder met week 2."))
-    counts = restart.after_restart(rt, client=go_on, background=False)
-    assert counts == {"closed": 0, "resumed": 1}
+    assert after_restart(rt, go_on) == 1
     found = chat_q.get_message(rt.engine, first["id"])
     assert found["note"] == f"{chat.NOTE_PLAN_PARTIAL}:1:2:{restart.RESUMED}"
-    assert restart.GO_ON in str(go_on.requests[0]["messages"][-1]["content"])
+    sent = str(go_on.requests[0]["messages"][-1]["content"])
+    assert restart.GO_ON in sent
+    # It reads what the stopped turn did, with the last round's answers: no write again.
+    assert "vibesynergy_plan_concept_write(" in sent and "doe het niet opnieuw" in sent
     with rt.engine.connect() as conn:
         rows = conn.execute(
             select(chat_message).where(chat_message.c.seq > found["seq"])
@@ -274,7 +359,7 @@ def test_after_a_restart_the_plan_turn_says_so_and_goes_on_once(rt):
     state = chat_q.active_function(chat_q.main_session(rt.engine))
     assert state and state["concept_id"] == last_concept(rt)
     # A second restart starts nothing again.
-    assert restart.after_restart(rt, client=FakeModel(), background=False)["resumed"] == 0
+    assert after_restart(rt, FakeModel()) == 0
 
 
 def test_a_continuation_cut_off_again_is_not_continued_twice(rt):
@@ -287,10 +372,9 @@ def test_a_continuation_cut_off_again_is_not_continued_twice(rt):
         restart.request_stop()
         return chat_tool_use("vibesynergy_chat_history", {})
 
-    restart.after_restart(rt, client=FakeModel(stop_again), background=False)
+    after_restart(rt, FakeModel(stop_again))
     restart._DRAIN.clear()
-    counts = restart.after_restart(rt, client=FakeModel(), background=False)
-    assert counts["resumed"] == 0
+    assert after_restart(rt, FakeModel()) == 0
     with rt.engine.connect() as conn:
         last = conn.execute(select(chat_message).order_by(chat_message.c.seq.desc()).limit(1)).one()
     assert last.note.endswith(restart.KEPT)
@@ -303,8 +387,8 @@ def test_a_turn_killed_outright_is_closed_with_its_note(rt):
     _, answer = chat_q.start_turn(rt.engine, session["id"], "Hoe gaat het?")
     run = chat._new_run(rt, f"msg-{answer['id']}", DAY, "synthetic-model")
     chat_q.finish(rt.engine, answer["id"], run_id=run["id"])
-    counts = restart.after_restart(rt, client=FakeModel(), background=False)
-    assert counts == {"closed": 1, "resumed": 0}  # plain chat, no function: not continued
+    # Plain chat, no function: closed, not continued.
+    assert after_restart(rt, FakeModel()) == 0
     found = chat_q.get_message(rt.engine, answer["id"])
     assert found["status"] == chat_q.LIMIT and found["note"] == restart.KEPT
     with rt.engine.connect() as conn:
@@ -321,7 +405,7 @@ def test_no_continuation_over_the_monthly_limit(rt):
         conn.execute(
             update(coach_run).where(coach_run.c.id == first["run_id"]).values(cost_usd=5.0)
         )
-    assert restart.after_restart(rt, client=FakeModel(), background=False)["resumed"] == 0
+    assert after_restart(rt, FakeModel()) == 0
     found = chat_q.get_message(rt.engine, first["id"])
     assert found["note"] == f"{chat.NOTE_PLAN_PARTIAL}:1:2:{restart.KEPT}"
 
@@ -336,7 +420,7 @@ def test_an_ordinary_chat_turn_is_kept_not_continued(rt):
     _, answer = send(rt, FakeModel(stop))
     assert answer["note"] == restart.NOTE
     restart._DRAIN.clear()
-    assert restart.after_restart(rt, client=FakeModel(), background=False)["resumed"] == 0
+    assert after_restart(rt, FakeModel()) == 0
     assert chat_q.get_message(rt.engine, answer["id"])["note"] == restart.KEPT
 
 
@@ -379,6 +463,39 @@ def test_a_scheduled_run_that_wrote_is_left_as_done(run_rt):
     assert never.requests == []
     found = runner.get_run(run_rt, "morning", RUN_DAY.isoformat())
     assert found["status"] == "done" and found["stop_reason"] == restart.NOTE
+
+
+def test_a_retry_drops_the_earlier_attempts_write(run_rt):
+    """A retry killed before it wrote is retried again, not marked done for what an
+    earlier attempt wrote."""
+    enable(run_rt)
+    row, _ = runner._claim(run_rt, "morning", RUN_DAY.isoformat(), RUN_DAY, "schedule")
+    with run_rt.engine.begin() as conn:
+        conn.execute(
+            update(coach_run)
+            .where(coach_run.c.id == row["id"])
+            .values(
+                status="failed",
+                entry_id=12345,
+                harness={"wrote": True},
+                stop_reason=restart.NOTE,  # a free retry: the attempts stay at 1
+            )
+        )
+    _, may_run = runner._claim(run_rt, "morning", RUN_DAY.isoformat(), RUN_DAY, "schedule")
+    assert may_run
+    found = runner.get_run(run_rt, "morning", RUN_DAY.isoformat())
+    assert found["entry_id"] is None and "wrote" not in found["harness"]
+    with run_rt.engine.begin() as conn:  # this attempt's process dies before any write
+        conn.execute(
+            update(coach_run)
+            .where(coach_run.c.id == row["id"])
+            .values(harness={restart.OWNER_KEY: DEAD})
+        )
+    good = FakeModel(run_tool_use("vibesynergy_coach_write", morning_write()), done())
+    assert runner.run(run_rt, "morning", RUN_DAY.isoformat(), RUN_DAY, client=good).status == (
+        "done"
+    )
+    assert len(good.requests) == 2
 
 
 def test_a_scheduled_run_stopped_after_its_write_records_its_result(run_rt):
