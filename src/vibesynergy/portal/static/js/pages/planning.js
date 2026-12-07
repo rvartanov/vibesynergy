@@ -11,7 +11,7 @@
 // the shell redirects its address there.
 import { get, post, url } from "../api.js";
 import { mount, series, token, tooltipBase } from "../charts.js";
-import { addDays, dayMonth, esc, hoursMinutes, isNum, km, longDate, number, shortDate, sportName } from "../format.js";
+import { addDays, esc, hoursMinutes, isNum, km, longDate, number, shortDate, sportName } from "../format.js";
 import { N, language, t } from "../i18n.js";
 import { workoutHtml } from "../workout_text.js";
 import { workoutRefHtml } from "../workout_ref.js";
@@ -289,7 +289,7 @@ function weekCardHtml(progress, weeks, today) {
     <div class="plan-week-head">
       <div>
         <h2 id="plan-week-title">${esc(title)}${current}</h2>
-        <p class="sub">${esc(`${dayMonth(progress.start)} – ${dayMonth(progress.end)}`)}${meta ? ` · ${esc(meta)}` : ""}</p>
+        <p class="sub">${esc(`${shortDate(progress.start)} – ${shortDate(progress.end)}`)}${meta ? ` · ${esc(meta)}` : ""}</p>
       </div>
       <nav class="stepper" aria-label="${esc(t("Weeks"))}">
         ${link(addDays(progress.start, -7), t("Previous week"), "prev")}
@@ -375,7 +375,7 @@ function trendChart(el, weeks) {
     xAxis: {
       type: "category",
       data: labels,
-      axisLabel: { color: muted, hideOverlap: true, formatter: (v) => (narrow ? dayMonth(v) : shortDate(v)) },
+      axisLabel: { color: muted, hideOverlap: true, formatter: (v) => shortDate(v) },
       axisLine: { lineStyle: { color: token("axis") } },
       axisTick: { show: false },
     },
@@ -435,7 +435,7 @@ function upcomingHtml(upcoming, { today, editable = false, waiting = [] } = {}) 
     byDay.get(item.date).push(item);
   }
   const days = [...byDay.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([date, rows]) => `<li class="plan-day">
-      <h3>${esc(longDate(date).replace(/\s\d{4}$/, ""))}</h3>
+      <h3>${esc(longDate(date))}</h3>
       ${rows.map((item) => (item.skipped ? skippedHtml(item, { tag: "div", cls: "plan-session" }) : sessionHtml(item, { today, editable, asks }))).join("")}
     </li>`).join("");
   return `<section class="card" aria-labelledby="plan-next-title" data-plan-days>

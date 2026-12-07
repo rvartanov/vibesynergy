@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from functools import partial
 from typing import Any
 
+from vibesynergy.core.user_datetime import format_user_date
 from vibesynergy.query.plan_preferences import is_endurance
 
 # Per race at most this many block choices are stored (an input limit, #254).
@@ -3355,7 +3356,7 @@ def race_rule_note(rule: str) -> dict[str, Any]:
 
 
 def _week_text(day: str) -> str:
-    return date.fromisoformat(day).strftime("%d-%m")
+    return format_user_date(date.fromisoformat(day))
 
 
 def completeness_notes(

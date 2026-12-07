@@ -39,9 +39,9 @@ export function groupWaitingHtml(list) {
   return `<p class="sub dash-group-waiting"><a href="#/inbox">${esc(text)}</a></p>`;
 }
 
-/** The day it is for, with the start time when there is one: "do 20 nov, 19:30". */
+/** The day it is for, with the start time when there is one: "do 20-11-2026 19:30" (as the server says it). */
 export function groupWhen(p) {
-  return [shortDay(p.date), p.start].filter(Boolean).join(", ");
+  return [shortDay(p.date), p.start].filter(Boolean).join(" ");
 }
 
 /** What to weigh before adopting: the day has passed, or the plan already has a session. */
