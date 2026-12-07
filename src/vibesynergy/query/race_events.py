@@ -1207,3 +1207,69 @@ def _summary(action: str, row: dict[str, Any]) -> dict[str, Any]:
 def upcoming_events(engine: Engine, today: date) -> list[dict[str, Any]]:
     """Events (not races) that are not over yet, for the AI coach's state."""
     return listing(engine, since=today, kind="event")
+
+
+# Making the workout of an event (#424) -------------------------------------------------
+
+# The plan's sport (intervals.icu type) for the workout of an event, by its sport.
+_SESSION_TYPE = {
+    "run": "Run",
+    "trail": "TrailRun",
+    "ride": "Ride",
+    "swim": "Swim",
+    "strength": "WeightTraining",
+}
+
+
+def make_workout(
+    engine: Engine, ident: str, *, name: str, description: str, author: str
+) -> dict[str, Any]:
+    """Fill the empty workout of an event (or of one date of a repeating one): a planned
+    session of its sport on that day, written by hand (no template), so a plan rebuild
+    keeps it and it is delivered like every planned session. ``description`` is
+    intervals.icu step text. Raises ``RaceError`` when there is no such event, it carries no
+    workout, the day is past, or there is no plan VibeSynergy leads."""
+    from vibesynergy.query import plan_model, self_contained
+
+    current = get(engine, ident)
+    if current is None or current.get("deleted_at") is not None:
+        raise RaceError(f"there is no race or event {ident!r}")
+    if current.get("repeat"):
+        raise RaceError("a repeating event gets its workout per date: use the date's id")
+    session = current.get("session")
+    if not session:
+        raise RaceError("this event carries no workout")
+    if not (name or "").strip():
+        raise RaceError("a name is required")
+    if not (description or "").strip():
+        raise RaceError("the workout needs its steps")
+    if plan_model.leading_plan(engine) is None:
+        raise RaceError("there is no plan VibeSynergy leads yet: make a plan first", "no_plan")
+    try:
+        self_contained.refuse(description)
+    except ValueError as exc:
+        raise RaceError(str(exc)) from exc
+    day = current["date"]
+    from vibesynergy.store.schema import plan_session
+
+    with engine.connect() as conn:
+        taken = {
+            r.slot
+            for r in conn.execute(select(plan_session.c.slot).where(plan_session.c.date == day))
+        }
+    slot = next(s for s in ("event", *(f"event-{n}" for n in range(2, 20))) if s not in taken)
+    try:
+        done = plan_model.set_session(
+            engine,
+            session_id=None,
+            day=day,
+            name=name.strip()[:200],
+            sport=_SESSION_TYPE.get(session["sport"], "Other"),
+            description=description,
+            reason=f"Workout for {current['name']}",
+            author=author,
+            slot=slot,
+        )
+    except ValueError as exc:
+        raise RaceError(str(exc)) from exc
+    return {"session_id": done["session_id"], "date": day.isoformat()}

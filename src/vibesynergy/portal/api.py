@@ -254,6 +254,15 @@ class RaceForm(BaseModel):
     scope: str | None = Field(default=None, max_length=20)
 
 
+class RaceWorkout(BaseModel):
+    """The workout of an event, made by hand in the portal (#424): its name and its steps
+    (intervals.icu text)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(default="", max_length=200)
+    description: str = Field(default="", max_length=8000)
+
+
 class RaceRevert(BaseModel):
     model_config = ConfigDict(extra="forbid")
     audit_id: int

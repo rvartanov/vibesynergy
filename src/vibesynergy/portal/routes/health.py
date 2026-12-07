@@ -26,6 +26,7 @@ from vibesynergy.portal.api import (
     RaceForm,
     RacePriorityRequest,
     RaceRevert,
+    RaceWorkout,
     ResyncRequest,
     SqlRequest,
     UploadStart,
@@ -417,6 +418,36 @@ def register(kit: PortalKit) -> None:
                 reason="changed in the portal",
                 author="portal",
                 scope=request.scope,
+            )
+        )
+
+    @router.get("/races/{race_id}")
+    def races_one(race_id: str) -> Any:
+        """One race or event, or one date of a repeating event (``<series>@<date>``), with
+        all its values for the form (#424)."""
+        from vibesynergy.query import race_events
+
+        found = race_events.get(engine, race_id)
+        if found is None or found.get("deleted_at") is not None:
+            return JSONResponse(status_code=404, content={"error": "not found"})
+        item = race_events.public(found)
+        states = race_events.session_states(engine, [found])
+        if race_id in states:
+            item["session"] = states[race_id]
+        return envelope(item)
+
+    @router.post("/races/{race_id}/workout")
+    def races_workout(race_id: str, request: RaceWorkout) -> Any:
+        """Make the empty workout of an event by hand: a planned session on its day (#424)."""
+        from vibesynergy.query import race_events
+
+        return _race_write(
+            lambda: race_events.make_workout(
+                engine,
+                race_id,
+                name=request.name,
+                description=request.description,
+                author="portal",
             )
         )
 

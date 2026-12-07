@@ -529,7 +529,15 @@ Details: [SOURCES.md](SOURCES.md).
   day, a kind the season method marks without training blocks it too, and a training you
   give, or an event with a workout, counts as load at the level the season method gives
   (`[events.<kind>] load`). The AI coach turns "every Tuesday I give a training" into one
-  repeating event.
+  repeating event. In the races and events card (Plan → Season) a new event starts with
+  name, kind, date, start time and minutes; **Repeat** is one closed row that shows the
+  pattern ("Every Tuesday") and opens how often, the days and the end only when you open
+  it, and **Workout** is a second row for its sport and minutes. An open repeating event
+  lists its next dates: **Change** opens that date with the choice of only this date, this
+  and later dates, or all dates; while its workout is empty, **Make one** opens a small form
+  for the workout's steps (planned on that day, so it goes to your watch with the plan) and
+  **Ask the AI coach** opens the chat with the request written out, not sent. Deleting a
+  whole repeating event says "Delete all dates" and shows the preview as its one check.
 - **Workout library from the method**: run, ride, swim and strength templates whose every
   coaching value (cadence band, cues, % FTP and zones, warm-up and cool-down minutes,
   distances, exercises, names) is the knowledge-base article `workout-method` (Coach →

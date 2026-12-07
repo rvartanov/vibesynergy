@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Making a repeating event in the portal (#424) works like a phone calendar: name, kind,
+  date, time and minutes first, and one "Repeat" row that opens the days and the end only
+  when you want them. An open repeating event lists its next dates, each with Change (only
+  this date, this and later dates, or all dates). An empty workout of a date has "Make one"
+  (write its steps yourself) and "Ask the AI coach" (the chat opens with the request written
+  out, for you to send).
 - Events can repeat (#424): every week or every few weeks on the days you choose, until a
   date or without an end, as one event. Skip one date, or change only this date, this date
   and the ones after it, or every date, each with undo. An event can say how long it takes
