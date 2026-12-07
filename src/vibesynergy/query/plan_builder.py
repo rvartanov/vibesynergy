@@ -1105,10 +1105,10 @@ NOT_FOR_SPORT = {
     "swim": "Not made for swimming.",
 }
 FORM_REASONS = {
-    "no_race_period": "Pick a race first.",
+    "no_race_period": "Only with a race.",
     "past_race": "Longer than the time up to your race.",
     "incomplete": "Not complete in the knowledge base yet.",
-    "needs_race": "Needs a race.",
+    "needs_race": "Only with a race.",
     "sports": "Does not fit the sports you picked.",
     "distance": "Not made for this race distance.",
     "race_sports": "Not made for the sports of this race.",
@@ -1118,6 +1118,23 @@ FORM_REASONS = {
     "excludes_mobility": "Leaves out mobility.",
     "excludes_core": "Leaves out core and stability.",
 }
+# Why a choice the athlete had moved when his own later change made it not fit (#417), as
+# the end of one plain line next to that field: "Period is now 16 weeks, because no race is
+# chosen." ``{choice}``: the choice that moved.
+FORM_BECAUSE = {
+    "no_race_period": "no race is chosen",
+    "needs_race": "no race is chosen",
+    "past_race": "your race comes sooner",
+    "incomplete": "{choice} is not complete yet",
+    "sports": "{choice} does not fit the sports you picked",
+    "distance": "{choice} is not made for this race distance",
+    "race_sports": "{choice} is not made for this race",
+    "hours_min": "{choice} does not fit the time you have",
+    "hours_max": "{choice} does not fit the time you have",
+    "excludes_strength": "{choice} leaves out what you added",
+    "excludes_mobility": "{choice} leaves out what you added",
+    "excludes_core": "{choice} leaves out what you added",
+}
 # A line under a field, not about one option.
 FORM_NOTES = {
     "weigh_race": "Your AI coach weighs which method suits this race.",
@@ -1126,7 +1143,7 @@ FORM_NOTES = {
 
 
 def _reason(key: str, **values: Any) -> dict[str, Any]:
-    return {"text": FORM_REASONS[key], **values}
+    return {"text": FORM_REASONS[key], "because": FORM_BECAUSE[key], **values}
 
 
 def _weeks_end(today: date, weeks: int) -> date:
@@ -1186,7 +1203,10 @@ def _method_reason(
             if sport and sport not in (option.get("sports") or []):
                 if answers.get("goal") == "none":
                     return _reason("sports")
-                return {"text": NOT_FOR_SPORT.get(str(sport), FORM_REASONS["sports"])}
+                return {
+                    "text": NOT_FOR_SPORT.get(str(sport), FORM_REASONS["sports"]),
+                    "because": FORM_BECAUSE["race_sports"],
+                }
             return _reason("distance")
     return None
 

@@ -146,8 +146,8 @@ def test_a_triathlon_greys_the_methods_not_made_for_it_with_the_reason(rt):
     built = PLAN.form(rt, DAY)
     found = functions.fit(PLAN, built, {"goal": races["triathlon"]}, DAY)
     greyed = found["states"]["method"]
-    assert greyed["hansons"] == {"text": "Not made for a triathlon."}
-    assert greyed["pfitzinger"] == {"text": "Not made for a triathlon."}
+    assert greyed["hansons"]["text"] == "Not made for a triathlon."
+    assert greyed["pfitzinger"]["text"] == "Not made for a triathlon."
     # Generous: every method that names the triathlon stays open, and so does the AI coach.
     for ident in ("friel", "8020", "polarised", "pyramidal", "coggan", "css", "daniels"):
         assert ident not in greyed, ident
@@ -155,7 +155,7 @@ def test_a_triathlon_greys_the_methods_not_made_for_it_with_the_reason(rt):
     # A run race: the triathlon-only methods would be greyed for running instead.
     run = functions.fit(PLAN, built, {"goal": races["run"]}, DAY)["states"]["method"]
     assert "hansons" not in run and "css" in run
-    assert run["css"] == {"text": "Not made for running."}
+    assert run["css"]["text"] == "Not made for running."
 
 
 def test_no_race_leaves_only_a_method_that_works_without_one(rt):
@@ -165,8 +165,11 @@ def test_no_race_leaves_only_a_method_that_works_without_one(rt):
     greyed = found["states"]["method"]
     open_ = [v for v in _values(built, "method") if v not in greyed]
     assert open_ == [functions.COACH_CHOOSES, "stayfit"]
-    assert greyed["friel"] == {"text": "Needs a race."}
-    assert found["states"]["period"]["race"] == {"text": "Pick a race first."}
+    # The reason is a plain sentence on the option (#417), and the line said when an own
+    # change moves the choice ends with "because no race is chosen".
+    race_only = {"text": "Only with a race.", "because": "no race is chosen"}
+    assert greyed["friel"] == race_only
+    assert found["states"]["period"]["race"] == race_only
     assert found["asked"]["sports"] is True
 
 
@@ -176,6 +179,7 @@ def test_the_hours_grey_a_method_made_for_more_or_less_time(rt):
     little = functions.fit(PLAN, built, {"goal": races["run"], "hours": "4"}, DAY)
     assert little["states"]["method"]["norwegian"] == {
         "text": "Asks for at least {n} hours a week.",
+        "because": "{choice} does not fit the time you have",
         "n": 8,
     }
     much = functions.fit(PLAN, built, {"goal": races["run"], "hours": "13"}, DAY)
@@ -187,11 +191,8 @@ def test_a_period_longer_than_the_time_up_to_the_race_is_greyed(rt):
     races = _races(rt)
     built = PLAN.form(rt, DAY)
     found = functions.fit(PLAN, built, {"goal": races["run"]}, DAY)  # the race in 9 weeks
-    assert found["states"]["period"] == {
-        "12": {"text": "Longer than the time up to your race."},
-        "16": {"text": "Longer than the time up to your race."},
-        "24": {"text": "Longer than the time up to your race."},
-    }
+    sooner = {"text": "Longer than the time up to your race.", "because": "your race comes sooner"}
+    assert found["states"]["period"] == {"12": sooner, "16": sooner, "24": sooner}
 
 
 def test_a_later_choice_that_no_longer_fits_is_cleared_with_its_reason(rt):
@@ -205,7 +206,10 @@ def test_a_later_choice_that_no_longer_fits_is_cleared_with_its_reason(rt):
             "field": "method",
             "value": "hansons",
             "label": next(o["name"] for o in built["options"]["method"] if o["value"] == "hansons"),
-            "reason": {"text": "Not made for a triathlon."},
+            "reason": {
+                "text": "Not made for a triathlon.",
+                "because": "{choice} is not made for this race",
+            },
         }
     ]
     assert "method" not in found["answers"]  # cleared, never replaced by another
@@ -215,6 +219,31 @@ def test_a_later_choice_that_no_longer_fits_is_cleared_with_its_reason(rt):
     # No race: up to the race and the race's methods go; the sports are asked.
     found = functions.fit(PLAN, built, {**answers, "period": "race", "goal": "none"}, DAY)
     assert {c["field"] for c in found["cleared"]} == {"period", "method"}
+
+
+def test_an_own_change_moves_a_later_choice_to_the_nearest_that_fits(rt):
+    """After his own change (``before``), a single choice that no longer fits moves (#417):
+    "up to the race" to the weeks nearest the race he had, a race-only method to "let the AI
+    coach choose". On opening (no ``before``) nothing moves: the choice is only cleared."""
+    races = _races(rt)
+    built = PLAN.form(rt, DAY)
+    before = {"goal": races["run"], "period": "race", "method": "friel"}  # the race in 9 weeks
+    now = {**before, "goal": "none"}
+    opened = functions.fit(PLAN, built, now, DAY)
+    assert opened["fallbacks"] == []
+    assert "period" not in opened["answers"] and "method" not in opened["answers"]
+    found = functions.fit(PLAN, built, now, DAY, before)
+    assert found["answers"]["period"] == "8"  # nearest to the 9 weeks up to his race
+    assert found["answers"]["method"] == functions.COACH_CHOOSES
+    moved = {m["field"]: m for m in found["fallbacks"]}
+    assert moved["period"]["from"] == "race" and moved["period"]["to"] == "8"
+    assert moved["period"]["reason"]["because"] == "no race is chosen"
+    assert moved["method"]["to"] == functions.COACH_CHOOSES
+    # Weeks longer than the time up to a new race: the longest that still fits.
+    later = {"goal": "none", "period": "24"}
+    found = functions.fit(PLAN, built, {**later, "goal": races["run"]}, DAY, later)
+    assert found["answers"]["period"] in ("8", "race")
+    assert found["fallbacks"][0]["reason"]["because"] == "your race comes sooner"
 
 
 def test_the_portal_gives_the_state_of_the_whole_form_in_one_call(rt):
@@ -301,7 +330,10 @@ def test_the_race_distance_greys_the_methods_not_made_for_it(rt):
     ``distances``), with the race's own distance; a race without one leaves it open."""
     races = {**_races(rt), **_distance_races(rt)}
     built = PLAN.form(rt, DAY)
-    distance = {"text": "Not made for this race distance."}
+    distance = {
+        "text": "Not made for this race distance.",
+        "because": "{choice} is not made for this race distance",
+    }
     ten = functions.fit(PLAN, built, {"goal": races["10k"]}, DAY)["states"]["method"]
     assert ten["maf"] == distance  # made for the half marathon and longer
     assert "daniels" not in ten and "block" not in ten
@@ -383,7 +415,7 @@ def test_a_race_of_sports_the_builder_has_no_plan_for_is_judged_by_the_methods_s
     built = PLAN.form(rt, DAY)
     duo = functions.fit(PLAN, built, {"goal": built_races["duathlon"]}, DAY)
     # A swim method covers none of a duathlon's sports; a run or triathlon method does.
-    assert duo["states"]["method"]["css"] == {"text": "Not made for the sports of this race."}
+    assert duo["states"]["method"]["css"]["text"] == "Not made for the sports of this race."
     assert "friel" not in duo["states"]["method"] and "daniels" not in duo["states"]["method"]
     assert "method" not in duo["notes"]
     # A race whose sports the data cannot tell: left open, with a hint.
@@ -429,4 +461,4 @@ def test_a_refused_form_names_the_choice_that_did_not_fit(rt):
     assert body["code"] == "form"
     (item,) = body["values"]["cleared"]
     assert item["value"] == "hansons" and item["label"].startswith("Hansons")
-    assert item["reason"] == {"text": "Not made for a triathlon."}
+    assert item["reason"]["text"] == "Not made for a triathlon."

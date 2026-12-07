@@ -466,6 +466,17 @@ const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const trainingDays = (s) => (Array.isArray(s.training_days) && s.training_days.length ? s.training_days.map(Number) : ALL_DAYS);
 const restDays = (s) => ALL_DAYS.filter((d) => !trainingDays(s).includes(d));
 const FIRST_OPEN = new Set(["section-goal"]);
+// Details mode (#417): the Plan settings page next to the one plan form shows only what that
+// form does not ask, under these titles; the rest stays in the form, hidden, so it is never
+// asked twice and its saved values are kept. The goal and sport section is the form's (the
+// race's distance and type are facts of the race), so it is hidden whole. Saving sends only
+// these keys, so it never changes or is refused for a choice made in the form.
+const DETAIL_TITLES = { method: N("Tests and starting point"), hours: N("Rhythm and taper") };
+const DETAIL_KEYS = ["tests", "recent", "rhythm", "taper_weeks", "preferences", "fixed", "block_sports", "sport_methods", "doubles", "strength_place"];
+const FIRST_DETAIL = new Set(); // all closed: the summaries are the overview
+
+// The part of the settings the details mode saves: its own keys only.
+const detailChange = (settings) => Object.fromEntries(DETAIL_KEYS.filter((k) => k in settings).map((k) => [k, settings[k]]));
 const SECTION_KEYS = SECTIONS.map(([key]) => `section-${key}`);
 
 const numberText = (x) => (Number.isFinite(Number(x)) ? Number(x).toLocaleString(locale()) : "–");
@@ -481,6 +492,17 @@ function prefsSummary(s) {
 // The one-line summaries of the closed sections.
 function sectionSummaries(s, data) {
   const c = data.choices;
+  if (data.details) {
+    const rhythm = { none: t("no fixed rhythm"), block: t("blocks") }[s.rhythm] || s.rhythm;
+    return {
+      goal: "",
+      method: [s.tests ? t("Test weeks") : t("No test weeks"), s.recent !== false ? t("builds on your recent training") : t("starts from zero")].join(" · "),
+      hours: [rhythm, t("taper {n} weeks", { n: numberText(s.taper_weeks) })].join(" · "),
+      fixed: (s.fixed || []).length ? t("{n} fixed moments", { n: s.fixed.length }) : t("None"),
+      prefs: prefsSummary(s),
+      races: (data.season_races || []).length ? t("{n} races", { n: data.season_races.length }) : t("No other races"),
+    };
+  }
   const goal = s.goal?.none ? t("No race") : s.goal?.new ? s.goal.new.name || t("A new race…") : data.races.find((r) => r.id === s.goal?.race)?.title || "–";
   const train = trainingDays(s);
   const rhythm = { none: t("no fixed rhythm"), block: t("blocks") }[s.rhythm] || s.rhythm;
@@ -500,8 +522,8 @@ function sectionSummaries(s, data) {
 
 // The sections are one accordion (#334): opening one closes the others. Nested groups (the
 // fixed moments, the preference rows) have names of their own, so they stay independent.
-function sectionHtml(key, title, summary, body, open) {
-  return `<details class="collapsible builder-section" name="builder-sections" data-section="${key}" data-open-key="section-${key}"${open.has(`section-${key}`) ? " open" : ""}>
+function sectionHtml(key, title, summary, body, open, hidden = false) {
+  return `<details class="collapsible builder-section" name="builder-sections" data-section="${key}" data-open-key="section-${key}"${open.has(`section-${key}`) ? " open" : ""}${hidden ? " hidden" : ""}>
     <summary><span class="builder-section-title">${esc(t(title))}</span> <span class="sub" data-section-summary="${key}">${esc(summary)}</span></summary>
     <div class="builder-section-body">${body}</div></details>`;
 }
@@ -509,7 +531,10 @@ function sectionHtml(key, title, summary, body, open) {
 function formHtml(data) {
   const s = data.settings;
   const c = data.choices;
-  const open = data.open || FIRST_OPEN;
+  const details = Boolean(data.details);
+  // In details mode what the plan form asks is kept in the form, hidden (never asked twice).
+  const inForm = (html) => (details ? `<div hidden data-in-plan-form>${html}</div>` : html);
+  const open = data.open || (details ? FIRST_DETAIL : FIRST_OPEN);
   // One section open at most, also when a redraw finds more (#334).
   const section = firstOpen(SECTION_KEYS, open);
   const sport = c.sports[s.sport] || c.sports.triathlon;
@@ -534,32 +559,32 @@ function formHtml(data) {
     : "";
   const body = {
     goal: `<div class="settings-grid">
-      <label>${esc(t("Main race"))} <select class="btn" name="goal">${races}<option value="new"${isNew ? " selected" : ""}>${esc(t("A new race…"))}</option><option value="none"${goalValue === "none" ? " selected" : ""}>${esc(t("No race (stay fit)"))}</option></select></label>
+      ${inForm(`<label>${esc(t("Main race"))} <select class="btn" name="goal">${races}<option value="new"${isNew ? " selected" : ""}>${esc(t("A new race…"))}</option><option value="none"${goalValue === "none" ? " selected" : ""}>${esc(t("No race (stay fit)"))}</option></select></label>
       ${isNew ? `<label>${esc(t("Name"))} <input class="btn" name="new_name" value="${esc(s.goal.new.name || "")}"></label>
         <label>${esc(t("Date"))} <input class="btn" type="date" name="new_date" value="${esc(s.goal.new.date || "")}"></label>
         <label>${esc(t("Priority"))} <select class="btn" name="new_priority">${c.priorities.map((p) => `<option${p === s.goal.new.priority ? " selected" : ""}>${p}</option>`).join("")}</select></label>` : ""}
-      <label>${esc(t("Sport"))} <select class="btn" name="sport">${options(sportIds, s.sport)}</select></label>
+      <label>${esc(t("Sport"))} <select class="btn" name="sport">${options(sportIds, s.sport)}</select></label>`)}
       <label>${esc(t("Distance"))} <select class="btn" name="distance">${options(sport.distances, s.distance)}</select></label>
       <label>${esc(t("Type"))} <select class="btn" name="type">${options(typeIds, s.type)}</select></label>
       ${customFields}
     </div>
-    ${sportIds.length < Object.keys(c.sports).length ? `<p class="sub">${esc(t("Your main race sets the sport."))}</p>` : ""}
+    ${sportIds.length < Object.keys(c.sports).length && !details ? `<p class="sub">${esc(t("Your main race sets the sport."))}</p>` : ""}
     ${nameHint(s, c) ? `<p class="sub" data-name-hint>${esc(t("The name of your main race suggests {sport}; the plan's sport stays your choice.", { sport: lower(label(nameHint(s, c))) }))}</p>` : ""}`,
     method: `<div class="settings-grid">
-      <div class="method-field"><label>${esc(t("Method"))} <select class="btn" name="method"${methodIds.length ? "" : " disabled"}>${methodOptions(s, c)}</select></label>${noMethodHtml(s, methodIds)}${methodCardHtml(s, c)}${missingMethodsHtml(s, c)}</div>
+      ${inForm(`<div class="method-field"><label>${esc(t("Method"))} <select class="btn" name="method"${methodIds.length ? "" : " disabled"}>${methodOptions(s, c)}</select></label>${noMethodHtml(s, methodIds)}${methodCardHtml(s, c)}${missingMethodsHtml(s, c)}</div>`)}
       ${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}
-      ${addonCheck(s, c, "strength", "strength", t("Strength training"))}
+      ${inForm(`${addonCheck(s, c, "strength", "strength", t("Strength training"))}
       ${lightTick("mobility", s, c)}
-      ${lightTick("core", s, c)}
+      ${lightTick("core", s, c)}`)}
       <label class="check"><input type="checkbox" name="recent"${s.recent !== false ? " checked" : ""}> <span>${esc(t("Build on your recent training"))}<br><span class="sub">${esc(t("The new plan starts from the hours you trained the last weeks and goes on with your rhythm and phase, instead of starting from zero."))}</span></span></label>
     </div>`,
     hours: `<div class="settings-grid">
-      <label>${esc(t("Hours per week, at least"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_min" value="${esc(s.hours_min)}"></label>
-      <label>${esc(t("Hours per week, at most"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_max" value="${esc(s.hours_max)}"></label>
+      ${inForm(`<label>${esc(t("Hours per week, at least"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_min" value="${esc(s.hours_min)}"></label>
+      <label>${esc(t("Hours per week, at most"))} <input class="btn" type="number" min="1" max="40" step="0.5" name="hours_max" value="${esc(s.hours_max)}"></label>`)}
       <div><label>${esc(t("Rhythm"))} <select class="btn" name="rhythm"${described(c, rhythmKey(s.rhythm), "help-rhythm")}>${options(rhythms, s.rhythm)}</select></label>${helpLine(c, rhythmKey(s.rhythm), "help-rhythm")}</div>
       <div><label>${esc(t("Taper (weeks)"))} <input class="btn" type="number" min="${taper.min ?? 1}" max="${taper.max ?? 4}" step="1" name="taper_weeks" value="${esc(s.taper_weeks)}"${described(c, "taper_weeks", "help-taper")}></label>${helpLine(c, "taper_weeks", "help-taper")}</div>
     </div>
-    ${chipsHtml("training_days", trainingDays(s), { legend: t("On which days do you train?"), none: null, min: c.min_training_days || 2, hint: t("The days you do not pick are rest days. Your method places the sessions, two on one day only when it allows that and no other day has room. You can change this at any time, also while the plan runs.") })}`,
+    ${inForm(chipsHtml("training_days", trainingDays(s), { legend: t("On which days do you train?"), none: null, min: c.min_training_days || 2, hint: t("The days you do not pick are rest days. Your method places the sessions, two on one day only when it allows that and no other day has room. You can change this at any time, also while the plan runs.") }))}`,
     fixed: fixedSectionHtml(s, c, data.openFixed ?? null),
     prefs: prefsHtml(s, c, open),
     races: `${seasonRacesHtml(data) || `<p class="sub">${esc(t("No other races in your season."))}</p>`}${blockSportsHtml(s, c)}`,
@@ -567,20 +592,21 @@ function formHtml(data) {
   const summary = sectionSummaries(s, data);
   return `<form class="card settings-section builder-form" data-builder data-dirty-key="plan-builder" novalidate>
     <h2 class="visually-hidden">${esc(t("Plan builder settings"))}</h2>
-    ${SECTIONS.map(([key, title]) => sectionHtml(key, title, summary[key], body[key], new Set(section ? [section] : []))).join("")}
+    ${SECTIONS.map(([key, title]) => sectionHtml(key, details ? DETAIL_TITLES[key] || title : title, summary[key], body[key], new Set(section ? [section] : []),
+      details && key === "goal")).join("")}
     <div class="builder-actions">
       <p class="actions"><button class="btn primary" type="button" data-builder-save>${esc(t("Save…"))}</button>
         <span class="sub">${esc(t("You first see what it changes in your plan."))}</span></p>
       <p class="sub" role="status" aria-live="polite" data-builder-status></p>
     </div>
   </form>
-  <section class="card" aria-labelledby="builder-draft-title">
+  ${details ? "" : `<section class="card" aria-labelledby="builder-draft-title">
     <h2 id="builder-draft-title">${esc(t("Draft plan"))}</h2>
     <p class="sub">${esc(t("A first plan from these settings, to look at. Nothing changes in your plan; your AI coach fine-tunes it."))}</p>
     <button class="btn primary" type="button" data-builder-draft>${esc(t("Make a draft"))}</button>
     <p class="sub" role="status" data-draft-status></p>
     <div data-draft></div>
-  </section>`;
+  </section>`}`;
 }
 
 function collect(form, sports, current) {
@@ -764,7 +790,9 @@ function withPicks(races, picks = {}) {
   return (races || []).map((r) => (r.id in picks ? { ...r, picked: picks[r.id] } : r));
 }
 
-export async function mountBuilder(host, stale) {
+// `details`: the Plan settings page beside the one plan form (#417): only what that form
+// does not ask, nothing announced on opening, and Save sends only those settings.
+export async function mountBuilder(host, stale, { details = false } = {}) {
   let [{ data }, drafts] = await Promise.all([get("plan/builder"), loadDrafts()]);
   if (stale() || !host.isConnected) return;
   let editing = null; // the draft whose settings are in the form (Bewerken)
@@ -780,9 +808,11 @@ export async function mountBuilder(host, stale) {
     const open = openFixed !== undefined ? openFixed : was === undefined ? null : Number(was);
     const sections = host.querySelector("[data-builder]")
       ? new Set([...host.querySelectorAll("details[data-open-key][open]")].map((d) => d.dataset.openKey))
-      : FIRST_OPEN;
+      : details ? FIRST_DETAIL : FIRST_OPEN;
     current = shown;
-    host.innerHTML = draftsCardHtml(drafts) + formHtml({ ...shown, openFixed: open, open: sections });
+    // In details mode the kept drafts come below the form, a quiet card, never above it.
+    const html = formHtml({ ...shown, details, openFixed: open, open: sections });
+    host.innerHTML = details ? html + draftsCardHtml(drafts) : draftsCardHtml(drafts) + html;
     const form = host.querySelector("[data-builder]");
     form.addEventListener("change", (event) => {
       const settings = collect(form, shown.choices.sports, shown);
@@ -810,7 +840,8 @@ export async function mountBuilder(host, stale) {
         Object.assign(settings, fitChoices(settings, choiceContext(settings, shown)).settings);
       }
       if (fitted.changes.some((x) => x.key === "method") && settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
-      const fitLine = fitted.changes.map((x) => changeLine(x, settings, shown.choices)).join(" ");
+      // In details mode the chain (race, sport, method) is the plan form's: nothing to say.
+      const fitLine = details ? "" : fitted.changes.map((x) => changeLine(x, settings, shown.choices)).join(" ");
       const redraw = fitted.changes.length || settings.goal.race !== shown.settings.goal?.race || settings.sport !== shown.settings.sport || settings.distance !== shown.settings.distance || Boolean(settings.goal.new) !== Boolean(shown.settings.goal?.new) || nameHint(settings, shown.choices) !== nameHint(shown.settings, shown.choices)
         || Boolean(settings.goal.none) !== Boolean(shown.settings.goal?.none) || settings.type !== shown.settings.type
         || settings.method !== shown.settings.method || settings.rhythm !== shown.settings.rhythm
@@ -879,7 +910,7 @@ export async function mountBuilder(host, stale) {
   // Stored settings that no longer fit each other (#339; a race changed its sport, say):
   // the form shows them fitted, unsaved, with the reason.
   const fit = fitChoices(data.settings, choiceContext(data.settings, data));
-  if (fit.changes.length && !storedUnsaved(UNSAVED)) {
+  if (!details && fit.changes.length && !storedUnsaved(UNSAVED)) {
     draw({ ...data, settings: { ...data.settings, ...fit.settings } });
     markDirty(UNSAVED);
     say([...fit.changes.map((x) => changeLine(x, fit.settings, data.choices)), t("Not saved yet. Choose Save to see what it changes in your plan.")].join(" "));
@@ -953,20 +984,21 @@ export async function mountBuilder(host, stale) {
         say(t("Give the new race a name and a date first."));
         return;
       }
-      // The choices must fit each other (#339); the server refuses them too.
-      if (!settings.method) {
+      // The choices must fit each other (#339); the server refuses them too. In details mode
+      // the plan form holds them; only this page's own settings are sent.
+      if (!details && !settings.method) {
         say(settings.goal.none
           ? t("No training method for this sport works without a race; choose a race or another sport.")
           : t("Choose a training method that fits your sport first."));
         return;
       }
-      if (settings.training_days.length < (current.choices.min_training_days || 2)) {
+      if (!details && settings.training_days.length < (current.choices.min_training_days || 2)) {
         say(t("Choose at least {n} training days.", { n: current.choices.min_training_days || 2 }));
         return;
       }
       say(t("Working out what it changes…"));
       try {
-        const edits = [{ subject: "settings", settings }, ...raceEdits(form, current)];
+        const edits = [{ subject: "settings", settings: details ? detailChange(settings) : settings }, ...raceEdits(form, current)];
         const result = await previewChange({ edits, opener: saveButton, draftId: editing });
         if (stale() || !host.isConnected) return;
         if (result.action === "cancel") {

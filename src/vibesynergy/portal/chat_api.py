@@ -70,6 +70,10 @@ class FormFit(BaseModel):
 
     # The form's answers now (#417): the option state of every field follows from them.
     answers: dict[str, Any] = {}
+    # The answers the form showed before the athlete's own change: a single choice that his
+    # change made not fit moves to the nearest that does (``functions.fit``). None: the form
+    # just opened, nothing moves.
+    before: dict[str, Any] | None = None
 
 
 class ApplyConcept(BaseModel):
@@ -301,7 +305,8 @@ def build_chat_router(rt: Runtime) -> APIRouter:
     def chat_function_fit(function_id: str, body: FormFit) -> Any:
         """The option state of a function's whole form for its answers now (#417): per field
         whether it is asked, per option that does not fit why, and the answers cleared
-        because an earlier one changed. No model call; nothing is stored."""
+        because an earlier one changed (after his own change: where they moved to). No model
+        call; nothing is stored."""
         from vibesynergy.coach_runner import functions
 
         try:
@@ -309,7 +314,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
         except functions.FormError as exc:
             return _error(str(exc), 404, "no_function")
         day = _today()
-        return {"data": functions.fit(fn, fn.form(rt, day), body.answers, day)}
+        return {"data": functions.fit(fn, fn.form(rt, day), body.answers, day, body.before)}
 
     @router.post("/chat/function")
     def chat_function_start(body: FunctionStart) -> Any:

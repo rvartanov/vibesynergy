@@ -2,15 +2,17 @@
 // One shared component for every place a function's form shows: the plan builder page, the
 // chat's own menu, and the questions the AI coach asks inline (#417: one form, the same
 // everywhere). The form comes from the server (coach_runner/functions.py: fields, groups,
-// choices, prefill). Its choices sit in closed groups, one open at a time, each with a
-// one-line summary; the free text sits below them, then one button. After every choice the
-// form asks the server for the option state of every field (one call, `fit`): an option that
-// does not fit the answers before it is greyed with the reason (aria-disabled, its reason in
-// a line it is described by), never hidden; a later choice that no longer fits is cleared
-// with one short notice, never kept or replaced. Only attributes and those lines change: no
-// field is drawn again, so the typed text and the focus stay. The result of "make my plan"
-// is a preview card of the concept with Doorvoeren and Concept; everything is set as text,
-// never as HTML.
+// choices, prefill), prefilled with what the athlete saved. Its choices sit in closed groups,
+// one open at a time, each with a one-line summary; the free text sits below them, then one
+// button. After every choice the form asks the server for the option state of every field
+// (one call, `fit`): an option that does not fit the answers before it is greyed with its
+// reason written on the option itself (aria-disabled), never hidden. Opening the form never
+// announces anything: a saved choice that no longer fits simply shows as not chosen, greyed
+// with its reason. Only the athlete's own change moves a later choice: to the nearest that
+// fits (or to "let the AI coach choose"), said in one plain line by that field. Only
+// attributes and those lines change: no field is drawn again, so the typed text and the
+// focus stay. The result of "make my plan" is a preview card of the concept with Doorvoeren
+// and Concept; everything is set as text, never as HTML.
 import { scrollOnOpen, oneOpenPerGroup } from "./accordion.js";
 import { ApiError, get, post } from "./api.js";
 import { DAYS, chipValues, chipsHtml, shortWeekday, toggleChip } from "./chips.js";
@@ -115,14 +117,30 @@ export function formSummary(data, answers) {
     .join(" · ") || t("Nothing chosen: your AI coach works it out");
 }
 
-// The one short notice for choices cleared because an earlier one changed what fits.
-export function clearedNotice(data, cleared) {
-  return (cleared || []).map((c) => {
-    const field = data.fields.find((f) => f.id === c.field);
-    const choice = field ? valueLabel(field, c.value) : c.value;
-    return t("{choice} no longer fits and is cleared: {reason}", { choice, reason: reasonText(c.reason) });
-  }).join(" ");
+// The short names of the fields, for the line that says a choice moved.
+const FIELD_NAMES = {
+  goal: N("Goal"), period: N("Period"), sports: N("Sports"), extras: N("Extras"),
+  days: N("Training days"), hours: N("Time a week"), method: N("Method"),
+};
+
+// The one plain line by a field whose choice moved after the athlete's own change (#417):
+// "Period is now 16 weeks, because no race is chosen."
+export function changeLine(data, change) {
+  const field = data.fields.find((f) => f.id === change.field);
+  const name = t(FIELD_NAMES[change.field] || field?.label || change.field);
+  const label = (value) => {
+    const text = field ? valueLabel(field, value) : value;
+    return change.field === "period" ? text.charAt(0).toLocaleLowerCase(language()) + text.slice(1) : text;
+  };
+  const reason = change.reason || {};
+  const because = reason.because ? t(reason.because, { ...reason, choice: label(change.from) }) : reasonText(reason);
+  if (change.to === COACH) return t("{field}: your AI coach chooses now, because {because}.", { field: name, because });
+  if (change.to) return t("{field} is now {choice}, because {because}.", { field: name, choice: label(change.to), because });
+  return t("{field}: your AI coach works it out now, because {because}.", { field: name, because });
 }
+
+// The line by a field (empty until a choice there moves).
+const changeHtml = (id) => `<p class="sub fn-change" role="status" data-fn-change="${esc(id)}"></p>`;
 
 function fieldHtml(field, answers, prefix) {
   const key = `${prefix}-${field.id}`;
@@ -143,7 +161,7 @@ function fieldHtml(field, answers, prefix) {
     values,
     min: field.min || 0,
     single: field.kind === "one",
-  })}${facts}<ul class="sub fn-reasons" data-fn-reasons hidden></ul></div>`;
+  })}${facts}<ul class="sub fn-reasons" data-fn-reasons hidden></ul>${field.loose ? changeHtml(field.id) : ""}</div>`;
 }
 
 // The form's fields (all, or only `fields`) as HTML with the answers given: the choices in
@@ -157,16 +175,18 @@ export function formHtml(data, answers, { fields = null, prefix = "fn", open = u
   const choices = shown.filter((f) => f.kind !== "text");
   const text = shown.filter((f) => f.kind === "text").map(html).join("");
   const groups = (data.groups || []).filter((g) => choices.some((f) => f.group === g.id));
-  const loose = choices.filter((f) => !groups.some((g) => g.id === f.group)).map(html).join("");
+  const loose = choices.filter((f) => !groups.some((g) => g.id === f.group)).map((f) => html({ ...f, loose: true })).join("");
   const first = open === undefined ? groups[0]?.id : open;
-  const grouped = groups.map((g) => `<details class="collapsible fn-group" name="${esc(prefix)}-groups" data-fn-group="${esc(g.id)}"${g.id === first ? " open" : ""}>
+  // The line that says a choice moved sits right below its group, so it is seen also when
+  // the group is closed (a later group the athlete did not open).
+  const grouped = groups.map((g) => {
+    const mine = choices.filter((f) => f.group === g.id);
+    return `<details class="collapsible fn-group" name="${esc(prefix)}-groups" data-fn-group="${esc(g.id)}"${g.id === first ? " open" : ""}>
       <summary><span>${esc(t(g.title))}</span> <span class="sub" data-summary data-fn-group-summary>${esc(groupSummary(data, g.id, answers, (f) => ids.has(f.id) && asked(f, answers)))}</span></summary>
-      <div class="fn-group-body">${choices.filter((f) => f.group === g.id).map(html).join("")}</div></details>`).join("");
-  // The cleared notice: a polite live region that is always there, so the line is read out
-  // once when it is set; it stays until he closes it or the next clearing replaces it.
-  const notice = `<div class="fn-notice" data-fn-notice-box><p class="sub" role="status" data-fn-notice></p>
-      <button class="btn small" type="button" data-fn-notice-close hidden>${esc(t("Close this note"))}</button></div>`;
-  return `<div class="fn-groups" data-fn-groups>${grouped}${loose}</div>${notice}${text}`;
+      <div class="fn-group-body">${mine.map(html).join("")}</div></details>
+      <div class="fn-changes">${mine.map((f) => changeHtml(f.id)).join("")}</div>`;
+  }).join("");
+  return `<div class="fn-groups" data-fn-groups>${grouped}${loose}</div>${text}`;
 }
 
 // What the shown fields say now, on top of `base` (the prefill).
@@ -190,10 +210,42 @@ export function readAnswers(root, data, prefix = "fn", base = {}) {
   return out;
 }
 
+// A greyed option carries its reason on itself, as a second line in the chip (part of its
+// name, so it is heard as well as seen); an option that fits again loses it.
+function markChip(chip, reason, label) {
+  let why = chip.querySelector(".chip-why");
+  if (!reason) {
+    chip.removeAttribute("aria-disabled");
+    why?.remove();
+    delete chip.dataset.why;
+    return;
+  }
+  const text = reasonText(reason);
+  chip.setAttribute("aria-disabled", "true");
+  chip.dataset.why = `${label}: ${text}`;
+  if (!why) {
+    why = document.createElement("span");
+    why.className = "chip-why";
+    const gap = document.createElement("span");
+    gap.className = "visually-hidden";
+    gap.textContent = ": ";
+    why.append(gap, document.createElement("span"));
+    chip.append(why);
+  }
+  why.lastElementChild.textContent = text;
+}
+
+// Says in the line by a field that its choice moved (empty text: the line goes).
+function sayChange(root, field, text) {
+  const line = root.querySelector(`[data-fn-change="${CSS.escape(field)}"]`);
+  if (line && line.textContent !== text) line.textContent = text;
+}
+
 // The server's option state on the form: which fields are asked, which options are greyed
-// and why, the answers it cleared (with one short notice), the race's facts and the groups'
+// and why (on the option), the answers it cleared, where they moved after the athlete's own
+// change (`own`: then one line by each such field), the race's facts and the groups'
 // summaries. Only attributes and these lines change; no field is drawn again.
-export function applyFit(root, data, fit, prefix = "fn", base = {}) {
+export function applyFit(root, data, fit, prefix = "fn", base = {}, { own = false } = {}) {
   for (const field of data.fields) {
     const host = root.querySelector(`[data-fn-field="${field.id}"]`);
     if (!host || !Object.keys(field.when || {}).length) continue;
@@ -204,6 +256,16 @@ export function applyFit(root, data, fit, prefix = "fn", base = {}) {
     const chip = root.querySelector(`[data-chips="${prefix}-${c.field}"] [data-chip-value="${CSS.escape(c.value)}"]`);
     chip?.setAttribute("aria-pressed", "false");
   }
+  if (own) {
+    for (const moved of fit.fallbacks || []) {
+      if (moved.to) {
+        for (const chip of root.querySelectorAll(`[data-chips="${prefix}-${moved.field}"] [data-chip-value]`)) {
+          chip.setAttribute("aria-pressed", String(chip.dataset.chipValue === moved.to));
+        }
+      }
+      sayChange(root, moved.field, changeLine(data, moved));
+    }
+  }
   for (const field of data.fields) {
     const host = root.querySelector(`[data-fn-field="${field.id}"]`);
     if (!host || field.kind === "text") continue;
@@ -212,22 +274,11 @@ export function applyFit(root, data, fit, prefix = "fn", base = {}) {
     // Lines about the field itself (a race the AI coach weighs, a fixed moment on a day
     // left out), then why each greyed option does not fit.
     const items = (fit.notes?.[field.id] || []).map((note) => `<li>${esc(reasonText(note))}</li>`);
-    host.querySelectorAll("[data-chip-value]").forEach((chip, i) => {
-      const reason = states[chip.dataset.chipValue];
-      if (!reason) {
-        chip.removeAttribute("aria-disabled");
-        chip.removeAttribute("aria-describedby");
-        delete chip.dataset.why;
-        return;
-      }
-      const id = `${prefix}-${field.id}-why-${i}`;
-      const why = `${valueLabel(field, chip.dataset.chipValue)}: ${reasonText(reason)}`;
-      chip.setAttribute("aria-disabled", "true");
-      chip.setAttribute("aria-describedby", id);
-      chip.dataset.why = why;
-      items.push(`<li id="${esc(id)}">${esc(why)}</li>`);
+    host.querySelectorAll("[data-chip-value]").forEach((chip) => {
+      markChip(chip, states[chip.dataset.chipValue], valueLabel(field, chip.dataset.chipValue));
     });
-    list.innerHTML = items.join("");
+    const html = items.join("");
+    if (list.innerHTML !== html) list.innerHTML = html;
     list.hidden = !items.length;
   }
   const answers = readAnswers(root, data, prefix, base);
@@ -244,16 +295,7 @@ export function applyFit(root, data, fit, prefix = "fn", base = {}) {
     };
     if (line) line.textContent = groupSummary(data, group.dataset.fnGroup, answers, shown);
   }
-  if (fit.cleared?.length) showNotice(root, clearedNotice(data, fit.cleared));
   return answers;
-}
-
-function showNotice(root, text) {
-  const notice = root.querySelector("[data-fn-notice]");
-  if (!notice) return;
-  notice.textContent = text;
-  const close = root.querySelector("[data-fn-notice-close]");
-  if (close) close.hidden = !text;
 }
 
 // The form's last option state, once every choice made so far has its answer: a send waits
@@ -266,13 +308,18 @@ const QUIET_MS = 150; // one call after a quick run of choices; the last one win
 
 // Chips toggle on click; after every choice the server gives the option state of the whole
 // form (`fit`), and `changed(answers)` follows. A race chosen with no period yet takes "up to
-// the race". The answers sent are the choices only: the typed text stays in the page. A
-// reply that an earlier one overtook is dropped.
+// the race". The answers sent are the choices only: the typed text stays in the page, with
+// the answers the form showed before the click (`before`), so a later choice his click made
+// not fit moves to the nearest that does. A reply that an earlier one overtook is dropped.
 export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {}, changed = () => {} } = {}) {
   let goal = readAnswers(root, data, prefix, base).goal;
   let asking = 0;
   let timer = null;
   let done = null;
+  // What the form showed before his last click (the server's answers), and whether a click
+  // happened since: only then may a later choice move.
+  let shown = null;
+  let own = false;
   // A host drawn again (the chat's panel) is bound once: the earlier binding goes.
   root.fnBinding?.abort();
   root.fnBinding = new AbortController();
@@ -283,9 +330,14 @@ export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {},
     timer = null;
     const mine = ++asking;
     const { request, ...choices } = readAnswers(root, data, prefix, base);
+    const before = own ? shown : null;
+    own = false;
     try {
-      const { data: fit } = await post(`chat/functions/${data.function.id}/fit`, { answers: choices });
-      if (mine === asking && !timer) changed(applyFit(root, data, fit, prefix, base));
+      const { data: fit } = await post(`chat/functions/${data.function.id}/fit`, { answers: choices, before });
+      if (mine === asking && !timer) {
+        shown = fit.answers;
+        changed(applyFit(root, data, fit, prefix, base, { own: Boolean(before) }));
+      }
     } catch {
       // the choices stand; the server checks them again when they are sent
     } finally {
@@ -301,16 +353,15 @@ export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {},
     timer = setTimeout(refresh, QUIET_MS);
   };
   root.addEventListener("click", (event) => {
-    const close = event.target.closest?.("[data-fn-notice-close]");
-    if (close && root.contains(close)) {
-      showNotice(root, "");
-      root.querySelector("[data-fn-group] > summary, [data-chips] button")?.focus();
-      return;
-    }
-    if (!event.target.closest?.(`[data-chips^="${prefix}-"]`)) return;
+    const group = event.target.closest?.(`[data-chips^="${prefix}-"]`);
+    if (!group) return;
     // A greyed chip only says why: nothing changed, so nothing to ask.
     const greyed = event.target.closest?.("[data-chips] button")?.getAttribute("aria-disabled") === "true";
     if (!toggleChip(event, say) || greyed) return;
+    // His own choice in a field: the line about an earlier move there has done its work.
+    sayChange(root, group.dataset.chips.slice(prefix.length + 1), "");
+    if (shown === null) shown = readAnswers(root, data, prefix, base);
+    own = true;
     const now = readAnswers(root, data, prefix, base);
     if (now.goal !== goal && raceOf(data, now) && !now.period) {
       const race = root.querySelector(`[data-chips="${prefix}-period"] [data-chip-value="race"]`);
@@ -320,7 +371,13 @@ export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {},
     changed(readAnswers(root, data, prefix, base));
     later();
   }, { signal: root.fnBinding.signal });
-  if (data.fit) return applyFit(root, data, data.fit, prefix, base);
+  if (data.fit) {
+    // Opening the form: the saved choices that no longer fit show as not chosen, greyed with
+    // their reason; nothing is announced and nothing moves.
+    const answers = applyFit(root, data, data.fit, prefix, base);
+    shown = data.fit.answers;
+    return answers;
+  }
   later();
   return readAnswers(root, data, prefix, base);
 }
@@ -486,41 +543,48 @@ export function cardNode(card, { onDone = () => {}, session = null } = {}) {
   return node;
 }
 
-// --- the request block on a page -----------------------------------------------------------
+// --- the plan form on a page ---------------------------------------------------------------
 
-// The plan form on a page (#417): one form. The choices in their groups, one open at a time
-// with a summary on the closed ones; below them a small field for anything to add in his own
-// words; then one button that opens the chat with the function active and sends the choices
-// and the words together. Without an AI coach it says so and links to the setting. Concepts
-// kept from the chat can be shown again.
+// The kept concepts as one quiet closed row below the form: each can be shown again; one left
+// unfinished (a stop, an error, a limit) can only be set aside.
+function keptHtml(list) {
+  if (!list?.length) return "";
+  const items = list.map((c) => `<li data-fn-item="${esc(c.id)}">${esc(c.title)}${c.kept ? "" : ` <span class="sub">(${esc(t("not finished"))})</span>`}
+    ${c.kept ? `<button class="btn small" type="button" data-fn-show="${esc(c.id)}">${esc(t("Show"))}</button>` : ""}
+    <button class="btn small" type="button" data-fn-discard="${esc(c.id)}">${esc(t("Set aside"))}</button></li>`).join("");
+  return `<details class="collapsible fn-kept-row" data-fn-kept><summary><span>${esc(t("Saved concepts"))}</span> <span class="sub" data-summary data-fn-kept-count>${esc(String(list.length))}</span></summary>
+    <ul class="fn-kept">${items}</ul></details>`;
+}
+
+// The plan form on a page (#417): one form, prefilled with what he saved. The choices in
+// their groups (goal and period, sports, days and time, method), one open at a time with a
+// summary on the closed ones; below them a small field for anything to add in his own words;
+// then one button that opens the chat with the function active and sends the choices and the
+// words together. Below the button, quietly: the link to the settings he seldom changes
+// (Plan settings: fixed moments, day preferences, rhythm, other races) and the concepts kept
+// from the chat. Without an AI coach it says so, links to the setting and returns that
+// state ("off" or "budget"), so the page can show the builder's own form instead.
 export async function mountRequest(host, id = "plan") {
   let data;
   try {
     data = await loadForm(id);
   } catch {
     host.remove();
-    return;
+    return null;
   }
-  if (!host.isConnected) return;
+  if (!host.isConnected) return null;
   const title = t(data.function.title);
   if (data.state) {
-    host.innerHTML = `<h2 id="fn-request-title">${esc(title)}</h2>
-      <p class="sub">${esc(data.state === "budget" ? t("The AI coach reached its monthly limit.") : t("An AI coach is needed to make your plan in a conversation."))}
+    host.innerHTML = `<p class="sub">${esc(data.state === "budget" ? t("The AI coach reached its monthly limit.") : t("An AI coach is needed to make your plan in a conversation."))}
       <a href="${esc(data.settings_link)}">${esc(data.state === "budget" ? t("Raise the limit") : t("Set up the AI coach"))}</a></p>`;
-    return;
+    return data.state;
   }
   const answers = { ...data.prefill };
-  // Kept concepts can be shown again; one left unfinished (a stop, an error, a limit) can
-  // only be set aside.
-  const kept = (data.kept || []).map((c) => `<li data-fn-item="${esc(c.id)}">${esc(c.title)}${c.kept ? "" : ` <span class="sub">(${esc(t("not finished"))})</span>`}
-    ${c.kept ? `<button class="btn small" type="button" data-fn-show="${esc(c.id)}">${esc(t("Show"))}</button>` : ""}
-    <button class="btn small" type="button" data-fn-discard="${esc(c.id)}">${esc(t("Set aside"))}</button></li>`).join("");
-  host.innerHTML = `<h2 id="fn-request-title">${esc(title)}</h2>
-    <p class="sub">${esc(t("Choose what you want; what you leave open, your AI coach works out. You see the plan first, then apply it or keep it as a concept."))}</p>
-    ${formHtml(data, answers, { prefix: "req" })}
+  host.innerHTML = `${formHtml(data, answers, { prefix: "req" })}
     <p class="actions"><button class="btn primary" type="button" data-fn-send>${esc(title)}</button></p>
     <p class="sub" role="status" data-fn-status></p>
-    ${kept ? `<h3>${esc(t("Concepts from the chat"))}</h3><ul class="fn-kept">${kept}</ul>` : ""}`;
+    <p class="sub fn-more"><a href="#/planning/builder/settings" data-plan-settings-link>${esc(t("Plan settings"))}</a>: ${esc(t("fixed moments, day preferences, rhythm and your other races."))}</p>
+    ${keptHtml(data.kept)}`;
   const say = (line) => { host.querySelector("[data-fn-status]").textContent = line || ""; };
   bindForm(host, data, { prefix: "req", base: answers, say });
   host.querySelector("[data-fn-send]").addEventListener("click", async (event) => {
@@ -537,13 +601,12 @@ export async function mountRequest(host, id = "plan") {
       try {
         await post(`chat/concepts/${aside.dataset.fnDiscard}/discard`);
         const item = aside.closest("li");
-        const list = item.parentElement;
+        const row = item.closest("[data-fn-kept]");
         item.remove();
         say(t("Set aside: this concept changed nothing."));
-        if (!list.children.length) {
-          list.previousElementSibling?.remove();
-          list.remove();
-        }
+        const left = row.querySelectorAll("[data-fn-item]").length;
+        if (left) row.querySelector("[data-fn-kept-count]").textContent = String(left);
+        else row.remove();
         host.querySelector("[data-fn-send]")?.focus();
       } catch (error) {
         aside.disabled = false;
@@ -556,4 +619,5 @@ export async function mountRequest(host, id = "plan") {
     const { showConcept } = await import("./chat.js");
     showConcept(button, id, Number(button.dataset.fnShow));
   });
+  return null;
 }

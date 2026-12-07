@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 TEXT_LIMIT = 1000  # the free-text field of a form
@@ -70,6 +70,10 @@ class Function:
     # Lines under a field about the field, not one option: ``(field, built, answers) ->
     # [reason]``.
     notes: Callable[..., list[dict[str, Any]]] | None = None
+    # Where a single choice goes when the athlete's own change made it not fit (#417):
+    # ``(field, built, answers, value, reasons, before, today) -> value | None`` (None: left
+    # open, the AI coach works it out). Only after his own change, never on opening the form.
+    fallback: Callable[..., str | None] | None = None
     # The form's groups in order, with their titles (English; the portal translates).
     groups: tuple[tuple[str, str], ...] = ()
     # The task whose model its turns run on when the athlete started it (#421): "chat", or
@@ -500,6 +504,49 @@ def _plan_notes(field: str, built: dict[str, Any], answers: dict[str, Any]) -> l
     return plan_builder.form_notes(field, built["options"], answers, built.get("current"))
 
 
+def _race_weeks(form: dict[str, Any], goal: Any, today: date) -> int | None:
+    """The weeks from next Monday up to and including a race's week; None without one."""
+    race = _option(form, "goal", goal) if goal and goal != "none" else None
+    if not race or not race.get("date"):
+        return None
+    monday = today + timedelta(days=7 - today.weekday())
+    days = (date.fromisoformat(str(race["date"])[:10]) - monday).days
+    return max(1, days // 7 + 1)
+
+
+def _plan_fallback(
+    field: str,
+    built: dict[str, Any],
+    answers: dict[str, Any],
+    value: str,
+    reasons: dict[str, Any],
+    before: dict[str, Any],
+    today: date,
+) -> str | None:
+    """The nearest choice that fits, after his own change made ``value`` not fit (#417): a
+    method goes to "let the AI coach choose"; a period to the one of about the same length
+    (up to his former race, or the weeks he had). None: left open."""
+    if field == "method":
+        return COACH_CHOOSES
+    if field != "period":
+        return None
+    target = _race_weeks(built, before.get("goal"), today) if value == "race" else int(value)
+    if target is None:
+        return None
+    now = _race_weeks(built, answers.get("goal"), today)
+    fitting: list[tuple[int, str]] = []
+    for option in built["options"].get("period", []):
+        if option["value"] in reasons:
+            continue
+        weeks = now if option["value"] == "race" else int(option["value"])
+        if weeks is not None:
+            fitting.append((weeks, option["value"]))
+    if not fitting:
+        return None
+    # The nearest in length; of two as near, the shorter.
+    return min(fitting, key=lambda w: (abs(w[0] - target), w[0]))[1]
+
+
 PLAN = Function(
     id="plan",
     title="Make my plan",
@@ -526,6 +573,7 @@ PLAN = Function(
     request="Make my plan with these choices.",
     reasons=_plan_reasons,
     notes=_plan_notes,
+    fallback=_plan_fallback,
     groups=PLAN_GROUPS,
     task="plan_chat",  # building a plan: "Plan in the chat"
 )
@@ -581,19 +629,31 @@ def _asked(f: Field, answers: dict[str, Any]) -> bool:
     return all(answers.get(key) == value for key, value in f.when)
 
 
-def fit(fn: Function, built: dict[str, Any], answers: Any, today: date) -> dict[str, Any]:
+def fit(
+    fn: Function,
+    built: dict[str, Any],
+    answers: Any,
+    today: date,
+    before: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """The option state of the whole form for these answers (#417), one call for every field:
     per field whether it is asked, per option that does not fit why (``states``), the answers
     that stand (``answers``) and the ones cleared because an earlier answer changed what fits
     (``cleared``: ``{"field", "value", "reason"}``). Field by field in the form's order: an
     option is weighed against the answers before it, so an answer never greys an earlier
-    field, and a later answer that no longer fits is cleared, never kept or replaced."""
+    field, and a later answer that no longer fits is cleared. On opening the form that is all:
+    the saved choice shows as not chosen, greyed with its reason. After his own change
+    (``before``: the answers the form showed before it), a single choice that no longer fits
+    moves to the nearest one that does (``fn.fallback``; ``fallbacks``: ``{"field", "from",
+    "to", "reason"}``, ``to`` None: left open), so the form says it in one line by that
+    field."""
     given = answers if isinstance(answers, dict) else {}
     options = built["options"]
     kept: dict[str, Any] = {}
     asked: dict[str, bool] = {}
     states: dict[str, dict[str, dict[str, Any]]] = {}
     cleared: list[dict[str, Any]] = []
+    fallbacks: list[dict[str, Any]] = []
     notes: dict[str, list[dict[str, Any]]] = {}
 
     def gone(field: Field, value: str, reason: dict[str, Any]) -> None:
@@ -619,6 +679,18 @@ def fit(fn: Function, built: dict[str, Any], answers: Any, today: date) -> dict[
                 kept[f.id] = [v for v in picked if v not in reasons]
             elif str(raw) in reasons:
                 gone(f, str(raw), reasons[str(raw)])
+                if before is not None and fn.fallback is not None:
+                    to = fn.fallback(f.id, built, kept, str(raw), reasons, before, today)
+                    if to is not None and to not in reasons:
+                        kept[f.id] = to
+                    fallbacks.append(
+                        {
+                            "field": f.id,
+                            "from": str(raw),
+                            "to": kept.get(f.id),
+                            "reason": reasons[str(raw)],
+                        }
+                    )
             else:
                 kept[f.id] = str(raw)
         lines = fn.notes(f.id, built, kept) if fn.notes else []
@@ -630,6 +702,7 @@ def fit(fn: Function, built: dict[str, Any], answers: Any, today: date) -> dict[
         "notes": notes,
         "answers": kept,
         "cleared": cleared,
+        "fallbacks": fallbacks,
     }
 
 
