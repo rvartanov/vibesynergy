@@ -152,6 +152,10 @@ def _anthropic(key: str) -> list[dict[str, Any]]:
             "reasoning": anthropic_reasoning(m.get("capabilities")),
             # The most a response of it may write, where the list says (#382 step 3c).
             **({"max_output": int(m["max_tokens"])} if _count(m.get("max_tokens")) else {}),
+            # The size of its context window, where the list says.
+            **(
+                {"context": int(m["max_input_tokens"])} if _count(m.get("max_input_tokens")) else {}
+            ),
         }
         for m in found
         if m.get("id")
@@ -414,13 +418,22 @@ def _count(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
-def output_limit(rt, provider: str, model: str) -> int | None:
-    """The most one response of the model may write, when its provider's list says."""
+def _listed_count(rt, provider: str, model: str, field: str) -> int | None:
     entry = _saved(rt).get(provider) or {}
     for found in entry.get("models") or []:
-        if found.get("id") == model and _count(found.get("max_output")):
-            return int(found["max_output"])
+        if found.get("id") == model and _count(found.get(field)):
+            return int(found[field])
     return None
+
+
+def output_limit(rt, provider: str, model: str) -> int | None:
+    """The most one response of the model may write, when its provider's list says."""
+    return _listed_count(rt, provider, model, "max_output")
+
+
+def context_limit(rt, provider: str, model: str) -> int | None:
+    """The size of the model's context window, when its provider's list says."""
+    return _listed_count(rt, provider, model, "context")
 
 
 def reasoning(rt, provider: str, model: str) -> dict[str, Any]:

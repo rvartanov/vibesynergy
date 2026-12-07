@@ -20,8 +20,11 @@ The short "What changed" the portal shows after an update is in
   circles; then the chat says what is there and what is missing, and the concept is kept.
   The monthly limit still holds. In `[coach_runner]` the `chat_*_output_tokens` and
   `chat_*_input_tokens` keys now default to no limit, and `chat_max_rounds` and
-  `chat_function_max_rounds` (150) are only a last-resort backstop. Scheduled tasks whose
-  answer was cut off go on or are retried, never stored as complete.
+  `chat_function_max_rounds` (150) are only a last-resort backstop. Scheduled tasks have no
+  length limit of their own either (`max_output_tokens` now defaults to no limit): an answer
+  that was cut off goes on or the task is retried, and a report already written is never
+  redone or reported as failed. A conversation that grows too long goes on from its summary,
+  and the monthly limit is checked before every step, also with several turns at once.
 - Conversations and model levels (#382, step 3c): under Coach → Conversations you start
   separate conversations with your AI coach next to the main chat, in the same chat window
   (making a plan works there too); the main chat knows what you discussed in them, and a

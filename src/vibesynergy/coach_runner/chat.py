@@ -21,7 +21,7 @@ to the coach memory through its own tool, so the scheduled runs know them.
 
 **Cost.** Every turn is a ``coach_run`` row (job ``chat``), so the monthly limit holds as for
 every other run: checked before the turn and before each model call. A turn has no token
-limit of its own; the guards (``SAME_CALL_LIMIT`` and the rest, docs/COACH_RUNNER.md
+limit of its own; the guards (``coach_runner.guards``, docs/COACH_RUNNER.md
 "Guards") end a turn that goes round in circles with what it has, and the answer says so
 (status ``limit``).
 
@@ -67,6 +67,7 @@ from vibesynergy.coach_runner import (
     catalog,
     context,
     functions,
+    guards,
     pricing,
     prompts,
     registry,
@@ -74,11 +75,10 @@ from vibesynergy.coach_runner import (
 )
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
-    ASK_OUTPUT,
+    CONTEXT_FULL,
     STOPPED,
     ModelClient,
     ModelError,
-    accepted_limit,
     request_options,
 )
 from vibesynergy.coach_runner.model import capabilities as model_capabilities
@@ -91,9 +91,6 @@ from vibesynergy.query import chat_results
 from vibesynergy.store.schema import coach_run
 
 log = logging.getLogger(__name__)
-# The output limit a model gave in a refusal of ``max_tokens``, per (provider, model): used
-# from then on instead of asking again (``model.accepted_limit``).
-_OUTPUT_LIMITS: dict[tuple[str, str], int] = {}
 
 TASK = "chat"
 TRIGGER = "chat"
@@ -110,6 +107,7 @@ NOTE_MAX_OUTPUT = "max_output"
 NOTE_LOOP = "loop"
 NOTE_PLAN_PARTIAL = "plan_partial"
 NOTE_MAX_INPUT = "max_input"
+NOTE_CONTEXT_FULL = "context_full"  # the context window ran full twice in one turn
 NOTE_MONTHLY_CAP = "monthly_cap"
 NOTE_STOPPED = "stopped"
 NOTE_ERROR = "error"
@@ -256,14 +254,12 @@ LOCAL_TOOLS = frozenset({FUNCTION_START, FUNCTION_RESULT, FUNCTION_END})
 LEVEL_TOOL = "chat_level"
 HEAVY = "heavy"
 LEVEL_RANK = {"light": 0, "medium": 1, runner_settings.OWN: 1, HEAVY: 2}
-LIMIT_NOTES = frozenset({"max_rounds", "max_output", "max_input", NOTE_LOOP})
-# The loop guard (#382 step 3c): a turn stops, keeping what it made, when it is not getting
-# anywhere. The same tool call with the same arguments, or the same tool error, this many
-# times; this many rounds in a row that bring no new text and no new tool result; a
-# response that only repeats text it wrote before in the turn.
-SAME_CALL_LIMIT = 3
-SAME_ERROR_LIMIT = 3
-IDLE_ROUNDS_LIMIT = 5
+# The ways a turn can end that leave a plan being built unfinished: the note then says how
+# far it got (``plan_partial``), with the reason after it.
+UNFINISHED = frozenset({chat_q.LIMIT, chat_q.BUDGET, chat_q.FAILED})
+# The loop guard (#382 step 3c, ``coach_runner.guards``): a turn stops, keeping what it made,
+# when it is not getting anywhere; also when a response only repeats text it wrote before in
+# the turn (at least this long, without a tool call).
 REPEAT_MIN_CHARS = 12
 # A response cut at the model's output limit goes on (text) or is redone in smaller steps
 # (a tool call); notes in the conversation, not the athlete's words.
@@ -276,6 +272,17 @@ NOTE_SMALLER_STEPS = (
 NOTE_NOT_WHOLE = (
     "(Het concept is nog niet af: weken zonder weekinvulling, onder meer die van {missing}. "
     "Maak het af met vibesynergy_plan_concept_write en controleer het daarna.)"
+)
+# The context window ran full: the turn goes on once in a fresh request from the rolling
+# summary, with what it did so far and the open concept.
+NOTE_FRESH = (
+    "(Deze beurt werd te lang voor één verzoek en begint hier opnieuw vanaf de samenvatting "
+    "van het gesprek. Wat je deze beurt al schreef: «{so_far}». {concept}Ga verder waar je "
+    "was, zonder te herhalen wat er al staat.)"
+)
+NOTE_FRESH_CONCEPT = (
+    "Het open concept {concept_id} heeft {written} van de {weeks} weken; lees het met "
+    "vibesynergy_plan_concept_check. "
 )
 NOTE_NOT_CHECKED = (
     "(Het concept dekt alle weken, maar de laatste versie is nog niet gecontroleerd. Draai "
@@ -1048,9 +1055,24 @@ def turn(
     # Whether this turn did any of the function's work: a turn of ordinary chat after the
     # result was shown ends the function (its larger context and tools go).
     live["worked"] = False
-    # What the loop guard keeps (``SAME_CALL_LIMIT`` and the rest): the turn's texts, tool
-    # calls with their arguments, tool errors, and the tool results seen.
-    live.update(said=set(), calls={}, errors={}, results=set())
+    # The texts of the turn so far (a response that only repeats one is going round).
+    live.update(said=set(), last_read=0, continued=0)
+
+    def concept_state() -> str | None:
+        """What the concept being built holds: a write that changes it is progress."""
+        concept = (state() or {}).get("concept_id")
+        if not concept:
+            return None
+        try:
+            return chat_results.concept_content(rt.engine, int(concept))
+        except LookupError:
+            return None
+
+    def is_write(name: str) -> bool:
+        # The concept tools count by what they change in the concept (``concept_state``).
+        return name not in READ_TOOLS and not name.startswith("vibesynergy_plan_concept_")
+
+    guard = guards.LoopGuard(is_write, state=concept_state)
 
     def horizon_end(today: Any) -> Any:
         from vibesynergy.query import horizon
@@ -1088,19 +1110,40 @@ def turn(
 
     def call(request: dict[str, Any]) -> dict[str, Any]:
         """One model call; a refusal that names the model's output limit is learnt and the
-        call made again with it."""
-        try:
-            return model_stream(on["client"], request, on_text, lane.stop.is_set)
-        except ModelError as exc:
-            limit = accepted_limit(exc)
-            if not limit or not request.get("max_tokens") or limit >= request["max_tokens"]:
-                raise
-            _OUTPUT_LIMITS[(on["pick"]["provider"], on["pick"]["model"])] = limit
-            again = {**request, "max_tokens": limit}
-            budget = (again.get("thinking") or {}).get("budget_tokens")
-            if budget and budget >= limit:
-                again.pop("thinking")
-            return model_stream(on["client"], again, on_text, lane.stop.is_set)
+        call made again with it (``guards.create``)."""
+        return guards.create(
+            lambda r: model_stream(on["client"], r, on_text, lane.stop.is_set),
+            request,
+            (on["pick"]["provider"], on["pick"]["model"]),
+        )
+
+    def fresh(messages: list[dict[str, Any]]) -> bool:
+        """The context window ran full: once per turn, go on in a fresh request built from
+        the rolling summary, with what the turn did so far and the open concept."""
+        if live.get("fresh"):
+            return False
+        live["fresh"] = True
+        harness["fresh_context"] = True
+        concept_line = ""
+        concept = (state() or {}).get("concept_id")
+        if concept:
+            with contextlib.suppress(Exception):
+                covered = chat_results.coverage(
+                    rt.engine, int(concept), today=day, horizon_end=horizon_end(day)
+                )
+                concept_line = NOTE_FRESH_CONCEPT.format(
+                    concept_id=concept, written=covered["written"], weeks=covered["weeks"]
+                )
+        so_far = "\n\n".join(parts)
+        if len(so_far) > 3000:
+            so_far = "…" + so_far[-3000:]
+        rebuilt = conversation(rt, session, user, day, cache=live["ttl"] is not None)
+        note_text = NOTE_FRESH.format(so_far=so_far or "(nog niets)", concept=concept_line)
+        rebuilt.append(runner.with_note(rebuilt.pop(), note_text))
+        messages[:] = rebuilt
+        live["last_read"] = 0
+        live["glue"] = False
+        return True
 
     def setup() -> None:
         fn = live["fn"]
@@ -1129,15 +1172,13 @@ def turn(
         live["system"] = system
         live["prefix"] = prefix
 
-    def output_cap() -> int | None:
-        """The most one response may write: the model's own output limit (from its
-        provider's list, or learnt from a refusal), else the most the client asks (the
-        Messages API needs a number; the OpenAI format sends none). No cap of our own."""
-        key = (on["pick"]["provider"], on["pick"]["model"])
-        limit = _OUTPUT_LIMITS.get(key) or catalog.output_limit(rt, *key)
-        if limit:
-            return limit
-        return ASK_OUTPUT if key[0] == "anthropic" else None
+    def output_cap(messages: list[dict[str, Any]]) -> int | None:
+        """The most one response may write: the model's own output limit, within what the
+        context window has left where that is known (``guards.response_limit``). No cap of
+        our own."""
+        prov, name = on["pick"]["provider"], on["pick"]["model"]
+        room = guards.context_left(rt, prov, name, live["last_read"], messages)
+        return guards.response_limit(rt, prov, name, context_left=room)
 
     def ceilings() -> tuple[int, int | None, int | None]:
         if live["raised"]:
@@ -1327,7 +1368,6 @@ def turn(
         if live["fn"] is not None:
             harness["function"] = live["fn"].id
         _save_run(rt, run["id"], harness=harness)
-        month_before = runner.usage(rt)["cost_usd"]
         calls = 0
         while True:
             max_rounds, max_output, max_input = ceilings()
@@ -1344,7 +1384,8 @@ def turn(
             if max_input is not None and read >= max_input:
                 status, note = chat_q.LIMIT, NOTE_MAX_INPUT
                 break
-            if month_before + cost >= cfg.monthly_cap_usd:
+            # Read fresh before every call: other turns and runs spend in parallel.
+            if runner.usage(rt)["cost_usd"] >= cfg.monthly_cap_usd:
                 status, note = chat_q.BUDGET, NOTE_MONTHLY_CAP
                 break
             request = {
@@ -1354,30 +1395,35 @@ def turn(
                 "messages": messages,
                 **on["options"],
             }
-            cap = output_cap()
-            if max_output is not None:
-                cap = min(cap or max_output, max_output - totals["output"])
+            cap = output_cap(messages)
             if cap:
-                request["max_tokens"] = cap
-                budget = (request.get("thinking") or {}).get("budget_tokens")
-                if budget and budget >= cap:
-                    request.pop("thinking")  # a thinking budget must stay below max_tokens
+                request["max_tokens"] = cap  # the model's own limit, never a cap of ours
+            guards.fit_thinking(request)
             harness["cache"]["last_call"] = utc_now().isoformat()
             current = []
             rounds += 1
             try:
                 response = call(request)
             except ModelError as exc:
-                if exc.usage:  # what the call spent before it broke off
+                if exc.usage:  # what the call spent, or a high estimate when unknown
+                    if exc.cost_unknown:
+                        harness["cost_unknown"] = True
                     spend(exc.usage, "error")
+                if exc.context and fresh(messages):
+                    continue  # the context ran full: on in a fresh request
+                if exc.context:
+                    status, note = chat_q.LIMIT, NOTE_CONTEXT_FULL
+                    break
                 raise runner.RunnerError(str(exc), retry=exc.retry) from exc
             stop_reason = response.get("stop_reason")
             spend(response.get("usage"), stop_reason)
+            used = pricing.tokens(response.get("usage"))
+            live["last_read"] = used["input"] + used["cache_write"] + used["cache_read"]
             content = [b for b in response.get("content") or [] if isinstance(b, dict)]
             raw = "".join(b.get("text", "") for b in content if b.get("type") == "text")
             said = raw.strip()
             glued = live.pop("glue", False)
-            cut = stop_reason == "max_tokens"
+            cut = stop_reason in ("max_tokens", CONTEXT_FULL)
             if glued and parts:
                 # The rest of a text cut at the response's limit: one answer, not two.
                 parts[-1] = (parts[-1] + raw).rstrip() if not cut else parts[-1] + raw
@@ -1407,30 +1453,43 @@ def turn(
                 break
             if said and not glued:
                 live["said"].add(said)
+            if stop_reason == CONTEXT_FULL:
+                # The context window is full: what it wrote stays; on in a fresh request.
+                if calls_tool and said and not glued and parts and parts[-1] == raw.lstrip():
+                    parts.pop()
+                if fresh(messages):
+                    continue
+                status, note = chat_q.LIMIT, NOTE_CONTEXT_FULL
+                break
             if cut and calls_tool:
                 # Cut inside a tool call: its input is incomplete. Nothing of this response
                 # goes back to the model; it redoes the step in smaller parts.
                 if said and not glued and parts and parts[-1] == raw.lstrip():
                     parts.pop()
-                live["cuts"] = live.get("cuts", 0) + 1
-                harness["cut_retries"] = live["cuts"]
-                if live["cuts"] >= SAME_ERROR_LIMIT:
+                guard.cuts += 1
+                harness["cut_retries"] = guard.cuts
+                if guard.cuts >= guards.CUTS_LIMIT:
                     status, note = chat_q.LIMIT, NOTE_LOOP
                     harness["guard"] = "cut_tool_calls"
                     break
                 messages.append(runner.with_note(messages.pop(), NOTE_SMALLER_STEPS))
                 continue
-            live["cuts"] = 0
+            guard.cuts = 0
             messages.append({"role": "assistant", "content": content})
             if stop_reason == "pause_turn":
                 continue
             if cut:
-                # Cut inside text: it goes on within the turn until it is whole.
-                live["continued"] = live.get("continued", 0) + 1
-                harness["continuations"] = live["continued"]
+                # Cut inside text: it goes on within the turn until it is whole, a few times.
+                live["continued"] += 1
+                harness["continuations"] = harness.get("continuations", 0) + 1
+                if live["continued"] > guards.CONTINUATIONS_LIMIT:
+                    status, note = chat_q.LIMIT, NOTE_MAX_OUTPUT
+                    harness["guard"] = "continuations"
+                    break
                 live["glue"] = True
                 messages.append({"role": "user", "content": [{"type": "text", "text": NOTE_GO_ON}]})
                 continue
+            live["continued"] = 0
             uses = [b for b in content if b.get("type") == "tool_use"]
             if stop_reason != "tool_use" or not uses:
                 lacking = not_whole()
@@ -1447,14 +1506,13 @@ def turn(
                 harness["not_whole"] = harness.get("not_whole", 0) + 1
                 messages.append({"role": "user", "content": [{"type": "text", "text": note_text}]})
                 continue
-            progress = bool(said)
             results: list[dict[str, Any]] = []
-            guard = None
+            tripped = None
+            guard.start_round()
             for block in uses:
                 if lane.stop.is_set():
                     break
                 name = str(block.get("name") or "")
-                key = (name, json.dumps(block.get("input"), sort_keys=True, default=str))
                 lane.publish("tool", {"tool": name})
                 calls += 1
                 if name in LOCAL_TOOLS or name == LEVEL_TOOL:
@@ -1484,22 +1542,9 @@ def turn(
                                     "version": chat_results.concept_version(rt.engine, concept),
                                 },
                             )
-                answer_digest = caching.digest(str(text))
-                # The same call with the same arguments and the same answer again: reading a
-                # check again after a write gives a new answer and is not counted.
-                count, before = live["calls"].get(key, (0, None))
-                count = count + 1 if before == answer_digest else 1
-                live["calls"][key] = (count, answer_digest)
-                if count >= SAME_CALL_LIMIT:
-                    guard = "same_call"
-                if answer_digest not in live["results"]:
-                    live["results"].add(answer_digest)
-                    progress = True  # new information read, or a state change
-                if is_error:
-                    wrong = (name, str(text)[:500])
-                    live["errors"][wrong] = live["errors"].get(wrong, 0) + 1
-                    if live["errors"][wrong] >= SAME_ERROR_LIMIT:
-                        guard = "same_error"
+                # The same call with the same answer again, the same error again, or nothing
+                # new (``guards.LoopGuard``); text in the round never counts as progress.
+                tripped = guard.tool(name, block.get("input"), text, is_error) or tripped
                 tools.append(item)
                 lane.publish("tool_done", item)
                 results.append(
@@ -1513,12 +1558,10 @@ def turn(
             if lane.stop.is_set():
                 status, note = chat_q.STOPPED, NOTE_STOPPED
                 break
-            live["idle"] = 0 if progress else live.get("idle", 0) + 1
-            if guard is None and live["idle"] >= IDLE_ROUNDS_LIMIT:
-                guard = "no_progress"
-            if guard is not None:
+            tripped = tripped or guard.end_round()
+            if tripped:
                 status, note = chat_q.LIMIT, NOTE_LOOP
-                harness["guard"] = guard
+                harness["guard"] = tripped
                 break
             if rounds == ceilings()[0] - 1:  # one model call left: it rounds off
                 results.append({"type": "text", "text": NOTE_LAST_ROUND})
@@ -1533,14 +1576,15 @@ def turn(
         if after is not None and after.get("shown") and not live["worked"]:
             # Ordinary chat after the result: the function and its context end here.
             chat_q.end_function(rt.engine, session["id"])
-        if status == chat_q.LIMIT and note in LIMIT_NOTES and (after or {}).get("concept_id"):
-            # A plan is never left half-written in silence: what was written is in the
-            # concept, which stays open, and the note says how far it got.
+        if status in UNFINISHED and live["worked"] and (after or {}).get("concept_id"):
+            # A plan is never left half-written in silence: whatever stopped the turn (the
+            # loop guard, the backstop, the monthly cap, an error), what was written is in
+            # the concept, which stays open, and the note says how far it got and why.
             covered = chat_results.coverage(
                 rt.engine, int(after["concept_id"]), today=day, horizon_end=horizon_end(day)
             )
             if covered["missing"]:
-                note = f"{NOTE_PLAN_PARTIAL}:{covered['written']}:{covered['weeks']}"
+                note = f"{NOTE_PLAN_PARTIAL}:{covered['written']}:{covered['weeks']}:{note}"
     with contextlib.suppress(Exception):
         _save_run(rt, run["id"], model=on["pick"]["model"], harness=harness)
     view = _close(

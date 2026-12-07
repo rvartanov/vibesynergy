@@ -624,8 +624,9 @@ provider is an adapter and tests run on a scripted fake with no network.
 
 ## Budget and safety
 
-- **Per run:** `max_turns` (default 40) and `max_output_tokens` for all turns together
-  (default 60 000; at most 16 000 per response). Set in `[coach_runner]` in config.toml.
+- **Per run:** no token limit of its own (see Guards): `max_turns` (default 40) is a
+  last-resort backstop, and `max_output_tokens` in `[coach_runner]` sets a total only when
+  given (it stops the run before the next call; it never cuts a response short).
 - **Per chat turn** (#382): each tool result is cut at `chat_tool_result_chars` characters
   (default 20 000). A breakpoint on the last message before the new one lets the next turn
   read the conversation so far from the cache. The newest `chat_history_messages` messages
@@ -678,31 +679,48 @@ provider is an adapter and tests run on a scripted fake with no network.
 
 ### Guards
 
-A chat turn has no token limit of its own (#382 step 3c): one response may write up to the
-model's own output limit (from its provider's model list, else the most the client asks,
-lowered to the limit the model names if it refuses), and a turn may write and read as much
-as it needs. Instead the turn is guarded against loops and half outputs:
+A chat turn and a scheduled run have no token limit of their own (#382 step 3c): one
+response may write up to the model's own output limit (from its provider's model list, else
+the most the client asks, lowered to the limit the model names if it refuses), and never
+more than the context window has left where its size is known. The OpenAI format sends that
+limit when known and streams, so a long answer is not lost to a timeout; a call that times
+out counts a high estimate (all it sent, plus the whole output asked) toward the monthly cap
+and the run says its cost is unknown. Instead of limits, the loop is guarded
+(`coach_runner/guards.py`):
 
-- **Loops.** The turn stops, keeping what it made, with a plain note (`loop`) when the same
-  tool call with the same arguments gives the same answer 3 times, the same tool error comes
-  3 times, 5 rounds in a row bring no new text and no new tool result, or a response only
-  repeats text it wrote before in the turn. `chat_max_rounds` and
-  `chat_function_max_rounds` (default 150 each) are a last-resort backstop far beyond
-  normal use.
-- **Half outputs.** Text cut at the model's limit goes on in the turn until it is whole, as
-  one answer. A tool call cut at the limit is never run or sent back; the model is asked to
-  redo that step in smaller parts (3 cuts in a row count as a loop). A "make my plan" turn
-  ends only when its concept covers every week from start to goal; if not, the turn goes on
-  by itself. Only when that stops bringing it further, or another guard stops the turn, does
-  the athlete see what is there and what is missing (`plan_partial:<written>:<weeks>`), with
-  the concept kept open to go on with.
-- **Scheduled tasks.** A run whose text was cut goes on in its next turn, a cut tool call is
-  redone in smaller steps, and a run that still ends on a cut fails and is retried, never
-  stored as complete.
+- **Loops.** The loop stops, keeping what it made (a plain note `loop` in the chat; stop
+  reason `loop` for a run) when the same tool call gives the same answer 3 times, the same
+  tool error comes 3 times, or 5 rounds in a row change nothing. Progress is a real change:
+  a new write (another tool or other arguments), a change in the plan concept being built,
+  or a read that gives an answer not seen before; text is never progress, and answers are
+  compared without volatile fields (times, durations, versions, the write's own id). In the
+  chat a text-only answer that repeats earlier text of the turn stops it too.
+  `chat_max_rounds`, `chat_function_max_rounds` (150 each) and `max_turns` (40) are a
+  last-resort backstop.
+- **Half outputs.** Text cut at the model's limit goes on as one answer, at most 3 times;
+  then the turn ends with what there is and says so, never stored as done. A tool call cut
+  at the limit is never run or sent back; the model redoes it in smaller steps (3 cuts in a
+  row end the loop). A context window that runs full (its stop reason, or the provider's
+  "too long" refusal) keeps what was made; the chat goes on once in a fresh request from
+  the rolling summary, with what the turn did and the open concept (`context_full` when it
+  runs full again).
+- **A plan in the chat.** A "make my plan" turn ends only when its concept covers every week
+  from start to goal (a week that has already ended does not count) and its last version is
+  checked; if not, the turn goes on by itself. When that stops bringing it further, or
+  anything else ends the turn first (the loop guard, the backstop, the monthly cap, an
+  error), the note says why and how far it got (`plan_partial:<written>:<weeks>:<reason>`),
+  with the concept kept open to go on with.
+- **Scheduled runs.** Cut text goes on, a cut tool call is redone in smaller steps. A run
+  that still ends on a cut, or breaks off, before any of its tools wrote anything fails and
+  is retried; once its tools wrote (its entry, a plan revision) what they made stands: the
+  run is never run again as a whole, and a report whose entry is written is not reported as
+  failed.
+- **Money.** The monthly cap is read fresh before every model call, so chat turns and runs
+  in parallel cannot overrun it together; thinking tokens count as output as before.
 
-`chat_max_output_tokens`, `chat_max_input_tokens`, `chat_function_max_output_tokens` and
-`chat_function_max_input_tokens` may still be set in `[coach_runner]`; they default to no
-limit. The monthly cap still stops a turn, and thinking tokens count as output as before.
+`chat_max_output_tokens`, `chat_max_input_tokens`, `chat_function_max_output_tokens`,
+`chat_function_max_input_tokens` and `max_output_tokens` may still be set in
+`[coach_runner]`; they default to no limit.
 
 ## Contact window (#119)
 

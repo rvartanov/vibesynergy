@@ -53,9 +53,11 @@ EVENT_TASKS = ("test", "injury", "checkin", "insight", "replan", "chat", "catch_
 STATE_DOC = "state"
 
 DEFAULT_CAP_USD = 95.0
+# A scheduled run (#382 step 3c): no token total of its own (``max_output_tokens`` in
+# config.toml sets one; without it there is none), each response up to the model's own
+# output limit, the loop guard (``coach_runner.guards``), the monthly cap, and ``max_turns``
+# model calls as a last-resort backstop.
 DEFAULT_MAX_TURNS = 40
-DEFAULT_MAX_OUTPUT_TOKENS = 60_000  # per run, all turns together
-RESPONSE_MAX_TOKENS = 16_000  # per model response
 # One chat turn (#382). No token ceilings of our own: a response may write up to the model's
 # own output limit, and a turn has no output or input total. What guards a turn is its
 # behaviour (``coach_runner.chat``: the same call or error again and again, rounds that
@@ -152,7 +154,7 @@ class RunnerSettings:
     enabled: bool
     monthly_cap_usd: float
     max_turns: int
-    max_output_tokens: int
+    max_output_tokens: int | None
     effort: str
     api_key_set: bool
     schedule: dict[str, dict[str, Any]]
@@ -224,7 +226,7 @@ def load(rt) -> RunnerSettings:
             saved.get("monthly_cap_usd"), _number(cfg.get("monthly_cap_usd"), DEFAULT_CAP_USD)
         ),
         max_turns=int(_number(cfg.get("max_turns"), DEFAULT_MAX_TURNS)),
-        max_output_tokens=int(_number(cfg.get("max_output_tokens"), DEFAULT_MAX_OUTPUT_TOKENS)),
+        max_output_tokens=_optional(cfg.get("max_output_tokens")),
         effort=effort if effort in EFFORTS else DEFAULT_EFFORT,
         api_key_set=any(api_key(rt, p) for p in PROVIDERS)
         or bool(saved.get("local_url"))

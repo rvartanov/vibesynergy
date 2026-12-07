@@ -51,20 +51,22 @@ const NOTES = {
   max_output: N("I stopped here: this answer reached its length limit. Ask me to go on."),
   max_input: N("I stopped here: this answer read as much as one answer may. Ask me to go on."),
   loop: N("I stopped here: I was going round in circles. What I did so far is kept; ask me to go on or put it differently."),
+  context_full: N("I stopped here: this answer got too long to keep in mind at once. What I did so far is kept; ask me to go on."),
   monthly_cap: N("The AI coach reached its monthly limit, so this answer stopped."),
   stopped: N("Stopped."),
   error: N("The AI coach could not answer. Try again."),
   interrupted: N("This answer was cut off when the server restarted. Try again."),
 };
 
-// A turn stopped early while the plan was not whole yet (#382 step 3c): how far it got.
-const PLAN_PARTIAL = N("I stopped before the plan was finished. The concept has {written} of {weeks} weeks; {missing} still missing. What I wrote is kept; ask me to go on and I finish it.");
+// A turn stopped (#382 step 3c) while the plan was not whole yet: why, and how far it got.
+const PLAN_PARTIAL = N("The plan is not finished: the concept has {written} of {weeks} weeks; {missing} still missing. What I wrote is kept; ask me to go on and I finish it.");
 
 function noteText(note) {
-  const partial = /^plan_partial:(\d+):(\d+)$/.exec(note || "");
+  const partial = /^plan_partial:(\d+):(\d+)(?::(.*))?$/.exec(note || "");
   if (partial) {
     const [written, weeks] = [Number(partial[1]), Number(partial[2])];
-    return t(PLAN_PARTIAL, { written, weeks, missing: weeks - written });
+    const why = NOTES[partial[3]] ? `${t(NOTES[partial[3]])} ` : "";
+    return why + t(PLAN_PARTIAL, { written, weeks, missing: weeks - written });
   }
   return NOTES[note] ? t(NOTES[note]) : "";
 }
