@@ -1297,3 +1297,61 @@ def test_weeks_that_have_ended_are_not_missing(rt):
         rt.engine, concept_id, today=DAY + timedelta(days=9), horizon_end=end
     )
     assert later["weeks"] == 1 and later["missing"] == []
+
+
+def _season_sized_check(monkeypatch, count):
+    """The plan check as a whole season gives it: synthetic findings, far over the limit."""
+    real = plan_concepts.check
+
+    def long_check(*args, **kwargs):
+        out = real(*args, **kwargs)
+        out["findings"] = [
+            {
+                "id": f"synthetic.check_{n % 3}",
+                "where": {"week": n % 30 + 1, "date": f"2030-01-{n % 28 + 1:02d}"},
+                "found": {"en": f"Finding {n}: " + "x" * 200, "nl": f"Bevinding {n}: " + "y" * 200},
+                "seen": "x" * 100,
+                "check": "A rule text. " * 20,
+                "severity": "worth a look",
+                "rests_on": {"source": "kb:synthetic", "text": "A source. " * 20},
+            }
+            for n in range(count)
+        ]
+        out["counts"] = {"worth a look": count}
+        return out
+
+    monkeypatch.setattr(plan_concepts, "check", long_check)
+
+
+@pytest.mark.parametrize("count", [60, 400])
+def test_a_check_longer_than_the_limit_still_counts_as_checked(rt, monkeypatch, count):
+    """The check of a whole season is longer than a tool result may be. The model still gets
+    valid JSON, the chat records the concept as checked from the call's own input, the result
+    can be shown and the loop guard does not trip."""
+    _season_sized_check(monkeypatch, count)
+    enable(rt)
+    model = FakeModel(*build_script(rt))
+    _, answer = send_form(rt, model)
+    assert answer["status"] == "done"
+    assert [t["tool"] for t in answer["tools"]][-2:] == [
+        "vibesynergy_plan_concept_check",
+        "chat_function_result",
+    ]
+    assert all(t["ok"] for t in answer["tools"])
+    concept_id = last_concept(rt)
+    checked = chat_q.main_session(rt.engine)["function"]["checked"]
+    assert checked["concept"] == concept_id
+    shown = next(
+        b
+        for r in model.requests
+        for m in r["messages"]
+        if isinstance(m["content"], list)
+        for b in m["content"]
+        if b.get("type") == "tool_result" and "findings" in str(b["content"])
+    )["content"]
+    data = json.loads(shown)["data"]  # valid JSON, not cut
+    assert len(shown) <= runner_settings.load(rt).chat_tool_result_chars
+    assert data["counts"]["worth a look"] == count
+    assert "nl" not in str(data["findings"][0]["found"]) and data["rules"]["synthetic.check_0"]
+    if count > 100 or "more" in data:
+        assert data["more"]["findings_not_shown"] == count - len(data["findings"])

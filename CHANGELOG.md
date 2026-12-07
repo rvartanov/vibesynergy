@@ -19,6 +19,9 @@ The short "What changed" the portal shows after an update is in
   they are saved when you apply the plan. The separate Plan settings page is gone (its
   address opens the form). Without an AI coach the same form shows the plan the builder
   makes, to carry out or keep as a draft.
+- Chat: a full-season plan check no longer ends the turn with an error. The check result
+  reaches the AI coach as shorter, valid JSON (one Dutch/English sentence, rule texts once),
+  and the chat notes the checked concept from the call itself, so showing the plan works.
 - AI providers as in one list for all apps: Settings → AI coach offers Anthropic (Claude),
   OpenAI, Google (Gemini), xAI (Grok), OpenRouter and a local server, in that order. Google
   takes an API key; OpenRouter an API key or **Sign in with OpenRouter** (you approve
