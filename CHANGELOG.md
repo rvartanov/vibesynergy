@@ -25,6 +25,8 @@ The short "What changed" the portal shows after an update is in
   (a training, a planned session, a message, an alert) the weekday comes first: short in lists
   (`do 12-11-2026 19:30`, English `Thu 12-11-2026 19:30`), in full where there is room
   (`donderdag 12-11-2026`). Month names in dates (`12 nov`) are gone.
+- Dates always show two digits for the day and the month (#387): `09-12-2026`, with a weekday
+  `wo 09-12-2026` / `Wed 09-12-2026`, on every page and in mail and push texts.
 
 ## 0.1.0-beta.0.46 – 7-12-2026
 

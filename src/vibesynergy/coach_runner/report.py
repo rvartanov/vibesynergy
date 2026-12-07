@@ -1,4 +1,4 @@
-"""The report mail: the coach entry's text, a subject like "Coach weekreview - zo 1-11-2026"
+"""The report mail: the coach entry's text, a subject like "Coach weekreview - zo 01-11-2026"
 (with an en dash), and a link to the report in the portal where the athlete can reply or approve a
 proposal.
 

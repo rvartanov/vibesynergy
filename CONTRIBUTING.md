@@ -58,7 +58,7 @@ Small pull requests, one theme each; say in the description which checks you ran
 - Portal pages are plain ES modules without a build step; charts and maps are vendored
   (ECharts, MapLibre). The content security policy forbids `eval`.
 - User-facing strings are Dutch and English through i18n (`portal/static/i18n`), never
-  hard-coded. Dates are `d-m-yyyy`, times 24-hour, through `vibesynergy.core.user_datetime`.
+  hard-coded. Dates are `dd-mm-yyyy`, times 24-hour, through `vibesynergy.core.user_datetime`.
 - Setting up an integration (sources, calendars, mail, webhooks) goes through the portal, not
   the shell. Credentials are stored encrypted and never sent back to the page.
 - External writes (intervals.icu, Garmin, calendars) need verified ownership, retries and a
@@ -135,7 +135,7 @@ In a pull request:
 **A release** is made by `vibesynergy update` (and **Update now**) when it installs new
 commits: on a fresh clone of `main` it puts the next number with the day's date on top of
 `RELEASES` (with every item no release has yet), renames `## Unreleased` in CHANGELOG.md to
-`## <version> – <d-m-yyyy>` under a new empty `## Unreleased`, commits that as
+`## <version> – <dd-mm-yyyy>` under a new empty `## Unreleased`, commits that as
 `Release <version>`, tags it `v<version>` (the container workflow publishes it) and pushes
 both, then installs that commit. It prints `0.1.0-beta.0.3 → 0.1.0-beta.0.4` and the items.
 Several pull requests deployed at once make one release. A later deploy the same day installs
