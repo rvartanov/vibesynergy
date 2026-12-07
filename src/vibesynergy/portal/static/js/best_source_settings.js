@@ -1,6 +1,7 @@
 // Settings → System → Best source per measurement. Per metric: which sources deliver it,
 // the order in use (best first), which source the value comes from now, and buttons to move a
 // source up or down. A move saves at once; the next data update (derive) applies it.
+import { shortText, summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, metricLabel, sourceName, userDate } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -73,12 +74,12 @@ export async function bestSourceSettings(el, { stale, catalogue = {} }) {
     // Settings → System shows this inside a disclosure with the same title.
     el.innerHTML = `<h2 id="best-source-title" class="visually-hidden">${esc(t("Best source per measurement"))}</h2>
       <p class="sub">${esc(t("When several sources measure the same thing, the top one counts. A change is saved at once and applies at the next data update."))}</p>
-      ${groups.length ? groups.map(([gid, rows]) => `<details class="collapsible settings-inline-more" data-bs-group="${esc(gid)}"${open.has(gid) ? " open" : ""}><summary>${esc(t("{group} ({n})", { group: t(GROUP_NAMES[gid]), n: rows.length }))}</summary>
+      ${groups.length ? groups.map(([gid, rows]) => `<details class="collapsible settings-inline-more" name="best-source" data-bs-group="${esc(gid)}"${open.has(gid) ? " open" : ""}><summary>${esc(t("{group} ({n})", { group: t(GROUP_NAMES[gid]), n: rows.length }))} ${summarySpan(shortText(rows.map((m) => metricLabel(m.metric, catalogue)).join(", ")))}</summary>
         <ul class="bs-list">${rows.map(metricItem).join("")}</ul></details>`).join("")
         : `<p>${esc(t("Every measurement comes from one source, so there is nothing to choose."))}</p>`}
-      ${single.length ? `<details class="collapsible settings-inline-more"><summary>${esc(t("Measurements from one source ({n})", { n: single.length }))}</summary>
+      ${single.length ? `<details class="collapsible settings-inline-more" name="best-source"><summary>${esc(t("Measurements from one source ({n})", { n: single.length }))} ${summarySpan(shortText(single.map((m) => metricLabel(m.metric, catalogue)).join(", ")))}</summary>
         <ul class="bs-single">${single.map((m) => `<li>${esc(metricLabel(m.metric, catalogue))}: ${esc(sourceName(m.sources[0].id))}</li>`).join("")}</ul></details>` : ""}
-      ${config.length ? `<details class="collapsible settings-inline-more"><summary>${esc(t("Older rules in the config file"))}</summary>
+      ${config.length ? `<details class="collapsible settings-inline-more" name="best-source"><summary>${esc(t("Older rules in the config file"))} ${summarySpan(t("{n} rules", { n: config.length }))}</summary>
         <p class="sub">${esc(t("These rules cover a whole group and take effect after a restart. An order chosen above comes first."))}</p>
         <ul>${config.map(([prefix, order]) => `<li><code>${esc(prefix || "*")}</code>: ${esc(order.map(sourceName).join(", "))}</li>`).join("")}</ul>
         <button class="btn" type="button" data-bs-config-reset>${esc(t("Remove these rules"))}</button>
