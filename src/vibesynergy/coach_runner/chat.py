@@ -920,7 +920,11 @@ def tool_item(
     if name.startswith("vibesynergy_plan_concept"):
         concept = data.get("concept") if isinstance(data.get("concept"), dict) else {}
         found = concept.get("id") or data.get("concept_id")
-        if isinstance(found, int):
+        if not isinstance(found, int):
+            # Never only from the result: a long one reaches the model cut, and the call's own
+            # input names the concept as well.
+            found = (args or {}).get("concept_id")
+        if isinstance(found, int) and not isinstance(found, bool):
             item["concept"] = found
     return item
 
