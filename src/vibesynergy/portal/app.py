@@ -43,7 +43,10 @@ from vibesynergy.portal import share
 from vibesynergy.portal.api import build_router, tile_cache, tile_cache_enabled, tile_url
 from vibesynergy.portal.caldav_api import build_caldav_router
 from vibesynergy.portal.chat_api import build_chat_router
-from vibesynergy.portal.coach_runner_api import build_coach_runner_router
+from vibesynergy.portal.coach_runner_api import (
+    build_coach_runner_router,
+    build_signin_callback_router,
+)
 from vibesynergy.portal.hosts import allowed_hosts, redirect_target
 from vibesynergy.portal.runsynergy_api import build_runsynergy_router
 from vibesynergy.portal.settings_api import build_settings_router
@@ -298,6 +301,8 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
         from vibesynergy.portal.auth_api import build_auth_router
 
         app.include_router(build_auth_router(rt))
+        # A provider's sign-in comes back here (#399); never in share mode.
+        app.include_router(build_signin_callback_router(rt))
 
         @app.get("/login", include_in_schema=False)
         def login_page() -> HTMLResponse:

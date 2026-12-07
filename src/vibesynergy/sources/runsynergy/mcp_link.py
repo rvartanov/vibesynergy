@@ -19,16 +19,14 @@ code or token.
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
-import secrets as pysecrets
 import time
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
 import httpx2
 
+from vibesynergy.core import oauth_pkce
+from vibesynergy.core.oauth_pkce import secure_url
 from vibesynergy.core.secrets import SecretStore
 
 STORE = "runsynergy"
@@ -40,17 +38,11 @@ SERVER, CLIENT, TOKENS, LOGIN, ACCOUNT = (
     "mcp_account",
 )
 CLIENT_NAME = "VibeSynergy"
-LOGIN_TTL_S = 15 * 60
-REFRESH_MARGIN_S = 120
 TIMEOUT_S = 20.0
 
-
-class LinkError(ValueError):
-    """A step of linking failed. ``code`` is what the page translates."""
-
-    def __init__(self, code: str, message: str | None = None) -> None:
-        super().__init__(message or code)
-        self.code = code
+# A step of linking failed; ``code`` is what the page translates. The shared sign-in
+# machinery (``core.oauth_pkce``, #399) raises the same class.
+LinkError = oauth_pkce.OAuthError
 
 
 def store_for(secrets_dir) -> SecretStore:
@@ -73,26 +65,7 @@ def clean_server(url: str) -> str:
     return f"https://{parts.netloc}"
 
 
-def _json(response: httpx2.Response) -> dict[str, Any]:
-    try:
-        body = response.json()
-    except ValueError:
-        return {}
-    return body if isinstance(body, dict) else {}
-
-
-LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
-
-
-def secure_url(value: Any) -> bool:
-    """An endpoint VibeSynergy may send a browser or a code to: https, or plain http on
-    this machine only (a local test server)."""
-    if not isinstance(value, str):
-        return False
-    parts = urlsplit(value)
-    if not parts.hostname or parts.username or parts.password:
-        return False
-    return parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in LOCAL_HOSTS)
+_json = oauth_pkce.json_body
 
 
 def discover(base: str, client: httpx2.Client) -> dict[str, Any]:
@@ -169,25 +142,13 @@ def start(store: SecretStore, server_url: str, redirect_uri: str, client=None) -
     finally:
         if own:
             client.close()
-    state = pysecrets.token_urlsafe(32)
-    verifier = pysecrets.token_urlsafe(64)
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
-    store.set(
-        LOGIN,
-        {
-            "state": state,
-            "verifier": verifier,
-            "redirect_uri": redirect_uri,
-            "server": server,
-            "created": time.time(),
-        },
-    )
+    pending = oauth_pkce.begin(store, LOGIN, redirect_uri=redirect_uri, extra={"server": server})
     params = {
         "response_type": "code",
         "client_id": registered["client_id"],
         "redirect_uri": redirect_uri,
-        "state": state,
-        "code_challenge": challenge.rstrip(b"=").decode(),
+        "state": pending["state"],
+        "code_challenge": pending["challenge"],
         "code_challenge_method": "S256",
         "resource": server["resource"],
     }
@@ -200,42 +161,23 @@ def _token_request(
     server: dict[str, Any], form: dict[str, str], client: httpx2.Client
 ) -> dict[str, Any]:
     try:
-        reply = client.post(server["token_endpoint"], data=form)
-    except httpx2.HTTPError:
-        raise LinkError("network", "RunSynergy could not be reached") from None
-    body = _json(reply)
-    if reply.status_code != 200 or not body.get("access_token"):
-        if body.get("error") == "invalid_grant" or reply.status_code in (400, 401):
-            raise LinkError("reauth", "Link RunSynergy again under Settings → Sources")
-        raise LinkError("token_failed", "RunSynergy did not hand out a token")
-    return body
+        return oauth_pkce.token_request(server["token_endpoint"], form, client, who="RunSynergy")
+    except LinkError as exc:
+        if exc.code == "reauth":
+            raise LinkError("reauth", "Link RunSynergy again under Settings → Sources") from None
+        raise
 
 
 def _save_tokens(store: SecretStore, body: dict[str, Any], previous: dict | None = None) -> dict:
-    tokens = {
-        "access_token": body["access_token"],
-        # A rotated refresh token replaces the old one, which RunSynergy no longer accepts.
-        "refresh_token": body.get("refresh_token") or (previous or {}).get("refresh_token"),
-        "expires_at": time.time() + float(body.get("expires_in") or 3600),
-    }
-    store.set(TOKENS, tokens)
-    return tokens
+    # A rotated refresh token replaces the old one, which RunSynergy no longer accepts.
+    return oauth_pkce.save_tokens(store, TOKENS, body, previous)
 
 
 def complete(
     store: SecretStore, redirect_uri: str, code: str, state: str, iss: str = "", client=None
 ) -> dict[str, Any]:
     """The callback: check state (and the issuer when sent), trade the code for tokens."""
-    pending = store.get(LOGIN)
-    store.delete(LOGIN)  # one use, whatever happens next
-    if (
-        not pending
-        or not state
-        or not hmac.compare_digest(str(pending["state"]), state)
-        or time.time() - float(pending["created"]) > LOGIN_TTL_S
-        or pending["redirect_uri"] != redirect_uri
-    ):
-        raise LinkError("state_invalid", "This sign-in has expired; start again")
+    pending = oauth_pkce.take_pending(store, LOGIN, state, redirect_uri=redirect_uri)
     server = pending["server"]
     if iss and iss.rstrip("/") != str(server["issuer"]).rstrip("/"):
         raise LinkError("state_invalid", "The sign-in came back from another server")
@@ -277,22 +219,16 @@ def server_of(store: SecretStore) -> dict[str, Any] | None:
 def access_token(store: SecretStore, *, rejected: str | None = None, client=None) -> str:
     """A valid access token. Refreshed (and saved, with the rotated refresh token) under the
     lock when it is about to expire, or when RunSynergy just ``rejected`` this one."""
-    with store.lock(TOKENS):
-        tokens = store.get(TOKENS)
-        server = store.get(SERVER)
-        if not tokens or not server:
-            raise LinkError("not_linked", "RunSynergy's MCP is not linked")
-        fresh = tokens["expires_at"] - time.time() > REFRESH_MARGIN_S
-        # Another process may have refreshed already: only a rejected *current* token counts.
-        if fresh and (rejected is None or rejected != tokens["access_token"]):
-            return tokens["access_token"]
-        if not tokens.get("refresh_token"):
-            raise LinkError("reauth", "Link RunSynergy again under Settings → Sources")
+    server = store.get(SERVER)
+    if not server:
+        raise LinkError("not_linked", "RunSynergy's MCP is not linked")
+
+    def refresh(tokens: dict[str, Any]) -> dict[str, Any]:
         registered = store.get(CLIENT) or {}
         own = client is None
-        client = client or http_client()
+        http = client or http_client()
         try:
-            body = _token_request(
+            return _token_request(
                 server,
                 {
                     "grant_type": "refresh_token",
@@ -300,12 +236,24 @@ def access_token(store: SecretStore, *, rejected: str | None = None, client=None
                     "client_id": registered.get("client_id", ""),
                     "resource": server["resource"],
                 },
-                client,
+                http,
             )
         finally:
             if own:
-                client.close()
-        return _save_tokens(store, body, tokens)["access_token"]
+                http.close()
+
+    try:
+        return oauth_pkce.access_token(
+            store,
+            TOKENS,
+            refresh,
+            rejected=rejected,
+            missing=LinkError("not_linked", "RunSynergy's MCP is not linked"),
+        )
+    except LinkError as exc:
+        if exc.code == "reauth":
+            raise LinkError("reauth", "Link RunSynergy again under Settings → Sources") from None
+        raise
 
 
 def remember_account(store: SecretStore, clubs: list[dict[str, Any]]) -> None:
@@ -341,20 +289,17 @@ def disconnect(store: SecretStore, client=None) -> None:
         registered = store.get(CLIENT) or {}
         if tokens.get("refresh_token") and server.get("revocation_endpoint"):
             own = client is None
-            client = client or http_client()
+            http = client or http_client()
             try:
-                client.post(
+                # Best effort: forgotten here anyway; RunSynergy lets an unused link expire.
+                oauth_pkce.revoke(
                     server["revocation_endpoint"],
-                    data={
-                        "token": tokens["refresh_token"],
-                        "token_type_hint": "refresh_token",
-                        "client_id": registered.get("client_id", ""),
-                    },
+                    tokens["refresh_token"],
+                    registered.get("client_id", ""),
+                    http,
                 )
-            except httpx2.HTTPError:
-                pass  # forgotten here anyway; RunSynergy lets an unused link expire
             finally:
                 if own:
-                    client.close()
+                    http.close()
         for name in (TOKENS, SERVER, LOGIN, ACCOUNT):
             store.delete(name)

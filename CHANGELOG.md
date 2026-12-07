@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Sign in instead of pasting a key (#399): Coach → Settings → AI providers → OpenAI has
+  **Sign in**. Your AI coach then runs on your ChatGPT plan instead of API credits; the run
+  log and cost report say "included in your plan". On another device than the server you
+  paste the address the browser lands on after signing in. **Unlink** revokes it. The model
+  list comes from your account. Anthropic does not allow other apps to offer sign-in, so it
+  stays an API key there unless the installer has Anthropic's approval (INSTALL.md).
 - Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the
   models your provider offers, fetched with your own key, newest first with their names,
   with a refresh button and when the list was fetched. When the provider can't be reached

@@ -143,6 +143,59 @@ made earlier keeps working when you switch. When the address you choose for shar
 only reachable inside your own network (a tailnet name, a private range), Settings warns you
 before saving; the choice stays yours.
 
+## Signing in to an AI provider instead of an API key (optional)
+
+The AI coach inside VibeSynergy (Coach → Settings) runs on an API key per provider. For some
+providers it can also run on your own account: **Sign in** next to the key field (#399). A
+linked account wins over the key; **Unlink** removes it again. Tokens are kept encrypted
+like the keys and never shown.
+
+**OpenAI: works without any setup.** OpenAI offers "Sign in with ChatGPT" with *ChatGPT plan
+usage* to open-source and locally hosted apps (a preview;
+[developers.openai.com/siwc](https://developers.openai.com/siwc/token-sharing-open-source)).
+VibeSynergy registers itself at the first sign-in and gets its own client id from OpenAI; no
+id of another product is used. What to know:
+
+- It needs a ChatGPT plan that allows this (Plus or Pro), and your consent to "use your
+  ChatGPT plan" in the sign-in. The AI coach's use then counts against that plan, with the
+  limits you set at [chatgpt.com/settings/usage](https://chatgpt.com/settings/usage); the
+  cost report shows those runs as "included in your plan", and the monthly dollar limit
+  covers API-key runs only.
+- OpenAI only sends the browser back to `http://127.0.0.1:<port>/auth/callback` on the
+  computer the browser runs on. When you use the portal on the computer it runs on
+  (`http://127.0.0.1:8447`), that just works. From another device the page after signing in
+  will not load: copy its whole address from the address bar and paste it into the field
+  the portal shows. OpenAI's documentation does not describe this paste step (its own way
+  for a server is to sign in on your computer and copy the credentials over); it uses the
+  same address and code exchange, but it is not a documented route.
+- The token works on OpenAI's Responses API only, streamed, without a few request fields;
+  which models you get is your account's own list. Unlinking revokes the sign-in at OpenAI;
+  you can also disconnect it in your ChatGPT settings.
+- To switch it off: `[coach_runner.signin.openai] enabled = false` in the config.
+
+**Anthropic: not offered to other apps.** Anthropic does not allow other apps to offer
+sign-in with a Claude account or to use Free, Pro, Max or Ultra plan credentials, unless
+Anthropic approved that beforehand
+([Claude Code legal and compliance](https://code.claude.com/docs/en/legal-and-compliance),
+[Agent SDK overview](https://code.claude.com/docs/en/agent-sdk/overview)). VibeSynergy ships
+no client id or endpoints for it, so the card says sign-in is not set up and you use an API
+key. Only an installer who has Anthropic's written approval and a client registration of
+their own fills in what Anthropic gave them; the redirect address to register is
+`<your portal address>/auth/callback`:
+
+```toml
+[coach_runner.signin.anthropic]
+client_id = "<the client id Anthropic issued to you>"
+authorize_url = "https://…"
+token_url = "https://…"
+revocation_url = "https://…"   # optional
+scopes = "…"
+base_url = "https://…"         # optional: another API address
+```
+
+The same keys can override OpenAI's defaults (`client_id` for a client id you requested from
+OpenAI, the endpoints for a test server). xAI offers no sign-in to other apps; it takes a key.
+
 ## Problems
 
 | What you see | What to do |

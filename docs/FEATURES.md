@@ -868,7 +868,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 
 - **AI coach inside VibeSynergy** on your own API key (Anthropic, OpenAI, xAI or a local
   server; any of them works just as well: nothing a model reads names a model or provider,
-  and what a provider lacks, such as thinking settings or prompt caching, is left out),
+  and what a provider lacks, such as thinking settings or prompt caching, is left out), or
+  on your own account by signing in where the provider allows it (#399): OpenAI's "Sign in
+  with ChatGPT" uses your ChatGPT plan instead of API credits (Anthropic only with an
+  installer's own approved registration; see [INSTALL.md](../INSTALL.md)),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule, model and
   reasoning level, a monthly cost cap with warnings.

@@ -39,10 +39,13 @@ from vibesynergy.coach_runner import (
 )
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
+    PLAN,
+    SIGNED_OUT,
     AnthropicClient,
     ModelClient,
     ModelError,
     OpenAICompatClient,
+    ResponsesClient,
     request_options,
 )
 from vibesynergy.coach_runner.model import capabilities as model_capabilities
@@ -622,6 +625,9 @@ def _client(rt, client: ModelClient | None, provider: str = "anthropic") -> Mode
     """The model client for the task's provider, with its prompt-cache fields (#260)."""
     if client is not None:
         return client
+    linked = signed_in_client(rt, provider)
+    if linked is not None:
+        return linked
     key = runner_settings.api_key(rt, provider)
     if provider == "anthropic":
         if not key:
@@ -642,6 +648,31 @@ def _client(rt, client: ModelClient | None, provider: str = "anthropic") -> Mode
     return OpenAICompatClient(
         runner_settings.PROVIDER_URLS[provider], key, provider=provider, cache_key=caching.CACHE_KEY
     )
+
+
+def signed_in_client(rt, provider: str) -> ModelClient | None:
+    """The client for a provider the athlete signed in to (#399), which wins over its API
+    key; None when there is no such link."""
+    from vibesynergy.coach_runner import signin
+
+    if not signin.linked(rt, provider):
+        return None
+    cfg = signin.config(rt, provider)
+    token = signin.token_source(rt, provider)
+    try:
+        if cfg["api"] == "responses":
+            return ResponsesClient(cfg["base_url"], token)
+        return AnthropicClient(token=token, base_url=cfg.get("base_url") or None)
+    except ValueError as exc:  # the sign-in ended (refresh refused): sign in again
+        raise RunnerError(SIGNED_OUT, retry=False) from exc
+
+
+def run_cost(provider: str, model: Any, counts: dict[str, int], model_name: str | None) -> float:
+    """What a call cost in dollars: nothing on a local server, and nothing extra on a
+    signed-in account, whose use is part of the athlete's plan (#399)."""
+    if provider == "local" or getattr(model, "billing", None) == PLAN:
+        return 0.0
+    return pricing.cost_usd(counts, model_name)
 
 
 def run(
@@ -1020,7 +1051,9 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             }
         for key in pricing.COUNTERS:
             totals[key] += counts[key]
-        cost += 0.0 if provider == "local" else pricing.cost_usd(counts, model_name)
+        cost += run_cost(provider, model, counts, model_name)
+        if getattr(model, "billing", None) == PLAN:
+            harness["billing"] = PLAN  # the run log says "included in your plan"
         turns += 1
         stop = response.get("stop_reason")
         _save(

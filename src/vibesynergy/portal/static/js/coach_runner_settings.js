@@ -6,6 +6,7 @@ import { ApiError, get, post } from "./api.js";
 import { esc, number, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 import { modelNote, reasoningSpec, resolveLevel } from "./model_picker.js";
+import { signInUrl } from "./runsynergy_connect.js";
 import { bindAutosave } from "./settings_autosave.js";
 
 const JOBS = {
@@ -95,8 +96,60 @@ const TTL_CHOICES = [
   ["5m", N("5 minutes")],
 ];
 
+// Sign in instead of a key (#399): what came back (?signin= on the page address), and why a
+// sign-in cannot start. Codes and tokens never reach the page.
+const SIGNIN_OUTCOME = {
+  ok: N("Signed in. Your AI coach now uses this account instead of the API key."),
+  denied: N("The sign-in was cancelled."),
+  state_invalid: N("This sign-in has expired; start again"),
+  reauth: N("Sign in again"),
+  network: N("The provider could not be reached"),
+  token_failed: N("The provider did not hand out a token"),
+  register_failed: N("The provider did not register VibeSynergy"),
+  no_plan: N("Using your plan was not allowed in the sign-in"),
+};
+const SIGNIN_MISSING = {
+  no_client_id: N("Signing in is not set up for this provider. The installer can set it up (see INSTALL.md); until then, use an API key."),
+  no_endpoints: N("Signing in is not set up for this provider. The installer can set it up (see INSTALL.md); until then, use an API key."),
+  switched_off: N("Signing in is switched off for this provider."),
+};
+
+function signinHtml(p, data) {
+  const s = (data.signin || {})[p];
+  if (!s) return "";
+  if (s.linked) {
+    const used = s.last_used ? t("last used {when}", { when: userDateTime(s.last_used) }) : t("not used yet");
+    const manage = s.manage_url ? ` <a href="${esc(s.manage_url)}" target="_blank" rel="noopener noreferrer">${esc(t("Manage usage"))}</a>` : "";
+    return `<div class="settings-field" data-signin="${esc(p)}">
+      <p>${esc(t("Signed in · {used}", { used }))}</p>
+      <p class="sub">${esc(t("Used instead of the API key; the usage counts against your plan with the provider."))}${manage}</p>
+      <div class="settings-save"><button class="btn" type="button" data-signin-unlink="${esc(p)}">${esc(t("Unlink"))}</button></div>
+    </div>`;
+  }
+  if (!s.available) {
+    return `<p class="sub" data-signin="${esc(p)}">${esc(t(SIGNIN_MISSING[s.missing] || SIGNIN_MISSING.no_client_id))}</p>`;
+  }
+  return `<div class="settings-field" data-signin="${esc(p)}">
+    <div class="settings-save"><button class="btn primary" type="button" data-signin-start="${esc(p)}">${esc(t("Sign in"))}</button></div>
+    <p class="sub">${esc(t("Or sign in with your account instead of a key; the usage then counts against your plan with the provider."))}</p>
+    <div data-signin-paste="${esc(p)}" hidden></div>
+  </div>`;
+}
+
+// The second step when the portal runs on another machine than the browser: the provider
+// sends the browser to an address on this computer that does not open; paste it here.
+function pasteHtml(p, url) {
+  const id = `coach-runner-signin-${p}`;
+  return `<p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t("Open the sign-in page"))}</a></p>
+    <label for="${id}">${esc(t("Address after signing in"))}</label>
+    <input class="btn" id="${id}" type="url" autocomplete="off" spellcheck="false" aria-describedby="${id}-hint" placeholder="http://127.0.0.1:…/auth/callback?…">
+    <p class="sub" id="${id}-hint">${esc(t("After signing in, the page that opens will not load. Copy its whole address from the address bar and paste it here."))}</p>
+    <div class="settings-save"><button class="btn primary" type="button" data-signin-finish="${esc(p)}">${esc(t("Finish signing in"))}</button></div>`;
+}
+
 function providerHtml(p, data) {
   const set = (data.keys || {})[p];
+  const linked = ((data.signin || {})[p] || {}).linked;
   const id = `coach-runner-key-${p}`;
   const url = p === "local"
     ? `<label for="coach-runner-local-url">${esc(t("Address of the local server"))}</label>
@@ -104,10 +157,11 @@ function providerHtml(p, data) {
     : "";
   // Folded once set up; the first time, Anthropic is open so the first key is one step away.
   const open = !data.api_key_set && p === "anthropic";
-  const state = p === "local" && data.local_url ? data.local_url : set ? t("Key saved") : t("Not set");
+  const state = p === "local" && data.local_url ? data.local_url : linked ? t("Signed in") : set ? t("Key saved") : t("Not set");
   return `<details class="settings-field coach-task" name="coach-providers" data-autosave-skip${open ? " open" : ""}>
     <summary><strong>${esc(t(PROVIDER_NAMES[p] || p))}</strong> <span class="sub">${esc(state)}</span></summary>
     ${url}
+    ${signinHtml(p, data)}
     <label for="${id}">${esc(p === "local" ? t("API key (if the server asks for one)") : t("API key"))}</label>
     <input class="btn" id="${id}" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(set ? t("Saved. Type a new one to replace it.") : t("Not set"))}">
     <div class="settings-save"><button class="btn" type="button" data-key-save="${esc(p)}">${esc(t("Save key"))}</button>${set ? `<button class="btn" type="button" data-key-clear="${esc(p)}">${esc(t("Remove key"))}</button>` : ""}</div>
@@ -118,7 +172,7 @@ function providerHtml(p, data) {
 
 // Whether a provider can be asked for its list: a key, or the local server's address.
 function usable(p, data) {
-  return p === "local" ? Boolean(data.local_url) : Boolean((data.keys || {})[p]);
+  return p === "local" ? Boolean(data.local_url) : Boolean((data.keys || {})[p] || ((data.signin || {})[p] || {}).linked);
 }
 
 // The provider's model list (#295): when it was fetched, or why the known list shows.
@@ -245,7 +299,8 @@ function lastRunHtml(job, run, enabled) {
   const again = WITH_REPORT.includes(job)
     ? ` <span class="settings-save" data-autosave-skip>${run.entry_id ? `<button class="btn" type="button" data-runner-resend="${job}">${esc(t("Send again"))}</button>` : ""}<button class="btn" type="button" data-runner-test="${job}"${enabled ? "" : " disabled"}>${esc(t("Make again"))}</button></span>`
     : "";
-  return `${status} · ${when} · ${esc(dollars(run.cost_usd))}${report}${harnessNote(run.harness)}${mail}${again}`;
+  const cost = run.harness && run.harness.billing === "plan" ? t("included in your plan") : dollars(run.cost_usd);
+  return `${status} · ${when} · ${esc(cost)}${report}${harnessNote(run.harness)}${mail}${again}`;
 }
 
 function scheduleRowHtml(job, spec, canTest) {
@@ -418,7 +473,7 @@ function cardHtml(data) {
     <h2 id="coach-runner-title">${esc(t("Coach via API"))}</h2>
     <p class="sub">${esc(t("Let your AI coach run inside VibeSynergy on your own API key: the morning and evening advice, the Sunday week review and the line under a public activity. Each report comes by mail, and you can reply here."))}</p>
     <label class="check"><input type="checkbox" role="switch" name="enabled" aria-describedby="coach-runner-switch-hint"${data.enabled ? " checked" : ""}${data.api_key_set ? "" : " disabled"}> ${esc(t("Coach via API"))}</label>
-    <p class="sub" id="coach-runner-switch-hint">${esc(!data.api_key_set ? t("Add an API key first.") : data.enabled ? t("On: your AI coach runs here on your API key.") : t("Off until you switch it on."))}</p>
+    <p class="sub" id="coach-runner-switch-hint">${esc(!data.api_key_set ? t("Add an API key or sign in first.") : data.enabled ? t("On: your AI coach runs here on your API key.") : t("Off until you switch it on."))}</p>
     ${data.enabled ? `<div class="notice advice" role="note"><p>${esc(t("Turn off the routines in your AI app for the morning, the evening, the week review and after a workout. Otherwise your AI coach runs twice."))}</p></div>` : ""}
     <div class="settings-grid">
       <div class="settings-field">
@@ -435,7 +490,7 @@ function cardHtml(data) {
       </div>
     </div>
     <h3 class="settings-subhead">${esc(t("AI providers"))}</h3>
-    <p class="sub">${esc(t("Keys are kept encrypted and never shown again. OpenAI and xAI do not let other apps sign in with your ChatGPT or Grok account, so those take an API key."))}</p>
+    <p class="sub">${esc(t("Keys and sign-ins are kept encrypted and never shown again. Where a provider allows it, you can sign in with your account instead of a key."))}</p>
     <div class="settings-grid">${(data.providers || []).map((p) => providerHtml(p, data)).join("")}</div>
     <h3 class="settings-subhead">${esc(t("Tasks"))}</h3>
     <p class="sub">${esc(t("Each task can be switched on or off and has its own model. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
@@ -444,6 +499,7 @@ function cardHtml(data) {
     ${datalistsHtml(data)}
     <h3 class="settings-subhead">${esc(t("This month"))}</h3>
     <p>${esc(usageLine(data))}</p>
+    ${Object.values(data.signin || {}).some((x) => x.linked) ? `<p class="sub">${esc(t("Runs on a signed-in account are included in your plan with the provider and count as $0 here; the monthly limit covers runs on an API key."))}</p>` : ""}
     <progress max="1" value="${esc(String(share))}" aria-label="${esc(t("Share of the monthly limit used"))}"></progress>
     <h3 class="settings-subhead">${esc(t("Cache and cost"))}</h3>
     <p class="sub">${esc(t("Every run starts with the same text about you and the tools. Read from the cache it costs a fraction; written again it costs more than once. A smaller model for a light task makes it cheaper."))}</p>
@@ -525,6 +581,7 @@ function draw(el, stale, data) {
   });
   cleanups.set(el, () => autosave.unbind());
   bindModelPicker(el, data, say);
+  bindSignin(el, say, redraw);
   // The daily limit (#169): the tick box saves at once, the number with its Save button.
   const saveLimit = async (changes, focus) => {
     try {
@@ -609,6 +666,82 @@ function draw(el, stale, data) {
         el.querySelector("[data-runner-status]").textContent = t("Key removed.");
       } catch (error) {
         say(t(error.message));
+      }
+    });
+  }
+}
+
+// Sign in instead of a key (#399). On this computer's own 127.0.0.1 address the provider
+// sends the browser back by itself; otherwise the sign-in opens in a new tab and the address
+// it lands on is pasted here. Unlink asks once (it touches access).
+function bindSignin(el, say, redraw) {
+  const outcome = new URLSearchParams(location.hash.split("?")[1] || "").get("signin");
+  if (outcome) {
+    say(t(SIGNIN_OUTCOME[outcome] || N("The sign-in did not finish. Try again.")));
+    history.replaceState(null, "", location.pathname + location.search + "#/coach/settings");
+  }
+  for (const button of el.querySelectorAll("[data-signin-start]")) {
+    button.addEventListener("click", async () => {
+      const provider = button.dataset.signinStart;
+      button.disabled = true;
+      try {
+        const { data } = await post("coach-runner/signin/start", { provider });
+        const url = signInUrl(data.url, window.location.origin);
+        if (!url) throw new Error("The sign-in address must start with https://");
+        if (data.mode === "auto") {
+          window.location.assign(url);
+          return;
+        }
+        const box = el.querySelector(`[data-signin-paste="${provider}"]`);
+        box.innerHTML = pasteHtml(provider, url);
+        box.hidden = false;
+        box.querySelector("a")?.focus();
+        bindFinish(box, provider);
+      } catch (error) {
+        say(t(error.message));
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+  const bindFinish = (box, provider) => {
+    const finish = box.querySelector(`[data-signin-finish="${provider}"]`);
+    const input = box.querySelector("input");
+    finish.addEventListener("click", async () => {
+      input.removeAttribute("aria-invalid");
+      if (!input.value.trim()) {
+        input.setAttribute("aria-invalid", "true");
+        input.focus();
+        say(t("Paste the address first."));
+        return;
+      }
+      finish.disabled = true;
+      try {
+        const { data: next } = await post("coach-runner/signin/paste", { address: input.value.trim() });
+        input.value = "";
+        redraw(next);
+        el.querySelector("[data-runner-status]").textContent = t(SIGNIN_OUTCOME.ok);
+      } catch (error) {
+        input.setAttribute("aria-invalid", "true");
+        say(t(error.message));
+        finish.disabled = false;
+      }
+    });
+  };
+  for (const button of el.querySelectorAll("[data-signin-unlink]")) {
+    button.addEventListener("click", async () => {
+      if (!window.confirm(t("Unlink this account? Your AI coach then uses the API key, if one is saved."))) return;
+      button.disabled = true;
+      try {
+        const { data: next } = await post("coach-runner/signin/unlink", { provider: button.dataset.signinUnlink });
+        redraw(next);
+        const done = next.unlinked && next.unlinked.revoked
+          ? t("Unlinked. The provider no longer gives VibeSynergy access.")
+          : t("Unlinked here. To end the access at the provider too, disconnect VibeSynergy in your account settings there.");
+        el.querySelector("[data-runner-status]").textContent = done;
+      } catch (error) {
+        say(t(error.message));
+        button.disabled = false;
       }
     });
   }
