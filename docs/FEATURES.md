@@ -872,8 +872,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   server; any of them works just as well: nothing a model reads names a model or provider,
   and what a provider lacks, such as thinking settings or prompt caching, is left out),
   off until you switch it on: morning advice, evening review, week review, race brief,
-  check-in, injury and threshold tasks, each with its own switch, schedule and model, a
-  monthly cost cap with warnings.
+  check-in, injury and threshold tasks, each with its own switch, schedule, model and
+  reasoning level, a monthly cost cap with warnings.
 - **Chat with the AI coach** (#382): the speech-bubble button in the header of every page
   opens one ongoing conversation, full screen on a phone and a side panel on a computer;
   the page stays underneath. The AI coach knows the page you write from, today's advice
@@ -888,12 +888,22 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
   read it with `vibesynergy_chat_history`.
+- **Model picker** (Settings → AI coach → Tasks, #295, #291): the model comes from the
+  provider's own list, fetched with your key, newest first with the provider's display name,
+  kept for 12 hours, with a refresh button and the time of the last fetch. When a fetch fails
+  the last list stays and the page says so; before the first fetch it shows the models
+  VibeSynergy knows, and you can always type a name (a server without a list). A model that
+  left the list is marked; on save a model that is not in a fetched list is refused. The
+  reasoning level per task (off, low, medium, high, extra high, maximum) shows only the
+  levels the chosen model takes and is hidden for a model without one; each task has a
+  default (more for plan revision and the reviews, less for the daily advice and the chat,
+  least for the line under a public activity), and the cost report shows the level per task.
 - **Cache and cost** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,
   from how close your runs follow each other) and kept warm in your active hours only when a
   next run is expected and that costs less than writing it again (Anthropic). OpenAI, xAI
-  and a local server cache the same stable start on their own. A report per task shows the
-  runs, input, cache written and read, the cost, the share from the cache and what keeping
+  and a local server cache the same stable start on their own. A report per task and
+  reasoning level shows the runs, input, cache written and read, the cost, the share from the cache and what keeping
   it warm cost and saved; AI apps read it with `vibesynergy_model_runs` (`ai_coach`).
 - **Contact window** (Settings → AI coach, default 07:00–23:00): when any AI coach may reach
   you. Outside it your AI coach still makes its advice and you see it in the portal, but
@@ -997,6 +1007,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   additions go in a private article that names the product article it supplements; it never
   replaces a product article or rule, and the booklet and the export print its rules after
   the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.
+  **Long distance, ultra and fuelling (#286).** Three methods the AI coach applies when it
+  plans and advises, each with the evidence behind it: `ultra-method` (trail and ultra
+  running: reading the race, time on feet, back-to-backs, climbing and descending, the longest
+  session per distance; evidence in `evidence-ultra-trail`), `time-crunched-method` (a long
+  distance on a fixed weekly hours budget, with variants for a finish goal, a busy job and a
+  short distance on few hours; evidence in `evidence-time-efficient-training`) and
+  `fuelling-method` (carbohydrate per hour by duration and sport, a step-by-step gut training,
+  sweat test and sodium, a race-day plan and what to do about stomach trouble; evidence in
+  `evidence-ultra-fuelling`). They arrive with `vibesynergy kb sync`; the plan builder's own
+  methods are unchanged.
   A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or

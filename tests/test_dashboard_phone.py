@@ -140,6 +140,12 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
             # The check-in follows the advice and starts in the first screen; it may scroll.
             assert checkin["y"] >= today_bottom, (checkin, today)
             assert checkin["y"] + 48 <= first_screen, (checkin, first_screen)
+            # The tab row (Today / Diary) sits above the page, as on every page.
+            tabs_box = page.locator("nav.home-tabs").bounding_box()
+            view_box = page.locator("#view").bounding_box()
+            assert tabs_box is not None and view_box is not None
+            assert tabs_box["y"] + tabs_box["height"] <= view_box["y"] + 1, (tabs_box, view_box)
+            dashboard_tabs_top = tabs_box["y"]
             # The tiles in the athlete's order (#247): advice, check-in, recovery, form,
             # the week and what is coming up; complaints only with open complaints.
             tops = page.evaluate(
@@ -241,6 +247,15 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
             assert notice["y"] >= brand["y"] + brand["height"], (brand, notice)
             assert notice["x"] + notice["width"] <= PHONE["width"], notice
             page.screenshot(path=str(tmp_path / "phone-header-notice.png"))
+            # The Diary has its tab row in the same place: above the view, same position.
+            page.evaluate("() => document.querySelector('.header-warn-notices')?.remove()")
+            page.goto(base + "/#/diary", wait_until="domcontentloaded")
+            page.locator("nav.home-tabs a[aria-current]").wait_for(timeout=20000)
+            diary_tabs = page.locator("nav.home-tabs").bounding_box()
+            diary_view = page.locator("#view").bounding_box()
+            assert diary_tabs is not None and diary_view is not None
+            assert diary_tabs["y"] + diary_tabs["height"] <= diary_view["y"] + 1
+            assert abs(diary_tabs["y"] - dashboard_tabs_top) <= 1, (diary_tabs, dashboard_tabs_top)
             browser.close()
     finally:
         rt.close()

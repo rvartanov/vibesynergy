@@ -74,7 +74,7 @@ Athlete-facing copy also follows the communication rule in `CONTRIBUTING.md`.
 | Direct save | Edits save on change. No reason-for-change field. Draft and activate stay different actions | NN/g: error prevention; user control. Communication rule |
 | Missing data | Absence is `—` with an explanation. It is never stored or shown as zero | NN/g: visibility of system status; error prevention |
 | Refresh | Keep the last useful result, name its evidence time, and say when a newer fetch failed | NN/g: visibility of system status. WCAG 4.1.3 status messages |
-| Language and dates | User-facing strings are Dutch and English through i18n. Dates and times use `vibesynergy.core.user_datetime` (`d-m-yyyy HH:mm`; clock times and chart axes have no seconds, durations, laps and splits keep them) | WCAG 3.1.1 language of page. NN/g: match the real world |
+| Language and dates | User-facing strings are Dutch and English through i18n. Dates and times use `vibesynergy.core.user_datetime` (`dd-mm-yyyy HH:mm`; clock times and chart axes have no seconds, durations, laps and splits keep them) | WCAG 3.1.1 language of page. NN/g: match the real world |
 | Charts and zones | Direct labels, a data table, and stable Z1…Zn swatches. Colour is an extra channel | WCAG 1.4.1 use of colour. See section 5 |
 
 Recorded deviations from a cited source:

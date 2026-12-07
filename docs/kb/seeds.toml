@@ -353,6 +353,47 @@ title = "Seizoensmethode: regels van de seizoenslaag"
 topic = "season-method"
 grade = "C"
 
+[[article]]
+slug = "ultra-method"
+file = "kb/ultra-method.md"
+title = "Ultramethode: trail- en ultralopen"
+topic = "ultra-running"
+grade = "C"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3K"
+citation = "Koop J, Rutberg J. Training Essentials for Ultrarunning. VeloPress, 2016."
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3M"
+citation = "House S, Johnston S, Jornet K. Training for the Uphill Athlete: A Manual for Mountain Runners and Ski Mountaineers. Patagonia Books, 2019."
+
+[[article]]
+slug = "time-crunched-method"
+file = "kb/time-crunched-method.md"
+title = "Lange afstand met weinig tijd: methode met een vast urenbudget"
+topic = "time-efficient-training"
+grade = "C"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3N"
+citation = "Fink D. Be IronFit: Time-Efficient Training Secrets for Ultimate Fitness (3rd ed.). Lyons Press, 2016."
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3P"
+citation = "Dixon M. Fast-Track Triathlete. VeloPress, 2017."
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3Q"
+citation = "Carmichael C, Rutberg J. The Time-Crunched Triathlete. VeloPress, 2010."
+
+[[article]]
+slug = "fuelling-method"
+file = "kb/fuelling-method.md"
+title = "Voedingsmethode: lange sessies en wedstrijden"
+topic = "fuelling"
+grade = "B"
+
 # --- Workouts ---
 
 [[article]]
@@ -1666,6 +1707,85 @@ doi = "10.1123/japa.2015-0021"
 url = "https://doi.org/10.1123/japa.2015-0021"
 
 [[article]]
+slug = "evidence-time-efficient-training"
+file = "kb/evidence-time-efficient-training.md"
+title = "Tijdzuinig trainen voor duursport: wat het onderzoek laat zien"
+topic = "time-efficient-training"
+grade = "C"
+
+[[article.rules]]
+id = "TIME-1"
+grade = "A"
+text = "Met weinig uren blijft de intensiteit en zakt het volume: één à twee kwaliteitssessies per week houden of verhogen het niveau. Lange intervallen (3–8 min) en drempelwerk hebben de voorkeur boven korte sprints."
+
+[[article.rules]]
+id = "TIME-2"
+grade = "C"
+text = "Voor de lange afstand (halve en hele triatlon, marathon, ultra) vervangt intensiteit de lange sessie niet: per sport blijft een lange sessie die naar de afstand groeit, zo nodig om de week. Bij tijdgebrek gaan eerst korte rustige sessies, niet de lange sessie en niet de ene kwaliteitssessie."
+
+[[article.rules]]
+id = "TIME-3"
+grade = "C"
+text = "Het weekbudget is wat de atleet echt kan halen (werk, gezin, agenda). Gemiste sessies worden niet ingehaald; lukt het plan twee weken op rij niet, dan stelt de coach een lager budget of een passend doel voor."
+
+[[article.rules]]
+id = "TIME-4"
+grade = "C"
+text = "Meer intensiteit in minder uren vraagt meer herstel: hooguit twee harde dagen (TID-3), en bij slechte slaap of veel stress gaat de harde sessie eerst (SLEEP-2, LOAD-4)."
+
+[[article.rules]]
+id = "TIME-5"
+grade = "C"
+text = "In een drukke periode houden twee korte sessies per sport per week, met wat intensiteit, het duurniveau ongeveer vast (tot zo'n 15 weken); een drukke week is geen verloren week."
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3R"
+citation = "Milanović Z, Sporiš G, Weston M. Effectiveness of high-intensity interval training (HIT) and continuous endurance training for VO2max improvements: a systematic review and meta-analysis of controlled trials. Sports Med 2015;45:1469–1481."
+doi = "10.1007/s40279-015-0365-0"
+url = "https://doi.org/10.1007/s40279-015-0365-0"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3S"
+citation = "Rosenblat MA, Perrotta AS, Thomas SG. Effect of high-intensity interval training versus sprint interval training on time-trial performance: a systematic review and meta-analysis. Sports Med 2020;50:1145–1161."
+doi = "10.1007/s40279-020-01264-1"
+url = "https://doi.org/10.1007/s40279-020-01264-1"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3T"
+citation = "Gibala MJ, Little JP, van Essen M, et al. Short-term sprint interval versus traditional endurance training: similar initial adaptations in human skeletal muscle and exercise performance. J Physiol 2006;575:901–911."
+doi = "10.1113/jphysiol.2006.112094"
+url = "https://doi.org/10.1113/jphysiol.2006.112094"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3V"
+citation = "Laursen PB, Jenkins DG. The scientific basis for high-intensity interval training: optimising training programmes and maximising performance in highly trained endurance athletes. Sports Med 2002;32:53–73."
+doi = "10.2165/00007256-200232010-00003"
+url = "https://doi.org/10.2165/00007256-200232010-00003"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3W"
+citation = "Gulbin JP, Gaffney PT. Ultraendurance triathlon participation: typical race preparation of lower level triathletes. J Sports Med Phys Fitness 1999;39:12–15. PMID 10230162."
+url = "https://pubmed.ncbi.nlm.nih.gov/10230162/"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3X"
+citation = "Knechtle B, Wirth A, Rosemann T. Predictors of race time in male Ironman triathletes: physical characteristics, training, or prerace experience? Percept Mot Skills 2010;111:437–446."
+doi = "10.2466/05.25.PMS.111.5.437-446"
+url = "https://doi.org/10.2466/05.25.PMS.111.5.437-446"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3Y"
+citation = "Muñoz I, Seiler S, Bautista J, et al. Does polarized training improve performance in recreational runners? Int J Sports Physiol Perform 2014;9:265–272."
+doi = "10.1123/ijspp.2012-0350"
+url = "https://doi.org/10.1123/ijspp.2012-0350"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM3Z"
+citation = "Spiering BA, Mujika I, Sharp MA, Foulis SA. Maintaining physical performance: the minimal dose of exercise needed to preserve endurance and strength over time. J Strength Cond Res 2021;35:1449–1458."
+doi = "10.1519/JSC.0000000000003964"
+url = "https://doi.org/10.1519/JSC.0000000000003964"
+
+[[article]]
 slug = "evidence-training-load-injury"
 file = "kb/evidence-training-load-injury.md"
 title = "Training load, ACWR and injury"
@@ -1792,3 +1912,185 @@ id = "kbsrc_01M6BY0SH0PZB383GCYZERK9KF"
 citation = "Saugy J, Place N, Millet GY, et al. Alterations of neuromuscular function after the world's most challenging mountain ultra-marathon. PLoS One 2013;8:e65596. (Tor des Géants.)"
 doi = "10.1371/journal.pone.0065596"
 url = "https://doi.org/10.1371/journal.pone.0065596"
+
+[[article]]
+slug = "evidence-ultra-fuelling"
+file = "kb/evidence-ultra-fuelling.md"
+title = "Voeding en drinken bij ultra's en lange sessies: wat het onderzoek laat zien"
+topic = "fuelling"
+grade = "B"
+
+[[article.rules]]
+id = "UFUEL-1"
+grade = "B"
+text = "Ultralopen: 30–50 g koolhydraten per uur (binnen 150–400 kcal/u) is de basis. Wie het in training zonder klachten verdraagt, bouwt op naar 60–90 g/u. Een hogere hoeveelheid of een nieuw product komt nooit voor het eerst op de wedstrijddag. Voor de hele triatlon geldt FUEL-1."
+
+[[article.rules]]
+id = "UFUEL-2"
+grade = "B"
+text = "Boven ongeveer 60 g/u een mix van glucose of maltodextrine met fructose (ongeveer 1:0,5 tot 1:1). De vorm (drank, gel, chew, vast) maakt voor de opname weinig uit: de atleet kiest op smaak, maag en draagbaarheid. In lange ultra's hoort er hartig en vast eten bij, met wat eiwit."
+
+[[article.rules]]
+id = "UFUEL-3"
+grade = "B"
+text = "Darmtraining: de lange sessies van Build en de specifieke fase met de wedstrijdvoeding, op of rond wedstrijdinspanning, minstens twee weken en liefst de laatste 6–10 weken. Elke 1–2 weken ongeveer 10 g/u erbij zolang de klachtenscore (0–10) laag blijft; stijgt die, een stap terug."
+
+[[article.rules]]
+id = "UFUEL-4"
+grade = "C"
+text = "Drinken op dorst, met het eigen zweetverlies (FUEL-3) als maat; ongeveer 450–750 ml/u is een richtpunt, geen doel. Zwaarder worden tijdens een lange sessie of wedstrijd is een signaal van te veel drinken; zout voorkomt hyponatriëmie dan niet."
+
+[[article.rules]]
+id = "UFUEL-5"
+grade = "C"
+text = "Maagklachten onderweg: eerst de inspanning omlaag en koelen, dan kleiner en vaker eten en drinken. Na de sessie is het een signaal om de darmtraining geleidelijker te maken, niet om voeding te schrappen; bij aanhoudende klachten een sportdiëtist of arts."
+
+[[article.rules]]
+id = "UFUEL-6"
+grade = "B"
+text = "Geen ibuprofen of andere NSAID's tijdens lange wedstrijden en trainingen: ze gaven in een gerandomiseerde studie bij een ultra meer acute nierschade. Heeft de atleet pijnstilling nodig, dan bespreekt de coach waarom."
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM40"
+citation = "Costa RJS, Knechtle B, Tarnopolsky M, Hoffman MD. Nutrition for ultramarathon running: trail, track, and road. Int J Sport Nutr Exerc Metab 2019;29:130–140."
+doi = "10.1123/ijsnem.2018-0255"
+url = "https://doi.org/10.1123/ijsnem.2018-0255"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM41"
+citation = "Tiller NB, Roberts JD, Beasley L, et al. International Society of Sports Nutrition position stand: nutritional considerations for single-stage ultra-marathon training and racing. J Int Soc Sports Nutr 2019;16:50."
+doi = "10.1186/s12970-019-0312-9"
+url = "https://doi.org/10.1186/s12970-019-0312-9"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM42"
+citation = "Pfeiffer B, Stellingwerff T, Hodgson AB, et al. Nutritional intake and gastrointestinal problems during competitive endurance events. Med Sci Sports Exerc 2012;44:344–351."
+doi = "10.1249/MSS.0b013e31822dc809"
+url = "https://doi.org/10.1249/MSS.0b013e31822dc809"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM43"
+citation = "Thomas DT, Erdman KA, Burke LM. American College of Sports Medicine joint position statement. Nutrition and athletic performance. Med Sci Sports Exerc 2016;48:543–568."
+doi = "10.1249/MSS.0000000000000852"
+url = "https://doi.org/10.1249/MSS.0000000000000852"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM44"
+citation = "Rowlands DS, Houltham S, Musa-Veloso K, et al. Fructose-glucose composite carbohydrates and endurance performance: critical review and future perspectives. Sports Med 2015;45:1561–1576."
+doi = "10.1007/s40279-015-0381-0"
+url = "https://doi.org/10.1007/s40279-015-0381-0"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM45"
+citation = "Hearris MA, Pugh JN, Langan-Evans C, et al. 13C-glucose-fructose labeling reveals comparable exogenous CHO oxidation during exercise when consuming 120 g/h in fluid, gel, jelly chew, or coingestion. J Appl Physiol 2022;132:1394–1406."
+doi = "10.1152/japplphysiol.00091.2022"
+url = "https://doi.org/10.1152/japplphysiol.00091.2022"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM46"
+citation = "de Oliveira EP, Burini RC, Jeukendrup A. Gastrointestinal complaints during exercise: prevalence, etiology, and nutritional recommendations. Sports Med 2014;44(Suppl 1):S79–85."
+doi = "10.1007/s40279-014-0153-2"
+url = "https://doi.org/10.1007/s40279-014-0153-2"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM47"
+citation = "Stuempfle KJ, Hoffman MD. Gastrointestinal distress is common during a 161-km ultramarathon. J Sports Sci 2015;33:1814–1821."
+doi = "10.1080/02640414.2015.1012104"
+url = "https://doi.org/10.1080/02640414.2015.1012104"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM48"
+citation = "Jeukendrup AE. Training the gut for athletes. Sports Med 2017;47(Suppl 1):101–110."
+doi = "10.1007/s40279-017-0690-6"
+url = "https://doi.org/10.1007/s40279-017-0690-6"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM49"
+citation = "Hoffman MD, Stuempfle KJ. Sodium supplementation and exercise-associated hyponatremia during prolonged exercise. Med Sci Sports Exerc 2015;47:1781–1787."
+doi = "10.1249/MSS.0000000000000599"
+url = "https://doi.org/10.1249/MSS.0000000000000599"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM4A"
+citation = "Lipman GS, Shea K, Christensen M, et al. Ibuprofen versus placebo effect on acute kidney injury in ultramarathons: a randomised controlled trial. Emerg Med J 2017;34:637–642."
+doi = "10.1136/emermed-2016-206353"
+url = "https://doi.org/10.1136/emermed-2016-206353"
+
+[[article]]
+slug = "evidence-ultra-trail"
+file = "kb/evidence-ultra-trail.md"
+title = "Ultra- en traillopen: wat het onderzoek laat zien"
+topic = "ultra-running"
+grade = "C"
+
+[[article.rules]]
+id = "TRAIL-1"
+grade = "C"
+text = "Specifiek naar de wedstrijd: in de laatste 8–12 weken voor een trail- of ultra-A-wedstrijd lijken de lange sessies steeds meer op de wedstrijd (terrein, hoogtemeters per uur, ondergrond, uitrusting zoals rugzak en stokken, tijdstip en voeding). Wat in de wedstrijd zwaar is, komt in de training terug."
+
+[[article.rules]]
+id = "TRAIL-2"
+grade = "C"
+text = "Bergaf geleidelijk opbouwen: korte, rustige afdalingen vaker, eerder dan lang en zelden; een eerste blootstelling beschermt tegen schade bij de volgende. Spierpijn die na een afdaling langer dan twee dagen duurt, is het signaal om de volgende korter en later te plannen. In de laatste twee weken voor de wedstrijd zijn nieuwe lange afdalingen niet meer nodig."
+
+[[article.rules]]
+id = "TRAIL-3"
+grade = "C"
+text = "Op steile hellingen (ongeveer vanaf 25–30 % stijging) is krachtig wandelen meestal zuiniger dan rennen. Train het als vaardigheid in de lange sessies en het klimwerk, met stokken als de wedstrijd ze toestaat."
+
+[[article.rules]]
+id = "TRAIL-4"
+grade = "D"
+text = "Back-to-backs (twee lange dagen achter elkaar, de tweede korter of even lang, beide rustig) in Build en de specifieke fase, als de enkele lange loop niet verder hoeft te groeien; hooguit eens per 1–2 weken en niet in herstelweken. Per loop geldt LOAD-2."
+
+[[article.rules]]
+id = "TRAIL-5"
+grade = "D"
+text = "De langste sessie hoeft de wedstrijdduur niet te halen: tijd op de benen (richtlijnen per afstand in ultra-method) en back-to-backs volstaan. De coach kijkt naar het herstel erna; een sessie die dagen herstel kost, levert de volgende week minder op."
+
+[[article.rules]]
+id = "TRAIL-6"
+grade = "C"
+text = "Kracht en spieruithoudingsvermogen het hele seizoen: zware kracht (STR-1), kuit en voet (STR-3), en voor bergop en bergaf gericht spierwerk (belast traplopen of bergop wandelen, step-ups, excentrisch werk). Spieruithoudingswerk telt als zware beensessie (STR-2)."
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM4B"
+citation = "Knechtle B, Nikolaidis PT. Physiology and pathophysiology in ultra-marathon running. Front Physiol 2018;9:634."
+doi = "10.3389/fphys.2018.00634"
+url = "https://doi.org/10.3389/fphys.2018.00634"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM4C"
+citation = "Scheer V, Basset P, Giovanelli N, et al. Defining off-road running: a position statement from the Ultra Sports Science Foundation. Int J Sports Med 2020;41:275–284."
+doi = "10.1055/a-1096-0980"
+url = "https://doi.org/10.1055/a-1096-0980"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM4D"
+citation = "Vernillo G, Giandolini M, Edwards WB, et al. Biomechanics and physiology of uphill and downhill running. Sports Med 2017;47:615–629."
+doi = "10.1007/s40279-016-0605-y"
+url = "https://doi.org/10.1007/s40279-016-0605-y"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM4E"
+citation = "Giovanelli N, Ortiz ALR, Henninger K, Kram R. Energetics of vertical kilometer foot races; is steeper cheaper? J Appl Physiol 2016;120:370–375."
+doi = "10.1152/japplphysiol.00546.2015"
+url = "https://doi.org/10.1152/japplphysiol.00546.2015"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM4F"
+citation = "Ortiz ALR, Giovanelli N, Kram R. The metabolic costs of walking and running up a 30-degree incline: implications for vertical kilometer foot races. Eur J Appl Physiol 2017;117:1869–1876."
+doi = "10.1007/s00421-017-3677-y"
+url = "https://doi.org/10.1007/s00421-017-3677-y"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM4G"
+citation = "Bontemps B, Vercruyssen F, Gruet M, Louis J. Downhill running: what are the effects and how can we adapt? A narrative review. Sports Med 2020;50:2083–2110."
+doi = "10.1007/s40279-020-01355-z"
+url = "https://doi.org/10.1007/s40279-020-01355-z"
+
+[[article.sources]]
+id = "kbsrc_01M97TMM00P0R0F3N9212DCM4H"
+citation = "Maunder E, Seiler S, Mildenhall MJ, Kilding AE, Plews DJ. The importance of 'durability' in the physiological profiling of endurance athletes. Sports Med 2021;51:1619–1628."
+doi = "10.1007/s40279-021-01459-0"
+url = "https://doi.org/10.1007/s40279-021-01459-0"

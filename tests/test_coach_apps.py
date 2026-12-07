@@ -283,7 +283,7 @@ def test_token_expiry_alert_is_the_seven_days_before(runtime) -> None:
     assert found[0].link == "#/settings/sharing"
     assert "Soon" in found[0].text
     assert "Later" not in found[0].text
-    assert "-" in found[0].text  # d-m-yyyy, not an ISO date
+    assert "-" in found[0].text  # dd-mm-yyyy, not an ISO date
 
 
 def test_sharing_lists_only_live_access_and_logs_the_ends(runtime) -> None:

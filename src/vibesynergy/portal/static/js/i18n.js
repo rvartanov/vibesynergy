@@ -21,7 +21,7 @@ export function languageChoice() {
 }
 
 // For numbers: Dutch "12,5"; English "12.5". User-facing dates always use Dutch numeric
-// notation (d-m-yyyy, HH:mm); weekday and month names follow the UI language.
+// notation (dd-mm-yyyy, HH:mm); weekday and month names follow the UI language.
 export function locale() {
   return lang === "nl" ? "nl-NL" : "en-GB";
 }

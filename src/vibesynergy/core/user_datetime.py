@@ -4,7 +4,8 @@ Mail, push, notices, exports for reading and MCP texts meant for people use thes
 machine formats (ISO in APIs, files, logs, MCP data fields) stay ISO. The portal's twin is
 ``portal/static/js/format.js`` and gives the same output.
 
-* Dates are day-month-year, unpadded, in Dutch and English alike: ``12-11-2026``.
+* Dates are day-month-year, two digits for day and month, in Dutch and English alike:
+  ``12-11-2026``, ``09-12-2026``.
 * Clock times are ``19:30`` (24 h, no seconds; durations, laps and splits keep theirs and
   are formatted elsewhere).
 * Where the day matters to the reader (a training, a planned session, a message, an alert)
@@ -70,7 +71,7 @@ def _lang(language: str) -> str:
 
 
 def format_user_date(value: date) -> str:
-    return f"{value.day}-{value.month}-{value.year}"
+    return f"{value.day:02d}-{value.month:02d}-{value.year}"
 
 
 def format_user_time(local: datetime) -> str:
@@ -96,12 +97,12 @@ def format_user_weekday(value: date, language: str = "en", *, long: bool = False
 
 
 def format_user_short_day(value: date, language: str = "en") -> str:
-    """Short weekday and the date: "zo 1-11-2026" or "Sun 1-11-2026" (lists, subjects)."""
+    """Short weekday and the date: "zo 01-11-2026" or "Sun 01-11-2026" (lists, subjects)."""
     return f"{format_user_weekday(value, language)} {format_user_date(value)}"
 
 
 def format_user_long_day(value: date, language: str = "en") -> str:
-    """Full weekday and the date: "zondag 1-11-2026" or "Sunday 1-11-2026"."""
+    """Full weekday and the date: "zondag 01-11-2026" or "Sunday 01-11-2026"."""
     return f"{format_user_weekday(value, language, long=True)} {format_user_date(value)}"
 
 

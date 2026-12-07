@@ -363,7 +363,7 @@ def test_morning_run_tools_mail_and_audit(rt, mail):
     assert page and "Openen in VibeSynergy" in page and f"#/coach/report/{entry['id']}" in page
     assert "HRV binnen band." not in page  # the details stay on the report page (7-11)
     # Named after the day the advice is for (#138), with no run in it (#147).
-    assert subject == "Advies voor zo 1-11-2026", subject
+    assert subject == "Advies voor zo 01-11-2026", subject
     # The day's colour and headline first, the same as the dashboard's (#89), then when
     # this version was written (#147).
     assert re.match(r"Groen \u2013 Goed hersteld\nGeschreven .*\d\d:\d\d\n\nAlex, houd", body), body
@@ -391,7 +391,7 @@ def test_weekly_and_evening_prompts(rt, mail):
     assert runner.run(rt, "weekly", DAY.isoformat(), DAY, client=model).status == "done"
     system = model.requests[0]["system"][-1]["text"]
     assert "wekelijkse review" in system and "met SendUserMessage" not in system
-    assert mail[0][1] == f"Coach weekreview {DASH} zo 1-11-2026"
+    assert mail[0][1] == f"Coach weekreview {DASH} zo 01-11-2026"
 
 
 def test_make_again_writes_a_new_report_and_send_again_mails_it(rt, mail):
@@ -907,7 +907,7 @@ def test_model_choice_per_kind_of_run(rt, mail):
     # Haiku 4.5 gets a thinking budget instead of adaptive thinking with an effort level.
     from vibesynergy.coach_runner.model import request_options
 
-    assert request_options("anthropic", "claude-haiku-4-5-20251001", "high")["thinking"] == {
+    assert request_options("anthropic", "claude-haiku-4-5-20251001", "medium")["thinking"] == {
         "type": "enabled",
         "budget_tokens": 4000,
     }
@@ -1002,7 +1002,7 @@ def test_provider_and_model_per_task(rt, mail) -> None:
         },
     )
     cfg = runner_settings.load(rt)
-    assert cfg.tasks["evening"] == {"provider": "xai", "model": "grok-4"}
+    assert cfg.tasks["evening"] == {"provider": "xai", "model": "grok-4", "reasoning": ""}
     assert cfg.tasks["morning"]["provider"] == "anthropic" and cfg.usable("local")
     assert (
         runner.provider_for(cfg, "evening") == "xai"
@@ -1450,7 +1450,7 @@ def test_an_entry_for_the_wrong_day_never_becomes_the_report(rt, mail):
     assert "must be 2026-11-01" in refused["content"]
     assert _entry(rt, "morning-2026-10-31") is None
     assert [subject for _, subject, _, _ in mail] == [
-        "Coachrapport mislukt: Ochtendadvies, zo 1-11-2026"
+        "Coachrapport mislukt: Ochtendadvies, zo 01-11-2026"
     ]
 
 

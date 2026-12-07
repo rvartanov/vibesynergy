@@ -1238,6 +1238,18 @@ ITEMS: tuple[Item, ...] = (
         "proposal_id and link.",
     ),
     Item(
+        "295-model-picker",
+        "you",
+        "Settings → AI coach → Tasks: pick the model from your provider's own list, and choose "
+        "per task how much your AI coach reasons. Only the levels the model takes are shown.",
+    ),
+    Item(
+        "291-ai-harness-reasoning",
+        "ai",
+        "vibesynergy_harness_tasks shows each task's reasoning level next to its provider and "
+        "model; vibesynergy_model_runs and the cost report group runs by level.",
+    ),
+    Item(
         "334-accordion-everywhere",
         "you",
         "On every page, opening a collapsible row closes the others in its set (settings "
@@ -1343,8 +1355,14 @@ ITEMS: tuple[Item, ...] = (
         "373-ai-dates",
         "ai",
         "Texts meant for people (notices, mail and push subjects, advice labels, group "
-        "training 'when') write dates as d-m-yyyy with a short weekday where the day "
+        "training 'when') write dates as dd-mm-yyyy with a short weekday where the day "
         'matters: "Thu 12-11-2026 19:30". Data fields stay ISO.',
+    ),
+    Item(
+        "387-dates-two-digits",
+        "you",
+        "Dates now always show two digits for the day and the month: 09-12-2026, and with a "
+        "weekday Wed 09-12-2026, in the portal, in mail and in push texts.",
     ),
     Item(
         "80-retract",
