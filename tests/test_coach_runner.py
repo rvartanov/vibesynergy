@@ -17,10 +17,11 @@ from sqlalchemy import select
 from test_evidence import START, activity, put
 
 from vibesynergy import alerts, mailer
-from vibesynergy.coach_runner import MODEL, guards, prompts, runner, schedule
+from vibesynergy.coach_runner import guards, prompts, runner, schedule
 from vibesynergy.coach_runner import model as model_mod
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import ModelError
+from vibesynergy.coach_runner.settings import LEGACY_MODEL as MODEL
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import agent_events, coach_replies
 from vibesynergy.runtime import Runtime
@@ -174,7 +175,7 @@ def test_settings_api_never_returns_the_key(rt, caplog):
     client = TestClient(create_portal_app(rt), base_url=f"https://{TAILNET}:8447")
     first = client.get("/api/coach-runner").json()["data"]
     assert first["enabled"] is False and first["api_key_set"] is False
-    assert first["model"] == MODEL and first["monthly_cap_usd"] == 95.0
+    assert first["models"]["coach"] == MODEL and first["monthly_cap_usd"] == 95.0
     refused = client.post("/api/coach-runner/settings", json={"enabled": True}, headers=WRITE)
     assert refused.status_code == 400 and refused.json()["error"] == "Add an API key first."
     bad = client.post("/api/coach-runner/key", json={"value": "hello"}, headers=WRITE)
@@ -1022,7 +1023,7 @@ def test_model_choice_per_kind_of_run(rt, mail):
     cfg = runner_settings.load(rt)
     assert cfg.models == {"coach": "claude-sonnet-5", "insight": "claude-haiku-4-5-20251001"}
     with pytest.raises(runner_settings.RunnerSettingsError):
-        runner_settings.save(rt, {"models": {"coach": "gpt-4"}})
+        runner_settings.save(rt, {"models": {"coach": "not a name"}})
     with pytest.raises(runner_settings.RunnerSettingsError):
         runner_settings.save(rt, {"models": {"weekly": "claude-sonnet-5"}})
     model = FakeModel(tool_use("vibesynergy_coach_write", morning_write()), done())
@@ -1129,7 +1130,6 @@ def test_provider_and_model_per_task(rt, mail) -> None:
     )
     cfg = runner_settings.load(rt)
     assert cfg.tasks["evening"] == {
-        "level": "own",
         "provider": "xai",
         "model": "grok-4",
         "reasoning": "",

@@ -1585,7 +1585,7 @@ race = Table(
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
     Column("deleted_at", UTCDateTime),
-    # A repeating event (#424, migration 0097, ``race_series``): ``repeat`` is its rule
+    # A repeating event (#424, migration 0098, ``race_series``): ``repeat`` is its rule
     # (RFC 5545 shaped), its dates are worked out when read. A date changed on its own is a
     # row with ``series_id`` and ``occurrence`` (the date it replaces). ``duration_min``: how
     # long it takes; ``session``: the workout that goes with it (sport and minutes until it
@@ -1972,8 +1972,6 @@ chat_message = Table(
     Column("run_id", Integer),
     # The preset choices the message was sent with (#382 step 3b): {"function", "answers"}.
     Column("form", JSON),
-    # The model level an answer ran on (#382 step 3c): light, medium, heavy or own.
-    Column("level", String),
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
     UniqueConstraint("session_id", "seq", name="uq_chat_message_session_id_seq"),
