@@ -944,17 +944,24 @@ Details: [SOURCES.md](SOURCES.md).
 Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 [COACH_PROTOCOL.md](COACH_PROTOCOL.md), [MCP.md](MCP.md).
 
-- **AI coach inside VibeSynergy** on your own API key (Anthropic, OpenAI, xAI or a local
-  server; any of them works just as well: nothing a model reads names a model or provider,
+- **AI coach inside VibeSynergy** on your own API key, with six providers in this order:
+  Anthropic (Claude), OpenAI, Google (Gemini), xAI (Grok), OpenRouter and a local server
+  (any of them works just as well: nothing a model reads names a model or provider,
   and what a provider lacks, such as thinking settings or prompt caching, is left out), or
   on your own account by signing in where the provider allows it (#399): **Sign in with
   OpenAI** shows a link and a short code, you type the code on any device and the card links
   by itself, and your ChatGPT plan is used instead of API credits (an unofficial route that
-  may stop working; an API key always works; Anthropic only with an
-  installer's own approved registration; see [INSTALL.md](../INSTALL.md)),
+  may stop working; an API key always works); **Sign in with OpenRouter** sends you to
+  openrouter.ai to approve VibeSynergy and back, and OpenRouter hands it a key of its own,
+  paid from your credit (needs the portal on https). Anthropic only with an
+  installer's own approved registration; Google and xAI take a key; see
+  [INSTALL.md](../INSTALL.md)),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule, model and
-  reasoning level, a monthly cost cap with warnings.
+  thinking level, a monthly cost cap with warnings. No model is chosen for you: until you
+  choose one for a task (the screen suggests one that fits the task's recommendation), the
+  page says "Choose a model" and that task skips with one plain line; an install that
+  already ran keeps the model it ran on.
 - **Chat with the AI coach** (#382): the speech-bubble button in the header of every page
   opens one ongoing conversation, full screen on a phone and a side panel on a computer;
   the page stays underneath. The AI coach knows the page you write from, today's advice
@@ -975,9 +982,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   again. What you type stays on the device until you send it. Each answer shows its
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
-  read it with `vibesynergy_chat_history`. The cost line under an answer also says the
-  model level it ran on: your AI coach starts on medium and goes up to heavy itself when a
-  question needs hard weighing; making a plan runs on heavy.
+  read it with `vibesynergy_chat_history`. The chat runs on the **Chat** task's model; making
+  a plan runs on **Plan in the chat** from its first turn, and your AI coach moves to that
+  model itself when a question needs hard weighing.
 - **Conversations** (Coach → Conversations, #382): next to the one main chat, start a
   separate conversation, with a title or named by your first message, and open it in the
   same chat window (the functions, such as making a plan, work there too). The list shows
@@ -1044,32 +1051,44 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   A chat without messages opens with a short introduction (fixed text, not written by the
   AI coach, so also shown when the chat is off): grouped example questions that fill the
   message field when pressed, without sending and without replacing what you typed.
-- **Model levels** (Settings → AI coach → Model levels, #382): three levels, light, medium
-  and heavy, each a model with a reasoning level and one line on what it is for. Every task
-  runs on a level (light: the line under an activity and the check-in reaction; heavy: plan
-  revision and the block review; medium: the rest and the chat) and can keep its own model
-  instead. A level's choices save at once, its typed model name with Save; choosing another
-  provider puts that provider's newest model in the field, or empties it when there is no
-  list yet. Settings from before the levels change nothing that runs: a task points to its
-  level only when that runs on exactly its old model and reasoning level, every other keeps
-  its own. A question that needs heavy goes up within the answer when heavy uses the same
-  provider and thinking setting, otherwise from your next message. A plan
-  concept is open in one conversation at a time.
-- **Model picker** (Settings → AI coach → Model levels and Tasks, #295, #291): the model comes from the
+- **A model per task** (Settings → AI coach → Tasks, #421): every task has one row with its
+  provider (only the ones you set up can be chosen; the others say "not connected"), its
+  model and its thinking level, side by side, saved as you change them. Besides the scheduled
+  and event tasks the chat has three rows: **Chat**, **Plan in the chat** (making or
+  reshaping your plan; your AI coach also moves to it for hard weighing, within the answer
+  when the provider and thinking setting are the same, else from your next message) and
+  **Chat summary** (keeps a long conversation short; the chat's model does it when this one
+  cannot). Under each row one quiet line says what is recommended for that task (a light,
+  medium or heavy model and a thinking level; one line above the tasks says what the kinds
+  mean) and, once and without blocking, when your choice is clearly below it. **Use for all
+  tasks** copies a row's choice to every task and **Recommended model for every task** sets
+  each task to the recommended kind from that provider's list; both show what would change
+  and apply only when you say so. A task with nothing chosen shows the suggestion, marked
+  "(recommended)", and **Use this model**; nothing is saved until you choose. The update
+  changes nothing that runs: a task that ran on a model level keeps exactly that model and
+  thinking level as its own. A plan concept is open in one conversation at a time.
+- **Model picker** (Settings → AI coach → Tasks, #295, #291): the model is a dropdown of the
   provider's own list, fetched with your key, newest first with the provider's display name,
-  kept for 12 hours, with a refresh button and the time of the last fetch. When a fetch fails
-  the last list stays and the page says so; before the first fetch it shows the models
-  VibeSynergy knows, and you can always type a name (a server without a list). A model that
-  left the list is marked; on save a model that is not in a fetched list is refused. The
-  reasoning level per model level or own model (off, low, medium, high, extra high,
-  maximum) shows only the levels the chosen model takes and is hidden for a model without
-  one; each has a default (light low, medium medium, heavy high), and the cost report
-  shows the model level and reasoning level per task.
+  kept for 12 hours, with **Refresh model list** and the time of the last fetch, and fetched
+  again after a sign-in or unlink; another provider refills it at once. When a fetch fails
+  the last list stays and the page says so. A model that left the list stays chosen as its
+  own option, marked "no longer in the list", and keeps working until you change it. Only a
+  provider without any list (a local server without one, or before the first fetch) gets a
+  text field, with one line saying why and the refresh next to it; when the list comes the
+  dropdown returns with your value. On save a model that is not in a fetched list is
+  refused. OpenRouter's list holds only models that can use tools. The **thinking level**
+  ("Denkniveau": off, low, medium, high, extra high, maximum) shows only the levels the
+  chosen model takes (from the provider's list where it says so) and is hidden for a model
+  without one; a stored level the model does not take shows and runs as the nearest one it
+  does. The cost report shows the model and thinking level per task. Costs come from the
+  provider's prices (Google's price list; OpenRouter's reported cost per answer, else its
+  list price).
 - **Cache and cost** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,
   from how close your runs follow each other) and kept warm in your active hours only when a
-  next run is expected and that costs less than writing it again (Anthropic). OpenAI, xAI
-  and a local server cache the same stable start on their own. A report per task and
+  next run is expected and that costs less than writing it again (Anthropic). OpenAI,
+  Google, xAI, OpenRouter (through the model's own provider) and a local server cache the
+  same stable start on their own. A report per task and
   reasoning level shows the runs, input, cache written and read, the cost, the share from the cache and what keeping
   it warm cost and saved; AI apps read it with `vibesynergy_model_runs` (`ai_coach`).
 - **Contact window** (Settings → AI coach, default 07:00–23:00): when any AI coach may reach

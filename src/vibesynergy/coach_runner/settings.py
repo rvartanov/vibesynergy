@@ -11,8 +11,11 @@ whether one is set, and when it changed).
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
+import threading
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -23,13 +26,21 @@ from vibesynergy.store.schema import audit_log
 STORE = "coach_runner"
 SETTINGS_DOC = "settings"
 KEY_DOC = "api_key"
-# AI providers: Anthropic's Messages API, and the OpenAI format for OpenAI, xAI and a
-# local server (Ollama, LM Studio, vLLM). A key per provider, in this store; the local server
-# needs its address and maybe no key. OpenAI (and Anthropic, where an installer has its
-# approval) can also be linked by signing in (``signin``, #399); a linked account wins over
-# the key. xAI offers no sign-in to other apps, so it is an API key there.
-PROVIDERS = ("anthropic", "openai", "xai", "local")
-PROVIDER_URLS = {"openai": "https://api.openai.com/v1", "xai": "https://api.x.ai/v1"}
+# AI providers, in the order and with the names of the owner's AI list (shared standard 1j,
+# 07-12-2026): Anthropic (Claude), OpenAI, Google (Gemini), xAI (Grok), OpenRouter and a
+# local server. Anthropic speaks its Messages API; the others the OpenAI format (Google
+# through its OpenAI-compatible endpoint). A key per provider, in this store; the local
+# server needs its address and maybe no key. OpenAI (device code) and OpenRouter (OAuth with
+# PKCE, which hands out a key) can also be linked by signing in (``signin``, #399); a linked
+# account wins over the key. Anthropic signs in only where an installer has its approval;
+# Google and xAI are key only.
+PROVIDERS = ("anthropic", "openai", "google", "xai", "openrouter", "local")
+PROVIDER_URLS = {
+    "openai": "https://api.openai.com/v1",
+    "google": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "xai": "https://api.x.ai/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+}
 TASKS = (
     "morning",
     "evening",
@@ -45,8 +56,14 @@ TASKS = (
     "insight",
     "replan",
     "chat",
+    # The chat's own lines (#421): a function the athlete starts to build or reshape his plan
+    # runs on its own choice from its first turn, and the rolling summary on its own.
+    "plan_chat",
+    "chat_summary",
     "catch_up",
 )
+# Choices that follow the chat (no switch or schedule of their own).
+CHAT_TASKS = ("plan_chat", "chat_summary")
 # Tasks started by an event, not a clock: their switch is "on" in the task; the
 # reports keep theirs in the schedule. The chat (#382) is switched the same way.
 EVENT_TASKS = ("test", "injury", "checkin", "insight", "replan", "chat", "catch_up")
@@ -87,28 +104,56 @@ DEFAULT_REASONING = {
     "checkin": "medium",
     "chat": "medium",
     "insight": "low",
+    "chat_summary": "low",
 }
 REASONING_CHOICES = ("off", *EFFORTS)
-# Three model levels (#382 step 3c): each a provider, a model and a reasoning level. Every
-# task points to a level instead of carrying its own model: light for short routine work,
-# medium for the daily advice, the reviews and the chat, heavy for building or revising a
-# plan. A task may keep its own choice instead (``OWN``), as every task had before levels;
-# the chat picks its level per turn itself (``coach_runner.chat``).
-MEDIUM = "medium"
-LEVELS = ("light", MEDIUM, "heavy")
-OWN = "own"
-TASK_LEVELS = {
+# Every task has its own provider, model and thinking level (#421: "a model per task"). The
+# three model levels of #382 step 3c (light, medium, heavy) are gone; settings saved with them
+# are upgraded once (``_upgrade``): a task that pointed to a level gets exactly that level's
+# provider, model and thinking level, "Plan in the chat" the heavy one and "Chat summary" the
+# light one, so nothing that runs changes. ``TASKS_VERSION`` marks an upgraded document.
+TASKS_VERSION = 2
+# The models an older version knew by kind of run; any other saved name ran on its one model.
+_OLD_MODELS = ("claude-opus-5-5", "claude-sonnet-5", "claude-haiku-4-5-20251001")
+_OLD_LEVELS = ("light", "medium", "heavy")
+_OLD_TASK_LEVELS = {
     "insight": "light",
     "checkin": "light",
     "catch_up": "light",
     "replan": "heavy",
     "block": "heavy",
 }  # every other task: medium
-LEVEL_REASONING = {"light": "low", "medium": "medium", "heavy": "high"}
-# Settings saved before the levels have none: each level starts from the model of the task
-# that fits it best, and a task whose model and reasoning match its level's points to it;
-# any other keeps its own choice, so nothing chosen is lost.
-LEVEL_SEEDS = {"light": "insight", "medium": "chat", "heavy": "replan"}
+_OLD_LEVEL_REASONING = {"light": "low", "medium": "medium", "heavy": "high"}
+# Settings saved before the levels had none: each level started from the model of the task
+# that fits it best.
+_OLD_LEVEL_SEEDS = {"light": "insight", "medium": "chat", "heavy": "replan"}
+# What the new chat tasks ran on under the levels.
+_FROM_LEVEL = {"plan_chat": "heavy", "chat_summary": "light"}
+# The recommendation per task (#421): the kind of model (``catalog.KINDS``: light = fast
+# and economical, medium = balanced, heavy = most thorough) and the thinking level. Product
+# configuration, shown under each task as a hint and used for the suggestion in the model
+# dropdown; never applied by itself. Starting values: #382 step 3c's level per task and the
+# per-task thinking defaults (#291).
+RECOMMENDED: dict[str, tuple[str, str]] = {
+    "morning": ("medium", "medium"),
+    "evening": ("medium", "medium"),
+    "weekly": ("medium", "high"),
+    "monthly": ("medium", "high"),
+    "block": ("heavy", "high"),
+    "race": ("medium", "high"),
+    "test": ("medium", "high"),
+    "thresholds": ("medium", "high"),
+    "kb": ("medium", "high"),
+    "injury": ("medium", "medium"),
+    "checkin": ("light", "low"),
+    "insight": ("light", "low"),
+    "replan": ("heavy", "high"),
+    "chat": ("medium", "medium"),
+    "plan_chat": ("heavy", "high"),
+    "chat_summary": ("light", "low"),
+}
+# Tasks that run as code, without a model (``registry``: ``runs="code"``): nothing to choose.
+CODE_TASKS = ("catch_up",)
 MAX_CAP_USD = 1000.0
 EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 DEFAULT_SCHEDULE: dict[str, dict[str, Any]] = {
@@ -137,12 +182,24 @@ MONTHLY_JOBS = ("monthly", "kb")  # on a day of the month, not a weekday
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 # What a key of each provider starts with, checked when it is saved so a key pasted under
 # the wrong provider is caught there. A local server has no fixed form.
-KEY_PREFIXES = {"anthropic": "sk-ant-", "openai": "sk-", "xai": "xai-"}
+# Google's keys have no fixed form that holds for every key it issues, so none is checked.
+KEY_PREFIXES = {"anthropic": "sk-ant-", "openai": "sk-", "xai": "xai-", "openrouter": "sk-or-"}
 KEY_ERRORS = {
     "anthropic": "This does not look like a key for this provider (it should start with sk-ant-).",
     "openai": "This does not look like a key for this provider (it should start with sk-).",
     "xai": "This does not look like a key for this provider (it should start with xai-).",
+    "openrouter": "This does not look like a key for this provider (it should start with sk-or-).",
 }
+# No model is chosen in code (the AI list, 07-12-2026): a new install chooses its models in
+# Settings → AI coach, from the provider's own list, and until then nothing runs. Settings
+# saved before this rule ran every task on one model when nothing was chosen; for those, and
+# only those, that model stays what they run on, so an upgrade changes nothing that runs.
+# ``CHOICE_VERSION`` in the saved document marks settings first saved under this rule; a
+# document from before keeps loading as it always did.
+LEGACY_PROVIDER = "anthropic"
+LEGACY_MODEL = "claude-opus-5-5"
+CHOICE_VERSION = 1
+NO_MODEL = "No model is chosen for this task yet. Choose one under Settings → AI coach."
 
 
 class RunnerSettingsError(ValueError):
@@ -182,9 +239,6 @@ class RunnerSettings:
     chat_function_max_rounds: int = DEFAULT_CHAT_FUNCTION_MAX_ROUNDS
     chat_function_max_output_tokens: int | None = None
     chat_function_max_input_tokens: int | None = None
-    # The three model levels (#382 step 3c): {level: {"provider", "model", "reasoning"}}.
-    levels: dict[str, dict[str, str]] = field(default_factory=dict)
-
     # Providers the athlete signed in to (#399): {"openai": True, ...}.
     linked: dict[str, bool] = field(default_factory=dict)
 
@@ -215,9 +269,8 @@ def _number(value: Any, default: float) -> float:
 
 def load(rt) -> RunnerSettings:
     cfg = rt.settings.coach_runner or {}
-    saved = store(rt).get(SETTINGS_DOC) or {}
+    saved = _upgraded(rt, store(rt).get(SETTINGS_DOC) or {})
     effort = str(cfg.get("effort") or DEFAULT_EFFORT)
-    set_effort = _set_effort(rt)
     linked = _linked(rt)
     return RunnerSettings(
         linked=linked,
@@ -232,9 +285,8 @@ def load(rt) -> RunnerSettings:
         or bool(saved.get("local_url"))
         or any(linked.values()),
         schedule=_schedule(saved.get("schedule"), saved.get("schedule_version")),
-        models=(models := _models(saved.get("models"))),
-        levels=(levels := _levels(saved.get("levels"), saved.get("tasks"), models, set_effort)),
-        tasks=_tasks(saved.get("tasks"), models, levels, set_effort),
+        models=(models := _models(saved.get("models"), _legacy(saved))),
+        tasks=_tasks(saved.get("tasks"), models),
         keys={p: bool(api_key(rt, p)) for p in PROVIDERS},
         local_url=saved.get("local_url") or None,
         advice=_advice(saved.get("advice")),
@@ -279,45 +331,29 @@ def has_access(rt, doc: dict[str, Any] | None = None) -> bool:
 
 
 def default_reasoning(cfg: RunnerSettings, task: str) -> str:
-    """The task's reasoning level when none is chosen (#291): its model level's default, or
-    for a task with its own choice the task's own default."""
+    """The task's thinking level when none is chosen (#291): config.toml's ``effort`` when it
+    sets one, else the task's own default."""
     if cfg.effort_set:
         return cfg.effort
-    level = (cfg.tasks.get(task) or {}).get("level")
-    if level in LEVELS:
-        return LEVEL_REASONING[level]
     return DEFAULT_REASONING.get(task, DEFAULT_EFFORT)
 
 
-def level_reasoning(cfg: RunnerSettings, level: str) -> str:
-    """A model level's reasoning level when none is chosen."""
-    return cfg.effort if cfg.effort_set else LEVEL_REASONING[level]
-
-
-def level_choice(cfg: RunnerSettings, level: str) -> dict[str, str]:
-    """A model level's provider, model and reasoning level (its chosen one or default)."""
-    spec = cfg.levels.get(level) or _default_level(level, cfg.models)
-    return {
-        "level": level,
-        "provider": spec["provider"],
-        "model": spec["model"],
-        "reasoning": spec.get("reasoning") or level_reasoning(cfg, level),
-    }
-
-
 def choice(cfg: RunnerSettings, task: str) -> dict[str, str]:
-    """What a task runs on: its level's provider, model and reasoning, or its own choice
-    (``level`` ``own``)."""
+    """What a task runs on: its own provider, model and thinking level (or its default). The
+    model is "" while none is chosen (``chosen``)."""
     spec = cfg.tasks.get(task) or {}
-    level = spec.get("level") or TASK_LEVELS.get(task, MEDIUM)
-    if level in LEVELS:
-        return level_choice(cfg, level)
     return {
-        "level": OWN,
-        "provider": spec.get("provider") or "anthropic",
-        "model": spec.get("model") or cfg.models["coach"],
+        "task": task,
+        "provider": spec.get("provider") or "",
+        "model": spec.get("model") or "",
         "reasoning": spec.get("reasoning") or default_reasoning(cfg, task),
     }
+
+
+def chosen(pick: dict[str, str]) -> bool:
+    """Whether a choice (``choice``) names a provider and a model; a new
+    install has none until the athlete picks one, and then nothing runs on it."""
+    return bool(pick.get("provider") in PROVIDERS and pick.get("model"))
 
 
 def reasoning_choice(cfg: RunnerSettings, task: str) -> str:
@@ -375,110 +411,198 @@ def _advice(saved: Any) -> dict[str, Any]:
     }
 
 
-def _default_level(level: str, models: dict[str, str]) -> dict[str, str]:
-    return {
-        "provider": "anthropic",
-        "model": models["insight" if level == "light" else "coach"],
-        "reasoning": "",
-    }
+def _legacy(saved: Any) -> bool:
+    """Settings saved before a model had to be chosen: they ran on ``LEGACY_MODEL`` wherever
+    nothing was chosen, and keep doing so. A new install (nothing saved) is not one."""
+    return isinstance(saved, dict) and bool(saved) and saved.get("choice_version") is None
 
 
 def _own(mine: dict[str, Any], default: str) -> dict[str, str]:
-    """A task's own provider, model and reasoning level as saved."""
+    """A task's own provider, model and thinking level as saved. ``default`` is the model
+    of settings saved before the choice was needed ("" for a new install)."""
+    provider = mine.get("provider") if mine.get("provider") in PROVIDERS else ""
+    model = str(mine.get("model") or "")
+    if not model and (not provider or provider == LEGACY_PROVIDER) and default:
+        provider, model = LEGACY_PROVIDER, default
     return {
-        "provider": mine.get("provider") if mine.get("provider") in PROVIDERS else "anthropic",
-        "model": str(mine.get("model") or default),
+        "provider": provider,
+        "model": model,
         "reasoning": mine.get("reasoning") if mine.get("reasoning") in REASONING_CHOICES else "",
     }
 
 
-def _old_reasoning(task: str, effort: str | None) -> str:
-    """The reasoning level a task without its own choice ran on before the levels: config's
-    ``effort`` when set, else the task's default (#291)."""
-    return effort or DEFAULT_REASONING.get(task, DEFAULT_EFFORT)
-
-
-def _levels(
-    saved: Any, tasks: Any, models: dict[str, str], effort: str | None = None
-) -> dict[str, dict[str, str]]:
-    """The three model levels. Saved ones as saved (a level saved as "standard" before it
-    was renamed is medium); before any was saved, each starts from what the task that fits
-    it best (``LEVEL_SEEDS``) ran on, its reasoning included, so that task keeps running on
-    exactly that."""
+def _tasks(saved: Any, models: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """Per task its own provider, model and thinking level ("" is the task's default), and an
+    event task's switch. ``models`` is the model per kind of run of settings saved before the
+    choice was needed ("" for a new install)."""
     saved = saved if isinstance(saved, dict) else {}
-    if "standard" in saved and MEDIUM not in saved:
-        saved = {**saved, MEDIUM: saved["standard"]}
-    tasks = tasks if isinstance(tasks, dict) else {}
-    out = {}
-    for level in LEVELS:
-        mine = saved.get(level)
-        if isinstance(mine, dict):
-            out[level] = _own(mine, _default_level(level, models)["model"])
-            continue
-        if saved:
-            out[level] = _default_level(level, models)
-            continue
-        seed_task = LEVEL_SEEDS[level]
-        seed = tasks.get(seed_task) if isinstance(tasks.get(seed_task), dict) else {}
-        found = _own(seed, models["insight" if seed_task == "insight" else "coach"])
-        ran_on = found["reasoning"] or _old_reasoning(seed_task, effort)
-        # "" when that is the level's own default: the level then follows config's effort.
-        default = effort or LEVEL_REASONING[level]
-        out[level] = {**found, "reasoning": "" if ran_on == default else ran_on}
-    return out
-
-
-def _migrated_level(
-    task: str, own: dict[str, str], levels: dict[str, dict[str, str]], effort: str | None
-) -> str:
-    """The level of a task saved before the levels (or never saved): its level only when
-    that runs on exactly the provider, model and reasoning level the task ran on before,
-    old defaults included; else its own choice, so an upgrade changes nothing that runs."""
-    level = TASK_LEVELS.get(task, MEDIUM)
-    spec = levels[level]
-    before = (own["provider"], own["model"], own["reasoning"] or _old_reasoning(task, effort))
-    after = (
-        spec["provider"],
-        spec["model"],
-        spec.get("reasoning") or effort or LEVEL_REASONING[level],
-    )
-    return level if before == after else OWN
-
-
-def _tasks(
-    saved: Any,
-    models: dict[str, str],
-    levels: dict[str, dict[str, str]] | None = None,
-    effort: str | None = None,
-) -> dict[str, dict[str, Any]]:
-    """Per task its model level (#382 step 3c) and its own provider, model and reasoning
-    level (used when ``level`` is ``own``; its "" is the task's old default). Settings saved
-    before #291 have no reasoning level and load with the default; a task saved before the
-    levels, or never saved, gets one (``_migrated_level``). ``effort`` is config.toml's
-    ``effort`` when it sets one."""
-    saved = saved if isinstance(saved, dict) else {}
-    levels = levels or _levels(None, saved, models, effort)
     out = {}
     for task in TASKS:
         mine = saved.get(task) if isinstance(saved.get(task), dict) else {}
-        default = models["insight" if task == "insight" else "coach"]
-        own = _own(mine, default)
-        level = mine.get("level")
-        if level == "standard":  # its name before it was renamed
-            level = MEDIUM
-        if level not in (*LEVELS, OWN):
-            level = _migrated_level(task, own, levels, effort)
-        out[task] = {"level": level, **own}
+        out[task] = _own(mine, models["insight" if task == "insight" else "coach"])
         if task in EVENT_TASKS:
             out[task]["on"] = mine.get("on") is not False
     return out
 
 
-def _models(saved: Any) -> dict[str, str]:
-    from vibesynergy.coach_runner import MODEL, MODEL_KINDS, MODELS
+# --- the upgrade from the model levels (#382 step 3c) to a model per task (#421) -----------
+
+
+def _old_reasoning(task: str, effort: str | None) -> str:
+    """The thinking level a task without its own choice ran on before the levels: config's
+    ``effort`` when set, else the task's default (#291)."""
+    return effort or DEFAULT_REASONING.get(task, DEFAULT_EFFORT)
+
+
+def _old_default_level(level: str, models: dict[str, str]) -> dict[str, str]:
+    model = models["insight" if level == "light" else "coach"]
+    return {"provider": LEGACY_PROVIDER if model else "", "model": model, "reasoning": ""}
+
+
+def _old_levels(
+    saved: Any, tasks: Any, models: dict[str, str], effort: str | None, legacy: bool
+) -> dict[str, dict[str, str]]:
+    """The three model levels as #382 step 3c loaded them: saved ones as saved (a level saved
+    as "standard" is medium); before any was saved each started from the task that fits it
+    best, its thinking level included; in a new install with nothing saved."""
+    saved = saved if isinstance(saved, dict) else {}
+    if "standard" in saved and "medium" not in saved:
+        saved = {**saved, "medium": saved["standard"]}
+    tasks = tasks if isinstance(tasks, dict) else {}
+    out = {}
+    for level in _OLD_LEVELS:
+        mine = saved.get(level)
+        if isinstance(mine, dict):
+            out[level] = _own(mine, _old_default_level(level, models)["model"])
+            continue
+        if saved or not legacy:
+            out[level] = _old_default_level(level, models)
+            continue
+        seed_task = _OLD_LEVEL_SEEDS[level]
+        seed = tasks.get(seed_task) if isinstance(tasks.get(seed_task), dict) else {}
+        found = _own(seed, models["insight" if seed_task == "insight" else "coach"])
+        ran_on = found["reasoning"] or _old_reasoning(seed_task, effort)
+        default = effort or _OLD_LEVEL_REASONING[level]
+        out[level] = {**found, "reasoning": "" if ran_on == default else ran_on}
+    return out
+
+
+def _old_ran_on(
+    task: str,
+    mine: dict[str, Any],
+    levels: dict[str, dict[str, str]],
+    models: dict[str, str],
+    effort: str | None,
+    legacy: bool,
+) -> dict[str, str]:
+    """(provider, model, thinking level) a task ran on under the levels, defaults resolved."""
+    own = _own(mine, models["insight" if task == "insight" else "coach"])
+    if task in _FROM_LEVEL:
+        level = _FROM_LEVEL[task]
+    else:
+        level = mine.get("level")
+        if level == "standard":  # its name before it was renamed
+            level = "medium"
+        if level not in (*_OLD_LEVELS, "own"):
+            # Saved before the levels, or never: #382 step 3c put it on its level only when
+            # that ran on exactly what it ran on, which is the same as its own choice here.
+            level = "own" if legacy else _OLD_TASK_LEVELS.get(task, "medium")
+    if level == "own":
+        return {**own, "reasoning": own["reasoning"] or _old_reasoning(task, effort)}
+    spec = levels[level]
+    return {
+        "provider": spec["provider"],
+        "model": spec["model"],
+        "reasoning": spec.get("reasoning") or effort or _OLD_LEVEL_REASONING[level],
+    }
+
+
+def _upgrade(doc: dict[str, Any], effort: str | None) -> dict[str, Any]:
+    """A settings document of before #421 with every task's own choice: a task that pointed
+    to a model level gets that level's provider, model and thinking level, a task with its
+    own choice keeps it, "Plan in the chat" gets the heavy level and "Chat summary" the light
+    one. The thinking level each ran on is stored as it is, never as "" (the default), so a
+    later change of config.toml's ``effort`` changes nothing. The levels are dropped."""
+    legacy = _legacy(doc)
+    models = _models(doc.get("models"), legacy)
+    saved = doc.get("tasks") if isinstance(doc.get("tasks"), dict) else {}
+    levels = _old_levels(doc.get("levels"), saved, models, effort, legacy)
+    tasks = {}
+    for task in TASKS:
+        mine = saved.get(task) if isinstance(saved.get(task), dict) else {}
+        ran = _old_ran_on(task, mine, levels, models, effort, legacy)
+        # The level it ran on, written out: a later change of config.toml's ``effort``
+        # must not change what an upgraded task runs on.
+        spec: dict[str, Any] = {
+            # A model saved without a provider ran on the one provider of then.
+            "provider": ran["provider"] or (LEGACY_PROVIDER if ran["model"] else ""),
+            "model": ran["model"],
+            "reasoning": ran["reasoning"],
+        }
+        if task in EVENT_TASKS:
+            spec["on"] = mine.get("on") is not False
+        tasks[task] = spec
+    out = {k: v for k, v in doc.items() if k != "levels"}
+    out["tasks"] = tasks
+    out["tasks_version"] = TASKS_VERSION
+    return out
+
+
+_held = threading.local()
+
+
+@contextlib.contextmanager
+def _locked(rt) -> Iterator[None]:
+    """The settings document's lock, across processes (``SecretStore.lock``): a read,
+    change and write of it never crosses another. Taken again in the same thread it is
+    already held."""
+    if getattr(_held, "depth", 0):
+        _held.depth += 1
+        try:
+            yield
+        finally:
+            _held.depth -= 1
+        return
+    with store(rt).lock(SETTINGS_DOC):
+        _held.depth = 1
+        try:
+            yield
+        finally:
+            _held.depth = 0
+
+
+def _upgraded(rt, doc: dict[str, Any]) -> dict[str, Any]:
+    """The settings document in today's form, upgraded and stored once when it is older.
+    Under the lock and read again, so a save made meanwhile is upgraded, never overwritten."""
+    if not doc or doc.get("tasks_version") == TASKS_VERSION:
+        return doc
+    with _locked(rt):
+        doc = store(rt).get(SETTINGS_DOC) or {}
+        if not doc or doc.get("tasks_version") == TASKS_VERSION:
+            return doc
+        new = _upgrade(doc, _set_effort(rt))
+        store(rt).set(SETTINGS_DOC, new)
+    return new
+
+
+def _model_name(value: Any) -> bool:
+    return isinstance(value, str) and 0 < len(value) <= 100 and " " not in value
+
+
+def _models(saved: Any, legacy: bool = True) -> dict[str, str]:
+    """The model per kind of run, as saved before the per-task choice (coach, insight):
+    the one saved, else ``LEGACY_MODEL`` for settings from before the choice was needed,
+    else nothing ("")."""
+    from vibesynergy.coach_runner import MODEL_KINDS
 
     saved = saved if isinstance(saved, dict) else {}
-    return {kind: saved.get(kind) if saved.get(kind) in MODELS else MODEL for kind in MODEL_KINDS}
+    if legacy:
+        # As those versions read it: a name outside their own list ran on the one model.
+        return {
+            kind: saved[kind] if saved.get(kind) in _OLD_MODELS else LEGACY_MODEL
+            for kind in MODEL_KINDS
+        }
+    return {kind: saved[kind] if _model_name(saved.get(kind)) else "" for kind in MODEL_KINDS}
 
 
 def _schedule(saved: Any, version: Any = SCHEDULE_VERSION) -> dict[str, dict[str, Any]]:
@@ -555,23 +679,23 @@ def _check_model(
                 "This model is not in the provider's list. Refresh the list or check the name."
             )
     if reasoning and reasoning not in REASONING_CHOICES:
-        raise RunnerSettingsError("Choose one of the listed reasoning levels.")
+        raise RunnerSettingsError("Choose one of the listed thinking levels.")
     if not reasoning or not (model_changed or reasoning != before.get("reasoning")):
         return reasoning
     spec = catalog.reasoning(rt, provider, model)
     if spec.get("kind") == "none":
         if model_changed:
             return ""  # the new model has no setting: back to the default
-        raise RunnerSettingsError("This model has no reasoning setting.")
+        raise RunnerSettingsError("This model has no thinking level to choose.")
     if reasoning not in (spec.get("values") or []):
         if model_changed and reasoning == before.get("reasoning"):
             return ""  # the level the old model had does not fit the new one
-        raise RunnerSettingsError("This model does not take this reasoning level.")
+        raise RunnerSettingsError("This model does not take this thinking level.")
     return reasoning
 
 
 def _checked_choice(rt, before: dict[str, Any], spec: dict[str, Any]) -> dict[str, str]:
-    """A provider, model and reasoning level (of a level or a task) with ``spec`` on top,
+    """A task's provider, model and thinking level with ``spec`` on top,
     checked against the provider's list."""
     merged = {**before, **spec}
     if merged.get("provider") not in PROVIDERS:
@@ -608,7 +732,13 @@ def _audit(rt, action: str, fields: list[str], actor: str) -> None:
 
 
 def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSettings:
-    """Save the switch, the cap and/or the schedule. Switching on needs a stored key."""
+    """Save the switch, the cap and/or the schedule. Switching on needs a stored key. Read,
+    changed and written under the document's lock (``_locked``)."""
+    with _locked(rt):
+        return _save(rt, changes, actor=actor)
+
+
+def _save(rt, changes: dict[str, Any], *, actor: str) -> RunnerSettings:
     unknown = set(changes) - {
         "enabled",
         "monthly_cap_usd",
@@ -619,18 +749,13 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
         "advice",
         "contact",
         "caching",
-        "levels",
     }
     if unknown:
         raise RunnerSettingsError("Unknown setting.")
-    doc = dict(store(rt).get(SETTINGS_DOC) or {})
-    if not isinstance(doc.get("levels"), dict) and {"levels", "tasks"} & set(changes):
-        # Settings from before the levels: the levels and each task's level are kept as
-        # they load now, so a change of a level cannot move a task that kept its own.
-        models = _models(doc.get("models"))
-        effort = _set_effort(rt)
-        doc["levels"] = _levels(None, doc.get("tasks"), models, effort)
-        doc["tasks"] = _tasks(doc.get("tasks"), models, doc["levels"], effort)
+    doc = dict(_upgraded(rt, store(rt).get(SETTINGS_DOC) or {}))
+    # Settings from before a model had to be chosen stay as they are, so they keep running
+    # on what they ran on; a new install's document is marked on its first save.
+    legacy = _legacy(doc)
     if "enabled" in changes:
         enabled = changes["enabled"]
         if not isinstance(enabled, bool):
@@ -646,14 +771,14 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
             raise RunnerSettingsError("The monthly limit must be between $1 and $1000.")
         doc["monthly_cap_usd"] = round(float(cap), 2)
     if "models" in changes:
-        from vibesynergy.coach_runner import MODEL_KINDS, MODELS
+        from vibesynergy.coach_runner import MODEL_KINDS
 
         value = changes["models"]
         if not isinstance(value, dict) or set(value) - set(MODEL_KINDS):
             raise RunnerSettingsError("Unknown setting.")
-        if any(model not in MODELS for model in value.values()):
-            raise RunnerSettingsError("Choose one of the listed models.")
-        doc["models"] = {**_models(doc.get("models")), **value}
+        if not all(_model_name(model) for model in value.values()):
+            raise RunnerSettingsError("Give the model's name as the provider writes it.")
+        doc["models"] = {**_models(doc.get("models"), legacy), **value}
     if "local_url" in changes:
         url = str(changes["local_url"] or "").strip()
         if url and not re.match(r"^https?://[^\s]+$", url):
@@ -661,49 +786,26 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
                 "Give the local server's address, e.g. http://localhost:11434/v1."
             )
         doc["local_url"] = url or None
-    if "levels" in changes:
-        value = changes["levels"]
-        if not isinstance(value, dict) or set(value) - set(LEVELS):
-            raise RunnerSettingsError("Unknown setting.")
-        current_levels = _levels(
-            doc.get("levels"), doc.get("tasks"), _models(doc.get("models")), _set_effort(rt)
-        )
-        for level, spec in value.items():
-            if not isinstance(spec, dict) or set(spec) - {"provider", "model", "reasoning"}:
-                raise RunnerSettingsError("Unknown setting.")
-            current_levels[level] = _checked_choice(rt, current_levels[level], spec)
-        doc["levels"] = current_levels
     if "tasks" in changes:
         value = changes["tasks"]
         if not isinstance(value, dict) or set(value) - set(TASKS):
             raise RunnerSettingsError("Unknown setting.")
-        models = _models(doc.get("models"))
-        effort = _set_effort(rt)
-        current = _tasks(
-            doc.get("tasks"), models, _levels(doc.get("levels"), None, models, effort), effort
-        )
+        current = _tasks(doc.get("tasks"), _models(doc.get("models"), legacy))
         for task, spec in value.items():
-            allowed = {"level", "provider", "model", "reasoning"} | (
+            allowed = {"provider", "model", "reasoning"} | (
                 {"on"} if task in EVENT_TASKS else set()
             )
             if not isinstance(spec, dict) or set(spec) - allowed:
                 raise RunnerSettingsError("Unknown setting.")
             if "on" in spec and not isinstance(spec["on"], bool):
                 raise RunnerSettingsError("Choose on or off.")
-            level = spec.get("level")
-            if level is None and {"provider", "model", "reasoning"} & set(spec):
-                level = OWN  # a model chosen for the task itself (as before the levels)
-            if level is not None and level not in (*LEVELS, OWN):
-                raise RunnerSettingsError("Choose light, medium, heavy or an own model.")
             own = {k: spec[k] for k in ("provider", "model", "reasoning") if k in spec}
             mine = current[task]
             if own:
                 mine = {**mine, **_checked_choice(rt, mine, own)}
-            current[task] = {**mine, "level": level or mine["level"]}
+            current[task] = mine
             if task in EVENT_TASKS:
-                current[task]["on"] = (
-                    spec["on"] if "on" in spec else current[task].get("on") is not False
-                )
+                current[task]["on"] = spec["on"] if "on" in spec else mine.get("on") is not False
         doc["tasks"] = current
     if "advice" in changes:
         from vibesynergy.coach_runner import triggers
@@ -757,6 +859,9 @@ def save(rt, changes: dict[str, Any], *, actor: str = "portal") -> RunnerSetting
     elif doc.get("schedule"):
         doc["schedule"] = current_schedule
     doc["schedule_version"] = SCHEDULE_VERSION
+    doc["tasks_version"] = TASKS_VERSION
+    if not legacy:
+        doc["choice_version"] = CHOICE_VERSION
     doc["updated_at"] = utc_now().isoformat()
     store(rt).set(SETTINGS_DOC, doc)
     _audit(rt, "coach_runner.settings", sorted(changes), actor)
@@ -797,10 +902,11 @@ def clear_api_key(rt, *, provider: str = "anthropic", actor: str = "portal") -> 
 
 def switch_off_without_access(rt) -> None:
     """After a key or a link is removed: switch the runner off when nothing is left."""
-    doc = dict(store(rt).get(SETTINGS_DOC) or {})
-    if doc.get("enabled") and not has_access(rt, doc):
-        doc["enabled"] = False
-        store(rt).set(SETTINGS_DOC, doc)
+    with _locked(rt):
+        doc = dict(store(rt).get(SETTINGS_DOC) or {})
+        if doc.get("enabled") and not has_access(rt, doc):
+            doc["enabled"] = False
+            store(rt).set(SETTINGS_DOC, doc)
 
 
 def state(rt) -> dict[str, Any]:

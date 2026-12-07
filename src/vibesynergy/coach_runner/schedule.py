@@ -96,7 +96,7 @@ def due_runs(rt, now: datetime | None = None) -> list[dict[str, Any]]:
                 continue
             run_key = key  # one run per set of signals, not one a week
         existing = runner.get_run(rt, name, run_key)
-        if existing is not None and existing["status"] != "budget":
+        if existing is not None and not runner.may_retry(rt, existing):
             continue
         out.append({"job": name, "run_key": run_key, "for_date": day.isoformat()})
     # New data since the current advice (#90): sleep, HRV, check-in, a note, pain or an
@@ -152,7 +152,7 @@ def tests_done(rt, cfg, day: date) -> list[tuple[str, list[str]]]:
     out = []
     for session, ids in found:
         existing = runner.get_run(rt, "test", session["session_id"])
-        if existing is None or existing["status"] == "budget":
+        if existing is None or runner.may_retry(rt, existing):
             out.append((session["session_id"], ids))
     return out
 

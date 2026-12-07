@@ -1,0 +1,215 @@
+"""The AI providers and the task rows of Settings → AI coach at phone width (the AI list, #421).
+
+A new install in Dutch at 390 px: the six providers in the list's order; every task has its
+own provider, model and thinking level, a provider that is not set up cannot be chosen, the
+model is a dropdown of the provider's list with the recommended one preselected and marked
+(nothing saved until it is confirmed), the recommendation line follows the model, another
+provider refills the dropdown, a saved model that left the list stays with its note, only a
+provider without a list gets a text field, and "Recommended model for every task" shows what
+changes before it applies it. Axe clean and nothing wider than the screen. A throwaway portal
+with made-up keys and model lists put in the store directly: no provider is reached.
+"""
+
+import json
+
+import pytest
+from browser_helpers import axe_script, portal_server, require_browser, run_axe
+
+from vibesynergy.coach_runner import catalog
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.core.timeutil import utc_now
+from vibesynergy.portal.app import create_portal_app
+
+pytestmark = [pytest.mark.integration, pytest.mark.fresh_install]
+
+KEY = "sk-ant-made-up-browser-key-never-shown"
+NAMES = [
+    "Anthropic (Claude)",
+    "OpenAI",
+    "Google (Gemini)",
+    "xAI (Grok)",
+    "OpenRouter",
+    "Lokale server",
+]
+SAVED = "() => document.querySelector('[data-runner-status]').textContent === 'Opgeslagen.'"
+NO_OVERFLOW = "document.documentElement.scrollWidth <= window.innerWidth"
+
+
+def _setup(runtime) -> None:
+    runner_settings.set_api_key(runtime, KEY)
+    runner_settings.set_api_key(runtime, "sk-made-up-openai-browser-key", provider="openai")
+    runner_settings.set_api_key(runtime, "made-up-google-browser-key", provider="google")
+    effort = {"kind": "effort", "values": ["low", "medium", "high"], "adaptive": True}
+
+    def model(id_, name, created):
+        return {"id": id_, "name": name, "created": created, "reasoning": effort}
+
+    anthropic = [
+        model("claude-made-up-opus-2", "Opus 2", "2026-11-03"),
+        model("claude-made-up-sonnet-2", "Sonnet 2", "2026-11-02"),
+        model("claude-made-up-haiku-2", "Haiku 2", "2026-11-01"),
+    ]
+    openai = [
+        model("gpt-made-up-5", "", "2026-11-02"),
+        model("gpt-made-up-5-mini", "", "2026-11-01"),
+    ]
+    now = utc_now().isoformat()
+    runner_settings.store(runtime).set(
+        catalog.CACHE_DOC,
+        {
+            "anthropic": {"models": anthropic, "fetched_at": now, "error": None},
+            "openai": {"models": openai, "fetched_at": now, "error": None},
+        },
+    )
+    # A model saved earlier that the provider no longer lists (put in directly: a save
+    # checks the list).
+    runner_settings.store(runtime).set(
+        runner_settings.SETTINGS_DOC,
+        {
+            "choice_version": runner_settings.CHOICE_VERSION,
+            "tasks_version": runner_settings.TASKS_VERSION,
+            "tasks": {"evening": {"provider": "anthropic", "model": "claude-made-up-old-1"}},
+        },
+    )
+
+
+def _chosen(runtime, task: str) -> tuple[str, str, str]:
+    found = runner_settings.load(runtime).tasks[task]
+    return found["provider"], found["model"], found["reasoning"]
+
+
+def test_task_rows_at_phone_width(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _setup(runtime)
+    with portal_server(create_portal_app(runtime)) as base:
+        axe = axe_script()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+            context = browser.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL")
+            context.add_init_script(axe)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(base + "/#/coach/settings")
+            page.locator("[data-unchosen]").wait_for()
+            names = page.locator("details[name=coach-providers] > summary strong").all_inner_texts()
+            assert names == NAMES
+            assert not page.locator("[data-level]").count()
+            assert not page.locator("datalist").count()
+
+            # Nothing chosen: the recommended model is preselected and marked, not saved.
+            morning = page.locator("[data-task-card=morning]")
+            assert "Kies een model" in morning.locator(":scope > summary").inner_text()
+            morning.locator(":scope > summary").click()
+            model = morning.locator("select[data-pick=model]")
+            assert model.input_value() == "claude-made-up-sonnet-2"
+            texts = model.locator("option").all_inner_texts()
+            assert texts == ["Opus 2", "Sonnet 2 (aanbevolen)", "Haiku 2"]
+            advice = morning.locator("[data-pick=advice]")
+            assert "Aanbevolen: een middelzwaar model, denkniveau middel." in advice.inner_text()
+            assert "lichter" not in advice.inner_text()
+            assert morning.locator("label", has_text="Denkniveau").is_visible()
+            assert _chosen(runtime, "morning")[1] == ""
+            # Only providers that are set up can be chosen.
+            provider = morning.locator("[data-pick=provider]")
+            xai = provider.locator("option[value=xai]")
+            assert xai.is_disabled() and "niet gekoppeld" in xai.inner_text()
+            assert not provider.locator("option[value=openai]").is_disabled()
+            assert page.evaluate(NO_OVERFLOW)
+            violations = run_axe(page)
+            assert not violations, json.dumps(violations, indent=2)
+
+            # Confirming saves it; a lighter model saves at once and the line says so.
+            morning.locator("[data-pick=use]").click()
+            page.wait_for_function(SAVED)
+            assert _chosen(runtime, "morning")[:2] == ("anthropic", "claude-made-up-sonnet-2")
+            assert "Sonnet 2" in morning.locator("[data-task-line]").inner_text()
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            model.select_option("claude-made-up-haiku-2")
+            page.wait_for_function(SAVED)
+            assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
+            assert "lichter dan aanbevolen" in advice.inner_text()
+
+            # Another provider refills the dropdown at once; without a model of the
+            # recommended kind it asks for one, and nothing is saved.
+            provider.select_option("openai")
+            texts = morning.locator("select[data-pick=model] option").all_inner_texts()
+            assert texts == ["Kies een model", "gpt-made-up-5", "gpt-made-up-5-mini"]
+            assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
+            # Back to a provider with a suggestion: preselected, still not saved until
+            # it is confirmed.
+            provider.select_option("anthropic")
+            assert model.input_value() == "claude-made-up-sonnet-2"
+            assert morning.locator("[data-pick=confirm]").is_visible()
+            page.wait_for_timeout(300)
+            assert _chosen(runtime, "morning")[1] == "claude-made-up-haiku-2"
+            page.evaluate("document.querySelector('[data-runner-status]').textContent = ''")
+            morning.locator("[data-pick=use]").click()
+            page.wait_for_function(SAVED)
+            assert _chosen(runtime, "morning")[1] == "claude-made-up-sonnet-2"
+            assert morning.locator("[data-pick=confirm]").is_hidden()
+
+            # A list that arrives while the dropdown is in use does not redraw it under
+            # the athlete; it is drawn again once the focus has left it.
+            model.focus()
+            page.evaluate(
+                "document.querySelector('[data-task-card=morning] select[data-pick=model]')"
+                ".dataset.mark = 'in-use'"
+            )
+            page.evaluate("document.querySelector('[data-models-refresh=anthropic]').click()")
+            page.wait_for_function(
+                "() => /ververs/i.test(document.querySelector('[data-runner-status]').textContent)"
+            )
+            assert page.evaluate(
+                "document.activeElement.dataset.mark === 'in-use'"
+                " && document.activeElement.isConnected"
+            )
+            provider.focus()
+            page.wait_for_function(
+                "() => !document.querySelector("
+                "'[data-task-card=morning] select[data-pick=model][data-mark]')"
+            )
+            assert model.input_value() == "claude-made-up-sonnet-2"
+
+            # A saved model that left the list stays chosen, with its note.
+            evening = page.locator("[data-task-card=evening]")
+            evening.locator(":scope > summary").click()
+            gone = evening.locator("select[data-pick=model] option:checked")
+            assert gone.inner_text() == "claude-made-up-old-1 (niet meer in de lijst)"
+            assert "blijft werken" in evening.locator("[data-pick=note]").inner_text()
+
+            # Only a provider without any list gets a text field, with why and a refresh.
+            evening.locator("[data-pick=provider]").select_option("google")
+            evening.locator("input[data-pick=model]").wait_for()
+            assert "Typ de naam van het model" in evening.locator("[data-pick=why]").inner_text()
+            assert evening.locator("[data-pick=refresh]").is_visible()
+            evening.locator("[data-pick=provider]").select_option("anthropic")
+            assert evening.locator("select[data-pick=model]").count() == 1
+            assert page.evaluate(NO_OVERFLOW)
+
+            # Every task to its recommendation: a preview first, saved only on Apply.
+            replan = page.locator("[data-task-card=replan]")
+            replan.locator(":scope > summary").click()
+            replan.locator("[data-pick=all-recommended]").click()
+            preview = replan.locator("[data-pick=preview]")
+            preview.locator("[data-preview-apply]").wait_for()
+            assert "Opus 2" in preview.inner_text()
+            assert _chosen(runtime, "replan")[1] == ""
+            violations = run_axe(page)
+            assert not violations, json.dumps(violations, indent=2)
+            preview.locator("[data-preview-apply]").click()
+            page.wait_for_function(
+                "() => /Opgeslagen voor/.test("
+                "document.querySelector('[data-runner-status]').textContent)"
+            )
+            assert _chosen(runtime, "replan") == ("anthropic", "claude-made-up-opus-2", "high")
+            assert _chosen(runtime, "checkin")[:2] == ("anthropic", "claude-made-up-haiku-2")
+            assert _chosen(runtime, "plan_chat")[1] == "claude-made-up-opus-2"
+            assert _chosen(runtime, "chat_summary")[1] == "claude-made-up-haiku-2"
+            assert not page.locator("[data-unchosen]").count()
+            assert KEY not in page.content()
+            assert page.evaluate(NO_OVERFLOW)
+            assert not errors
+            browser.close()

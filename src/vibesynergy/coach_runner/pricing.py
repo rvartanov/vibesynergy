@@ -1,5 +1,8 @@
 """Cost of a model response, from the usage the API returns.
 
+OpenRouter reports the cost of each answer itself (``usage.cost``); that figure counts as it
+is, and its list prices (from the fetched model list) are the estimate when it is missing.
+
 List prices per model (USD per million tokens); Sonnet 5 and Haiku 4.5 since 8-11 for the model
 choice in Coach → Settings, the 5.5 Sonnet and Haiku since #260 for lighter tasks. The runner
 adds these up per run and per calendar month to enforce the monthly cap. Prices are the API
@@ -38,13 +41,49 @@ BY_MODEL = {
         "cache_read": 0.10,
     },
 }
+# Google (Gemini), paid tier, standard, from ai.google.dev/pricing (read 07-12-2026). Google
+# caches on its own and charges no cache write: a write is priced as input. Where a price
+# rises on 01-01-2027 the higher one is used, and Gemini 3.1 Pro has its price for prompts up
+# to 200k tokens: the cap stops in time rather than late. Thinking tokens are output.
+
+
+def _google(inp: float, out: float, read: float) -> dict[str, float]:
+    return {"input": inp, "output": out, "cache_write": inp, "cache_read": read}
+
+
+BY_MODEL.update(
+    {
+        "gemini-4-carbon": _google(4.00, 20.00, 0.20),
+        "gemini-4-argon": _google(4.00, 20.00, 0.20),
+        "gemini-4-neon": _google(3.00, 15.00, 0.15),
+        "gemini-4-hydrogen": _google(1.50, 7.50, 0.075),
+        "gemini-3.8-flash": _google(1.50, 7.50, 0.15),
+        "gemini-3.6-flash": _google(1.50, 7.50, 0.15),
+        "gemini-3.5-flash-lite": _google(0.30, 2.50, 0.03),
+        "gemini-3.1-pro-preview": _google(2.00, 12.00, 0.20),
+        "gemini-3.1-flash-lite": _google(0.25, 1.50, 0.025),
+        "gemini-3-flash-preview": _google(0.50, 3.00, 0.05),
+        "gemini-2.5-flash-lite": _google(0.10, 0.40, 0.01),
+    }
+)
 COUNTERS = ("input", "output", "cache_write", "cache_read")
 
 
-def prices(model: str | None) -> dict[str, float]:
-    """USD per million tokens for ``model``; an unknown model gets the dearest, to stop in
+def dearest() -> dict[str, float]:
+    """The highest known price per counter, over every model in ``BY_MODEL``: for an answer
+    whose provider said nothing of what it used, so the monthly cap counts it high."""
+    found = dict(PER_MTOK)
+    for listed in BY_MODEL.values():
+        for key, value in listed.items():
+            found[key] = max(found.get(key, 0.0), value)
+    return found
+
+
+def prices(model: str | None, listed: Mapping[str, float] | None = None) -> dict[str, float]:
+    """USD per million tokens for ``model``: ``listed`` (the provider's own list price,
+    OpenRouter) when given, else ``BY_MODEL``; an unknown model gets the dearest, to stop in
     time. ``cache_write_1h`` is 2x the input price."""
-    found = dict(BY_MODEL.get(model or "", PER_MTOK))
+    found = dict(listed) if listed else dict(BY_MODEL.get(model or "", PER_MTOK))
     found["cache_write_1h"] = found["input"] * WRITE_1H
     return found
 
@@ -63,17 +102,31 @@ def tokens(usage: Mapping[str, Any] | None) -> dict[str, int]:
     split = usage.get("cache_creation")
     split = split if isinstance(split, Mapping) else {}
     write = count("cache_creation_input_tokens")
-    return {
+    out = {
         "input": count("input_tokens"),
         "output": count("output_tokens"),
         "cache_write": write,
         "cache_read": count("cache_read_input_tokens"),
         "cache_write_1h": min(write, count("ephemeral_1h_input_tokens", split)),
     }
+    # The cost the provider reported with the answer (OpenRouter's ``usage.cost``), in
+    # millionths of a dollar so the counters stay whole numbers.
+    reported = usage.get("cost_usd")
+    if isinstance(reported, int | float) and not isinstance(reported, bool) and reported >= 0:
+        out["reported_micro_usd"] = round(float(reported) * 1_000_000)
+    return out
 
 
-def cost_usd(counts: Mapping[str, int], model: str | None = None) -> float:
-    found = prices(model)
+def cost_usd(
+    counts: Mapping[str, int],
+    model: str | None = None,
+    listed: Mapping[str, float] | None = None,
+) -> float:
+    """The dollars of one answer: what the provider reported where it did, else the tokens
+    at the model's price (``prices``)."""
+    if "reported_micro_usd" in counts:
+        return int(counts["reported_micro_usd"]) / 1_000_000
+    found = prices(model, listed)
     long = int(counts.get("cache_write_1h", 0) or 0)
     short = max(0, int(counts.get("cache_write", 0) or 0) - long)
     total = (

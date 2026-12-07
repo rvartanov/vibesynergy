@@ -72,8 +72,9 @@ class Function:
     notes: Callable[..., list[dict[str, Any]]] | None = None
     # The form's groups in order, with their titles (English; the portal translates).
     groups: tuple[tuple[str, str], ...] = ()
-    # The model level its turns start on (#382 step 3c): light, medium or heavy.
-    level: str = "medium"
+    # The task whose model its turns run on when the athlete started it (#421): "chat", or
+    # "plan_chat" ("Plan in the chat") from its first turn.
+    task: str = "chat"
 
 
 # --- "Make my plan" ------------------------------------------------------------------------
@@ -526,7 +527,7 @@ PLAN = Function(
     reasons=_plan_reasons,
     notes=_plan_notes,
     groups=PLAN_GROUPS,
-    level="heavy",  # building a plan: the heavy model level
+    task="plan_chat",  # building a plan: "Plan in the chat"
 )
 
 FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN,)}

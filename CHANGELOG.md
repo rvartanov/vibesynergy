@@ -27,6 +27,26 @@ The short "What changed" the portal shows after an update is in
   blocks the day, a training you give counts as light load. Your AI coach makes "every
   Tuesday I give a training" one repeating event, and intervals.icu gets the dates of the
   next 8 weeks.
+- AI providers as in one list for all apps: Settings → AI coach offers Anthropic (Claude),
+  OpenAI, Google (Gemini), xAI (Grok), OpenRouter and a local server, in that order. Google
+  takes an API key; OpenRouter an API key or **Sign in with OpenRouter** (you approve
+  VibeSynergy on openrouter.ai and it gets a key of its own; needs the portal on https).
+  Every task has its own model again: per task a provider (only the ones you set up), a
+  model from a real dropdown of that provider's current list, and its thinking level
+  ("Denkniveau"), shown only when the model takes one and only with the levels it takes. The
+  chat has three lines of its own: **Chat**, **Plan in the chat** (making or reshaping your
+  plan, from its first turn) and **Chat summary**. Each task shows a quiet recommendation (a
+  light, medium or heavy model and a thinking level) and says so when your choice is clearly
+  below it; **Use for all tasks** and **Recommended model for every task** show what would
+  change before they apply it. No model is chosen for you any more: a task with nothing
+  chosen shows the suggested model and skips with one plain line until you choose, and a run
+  skipped that way still runs once you choose within its time window. A model
+  that left the provider's list stays chosen with a note; only a provider without any list
+  gets a text field. An update changes nothing any task runs on: a task that ran on a model
+  level gets exactly that level's model and thinking level as its own. Costs follow Google's
+  prices and OpenRouter's reported cost, and the cost report groups by task and model. An
+  answer whose provider reports no usage counts toward the monthly limit at the highest known
+  price instead of as free.
 - Making a plan is one form (#417): on Plan → Build a plan your choices sit in closed
   groups (goal, sports, days and time, method), one open at a time with a one-line summary;
   below them a small field for anything you want to add in your own words; then one
@@ -51,7 +71,6 @@ The short "What changed" the portal shows after an update is in
   every run and after a few runs stopped putting your plan back. Now a copy only counts as
   changed by another app when it really changed after VibeSynergy wrote it. If your
   intervals.icu copy was stopped by this false alarm, the update lifts the stop by itself.
-
 - The chat shows what your AI coach changed in an answer as one collapsed line ("5 changes made") instead of a stack of identical lines (#423). Opened, each change says what it is (the race and its date, the session and its day, the first words of a memory note, and from what to what), with its own Undo and Comment; several writes to the same thing become one entry, and "Undo everything from this answer" appears where every change can be undone. A change waiting for you stays visible above the line.
 - Making a plan in the chat no longer stops halfway with "this answer reached its length
   limit" (#382): your AI coach's answers have no length limit of their own any more. An
@@ -65,15 +84,11 @@ The short "What changed" the portal shows after an update is in
   that was cut off goes on or the task is retried, and a report already written is never
   redone or reported as failed. A conversation that grows too long goes on from its summary,
   and the monthly limit is checked before every step, also with several turns at once.
-- Conversations and model levels (#382, step 3c): under Coach → Conversations you start
+- Conversations (#382, step 3c): under Coach → Conversations you start
   separate conversations with your AI coach next to the main chat, in the same chat window
   (making a plan works there too); the main chat knows what you discussed in them, and a
-  conversation can be set aside and brought back (nothing is deleted). Settings → AI coach
-  has three model levels, light, medium and heavy, each a model with a reasoning level;
-  every task runs on one (or keeps its own model), and an update changes nothing any task
-  runs on. In the chat your AI coach starts on medium and goes up to heavy itself
-  when a question needs it; making a plan runs on heavy. Each answer's cost line shows its
-  level, and the cost report groups by level. For AI apps, `vibesynergy_chat_history` takes
+  conversation can be set aside and brought back (nothing is deleted). For AI apps,
+  `vibesynergy_chat_history` takes
   a `session_id` and lists the sessions with `list_sessions`.
 - A job no longer stays "running" for ever (#413) after the database was briefly locked: the
   worker puts such a job back in the queue (or marks it dead after its last attempt) and

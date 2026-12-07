@@ -12,6 +12,15 @@ so it works whichever machine the browser is on. It is NOT an official route for
 and may stop working (docs/INSTALL.md says so). The token goes to the ChatGPT backend's
 Responses endpoint (``model.ResponsesClient``) and the usage counts against the ChatGPT plan.
 
+OpenRouter: OAuth with PKCE (S256) that hands out an API key (openrouter.ai/docs, OAuth PKCE,
+read 07-12-2026). The browser goes to OpenRouter with the portal's own https address as the
+callback and a ``state``; the athlete approves there and comes back to ``/auth/callback`` with
+a code, which the portal trades (with the verifier) for a key. The state is bound to the
+portal session that started it and used once. The key is kept here like a typed one, is used
+like one (pay per token, the monthly limit counts it) and wins over a typed key; unlink
+forgets it (OpenRouter has no revocation for it: the athlete deletes it in their OpenRouter
+key settings).
+
 Anthropic: Anthropic does not let other apps offer sign-in with a Claude account unless it
 approved that beforehand (docs/INSTALL.md). Nothing is shipped for it: an installer with such
 an approval fills in the client id and the endpoints Anthropic gave them, and only then is the
@@ -57,10 +66,13 @@ OPENAI_ISSUER = "https://auth.openai.com"
 OPENAI_DEVICE_CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
 OPENAI_BACKEND = "https://chatgpt.com/backend-api/codex"
 
-# What each provider offers. ``flow``: "device" (a short code typed at the provider) or
+OPENROUTER = "https://openrouter.ai"
+
+# What each provider offers. ``flow``: "device" (a short code typed at the provider),
 # "redirect" (authorization code with PKCE, back to the portal's ``/auth/callback``; the
-# installer fills in ``client_id``). ``api``: which client uses the token. ``plan``: the usage
-# is part of the athlete's subscription, so it has no per-token price here.
+# installer fills in ``client_id``) or "key" (PKCE back to ``/auth/callback``, traded for an
+# API key; no client id). ``api``: which client uses the token. ``plan``: the usage is part of
+# the athlete's subscription, so it has no per-token price here.
 PROVIDERS: dict[str, dict[str, Any]] = {
     "openai": {
         "flow": "device",
@@ -82,6 +94,22 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "models_query": {"client_version": "0.157.1"},
         # Where the athlete sees and limits the plan's use (OpenAI's usage page).
         "manage_url": "https://chatgpt.com/settings/usage",
+    },
+    "openrouter": {
+        "flow": "key",
+        "authorize_url": f"{OPENROUTER}/auth",
+        "token_url": f"{OPENROUTER}/api/v1/auth/keys",
+        "revocation_url": "",
+        "issuer": "",
+        "jwks_uri": "",
+        "scopes": "",
+        "required_scope": "",
+        "resource": "",
+        "base_url": "",
+        "api": "chat",
+        "plan": False,
+        # Where the athlete sees, limits and deletes the key (OpenRouter's key settings).
+        "manage_url": f"{OPENROUTER}/settings/keys",
     },
     "anthropic": {
         "flow": "redirect",
@@ -156,6 +184,8 @@ def missing(rt, provider: str) -> str | None:
         return "switched_off"
     if cfg["flow"] == "redirect" and not str(cfg.get("client_id") or "").strip():
         return "no_client_id"
+    if cfg["flow"] == "key" and not redirect_uri(rt, provider).startswith("https://"):
+        return "no_https_address"  # the portal's own https address is the callback
     keys = (
         ("token_url", "usercode_url", "poll_url", "device_url")
         if cfg["flow"] == "device"
@@ -195,6 +225,21 @@ def start(rt, provider: str, *, session_id: str | None) -> dict:
     if cfg["flow"] == "device":
         return _start_device(rt, provider, cfg, session_id)
     redirect = redirect_uri(rt, provider)
+    if cfg["flow"] == "key":
+        pending = oauth_pkce.begin(
+            _store(rt),
+            LOGIN_DOC,
+            redirect_uri=redirect,
+            session_id=session_id,
+            extra={"provider": provider},
+        )
+        params = {
+            "callback_url": redirect,
+            "code_challenge": pending["challenge"],
+            "code_challenge_method": "S256",
+            "state": pending["state"],
+        }
+        return {"mode": "redirect", "url": f"{cfg['authorize_url']}?{urlencode(params)}"}
     pending = oauth_pkce.begin(
         _store(rt),
         LOGIN_DOC,
@@ -453,6 +498,9 @@ def complete(
     cfg = config(rt, provider)
     if params.get("error") or not params.get("code"):
         raise OAuthError("denied", "The sign-in was cancelled")
+    if cfg["flow"] == "key":
+        _complete_key(rt, provider, cfg, params["code"], str(pending["verifier"]), client)
+        return provider
     client_id = str(pending["client_id"])
     form = {
         "grant_type": "authorization_code",
@@ -490,6 +538,37 @@ def complete(
     return provider
 
 
+def _complete_key(rt, provider, cfg, code: str, verifier: str, client) -> None:
+    """Trade the code for an API key (OpenRouter) and keep it, encrypted, as the link."""
+    own = client is None
+    http = client or oauth_pkce.http_client()
+    try:
+        key = oauth_pkce.exchange_for_key(cfg["token_url"], code, verifier, http)
+    finally:
+        if own:
+            http.close()
+    store = _store(rt)
+    with store.lock(_tokens_doc(provider)):
+        store.set(_tokens_doc(provider), {"key": key, "linked_at": utc_now().isoformat()})
+    _audit(rt, "coach_runner.signin.linked", provider)
+    _forget_model_list(rt, provider)
+
+
+def gives_key(rt, provider: str) -> bool:
+    """Whether the provider's sign-in hands out an API key (OpenRouter) instead of tokens."""
+    return provider in PROVIDERS and config(rt, provider)["flow"] == "key"
+
+
+def api_key(rt, provider: str) -> str | None:
+    """The key a "key" sign-in handed out, for the model client only. Never to a page."""
+    if not gives_key(rt, provider):
+        return None
+    found = (_store(rt).get(_tokens_doc(provider)) or {}).get("key")
+    if found:
+        _mark_used(rt, provider)
+    return str(found) if found else None
+
+
 REAUTH_DOC = "signin_{}_reauth"
 
 
@@ -499,6 +578,8 @@ def _tokens(rt, provider: str) -> dict[str, Any] | None:
     with what belonged to that route, and the card says "Sign in again". Fail closed."""
     store = _store(rt)
     tokens = store.get(_tokens_doc(provider))
+    if isinstance(tokens, dict) and gives_key(rt, provider):
+        return tokens if tokens.get("key") else None
     if not isinstance(tokens, dict) or not tokens.get("access_token"):
         return None
     if config(rt, provider)["flow"] == "device" and (
@@ -647,7 +728,7 @@ def status(rt, provider: str) -> dict[str, Any]:
     return {
         "available": missing(rt, provider) is None,
         "missing": missing(rt, provider),
-        "linked": bool(tokens.get("access_token")),
+        "linked": bool(tokens.get("access_token") or tokens.get("key")),
         "linked_at": _iso(tokens.get("linked_at")),
         "last_used": _iso(used.get("at")),
         "plan": bool(cfg.get("plan")),

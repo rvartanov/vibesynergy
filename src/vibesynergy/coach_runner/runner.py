@@ -28,7 +28,6 @@ from sqlalchemy import func, insert, select, update
 
 from vibesynergy import alerts, i18n
 from vibesynergy.coach_runner import (
-    MODEL,
     REPORT_JOBS,
     caching,
     contact,
@@ -226,22 +225,17 @@ def get_run(rt, job: str, run_key: str) -> dict[str, Any] | None:
 
 
 def model_for(cfg, job: str) -> str:
-    """The model this task runs on: its model level's (#382 step 3c) or its own choice, from
-    Settings → AI coach."""
+    """The model this task runs on: its own choice in Settings → AI coach (#421)."""
     if job not in cfg.tasks:
-        return cfg.models["coach"]
+        return (getattr(cfg, "models", None) or {}).get("coach") or ""
     return runner_settings.choice(cfg, job)["model"]
 
 
 def provider_for(cfg, job: str) -> str:
     if job not in cfg.tasks:
-        return "anthropic"
+        legacy = (getattr(cfg, "models", None) or {}).get("coach")
+        return runner_settings.LEGACY_PROVIDER if legacy else ""
     return runner_settings.choice(cfg, job)["provider"]
-
-
-def level_for(cfg, job: str) -> str | None:
-    """The model level this task runs on (light, medium, heavy or own), for the run log."""
-    return runner_settings.choice(cfg, job)["level"] if job in cfg.tasks else None
 
 
 def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[dict, bool]:
@@ -280,9 +274,10 @@ def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[di
             fresh = conn.execute(select(coach_run).where(coach_run.c.id == run_id)).mappings()
             return dict(fresh.one()), True
         row = dict(row)
-        if row["status"] in ("done", "skipped"):
+        waited = waiting_for_model(row)  # skipped until a model was chosen: now it may run
+        if row["status"] in ("done", "skipped") and not waited:
             return row, False
-        budget_retry = row["status"] == "budget"
+        budget_retry = row["status"] == "budget" or waited
         if not budget_retry and row["attempts"] >= MAX_ATTEMPTS:
             if row["status"] != "failed":  # a crash on the last attempt
                 conn.execute(
@@ -305,6 +300,9 @@ def _claim(rt, job: str, run_key: str, for_date: date, trigger: str) -> tuple[di
                 trigger=trigger,
                 updated_at=now,
                 error=None,
+                # A run that waited for a model runs on the one chosen since.
+                **({"model": model_for(runner_settings.load(rt), job)} if waited else {}),
+                **({"stop_reason": None} if waited else {}),
             )
         )
         row.update(status="running")
@@ -329,7 +327,7 @@ def _audit(rt, run: dict[str, Any], result: RunResult) -> None:
                         "job": run["job"],
                         "run_key": run["run_key"],
                         "trigger": run["trigger"],
-                        "model": run.get("model") or MODEL,
+                        "model": run.get("model") or "",
                         "status": result.status,
                         "turns": result.turns,
                         "stop": result.stop,
@@ -663,6 +661,19 @@ def _client(rt, client: ModelClient | None, provider: str = "anthropic") -> Mode
     """The model client for the task's provider, with its prompt-cache fields (#260)."""
     if client is not None:
         return client
+    from vibesynergy.coach_runner import catalog, signin
+
+    if signin.gives_key(rt, provider):
+        # OpenRouter: the key its sign-in handed out wins over a typed one; both pay per token.
+        key = signin.api_key(rt, provider) or runner_settings.api_key(rt, provider)
+        if not key:
+            raise RunnerError(f"no {provider} API key", retry=False)
+        return OpenAICompatClient(
+            runner_settings.PROVIDER_URLS[provider],
+            key,
+            provider=provider,
+            prices=catalog.prices(rt, provider),
+        )
     linked = signed_in_client(rt, provider)
     if linked is not None:
         return linked
@@ -714,10 +725,13 @@ def signed_in_client(rt, provider: str) -> ModelClient | None:
 
 def run_cost(provider: str, model: Any, counts: dict[str, int], model_name: str | None) -> float:
     """What a call cost in dollars: nothing on a local server, and nothing extra on a
-    signed-in account, whose use is part of the athlete's plan (#399)."""
+    signed-in account, whose use is part of the athlete's plan (#399). The cost a provider
+    reports with the answer (OpenRouter) counts as it is; otherwise the model's price, from
+    the provider's list where it has one (``prices`` on the client), else ``pricing``."""
     if provider == "local" or getattr(model, "billing", None) == PLAN:
         return 0.0
-    return pricing.cost_usd(counts, model_name)
+    listed = getattr(model, "prices", None) or {}
+    return pricing.cost_usd(counts, model_name, listed.get(model_name or ""))
 
 
 def run(
@@ -754,6 +768,8 @@ def run(
             _save(rt, existing["id"], status="budget", stop_reason="monthly_cap")
             return RunResult(status="budget", run_id=existing["id"], stop="monthly_cap")
         return RunResult(status=existing["status"], run_id=existing["id"])
+    if job in cfg.tasks and not runner_settings.chosen(runner_settings.choice(cfg, job)):
+        return _no_model(rt, job, run_key, for_date, trigger)
     row, may_run = _claim(rt, job, run_key, for_date, trigger)
     if not may_run:
         return RunResult(status="skipped", run_id=row["id"], entry_id=row.get("entry_id"))
@@ -811,6 +827,46 @@ def run(
     )
     check_budget(rt, cfg)
     return result
+
+
+def waiting_for_model(row: dict[str, Any] | None) -> bool:
+    """A run skipped because its task had no model (``_no_model``): it runs once one is
+    chosen, still inside its window (``schedule.due_runs``)."""
+    return bool(row) and row["status"] == "skipped" and row.get("stop_reason") == "no_model"
+
+
+def may_retry(rt, row: dict[str, Any] | None) -> bool:
+    """Whether a run already kept for today may run again: one stopped by the monthly limit
+    (the limit was raised), or one that waited for a model that is now chosen."""
+    if row is None:
+        return False
+    if row["status"] == "budget":
+        return True
+    if not waiting_for_model(row):
+        return False
+    cfg = runner_settings.load(rt)
+    return runner_settings.chosen(runner_settings.choice(cfg, row["job"]))
+
+
+def _no_model(rt, job: str, run_key: str, for_date: date, trigger: str) -> RunResult:
+    """No model is chosen for the task yet (a new install): the run is kept as skipped with
+    one plain line, so it is not tried again every tick and the settings page says why. Once
+    a model is chosen it runs after all (``may_retry``)."""
+    existing = get_run(rt, job, run_key)
+    if existing is not None and waiting_for_model(existing):
+        return RunResult(status="skipped", run_id=existing["id"], error=runner_settings.NO_MODEL)
+    row, may_run = _claim(rt, job, run_key, for_date, trigger)
+    if may_run:
+        _save(
+            rt,
+            row["id"],
+            status="skipped",
+            stop_reason="no_model",
+            error=runner_settings.NO_MODEL,
+            finished_at=utc_now(),
+        )
+        log.warning("coach runner: %s %s skipped: no model is chosen", job, run_key)
+    return RunResult(status="skipped", run_id=row["id"], error=runner_settings.NO_MODEL)
 
 
 FAILED_SUBJECT = "Coach report failed: {job}, {day}"
@@ -996,7 +1052,6 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
     options = request_options(provider, model_name, reasoning, spec)
     harness: dict[str, Any] = {
         "version": contract.HARNESS_VERSION,
-        "level": level_for(cfg, job),
         "reasoning": reasoning,
         "stamp": stamp,
         "rules": prompts.RULES_VERSION,

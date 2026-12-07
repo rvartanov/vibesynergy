@@ -62,6 +62,18 @@ def _no_live_model_lists(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _models_as_before(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No model is chosen in code (the AI list): a new install chooses its models first. Tests
+    that are not about that choice run as an install from before it, on the model those ran
+    on (``settings.LEGACY_MODEL``); ``@pytest.mark.fresh_install`` tests the new install."""
+    if request.node.get_closest_marker("fresh_install"):
+        return
+    from vibesynergy.coach_runner import settings as runner_settings
+
+    monkeypatch.setattr(runner_settings, "_legacy", lambda saved: True)
+
+
+@pytest.fixture(autouse=True)
 def _contact_window_off(monkeypatch: pytest.MonkeyPatch) -> None:
     contact_window_off(monkeypatch)
 

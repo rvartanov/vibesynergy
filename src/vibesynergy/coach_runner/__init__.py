@@ -13,9 +13,8 @@ client; tests use a fake), ``tools`` (the in-process tool box), ``prompts`` (doc
 
 from __future__ import annotations
 
-MODEL = "claude-opus-5-5"  # the athlete's decision (1 Nov 2026): Opus for every coaching run.
-# the athlete wants a choice per kind of run in Coach → Settings; Opus stays the default.
-MODELS = ("claude-opus-5-5", "claude-sonnet-5", "claude-haiku-4-5-20251001")
+# No model is named here: the athlete chooses each from the provider's own list in Settings →
+# AI coach (the AI list, 07-12-2026; ``settings.LEGACY_MODEL`` keeps older installs as they ran).
 MODEL_KINDS = ("coach", "insight")  # coach: morning, evening, week review; insight: the line
 from vibesynergy.coach_runner import registry  # noqa: E402  (tasks live in the registry)
 
