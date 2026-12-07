@@ -5,6 +5,9 @@
 // alert, encrypted for this browser) becomes a notification; tapping it opens the portal.
 const CACHE = "vibesynergy-offline-v1";
 const OFFLINE = "/static/offline.html";
+// Where a tapped notification's page waits for a page that is not listening yet (#262).
+const PENDING = "vibesynergy-pending-open";
+const PENDING_URL = "/__pending-open";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.add(OFFLINE)).then(() => self.skipWaiting()));
@@ -14,7 +17,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE && key !== PENDING).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -43,16 +46,46 @@ self.addEventListener("push", (event) => {
   );
 });
 
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
+// Tapping a notification opens its own page (#262). `WindowClient.navigate()` to an address
+// that only differs after the `#` is unreliable on iOS, so the open window gets a message
+// and sets its own address; the target also waits in Cache Storage for a cold start. Only
+// when the page has not picked it up shortly after, `navigate()` is tried.
+async function rememberTarget(url) {
+  const cache = await caches.open(PENDING);
+  await cache.put(PENDING_URL, new Response(JSON.stringify({ url, at: Date.now() })));
+}
+
+async function stillPending() {
+  const cache = await caches.open(PENDING);
+  return Boolean(await cache.match(PENDING_URL));
+}
+
+async function openTarget(event) {
   // The server sends the canonical address (#117); a window already open there is reused.
   const target = new URL(event.notification.data?.url || "/", self.location.origin);
   const url = target.href;
-  event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-      const open = target.origin === self.location.origin && windows.find((w) => w.url.startsWith(self.location.origin));
-      if (open) return open.navigate(url).then((w) => (w || open).focus());
-      return self.clients.openWindow(url);
-    }),
-  );
+  if (target.origin !== self.location.origin) return self.clients.openWindow(self.location.origin + "/");
+  await rememberTarget(url).catch(() => {});
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const open = windows.find((w) => w.url.startsWith(self.location.origin));
+  if (!open) return self.clients.openWindow(url);
+  open.postMessage({ type: "open", url });
+  try {
+    await open.focus();
+  } catch {
+    // some browsers refuse; the message still arrives
+  }
+  await new Promise((done) => setTimeout(done, 1500));
+  if (await stillPending().catch(() => false)) {
+    try {
+      await open.navigate(url);
+    } catch {
+      // not supported here; the waiting target is read when the page wakes up
+    }
+  }
+}
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(openTarget(event));
 });

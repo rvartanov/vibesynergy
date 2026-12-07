@@ -13,6 +13,15 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- One data time in the header (#271): the line under the header now says "Gegevens van 21:40 ·
+  Vernieuwen", the time of the newest sync of your data, instead of when the page was drawn
+  (that is in its tooltip and read by screen readers). A live source that is six hours or more
+  behind is named, for example "Garmin 7 u oud", and links to Settings → Sources. The footer
+  has no "updated" time any more.
+- Push notifications open their own page (#262): on iOS, tapping a notification no longer
+  leaves the app on the last page. The app is told where to go (and a cold start reads the
+  waiting target before it shows anything). A knowledge-base change opens its article with
+  the change, Restore and comments at the top.
 - One period picker for every page with charts (#296): the one the Health pages had, with
   the same choices everywhere (7 days to 12 months, year to date, a year, all time or your
   own dates). Training → Form uses it instead of its own range, and on Training →

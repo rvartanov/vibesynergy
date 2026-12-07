@@ -426,7 +426,7 @@ Details: [SOURCES.md](SOURCES.md).
   Portal API: `POST /api/plan/preview`, `POST /api/plan/changes`, `GET`/`POST
   /api/plan/drafts`, `POST /api/plan/drafts/{id}/delete`.
 - **A revision in progress** (#267): while a revision runs, a status line next to
-  "Bijgewerkt · Vernieuwen" in the header (the polite live region), on the plan pages and in
+  "Gegevens van … · Vernieuwen" in the header (the polite live region), on the plan pages and in
   the plan builder says where it is: "Schema wordt herzien… (stap 1 van 3: de planbouwer
   bouwt het seizoen opnieuw op)", stap 2 the AI coach's fine-tuning, stap 3 the copy to
   intervals.icu and from there Garmin. It updates by itself (every few seconds while one
