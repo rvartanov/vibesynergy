@@ -31,6 +31,16 @@ PICKER = "#view [data-period-picker=period]"
 PRESET = f"{PICKER} [name=period-preset]"
 
 
+def _go(page, base: str, route: str, name: str) -> None:
+    """Open a page and wait for its own picker. Going from one page to another is only a
+    change of the address, so the picker of the page just left is still there, and the same
+    selector, until the router replaces it: wait for the page named in `data-page`."""
+    page.goto(f"{base}/#/{route}")
+    page.locator(
+        f"#view[data-page={name}] [data-period-picker=period] [name=period-preset]"
+    ).wait_for(timeout=20000)
+
+
 def _fits(page) -> None:
     wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
     assert wide <= 1, "the page scrolls sideways at 390px"
@@ -59,8 +69,7 @@ def test_one_period_picker_on_a_phone(runtime) -> None:
         page.on("pageerror", lambda exc: errors.append(str(exc)))
 
         # Training → Form: the shared picker, its labelled choices, its default.
-        page.goto(f"{base}/#/zones/form")
-        page.locator(PRESET).wait_for(timeout=20000)
+        _go(page, base, "zones/form", "zones")
         view = page.locator("#view")
         assert view.get_by_role("combobox", name="Period", exact=True).count() == 1
         assert page.locator(f"{PRESET} option").all_inner_texts() == CHOICES
@@ -79,8 +88,7 @@ def test_one_period_picker_on_a_phone(runtime) -> None:
         assert page.locator(PRESET).input_value() == "last_6m"
 
         # Health → Sleep: the same picker with the same choices.
-        page.goto(f"{base}/#/sleep")
-        page.locator(PRESET).wait_for(timeout=20000)
+        _go(page, base, "sleep", "sleep")
         assert page.locator(f"{PRESET} option").all_inner_texts() == CHOICES
         assert page.locator(PRESET).input_value() == "last_1m"  # Sleep's own default
         # The custom range opens two labelled dates and Apply, still within the phone.
@@ -94,11 +102,9 @@ def test_one_period_picker_on_a_phone(runtime) -> None:
         page.wait_for_function("() => location.hash === '#/sleep?period=last_12m'")
 
         # Leaving and coming back: each page opens on its own last choice.
-        page.goto(f"{base}/#/zones/form")
-        page.locator(PRESET).wait_for(timeout=20000)
+        _go(page, base, "zones/form", "zones")
         assert page.locator(PRESET).input_value() == "last_6m"
-        page.goto(f"{base}/#/sleep")
-        page.locator(PRESET).wait_for(timeout=20000)
+        _go(page, base, "sleep", "sleep")
         assert page.locator(PRESET).input_value() == "last_12m"
         assert not errors, errors
         browser.close()

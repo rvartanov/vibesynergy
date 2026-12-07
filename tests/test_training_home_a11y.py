@@ -116,6 +116,12 @@ def test_the_training_home_by_keyboard(runtime):
             assert not page.locator("nav.home-tabs .home-subtabs").count()
             # Form: the chart, the volume and the time in zones, under one row of choices.
             page.goto(f"{base}/#/zones/form")
+            # The page just left (its sport, its chart) is still on screen until the router
+            # draws this one: wait for the page without a sport, then for its chart's key.
+            page.wait_for_function(
+                "() => document.querySelector('.form-filters [name=sport]')?.value === ''"
+            )
+            page.locator(".form-zone-key").wait_for(timeout=20000)
             page.locator(".form-chart svg").first.wait_for(timeout=20000)
             view = page.locator("#view")
             assert page.locator(".form-zone-key").is_visible()  # the zones, named (#218)
