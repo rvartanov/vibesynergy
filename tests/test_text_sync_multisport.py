@@ -151,7 +151,7 @@ def test_a_new_garmin_copy_starts_fresh_and_locks_nothing(runtime, zwift):
     text_sync.run(runtime, now=_later(6))
     source_removed.mark(runtime.engine, "garmin", "1", reason="sync")
     assert text_sync.targets(runtime, "garmin:1") == {"strava": "2", "garmin": "3"}
-    watch.text = publication_format.wrap_owned("-Garmin stats: x", {})
+    watch.text = publication_format.wrap_owned("-Garmin stats: x")
     _verified(runtime, "garmin", "3", watch.text)
     text_sync.run(runtime, now=_later(3 * 60))
     assert watch.name == "Rustige duurrit op Zwift" and strava.name == watch.name
@@ -201,7 +201,7 @@ def brick(runtime, monkeypatch):
             for sid, sport, minute, name in legs
         ],
     )
-    block = publication_format.wrap_owned("-Garmin stats: x", {})
+    block = publication_format.wrap_owned("-Garmin stats: x")
     garmin = Fake("garmin", "10", "Example sim", block)
     parts = [Fake("strava", sid, name, "") for sid, _, _, name in legs]
     _providers(monkeypatch, Router(*parts), Router(garmin))
