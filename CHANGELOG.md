@@ -13,6 +13,14 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Mobility in the knowledge base (#292, first part): an evidence article with grades and
+  sources, a mobility method (dose, a table of which kind of mobility suits which kind of
+  session, progression over the season, when not to stretch) and fourteen new mobility
+  sessions next to the four that exist: a block after strength, short sessions per sport,
+  after a hard day and for a rest day, a short activation before a run, ride or swim, and a
+  focus session on one area. Each exercise has a cue, its hold or reps and a lighter and a
+  harder variant, and every session reaches the watch as a mobility workout. They arrive with
+  `vibesynergy kb sync`. A knowledge-base article may now be up to 100,000 characters long.
 - Concept plans for an AI coach (#382, second step), and two knowledge-base read tools (#83,
   #81): an AI app opens a concept for a date range with your request, writes weeks and
   sessions into it, checks it with the plan checks and shows the preview, all without

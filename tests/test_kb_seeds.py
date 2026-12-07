@@ -64,6 +64,8 @@ def test_every_product_seed_reads_and_names_its_parts() -> None:
         "injury-method",
         "swim-data-quality",
         "swim-technique-drills",
+        "mobility-method",
+        "evidence-mobility",
     } <= slugs
     assert len([s for s in slugs if s.startswith("evidence-")]) >= 10
     for seed in seeds:
