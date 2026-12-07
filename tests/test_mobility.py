@@ -23,6 +23,7 @@ from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import (
     garmin_strength,
+    kb_seeds,
     knowledge,
     plan,
     plan_builder,
@@ -122,13 +123,50 @@ def test_the_seed_has_four_complete_mobility_sessions_for_garmins_mobility_type(
     assert [s.sets for s in long.steps if s.label.startswith("Duif")] == [3]
 
 
+def test_every_mobility_session_of_the_seed_is_complete_and_reaches_garmin() -> None:
+    """#292: the four kinds of session (a block in or after strength, a short session,
+    activation before a session, a focus session) are templates of the knowledge base. Each
+    one renders as Garmin's mobility workout, each exercise with its cue, its hold or reps and
+    a lighter and a harder variant; the rules it cites are in the seeds."""
+    method = workout_method.seed_method()
+    ids = [tid for tid in method.templates if tid.startswith("mobility_")]
+    kinds = ("mobility_block_", "mobility_activate_", "mobility_focus_")
+    assert all(any(t.startswith(k) for t in ids) for k in kinds)
+    assert {"mobility_run", "mobility_ride", "mobility_swim", "mobility_after_hard"} <= set(ids)
+    assert "mobility_rest_day" in ids
+    catalogue = {t["id"]: t for t in workout_library.catalogue("nl", method)}
+    rules = {r["id"] for s in kb_seeds.load() for r in s.rules}
+    for tid in ids:
+        assert catalogue[tid]["sport"] == "mobility", tid
+        values = method.values(tid)
+        assert 3 <= len(values["exercises"]) <= 6, tid
+        assert set(values.get("kb_rules") or []) <= rules, tid
+        for lang in ("nl", "en"):
+            done = workout_library.render(tid, lang, method)
+            assert (done["sport"], done["type"], done["load"]) == ("mobility", "Yoga", "easy")
+            garmin_strength.check_description(done["text"])
+            block = garmin_strength.parse_block(done["text"])
+            assert block is not None and block.sport == "mobility"
+            for step in block.steps:
+                assert step.seconds or step.reps, (tid, step)
+        if tid in MOBILITY_IDS:
+            continue
+        for exercise in values["exercises"]:
+            assert "Lichter:" in exercise["label"] and "Zwaarder:" in exercise["label"], tid
+        if tid.startswith("mobility_activate_"):
+            # Activation before a session: dynamic only, no hold.
+            assert all("reps" in e for e in values["exercises"]), tid
+
+
 def test_an_article_without_mobility_has_no_mobility_and_no_seed_fallback(runtime) -> None:
     body = knowledge.get_article(runtime.engine, workout_method.SLUG)["body_md"]
     _set_method(runtime, _without_mobility(body))
     method = workout_method.load(runtime.engine)
     assert not any(method.has(tid) for tid in MOBILITY_IDS)
     assert "mobility" not in method.settings
-    assert set(method.missing) == {"mobility", *MOBILITY_IDS}
+    seeded = {tid for tid in workout_method.seed_method().templates if tid.startswith("mobility_")}
+    assert set(MOBILITY_IDS) <= seeded
+    assert set(method.missing) == {"mobility", *seeded}
     assert not [t for t in workout_library.catalogue("nl", method) if t["sport"] == "mobility"]
     with pytest.raises(ValueError, match="not in the workout method yet"):
         workout_library.render("mobility_hips", "nl", method)

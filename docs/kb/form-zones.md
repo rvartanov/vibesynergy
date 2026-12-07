@@ -21,8 +21,14 @@ zonder code of update. Ontbreekt een grens, of lopen ze niet af van Overgang naa
 dan noemt VibeSynergy geen zone.
 
 ## Waarden
-Elke waarde is de ondergrens van die zone in % van fitheid. Hoog risico heeft geen
-ondergrens: alles onder Optimaal.
+De tabel `[zones]`: elke waarde is de ondergrens van die zone in % van fitheid. Hoog risico
+heeft geen ondergrens: alles onder Optimaal.
+
+De tabel `[absolute]`: vier banden op vorm in punten (TSB, niet in procenten): Fris,
+Neutraal, Optimale training en Risico op overbelasting. Elke waarde is de ondergrens van die
+band; onder Optimale training begint Risico op overbelasting. Het label op de belasting, de
+signalen voor de AI-coach (diepe vermoeidheid), de melding en de lijn in de vormgrafiek
+lezen deze ene tabel, dus ze tonen altijd dezelfde grenzen.
 
 ```toml
 [zones]
@@ -30,4 +36,9 @@ transition = 20
 fresh = 5
 grey = -10
 optimal = -30
+
+[absolute]
+fresh = 5
+neutral = -10
+optimal_training = -30
 ```
