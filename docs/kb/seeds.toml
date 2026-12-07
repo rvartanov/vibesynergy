@@ -117,6 +117,13 @@ topic = "coach-prompts"
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-plan-chat"
+file = "coach-prompts/plan-chat.md"
+title = "Opdracht schema maken in het gesprek met de AI-coach"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
 slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 title = "Werkwijze AI-coach"
@@ -329,6 +336,13 @@ grade = "C"
 slug = "method-reverse"
 file = "plan-methods/method-reverse.md"
 title = "Methode: Omgekeerde periodisering"
+topic = "plan-methods"
+grade = "C"
+
+[[article]]
+slug = "method-stayfit"
+file = "plan-methods/method-stayfit.md"
+title = "Methode: Fit blijven (zonder doelwedstrijd)"
 topic = "plan-methods"
 grade = "C"
 
@@ -1379,6 +1393,190 @@ citation = "Afonso J, Clemente FM, Nakamura FY, et al. The effectiveness of post
 doi = "10.3389/fphys.2021.677581"
 url = "https://doi.org/10.3389/fphys.2021.677581"
 
+[[article]]
+slug = "evidence-stay-fit"
+file = "kb/evidence-stay-fit.md"
+title = "Fit blijven zonder wedstrijd: wat het onderzoek laat zien"
+topic = "stay-fit"
+grade = "B"
+
+[[article.rules]]
+id = "FIT-1"
+grade = "A"
+text = "Een plan om fit te blijven zit minstens op de gezondheidsdosis: 150–300 minuten matig of 75–150 minuten zwaar per week, of een mix, plus spierversterkend werk op twee of meer dagen. Meer mag als de atleet dat wil en herstelt; boven ongeveer drie tot vijf keer die dosis wordt de extra gezondheidswinst klein. Zit iemand eronder, dan is elke stap erheen winst: zeg dat, geen verwijt."
+
+[[article.rules]]
+id = "FIT-2"
+grade = "A"
+text = "Kracht hoort bij fit blijven: twee keer per week, het hele jaar, grote oefeningen voor benen, heup en romp en kuit en voet (inhoud volgens STR-1 tot STR-4). Ongeveer 30–60 minuten per week geeft de meeste gezondheidswinst. In een drukke periode is één zware sessie genoeg om kracht vast te houden (FIT-5)."
+
+[[article.rules]]
+id = "FIT-3"
+grade = "B"
+text = "Vooral rustig (ongeveer 80–90 % van de tijd, TID-1), één stevige of harde prikkel per week, in blokken met meer energie twee, minstens 48 uur uit elkaar (TID-3). Voor recreanten werken gepolariseerd en piramidaal ongeveer even goed: kies de vorm die de atleet leuk vindt en wissel per blok. Wie net (weer) begint, eerst vier tot zes weken zonder harde prikkel."
+
+[[article.rules]]
+id = "FIT-4"
+grade = "C"
+text = "Afwisseling met een plan: per blok van drie of vier weken een thema (heuvels en kracht, tempo, snelheid, duur en avontuur, techniek) dat de prikkel en een deel van de rustige sessies bepaalt; de rest van de week blijft herkenbaar. Geen sessie letterlijk herhalen van vorige week; elke sessie volledig beschreven. Andere sporten mogen meedoen en tellen mee met de belasting die ze werkelijk hebben."
+
+[[article.rules]]
+id = "FIT-5"
+grade = "B"
+text = "Weinig tijd: twee duursessies per week, waarvan één met wat intensiteit, en één zware krachtsessie (één tot twee sets per oefening) houden de fitheid maanden vast, zolang de intensiteit blijft; boven de zestig liever twee krachtsessies. Zeg dat dit vasthouden is, geen achteruitgang. Gemiste sessies worden niet ingehaald: de week gaat door zoals gepland."
+
+[[article.rules]]
+id = "FIT-6"
+grade = "C"
+text = "Plezier en eigen keuze wegen zwaar: de sporten, sessies en momenten die de atleet leuk vindt krijgen voorrang; een sessie die hij niet leuk vindt, komt alleen terug als ze echt iets toevoegt en dan in een andere vorm. Vraag na een blok wat hij leuk vond en neem dat mee in het volgende thema."
+
+[[article.rules]]
+id = "FIT-7"
+grade = "C"
+text = "Voortgang zonder wedstrijd: volhouden (weken die grotendeels lukten) eerst, dan tempo of vermogen bij dezelfde rustige hartslag, een vaste eenvoudige test om de zes tot twaalf weken in een lichtere week (als de atleet dat wil), kracht (gewicht of herhalingen) en hoe hij zich voelt. Elk blok mag een klein eigen doel hebben. Getallen worden betekenis: 'je rustige ronde gaat sneller bij dezelfde hartslag'."
+
+[[article.rules]]
+id = "FIT-8"
+grade = "C"
+text = "Een korte wedstrijd voor de lol past binnen fit blijven (een week iets minder, een rustige dag erna). Bij een echt wedstrijddoel (halve of hele marathon, olympische of langere triatlon, een lange tocht als doel) stelt de coach voor over te stappen op een wedstrijdmethode zodra er genoeg weken zijn; de basis uit fit blijven telt mee."
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BNG804F7QE6GYH6K9"
+citation = "Bull FC, Al-Ansari SS, Biddle S, et al. World Health Organization 2020 guidelines on physical activity and sedentary behaviour. Br J Sports Med 2020;54:1451–1462."
+doi = "10.1136/bjsports-2020-102955"
+url = "https://doi.org/10.1136/bjsports-2020-102955"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BWHSQ0S150VCN2AZY"
+citation = "Piercy KL, Troiano RP, Ballard RM, et al. The Physical Activity Guidelines for Americans. JAMA 2018;320:2020–2028."
+doi = "10.1001/jama.2018.14854"
+url = "https://doi.org/10.1001/jama.2018.14854"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BCT2E52Y8XHE54VDA"
+citation = "Arem H, Moore SC, Patel A, et al. Leisure time physical activity and mortality: a detailed pooled analysis of the dose-response relationship. JAMA Intern Med 2015;175:959–967."
+doi = "10.1001/jamainternmed.2015.0533"
+url = "https://doi.org/10.1001/jamainternmed.2015.0533"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BP7QGZMTHY4KKQTPZ"
+citation = "Kodama S, et al. Cardiorespiratory fitness as a quantitative predictor of all-cause mortality and cardiovascular events in healthy men and women: a meta-analysis. JAMA 2009;301:2024–2035."
+doi = "10.1001/jama.2009.681"
+url = "https://doi.org/10.1001/jama.2009.681"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BPMY3JK7QHVYB432A"
+citation = "Garber CE, et al. American College of Sports Medicine position stand. Quantity and quality of exercise for developing and maintaining cardiorespiratory, musculoskeletal, and neuromotor fitness in apparently healthy adults. Med Sci Sports Exerc 2011;43:1334–1359."
+doi = "10.1249/MSS.0b013e318213fefb"
+url = "https://doi.org/10.1249/MSS.0b013e318213fefb"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BN99VEENZPTMK3GJK"
+citation = "Oja P, et al. Associations of specific types of sports and exercise with all-cause and cardiovascular-disease mortality: a cohort study of 80 306 British adults. Br J Sports Med 2017;51:812–817."
+doi = "10.1136/bjsports-2016-096822"
+url = "https://doi.org/10.1136/bjsports-2016-096822"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3B5EN7V7QDFW83BBC1"
+citation = "Pedisic Z, et al. Is running associated with a lower risk of all-cause, cardiovascular and cancer mortality, and is the more the better? A systematic review and meta-analysis. Br J Sports Med 2020;54:898–905."
+doi = "10.1136/bjsports-2018-100493"
+url = "https://doi.org/10.1136/bjsports-2018-100493"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3B5AG69JSPE1VGSZ2H"
+citation = "Tanaka H. Effects of cross-training. Transfer of training effects on VO2max between cycling, running and swimming. Sports Med 1994;18:330–339."
+doi = "10.2165/00007256-199418050-00005"
+url = "https://doi.org/10.2165/00007256-199418050-00005"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BTJEXDTEPJX5V3FSA"
+citation = "Momma H, Kawakami R, Honda T, Sawada SS. Muscle-strengthening activities are associated with lower risk and mortality in major non-communicable diseases: a systematic review and meta-analysis of cohort studies. Br J Sports Med 2022;56:755–763."
+doi = "10.1136/bjsports-2021-105061"
+url = "https://doi.org/10.1136/bjsports-2021-105061"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BJK5VXA2JZJ96BKCH"
+citation = "Moesgaard L, et al. Effects of periodization on strength and muscle hypertrophy in volume-equated resistance training programs: a systematic review and meta-analysis. Sports Med 2022;52:1647–1666."
+doi = "10.1007/s40279-021-01636-1"
+url = "https://doi.org/10.1007/s40279-021-01636-1"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BP0VMCAFQ595F8PRV"
+citation = "Muñoz I, et al. Does polarized training improve performance in recreational runners? Int J Sports Physiol Perform 2014;9:265–272."
+doi = "10.1123/ijspp.2012-0350"
+url = "https://doi.org/10.1123/ijspp.2012-0350"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3B8Z8YJF6W561JVCDA"
+citation = "Festa L, et al. Effects of different training intensity distribution in recreational runners. Front Sports Act Living 2020;1:70."
+doi = "10.3389/fspor.2019.00070"
+url = "https://doi.org/10.3389/fspor.2019.00070"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BFN7526NE76PQEY2M"
+citation = "Milanović Z, Sporiš G, Weston M. Effectiveness of high-intensity interval training (HIT) and continuous endurance training for VO2max improvements: a systematic review and meta-analysis of controlled trials. Sports Med 2015;45:1469–1481."
+doi = "10.1007/s40279-015-0365-0"
+url = "https://doi.org/10.1007/s40279-015-0365-0"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BMRS5HDNCXE0NQE0C"
+citation = "Weston KS, Wisløff U, Coombes JS. High-intensity interval training in patients with lifestyle-induced cardiometabolic disease: a systematic review and meta-analysis. Br J Sports Med 2014;48:1227–1234."
+doi = "10.1136/bjsports-2013-092576"
+url = "https://doi.org/10.1136/bjsports-2013-092576"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3B1X5HYS1HPG666SH3"
+citation = "Stensvold D, et al. Effect of exercise training for five years on all cause mortality in older adults: the Generation 100 study: randomised controlled trial. BMJ 2020;371:m3485."
+doi = "10.1136/bmj.m3485"
+url = "https://doi.org/10.1136/bmj.m3485"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3B46KCEJFT6EEYAEQK"
+citation = "Ekkekakis P, Parfitt G, Petruzzello SJ. The pleasure and displeasure people feel when they exercise at different intensities: decennial update and progress towards a tripartite rationale for exercise intensity prescription. Sports Med 2011;41:641–671."
+doi = "10.2165/11590680-000000000-00000"
+url = "https://doi.org/10.2165/11590680-000000000-00000"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3B8BWXYZGGTW594KJJ"
+citation = "Rhodes RE, Kates A. Can the affective response to exercise predict future motives and physical activity behavior? A systematic review of published evidence. Ann Behav Med 2015;49:715–731."
+doi = "10.1007/s12160-015-9704-5"
+url = "https://doi.org/10.1007/s12160-015-9704-5"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BZS21ZGXX2FRZXEC6"
+citation = "Spiering BA, Mujika I, Sharp MA, Foulis SA. Maintaining physical performance: the minimal dose of exercise needed to preserve endurance and strength over time. J Strength Cond Res 2021;35:1449–1458."
+doi = "10.1519/JSC.0000000000003964"
+url = "https://doi.org/10.1519/JSC.0000000000003964"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BP937NHNN7C97PRRV"
+citation = "Bickel CS, Cross JM, Bamman MM. Exercise dosing to retain resistance training adaptations in young and older adults. Med Sci Sports Exerc 2011;43:1177–1187."
+doi = "10.1249/MSS.0b013e318207c15d"
+url = "https://doi.org/10.1249/MSS.0b013e318207c15d"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BTC6HVYRFDNN1E6YW"
+citation = "Mujika I, Padilla S. Detraining: loss of training-induced physiological and performance adaptations. Part I: short term insufficient training stimulus. Sports Med 2000;30:79–87."
+doi = "10.2165/00007256-200030020-00002"
+url = "https://doi.org/10.2165/00007256-200030020-00002"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BBR93RYHJZVHAT26J"
+citation = "Sylvester BD, et al. Variety support and exercise adherence behavior: experimental and mediating effects. J Behav Med 2016;39:214–224."
+doi = "10.1007/s10865-015-9688-4"
+url = "https://doi.org/10.1007/s10865-015-9688-4"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BAGREE5JBNZSNV9TX"
+citation = "Juvancic-Heltzel JA, Glickman EL, Barkley JE. The effect of variety on physical activity: a cross-sectional study. J Strength Cond Res 2013;27:244–251."
+doi = "10.1519/JSC.0b013e3182518010"
+url = "https://doi.org/10.1519/JSC.0b013e3182518010"
+
+[[article.sources]]
+id = "kbsrc_01M97TGJ3BWX8E33P1S8NFNB0N"
+citation = "Teixeira PJ, Carraça EV, Markland D, Silva MN, Ryan RM. Exercise, physical activity, and self-determination theory: a systematic review. Int J Behav Nutr Phys Act 2012;9:78."
+doi = "10.1186/1479-5868-9-78"
+url = "https://doi.org/10.1186/1479-5868-9-78"
 [[article]]
 slug = "evidence-red-s"
 file = "kb/evidence-red-s.md"

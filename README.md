@@ -29,8 +29,8 @@ plan builder), but using it with an AI coach is recommended.
   mixed-sport seasons, and shows a preview before any change of yours is carried out.
 - **Training methods to choose from.** Friel, polarised, pyramidal, 80/20, the Norwegian
   method, MAF (low heart rate), block and reverse periodisation, Daniels, Lydiard,
-  Pfitzinger, Hansons, Coggan for cycling and CSS for swimming. The builder offers the ones
-  that fit your sport and distance; each has a card with how it is applied, its pros and
+  Pfitzinger, Hansons, Coggan for cycling, CSS for swimming, and a stay-fit method for
+  training without a goal race. The builder offers the ones that fit your sport and distance; each has a card with how it is applied, its pros and
   cons, who it suits and its sources. The method shapes the phases, hard days and workouts.
 - **A workout library from your method.** Run, ride, swim, strength, Pilates, mobility and
   core workouts. Every coaching value (zones, % FTP, cadence, cues, drills, exercises) comes

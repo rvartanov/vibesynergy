@@ -58,10 +58,16 @@ test("the strength block reads as exercises", () => {
   assert.equal(new Set(groups).size, 1);
   const other = [...workoutHtml(STRENGTH).matchAll(/name="(exercises-\d+)"/g)].map((m) => m[1]);
   assert.notEqual(other[0], groups[0], "another workout is another group");
-  assert.match(html, /<ul class="workout-steps"><li>40m free<\/li><\/ul>/);
+  assert.match(html, /<ul class="workout-steps"><li>40 min free<\/li><\/ul>/);
 });
 
 test("free text stays as written and everything is escaped", () => {
   assert.equal(workoutHtml("Rustig <b>los</b>\nmet vrienden"), '<div class="plan-note">Rustig &lt;b&gt;los&lt;/b&gt;<br>met vrienden</div>');
   assert.doesNotMatch(workoutHtml('- 10m <img src=x> Z2\n[garmin]\nX sets=1 "<script>"'), /<img|<script>/);
+});
+
+test("a free step reads as a duration, and a known section name goes through t()", () => {
+  const html = workoutHtml("Main set\n- 15m free");
+  assert.match(html, /<b>Main set<\/b>/);
+  assert.match(html, /<li>15 min free<\/li>/);
 });

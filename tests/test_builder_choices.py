@@ -76,9 +76,13 @@ def test_every_combination_of_race_sport_and_method_is_judged_consistently(kb) -
     assert seen[True] and seen[False]
 
 
-def test_no_seed_method_works_without_a_race_yet() -> None:
-    """The 'stay fit' method of #287 is not there yet: "No race" offers no method."""
-    assert not [d.id for d in _defs().values() if d.no_race]
+def test_the_stay_fit_method_is_the_seed_method_without_a_race() -> None:
+    """#287: "No race" offers the stay-fit method, for every builder sport and distance."""
+    defs = _defs()
+    assert [d.id for d in defs.values() if d.no_race] == ["stayfit"]
+    for sport, spec in plan_builder.SPORTS.items():
+        for distance in spec["distances"]:
+            assert defs["stayfit"].fits(sport, distance), (sport, distance)
 
 
 def test_a_trail_race_needs_the_trail_type(kb) -> None:
@@ -100,7 +104,9 @@ def test_no_race_is_a_valid_setting_but_needs_a_method_for_it(kb) -> None:
         {"goal": {"none": True}, "sport": "run", "distance": "10k", "method": "friel"},
         [],
     )
-    assert [p["kind"] for p in found] == ["no_race"] and "#287" in found[0]["text"]
+    assert [p["kind"] for p in found] == ["no_race"] and "friel needs a race" in found[0]["text"]
+    stay = {"goal": {"none": True}, "sport": "run", "distance": "10k", "method": "stayfit"}
+    assert plan_builder.choice_problems(kb.engine, stay, []) == []
 
 
 def test_the_server_refuses_an_inconsistent_set_and_lets_others_through(kb) -> None:

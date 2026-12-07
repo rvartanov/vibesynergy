@@ -90,14 +90,19 @@ export async function render(view, ctx) {
   mountRevisionSlot(view);
 }
 
-// Build a plan: the settings a new plan is built from.
+// Build a plan: a quiet request to the AI coach on top (#382 step 3b: a few choices and your
+// own words, made with you in the chat), then the settings a new plan is built from.
 async function renderBuilder(view, ctx) {
   document.title = `${t("Build a plan")} · ${t("Plan")} · VibeSynergy`;
+  const share = Boolean(ctx.meta?.data?.share);
   view.innerHTML = `<div class="page-head"><h1>${t("Build a plan")}</h1></div>
     ${revisionSlot(ctx)}
+    ${share ? "" : `<section class="card fn-request" aria-labelledby="fn-request-title" data-plan-request><h2 id="fn-request-title">${esc(t("Make my plan"))}</h2><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>`}
     <p class="sub">${esc(t("The plan builder uses these settings. They start from your current plan; when you save, you first see what a change does to your season plan."))}</p>
     <div data-plan-builder><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
   mountRevisionSlot(view);
+  const request = view.querySelector("[data-plan-request]");
+  if (request) import("../chat_function.js").then(({ mountRequest }) => mountRequest(request));
   const { mountBuilder } = await import("../plan_builder.js");
   if (ctx.stale()) return;
   await mountBuilder(view.querySelector("[data-plan-builder]"), ctx.stale);

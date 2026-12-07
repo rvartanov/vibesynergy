@@ -586,8 +586,10 @@ Details: [SOURCES.md](SOURCES.md).
   never restricts the sport: a name that says triathlon in whole words ("halve triathlon",
   "Ironman") preselects it, any other name only shows "the name suggests …" (swimrun and
   aquathlon suggest nothing). "No race (stay fit)" is a goal too; it
-  needs a method with `no_race = true`, and until one exists (#287) the builder says so and
-  cannot save it.
+  needs a method with `no_race = true`. The stay-fit method (`method-stayfit`, #287) is one:
+  varied, fitness-focused training over one or more sports in blocks of three or four
+  weeks, with strength and mobility, no peak and no taper. The AI coach makes the plan
+  from it in the chat; its evidence is the article `evidence-stay-fit`.
 - **Training days** (#339): you pick the days you train (at least two) instead of the rest
   days; the others are rest days, and stored rest days are read as the other days. Your
   method places the sessions; two on one day only when the method allows it
@@ -882,7 +884,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 
 - **AI coach inside VibeSynergy** on your own API key (Anthropic, OpenAI, xAI or a local
   server; any of them works just as well: nothing a model reads names a model or provider,
-  and what a provider lacks, such as thinking settings or prompt caching, is left out),
+  and what a provider lacks, such as thinking settings or prompt caching, is left out), or
+  on your own account by signing in where the provider allows it (#399): OpenAI's "Sign in
+  with ChatGPT" uses your ChatGPT plan instead of API credits (Anthropic only with an
+  installer's own approved registration; see [INSTALL.md](../INSTALL.md)),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule, model and
   reasoning level, a monthly cost cap with warnings.
@@ -900,6 +905,35 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
   read it with `vibesynergy_chat_history`.
+- **Make my plan in the chat** (#382): the plan builder page starts with a short request
+  block: a field for what you want in your own words and, closed under one summary line, a
+  few choices (the race you train for or none, how long, training days, time a week, the
+  method or "let the AI coach choose"; the sports only when you pick no race). Pick a race
+  and what VibeSynergy knows of it comes with it: its date sets the period, and its sport,
+  distance and goal time show under it instead of being asked. Only what you set yourself
+  (in the builder or with your races) is filled in; what you leave open, your AI coach works
+  out, and it is told what came from the race, from your settings or was chosen now. A
+  choice that does not fit an earlier answer is greyed with the reason and let go. Its
+  button opens the chat with "make my plan"
+  active. Your AI coach reads the methods, your builder settings, races, limits and
+  complaints, recent training, fitness and your present plan; asks only for what it still
+  misses; then makes a concept plan, runs the plan checks on it and reworks it until the
+  points left are ones it can explain. The answer carries a preview card: the weeks,
+  sessions per sport, what changes against your present plan (or that this becomes your
+  first plan), the points left to weigh in plain words and what the build cost.
+  **Doorvoeren** applies exactly the version the card shows, as one plan revision with its
+  entry and Undo (the Undo shows in the chat), and stores the choices you made in the form
+  in your builder settings, so a later revision starts from them; while the AI coach is
+  still answering it waits. **Concept** keeps it: it stays listed under the request block
+  and can be shown again. A concept left unfinished (stopped, or a limit reached) is listed
+  as "not finished"; **Opzijzetten** sets any of them aside. A reply in the chat reworks the
+  same concept; a message about something else ends the function. In the chat the menu
+  "What do you want to do?" opens the same form above the message field, and asking in your
+  own words ("maak een schema voor …") works too. The AI coach never applies a concept made
+  in the chat, also not in a scheduled run: only your button does. A build you start
+  yourself may take more steps than a normal answer (its own ceilings), and the monthly cap
+  still holds. Without an AI coach the block says so and links to the setting; the builder
+  below it works as before.
 - **Model picker** (Settings → AI coach → Tasks, #295, #291): the model comes from the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with a refresh button and the time of the last fetch. When a fetch fails
