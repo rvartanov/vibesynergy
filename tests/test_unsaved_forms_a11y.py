@@ -147,7 +147,7 @@ def test_unsaved_input_survives_refresh_and_reload(runtime):
         assert not page.locator("[data-unsaved-restore]").count()
 
         # The plan builder: hours changed, focus on Save, the clock past the interval.
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-builder]").wait_for()
         open_section(page, "hours")  # the builder's sections are closed rows (#270)
         hours = page.locator("[name=hours_max]")

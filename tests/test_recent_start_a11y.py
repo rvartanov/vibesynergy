@@ -96,7 +96,7 @@ def test_the_recent_checkbox_and_the_starting_point_by_keyboard(runtime):
             page = context.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
-            page.goto(f"{base}/#/planning/builder")
+            page.goto(f"{base}/#/planning/builder/settings")
             page.locator("[data-builder]").wait_for()
             open_section(page, "method")  # the builder's sections are closed rows (#270)
             assert tab_until(page, "() => document.activeElement?.name === 'recent'", steps=80), (

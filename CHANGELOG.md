@@ -13,6 +13,24 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Making a plan is one form (#417): on Plan → Build a plan your choices sit in closed
+  groups (goal, sports, days and time, method), one open at a time with a one-line summary;
+  below them a small field for anything you want to add in your own words; then one
+  **Make my plan** button. The chat's plan form is the same form. After every choice the
+  form asks VibeSynergy what still fits: an option that does not fit what you chose before
+  is greyed with the reason (a triathlon greys the methods not made for one, a few hours a
+  week greys the methods that ask for more, "no race" leaves the stay-fit method) and
+  cannot be chosen; a later choice that no longer fits is cleared with a short note that
+  stays until you close it. A method is judged as the plan builder judges it, with the
+  race's own distance (a 10 km race greys a method made for the half marathon and longer);
+  a race without a usable distance leaves the methods of its sport open, and a race whose
+  sports VibeSynergy cannot tell says your AI coach weighs the method. A duathlon greys the
+  methods made for none of its sports. A saved fixed moment on a day you leave out is named
+  under the days. Choosing a race also sets the plan's sport and distance when the choices
+  are saved, so what the form accepted is saved whole. What you add (strength, mobility,
+  core, or nothing extra) is its own choice, each read and saved as itself, with or without
+  a race. The detailed settings (fixed moments, day preferences, race blocks) moved to their
+  own page, Plan settings, linked under the form.
 - A group training or other event with a sport no longer makes VibeSynergy think another
   app keeps changing your plan in intervals.icu (#427). intervals.icu keeps no sport on such
   an event, and VibeSynergy took that for someone else's change, wrote the event again on

@@ -463,6 +463,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
 
   async function send() {
     const text = input.value.trim();
+    // The option state of the last choice first, so what is sent is what the form showed.
+    if (panel) await (await import("./chat_function.js")).settled(q("[data-chat-fn-panel]"));
     const form = panel ? panelForm() : null;
     if (!text && !form) {
       say(t("Write a message first."));
@@ -510,7 +512,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
   // The answers to the AI coach's questions under its answer.
   async function sendAsked(button) {
     const box = button.closest(".chat-ask");
-    const { readAnswers } = await import("./chat_function.js");
+    const { readAnswers, settled } = await import("./chat_function.js");
+    await settled(box);
     const asked = readAnswers(box, box.formData, `${pre}ask`, {});
     if (await sendMessage(input.value.trim() || t("Here are my answers."), { function: box.dataset.function, answers: asked })) {
       input.value = "";
@@ -541,21 +544,18 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     host.innerHTML = `<div class="chat-fn-head"><h3 id="${ids}-fn-title">${esc(t(data.function.title))}</h3>
         <button class="btn small" type="button" data-chat-fn-close>${esc(t("Without the form"))}</button></div>
       <p class="sub">${esc(t("Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below."))}</p>
-      <details class="collapsible fn-choices" name="${ids}-fn" open><summary><span>${esc(t("Your choices"))}</span> <span class="sub" data-fn-summary></span></summary>
-      ${fn.formHtml(data, data.prefill, { fields, prefix })}</details>`;
-    const summary = host.querySelector("[data-fn-summary]");
-    const show = (a) => { summary.textContent = fn.formSummary(data, a); };
+      ${fn.formHtml(data, data.prefill, { fields, prefix })}`;
     if (!host.dataset.bound) {
       host.dataset.bound = "1";
       host.addEventListener("click", (event) => {
         if (event.target.closest?.("[data-chat-fn-close]")) closePanel();
       });
     }
-    show(fn.bindForm(host, data, { prefix, base: data.prefill, say, changed: show }));
+    fn.bindForm(host, data, { prefix, base: data.prefill, say });
     panel = { data, read: (from) => fn.readAnswers(from, data, prefix, data.prefill) };
     host.hidden = false;
     input.placeholder = t("Anything else? For example: no pool on Fridays.");
-    host.querySelector("[data-chips] button")?.focus();
+    host.querySelector("[data-fn-group] > summary, [data-chips] button")?.focus();
   }
 
   function closePanel() {
