@@ -1,12 +1,13 @@
 // The head every Coach page shares. The tabs are the shell's (nav.js, #247): Messages ·
-// Memory · Working method · Log, with Knowledge under Working method. The page title is the
-// tab's name in the menu. The AI coach's settings and tasks open from Settings → AI coach.
+// Conversations · Memory · Working method · Log, with Knowledge under Working method. The
+// page title is the tab's name in the menu. The AI coach's settings and tasks open from Settings → AI coach.
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
 import { aiCoachHeadHtml, aiCoachTitle } from "./settings_tabs.js";
 
 const COACH_TITLES = {
   "": N("Messages"),
+  chats: N("Conversations"),
   knowledge: N("Knowledge"),
   methods: N("Working method"),
   memory: N("Memory"),

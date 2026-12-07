@@ -515,6 +515,15 @@ def _provider(row: dict[str, Any]) -> str:
     return "anthropic" if str(row.get("model") or "").startswith("claude") else "other"
 
 
+def _segment_counts(part: dict[str, Any]) -> dict[str, Any]:
+    """One level's part of a chat turn, as the token and cost fields of a run row."""
+    fields = ("input_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens")
+    return {
+        **{name: int(part.get(name) or 0) for name in fields},
+        "cost_usd": float(part.get("cost_usd") or 0),
+    }
+
+
 def _sums(rows: list[dict[str, Any]]) -> dict[str, Any]:
     sums = {
         "runs": len(rows),
@@ -531,8 +540,8 @@ def _sums(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def report(rt, start: datetime, end: datetime | None = None) -> dict[str, Any]:
-    """Per task, provider and reasoning level: runs, input, cache write and read tokens,
-    cost and hit rate; the keep-warm calls with their cost against the writes they saved;
+    """Per task, provider, model level and reasoning level: runs, input, cache write and read
+    tokens, cost and hit rate; the keep-warm calls with their cost against the writes they saved;
     and when the shared prefix was written again, with the parts that changed."""
     from vibesynergy.store.schema import coach_run
 
@@ -550,14 +559,37 @@ def report(rt, start: datetime, end: datetime | None = None) -> dict[str, Any]:
                 .order_by(coach_run.c.started_at, coach_run.c.id)
             ).mappings()
         ]
-    groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = {}
     for row in rows:
         harness = row.get("harness") if isinstance(row.get("harness"), dict) else {}
-        level = str(harness.get("reasoning") or "")  # the reasoning level (#291)
-        groups.setdefault((row["job"], _provider(row), level), []).append(row)
+        segments = harness.get("segments")
+        if isinstance(segments, list) and segments:
+            # A chat turn that went up a level within it (#382 step 3c): each level's part
+            # counts under that level, so the heavy row is not charged for the whole turn.
+            for part in segments:
+                if not isinstance(part, dict):
+                    continue
+                key = (
+                    row["job"],
+                    str(part.get("provider") or _provider(row)),
+                    str(part.get("level") or ""),
+                    str(part.get("reasoning") or ""),
+                )
+                groups.setdefault(key, []).append({**row, **_segment_counts(part)})
+            continue
+        # The model level (#382 step 3c) and the reasoning level (#291).
+        tier = str(harness.get("level") or "")
+        level = str(harness.get("reasoning") or "")
+        groups.setdefault((row["job"], _provider(row), tier, level), []).append(row)
     jobs = [
-        {"job": job, "provider": provider, "reasoning": level or None, **_sums(found)}
-        for (job, provider, level), found in sorted(groups.items())
+        {
+            "job": job,
+            "provider": provider,
+            "level": tier or None,
+            "reasoning": level or None,
+            **_sums(found),
+        }
+        for (job, provider, tier, level), found in sorted(groups.items())
     ]
     warm = [r for r in rows if r["job"] == KEEP_WARM_JOB]
     real = [r for r in rows if r["job"] != KEEP_WARM_JOB]

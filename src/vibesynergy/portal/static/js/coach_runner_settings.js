@@ -2,6 +2,9 @@
 // credits. Off by default. The API key is write-only: the page sends it once and only ever
 // sees api_key_set. The switch, the monthly limit and the schedule save as you change them;
 // "Test now" makes one real report right away (it costs like any run).
+// Model levels (#382 step 3c): three levels (light, medium, heavy), each a provider, a
+// model and a reasoning level; every task points to one, or keeps its own model. A level's
+// choices save at once, its typed model name with its own Save button.
 import { ApiError, get, post } from "./api.js";
 import { esc, number, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -80,6 +83,13 @@ const CONTEXT_NAMES = {
   revision: N("the plan revision"),
   revision_comments: N("your comments on plan revisions"),
   kb_comments: N("your comments on knowledge-base changes"),
+};
+// The model levels (#382 step 3c) and the one-line hint of each.
+const MODEL_LEVELS = { light: N("Light"), medium: N("Medium"), heavy: N("Heavy") };
+const LEVEL_HINTS = {
+  light: N("Short routine work: summaries, check-in reactions, the line under an activity. A small, cheap model is enough."),
+  medium: N("The daily advice, the reviews and the chat. Your AI coach in the chat starts here."),
+  heavy: N("Building or revising a plan and hard weighing. Your AI coach in the chat goes up to it when a question needs it."),
 };
 // The reasoning levels (#291), from least to most; a model shows only those it takes.
 const LEVEL_NAMES = { off: N("Off"), low: N("Low"), medium: N("Medium"), high: N("High"), xhigh: N("Extra high"), max: N("Maximum") };
@@ -202,15 +212,56 @@ function modelNoteText(data, provider, model) {
   return note.name;
 }
 
-// The reasoning choice of a task: "Default (level)" and the levels the model takes.
-function reasoningOptionsHtml(data, task, provider, model, chosen) {
+// The reasoning choice of a task or a model level: "Default (level)" and the levels the model
+// takes. `fallback`: the default reasoning level.
+function reasoningOptionsHtml(data, fallback, provider, model, chosen) {
   const spec = reasoningSpec(data.catalog, data.reasoning_hints, provider, model);
-  const fallback = (data.reasoning_defaults || {})[task] || "high";
   const levels = data.reasoning_levels || Object.keys(LEVEL_NAMES);
   const sent = resolveLevel(spec, fallback, levels);
   const options = [`<option value="">${esc(t("Default ({level})", { level: t(LEVEL_NAMES[sent] || sent || "") }))}</option>`]
     .concat((spec.values || []).map((v) => `<option value="${esc(v)}"${chosen === v ? " selected" : ""}>${esc(t(LEVEL_NAMES[v] || v))}</option>`));
   return { html: options.join(""), none: spec.kind === "none" || !(spec.values || []).length };
+}
+
+// The fields of a model choice (a level's, or a task's own): provider, model and reasoning.
+// `slot` names the group for the picker; `names` the inputs' names for the card's autosave.
+function pickerHtml(data, { slot, id, spec, fallback, names = null }) {
+  const named = (part) => (names ? ` name="${esc(names[part])}"` : "");
+  const reasoning = reasoningOptionsHtml(data, fallback, spec.provider, spec.model, spec.reasoning || "");
+  return `<div class="model-pick" data-model-slot="${esc(slot)}" data-fallback="${esc(fallback)}">
+    <label for="${id}-provider">${esc(t("Provider"))}</label>
+    <select class="btn" id="${id}-provider" data-pick="provider"${named("provider")}>${(data.providers || []).map((p) => `<option value="${esc(p)}"${spec.provider === p ? " selected" : ""}>${esc(t(PROVIDER_NAMES[p] || p))}</option>`).join("")}</select>
+    <label for="${id}-model">${esc(t("Model"))}</label>
+    <input class="btn" id="${id}-model" data-pick="model"${named("model")} list="coach-runner-models-${esc(spec.provider || "anthropic")}" value="${esc(spec.model || "")}" spellcheck="false" autocomplete="off" aria-describedby="${id}-model-note">
+    <p class="sub" id="${id}-model-note" data-pick="note">${esc(modelNoteText(data, spec.provider, spec.model))}</p>
+    <div data-pick="reasoning-field"${reasoning.none ? " hidden" : ""}>
+      <label for="${id}-reasoning">${esc(t("Reasoning"))}</label>
+      <select class="btn" id="${id}-reasoning" data-pick="reasoning"${named("reasoning")} aria-describedby="${id}-reasoning-hint">${reasoning.html}</select>
+      <p class="sub" id="${id}-reasoning-hint">${esc(t("More reasoning can help a task with many constraints; it costs more and takes longer. Only the levels this model takes are listed."))}</p>
+    </div>
+  </div>`;
+}
+
+// The three model levels: each a model choice with one hint and a Save for the typed name.
+function levelsHtml(data) {
+  return (data.level_names || Object.keys(MODEL_LEVELS)).map((level) => {
+    const spec = (data.levels || {})[level] || {};
+    const id = `coach-level-${level}`;
+    const fallback = (data.level_reasoning_defaults || {})[level] || "medium";
+    return `<details class="settings-field coach-task" name="coach-levels" data-autosave-skip data-level="${esc(level)}">
+      <summary><strong>${esc(t(MODEL_LEVELS[level] || level))}</strong> <span class="sub" data-level-line>${esc(levelLine(data, level))}</span></summary>
+      <p class="sub">${esc(t(LEVEL_HINTS[level] || ""))}</p>
+      ${pickerHtml(data, { slot: `level:${level}`, id, spec, fallback })}
+      <div class="settings-save"><button class="btn" type="button" data-level-save="${esc(level)}">${esc(t("Save"))}</button></div>
+    </details>`;
+  }).join("");
+}
+
+// A level's line: its model and reasoning level.
+function levelLine(data, level) {
+  const spec = (data.levels || {})[level] || {};
+  const reasoning = spec.reasoning || (data.level_reasoning_defaults || {})[level] || "";
+  return [spec.model, reasoning ? t(LEVEL_NAMES[reasoning] || reasoning) : ""].filter(Boolean).join(" · ");
 }
 
 function taskCardHtml(entry, data) {
@@ -239,21 +290,26 @@ function taskCardHtml(entry, data) {
   const rules = WITH_REPORT.includes(task)
     ? `<details class="settings-more"><summary>${esc(t("Always added for {report}", { report: t(JOBS[task]).toLowerCase() }))}</summary><pre class="prompt-rules">${esc((data.rules || {})[task] || "")}</pre></details>`
     : "";
-  const level = spec.reasoning ? t(LEVEL_NAMES[spec.reasoning] || spec.reasoning) : "";
-  const line = [on ? t("On") : t("Off"), sched ? sched.time : t("after an event"), spec.model, level].filter(Boolean).join(" · ");
-  const reasoning = reasoningOptionsHtml(data, task, spec.provider, spec.model, spec.reasoning || "");
+  const tier = spec.level || (data.task_level_defaults || {})[task] || "medium";
+  const own = tier === "own";
+  const level = own && spec.reasoning ? t(LEVEL_NAMES[spec.reasoning] || spec.reasoning) : "";
+  const runsOn = own ? spec.model : t("{level} level", { level: t(MODEL_LEVELS[tier] || tier) });
+  const line = [on ? t("On") : t("Off"), sched ? sched.time : t("after an event"), runsOn, level].filter(Boolean).join(" · ");
+  const levels = [...Object.keys(MODEL_LEVELS), "own"];
   return `<details class="settings-field coach-task" name="coach-tasks">
     <summary><strong>${name}</strong> <span class="sub">${esc(line)}</span></summary>
     <label class="check"><input type="checkbox" role="switch" name="${switchName}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
-    <label for="${id}-provider">${esc(t("Provider"))}</label>
-    <select class="btn" id="${id}-provider" name="task-provider-${esc(task)}">${(data.providers || []).map((p) => `<option value="${esc(p)}"${spec.provider === p ? " selected" : ""}>${esc(t(PROVIDER_NAMES[p] || p))}</option>`).join("")}</select>
-    <label for="${id}-model">${esc(t("Model"))}</label>
-    <input class="btn" id="${id}-model" name="task-model-${esc(task)}" list="coach-runner-models-${esc(spec.provider || "anthropic")}" value="${esc(spec.model || "")}" spellcheck="false" autocomplete="off" aria-describedby="${id}-model-note">
-    <p class="sub" id="${id}-model-note" data-model-note="${esc(task)}">${esc(modelNoteText(data, spec.provider, spec.model))}</p>
-    <div data-reasoning-field="${esc(task)}"${reasoning.none ? " hidden" : ""}>
-      <label for="${id}-reasoning">${esc(t("Reasoning"))}</label>
-      <select class="btn" id="${id}-reasoning" name="task-reasoning-${esc(task)}" aria-describedby="${id}-reasoning-hint">${reasoning.html}</select>
-      <p class="sub" id="${id}-reasoning-hint">${esc(t("More reasoning can help a task with many constraints; it costs more and takes longer. Only the levels this model takes are listed."))}</p>
+    <label for="${id}-level">${esc(t("Model level"))}</label>
+    <select class="btn" id="${id}-level" name="task-level-${esc(task)}" aria-describedby="${id}-level-hint">${levels.map((l) => `<option value="${l}"${tier === l ? " selected" : ""}>${esc(l === "own" ? t("Own model for this task") : t(MODEL_LEVELS[l]))}</option>`).join("")}</select>
+    <p class="sub" id="${id}-level-hint">${esc(task === "chat" ? t("Where the chat starts; your AI coach goes up to heavy when a question needs it.") : t("The level's model and reasoning, set above."))}</p>
+    <div data-own-fields="${esc(task)}"${own ? "" : " hidden"}>
+      ${pickerHtml(data, {
+        slot: `task:${task}`,
+        id,
+        spec,
+        fallback: (data.reasoning_defaults || {})[task] || "high",
+        names: { provider: `task-provider-${task}`, model: `task-model-${task}`, reasoning: `task-reasoning-${task}` },
+      })}
     </div>
     ${sched ? scheduleRowHtml(task, sched, data.enabled) : ""}
     ${!sched && EVENT_TEXT[task] ? `<p class="sub">${esc(t(EVENT_TEXT[task]))}</p>` : ""}
@@ -400,12 +456,12 @@ function percent(value) {
 function cacheReportHtml(data) {
   const report = data.cache_report || {};
   const rows = report.jobs || [];
-  const head = [N("Task"), N("Provider"), N("Reasoning"), N("Runs"), N("Input"), N("Cache written"), N("Cache read"), N("Cost"), N("From the cache")];
+  const head = [N("Task"), N("Model level"), N("Provider"), N("Reasoning"), N("Runs"), N("Input"), N("Cache written"), N("Cache read"), N("Cost"), N("From the cache")];
   const table = rows.length
     ? `<div class="table-wrap"><table>
       <caption class="visually-hidden">${esc(t("Cost and cache per task"))}</caption>
       <thead><tr>${head.map((h) => `<th scope="col">${esc(t(h))}</th>`).join("")}</tr></thead>
-      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(t(TASK_NAMES[r.job] || (r.job === "keep_warm" ? N("Keep warm") : r.job)))}</th><td>${esc(t(PROVIDER_NAMES[r.provider] || r.provider))}</td><td>${esc(r.reasoning ? t(LEVEL_NAMES[r.reasoning] || r.reasoning) : "–")}</td><td>${esc(number(r.runs))}</td><td>${esc(number(r.input_tokens))}</td><td>${esc(number(r.cache_write_tokens))}</td><td>${esc(number(r.cache_read_tokens))}</td><td>${esc(dollars(r.cost_usd))}</td><td>${esc(percent(r.hit_rate))}</td></tr>`).join("")}</tbody>
+      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(t(TASK_NAMES[r.job] || (r.job === "keep_warm" ? N("Keep warm") : r.job)))}</th><td>${esc(r.level ? t(r.level === "own" ? N("Own model") : MODEL_LEVELS[r.level] || r.level) : "–")}</td><td>${esc(t(PROVIDER_NAMES[r.provider] || r.provider))}</td><td>${esc(r.reasoning ? t(LEVEL_NAMES[r.reasoning] || r.reasoning) : "–")}</td><td>${esc(number(r.runs))}</td><td>${esc(number(r.input_tokens))}</td><td>${esc(number(r.cache_write_tokens))}</td><td>${esc(number(r.cache_read_tokens))}</td><td>${esc(dollars(r.cost_usd))}</td><td>${esc(percent(r.hit_rate))}</td></tr>`).join("")}</tbody>
     </table></div>`
     : `<p class="sub">${esc(t("No runs yet in this period."))}</p>`;
   const total = report.total || {};
@@ -496,8 +552,11 @@ function cardHtml(data) {
     <h3 class="settings-subhead">${esc(t("AI providers"))}</h3>
     <p class="sub">${esc(t("Keys and sign-ins are kept encrypted and never shown again. Where a provider allows it, you can sign in with your account instead of a key."))}</p>
     <div class="settings-grid">${(data.providers || []).map((p) => providerHtml(p, data)).join("")}</div>
+    <h3 class="settings-subhead">${esc(t("Model levels"))}</h3>
+    <p class="sub">${esc(t("Three levels, each a model with a reasoning level. Every task below uses one of them; a task can keep its own model instead."))}</p>
+    <div class="settings-grid">${levelsHtml(data)}</div>
     <h3 class="settings-subhead">${esc(t("Tasks"))}</h3>
-    <p class="sub">${esc(t("Each task can be switched on or off and has its own model. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
+    <p class="sub">${esc(t("Each task can be switched on or off and runs on a model level. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
     <p class="sub"><a href="#/coach/methods">${esc(t("Change what each report does"))}</a></p>
     <div class="settings-grid">${(data.registry || []).map((entry) => taskCardHtml(entry, data)).join("")}</div>
     ${datalistsHtml(data)}
@@ -545,16 +604,23 @@ function draw(el, stale, data) {
       const changes = {
         monthly_cap_usd: cap,
         schedule: scheduleFrom(el),
-        tasks: Object.fromEntries([...el.querySelectorAll("[name^=task-provider-]")].map((sel) => {
-          const task = sel.name.slice("task-provider-".length);
-          const spec = { provider: sel.value, model: el.querySelector(`[name="task-model-${task}"]`).value.trim() };
-          const level = el.querySelector(`[name="task-reasoning-${task}"]`);
-          spec.reasoning = level && !level.closest("[hidden]") ? level.value : "";
+        tasks: Object.fromEntries([...el.querySelectorAll("[name^=task-level-]")].map((sel) => {
+          const task = sel.name.slice("task-level-".length);
+          const spec = { level: sel.value };
+          const typed = el.querySelector(`[name="task-model-${task}"]`).value.trim();
+          if (sel.value === "own" && typed) {
+            // The task's own model, as before the levels. An emptied field (another
+            // provider without a model list) waits for a name: nothing of it is saved yet.
+            spec.provider = el.querySelector(`[name="task-provider-${task}"]`).value;
+            spec.model = el.querySelector(`[name="task-model-${task}"]`).value.trim();
+            const level = el.querySelector(`[name="task-reasoning-${task}"]`);
+            spec.reasoning = level && !level.closest("[data-pick=reasoning-field][hidden]") ? level.value : "";
+          }
           const on = el.querySelector(`[name="task-on-${task}"]`);
           if (on) spec.on = on.checked;
           return [task, spec];
         }).concat([...el.querySelectorAll("[name^=task-on-]")]
-          .filter((box) => !el.querySelector(`[name="task-provider-${box.name.slice("task-on-".length)}"]`))
+          .filter((box) => !el.querySelector(`[name="task-level-${box.name.slice("task-on-".length)}"]`))
           .map((box) => [box.name.slice("task-on-".length), { on: box.checked }]))),
         local_url: el.querySelector('[name="local_url"]')?.value.trim() ?? "",
         advice: {
@@ -585,6 +651,7 @@ function draw(el, stale, data) {
   });
   cleanups.set(el, () => autosave.unbind());
   bindModelPicker(el, data, say);
+  bindLevels(el, data, say);
   bindSignin(el, data, say, redraw);
   // The daily limit (#169): the tick box saves at once, the number with its Save button.
   const saveLimit = async (changes, focus) => {
@@ -672,6 +739,54 @@ function draw(el, stale, data) {
         say(t(error.message));
       }
     });
+  }
+}
+
+// The model levels (#382 step 3c): a task's level shows its own model fields only for "own";
+// a level's provider and reasoning save at once, its typed model name with Save. Nothing is
+// drawn again, so a field being typed in keeps its text and focus.
+function bindLevels(el, data, say) {
+  for (const select of el.querySelectorAll("[name^=task-level-]")) {
+    select.addEventListener("change", () => {
+      const own = el.querySelector(`[data-own-fields="${select.name.slice("task-level-".length)}"]`);
+      if (own) own.hidden = select.value !== "own";
+    });
+  }
+  for (const card of el.querySelectorAll("[data-level]")) {
+    const level = card.dataset.level;
+    const part = (name) => card.querySelector(`[data-pick="${name}"]`);
+    const save = async (focus) => {
+      const model = part("model").value.trim();
+      if (!model) {
+        say(t("Give the model's name as the provider writes it."));
+        part("model").focus();
+        return;
+      }
+      const field = part("reasoning-field");
+      const spec = { provider: part("provider").value, model, reasoning: field && !field.hidden ? part("reasoning").value : "" };
+      say(t("Saving…"));
+      try {
+        const { data: next } = await post("coach-runner/settings", { levels: { [level]: spec } });
+        data.levels = next.levels;
+        data.level_reasoning_defaults = next.level_reasoning_defaults;
+        card.querySelector("[data-level-line]").textContent = levelLine(data, level);
+        say(t("Saved."));
+      } catch (error) {
+        say(t(error.message));
+      }
+      focus?.focus();
+    };
+    part("provider").addEventListener("change", () => {
+      // The model picker (registered first) has put the provider's newest model in the
+      // field, or emptied it when the provider has no list: then it waits for a name and Save.
+      if (!part("model").value.trim()) {
+        say(t("Give the model's name as the provider writes it."));
+        return;
+      }
+      save();
+    });
+    part("reasoning").addEventListener("change", () => save());
+    card.querySelector("[data-level-save]").addEventListener("click", (event) => save(event.currentTarget));
   }
 }
 
@@ -808,29 +923,32 @@ function bindSignin(el, data, say, redraw) {
 const refreshed = new Set();
 
 function bindModelPicker(el, data, say) {
-  const update = (task, { pickModel = false } = {}) => {
-    const provider = el.querySelector(`[name="task-provider-${task}"]`)?.value;
-    const input = el.querySelector(`[name="task-model-${task}"]`);
+  const pick = (slot, part) => slot.querySelector(`[data-pick="${part}"]`);
+  const update = (slot, { pickModel = false } = {}) => {
+    const provider = pick(slot, "provider")?.value;
+    const input = pick(slot, "model");
     if (!provider || !input) return;
     input.setAttribute("list", `coach-runner-models-${provider}`);
     const models = ((data.catalog || {})[provider] || {}).models || [];
-    if (pickModel && models.length && !models.some((m) => m.id === input.value.trim())) {
-      input.value = models[0].id; // the newest the provider offers
+    if (pickModel && !models.some((m) => m.id === input.value.trim())) {
+      // The newest the provider offers; without a list the field is emptied, so the old
+      // provider's model is never saved under the new one: a name is typed instead.
+      input.value = models.length ? models[0].id : "";
     }
     const model = input.value.trim();
-    const note = el.querySelector(`[data-model-note="${task}"]`);
+    const note = pick(slot, "note");
     if (note) note.textContent = modelNoteText(data, provider, model);
-    const field = el.querySelector(`[data-reasoning-field="${task}"]`);
-    const select = el.querySelector(`[name="task-reasoning-${task}"]`);
+    const field = pick(slot, "reasoning-field");
+    const select = pick(slot, "reasoning");
     if (!field || !select) return;
-    const options = reasoningOptionsHtml(data, task, provider, model, select.value);
+    const options = reasoningOptionsHtml(data, slot.dataset.fallback || "high", provider, model, select.value);
     select.innerHTML = options.html;
     field.hidden = options.none;
   };
-  const tasks = () => [...el.querySelectorAll("[name^=task-provider-]")].map((sel) => sel.name.slice("task-provider-".length));
-  for (const task of tasks()) {
-    el.querySelector(`[name="task-provider-${task}"]`).addEventListener("change", () => update(task, { pickModel: true }));
-    el.querySelector(`[name="task-model-${task}"]`).addEventListener("input", () => update(task));
+  const slots = () => [...el.querySelectorAll("[data-model-slot]")];
+  for (const slot of slots()) {
+    pick(slot, "provider").addEventListener("change", () => update(slot, { pickModel: true }));
+    pick(slot, "model").addEventListener("input", () => update(slot));
   }
   const apply = (provider, list) => {
     data.catalog = { ...(data.catalog || {}), [provider]: list };
@@ -840,8 +958,8 @@ function bindModelPicker(el, data, say) {
     }
     const state = el.querySelector(`[data-models-state="${provider}"]`);
     if (state) state.textContent = listStateText(list);
-    for (const task of tasks()) {
-      if (el.querySelector(`[name="task-provider-${task}"]`).value === provider) update(task);
+    for (const slot of slots()) {
+      if (pick(slot, "provider").value === provider) update(slot);
     }
   };
   const fetchList = async (provider, force) => {

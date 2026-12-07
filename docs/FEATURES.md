@@ -945,7 +945,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   again. What you type stays on the device until you send it. Each answer shows its
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
-  read it with `vibesynergy_chat_history`.
+  read it with `vibesynergy_chat_history`. The cost line under an answer also says the
+  model level it ran on: your AI coach starts on medium and goes up to heavy itself when a
+  question needs hard weighing; making a plan runs on heavy.
+- **Conversations** (Coach → Conversations, #382): next to the one main chat, start a
+  separate conversation, with a title or named by your first message, and open it in the
+  same chat window (the functions, such as making a plan, work there too). The list shows
+  each one with its last activity. The AI coach in the main chat knows what you discussed in
+  them (a short index, and it reads one when it needs to), and a separate conversation knows
+  the main chat. **Set aside** hides one; it stays as it was under Set aside and **Bring
+  back** returns it. Nothing is deleted.
 - **Make my plan in the chat** (#382): the plan builder page starts with a short request
   block: a field for what you want in your own words and, closed under one summary line, a
   few choices (the race you train for or none, how long, training days, time a week, the
@@ -978,16 +987,27 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   A chat without messages opens with a short introduction (fixed text, not written by the
   AI coach, so also shown when the chat is off): grouped example questions that fill the
   message field when pressed, without sending and without replacing what you typed.
-- **Model picker** (Settings → AI coach → Tasks, #295, #291): the model comes from the
+- **Model levels** (Settings → AI coach → Model levels, #382): three levels, light, medium
+  and heavy, each a model with a reasoning level and one line on what it is for. Every task
+  runs on a level (light: the line under an activity and the check-in reaction; heavy: plan
+  revision and the block review; medium: the rest and the chat) and can keep its own model
+  instead. A level's choices save at once, its typed model name with Save; choosing another
+  provider puts that provider's newest model in the field, or empties it when there is no
+  list yet. Settings from before the levels change nothing that runs: a task points to its
+  level only when that runs on exactly its old model and reasoning level, every other keeps
+  its own. A question that needs heavy goes up within the answer when heavy uses the same
+  provider and thinking setting, otherwise from your next message. A plan
+  concept is open in one conversation at a time.
+- **Model picker** (Settings → AI coach → Model levels and Tasks, #295, #291): the model comes from the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with a refresh button and the time of the last fetch. When a fetch fails
   the last list stays and the page says so; before the first fetch it shows the models
   VibeSynergy knows, and you can always type a name (a server without a list). A model that
   left the list is marked; on save a model that is not in a fetched list is refused. The
-  reasoning level per task (off, low, medium, high, extra high, maximum) shows only the
-  levels the chosen model takes and is hidden for a model without one; each task has a
-  default (more for plan revision and the reviews, less for the daily advice and the chat,
-  least for the line under a public activity), and the cost report shows the level per task.
+  reasoning level per model level or own model (off, low, medium, high, extra high,
+  maximum) shows only the levels the chosen model takes and is hidden for a model without
+  one; each has a default (light low, medium medium, heavy high), and the cost report
+  shows the model level and reasoning level per task.
 - **Cache and cost** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,
   from how close your runs follow each other) and kept warm in your active hours only when a
