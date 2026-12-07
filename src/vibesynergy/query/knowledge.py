@@ -231,7 +231,10 @@ def get_article(engine: Engine, slug: str) -> dict[str, Any]:
         # An archived or draft article is still read here, with every version (for an audit
         # or to bring it back), but nothing else uses it (#331).
         view["in_use"] = in_use(article["status"])
-        return view
+    # What changed here without approval, with Restore and comments: a push about a change
+    # opens this page (#262).
+    view["changes"] = kb_change_entries(engine, days=CHANGE_DAYS, article=slug)
+    return view
 
 
 def get_rule(engine: Engine, rule_id: str) -> dict[str, Any]:
@@ -1372,10 +1375,13 @@ def kb_change_entry(engine: Engine, change_id: int) -> dict[str, Any]:
 
 
 def kb_change_entries(
-    engine: Engine, *, limit: int = 20, days: int | None = None
+    engine: Engine, *, limit: int = 20, days: int | None = None, article: str | None = None
 ) -> list[dict[str, Any]]:
-    """Grounded KB changes, newest first (in the last ``days`` when given)."""
+    """Grounded KB changes, newest first (in the last ``days`` when given, of one article
+    when ``article`` is a slug)."""
     query = select(kb_change).order_by(kb_change.c.id.desc()).limit(max(1, int(limit)))
+    if article is not None:
+        query = query.where(kb_change.c.article == article)
     if days is not None:
         query = query.where(kb_change.c.created_at >= utc_now() - timedelta(days=days))
     with engine.connect() as conn:

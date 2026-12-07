@@ -374,6 +374,7 @@ async function renderArticle(view, tab, slug, { stale, share }) {
   body.innerHTML = `
     <p><a href="#/coach/${tab}">${esc(t("Back to the list"))}</a></p>
     ${archived ? `<p class="notice info" role="status">${esc(t("This article is archived. Your coach pages no longer show it."))}</p>` : ""}
+    ${changesCard(article.changes, { canAct: !share || share.can_write })}
     <section class="card" data-article aria-labelledby="kb-article-text" data-version="${esc(String(article.version))}">
       <h2 id="kb-article-text">${esc(t("Article"))}</h2>
       <p class="sub">${esc([article.topic, statusLabel(article.status), gradeLabel(article.evidence_grade), t("Changed {when}", { when: userDateTime(article.updated_at) })].join(" · "))}</p>
@@ -396,6 +397,11 @@ async function renderArticle(view, tab, slug, { stale, share }) {
         ? `<ul class="kb-list">${sources.map(sourceLine).join("")}</ul>`
         : `<p class="empty">${esc(t("No sources on this article."))}</p>`}
     </section>`;
+  // A push about a change opens this page: its Restore and comment work here too (#262).
+  bindChangeEntries(body, async () => {
+    if (stale() || !view.isConnected) return;
+    await reload();
+  });
   if (readOnly) return;
   const card = body.querySelector("[data-article]");
   const statusEl = card.querySelector("[data-status]");

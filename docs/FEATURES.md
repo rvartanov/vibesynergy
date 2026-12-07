@@ -426,7 +426,7 @@ Details: [SOURCES.md](SOURCES.md).
   Portal API: `POST /api/plan/preview`, `POST /api/plan/changes`, `GET`/`POST
   /api/plan/drafts`, `POST /api/plan/drafts/{id}/delete`.
 - **A revision in progress** (#267): while a revision runs, a status line next to
-  "Bijgewerkt · Vernieuwen" in the header (the polite live region), on the plan pages and in
+  "Gegevens van … · Vernieuwen" in the header (the polite live region), on the plan pages and in
   the plan builder says where it is: "Schema wordt herzien… (stap 1 van 3: de planbouwer
   bouwt het seizoen opnieuw op)", stap 2 the AI coach's fine-tuning, stap 3 the copy to
   intervals.icu and from there Garmin. It updates by itself (every few seconds while one
@@ -851,7 +851,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   AI coach) and makes a new version when new data comes in: sleep or HRV, your check-in, a
   note, pain or an injury (at once), a workout, a plan change for today or tomorrow, or your
   reply. It waits until the data has been quiet for a few minutes (you set how long), so
-  several syncs give one update, up to a daily maximum you set, with its cost shown; at the maximum the fixed rules give the advice. The evening
+  several syncs give one update, up to a daily maximum you set with the tick box "Limit updates to n per day" (default on, 10; unticked there is no daily limit and your monthly budget is the limit), with its cost shown; at the maximum the fixed rules give the advice. The evening
   review's advice is for tomorrow. There is one current advice per day: the start page says
   when it was written and why, the Coach page lists the earlier versions, and a push or mail
   comes only for a new day's advice or a real change (#147).
