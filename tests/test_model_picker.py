@@ -175,10 +175,9 @@ def test_request_fields_per_provider() -> None:
 def test_list_is_fetched_kept_and_falls_back(rt, monkeypatch, caplog) -> None:
     caplog.set_level(logging.DEBUG)
     runner_settings.set_api_key(rt, KEY)
-    # Before any fetch: the known list, marked as such.
+    # Before any fetch: no list (none is written into the code), marked as such.
     first = catalog.view(rt, "anthropic")
-    assert first["source"] == "fallback" and first["stale"] is True
-    assert "claude-opus-5-5" in [m["id"] for m in first["models"]]
+    assert first["source"] == "none" and first["stale"] is True and first["models"] == []
     assert catalog.listed(rt, "anthropic") is None
     seen = lists(monkeypatch, {"anthropic": ANTHROPIC_LIST})
     got = catalog.refresh(rt, "anthropic")
@@ -226,7 +225,8 @@ def test_openai_format_list_is_read_and_filtered(monkeypatch) -> None:
                 ]
             }
 
-    def get(url, headers, timeout):
+    def get(url, headers, timeout, **kwargs):
+        assert kwargs.get("allow_redirects") is False  # the key goes to this address only
         calls.append((url, headers))
         return Reply()
 
@@ -241,7 +241,7 @@ def test_openai_format_list_is_read_and_filtered(monkeypatch) -> None:
     class Refused:
         status_code = 401
 
-    monkeypatch.setattr(requests, "get", lambda url, headers, timeout: Refused())
+    monkeypatch.setattr(requests, "get", lambda url, headers, timeout, **kwargs: Refused())
     with pytest.raises(catalog.CatalogError) as refused:
         catalog._openai_format("openai", "https://api.example.test/v1", "sk-made-up-key")
     assert "sk-made-up-key" not in str(refused.value)
@@ -294,17 +294,17 @@ def test_anthropic_list_goes_through_the_sdk(monkeypatch) -> None:
 
 
 def test_settings_saved_before_keep_working(rt) -> None:
-    """Tasks saved before #291 have no level: they load with the default."""
+    """Tasks saved before #291 have no level: they load with the default, written out by
+    the upgrade (#421) so a later change of ``effort`` changes nothing."""
     runner_settings.store(rt).set(
         runner_settings.SETTINGS_DOC,
         {"tasks": {"weekly": {"provider": "anthropic", "model": "claude-sonnet-5"}}},
     )
     cfg = runner_settings.load(rt)
     assert cfg.tasks["weekly"] == {
-        "level": "own",  # another model than its level's: kept as its own (#382 step 3c)
         "provider": "anthropic",
         "model": "claude-sonnet-5",
-        "reasoning": "",
+        "reasoning": "high",
     }
     assert runner_settings.reasoning_choice(cfg, "weekly") == "high"
     assert runner_settings.reasoning_choice(cfg, "morning") == "medium"
@@ -337,7 +337,7 @@ def test_save_checks_the_model_and_level_against_the_list(rt, monkeypatch) -> No
     assert runner_settings.load(rt).tasks["morning"]["reasoning"] == "max"
     with pytest.raises(runner_settings.RunnerSettingsError, match="does not take"):
         save(rt, {"tasks": {"morning": {"model": "claude-test-big-1", "reasoning": "xhigh"}}})
-    with pytest.raises(runner_settings.RunnerSettingsError, match="listed reasoning"):
+    with pytest.raises(runner_settings.RunnerSettingsError, match="listed thinking"):
         save(rt, {"tasks": {"morning": {"reasoning": "lots"}}})
     # Another model: a kept level it does not take goes back to the default.
     save(rt, {"tasks": {"morning": {"model": "claude-test-big-1"}}})
@@ -346,7 +346,7 @@ def test_save_checks_the_model_and_level_against_the_list(rt, monkeypatch) -> No
     assert runner_settings.load(rt).tasks["morning"]["reasoning"] == "off"
     runner_settings.set_api_key(rt, "xai-1234567890abcdef", provider="xai")
     save(rt, {"tasks": {"evening": {"provider": "xai", "model": "grok-4"}}})
-    with pytest.raises(runner_settings.RunnerSettingsError, match="no reasoning"):
+    with pytest.raises(runner_settings.RunnerSettingsError, match="no thinking level"):
         save(rt, {"tasks": {"evening": {"reasoning": "high"}}})
 
 
@@ -364,7 +364,7 @@ def test_portal_lists_models_and_never_the_key(rt, monkeypatch, caplog) -> None:
     assert client.post("/api/coach-runner/models", json={"provider": "openai"}).status_code == 403
     page = client.get("/api/coach-runner").json()["data"]
     assert page["catalog"]["anthropic"]["source"] == "provider"
-    assert page["catalog"]["openai"]["source"] == "fallback"
+    assert page["catalog"]["openai"]["source"] == "none"
     assert page["reasoning_defaults"]["replan"] == "high"
     assert page["tasks"]["morning"]["reasoning"] == ""
     refused = client.post(
@@ -414,27 +414,24 @@ def test_each_task_runs_with_its_level_and_the_prefix_stays_the_same(rt, mail, m
 
 
 def test_another_provider_never_keeps_the_old_providers_model(rt, monkeypatch) -> None:
-    """A task or level switched to another provider with the old model name: refused when
-    that provider's list is known and lacks it; without a list the name goes (#382 step 3c)."""
+    """A task switched to another provider with the old model name: refused when that
+    provider's list is known and lacks it; without a list the name goes (#421)."""
     runner_settings.set_api_key(rt, KEY)
     runner_settings.set_api_key(rt, "sk-SYNTHETIC-openai-picker-key", provider="openai")
     save = runner_settings.save
     save(rt, {"tasks": {"weekly": {"provider": "anthropic", "model": "claude-test-big-2"}}})
-    save(rt, {"levels": {"heavy": {"provider": "anthropic", "model": "claude-test-big-2"}}})
+    save(rt, {"tasks": {"plan_chat": {"provider": "anthropic", "model": "claude-test-big-2"}}})
     lists(monkeypatch, {"openai": [{"id": "gpt-test-1", "name": "GPT Test 1", "created": ""}]})
     catalog.refresh(rt, "openai")
-    for change in (
-        {"tasks": {"weekly": {"provider": "openai"}}},
-        {"levels": {"heavy": {"provider": "openai"}}},
-    ):
+    for task in ("weekly", "plan_chat"):
         with pytest.raises(runner_settings.RunnerSettingsError, match="not in the provider's list"):
-            save(rt, change)
+            save(rt, {"tasks": {task: {"provider": "openai"}}})
     save(rt, {"tasks": {"weekly": {"provider": "openai", "model": "gpt-test-1"}}})
     assert runner_settings.load(rt).tasks["weekly"]["model"] == "gpt-test-1"
     # xAI has no fetched list here: any name goes.
     runner_settings.set_api_key(rt, "xai-1234567890abcdef", provider="xai")
-    save(rt, {"levels": {"heavy": {"provider": "xai", "model": "grok-typed-by-hand"}}})
-    assert runner_settings.load(rt).levels["heavy"]["provider"] == "xai"
+    save(rt, {"tasks": {"plan_chat": {"provider": "xai", "model": "grok-typed-by-hand"}}})
+    assert runner_settings.load(rt).tasks["plan_chat"]["provider"] == "xai"
 
 
 # --- the OpenAI format: streamed, its output limit sent, a lost call counted (#382 3c) ------

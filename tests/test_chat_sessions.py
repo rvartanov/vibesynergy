@@ -1,10 +1,11 @@
-"""Extra chat sessions and the three model levels (#382 step 3c).
+"""Extra chat sessions (#382 step 3c) and the chat's own tasks (#421).
 
 Extra sessions: started with a title or named by their first message, set aside and brought
 back (never deleted), a turn in one as in the main session, what each knows of the other,
-the portal API and the MCP read tool. Model levels: the settings with their migration from
-per-task models, the level a chat turn starts on, the AI coach going up to heavy, the level
-in the answer and its run, and the rolling summary on the light level.
+the portal API and the MCP read tool. A model per task: the upgrade of settings saved with
+model levels changes nothing that runs, a chat turn runs on "Chat", a plan the athlete
+started on "Plan in the chat", the AI coach moving to the plan model, the task in the run,
+and the rolling summary on "Chat summary".
 
 The model is a scripted fake; nothing leaves the test. Every date is fixed.
 """
@@ -58,15 +59,15 @@ def rt(runtime, monkeypatch):
     rt.close()
 
 
-def levels(rt):
-    """Three levels on three made-up model names."""
+def chat_tasks(rt):
+    """The chat's three tasks on three made-up model names."""
     runner_settings.save(
         rt,
         {
-            "levels": {
-                "light": {"provider": "anthropic", "model": LIGHT},
-                "medium": {"provider": "anthropic", "model": MEDIUM},
-                "heavy": {"provider": "anthropic", "model": HEAVY},
+            "tasks": {
+                "chat_summary": {"provider": "anthropic", "model": LIGHT},
+                "chat": {"provider": "anthropic", "model": MEDIUM},
+                "plan_chat": {"provider": "anthropic", "model": HEAVY},
             }
         },
     )
@@ -76,7 +77,7 @@ def portal(rt):
     return TestClient(create_portal_app(rt), base_url=f"https://{TAILNET}:8447")
 
 
-# --- model levels: settings ----------------------------------------------------------------
+# --- a model per task: settings --------------------------------------------------------------
 
 
 def _ran_on_before(doc: dict, task: str, models: dict) -> tuple[str, str, str]:
@@ -97,12 +98,13 @@ def _runs_on(cfg, task: str) -> tuple[str, str, str]:
     return (found["provider"], found["model"], found["reasoning"])
 
 
+OLD_TASKS = [t for t in runner_settings.TASKS if t not in runner_settings.CHAT_TASKS]
 UPGRADE_DOCS = {
     "empty": {},
     "blank reasoning": {
         "tasks": {
             task: {"provider": "anthropic", "model": "claude-sonnet-5", "reasoning": ""}
-            for task in runner_settings.TASKS
+            for task in OLD_TASKS
         }
     },
     "missing tasks": {
@@ -119,7 +121,7 @@ UPGRADE_DOCS = {
                 "model": "claude-opus-4-7" if i % 2 else "claude-sonnet-5",
                 "reasoning": ("low", "medium", "high", "max")[i % 4],
             }
-            for i, task in enumerate(runner_settings.TASKS)
+            for i, task in enumerate(OLD_TASKS)
         },
     },
 }
@@ -127,40 +129,27 @@ UPGRADE_DOCS = {
 
 @pytest.mark.parametrize("name", UPGRADE_DOCS)
 def test_an_upgrade_changes_nothing_any_task_runs_on(rt, name):
-    """Every task runs on exactly the provider, model and reasoning level it ran on before
-    the levels, the old defaults included; also once the migration is stored."""
+    """Every task runs on exactly the provider, model and thinking level it ran on before,
+    the old defaults included; "Plan in the chat" on what the plan revision ran on and "Chat
+    summary" on what the insight ran on (the heavy and light levels' seeds); also once the
+    upgrade is stored."""
     doc = UPGRADE_DOCS[name]
+    models = runner_settings._models(doc.get("models"))
+    expected = {task: _ran_on_before(doc, task, models) for task in OLD_TASKS}
+    expected["plan_chat"] = expected["replan"]
+    expected["chat_summary"] = expected["insight"]
     if doc:
         runner_settings.store(rt).set(runner_settings.SETTINGS_DOC, doc)
-    models = runner_settings.load(rt).models
-    expected = {task: _ran_on_before(doc, task, models) for task in runner_settings.TASKS}
     cfg = runner_settings.load(rt)
     assert {task: _runs_on(cfg, task) for task in runner_settings.TASKS} == expected
-    runner_settings.save(rt, {"tasks": {}})  # stores the levels and each task's level
+    runner_settings.save(rt, {"tasks": {}})
     stored = runner_settings.store(rt).get(runner_settings.SETTINGS_DOC)
-    assert set(stored["levels"]) == {"light", "medium", "heavy"}
+    assert "levels" not in stored and stored["tasks_version"] == runner_settings.TASKS_VERSION
     cfg = runner_settings.load(rt)
     assert {task: _runs_on(cfg, task) for task in runner_settings.TASKS} == expected
 
 
-def test_an_empty_install_keeps_its_old_defaults(rt):
-    """Tasks whose old default differs from their level's keep their own choice."""
-    cfg = runner_settings.load(rt)
-    assert set(cfg.levels) == {"light", "medium", "heavy"}
-    assert cfg.tasks["insight"]["level"] == "light"
-    assert cfg.tasks["replan"]["level"] == "heavy"
-    assert cfg.tasks["block"]["level"] == "heavy"
-    assert cfg.tasks["morning"]["level"] == "medium"
-    assert cfg.tasks["chat"]["level"] == "medium"
-    # checkin ran on the coach model with medium, catch_up and weekly with high: own.
-    assert cfg.tasks["checkin"]["level"] == "own"
-    assert cfg.tasks["catch_up"]["level"] == "own"
-    assert cfg.tasks["weekly"]["level"] == "own"
-    assert runner_settings.reasoning_choice(cfg, "weekly") == "high"
-    assert runner_settings.reasoning_choice(cfg, "checkin") == "medium"
-
-
-def test_a_level_saved_as_standard_reads_as_medium(rt):
+def test_a_level_saved_as_standard_reads_as_medium_once(rt):
     runner_settings.store(rt).set(
         runner_settings.SETTINGS_DOC,
         {
@@ -169,127 +158,69 @@ def test_a_level_saved_as_standard_reads_as_medium(rt):
         },
     )
     cfg = runner_settings.load(rt)
-    assert cfg.levels["medium"]["model"] == MEDIUM
-    assert cfg.tasks["morning"]["level"] == "medium"
     assert runner.model_for(cfg, "morning") == MEDIUM
+    assert "standard" not in str(runner_settings.store(rt).get(runner_settings.SETTINGS_DOC))
 
 
-def test_every_task_on_a_level_runs_on_it(rt):
-    levels(rt)
-    runner_settings.save(rt, {"tasks": {t: {"level": "medium"} for t in ("weekly", "checkin")}})
-    cfg = runner_settings.load(rt)
-    assert runner.model_for(cfg, "insight") == LIGHT
-    assert runner.model_for(cfg, "weekly") == MEDIUM
-    assert runner.model_for(cfg, "replan") == HEAVY
-    # Each level's reasoning default, unless one is chosen.
-    assert runner_settings.reasoning_choice(cfg, "insight") == "low"
-    assert runner_settings.reasoning_choice(cfg, "weekly") == "medium"
-    assert runner_settings.reasoning_choice(cfg, "replan") == "high"
-
-
-def test_a_task_can_keep_its_own_model(rt):
-    levels(rt)
+def test_a_task_runs_on_its_own_choice(rt):
+    chat_tasks(rt)
     runner_settings.save(rt, {"tasks": {"weekly": {"provider": "openai", "model": "gpt-5"}}})
     cfg = runner_settings.load(rt)
-    assert cfg.tasks["weekly"]["level"] == "own"
     assert runner.provider_for(cfg, "weekly") == "openai"
     assert runner.model_for(cfg, "weekly") == "gpt-5"
-    # Back to a level: its own model stays stored, the level's is used.
-    runner_settings.save(rt, {"tasks": {"weekly": {"level": "heavy"}}})
-    cfg = runner_settings.load(rt)
-    assert runner.model_for(cfg, "weekly") == HEAVY
-    assert cfg.tasks["weekly"]["model"] == "gpt-5"
-    with pytest.raises(runner_settings.RunnerSettingsError):
-        runner_settings.save(rt, {"tasks": {"weekly": {"level": "enormous"}}})
-    with pytest.raises(runner_settings.RunnerSettingsError):
-        runner_settings.save(rt, {"levels": {"giant": {"model": HEAVY}}})
-    with pytest.raises(runner_settings.RunnerSettingsError):
-        runner_settings.save(rt, {"levels": {"heavy": {"model": "two words"}}})
+    assert runner.model_for(cfg, "plan_chat") == HEAVY
+    # The task's own default thinking level, unless one is chosen.
+    assert runner_settings.reasoning_choice(cfg, "chat_summary") == "low"
+    assert runner_settings.reasoning_choice(cfg, "plan_chat") == "high"
+    for bad in (
+        {"tasks": {"weekly": {"level": "heavy"}}},
+        {"levels": {"heavy": {"model": HEAVY}}},
+        {"tasks": {"weekly": {"model": "two words"}}},
+    ):
+        with pytest.raises(runner_settings.RunnerSettingsError):
+            runner_settings.save(rt, bad)
 
 
-def test_settings_from_before_the_levels_keep_every_choice(rt):
-    """A saved document as #355 left it: a model per task, no levels."""
-    coach = runner_settings.load(rt).models["coach"]
-    doc = {
-        "enabled": False,
-        "tasks": {
-            task: {"provider": "anthropic", "model": coach, "reasoning": ""}
-            for task in runner_settings.TASKS
-        },
-    }
-    doc["tasks"]["insight"] = {"provider": "anthropic", "model": LIGHT, "reasoning": ""}
-    doc["tasks"]["chat"] = {"provider": "openai", "model": "gpt-5", "reasoning": "medium"}
-    doc["tasks"]["replan"] = {"provider": "anthropic", "model": HEAVY, "reasoning": ""}
-    doc["tasks"]["morning"] = {"provider": "anthropic", "model": coach, "reasoning": "max"}
-    runner_settings.store(rt).set(runner_settings.SETTINGS_DOC, doc)
-
-    before = runner_settings.load(rt)
-    models = {task: runner.model_for(before, task) for task in runner_settings.TASKS}
-    providers = {task: runner.provider_for(before, task) for task in runner_settings.TASKS}
-    # Each level starts from its task; matching tasks point to their level.
-    assert before.levels["light"]["model"] == LIGHT
-    assert before.levels["medium"] == {"provider": "openai", "model": "gpt-5", "reasoning": ""}
-    assert before.levels["heavy"]["model"] == HEAVY
-    assert before.tasks["insight"]["level"] == "light"
-    assert before.tasks["chat"]["level"] == "medium"
-    assert before.tasks["replan"]["level"] == "heavy"
-    # A task with another model, or its own reasoning level, keeps its own choice.
-    assert before.tasks["weekly"]["level"] == "own"
-    assert before.tasks["morning"]["level"] == "own"
-    assert runner_settings.reasoning_choice(before, "morning") == "max"
-    assert models["weekly"] == coach and providers["chat"] == "openai"
-
-    # A change of a level stores the migration first: it moves no own choice.
-    runner_settings.save(rt, {"monthly_cap_usd": 40})
-    runner_settings.save(rt, {"levels": {"medium": {"provider": "anthropic", "model": MEDIUM}}})
-    after = runner_settings.load(rt)
-    assert runner.model_for(after, "weekly") == coach
-    assert runner.model_for(after, "morning") == coach
-    assert runner.model_for(after, "chat") == MEDIUM
-    assert runner.model_for(after, "insight") == LIGHT
-
-
-def test_the_settings_page_and_the_harness_show_the_levels(rt):
-    levels(rt)
+def test_the_settings_page_and_the_harness_show_the_chat_tasks(rt):
+    chat_tasks(rt)
     page = runner_q.overview(rt)
-    assert page["levels"]["heavy"]["model"] == HEAVY
-    assert page["level_names"] == ["light", "medium", "heavy"]
-    assert page["level_reasoning_defaults"] == {
-        "light": "low",
-        "medium": "medium",
-        "heavy": "high",
-    }
-    assert page["task_level_defaults"]["replan"] == "heavy"
+    assert "levels" not in page and "level_names" not in page
+    assert page["chat_tasks"] == ["plan_chat", "chat_summary"]
+    assert page["tasks"]["plan_chat"]["model"] == HEAVY
     tasks = {t["id"]: t for t in runner_q.harness_tasks(rt)}
-    assert tasks["replan"]["level"] == "heavy" and tasks["replan"]["model"] == HEAVY
+    assert tasks["plan_chat"]["model"] == HEAVY and tasks["chat_summary"]["model"] == LIGHT
     reply = portal(rt).post(
         "/api/coach-runner/settings",
-        json={"levels": {"light": {"model": "claude-test-light-2"}}},
+        json={"tasks": {"chat_summary": {"provider": "anthropic", "model": "claude-test-light-2"}}},
         headers=WRITE,
     )
     assert reply.status_code == 200
-    assert reply.json()["data"]["levels"]["light"]["model"] == "claude-test-light-2"
+    assert reply.json()["data"]["tasks"]["chat_summary"]["model"] == "claude-test-light-2"
+    refused = portal(rt).post(
+        "/api/coach-runner/settings", json={"levels": {"light": {"model": LIGHT}}}, headers=WRITE
+    )
+    assert refused.status_code != 200
 
 
-# --- model levels: the chat ----------------------------------------------------------------
+# --- a model per task: the chat ----------------------------------------------------------------
 
 
-def test_a_chat_turn_runs_on_the_medium_level_and_says_so(rt):
+def test_a_chat_turn_runs_on_the_chat_task(rt):
     enable(rt)
-    levels(rt)
+    chat_tasks(rt)
     model = FakeModel(said("Rustig aan."))
     _, answer = chat.send(rt, "Hoe ging het?", client=model, background=False)
     assert model.requests[0]["model"] == MEDIUM
     stored = chat_q.get_message(rt.engine, answer["id"])
-    assert stored["level"] == "medium"
-    assert chat_q.message_view(stored)["level"] == "medium"
+    assert "level" not in chat_q.message_view(stored)
     with rt.engine.connect() as conn:
         run = conn.execute(select(coach_run).where(coach_run.c.id == stored["run_id"])).one()
-    assert run.harness["level"] == "medium" and run.model == MEDIUM
-    # Offered: the tool to go up; nothing the model reads names a model or provider.
+    assert run.harness["task"] == "chat" and run.model == MEDIUM
+    # Offered: the tool to move to the plan model; nothing the model reads names a model or
+    # a provider.
     tools = {t["name"]: t for t in model.requests[0]["tools"]}
-    assert chat.LEVEL_TOOL in tools
-    text = str(tools[chat.LEVEL_TOOL]) + str(model.requests[0]["system"])
+    assert chat.PLAN_TOOL in tools
+    text = str(tools[chat.PLAN_TOOL]) + str(model.requests[0]["system"])
     assert MEDIUM not in text and HEAVY not in text
 
 
@@ -297,30 +228,30 @@ NO_THINKING = {"kind": "none", "values": []}
 THINKING = {"kind": "effort", "values": ["low", "medium", "high"], "adaptive": True}
 
 
-def test_the_ai_coach_goes_up_to_heavy_for_the_rest_of_the_turn(rt, monkeypatch):
-    """One provider, no thinking on either level: the switch happens within the turn."""
+def test_the_ai_coach_moves_to_the_plan_model_for_the_rest_of_the_turn(rt, monkeypatch):
+    """One provider, no thinking on either model: the switch happens within the turn."""
     monkeypatch.setattr(chat.catalog, "reasoning", lambda rt, provider, model: NO_THINKING)
     enable(rt)
-    levels(rt)
+    chat_tasks(rt)
     model = FakeModel(
-        tool_use(chat.LEVEL_TOOL, {"level": "heavy", "reason": "lastige afweging"}),
+        tool_use(chat.PLAN_TOOL, {"reason": "lastige afweging"}),
         said("Na rijp beraad: zo doen."),
     )
     _, answer = chat.send(rt, "Weeg dit voor me af", client=model, background=False)
     assert [r["model"] for r in model.requests] == [MEDIUM, HEAVY]
-    # Once on heavy, the tool is not offered again.
-    assert chat.LEVEL_TOOL not in {t["name"] for t in model.requests[1]["tools"]}
+    # Once on the plan model, the tool is not offered again.
+    assert chat.PLAN_TOOL not in {t["name"] for t in model.requests[1]["tools"]}
     stored = chat_q.get_message(rt.engine, answer["id"])
-    assert stored["level"] == "heavy" and stored["status"] == chat_q.DONE
+    assert stored["status"] == chat_q.DONE
     with rt.engine.connect() as conn:
         run = conn.execute(select(coach_run).where(coach_run.c.id == stored["run_id"])).one()
-    assert run.harness["level"] == "heavy" and run.harness["raised"] is True
+    assert run.harness["task"] == "plan_chat" and run.harness["raised"] is True
     assert run.model == HEAVY
-    # Both models are on the row; the cost report splits it over the two levels.
+    # Both models are on the row; the cost report splits it over the two.
     parts = run.harness["segments"]
-    assert [(p["level"], p["model"], p["turns"]) for p in parts] == [
-        ("medium", MEDIUM, 1),
-        ("heavy", HEAVY, 1),
+    assert [(p["task"], p["model"], p["turns"]) for p in parts] == [
+        ("chat", MEDIUM, 1),
+        ("plan_chat", HEAVY, 1),
     ]
     assert round(sum(p["cost_usd"] for p in parts), 6) == round(run.cost_usd, 6)
     from datetime import timedelta
@@ -328,26 +259,26 @@ def test_the_ai_coach_goes_up_to_heavy_for_the_rest_of_the_turn(rt, monkeypatch)
     from vibesynergy.coach_runner import caching
 
     report = caching.report(rt, NOW - timedelta(days=1), NOW + timedelta(days=1))
-    rows = {r["level"]: r for r in report["jobs"] if r["job"] == "chat"}
-    assert set(rows) == {"medium", "heavy"}
-    assert rows["medium"]["cost_usd"] + rows["heavy"]["cost_usd"] == pytest.approx(
+    rows = {r["model"]: r for r in report["jobs"] if r["job"] == "chat"}
+    assert set(rows) == {MEDIUM, HEAVY}
+    assert rows[MEDIUM]["cost_usd"] + rows[HEAVY]["cost_usd"] == pytest.approx(
         round(run.cost_usd, 4), abs=1e-4
     )
 
 
-def test_another_provider_or_thinking_takes_heavy_from_the_next_turn(rt, monkeypatch):
-    """The medium level on one provider without thinking, heavy on another with it: the
-    turn's tool loop stays on medium (nothing of it goes to the other client) and the next
-    turn starts on heavy, from the plain conversation."""
+def test_another_provider_or_thinking_takes_the_plan_model_from_the_next_turn(rt, monkeypatch):
+    """The chat on one provider without thinking, the plan model on another with it: the
+    turn's tool loop stays on the chat's model (nothing of it goes to the other client) and
+    the next turn starts on the plan model, from the plain conversation."""
     enable(rt)
     runner_settings.set_api_key(rt, "sk-SYNTHETIC-openai-test-key", provider="openai")
     runner_settings.save(
         rt,
         {
-            "levels": {
-                "light": {"provider": "anthropic", "model": LIGHT},
-                "medium": {"provider": "openai", "model": "gpt-test-medium-1"},
-                "heavy": {"provider": "anthropic", "model": HEAVY},
+            "tasks": {
+                "chat_summary": {"provider": "anthropic", "model": LIGHT},
+                "chat": {"provider": "openai", "model": "gpt-test-medium-1"},
+                "plan_chat": {"provider": "anthropic", "model": HEAVY},
             }
         },
     )
@@ -357,7 +288,7 @@ def test_another_provider_or_thinking_takes_heavy_from_the_next_turn(rt, monkeyp
         lambda rt, provider, model: THINKING if model == HEAVY else NO_THINKING,
     )
     start = FakeModel(
-        tool_use(chat.LEVEL_TOOL, {"level": "heavy", "reason": "lastige afweging"}),
+        tool_use(chat.PLAN_TOOL, {"reason": "lastige afweging"}),
         said("Ik weeg het zo zwaar af; stuur gerust je volgende vraag."),
         said("Gewoon weer."),
     )
@@ -371,12 +302,12 @@ def test_another_provider_or_thinking_takes_heavy_from_the_next_turn(rt, monkeyp
     assert [r["model"] for r in start.requests] == ["gpt-test-medium-1"] * 2
     assert heavy.requests == []
     stored = chat_q.get_message(rt.engine, answer["id"])
-    assert stored["level"] == "medium" and stored["status"] == chat_q.DONE
-    raised = [t for t in stored["tools"] if t["tool"] == chat.LEVEL_TOOL]
-    assert raised and raised[0]["next_turn"] is True
+    assert stored["status"] == chat_q.DONE
+    moved = [t for t in stored["tools"] if t["tool"] == chat.PLAN_TOOL]
+    assert moved and moved[0]["next_turn"] is True
     assert "next turn" in start.requests[1]["messages"][-1]["content"][0]["content"]
 
-    _, answer = chat.send(rt, "Ga door", background=False)
+    chat.send(rt, "Ga door", background=False)
     assert [r["model"] for r in heavy.requests] == [HEAVY]
     request = heavy.requests[0]
     assert "thinking" in request
@@ -384,44 +315,29 @@ def test_another_provider_or_thinking_takes_heavy_from_the_next_turn(rt, monkeyp
         b for m in request["messages"] if isinstance(m["content"], list) for b in m["content"]
     ]
     assert not [b for b in blocks if b.get("type") in ("thinking", "tool_use", "tool_result")]
-    assert chat.LEVEL_TOOL not in {t["name"] for t in request["tools"]}
-    assert chat_q.get_message(rt.engine, answer["id"])["level"] == "heavy"
+    assert chat.PLAN_TOOL not in {t["name"] for t in request["tools"]}
 
-    # The turn after that is back on medium.
+    # The turn after that is back on the chat's model.
     chat.send(rt, "Nog iets", background=False)
     assert len(start.requests) == 3 and start.requests[2]["model"] == "gpt-test-medium-1"
 
 
-def test_only_heavy_can_be_chosen(rt):
-    enable(rt)
-    levels(rt)
-    model = FakeModel(tool_use(chat.LEVEL_TOOL, {"level": "light"}), said("Goed."))
-    _, answer = chat.send(rt, "Kort graag", client=model, background=False)
-    assert [r["model"] for r in model.requests] == [MEDIUM, MEDIUM]
-    assert chat_q.get_message(rt.engine, answer["id"])["level"] == "medium"
-
-
-def test_a_function_declares_its_level(rt):
-    levels(rt)
+def test_a_plan_function_runs_on_plan_in_the_chat(rt):
+    chat_tasks(rt)
     cfg = runner_settings.load(rt)
-    assert functions.PLAN.level == "heavy"
-    assert chat.start_level(cfg, functions.PLAN)["model"] == HEAVY
-    assert chat.start_level(cfg, None)["model"] == MEDIUM
-    # A chat with its own model starts there; a function's heavy level still wins.
-    runner_settings.save(rt, {"tasks": {"chat": {"provider": "anthropic", "model": "own-1"}}})
-    cfg = runner_settings.load(rt)
-    assert chat.start_level(cfg, None) == {
-        "level": "own",
+    assert functions.PLAN.task == "plan_chat"
+    assert chat.start_choice(cfg, functions.PLAN)["model"] == HEAVY
+    assert chat.start_choice(cfg, None) == {
+        "task": "chat",
         "provider": "anthropic",
-        "model": "own-1",
+        "model": MEDIUM,
         "reasoning": "medium",
     }
-    assert chat.start_level(cfg, functions.PLAN)["model"] == HEAVY
 
 
-def test_the_rolling_summary_runs_on_the_light_level(rt, monkeypatch):
+def test_the_rolling_summary_runs_on_the_chat_summary_task(rt, monkeypatch):
     enable(rt)
-    levels(rt)
+    chat_tasks(rt)
     monkeypatch.setattr(runner_settings, "DEFAULT_CHAT_HISTORY", 2)
     session = chat_q.main_session(rt.engine)
     for n in range(4):
@@ -434,20 +350,19 @@ def test_the_rolling_summary_runs_on_the_light_level(rt, monkeypatch):
         run = conn.execute(
             select(coach_run).where(coach_run.c.run_key == f"summary-{session['id']}-8")
         ).one()
-    assert run.model == LIGHT and run.harness["level"] == "light"
+    assert run.model == LIGHT and run.harness["task"] == "chat_summary"
 
 
 def test_the_summary_falls_back_to_the_chat_model(rt, monkeypatch, caplog):
-    """Without a key for the light level's provider the summary runs on the chat's model,
-    with a warning in the log, instead of not being written."""
+    """Without a key for the summary's provider the summary runs on the chat's model, with a
+    warning in the log, instead of not being written."""
     enable(rt)
     runner_settings.save(
         rt,
         {
-            "levels": {
-                "light": {"provider": "xai", "model": "grok-test-light-1"},
-                "medium": {"provider": "anthropic", "model": MEDIUM},
-                "heavy": {"provider": "anthropic", "model": HEAVY},
+            "tasks": {
+                "chat_summary": {"provider": "xai", "model": "grok-test-light-1"},
+                "chat": {"provider": "anthropic", "model": MEDIUM},
             }
         },
     )
@@ -467,13 +382,13 @@ def test_the_summary_falls_back_to_the_chat_model(rt, monkeypatch, caplog):
         run = conn.execute(
             select(coach_run).where(coach_run.c.run_key == f"summary-{session['id']}-8")
         ).one()
-    assert run.model == MEDIUM and run.harness["level"] == "medium"
-    assert "light level cannot" in caplog.text
+    assert run.model == MEDIUM and run.harness["task"] == "chat"
+    assert "its own cannot" in caplog.text
 
 
-def test_a_function_the_ai_coach_started_stays_on_the_chat_level(rt):
+def test_a_function_the_ai_coach_started_stays_on_the_chat_model(rt):
     enable(rt)
-    levels(rt)
+    chat_tasks(rt)
     session = chat_q.main_session(rt.engine)
     chat_q.set_function(rt.engine, session["id"], functions.PLAN.id)  # by the AI coach
     model = FakeModel(said("Eerst een vraag."))
@@ -485,9 +400,9 @@ def test_a_function_the_ai_coach_started_stays_on_the_chat_level(rt):
     assert model.requests[0]["model"] == HEAVY
 
 
-def test_the_cost_report_groups_by_level(rt):
+def test_the_cost_report_groups_by_task_and_model(rt):
     enable(rt)
-    levels(rt)
+    chat_tasks(rt)
     chat.send(rt, "Vraag", client=FakeModel(said("Antwoord.")), background=False)
     from datetime import timedelta
 
@@ -495,7 +410,7 @@ def test_the_cost_report_groups_by_level(rt):
 
     report = caching.report(rt, NOW - timedelta(days=1), NOW + timedelta(days=1))
     rows = [r for r in report["jobs"] if r["job"] == "chat"]
-    assert rows and rows[0]["level"] == "medium"
+    assert rows and rows[0]["model"] == MEDIUM and "level" not in rows[0]
 
 
 # --- extra sessions -------------------------------------------------------------------------
@@ -668,7 +583,7 @@ def test_the_chat_history_reads_one_session_and_lists_them(rt):
     chat_q.set_summary(rt.engine, main["id"], "Hoofd: rustweek.", 0)
     extra = chat_q.new_session(rt.engine, "Hardlopen")
     _, answer = chat_q.start_turn(rt.engine, extra["id"], "Vraag over intervallen")
-    chat_q.finish(rt.engine, answer["id"], text="Antwoord", status=chat_q.DONE, level="heavy")
+    chat_q.finish(rt.engine, answer["id"], text="Antwoord", status=chat_q.DONE)
 
     async def go(arguments):
         tokens = set_connection("client-1", scopes=frozenset({"read"}), role="own")
@@ -681,7 +596,7 @@ def test_the_chat_history_reads_one_session_and_lists_them(rt):
     one = anyio.run(go, {"session_id": extra["id"]}).structured_content["data"]
     assert one["session"]["title"] == "Hardlopen"
     assert [m["text"] for m in one["messages"]] == ["Vraag over intervallen", "Antwoord"]
-    assert one["messages"][1]["level"] == "heavy"
+    assert "level" not in one["messages"][1]
     listed = anyio.run(go, {"list_sessions": True}).structured_content["data"]
     kinds = [(s["kind"], s["title"]) for s in listed["sessions"]]
     assert kinds == [("main", None), ("extra", "Hardlopen")]

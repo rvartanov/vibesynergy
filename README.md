@@ -167,11 +167,13 @@ Personal access tokens are made on the same page and always expire (30, 90 or 36
 
 ## The AI coach
 
-The AI coach runs inside VibeSynergy on your own API key (Anthropic, OpenAI, xAI or a local
-server). It is off until you switch it on in **Settings → AI coach**; switching it on is
-recommended, because the daily advice, the reviews and the plan adjustments come from it.
-Each task (morning advice, week review, race brief, and more) has its own switch, schedule,
-model and reasoning level; the model comes from your provider's own list. A revision of your season plan, and a change you ask for yourself, apply at once
+The AI coach runs inside VibeSynergy on your own API key (Anthropic (Claude), OpenAI,
+Google (Gemini), xAI (Grok), OpenRouter or a local server; OpenAI and OpenRouter also take a
+sign-in with your account). It is off until you switch it on in **Settings → AI coach**;
+switching it on is recommended, because the daily advice, the reviews and the plan
+adjustments come from it. You choose the models yourself, from your provider's own list
+(the screen suggests one); VibeSynergy names none by default. Each task (morning advice,
+week review, race brief, and more) has its own switch, schedule, model and thinking level. A revision of your season plan, and a change you ask for yourself, apply at once
 and can be undone in one go (Plan → Season). New thresholds, and changes without a basis,
 wait for your approval. The button with the speech bubble at the top of every page opens a
 chat with the AI coach. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).

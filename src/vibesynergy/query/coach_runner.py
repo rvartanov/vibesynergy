@@ -12,8 +12,6 @@ from sqlalchemy import select
 
 from vibesynergy.coach_runner import (
     JOBS,
-    MODEL,
-    MODELS,
     catalog,
     contact,
     prompts,
@@ -39,7 +37,6 @@ def overview(rt) -> dict[str, Any]:
         "enabled": cfg.enabled,
         "api_key_set": cfg.api_key_set,
         "monthly_cap_usd": cap,
-        "model": MODEL,
         "models": cfg.models,
         "tasks": cfg.tasks,
         "providers": list(runner_settings.PROVIDERS),
@@ -47,7 +44,6 @@ def overview(rt) -> dict[str, Any]:
         # Sign-in instead of a key (#399): linked or not, when, and whether it can start.
         "signin": signin.statuses(rt),
         "local_url": cfg.local_url,
-        "model_choices": list(MODELS),
         # The provider's own model lists, cached (#295), and the reasoning each model takes:
         # from the list, else the hints (#291). Defaults per task for "Default (…)".
         "catalog": catalog.state(rt),
@@ -56,16 +52,22 @@ def overview(rt) -> dict[str, Any]:
         "reasoning_defaults": {
             task: runner_settings.default_reasoning(cfg, task) for task in runner_settings.TASKS
         },
-        # The three model levels (#382 step 3c): each a provider, a model and a reasoning
-        # level; every task points to one, or keeps its own choice.
-        "levels": cfg.levels,
-        "level_names": list(runner_settings.LEVELS),
-        "level_reasoning_defaults": {
-            level: runner_settings.level_reasoning(cfg, level) for level in runner_settings.LEVELS
+        # A model per task (#421). No model is chosen in code (the AI list): the tasks still
+        # to choose, for the "choose a model" state; the page offers the suggestion of the
+        # provider's list that fits the task's recommendation.
+        "unchosen": [
+            task
+            for task in runner_settings.TASKS
+            if task not in runner_settings.CODE_TASKS
+            and not runner_settings.chosen(runner_settings.choice(cfg, task))
+        ],
+        # The recommendation per task: {task: {"kind", "reasoning"}} (never applied by itself).
+        "recommended": {
+            task: {"kind": kind, "reasoning": level}
+            for task, (kind, level) in runner_settings.RECOMMENDED.items()
         },
-        "task_level_defaults": {
-            task: runner_settings.TASK_LEVELS.get(task, "medium") for task in runner_settings.TASKS
-        },
+        # The chat's own lines, shown after the chat's row (no registry task of their own).
+        "chat_tasks": list(runner_settings.CHAT_TASKS),
         "max_turns": cfg.max_turns,
         "max_output_tokens": cfg.max_output_tokens,
         "usage": {**used, "share": round(used["cost_usd"] / cap, 4) if cap else None},
@@ -282,8 +284,8 @@ def report(rt, entry_id: int, tr=None) -> dict[str, Any]:
 
 
 def harness_tasks(rt) -> list[dict[str, Any]]:
-    """Every registry task with its switch, schedule, model level, provider, model and last
-    run."""
+    """Every registry task with its switch, schedule, provider, model and last run, and the
+    chat's own lines ("Plan in the chat", "Chat summary") with their model."""
     data = overview(rt)
     cfg = runner_settings.load(rt)
     out = []
@@ -301,16 +303,25 @@ def harness_tasks(rt) -> list[dict[str, Any]]:
                 "last_run": run,
             }
         )
+    for task in runner_settings.CHAT_TASKS:
+        out.append(
+            {
+                "id": task,
+                "status": "live",
+                "runs": "model",
+                "follows": "chat",
+                **_runs_on(cfg, task, {}),
+            }
+        )
     return out
 
 
 def _runs_on(cfg, task: str, spec: dict[str, Any]) -> dict[str, Any]:
-    """The level, provider, model and reasoning level a task runs on now."""
+    """The provider, model and thinking level a task runs on now."""
     if task not in runner_settings.TASKS:
-        return {"level": None, "provider": spec.get("provider"), "model": spec.get("model")}
+        return {"provider": spec.get("provider"), "model": spec.get("model")}
     found = runner_settings.choice(cfg, task)
     return {
-        "level": found["level"],
         "provider": found["provider"],
         "model": found["model"],
         "reasoning": found["reasoning"],

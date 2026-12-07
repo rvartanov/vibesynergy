@@ -217,7 +217,26 @@ An ID token from the sign-in is only accepted when its signature checks out agai
 provider's published keys and it names this issuer, this client and this sign-in attempt.
 
 The same keys can override OpenAI's defaults (`client_id` for a client id you requested from
-OpenAI, the endpoints for a test server). xAI offers no sign-in to other apps; it takes a key.
+OpenAI, the endpoints for a test server).
+
+**OpenRouter: sign in with your account (official).** **Sign in with OpenRouter** sends you
+to openrouter.ai, where you approve VibeSynergy; you come back to the portal and OpenRouter
+hands VibeSynergy an API key of its own (OAuth with PKCE). The key is kept encrypted like a
+typed one, used instead of a typed key, and paid from your OpenRouter credit: those runs
+count toward the monthly dollar limit like any key. The way back is the portal's own address,
+`<your portal address>/auth/callback`, so this needs the portal on **https** with its address
+set (see above); without it the card says so and you paste a key instead. **Unlink** forgets
+the key here; to end it at OpenRouter too, delete it in your OpenRouter key settings.
+
+**Google (Gemini) and xAI (Grok)** offer no sign-in to other apps; they take a key. A Google
+key is made in Google AI Studio.
+
+**Models.** VibeSynergy names no model by default: after adding a key or signing in, choose
+a model for each task under Settings → AI coach → Tasks, from the provider's own list (the
+screen suggests one that fits the task's recommendation, and **Recommended model for every
+task** fills them all after a preview). Until then a task without a model does not run; the
+settings page and each skipped run say so. An install that already ran keeps the model it
+ran on.
 
 ## Problems
 
