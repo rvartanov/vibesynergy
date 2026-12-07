@@ -51,6 +51,17 @@ def _no_live_intervals_icu(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_live_model_lists(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The AI providers' model lists (#295) never reach the network in tests."""
+    from vibesynergy.coach_runner import catalog
+
+    def offline(provider, key, base_url):
+        raise catalog.CatalogError("could not reach the provider")
+
+    monkeypatch.setattr(catalog, "fetch_models", offline)
+
+
+@pytest.fixture(autouse=True)
 def _contact_window_off(monkeypatch: pytest.MonkeyPatch) -> None:
     contact_window_off(monkeypatch)
 
