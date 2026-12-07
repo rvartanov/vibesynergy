@@ -16,6 +16,12 @@ The short "What changed" the portal shows after an update is in
 - On your phone an opened planned workout on Today no longer pushes the page wider than the
   screen: long text wraps inside the card, the list shows one bullet per row, and the section
   names and "free" steps of a workout read in your language.
+- The knowledge base has three new methods for the AI coach, each with its evidence and
+  sources (#286): trail and ultra running (train for the race's terrain, time on feet,
+  back-to-back long days, climbing and descending), a long distance on few hours a week (a
+  fixed weekly budget, one aim per session, the long session kept), and fuelling for long
+  sessions and races (carbohydrate per hour, gut training, drinking and sodium, a race-day
+  plan, stomach trouble). They arrive with `vibesynergy kb sync`.
 - On your phone the Today and Diary tabs now sit above the page on both, in the same place,
   instead of below Today.
 - Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the

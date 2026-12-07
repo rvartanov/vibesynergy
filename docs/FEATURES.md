@@ -1005,6 +1005,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   additions go in a private article that names the product article it supplements; it never
   replaces a product article or rule, and the booklet and the export print its rules after
   the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.
+  **Long distance, ultra and fuelling (#286).** Three methods the AI coach applies when it
+  plans and advises, each with the evidence behind it: `ultra-method` (trail and ultra
+  running: reading the race, time on feet, back-to-backs, climbing and descending, the longest
+  session per distance; evidence in `evidence-ultra-trail`), `time-crunched-method` (a long
+  distance on a fixed weekly hours budget, with variants for a finish goal, a busy job and a
+  short distance on few hours; evidence in `evidence-time-efficient-training`) and
+  `fuelling-method` (carbohydrate per hour by duration and sport, a step-by-step gut training,
+  sweat test and sodium, a race-day plan and what to do about stomach trouble; evidence in
+  `evidence-ultra-fuelling`). They arrive with `vibesynergy kb sync`; the plan builder's own
+  methods are unchanged.
   A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
