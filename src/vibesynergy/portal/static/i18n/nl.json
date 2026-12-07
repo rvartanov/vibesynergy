@@ -4650,5 +4650,9 @@
  "Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below.": "Je keuzes zijn ingevuld vanuit je instellingen van de schemabouwer. Wat je openlaat, zoekt je AI-coach uit. Zet de rest hieronder in je eigen woorden.",
  "Which sports do you want to stay fit in?": "In welke sporten wil je fit blijven?",
  "goal time {time}": "doeltijd {time}",
- "From the race: {facts}": "Uit de wedstrijd: {facts}"
+ "From the race: {facts}": "Uit de wedstrijd: {facts}",
+ "Warmup": "Warming-up",
+ "Main set": "Hoofdset",
+ "Cooldown": "Cooling-down",
+ "{time} free": "{time} vrij"
 }

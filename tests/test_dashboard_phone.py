@@ -22,6 +22,7 @@ from vibesynergy.derive import unify
 from vibesynergy.model import Activity, DailyMetric, PlannedItem, ZoneSet
 from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import plan_model
 from vibesynergy.runtime import Runtime
 
 pytestmark = pytest.mark.integration
@@ -256,6 +257,151 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
             assert diary_tabs is not None and diary_view is not None
             assert diary_tabs["y"] + diary_tabs["height"] <= diary_view["y"] + 1
             assert abs(diary_tabs["y"] - dashboard_tabs_top) <= 1, (diary_tabs, dashboard_tabs_top)
+            browser.close()
+    finally:
+        rt.close()
+
+
+LONG_TITLE = "Mobility and light stabilisation with a very long title that has to wrap 15'"
+LONG_DESCRIPTION = (
+    "Slow and controlled, " + "x".join(["bridge"] * 12) + "\n\n"
+    "[garmin]\n"
+    "SQUAT/BARBELL_BACK_SQUAT sets=2 reps=12 rest=30s\n"
+    'CORE/PLANK time=30s sets=4 "Plank with a long name that goes on and on and on"\n\n'
+    "Main set\n"
+    "- 15m free\n"
+    "- 2x30s;" + "side_plank_with_leg_lift_and_rotation_" * 4 + "\n"
+)
+# What the plan model accepts: long unbroken words in the notes, valid steps.
+PLAN_DESCRIPTION = (
+    "Slow and controlled, " + "side_plank_with_leg_lift_and_rotation_" * 4 + "\n\n"
+    "Main set\n"
+    "- 15m Z2 HR\n"
+)
+
+
+def _box_inside(inner: dict, outer: dict) -> bool:
+    return (
+        inner["x"] >= outer["x"] - 1
+        and inner["x"] + inner["width"] <= outer["x"] + outer["width"] + 1
+    )
+
+
+def test_phone_dashboard_open_planned_row_stays_inside_card(tmp_path, monkeypatch) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    config = tmp_path / "config.toml"
+    config.write_text('[user]\ntimezone = "Europe/Amsterdam"\n[sources.demo]\nenabled = true\n')
+    monkeypatch.setenv("VIBESYNERGY_CONFIG", str(config))
+    monkeypatch.setenv("VIBESYNERGY_DATA_DIR", str(tmp_path / "data"))
+    rt = Runtime.open(load_settings())
+    rt.migrate()
+    try:
+        _seed(rt)
+        today = today_in(rt.settings.timezone)
+        raw = rt.raw.put(
+            source="garmin",
+            dataset="synthetic",
+            item_key="long",
+            payload=b"synthetic",
+            content_type="text/plain",
+        )
+        long_item = PlannedItem(
+            "plan-long-text",
+            today,
+            "workout",
+            title=LONG_TITLE,
+            sport="strength",
+            extra={"duration": 900, "description": LONG_DESCRIPTION},
+        )
+        with rt.engine.begin() as conn:
+            write_records(conn, [long_item], source="garmin", raw_item_id=raw.id)
+        unify.rebuild(rt.engine)
+        # A plan session tomorrow, for the plan page and the day page.
+        tomorrow = today + timedelta(days=1)
+        plan_model.create_plan(
+            rt.engine,
+            name="Test plan",
+            start=today,
+            end=today + timedelta(days=28),
+            reason="test",
+            author="test",
+        )
+        plan_model.set_session(
+            rt.engine,
+            session_id=None,
+            day=tomorrow,
+            name=LONG_TITLE,
+            sport="Strength",
+            description=PLAN_DESCRIPTION,
+            reason="test",
+            author="test",
+        )
+        from vibesynergy.query import release_news
+
+        release_news.news(rt.engine)
+        with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+            page = browser.new_context(viewport=PHONE).new_page()
+            page.goto(base + "/#/dashboard", wait_until="domcontentloaded")
+            rows = page.locator(".dash-today details.dash-workout")
+            rows.first.wait_for(timeout=20000)
+            for index in range(rows.count()):
+                row = page.locator(".dash-today details.dash-workout").nth(index)
+                row.locator("> summary").click()
+                assert row.evaluate("el => el.open")
+                card = page.locator(".dash-today").bounding_box()
+                assert card is not None
+                for selector in ("", "> summary", "> summary::after", "> .plan-note"):
+                    if selector.endswith("::after"):
+                        continue
+                    box = (row.locator(selector) if selector else row).bounding_box()
+                    assert box is not None and _box_inside(box, card), (selector, box, card)
+                # Everything inside the open row, down to the last word, lies in the card.
+                right = row.evaluate(
+                    """el => Math.max(...[...el.querySelectorAll('*')].map(
+                        (n) => n.getBoundingClientRect().right))"""
+                )
+                assert right <= card["x"] + card["width"] + 1, (right, card)
+                width = page.evaluate(
+                    "() => [document.documentElement.scrollWidth,"
+                    " document.documentElement.clientWidth]"
+                )
+                assert width[0] <= width[1], width
+            # The list has one bullet per row, and the steps list its own: no doubled marks.
+            marks = page.evaluate(
+                """() => [...document.querySelectorAll('.dash-today .workout-steps li')].map(
+                    (li) => getComputedStyle(li, '::before').content)"""
+            )
+            assert marks and all(m in ("none", "normal") for m in marks), marks
+            # The same rows on the plan page and on the day page (they share the rendering):
+            # each route must really hold an open-able workout row, open it, and stay inside.
+            for route, selector in (
+                ("planning", "#view details.collapsible[name='plan-workouts']"),
+                (f"day/{tomorrow.isoformat()}", "#view details.dash-workout"),
+            ):
+                page.goto(f"{base}/#/{route}", wait_until="domcontentloaded")
+                page.locator(selector).first.wait_for(timeout=20000)
+                rows = page.locator(selector)
+                assert rows.count() >= 1, route
+                for index in range(rows.count()):
+                    row = page.locator(selector).nth(index)
+                    row.locator("> summary").click()
+                    assert row.evaluate("el => el.open"), (route, index)
+                    card = row.evaluate_handle("el => el.closest('.card')").as_element()
+                    card_box = card.bounding_box()
+                    assert card_box is not None
+                    right = row.evaluate(
+                        """el => Math.max(...[...el.querySelectorAll('*')].map(
+                            (n) => n.getBoundingClientRect().right))"""
+                    )
+                    assert right <= card_box["x"] + card_box["width"] + 1, (route, right, card_box)
+                    width = page.evaluate(
+                        "() => [document.documentElement.scrollWidth,"
+                        " document.documentElement.clientWidth]"
+                    )
+                    assert width[0] <= width[1], (route, index, width)
             browser.close()
     finally:
         rt.close()

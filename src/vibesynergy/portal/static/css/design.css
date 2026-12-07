@@ -379,6 +379,7 @@ a.week-day:hover { background: var(--wash); }
 .plan-week h3, .plan-day h3 { font-size: var(--type-h3); margin: var(--space-4) 0 var(--space-2); }
 .plan-current { box-shadow: inset 4px 0 0 var(--action); }
 .plan-note { max-width: var(--measure); line-height: var(--leading-body); }
+.workout-text { overflow-wrap: anywhere; }
 .workout-text p { margin: var(--space-2) 0 0; }
 .workout-text .workout-head { margin-top: var(--space-3); }
 .workout-steps, .workout-exercises { margin: var(--space-1) 0 0; padding-left: 1.25em; }
@@ -545,8 +546,8 @@ table.activities td { vertical-align: middle; }
 }
 .plan-session[data-sport] { border-left: 4px solid var(--sport-edge); padding-left: var(--space-3); }
 /* A list line that starts with a sport icon needs no bullet as well. */
-.trends li:has(> [data-sport]:first-child) { padding-left: 0; }
-.trends li:has(> [data-sport]:first-child)::before { display: none; }
+.trends > li:has(> [data-sport]:first-child, > details:first-child) { padding-left: 0; }
+.trends > li:has(> [data-sport]:first-child, > details:first-child)::before { display: none; }
 
 /* Message tones on .chip and .notice: one colour family and one icon each. The class names
    are the design system's types; good, critical and error are VibeSynergy's older names. */
