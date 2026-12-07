@@ -215,7 +215,8 @@ def plan_mirror(
 
     rt = _runtime(config)
     client = None if dry_run else IntervalsIcuClient.from_env()
-    out = plan_model.mirror(rt.engine, client, dry_run=dry_run)
+    with plan_model.mirror_lock(rt.engine):  # not at the same time as the service's run
+        out = plan_model.mirror(rt.engine, client, dry_run=dry_run)
     typer.echo(_json.dumps(out, indent=2, ensure_ascii=False))
 
 

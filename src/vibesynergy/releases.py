@@ -1238,6 +1238,29 @@ ITEMS: tuple[Item, ...] = (
         "proposal_id and link.",
     ),
     Item(
+        "334-accordion-everywhere",
+        "you",
+        "On every page, opening a collapsible row closes the others in its set (settings "
+        "cards, gear cards, workout details, history lists, the AI coach's log and more), "
+        "and a row you open scrolls to the top when its title is out of sight. A closed "
+        "row shows a one-line summary after its title.",
+    ),
+    Item(
+        "336-diary-today-search",
+        "you",
+        "The Diary is now a tab of Today, and you can search it: type a word (also part of a "
+        "word) and see the notes and check-in notes that contain it, with the match marked. "
+        "Choose a period and the kind of entry; the results open one at a time. Old links to "
+        "the Diary keep working.",
+    ),
+    Item(
+        "336-ai-diary-search",
+        "ai",
+        "vibesynergy_notes takes query: it keeps only the notes and check-in notes that "
+        "contain those words (case-insensitive, parts of words). The global search finds "
+        "check-in notes too.",
+    ),
+    Item(
         "327-running-power",
         "you",
         "A run test with running power also gives a running power threshold and its zones, "
@@ -1313,6 +1336,20 @@ ITEMS: tuple[Item, ...] = (
         "a new row, nothing deleted. A retracted entry leaves the feed, the brief and the "
         "context and is no run of its task; vibesynergy_coach_entries(include_retracted=true) "
         "lists it with who, when and why.",
+    ),
+    Item(
+        "169-update-limit",
+        "you",
+        'Settings → AI coach has a tick box "Limit updates to n per day", on by default with '
+        "10. A number you saved before stays. Untick it and there is no daily limit: only "
+        "your monthly budget stops updates, and quick changes still make one update.",
+    ),
+    Item(
+        "169-ai-update-limit",
+        "ai",
+        "vibesynergy_coach_state has update_limit (limited, max_runs, runs_today): the "
+        "athlete's daily limit on automatic advice updates. limited=false means no daily "
+        "limit; only the monthly budget stops updates.",
     ),
     Item(
         "296-period-picker",

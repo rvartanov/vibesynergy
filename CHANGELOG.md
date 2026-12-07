@@ -22,6 +22,36 @@ The short "What changed" the portal shows after an update is in
   is overwritten, and every change has an undo. Articles now have a layer: product, or
   private for your own additions, which add to a product article and never replace one.
   `vibesynergy kb check-seeds` checks the product texts for your own personal words.
+- One open collapsible at a time on every page (#334), not only in the plan builder: opening
+  a row closes the others in its set (settings cards, gear cards, workout details, history
+  lists, the coach log, the source cards and more) and scrolls it into view when its title is
+  out of sight. A closed row shows a one-line summary after its title. A collapsible that is
+  alone in its place stays as it was; the tables per source under Data keep several open to
+  compare, and a multisport's parts stay open. A test fails when a new `<details>` has no
+  group and is not on the list in `tests/test_accordion_groups.py`.
+- Share link address (#231): Settings → System → Addresses lets you set the public address
+  and the own address, and choose which one share links use. Share links now also open on
+  the own address, so VibeSynergy works on its own server with one domain and no
+  Tailscale (see INSTALL.md, "Own server without Tailscale"). An address only reachable
+  inside your own network gets a warning before saving. Nothing changes until you choose:
+  links keep using the public address, and existing links work on both.
+- The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
+- intervals.icu copy of the plan (#312): a workout the mirror made just before it stopped is
+  taken over instead of made a second time, a copy removed in intervals.icu comes back,
+  undoing the same change twice does it only once, and two mirror runs no longer overlap.
+- AI coach updates (#169): Settings → AI coach has a tick box "Limit updates to n per day",
+  on by default with 10 (a number you saved before stays, ticked). Unticked there is no daily
+  limit: only your monthly budget stops updates, and quick changes still join one update.
+  `vibesynergy_coach_state` shows the limit as `update_limit`.
+- One data time in the header (#271): the line under the header now says "Gegevens van 21:40 ·
+  Vernieuwen", the time of the newest sync of your data, instead of when the page was drawn
+  (that is in its tooltip and read by screen readers). A live source that is six hours or more
+  behind is named, for example "Garmin 7 u oud", and links to Settings → Sources. The footer
+  has no "updated" time any more.
+- Push notifications open their own page (#262): on iOS, tapping a notification no longer
+  leaves the app on the last page. The app is told where to go (and a cold start reads the
+  waiting target before it shows anything). A knowledge-base change opens its article with
+  the change, Restore and comments at the top.
 - One period picker for every page with charts (#296): the one the Health pages had, with
   the same choices everywhere (7 days to 12 months, year to date, a year, all time or your
   own dates). Training → Form uses it instead of its own range, and on Training →

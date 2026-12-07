@@ -19,8 +19,8 @@ steps of `.github/workflows/ci.yml`, one command per step:
 ```bash
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_portal_a11y.py tests/test_calendar_settings_a11y.py tests/test_coach_runner_a11y.py tests/test_login_a11y.py tests/test_bug_report_a11y.py tests/test_future_day_a11y.py tests/test_workout_page_a11y.py tests/test_workout_gear_a11y.py tests/test_workout_media_a11y.py tests/test_season_view_a11y.py tests/test_ical_feed_a11y.py tests/test_plan_preview_a11y.py tests/test_fixed_moments_a11y.py tests/test_recent_start_a11y.py tests/test_method_cards_a11y.py tests/test_race_blocks_a11y.py tests/test_unsaved_forms_a11y.py tests/test_builder_preferences_a11y.py tests/test_builder_choices_a11y.py tests/test_revision_progress_a11y.py tests/test_portal_nav_a11y.py tests/test_plan_home_a11y.py tests/test_training_home_a11y.py tests/test_health_home_a11y.py tests/test_limits_a11y.py tests/test_oauth_signin_browser.py -q
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_language_appearance.py tests/test_portal_polish.py tests/test_date_format_browser.py -q
-VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_dashboard_phone.py tests/test_phone_bottom_bar.py tests/test_alert_click_dismiss.py tests/test_chart_fit_browser.py tests/test_chart_ranges_browser.py tests/test_first_load_browser.py tests/test_period_picker_browser.py -q
-VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_settings_tabs.py tests/test_start_page_browser.py tests/test_portal_quicklog.py -q
+VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_dashboard_phone.py tests/test_phone_bottom_bar.py tests/test_alert_click_dismiss.py tests/test_chart_fit_browser.py tests/test_chart_ranges_browser.py tests/test_first_load_browser.py tests/test_period_picker_browser.py tests/test_updated_time_and_push_tap_browser.py tests/test_accordion_phone.py -q
+VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright pytest tests/test_settings_tabs.py tests/test_start_page_browser.py tests/test_portal_quicklog.py tests/test_share_address_browser.py -q
 VIBESYNERGY_A11Y_REQUIRED=1 uv run --with playwright --with radicale pytest tests/test_caldav_radicale_e2e.py -q
 ```
 
@@ -59,6 +59,10 @@ Small pull requests, one theme each; say in the description which checks you ran
   (ECharts, MapLibre). The content security policy forbids `eval`.
 - User-facing strings are Dutch and English through i18n (`portal/static/i18n`), never
   hard-coded. Dates are `d-m-yyyy`, times 24-hour, through `vibesynergy.core.user_datetime`.
+- A set of sibling collapsibles is one accordion (#334): `<details name="…">` (closed by
+  `accordion.js`, bound on the whole page in `app.js`), each closed row with a one-line
+  summary (`summarySpan`). A collapsible that is alone in its place needs no name; list it in
+  `tests/test_accordion_groups.py`.
 - Setting up an integration (sources, calendars, mail, webhooks) goes through the portal, not
   the shell. Credentials are stored encrypted and never sent back to the page.
 - External writes (intervals.icu, Garmin, calendars) need verified ownership, retries and a

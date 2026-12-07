@@ -22,7 +22,7 @@ const tab = (id, label, href, shares = [href.split("/")[0]], subs = null) => ({ 
 const sub = (href, label, shares = [href.split("/")[0]]) => ({ href, label, shares });
 
 export const HOMES = [
-  { id: "today", label: N("Today"), tabs: [tab("dashboard", N("Today"), "dashboard", START_PAGES)] },
+  { id: "today", label: N("Today"), tabs: [tab("dashboard", N("Today"), "dashboard", START_PAGES), tab("diary", N("Diary"), "diary")] },
   {
     id: "plan",
     label: N("Plan"),
@@ -55,7 +55,6 @@ export const HOMES = [
       tab("body", N("Body"), "body"),
       // The diary's complaints moved here (#247): a link that shares the diary sees them too.
       tab("injuries", N("Complaints"), "injuries", ["injuries", "diary"]),
-      tab("diary", N("Diary"), "diary"),
     ],
   },
   {
@@ -163,8 +162,9 @@ export function locate(name, args = []) {
     case "sleep":
     case "body":
     case "injuries":
-    case "diary":
       return at("health", name);
+    case "diary":
+      return at("today", "diary"); // Today → Diary (#336); #/diary is unchanged
     case "coach":
       if (first === "memory") return at("coach", "memory");
       if (first === "methods") return at("coach", "methods", "coach/methods");

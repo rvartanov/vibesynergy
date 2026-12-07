@@ -7,6 +7,7 @@ file kept). The running service keeps its settings until it restarts; the page o
 
 from __future__ import annotations
 
+import dataclasses
 import queue
 import re
 import secrets
@@ -25,6 +26,7 @@ from vibesynergy.api import oauth as mcp_oauth
 from vibesynergy.core import config_edit
 from vibesynergy.core.config import (
     DEFAULT_PORTAL_PORT,
+    SHARE_LINK_BASES,
     ConfigError,
     load_settings,
     publication_targets,
@@ -37,7 +39,10 @@ from vibesynergy.portal.hosts import (
     LOCAL_HOSTS,
     aliases,
     canonical_url,
+    normalize_address,
     normalize_hostname,
+    reachability_warning,
+    share_base,
     validate_portal_address,
 )
 from vibesynergy.query import (
@@ -65,6 +70,15 @@ LOGIN_ERRORS = ("AuthError", "not logged in", "invalid_grant", "401")
 
 class SettingsChange(BaseModel):
     changes: dict[str, Any]
+
+
+class AddressCheck(BaseModel):
+    """The values typed on Settings → System → Addresses, before they are saved (#231)."""
+
+    model_config = ConfigDict(extra="forbid")
+    public_url: str | None = None
+    canonical_url: str | None = None
+    share_links: str | None = None
 
 
 class SecretRequest(BaseModel):
@@ -550,9 +564,17 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 "redirect_aliases": on_disk.server.get("redirect_aliases") is True,
                 "data_dir": str(on_disk.data_dir),
                 "public_url": on_disk.public_url,
+                # #231: the address new share links start with.
+                "share_base": share_base(on_disk),
                 "local_url": f"http://127.0.0.1:{on_disk.portal.get('port', DEFAULT_PORTAL_PORT)}",
             },
             "portal_hosts": [str(h) for h in on_disk.portal.get("hosts", [])],
+            # Settings → System → Addresses (#231): the values as written in the file.
+            "addresses": {
+                "public_url": on_disk.server.get("public_url"),
+                "canonical_url": on_disk.server.get("canonical_url"),
+                "share_links": on_disk.server.get("share_links") or "public",
+            },
             "mail": {
                 **{k: on_disk.mail.get(k) for k in config_edit.MAIL_KEYS},
                 "password_set": bool(mailer._password(on_disk)),
@@ -651,6 +673,40 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             else None,
         }
 
+    def server_changes(values: Any) -> dict[str, Any]:
+        """Settings → System → Addresses (#231): https addresses without a path; an empty
+        one goes back to the default; "public" for share links is the default too."""
+        if not isinstance(values, dict):
+            raise ValueError("[server] must be a table")
+        out: dict[str, Any] = {}
+        labels = {"public_url": "The public address", "canonical_url": "The own address"}
+        for key, value in values.items():
+            if key in labels:
+                out[key] = normalize_address(value, label=labels[key])
+            elif key == "share_links":
+                if value not in (None, "", *SHARE_LINK_BASES):
+                    raise ValueError('Share links use "public" or "own".')
+                out[key] = value if value == "own" else None
+            else:
+                out[key] = value  # config_edit refuses the keys it does not know
+        return out
+
+    @router.post("/settings/addresses/check")
+    def check_addresses(request: AddressCheck) -> dict[str, Any]:
+        """Before saving: the address share links would use with these values, and a warning
+        when it is only reachable inside the own network (#231). Nothing is written."""
+        path = settings.config_path
+        on_disk = load_settings(path) if path.exists() else settings
+        server = {**on_disk.server}
+        for key, value in server_changes(request.model_dump(exclude_unset=True)).items():
+            if value is None:
+                server.pop(key, None)
+            else:
+                server[key] = value
+        proposed = dataclasses.replace(on_disk, server=server)
+        base = share_base(proposed)
+        return {"data": {"share_base": base, "warning": reachability_warning(base)}}
+
     @router.get("/settings")
     def get_settings() -> dict[str, Any]:
         return {"data": current()}
@@ -658,6 +714,8 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     @router.post("/settings")
     def change_settings(request: SettingsChange) -> dict[str, Any]:
         changes = request.changes
+        if "server" in changes:
+            changes["server"] = server_changes(changes["server"])
 
         def known_source(sid: str):
             try:
@@ -999,17 +1057,19 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 "links": links,
                 "pages": list(share.CHOICES),
                 "all": share.ALL,
-                # Without the public address a link can't be made: say so before the form.
-                "ready": bool(settings.public_url),
+                # Without an address others reach (#231) a link can't be made: say so first.
+                "ready": bool(share_base(settings)),
+                "base": share_base(settings),
             }
         }
 
     @router.post("/share_links")
     def create_share_link(request: ShareRequest) -> dict[str, Any]:
-        if not settings.public_url:
+        base = share_base(settings)
+        if not base:
             raise ValueError(
-                "Share links need VibeSynergy's public address: set public_url under "
-                "[server] in config.toml and restart."
+                "Share links need an address others can reach: set the public address "
+                "(public_url) on Settings → System → Addresses and restart."
             )
         code, row = share.create(
             rt.engine,
@@ -1018,7 +1078,7 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             can_write=request.can_write,
             expires_in_days=request.expires_in_days,
         )
-        url = f"{settings.public_url}/vibesynergy/share/{code}/"
+        url = f"{base}/vibesynergy/share/{code}/"
         return {"data": {"link": row, "url": url, **share_links()["data"]}}
 
     @router.post("/share_links/revoke")
@@ -1347,6 +1407,7 @@ RESTART_TABS: dict[str, tuple[str, ...]] = {
     "mail": ("alerts",),
     "alerts": ("alerts",),
     "dropfolder": ("system",),
+    "server": ("system",),  # Settings → System → Addresses (#231)
 }
 
 
@@ -1375,5 +1436,6 @@ def _differs(running, on_disk) -> bool:
         "mail",
         "alerts",
         "dropfolder",
+        "server",
     )
     return any(getattr(running, f) != getattr(on_disk, f) for f in fields)
