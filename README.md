@@ -87,7 +87,6 @@ live yet, and there are no dates.
   choosing the model and reasoning level per task ([#295](https://github.com/rvartanov/vibesynergy/issues/295), [#291](https://github.com/rvartanov/vibesynergy/issues/291)).
 >>>>>>> origin/main
 - **Portal:** a new layout from the UI review ([#247](https://github.com/rvartanov/vibesynergy/issues/247));
-  one period picker for all charts ([#296](https://github.com/rvartanov/vibesynergy/issues/296));
   clearer alerts that say when something is resolved ([#224](https://github.com/rvartanov/vibesynergy/issues/224));
   written help ([#226](https://github.com/rvartanov/vibesynergy/issues/226)); everything in
   the language you chose ([#273](https://github.com/rvartanov/vibesynergy/issues/273));
@@ -146,7 +145,7 @@ encrypted. Withings is connected from the command line: `vibesynergy auth within
 History and files:
 
 ```bash
-vibesynergy backfill garmin --start 2015-01-01    # Garmin history, month by month
+vibesynergy backfill garmin --start 2020-01-01    # Garmin history, month by month
 vibesynergy import garmin-export <export.zip>     # a Garmin account export
 vibesynergy import strava-export <export.zip>     # a Strava account archive
 vibesynergy import files <folder>                 # FIT, GPX or TCX files

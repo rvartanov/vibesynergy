@@ -56,6 +56,7 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; }
 .page-refresh { max-width: var(--content); margin: 0 auto; padding: 0 var(--space-3); display: flex; flex-direction: column; align-items: flex-end; }
 .page-refresh-line { margin: 0; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 0 var(--space-1); font-size: var(--type-secondary); color: var(--ink-2); }
 .page-refresh-line .foot-link { padding: 0 var(--space-2); }
+.page-refresh-line [hidden] { display: none; }
 .page-refresh-ask { align-self: stretch; margin: var(--space-2) 0; }
 /* A running plan revision (#267): in front of "Updated · Refresh", and on the plan pages. */
 .page-refresh-line .revision-status:not(.is-idle) { padding-right: var(--space-2); border-right: 1px solid var(--line); }
@@ -211,6 +212,8 @@ a.tile.link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px
 .settings-field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .settings-field > label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; color: var(--ink-2); }
 .settings-field > .sub { margin: 0; }
+.coach-update-limit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.coach-update-limit-row input[type="number"] { width: 6em; }
 .settings-wide { max-width: var(--measure); margin: var(--space-3) 0; }
 .settings-wide textarea { width: 100%; }
 
@@ -929,5 +932,18 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
   .home-tabs { padding: 0 var(--space-3); }
   .home-tabs-row { scrollbar-width: none; }
   .home-tabs a { padding: 0 var(--space-2); }
+  .home-tabs.tabs-below { margin-top: var(--space-3); }
+  .home-tabs.tabs-below .home-tabs-row { border-top: 1px solid var(--subtle); border-bottom: 0; }
 }
 @media (max-width: 340px) { .home-link { font-size: 11px; } }
+
+/* Diary search (#336): a compact field, results as an accordion with the match marked. */
+.diary-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.diary-search .diary-search-q { flex: 1 1 14em; min-width: 0; }
+.diary-search input[type=search] { width: 100%; }
+.diary-hits mark { background: var(--highlight, #ffe58a); color: inherit; border-radius: 2px; padding: 0 1px; }
+.diary-hits li { display: block; }
+.diary-hit > summary { display: flex; align-items: baseline; gap: var(--space-2); cursor: pointer; min-width: 0; }
+.diary-hit-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diary-hit[open] .diary-hit-line { white-space: normal; }
+.diary-hit-body { padding: var(--space-1) 0 0; }

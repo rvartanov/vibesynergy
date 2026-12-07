@@ -4,6 +4,8 @@ import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_po
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { bindBugReport } from "./bugreport.js";
 import { esc, timeOfDay } from "./format.js";
+import { mountPushOpen, openPending } from "./push_open.js";
+import { dataFreshness } from "./data_freshness.js";
 import { mountPageRefresh } from "./page_refresh.js";
 import { mountRevisionStatus } from "./revision_status.js";
 import { versionLinkHtml } from "./about_version.js";
@@ -180,12 +182,25 @@ function applyShare(link) {
 }
 
 // The menu's order changed in Settings: redraw it.
+// On a phone the start page leads with today's advice and the check-in (#336): its tab row
+// (Today · Diary) sits below the page, not above it, so it costs no first-screen height.
+const phoneMedia = window.matchMedia("(max-width: 600px)");
+function placeTabs(name) {
+  const below = phoneMedia.matches && name === "dashboard";
+  if (below && tabsNav.previousElementSibling === view) return;
+  if (below) view.after(tabsNav);
+  else if (view.previousElementSibling !== tabsNav) view.before(tabsNav);
+  tabsNav.classList.toggle("tabs-below", below);
+}
+phoneMedia.addEventListener?.("change", () => drawMenus());
+
 function drawMenus() {
   const { name, args } = route();
   drawNav(nav);
   if (more.isConnected) drawMore(moreMenu);
   markCurrent(nav, name, args, moreMenu);
   drawTabs(tabsNav, name, args);
+  placeTabs(name);
 }
 window.addEventListener("vibesynergy-nav", drawMenus);
 
@@ -251,7 +266,7 @@ function shareAllows(name, args = []) {
   if (page === "planning") return PLANNING_SHARES.some((id) => sharedPages.has(id));
   // Training → Form took in the plan's former Training analysis (#247).
   if (page === "zones" && args[0] === "form") return sharedPages.has("zones") || PLANNING_SHARES.some((id) => sharedPages.has(id));
-  // Health → Diary (#247) was a section of the start page; a link that shares it opens both.
+  // Today → Diary (#247) was a section of the start page; a link that shares it opens both.
   if (page === "diary") return sharedPages.has("diary");
   // Health → Complaints took in the diary's complaints (#247).
   if (page === "injuries") return sharedPages.has("injuries") || sharedPages.has("diary");
@@ -336,6 +351,7 @@ async function render() {
   closeMore();
   markCurrent(nav, name, args, moreMenu);
   drawTabs(tabsNav, name, args);
+  placeTabs(name);
   if (!shareAllows(name, args)) {
     view.innerHTML = `<div class="card empty">${esc(t("This page isn't part of this shared view."))}</div>`;
     document.title = "VibeSynergy";
@@ -413,7 +429,13 @@ async function render() {
   if (rendered) loadedOnce = true;
   if (rendered) {
     renderedAt = Date.now();
-    pageRefresh.stamp(timeOfDay(new Date(renderedAt).toISOString(), serverZone));
+    // The header says when the data is from (the newest sync), not when the page was drawn (#271).
+    const { newest, stale } = dataFreshness((await meta().catch(() => null))?.meta?.freshness, renderedAt);
+    pageRefresh.stamp({
+      data: newest ? timeOfDay(newest, serverZone) : "",
+      drawn: timeOfDay(new Date(renderedAt).toISOString(), serverZone),
+      stale,
+    });
   }
   if (!again) document.getElementById("route-status").textContent = view.querySelector("h1")?.textContent || document.title;
   // After a release: "What changed in version …" once, above the first page (#140).
@@ -575,7 +597,7 @@ window.addEventListener("vibesynergy-alerts", alertBanner);
 async function footer() {
   try {
     // The running version links to Settings → System → About this version. When the page
-    // was last updated is said once, in "Updated · Refresh" under the header (#266, #247).
+    // the data was last synced is said once, in "Data from … · Refresh" under the header (#266, #247).
     const info = await get("about").then((reply) => reply.data).catch(() => null);
     document.getElementById("foot").innerHTML =
       // the old Sources and Settings links had no use here; who made it,
@@ -669,7 +691,7 @@ async function redraw() {
   }
 }
 
-// Refresh by hand, on every page (#266): "Updated 14:05 · Refresh" under the header, with
+// Refresh by hand, on every page (#266): "Data from 14:05 · Refresh" under the header, with
 // a running plan revision's progress in front of it (#267).
 const revisionLine = document.createElement("span");
 revisionLine.dataset.revisionHeader = "";
@@ -697,6 +719,7 @@ window.addEventListener("pageshow", refreshPage);
 window.addEventListener("online", refreshPage);
 
 window.addEventListener("hashchange", render);
+mountPushOpen();
 // Report a bug: in the footer of every page (and under Settings → System).
 bindBugReport(document.querySelector(".foot .bug-report"));
 window.vibesynergyStarted = true; // read by boot.js
@@ -789,6 +812,8 @@ loadPrefs().then(async (prefs) => {
   pageRefresh.relabel();
   drawNav(nav);
   if (more.isConnected) drawMore(moreMenu);
+  // Started by tapping a notification: its page first, not the last one (#262).
+  await openPending();
   render();
   checkVersion();
 });

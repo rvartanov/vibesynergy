@@ -13,7 +13,6 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
-<<<<<<< HEAD
 - Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the
   models your provider offers, fetched with your own key, newest first with their names,
   with a refresh button and when the list was fetched. When the provider can't be reached
@@ -23,7 +22,36 @@ The short "What changed" the portal shows after an update is in
   or maximum, only the levels the chosen model takes. More for plan revision and the
   reviews, less for the daily advice by default; the cost report shows the level per task.
   Settings saved before keep working with the task's default.
-=======
+- The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
+- intervals.icu copy of the plan (#312): a workout the mirror made just before it stopped is
+  taken over instead of made a second time, a copy removed in intervals.icu comes back,
+  undoing the same change twice does it only once, and two mirror runs no longer overlap.
+- AI coach updates (#169): Settings → AI coach has a tick box "Limit updates to n per day",
+  on by default with 10 (a number you saved before stays, ticked). Unticked there is no daily
+  limit: only your monthly budget stops updates, and quick changes still join one update.
+  `vibesynergy_coach_state` shows the limit as `update_limit`.
+- One data time in the header (#271): the line under the header now says "Gegevens van 21:40 ·
+  Vernieuwen", the time of the newest sync of your data, instead of when the page was drawn
+  (that is in its tooltip and read by screen readers). A live source that is six hours or more
+  behind is named, for example "Garmin 7 u oud", and links to Settings → Sources. The footer
+  has no "updated" time any more.
+- Push notifications open their own page (#262): on iOS, tapping a notification no longer
+  leaves the app on the last page. The app is told where to go (and a cold start reads the
+  waiting target before it shows anything). A knowledge-base change opens its article with
+  the change, Restore and comments at the top.
+- One period picker for every page with charts (#296): the one the Health pages had, with
+  the same choices everywhere (7 days to 12 months, year to date, a year, all time or your
+  own dates). Training → Form uses it instead of its own range, and on Training →
+  Performance one choice now sets the period of the best efforts, the fitness markers and
+  the power curve. Each page remembers its last choice in this browser and keeps it in the
+  address, so it is still there when you come back. An older Form address with a range
+  opens the same past.
+- Dates read the same everywhere (#373): day-month-year (`12-11-2026`) and the time as
+  `19:30`, on every page, in mail and push texts and in the plan export. Where the day matters
+  (a training, a planned session, a message, an alert) the weekday comes first: short in lists
+  (`do 12-11-2026 19:30`, English `Thu 12-11-2026 19:30`), in full where there is room
+  (`donderdag 12-11-2026`). Month names in dates (`12 nov`) are gone.
+
 ## 0.1.0-beta.0.46 – 7-12-2026
 
 - Plan builder guard (#290): an AI app that changes a training method, the season method or
@@ -69,18 +97,19 @@ The short "What changed" the portal shows after an update is in
   `vibesynergy_coach_entries(include_retracted=true)` lists them too. One message that
   never belonged on the feed (an app-development note from 17 November) is removed for
   good by this update, once.
+
 - An AI-coach insight written seconds after a workout was published now reaches Strava and
   Garmin (#228): the publish reads the description again instead of stopping for review.
   When the VibeSynergy section was removed or changed on Strava itself, the other platform
   still gets the insight; the workout page says so and offers **Put the section back**,
   which adds the section below the text that is there now. An edited section is never
   overwritten.
+
 - Alerts that end are clearer (#224). The "resolved" message is one short sentence about what
   is fine again (for example that your plan is copied to intervals.icu again), never the old
   alert with its instruction. When you end an alert yourself, for instance by confirming a held
   plan copy, you get no resolved message. Resolved alerts stay under "Waiting for you" for a
   week, with when they started and how they ended.
->>>>>>> origin/main
 
 - An approval is used once (#304): your "akkoord" covers the change it was given for,
   with its week note, targets and linked workouts in the same run, and can no longer be
@@ -187,6 +216,13 @@ The short "What changed" the portal shows after an update is in
   `long_ride_days` in `preferences` (#335, #339). A dropped key sent back unchanged is
   ignored, a new value for one is refused, and `[]` removes a stored one. Replies show the
   stored ones in `preferences_unused`.
+- The service port is one setting (#130): `[server] port` (default as before) decides where
+  `vibesynergy serve` listens and the address `vibesynergy mcp` falls back to when no public
+  address is set; no number is hard-coded in the code any more. `--port` still overrides it.
+  The shipped service file and container start without a fixed `--port`.
+- AI apps and browsers show the VibeSynergy logo (#299): the MCP server announces its icons
+  and website when `[server] public_url` is set, and the service serves the icons and a
+  `/favicon.ico` without login, cached for 30 days.
 
 ## 0.1.0-beta.0.45 – 6-12-2026
 

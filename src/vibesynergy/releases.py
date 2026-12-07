@@ -30,6 +30,8 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
+from vibesynergy.core.user_datetime import format_user_date
+
 AUDIENCES = ("you", "ai")
 
 
@@ -1230,6 +1232,21 @@ ITEMS: tuple[Item, ...] = (
         "model; vibesynergy_model_runs and the cost report group runs by level.",
     ),
     Item(
+        "336-diary-today-search",
+        "you",
+        "The Diary is now a tab of Today, and you can search it: type a word (also part of a "
+        "word) and see the notes and check-in notes that contain it, with the match marked. "
+        "Choose a period and the kind of entry; the results open one at a time. Old links to "
+        "the Diary keep working.",
+    ),
+    Item(
+        "336-ai-diary-search",
+        "ai",
+        "vibesynergy_notes takes query: it keeps only the notes and check-in notes that "
+        "contain those words (case-insensitive, parts of words). The global search finds "
+        "check-in notes too.",
+    ),
+    Item(
         "327-running-power",
         "you",
         "A run test with running power also gives a running power threshold and its zones, "
@@ -1277,6 +1294,21 @@ ITEMS: tuple[Item, ...] = (
         "do. The separate passphrase is only for an installation without a portal account.",
     ),
     Item(
+        "373-dates",
+        "you",
+        "Dates read the same everywhere: day-month-year (12-11-2026) and the time as 19:30."
+        " Where the day matters, such as a training, a planned session, a message or an "
+        "alert, the weekday comes first: short in lists (Thu 12-11-2026 19:30), in full "
+        "where there is room.",
+    ),
+    Item(
+        "373-ai-dates",
+        "ai",
+        "Texts meant for people (notices, mail and push subjects, advice labels, group "
+        "training 'when') write dates as d-m-yyyy with a short weekday where the day "
+        'matters: "Thu 12-11-2026 19:30". Data fields stay ISO.',
+    ),
+    Item(
         "80-retract",
         "you",
         "On the Coach page you can retract a message with a reason. It leaves the feed and "
@@ -1290,6 +1322,28 @@ ITEMS: tuple[Item, ...] = (
         "a new row, nothing deleted. A retracted entry leaves the feed, the brief and the "
         "context and is no run of its task; vibesynergy_coach_entries(include_retracted=true) "
         "lists it with who, when and why.",
+    ),
+    Item(
+        "169-update-limit",
+        "you",
+        'Settings → AI coach has a tick box "Limit updates to n per day", on by default with '
+        "10. A number you saved before stays. Untick it and there is no daily limit: only "
+        "your monthly budget stops updates, and quick changes still make one update.",
+    ),
+    Item(
+        "169-ai-update-limit",
+        "ai",
+        "vibesynergy_coach_state has update_limit (limited, max_runs, runs_today): the "
+        "athlete's daily limit on automatic advice updates. limited=false means no daily "
+        "limit; only the monthly budget stops updates.",
+    ),
+    Item(
+        "296-period-picker",
+        "you",
+        "Every page with charts now chooses its period the same way, with the picker the "
+        "Health pages had: the same choices, from 7 days to all time or your own dates. "
+        "Training → Form and Performance use it too, one choice for all charts on the page, "
+        "and each page remembers what you chose last.",
     ),
 )
 
@@ -1399,5 +1453,5 @@ def stamp_changelog(text: str, version: str, day: date) -> str:
     body = after.lstrip("\n")
     empty = not body or body.startswith("## ")
     lines = "Small fixes behind the scenes.\n\n" if empty else ""
-    stamped = f"{heading}\n## {version} {DASH} {day.day}-{day.month}-{day.year}\n\n{lines}"
+    stamped = f"{heading}\n## {version} {DASH} {format_user_date(day)}\n\n{lines}"
     return before + stamped + body

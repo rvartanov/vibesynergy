@@ -76,14 +76,17 @@ def register(kit: ToolKit) -> None:
         unavailable; add or change them with vibesynergy_event_add and
         vibesynergy_race_update), and contact_window: when an AI coach may reach the athlete
         (start, end, time zone, open_now, opens_at) and the one urgent safety exception;
-        outside it write entries as usual but send him nothing. limits: the athlete's
+        outside it write entries as usual but send him nothing. update_limit: the daily limit on
+        automatic advice updates (limited, max_runs, runs_today); limited=false means no
+        daily limit, only the monthly budget. limits: the athlete's
         limits in force (his words, the reading, in_force today; vibesynergy_limits for all
         and their history): train around them. The training plan is
         VibeSynergy's own (vibesynergy_plan_model); method is the training method it follows
         (its article to read with vibesynergy_kb_get, its adjust rules with the KB rules in
         use behind them, its intensity split and hard days), or null without one.
         """
-        from vibesynergy.coach_runner import contact
+        from vibesynergy.coach_runner import contact, triggers
+        from vibesynergy.coach_runner import settings as runner_settings
         from vibesynergy.query import knowledge
 
         snap = coach.snapshot(engine)
@@ -98,6 +101,8 @@ def register(kit: ToolKit) -> None:
                 "events": race_events.upcoming_events(engine, today()),
                 # When an AI coach may reach the athlete (#119): keep to it.
                 "contact_window": contact.state(rt),
+                # The daily limit on automatic advice updates (#169).
+                "update_limit": triggers.update_limit(rt, runner_settings.load(rt)),
                 # The athlete's limits in force (#332): lasting conditions he trains around.
                 # They narrow what the method offers and never loosen a safety rule; the
                 # plan builder already applies them. History: vibesynergy_limits.
@@ -1568,7 +1573,7 @@ def register(kit: ToolKit) -> None:
         status (current, replaced or invalid), current_id, replaced_by} and its
         changed_because, the same thread as the start page and vibesynergy_today, and
         advice_view (#147): the one view every place shows: label (the day it is for,
-        "Advice for tomorrow - Sat 21 Nov"), stamp (when and why this version came,
+        "Advice for tomorrow - Sat 21-11-2026"), stamp (when and why this version came,
         "Updated 13:48, after your ride"), state (colour, or done once the day's sessions
         are done), verdict, recovery, notice and push, the same words as the notice.
         Newest first.

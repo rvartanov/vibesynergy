@@ -42,14 +42,22 @@ def build_start_router(rt: Runtime) -> APIRouter:
         return reply(start_page.upcoming(engine, today()))
 
     @router.get("/best-runs")
-    def best_runs(period: str = start_page.BEST_RUN_PERIODS[0]) -> dict[str, Any]:
-        """Fastest running times over one of the start page's periods, with its dates."""
-        return reply(start_page.best_runs(engine, rt.parquet, period, today()))
+    def best_runs(
+        period: str | None = None, start: str | None = None, end: str | None = None
+    ) -> dict[str, Any]:
+        """Fastest running times over a period (the start page's choice, or the shared
+        period picker's on Training → Performance), with its dates."""
+        return reply(start_page.best_runs(engine, rt.parquet, period, today(), start, end))
 
     @router.get("/bests")
-    def bests(sport: str = "run", period: str = start_page.BEST_RUN_PERIODS[0]) -> dict[str, Any]:
-        """Best efforts per sport or all together, over one of the start page's periods."""
-        return reply(start_page.bests(engine, rt.parquet, sport, period, today()))
+    def bests(
+        sport: str = "run",
+        period: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> dict[str, Any]:
+        """Best efforts per sport or all together, over a period like ``/best-runs``."""
+        return reply(start_page.bests(engine, rt.parquet, sport, period, today(), start, end))
 
     return router
 

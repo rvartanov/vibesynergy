@@ -231,8 +231,9 @@ export async function render(view, { query, meta, stale }) {
   if (stale()) return;
   let selected = anchor;
   const month = mode === "month" ? anchor.slice(0, 7) : null;
-  const prev = mode === "week" ? addDays(anchor, -7) : isoDay(new Date(Date.UTC(Number(anchor.slice(0, 4)), Number(anchor.slice(5, 7)) - 2, 1)));
-  const next = mode === "week" ? addDays(anchor, 7) : isoDay(new Date(Date.UTC(Number(anchor.slice(0, 4)), Number(anchor.slice(5, 7)), 1)));
+  const a = parseDay(anchor);
+  const prev = mode === "week" ? addDays(anchor, -7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() - 1, 1)));
+  const next = mode === "week" ? addDays(anchor, 7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1)));
   const href = (date, v = mode) => `#/schedule?view=${v}&date=${date}`;
   const title = mode === "month" ? monthYear(anchor, "long") : t("Week of {date}", { date: longDate(start) });
   const cells = data.days.map((d) => cellHtml(d, { today, month, selected, races: data.races })).join("");

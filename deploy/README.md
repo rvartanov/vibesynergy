@@ -32,6 +32,7 @@ timezone = "Europe/Amsterdam"
 
 [server]
 public_url = "https://server.your-tailnet.ts.net"     # the Funnel address, no path
+# port = 8448                                         # local port of the service (API, webhooks, MCP)
 
 [sources.garmin]
 enabled = true
@@ -60,7 +61,7 @@ loginctl enable-linger "$USER"
 curl -s http://127.0.0.1:8448/vibesynergy/health
 ```
 
-The service listens on 127.0.0.1:8448 only. It runs the webhook receivers, the job worker
+The service listens on 127.0.0.1 only, on `[server] port` (8448 unless you set it). It runs the webhook receivers, the job worker
 and the scheduler.
 
 **Update now** (Settings → System → About this version) updates a `uv tool` install: it
@@ -137,9 +138,9 @@ the passphrase. Apps approved before keep their access either way.
   not, and above 50 across all apps every approval waits. Every approval and failure is
   in the audit log.
 
-**The old secret link** is gone: `/vibesynergy/<secret>/mcp` answers 404 and a leftover
+**Secret MCP links** do not exist: `/vibesynergy/<secret>/mcp` answers 404 and a leftover
 `[server] mcp_secret_url` line is ignored (one warning in the log; delete the line when
-convenient). `secrets/mcp/access.json` and `secrets/mcp-clients/` are no longer read.
+convenient). `secrets/mcp/access.json` and `secrets/mcp-clients/` are not read.
 
 For local clients on the server itself, use stdio: `uv run vibesynergy mcp`. That session is the
 athlete, not a coach app.
@@ -161,7 +162,7 @@ optional:
 
 ```toml
 [portal]
-port = 8447          # local port (must differ from the service port 8448)
+port = 8447          # local port (must differ from `[server] port`)
 enabled = true
 hosts = []           # extra host names to accept besides localhost and the tailnet name;
                      # the first one is the own address (see "Own address and aliases")
@@ -223,7 +224,7 @@ logged in on the own address.
 `public_url` stays the address that services on the internet call: coach apps (MCP and its
 OAuth), Strava and Withings logins and webhooks, and share links. Your own domain takes that
 over only when it is reachable from the internet with `/vibesynergy` sent to the service port
-(8448 by default); then set `public_url` to it, add the old name to `aliases`, and register the
+(`[server] port`, 8448 by default); then set `public_url` to it, add the old name to `aliases`, and register the
 new callback addresses with Strava and Withings. The Google calendar login keeps using the
 tailnet name, because that address is registered at Google.
 
@@ -279,8 +280,8 @@ are recognised.
 The same from the command line:
 
 ```bash
-uv run vibesynergy backfill garmin --start 2016-01-01 --background   # the service fills it
-uv run vibesynergy backfill garmin --start 2016-01-01                # or here, in the terminal
+uv run vibesynergy backfill garmin --start 2020-01-01 --background   # the service fills it
+uv run vibesynergy backfill garmin --start 2020-01-01                # or here, in the terminal
 uv run vibesynergy import garmin-export ~/Downloads/<export>.zip
 uv run vibesynergy import strava-export ~/Downloads/export_<id>.zip
 ```
@@ -298,8 +299,8 @@ adds the `cryptography` dependency (`uv sync`); credentials are stored encrypted
 Alerts: in the portal, **Settings → Alerts**. Enter the address to alert, open **Mail
 settings** (any provider: SMTP server, port, STARTTLS/SSL, username, an app-specific
 password; optionally IMAP to keep a copy in Sent), press **Send test alert**, and restart
-the service when the notice asks. The WhatsApp channel and its bridge were removed on
-31-10-2026. An old `[alerts] whatsapp_phone` is ignored with a warning.
+the service when the notice asks. There is no WhatsApp channel: an `[alerts] whatsapp_phone`
+in the config is ignored with a warning.
 
 Another app overwriting the plan (#110): three optional numbers under `[alerts]` say when a
 put-back in intervals.icu, Garmin or the calendar is a fight and when VibeSynergy stops.
