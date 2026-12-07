@@ -218,6 +218,7 @@ class Lane:
 
     session_id: int
     message_id: int
+    run_id: int | None = None  # its coach_run row, once made
     stop: threading.Event = field(default_factory=threading.Event)
     events: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
     done: bool = False
@@ -252,6 +253,7 @@ class Lane:
 
 
 _LANES: dict[int, Lane] = {}  # by the answer's message id
+_SUMMARIES: set[int] = set()  # coach_run ids of rolling summaries being written now
 _LOCK = threading.Lock()
 
 
@@ -283,22 +285,31 @@ def recover(engine, session_id: int) -> None:
 
 def _recover(engine, session_id: int) -> None:
     found = chat_q.running(engine, session_id)
-    if found is None or found["id"] in _LANES:
-        return
-    chat_q.finish(engine, found["id"], status=chat_q.FAILED, note=NOTE_INTERRUPTED)
-    if found.get("run_id"):
-        with engine.begin() as conn:
-            conn.execute(
-                update(coach_run)
-                .where(coach_run.c.id == found["run_id"], coach_run.c.status == "running")
-                .values(
-                    status="failed",
-                    stop_reason=NOTE_INTERRUPTED,
-                    error="the server stopped during the turn",
-                    finished_at=utc_now(),
-                    updated_at=utc_now(),
-                )
+    if found is not None and found["id"] not in _LANES:
+        chat_q.finish(engine, found["id"], status=chat_q.FAILED, note=NOTE_INTERRUPTED)
+    # Every chat run row still open without a live turn or summary in this process was cut
+    # off (a restart, or a database error while closing it): closed with what it spent.
+    live = {lane.run_id for lane in _LANES.values() if lane.run_id} | _SUMMARIES
+    _close_runs(engine, exclude=live)
+
+
+def _close_runs(engine, *, exclude: set[int] = frozenset(), only: int | None = None) -> None:
+    """Close the chat's ``coach_run`` rows still marked running (usage stays as saved)."""
+    query = update(coach_run).where(coach_run.c.job == TASK, coach_run.c.status == "running")
+    if exclude:
+        query = query.where(coach_run.c.id.not_in(exclude))
+    if only is not None:
+        query = query.where(coach_run.c.id == only)
+    with engine.begin() as conn:
+        conn.execute(
+            query.values(
+                status="failed",
+                stop_reason=NOTE_INTERRUPTED,
+                error="the turn was cut off",
+                finished_at=utc_now(),
+                updated_at=utc_now(),
             )
+        )
 
 
 def send(
@@ -354,6 +365,9 @@ def _run_safely(rt, session, user, answer, lane: Lane, client) -> None:
         log.exception("chat: a turn failed unexpectedly")
         with contextlib.suppress(Exception):
             chat_q.finish(rt.engine, answer["id"], status=chat_q.FAILED, note=NOTE_ERROR)
+        if lane.run_id is not None:
+            with contextlib.suppress(Exception):
+                _close_runs(rt.engine, only=lane.run_id)
         if not lane.done:
             row = chat_q.get_message(rt.engine, answer["id"])
             lane.publish("done", {"message": chat_q.message_view(row) if row else None})
@@ -545,8 +559,10 @@ def turn(
     provider = runner.provider_for(cfg, TASK)
     model_name = runner.model_for(cfg, TASK)
     day = utc_now().astimezone(runner.zone(rt)).date()
-    run = _new_run(rt, f"msg-{answer['id']}", day, model_name)
-    chat_q.finish(rt.engine, answer["id"], run_id=run["id"])  # a restart can close the row
+    with _LOCK:  # made and known as live at once: recover() never takes it for a lost one
+        run = _new_run(rt, f"msg-{answer['id']}", day, model_name)
+        lane.run_id = run["id"]
+    chat_q.finish(rt.engine, answer["id"], run_id=run["id"])
     started = utc_now()
     totals = dict.fromkeys(pricing.COUNTERS, 0)
     cost = 0.0
@@ -833,9 +849,23 @@ def summarize(rt, session_id: int, cfg, model: ModelClient | None) -> bool:
     day = utc_now().astimezone(runner.zone(rt)).date()
     through = int(fold[-1]["seq"])
     try:
-        run = _new_run(rt, f"summary-{session_id}-{through}", day, model_name)
+        with _LOCK:
+            run = _new_run(rt, f"summary-{session_id}-{through}", day, model_name)
+            _SUMMARIES.add(run["id"])
     except Exception:  # the same fold already ran (another turn got here first)
         return False
+    try:
+        return _summarize(
+            rt, session, run, instruction, lines, through, provider, model_name, model
+        )
+    finally:
+        with _LOCK:
+            _SUMMARIES.discard(run["id"])
+
+
+def _summarize(rt, session, run, instruction, lines, through, provider, model_name, model) -> bool:
+    """The summary call itself, its run row closed however it ends."""
+    session_id = session["id"]
     request = {
         "model": model_name,
         "max_tokens": SUMMARY_MAX_TOKENS,

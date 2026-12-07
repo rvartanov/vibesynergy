@@ -91,12 +91,15 @@ HELD = {
 
 # The built-in chat (#382) applies what the athlete asks there as his own request. Of the
 # codes above only these are about whether the change can be made at all; they refuse it,
-# with the reason. ``not_yes``, ``setting_off`` and ``tool`` do not apply there.
-VALIDITY = ("past", "beyond_horizon", "season", "revision")
+# with the reason. ``not_yes``, ``setting_off`` and ``tool`` do not apply there, and a
+# week's phase, kind or hours (``season``) he asks for applies too, as a finding.
+VALIDITY = ("past", "beyond_horizon", "revision")
 # These are coaching signals: in the chat they never refuse. They go back to the AI coach
 # as findings with the applied change, so it weighs them with the athlete (code computes
 # signals, the AI coaches).
 FINDINGS = {
+    "season": "a week's phase, kind or hours is season planning: say what it means for the "
+    "block and the weeks around it",
     "target_up": "the new weekly target asks more than the one before",
     "refuse": "the safety rules say rest or very easy on that day",
     "flag": "the safety rules say no hard training on that day",
@@ -471,6 +474,17 @@ def inverse(engine: Engine, tool: str, arguments: dict[str, Any]) -> dict[str, A
             args = {"week": week}
             if a.get("note") is not None:
                 args["note"] = note or ""
+            if any(k in a for k in ("phase", "kind", "hours")):
+                # A week's season fields (asked for in the built-in chat, #382): back to
+                # what they were; None clears one that was empty.
+                row = conn.execute(
+                    select(plan_week.c.phase, plan_week.c.kind, plan_week.c.hours).where(
+                        plan_week.c.plan_id == plan_id, plan_week.c.n == week
+                    )
+                ).first()
+                for key in ("phase", "kind", "hours"):
+                    if key in a:
+                        args[key] = getattr(row, key) if row is not None else None
             if a.get("targets"):
                 args["targets"] = {
                     str(s).strip().lower(): _target(conn, plan_id, week, str(s).strip().lower())

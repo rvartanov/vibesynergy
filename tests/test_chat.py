@@ -876,3 +876,121 @@ def test_the_summary_prompt_is_a_knowledge_base_article(rt, monkeypatch):
         {"type": "text", "text": "Vat kort samen, in drie regels."}
     ]
     assert chat_q.set_summary(rt.engine, session["id"], "Ouder.", 2) is False  # never back
+
+
+# --- second review: season changes, prompt articles, a failing close ------------------------
+
+
+def test_a_season_change_asked_in_the_chat_applies_with_a_finding_and_undo(rt):
+    """ "Make next week a recovery week" is the athlete's own request: it applies, with
+    Undo, and the season implications come back for the AI coach to explain."""
+    from vibesynergy.query import chat_approval
+    from vibesynergy.store.schema import plan_week
+
+    enable(rt)
+    _plan(rt)
+
+    def kind_of_week_2():
+        with rt.engine.connect() as conn:
+            return conn.execute(select(plan_week.c.kind).where(plan_week.c.n == 2)).scalar()
+
+    before = kind_of_week_2()
+    week = {"week": 2, "kind": "recovery", "reason": "Op verzoek van de atleet"}
+    model = FakeModel(tool_use("vibesynergy_plan_week_set", week), said("Herstelweek staat."))
+    _, answer = send(rt, model, "Maak volgende week een herstelweek")
+    (item,) = answer["tools"]
+    assert item["ok"] and item["write"] and item["findings"] >= 1
+    back = json.loads(model.requests[1]["messages"][-1]["content"][0]["content"])
+    assert back["data"]["status"] == "applied"
+    assert any("season planning" in f for f in back["data"]["coaching_findings"])
+    assert kind_of_week_2() == "recovery"
+    chat_approval.undo(rt, item["undo"]["plan_chat_change"])
+    assert kind_of_week_2() == before
+
+
+def _article(rt, slug, body="Oude tekst."):
+    from vibesynergy.query import knowledge
+
+    return knowledge.upsert_article(
+        rt.engine,
+        slug=slug,
+        author="seed:test",
+        title="Synthetic article",
+        body_md=body,
+        topic="coach-prompts" if slug.startswith("coach-prompt-") else "method",
+        evidence_grade="C",
+        status="active",
+    )
+
+
+def _propose(slug):
+    return {
+        "kind": "article",
+        "target": slug,
+        "rationale": "De atleet vroeg erom in het gesprek",
+        "body_md": "Nieuwe tekst.",
+        "requested_by_athlete": True,
+        "request_ref": "Pas dit aan",
+        "editorial": True,
+    }
+
+
+def test_a_prompt_article_change_from_the_chat_always_waits(rt):
+    from vibesynergy.query import knowledge
+
+    enable(rt)
+    _article(rt, "coach-prompt-chat")
+    model = FakeModel(
+        tool_use("vibesynergy_kb_propose_change", _propose("coach-prompt-chat")),
+        said("Staat klaar voor je."),
+    )
+    _, answer = send(rt, model, "Pas je eigen opdracht aan: korter antwoorden")
+    (item,) = answer["tools"]
+    assert item["ok"] and item["write"] and item.get("waiting") is True
+    back = json.loads(model.requests[1]["messages"][-1]["content"][0]["content"])
+    assert back["data"]["status"] == "pending"
+    assert any("AI coach prompt" in w for w in back["meta"].get("warnings", []))
+    assert knowledge.get_article(rt.engine, "coach-prompt-chat")["body_md"] == "Oude tekst."
+
+
+def test_another_article_change_from_the_chat_applies_as_asked(rt):
+    from vibesynergy.query import knowledge
+
+    enable(rt)
+    _article(rt, "synthetic-method-notes")
+    model = FakeModel(
+        tool_use("vibesynergy_kb_propose_change", _propose("synthetic-method-notes")),
+        said("Aangepast."),
+    )
+    _, answer = send(rt, model, "Pas die methodetekst aan")
+    back = json.loads(model.requests[1]["messages"][-1]["content"][0]["content"])
+    assert back["data"]["status"] == "applied", back
+    assert knowledge.get_article(rt.engine, "synthetic-method-notes")["body_md"] == "Nieuwe tekst."
+    assert answer["tools"][0]["undo"] == {"link": "#/coach/knowledge"}
+
+
+def test_a_database_error_while_closing_still_closes_the_run_row(rt, monkeypatch):
+    enable(rt)
+    real = chat_q.finish
+
+    def finish(engine, message_id, **values):
+        if "status" in values:  # storing the answer fails
+            raise RuntimeError("synthetic database error")
+        return real(engine, message_id, **values)
+
+    monkeypatch.setattr(chat_q, "finish", finish)
+    user, answer = chat.send(rt, "Hallo", client=FakeModel(said("Hoi.")), background=False)
+    (run,) = _run_rows(rt)
+    assert run.status == "failed" and run.finished_at is not None
+    assert chat.lane_for(answer["id"]) is None
+    del user
+
+
+def test_recover_closes_open_chat_runs_without_a_live_turn(rt):
+    session = chat_q.main_session(rt.engine)
+    lost = chat._new_run(rt, "summary-1-9", DAY, "synthetic-model")
+    live = chat._new_run(rt, "msg-77", DAY, "synthetic-model")
+    chat._LANES[77] = chat.Lane(session_id=session["id"], message_id=77, run_id=live["id"])
+    chat.recover(rt.engine, session["id"])
+    status = {r.id: r.status for r in _run_rows(rt)}
+    assert status == {lost["id"]: "failed", live["id"]: "running"}

@@ -430,10 +430,11 @@ def register(kit: ToolKit) -> None:
         """A plan change the athlete asked for in the built-in chat (#382): applied at once
         as his own request, recorded like a change agreed in an app's chat (#319), so the
         coach feed and Waiting for you show it with Undo. Only a change that cannot be made
-        is refused (``chat_approval.VALIDITY``: a past day, beyond the plan horizon, season
-        planning, a running revision), with the reason. The coaching checks
-        (``chat_approval.FINDINGS``: the day's safety rules, a higher weekly target) never
-        refuse: they come back as ``findings`` for the AI coach to weigh with the athlete."""
+        is refused (``chat_approval.VALIDITY``: a past day, beyond the plan horizon, a
+        running revision), with the reason. The coaching checks (``chat_approval.FINDINGS``:
+        a week's phase, kind or hours, the day's safety rules, a higher weekly target) never
+        refuse: they come back as ``coaching_findings`` for the AI coach to weigh with the
+        athlete."""
         import hashlib
         import json
 
