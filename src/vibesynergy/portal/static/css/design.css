@@ -934,5 +934,18 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
   .home-tabs { padding: 0 var(--space-3); }
   .home-tabs-row { scrollbar-width: none; }
   .home-tabs a { padding: 0 var(--space-2); }
+  .home-tabs.tabs-below { margin-top: var(--space-3); }
+  .home-tabs.tabs-below .home-tabs-row { border-top: 1px solid var(--subtle); border-bottom: 0; }
 }
 @media (max-width: 340px) { .home-link { font-size: 11px; } }
+
+/* Diary search (#336): a compact field, results as an accordion with the match marked. */
+.diary-search { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.diary-search .diary-search-q { flex: 1 1 14em; min-width: 0; }
+.diary-search input[type=search] { width: 100%; }
+.diary-hits mark { background: var(--highlight, #ffe58a); color: inherit; border-radius: 2px; padding: 0 1px; }
+.diary-hits li { display: block; }
+.diary-hit > summary { display: flex; align-items: baseline; gap: var(--space-2); cursor: pointer; min-width: 0; }
+.diary-hit-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diary-hit[open] .diary-hit-line { white-space: normal; }
+.diary-hit-body { padding: var(--space-1) 0 0; }

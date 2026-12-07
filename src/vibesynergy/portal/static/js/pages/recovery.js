@@ -181,7 +181,7 @@ export async function render(view, { query, meta, stale }) {
     <section class="card"><h2>${t("Readiness and Body Battery")}</h2>
       ${has("recovery.readiness") || has("recovery.body_battery.max") ? `<div class="chart rec-ready" role="img" aria-label="${esc(t("Readiness and highest Body Battery per day"))}"></div>${has("recovery.readiness") ? limitKeyHtml(ranges["recovery.readiness"], number) : ""}` : `<p class="empty">${esc(t("No readiness in this period."))}</p>`}</section>
     ${markersHtml(data.markers)}
-    <p class="sub">${esc(t("Your morning check-ins are in the diary:"))} <a href="#/diary">${esc(t("Health → Diary"))}</a></p>`;
+    <p class="sub">${esc(t("Your morning check-ins are in the diary:"))} <a href="#/diary">${esc(t("Today → Diary"))}</a></p>`;
   period.bind(view);
   const hrv = view.querySelector(".rec-hrv");
   if (hrv) lineChart(hrv, s, [["hrv.night_avg", N("HRV"), "s1"]], { band: ["hrv.baseline_low", "hrv.baseline_high", "ms"] });

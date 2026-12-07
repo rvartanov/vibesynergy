@@ -20,6 +20,7 @@ The short "What changed" the portal shows after an update is in
   alone in its place stays as it was; the tables per source under Data keep several open to
   compare, and a multisport's parts stay open. A test fails when a new `<details>` has no
   group and is not on the list in `tests/test_accordion_groups.py`.
+- The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
 - intervals.icu copy of the plan (#312): a workout the mirror made just before it stopped is
   taken over instead of made a second time, a copy removed in intervals.icu comes back,
   undoing the same change twice does it only once, and two mirror runs no longer overlap.
