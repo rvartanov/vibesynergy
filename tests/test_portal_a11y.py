@@ -542,6 +542,7 @@ def _routes(activity: str) -> list[str]:
         "#/schedule?view=week&date=2026-11-04",
         "#/planning/analysis",
         "#/planning/builder",
+        "#/planning/builder/settings",
         "#/zones",
         "#/zones/form",
         "#/zones/bests",
@@ -1782,7 +1783,7 @@ def test_plan_builder_light_tick_keyboard(portal, browser, axe, key) -> None:
           });
         }"""
     )
-    _open(page, portal.base, "#/planning/builder")
+    _open(page, portal.base, "#/planning/builder/settings")
     tick = page.locator(f'[name="{key}_on"]')
     try:
         page.locator("[data-builder]").wait_for(timeout=8000)

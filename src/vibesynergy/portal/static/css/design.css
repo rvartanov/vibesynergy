@@ -773,8 +773,17 @@ a.foot-link { display: inline-flex; align-items: center; }
 .fn-card ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .fn-card .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .fn-card-status:empty { display: none; }
-.fn-reasons { margin: var(--space-1) 0 0; }
+.fn-reasons { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .fn-text { display: grid; gap: var(--space-1); }
+/* The plan form (#417): the choices in closed groups, the free text small and quiet below. */
+.fn-groups { display: grid; gap: var(--space-1); min-width: 0; }
+.fn-group { border-top: 1px solid var(--line); padding: var(--space-1) 0; min-width: 0; }
+.fn-group-body { padding-bottom: var(--space-2); min-width: 0; }
+.fn-notice { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.fn-notice p { margin: 0; }
+.fn-notice:has(p:not(:empty)) { margin-top: var(--space-2); }
+.fn-request .fn-text { margin-top: var(--space-3); font-weight: 400; }
+.fn-request .fn-text > span:first-child { font-weight: 600; }
 .fn-request .actions { margin: var(--space-2) 0 0; }
 .fn-request .fn-choices { margin-top: var(--space-2); }
 .fn-kept { padding-left: var(--space-4); }
@@ -996,6 +1005,9 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 .day-chip[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
 .day-chip[aria-pressed="true"]::before { content: "\2713\00a0"; content: "\2713\00a0" / ""; }
 .day-chip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Greyed with its reason (#417): not colour alone, a dashed edge and the reason in a line. */
+.day-chip[aria-disabled="true"] { color: var(--muted); border-style: dashed; cursor: not-allowed; }
+.day-chip[aria-disabled="true"]:hover { border-color: var(--line); }
 .builder-actions { position: sticky; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-2) 0; margin-top: var(--space-3); }
 .builder-actions .actions { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .builder-actions [data-builder-status] { margin: var(--space-1) 0 0; }

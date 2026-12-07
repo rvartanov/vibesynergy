@@ -52,7 +52,7 @@ def test_the_main_race_sets_the_sport_and_no_race_has_no_method_yet(runtime):
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-builder]").wait_for()
 
         # The triathlon as main race: the sport follows, with the reason.
@@ -139,7 +139,7 @@ def test_coming_back_keeps_the_open_section_the_scroll_and_the_input(runtime):
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-builder]").wait_for()
         open_section(page, "hours")
         # A section that opens scrolls itself into view one frame later (accordion.js):
@@ -160,7 +160,7 @@ def test_coming_back_keeps_the_open_section_the_scroll_and_the_input(runtime):
         page.add_init_script(DISCARDED)
         page.evaluate("sessionStorage.setItem('test-discarded', '1')")
         page.goto("about:blank")
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-builder]").wait_for()
         page.wait_for_function(
             "() => document.querySelector(\"[data-section='hours']\")?.open", timeout=5000
@@ -184,7 +184,7 @@ def test_coming_back_keeps_the_open_section_the_scroll_and_the_input(runtime):
         # as drawn.
         page.locator("[data-chips='training_days'] [data-chip-value='3']").click()
         page.goto("about:blank")
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-unsaved-restore='plan-builder']").wait_for(timeout=5000)
         opened = page.evaluate(
             "() => [...document.querySelectorAll('details.builder-section[open]')]"
@@ -210,7 +210,7 @@ def test_input_kept_over_other_settings_or_from_before_339_asks_first(runtime):
         context = browser.new_context(viewport={"width": 1280, "height": 900})
         page = context.new_page()
         page.add_init_script(DISCARDED)
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         page.locator("[data-builder]").wait_for()
         open_section(page, "hours")
         page.locator("[data-chips='training_days'] [data-chip-value='5']").click()
@@ -226,7 +226,7 @@ def test_input_kept_over_other_settings_or_from_before_339_asks_first(runtime):
             }"""
         )
         page.goto("about:blank")
-        page.goto(f"{base}/#/planning/builder")
+        page.goto(f"{base}/#/planning/builder/settings")
         prompt = page.locator("[data-unsaved-restore='plan-builder']")
         prompt.wait_for(timeout=5000)
         prompt.locator("[data-unsaved-yes]").click()

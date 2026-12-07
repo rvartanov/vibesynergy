@@ -44,6 +44,9 @@ class Field:
     hint: str
     min: int = 0
     when: tuple[tuple[str, str], ...] = ()
+    # The form's group it sits in (#417): the choices are shown as closed groups, one open
+    # at a time, each with a one-line summary; the free text sits below them, ungrouped.
+    group: str = ""
 
 
 @dataclass(frozen=True)
@@ -60,6 +63,15 @@ class Function:
     checks: tuple[str, ...]  # the tools whose result the coach reads before showing it
     preview: str  # how the result is shown in the chat: "plan_concept"
     request: str  # the message when the athlete sends the form without words (English)
+    # Why an option does not fit the answers before it (#417): ``(field, built, answers,
+    # today) -> {value: reason}`` (``built``: the form as ``form`` built it, read once);
+    # None: every option fits.
+    reasons: Callable[..., dict[str, dict[str, Any]]] | None = None
+    # Lines under a field about the field, not one option: ``(field, built, answers) ->
+    # [reason]``.
+    notes: Callable[..., list[dict[str, Any]]] | None = None
+    # The form's groups in order, with their titles (English; the portal translates).
+    groups: tuple[tuple[str, str], ...] = ()
     # The task whose model its turns run on when the athlete started it (#421): "chat", or
     # "plan_chat" ("Plan in the chat") from its first turn.
     task: str = "chat"
@@ -75,8 +87,11 @@ PLAN_TOOLS = frozenset(
     }
 )
 PERIODS = ("race", "4", "8", "12", "16", "24")
-SPORTS = ("run", "ride", "swim", "strength", "mobility")
-ENDURANCE = ("run", "ride", "swim")
+SPORTS = ("run", "ride", "swim")
+ENDURANCE = SPORTS
+# Added to any plan, with or without a race (#417); "none" is a valid answer.
+EXTRAS = ("strength", "mobility", "core")
+NO_EXTRAS = "none"
 HOURS = ("4", "6", "8", "10", "12", "13")  # up to that many hours a week; 13: more than 12
 COACH_CHOOSES = "coach"
 DAY_WORDS = ("ma", "di", "wo", "do", "vr", "za", "zo")
@@ -85,7 +100,9 @@ SPORT_WORDS = {
     "ride": "fietsen",
     "swim": "zwemmen",
     "strength": "kracht",
-    "mobility": "mobiliteit en core",
+    "mobility": "mobiliteit",
+    "core": "core en stabiliteit",
+    NO_EXTRAS: "niets extra",
 }
 # What the athlete reads (English; the portal translates it).
 SPORT_LABELS = {
@@ -93,7 +110,8 @@ SPORT_LABELS = {
     "ride": "Cycling",
     "swim": "Swimming",
     "strength": "Strength",
-    "mobility": "Mobility & core",
+    "mobility": "Mobility",
+    "core": "Core & stability",
 }
 HOURS_LABELS = {
     "4": "up to 4 h",
@@ -112,13 +130,28 @@ HOURS_WORDS = {
     "13": "meer dan 12 uur",
 }
 
+# The groups of the form, in order, with their titles (English; the portal translates).
+PLAN_GROUPS = (
+    ("goal", "Goal"),
+    ("sports", "Sports"),
+    ("time", "Days and time"),
+    ("method", "Method"),
+)
+# The fields in the form's order: an answer greys only the options of the fields after it.
 PLAN_FIELDS = (
-    Field("goal", "one", "What are you training for?", "A race from your season, or none."),
+    Field(
+        "goal",
+        "one",
+        "What are you training for?",
+        "A race from your season, or none.",
+        group="goal",
+    ),
     Field(
         "period",
         "one",
         "For how long?",
         "From next week. Up to the race includes the taper and the race week.",
+        group="goal",
     ),
     # Asked only without a race: with a race, the sports follow from it.
     Field(
@@ -128,19 +161,41 @@ PLAN_FIELDS = (
         "One or more.",
         min=1,
         when=(("goal", "none"),),
+        group="sports",
     ),
-    Field("days", "many", "On which days do you train?", "The other days are rest days.", min=2),
-    Field("hours", "one", "How much time a week, roughly?", "Your AI coach builds up to it."),
+    Field(
+        "extras",
+        "many",
+        "What do you add to your training?",
+        "Your AI coach fits it into your weeks.",
+        group="sports",
+    ),
+    Field(
+        "days",
+        "many",
+        "On which days do you train?",
+        "The other days are rest days.",
+        min=2,
+        group="time",
+    ),
+    Field(
+        "hours",
+        "one",
+        "How much time a week, roughly?",
+        "Your AI coach builds up to it.",
+        group="time",
+    ),
     Field(
         "method",
         "one",
         "Which training method?",
         "Your AI coach can choose the one that fits you best.",
+        group="method",
     ),
     Field(
         "request",
         "text",
-        "Anything else?",
+        "Anything to add?",
         "In your own words, for example: no pool on Fridays, the gym on Tuesdays.",
     ),
 )
@@ -155,18 +210,55 @@ def _hours_bucket(value: Any) -> str | None:
 
 
 def _sports_of(settings: dict[str, Any]) -> list[str]:
-    """The sports in the athlete's own builder settings (only the keys he set)."""
-    out: list[str] = []
-    if "sport" in settings:
-        sport = settings["sport"]
-        out = list(ENDURANCE) if sport == "triathlon" else [sport] if sport in ENDURANCE else []
-    if settings.get("strength"):
-        out.append("strength")
-    for key in ("mobility", "core"):
+    """The endurance sports in the athlete's own builder settings (only the keys he set)."""
+    if "sport" not in settings:
+        return []
+    sport = settings["sport"]
+    return list(ENDURANCE) if sport == "triathlon" else [sport] if sport in ENDURANCE else []
+
+
+def _extras_of(settings: dict[str, Any]) -> list[str] | None:
+    """What the athlete added in his own builder settings: strength, mobility and core.
+    None: he set none of them (left open); an empty list: he chose none."""
+    if not any(k in settings for k in ("strength", "mobility", "core")):
+        return None
+    out = ["strength"] if settings.get("strength") else []
+    for key in ("mobility", "core"):  # each as itself
         found = settings.get(key)
-        if isinstance(found, dict) and found.get("on") and "mobility" not in out:
-            out.append("mobility")
-    return out
+        if isinstance(found, dict) and found.get("on"):
+            out.append(key)
+    return out or [NO_EXTRAS]
+
+
+def _hours_option(value: str) -> dict[str, Any]:
+    """An hours choice with the range it stands for (``from`` up to ``to`` hours a week;
+    ``to`` None: more), so a method's hours can be weighed against it."""
+    index = HOURS.index(value)
+    last = index == len(HOURS) - 1
+    return {
+        "value": value,
+        "label": HOURS_LABELS[value],
+        "from": float(HOURS[index - 1]) if index else 0.0,
+        "to": None if last else float(value),
+    }
+
+
+def _span(value: Any) -> bool:
+    """Whether a KB method's ``hours`` is a ``[least, most]`` pair."""
+    return (
+        isinstance(value, list)
+        and len(value) == 2
+        and all(isinstance(v, (int, float)) for v in value)
+        and value[0] <= value[1]
+    )
+
+
+def _excluded(defn: Any) -> list[str]:
+    """The add-ons of the plan form's extras that a KB method leaves out (``mode =
+    "excludes"``)."""
+    if defn is None:
+        return []
+    return [a for a in EXTRAS if defn.mode(a) == "excludes"]
 
 
 def race_facts(stored: dict[str, Any], sport: Any) -> dict[str, Any]:
@@ -192,24 +284,51 @@ def plan_form(rt, today: date) -> dict[str, Any]:
     """The form of "make my plan": per field its options (greyed with the reason where one
     does not fit; ``needs`` says which earlier answer it depends on) and the prefill from
     the stored builder settings and races."""
-    from vibesynergy.query import plan_builder, plan_methods, workout_method
+    from vibesynergy.query import (
+        chat_results,
+        plan_builder,
+        plan_methods,
+        training_plan,
+        workout_method,
+    )
     from vibesynergy.query import races as own_races
 
-    found = plan_builder.settings(rt.engine, rt.settings.data_dir, today)
+    # Everything is read once per call (#417): the plan overview, the stored settings, the
+    # races and the KB methods; the option state reuses them.
+    overview = training_plan.overview(rt.engine, today)
+    stored = plan_builder.chosen_settings(rt.settings.data_dir)
+    settings = {**plan_builder.defaults(rt.engine, today, overview), **stored}
+    settings["fixed"] = plan_builder.fixed_moments(settings)
     # What the athlete stored with each race: the form shows it, he does not answer it again.
     stored_races = {r["source_id"]: r for r in own_races.rows(rt.engine, today, since=today)}
-    settings = found["settings"]
-    races = [r for r in found["races"] if str(r.get("date") or "") > today.isoformat()]
+    races = [
+        {
+            "id": r["source_id"],
+            "title": r["title"],
+            "date": str(r["date"]),
+            "priority": r.get("priority"),
+            "sport": r.get("sport"),
+        }
+        for r in overview["races"]
+        if str(r.get("date") or "") > today.isoformat()
+    ]
+    defs = plan_methods.definitions(rt.engine)
     methods = plan_methods.offered(
         rt.engine,
         settings.get("sport"),
         settings.get("distance"),
         workout_method.load(rt.engine),
+        defs=defs,
+    )
+    judge = plan_builder.FormJudge(
+        current=settings,
+        races=[{"id": k, "sport": v.get("sport")} for k, v in stored_races.items()],
+        defs=defs,
+        change=lambda answers: chat_results.settings_change(answers, stored, stored_races),
     )
     # Only what the athlete set himself (``chosen``) fills the form: nothing the code picks
     # is shown as his choice; what is left open, the AI coach works out.
-    chosen = set(found.get("chosen") or [])
-    own = {k: v for k, v in settings.items() if k in chosen}
+    own = dict(stored)
     race_ids = {r["id"] for r in races}
     goal_setting = own.get("goal") if isinstance(own.get("goal"), dict) else {}
     goal = goal_setting.get("race") if goal_setting.get("race") in race_ids else None
@@ -238,15 +357,30 @@ def plan_form(rt, today: date) -> dict[str, Any]:
             for p in PERIODS
         ],
         "sports": [{"value": s, "label": SPORT_LABELS[s]} for s in SPORTS],
+        # "Nothing extra" is a choice of its own: it stands alone (#417).
+        "extras": [{"value": s, "label": SPORT_LABELS[s]} for s in EXTRAS]
+        + [{"value": NO_EXTRAS, "label": "Nothing extra", "alone": True}],
         "days": [{"value": str(d)} for d in range(7)],
-        "hours": [{"value": h, "label": HOURS_LABELS[h]} for h in HOURS],
-        "method": [{"value": COACH_CHOOSES, "label": "Let the AI coach choose"}]
+        "hours": [_hours_option(h) for h in HOURS],
+        "method": [{"value": COACH_CHOOSES, "label": "Let the AI coach choose", "coach": True}]
         + [
             {
                 "value": m["id"],
                 "name": m["name"],
                 "sports": m["sports"],
                 "no_race": bool(m["no_race"]),
+                # From the KB method (#417): the hours a week it is made for and the extras
+                # it leaves out, so the form greys what does not fit.
+                **(
+                    {"hours": list(defs[m["id"]].method["hours"])}
+                    if m["id"] in defs and _span(defs[m["id"]].method.get("hours"))
+                    else {}
+                ),
+                **(
+                    {"excludes": _excluded(defs.get(m["id"]))}
+                    if _excluded(defs.get(m["id"]))
+                    else {}
+                ),
                 # Not complete in the knowledge base: never chosen, the reason shown.
                 **({"incomplete": True} if m["missing"] else {}),
             }
@@ -263,6 +397,9 @@ def plan_form(rt, today: date) -> dict[str, Any]:
     sports = _sports_of(own)
     if sports and not goal:
         prefill["sports"] = sports
+    extras = _extras_of(own)
+    if extras:
+        prefill["extras"] = extras
     if days:
         prefill["days"] = [str(d) for d in sorted(days)]
     hours = _hours_bucket(own.get("hours_max"))
@@ -270,7 +407,8 @@ def plan_form(rt, today: date) -> dict[str, Any]:
         prefill["hours"] = hours
     if own.get("method") and any(o["value"] == own["method"] for o in options["method"]):
         prefill["method"] = own["method"]
-    return {"options": options, "prefill": prefill}
+    # The judge is the server's own: never sent to the page.
+    return {"options": options, "prefill": prefill, "judge": judge, "current": settings}
 
 
 def _option(form: dict[str, Any], field: str, value: Any) -> dict[str, Any] | None:
@@ -329,6 +467,9 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
     if answers.get("sports") and not race:
         words = ", ".join(SPORT_WORDS.get(x, x) for x in answers["sports"])
         parts.append(f"sporten ({_source('sports', answers, form)}): {words}")
+    if answers.get("extras"):
+        words = ", ".join(SPORT_WORDS.get(x, x) for x in answers["extras"])
+        parts.append(f"erbij ({_source('extras', answers, form)}): {words}")
     if answers.get("days"):
         days = ", ".join(DAY_WORDS[int(d)] for d in answers["days"])
         parts.append(f"trainingsdagen ({_source('days', answers, form)}): {days}")
@@ -343,6 +484,20 @@ def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
         name = found["name"] if found else method
         parts.append(f"methode ({_source('method', answers, form)}): {name} (id {method})")
     return "; ".join(parts)
+
+
+def _plan_reasons(
+    field: str, built: dict[str, Any], answers: dict[str, Any], today: date
+) -> dict[str, dict[str, Any]]:
+    from vibesynergy.query import plan_builder
+
+    return plan_builder.form_reasons(field, built["options"], answers, today, built.get("judge"))
+
+
+def _plan_notes(field: str, built: dict[str, Any], answers: dict[str, Any]) -> list[dict]:
+    from vibesynergy.query import plan_builder
+
+    return plan_builder.form_notes(field, built["options"], answers, built.get("current"))
 
 
 PLAN = Function(
@@ -369,6 +524,9 @@ PLAN = Function(
     checks=("vibesynergy_plan_concept_check",),
     preview="plan_concept",
     request="Make my plan with these choices.",
+    reasons=_plan_reasons,
+    notes=_plan_notes,
+    groups=PLAN_GROUPS,
     task="plan_chat",  # building a plan: "Plan in the chat"
 )
 
@@ -376,7 +534,12 @@ FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN,)}
 
 
 class FormError(ValueError):
-    """The form's answers cannot be taken; plain English."""
+    """The form's answers cannot be taken; plain English. ``cleared``: the choices that do
+    not fit, each with its label and reason, for the page to name them."""
+
+    def __init__(self, message: str, cleared: list[dict[str, Any]] | None = None) -> None:
+        super().__init__(message)
+        self.cleared = cleared or []
 
 
 def get(function_id: Any) -> Function:
@@ -401,18 +564,83 @@ def form(rt, function_id: str, today: date) -> dict[str, Any]:
                 "hint": f.hint,
                 "min": f.min,
                 "when": dict(f.when),
+                "group": f.group,
                 "options": built["options"].get(f.id, []),
             }
             for f in fn.fields
         ],
+        "groups": [{"id": k, "title": v} for k, v in fn.groups],
         "prefill": built["prefill"],
+        # The option state of the prefill (#417): what is greyed and why, and a stored
+        # choice that no longer fits, cleared with its reason.
+        "fit": fit(fn, built, built["prefill"], today),
     }
 
 
-def clean_answers(fn: Function, answers: Any, built: dict[str, Any]) -> dict[str, Any]:
+def _asked(f: Field, answers: dict[str, Any]) -> bool:
+    return all(answers.get(key) == value for key, value in f.when)
+
+
+def fit(fn: Function, built: dict[str, Any], answers: Any, today: date) -> dict[str, Any]:
+    """The option state of the whole form for these answers (#417), one call for every field:
+    per field whether it is asked, per option that does not fit why (``states``), the answers
+    that stand (``answers``) and the ones cleared because an earlier answer changed what fits
+    (``cleared``: ``{"field", "value", "reason"}``). Field by field in the form's order: an
+    option is weighed against the answers before it, so an answer never greys an earlier
+    field, and a later answer that no longer fits is cleared, never kept or replaced."""
+    given = answers if isinstance(answers, dict) else {}
+    options = built["options"]
+    kept: dict[str, Any] = {}
+    asked: dict[str, bool] = {}
+    states: dict[str, dict[str, dict[str, Any]]] = {}
+    cleared: list[dict[str, Any]] = []
+    notes: dict[str, list[dict[str, Any]]] = {}
+
+    def gone(field: Field, value: str, reason: dict[str, Any]) -> None:
+        option = next((o for o in options.get(field.id, []) if o["value"] == value), {})
+        label = option.get("name") or option.get("label") or value
+        cleared.append({"field": field.id, "value": value, "label": label, "reason": reason})
+
+    for f in fn.fields:
+        asked[f.id] = _asked(f, kept)
+        if f.kind == "text":
+            if f.id in given:
+                kept[f.id] = given[f.id]
+            continue
+        reasons = fn.reasons(f.id, built, kept, today) if fn.reasons else {}
+        states[f.id] = reasons
+        if asked[f.id] and f.id in given and given[f.id] not in (None, "", []):
+            raw = given[f.id]
+            if f.kind == "many":
+                picked = [str(v) for v in raw] if isinstance(raw, list) else []
+                for value in picked:
+                    if value in reasons:
+                        gone(f, value, reasons[value])
+                kept[f.id] = [v for v in picked if v not in reasons]
+            elif str(raw) in reasons:
+                gone(f, str(raw), reasons[str(raw)])
+            else:
+                kept[f.id] = str(raw)
+        lines = fn.notes(f.id, built, kept) if fn.notes else []
+        if lines:
+            notes[f.id] = lines
+    return {
+        "asked": asked,
+        "states": states,
+        "notes": notes,
+        "answers": kept,
+        "cleared": cleared,
+    }
+
+
+def clean_answers(
+    fn: Function, answers: Any, built: dict[str, Any], today: date | None = None
+) -> dict[str, Any]:
     """The answers as given, kept only where they are one of the field's options (the free
     text: at most ``TEXT_LIMIT`` characters). A field left out stays out: the coach works it
-    out. A ``many`` field with fewer than its ``min`` is refused."""
+    out. A ``many`` field with fewer than its ``min`` is refused. With ``today``, a choice
+    the form greys with these answers (``fit``) is refused too, as the form never lets it be
+    chosen (#417)."""
     if not isinstance(answers, dict):
         raise FormError("The answers are an object.")
     out: dict[str, Any] = {}
@@ -430,6 +658,9 @@ def clean_answers(fn: Function, answers: Any, built: dict[str, Any]) -> dict[str
         elif f.kind == "many":
             picked = [str(v) for v in raw] if isinstance(raw, list) else []
             kept = [v for v in dict.fromkeys(picked) if v in values]
+            alone = {o["value"] for o in built["options"].get(f.id, []) if o.get("alone")}
+            if len(kept) > 1:  # a choice that stands alone ("nothing extra") goes with others
+                kept = [v for v in kept if v not in alone]
             if not kept:
                 continue  # left open: the coach works it out
             if len(kept) < f.min:
@@ -441,7 +672,15 @@ def clean_answers(fn: Function, answers: Any, built: dict[str, Any]) -> dict[str
         for key, value in f.when:
             if key in out and out[key] != value:
                 out.pop(f.id, None)  # not asked with this answer: it follows from it
-    if out.get("period") == "race" and out.get("goal") in (None, "none"):
+    if today is not None:
+        found = fit(fn, built, out, today)["cleared"]
+        if found:
+            raise FormError(
+                "These choices do not fit together: "
+                + "; ".join(f"{c['label']} ({c['reason']['text']})" for c in found),
+                found,
+            )
+    elif out.get("period") == "race" and out.get("goal") in (None, "none"):
         out.pop("period")  # "up to the race" without one: the coach works the period out
     return out
 
