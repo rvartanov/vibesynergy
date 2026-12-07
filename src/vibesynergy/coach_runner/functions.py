@@ -34,13 +34,16 @@ TEXT_LIMIT = 1000  # the free-text field of a form
 class Field:
     """One question of a function's form. ``kind``: ``one`` (one choice), ``many`` (toggle
     chips, at least ``min``) or ``text`` (free text). ``label`` and ``hint`` are English,
-    translated by the portal; the options come from the form builder."""
+    translated by the portal; the options come from the form builder. ``when``: the field is
+    asked only while an earlier answer has this value (``{"goal": "none"}``); otherwise its
+    answer is left out."""
 
     id: str
     kind: str
     label: str
     hint: str
     min: int = 0
+    when: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -114,7 +117,15 @@ PLAN_FIELDS = (
         "For how long?",
         "From next week. Up to the race includes the taper and the race week.",
     ),
-    Field("sports", "many", "Which sports belong in it?", "One or more.", min=1),
+    # Asked only without a race: with a race, the sports follow from it.
+    Field(
+        "sports",
+        "many",
+        "Which sports do you want to stay fit in?",
+        "One or more.",
+        min=1,
+        when=(("goal", "none"),),
+    ),
     Field("days", "many", "On which days do you train?", "The other days are rest days.", min=2),
     Field("hours", "one", "How much time a week, roughly?", "Your AI coach builds up to it."),
     Field(
@@ -155,13 +166,35 @@ def _sports_of(settings: dict[str, Any]) -> list[str]:
     return out
 
 
+def race_facts(stored: dict[str, Any], sport: Any) -> dict[str, Any]:
+    """What VibeSynergy knows of a race from the athlete's own data: its distance, goal time
+    and the sports a plan for it has (``plan_builder.RACE_PLAN_SPORTS``; a triathlon is run,
+    ride and swim)."""
+    from vibesynergy.query import plan_builder
+
+    extra = stored.get("extra") or {}
+    out: dict[str, Any] = {}
+    if extra.get("distance"):
+        out["distance_km"] = round(float(extra["distance"]) / 1000, 2)
+    if extra.get("goal_time"):
+        out["goal_time"] = str(extra["goal_time"])
+    plan_sports = plan_builder.RACE_PLAN_SPORTS.get(str(sport or ""), ())
+    sports = [s for p in plan_sports for s in (ENDURANCE if p == "triathlon" else (p,))]
+    if sports:
+        out["sports"] = [s for s in sports if s in ENDURANCE]
+    return out
+
+
 def plan_form(rt, today: date) -> dict[str, Any]:
     """The form of "make my plan": per field its options (greyed with the reason where one
     does not fit; ``needs`` says which earlier answer it depends on) and the prefill from
     the stored builder settings and races."""
     from vibesynergy.query import plan_builder, plan_methods, workout_method
+    from vibesynergy.query import races as own_races
 
     found = plan_builder.settings(rt.engine, rt.settings.data_dir, today)
+    # What the athlete stored with each race: the form shows it, he does not answer it again.
+    stored_races = {r["source_id"]: r for r in own_races.rows(rt.engine, today, since=today)}
     settings = found["settings"]
     races = [r for r in found["races"] if str(r.get("date") or "") > today.isoformat()]
     methods = plan_methods.offered(
@@ -187,6 +220,7 @@ def plan_form(rt, today: date) -> dict[str, Any]:
                 "date": r["date"],
                 "priority": r.get("priority"),
                 "sport": r.get("sport"),
+                **race_facts(stored_races.get(r["id"]) or {}, r.get("sport")),
             }
             for r in races
         ]
@@ -220,10 +254,11 @@ def plan_form(rt, today: date) -> dict[str, Any]:
     prefill: dict[str, Any] = {"request": ""}
     if goal:
         prefill["goal"] = goal
+        prefill["period"] = "race"  # from the race's date
     elif no_race:
         prefill["goal"] = "none"
     sports = _sports_of(own)
-    if sports:
+    if sports and not goal:
         prefill["sports"] = sports
     if days:
         prefill["days"] = [str(d) for d in sorted(days)]
@@ -239,33 +274,71 @@ def _option(form: dict[str, Any], field: str, value: Any) -> dict[str, Any] | No
     return next((o for o in form["options"].get(field, []) if o["value"] == value), None)
 
 
+FROM_RACE = "uit de wedstrijd"
+FROM_SETTINGS = "uit je instellingen"
+CHOSEN_NOW = "nu gekozen"
+
+
+def _source(field: str, answers: dict[str, Any], form: dict[str, Any]) -> str:
+    """Where an answer comes from: his stored settings (the prefill, unchanged) or chosen
+    now."""
+    prefill = form.get("prefill") or {}
+    return (
+        FROM_SETTINGS if field in prefill and prefill[field] == answers.get(field) else CHOSEN_NOW
+    )
+
+
 def plan_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
-    """The answers of "make my plan" in words, for the AI coach."""
+    """The answers of "make my plan" in words, for the AI coach, each with its source: from
+    the race, from his settings, or chosen now. Only what he has or chose: the rest the
+    coach works out."""
     parts: list[str] = []
     goal = answers.get("goal")
     race = _option(form, "goal", goal) if goal and goal != "none" else None
     if race:
         prio = f", {race['priority']}-wedstrijd" if race.get("priority") else ""
-        parts.append(f"doel: {race['name']} op {race['date']} (id {race['value']}{prio})")
+        parts.append(
+            f"doel ({_source('goal', answers, form)}): {race['name']} op {race['date']} "
+            f"(id {race['value']}{prio})"
+        )
+        facts = []
+        if race.get("sport"):
+            facts.append(f"sport {race['sport']}")
+        if race.get("distance_km"):
+            facts.append(f"afstand {race['distance_km']} km")
+        if race.get("goal_time"):
+            facts.append(f"doeltijd {race['goal_time']}")
+        if race.get("sports"):
+            facts.append("sporten " + ", ".join(SPORT_WORDS.get(x, x) for x in race["sports"]))
+        if facts:
+            parts.append(f"{FROM_RACE}: " + ", ".join(facts))
     elif goal == "none":
-        parts.append("doel: geen wedstrijd, fit blijven")
+        parts.append(f"doel ({_source('goal', answers, form)}): geen wedstrijd, fit blijven")
     period = answers.get("period")
-    if period == "race":
-        parts.append("periode: vanaf volgende week tot en met de wedstrijd")
-    elif period:
-        parts.append(f"periode: {period} weken vanaf volgende week")
-    if answers.get("sports"):
-        parts.append("sporten: " + ", ".join(SPORT_WORDS.get(s, s) for s in answers["sports"]))
+    if period == "race" and race:
+        parts.append(
+            f"periode (uit de wedstrijddatum): vanaf volgende week tot en met {race['date']}"
+        )
+    elif period and period != "race":
+        parts.append(
+            f"periode ({_source('period', answers, form)}): {period} weken vanaf volgende week"
+        )
+    if answers.get("sports") and not race:
+        words = ", ".join(SPORT_WORDS.get(x, x) for x in answers["sports"])
+        parts.append(f"sporten ({_source('sports', answers, form)}): {words}")
     if answers.get("days"):
-        parts.append("trainingsdagen: " + ", ".join(DAY_WORDS[int(d)] for d in answers["days"]))
+        days = ", ".join(DAY_WORDS[int(d)] for d in answers["days"])
+        parts.append(f"trainingsdagen ({_source('days', answers, form)}): {days}")
     if answers.get("hours"):
-        parts.append(f"tijd: {HOURS_WORDS.get(answers['hours'], answers['hours'])} per week")
+        hours = HOURS_WORDS.get(answers["hours"], answers["hours"])
+        parts.append(f"tijd ({_source('hours', answers, form)}): {hours} per week")
     method = answers.get("method")
     if method == COACH_CHOOSES:
-        parts.append("methode: laat de coach kiezen")
+        parts.append(f"methode ({CHOSEN_NOW}): laat de coach kiezen")
     elif method:
         found = _option(form, "method", method)
-        parts.append(f"methode: {found['name'] if found else method} (id {method})")
+        name = found["name"] if found else method
+        parts.append(f"methode ({_source('method', answers, form)}): {name} (id {method})")
     return "; ".join(parts)
 
 
@@ -323,6 +396,7 @@ def form(rt, function_id: str, today: date) -> dict[str, Any]:
                 "label": f.label,
                 "hint": f.hint,
                 "min": f.min,
+                "when": dict(f.when),
                 "options": built["options"].get(f.id, []),
             }
             for f in fn.fields
@@ -359,6 +433,10 @@ def clean_answers(fn: Function, answers: Any, built: dict[str, Any]) -> dict[str
             out[f.id] = kept
         elif str(raw) in values:
             out[f.id] = str(raw)
+    for f in fn.fields:
+        for key, value in f.when:
+            if key in out and out[key] != value:
+                out.pop(f.id, None)  # not asked with this answer: it follows from it
     if out.get("period") == "race" and out.get("goal") in (None, "none"):
         out.pop("period")  # "up to the race" without one: the coach works the period out
     return out

@@ -888,10 +888,13 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   read it with `vibesynergy_chat_history`.
 - **Make my plan in the chat** (#382): the plan builder page starts with a short request
   block: a field for what you want in your own words and, closed under one summary line, a
-  few choices (the race you train for or none, how long, sports, training days, time a
-  week, the method or "let the AI coach choose"). Only what you set in the builder yourself
-  is filled in; what you leave open, your AI coach works out. A choice that does not fit an
-  earlier answer is greyed with the reason. Its button opens the chat with "make my plan"
+  few choices (the race you train for or none, how long, training days, time a week, the
+  method or "let the AI coach choose"; the sports only when you pick no race). Pick a race
+  and what VibeSynergy knows of it comes with it: its date sets the period, and its sport,
+  distance and goal time show under it instead of being asked. Only what you set yourself
+  (in the builder or with your races) is filled in; what you leave open, your AI coach works
+  out, and it is told what came from the race, from your settings or was chosen now. A
+  choice that does not fit an earlier answer is greyed with the reason and let go. Its button opens the chat with "make my plan"
   active. Your AI coach reads the methods, your builder settings, races, limits and
   complaints, recent training, fitness and your present plan; asks only for what it still
   misses; then makes a concept plan, runs the plan checks on it and reworks it until the

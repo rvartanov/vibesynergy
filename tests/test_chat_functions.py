@@ -215,13 +215,16 @@ def test_the_form_offers_few_choices_and_prefills_only_what_the_athlete_chose(rt
         },
     )
     found = portal(rt).get("/api/chat/functions/plan").json()["data"]
+    # His race brings the period (its date); the sports follow from it and are not asked.
     assert found["prefill"] == {
         "request": "",
         "goal": race["value"],
-        "sports": ["strength"],
+        "period": "race",
         "days": ["1", "3", "5"],
         "hours": "8",
     }
+    sports = next(f for f in found["fields"] if f["id"] == "sports")
+    assert sports["when"] == {"goal": "none"}
     assert portal(rt).get("/api/chat/functions/nope").json()["code"] == "no_function"
 
 
@@ -250,6 +253,19 @@ def test_answers_are_checked_against_the_options(rt):
     }
     with pytest.raises(functions.FormError):
         functions.clean_answers(functions.PLAN, {"days": ["2"]}, built)
+    # With a race the sports are not asked: they follow from the race.
+    race = add_race(rt.engine, "Example tri", RACE_DAY, "A", sport="triathlon", distance_m=51500)
+    built = functions.PLAN.form(rt, DAY)
+    option = next(o for o in built["options"]["goal"] if o["value"] == race)
+    assert option["sports"] == ["run", "ride", "swim"] and option["distance_km"] == 51.5
+    with_race = functions.clean_answers(
+        functions.PLAN, {"goal": race, "period": "race", "sports": ["swim"]}, built
+    )
+    assert with_race == {"goal": race, "period": "race"}
+    words = functions.PLAN.describe(with_race, built)
+    assert "doel (nu gekozen): Example tri" in words
+    assert "uit de wedstrijd: sport triathlon, afstand 51.5 km" in words
+    assert "lopen, fietsen, zwemmen" in words and "periode (uit de wedstrijddatum)" in words
     # Left open (nothing picked) is no answer: the coach works it out.
     assert functions.clean_answers(functions.PLAN, {"days": [], "sports": []}, built) == {}
     assert functions.PLAN.describe({}, built) == ""
@@ -312,7 +328,7 @@ def test_doorvoeren_applies_the_concept_as_the_athletes_own_act_with_undo(rt):
     enable(rt)
     add_race(rt.engine, "Example city run", RACE_DAY, "A", sport="run")
     race = functions.PLAN.form(rt, DAY)["options"]["goal"][0]["value"]
-    answers = {"goal": race, "sports": ["run", "strength"], "days": ["1", "3", "5"]}
+    answers = {"goal": race, "days": ["1", "3", "5"]}
     send_form(rt, FakeModel(*build_script(rt)), {**answers, "hours": "6"})
     concept_id = last_concept(rt)
     client = portal(rt)
@@ -333,8 +349,8 @@ def test_doorvoeren_applies_the_concept_as_the_athletes_own_act_with_undo(rt):
     assert audit.client_id == "portal" and audit.detail["by"] == "athlete"
     # His choices are in the builder settings now: a later revision starts from them.
     stored = plan_builder.chosen_settings(rt.settings.data_dir)
-    assert stored["goal"] == {"race": race} and stored["sport"] == "run"
-    assert stored["strength"] is True and stored["training_days"] == [1, 3, 5]
+    assert stored["goal"] == {"race": race} and stored["training_days"] == [1, 3, 5]
+    assert "strength" not in stored  # the sports were not asked: nothing written
     assert (stored["hours_min"], stored["hours_max"]) == (4.0, 6.0)
     assert "method" not in stored  # not answered: not written
     card = client.get(f"/api/chat/concepts/{concept_id}").json()["data"]["concept"]
@@ -726,7 +742,7 @@ def test_answering_the_question_form_keeps_the_function_and_its_concept(rt):
     enable(rt)
     add_race(rt.engine, "Example city run", RACE_DAY, "A", sport="run")
     race = functions.PLAN.form(rt, DAY)["options"]["goal"][0]["value"]
-    first, _ = send_form(rt, FakeModel(*_open_and_ask(rt)), {"goal": race, "sports": ["run"]})
+    first, _ = send_form(rt, FakeModel(*_open_and_ask(rt)), {"goal": race, "hours": "6"})
     concept_id = last_concept(rt)
     session_id = chat_q.main_session(rt.engine)["id"]
     before = chat_q.active_function(chat_q.get_session(rt.engine, session_id))
@@ -738,7 +754,7 @@ def test_answering_the_question_form_keeps_the_function_and_its_concept(rt):
     assert after["message_id"] == first["id"] and after["concept_id"] == concept_id
     assert apply(portal(rt), concept_id).status_code == 200
     stored = plan_builder.chosen_settings(rt.settings.data_dir)
-    assert stored["goal"] == {"race": race} and stored["sport"] == "run"
+    assert stored["goal"] == {"race": race} and stored["hours_max"] == 6.0
     assert stored["training_days"] == [0, 2, 4]
 
 

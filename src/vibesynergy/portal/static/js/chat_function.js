@@ -40,6 +40,26 @@ function builderSports(sports) {
   return new Set(picked.length >= 2 ? [...picked, "triathlon"] : picked);
 }
 
+// Whether a field is asked with these answers (``when``: only while an earlier answer has
+// this value; with a race, the sports follow from it).
+export function asked(field, answers) {
+  return Object.entries(field.when || {}).every(([key, value]) => (answers || {})[key] === value);
+}
+
+// What the chosen race already says (the athlete's own data): its sports, distance and goal
+// time. Null without a race.
+export function raceOf(data, answers) {
+  const goal = (answers || {}).goal;
+  if (!goal || goal === "none") return null;
+  return (data.fields.find((f) => f.id === "goal")?.options || []).find((o) => o.value === goal) || null;
+}
+
+export function raceFacts(race) {
+  if (!race) return "";
+  const parts = [race.sport ? sportName(race.sport) : "", race.distance_km ? t("{km} km", { km: race.distance_km }) : "", race.goal_time ? t("goal time {time}", { time: race.goal_time }) : ""].filter(Boolean);
+  return parts.length ? t("From the race: {facts}", { facts: parts.join(" · ") }) : "";
+}
+
 // Whether one option fits the answers so far, and if not, why (English; the page translates).
 export function optionState(fieldId, option, answers) {
   const a = answers || {};
@@ -55,11 +75,6 @@ export function optionState(fieldId, option, answers) {
     if (a.goal === "none" && option.no_race === false) return { disabled: true, reason: N("Needs a race.") };
   }
   return { disabled: false, reason: null };
-}
-
-// The answer to use when the chosen one no longer fits: the first that does.
-export function fallback(fieldId, options, answers) {
-  return options.find((o) => !optionState(fieldId, o, answers).disabled)?.value ?? null;
 }
 
 function optionLabel(fieldId, option) {
@@ -98,20 +113,24 @@ function fieldHtml(field, answers, prefix) {
   const values = field.id === "days"
     ? DAYS.map((d, i) => [String(i), shortWeekday(i), t(d)])
     : field.options.map((o) => [o.value, optionLabel(field.id, o), optionLabel(field.id, o)]);
-  return `<div class="fn-field" data-fn-field="${esc(field.id)}">${chipsHtml(key, chosen, {
+  const hide = field.when && Object.keys(field.when).length && !asked(field, answers) ? " hidden" : "";
+  const facts = field.id === "goal" ? '<p class="sub fn-facts" data-fn-facts hidden></p>' : "";
+  return `<div class="fn-field" data-fn-field="${esc(field.id)}"${hide}>${chipsHtml(key, chosen, {
     legend: t(field.label),
     hint: t(field.hint),
     none: null,
     values,
     min: field.min || 0,
     single: field.kind === "one",
-  })}<p class="sub fn-reasons" data-fn-reasons hidden></p></div>`;
+  })}${facts}<p class="sub fn-reasons" data-fn-reasons hidden></p></div>`;
 }
 
 // The form's fields (all, or only `fields`) as HTML, with the answers given.
 export function formHtml(data, answers, { fields = null, prefix = "fn" } = {}) {
   const shown = data.fields.filter((f) => !fields || fields.includes(f.id));
-  return shown.map((f) => fieldHtml(f, answers, prefix)).join("");
+  const ids = new Set(shown.map((f) => f.id));
+  // A field depends on another only where that one is asked in the same form.
+  return shown.map((f) => fieldHtml({ ...f, when: Object.fromEntries(Object.entries(f.when || {}).filter(([k]) => ids.has(k))) }, answers, prefix)).join("");
 }
 
 // What the shown fields say now, on top of `base` (the prefill).
@@ -125,6 +144,10 @@ export function readAnswers(root, data, prefix = "fn", base = {}) {
       continue;
     }
     if (!group) continue;
+    if (group.closest("[data-fn-field]")?.hidden) {
+      delete out[field.id]; // not asked with these answers: it follows from them
+      continue;
+    }
     const picked = chipValues(root, `${prefix}-${field.id}`);
     out[field.id] = field.kind === "many" ? picked : picked[0] || null;
   }
@@ -132,26 +155,41 @@ export function readAnswers(root, data, prefix = "fn", base = {}) {
 }
 
 // Grey out what does not fit the answers now, with the reason next to it; a chosen choice
-// that no longer fits moves to the first that does. Only attributes change: no field is
-// drawn again.
+// that no longer fits is let go (left open for the AI coach, never another picked for him).
+// A field asked only with another answer shows or hides; the race's own facts show under
+// it. Only attributes and these lines change: no field is drawn again.
 export function refreshStates(root, data, prefix = "fn", base = {}) {
   let answers = readAnswers(root, data, prefix, base);
+  for (const field of data.fields) {
+    const host = root.querySelector(`[data-fn-field="${field.id}"]`);
+    if (!host || !Object.keys(field.when || {}).length) continue;
+    const controlled = Object.keys(field.when).every((k) => root.querySelector(`[data-fn-field="${k}"]`));
+    if (controlled) host.hidden = !asked(field, answers);
+  }
+  answers = readAnswers(root, data, prefix, base);
+  const race = raceOf(data, answers);
+  const facts = root.querySelector("[data-fn-facts]");
+  if (facts) {
+    facts.textContent = raceFacts(race);
+    facts.hidden = !facts.textContent;
+  }
   for (const field of data.fields) {
     if (field.kind !== "one") continue;
     const host = root.querySelector(`[data-fn-field="${field.id}"]`);
     if (!host) continue;
+    // The race's sports count for the methods that fit.
+    const effective = race?.sports ? { ...answers, sports: race.sports } : answers;
     const reasons = [];
     for (const option of field.options) {
       const chip = host.querySelector(`[data-chip-value="${CSS.escape(option.value)}"]`);
-      const state = optionState(field.id, option, answers);
+      const state = optionState(field.id, option, effective);
       if (!chip) continue;
       chip.disabled = state.disabled;
       if (state.disabled) reasons.push(`${optionLabel(field.id, option)}: ${t(state.reason)}`);
     }
     const chosen = field.options.find((o) => o.value === answers[field.id]);
-    if (chosen && optionState(field.id, chosen, answers).disabled) {
-      const next = fallback(field.id, field.options, answers);
-      for (const chip of host.querySelectorAll("[data-chip-value]")) chip.setAttribute("aria-pressed", String(chip.dataset.chipValue === next));
+    if (chosen && optionState(field.id, chosen, effective).disabled) {
+      for (const chip of host.querySelectorAll("[data-chip-value]")) chip.setAttribute("aria-pressed", "false");
       answers = readAnswers(root, data, prefix, base);
     }
     const line = host.querySelector("[data-fn-reasons]");
@@ -161,11 +199,20 @@ export function refreshStates(root, data, prefix = "fn", base = {}) {
   return answers;
 }
 
-// Chips toggle on click; the states and `changed(answers)` follow.
+// Chips toggle on click; the fields that follow from the answer change with it (a race
+// sets the period to "up to the race"), then the states and `changed(answers)` follow.
 export function bindForm(root, data, { prefix = "fn", base = {}, say = () => {}, changed = () => {} } = {}) {
+  let goal = readAnswers(root, data, prefix, base).goal;
   root.addEventListener("click", (event) => {
     if (!event.target.closest?.(`[data-chips^="${prefix}-"]`)) return;
-    if (toggleChip(event, say)) changed(refreshStates(root, data, prefix, base));
+    if (!toggleChip(event, say)) return;
+    const now = readAnswers(root, data, prefix, base);
+    if (now.goal !== goal && raceOf(data, now)) {
+      const period = root.querySelector(`[data-chips="${prefix}-period"]`);
+      for (const chip of period?.querySelectorAll("[data-chip-value]") || []) chip.setAttribute("aria-pressed", String(chip.dataset.chipValue === "race"));
+    }
+    goal = now.goal;
+    changed(refreshStates(root, data, prefix, base));
   });
   return refreshStates(root, data, prefix, base);
 }

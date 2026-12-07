@@ -4591,7 +4591,6 @@
  "A race from your season, or none.": "Een wedstrijd uit je seizoen, of geen.",
  "For how long?": "Voor hoe lang?",
  "From next week. Up to the race includes the taper and the race week.": "Vanaf volgende week. Tot de wedstrijd is inclusief de afbouw en de wedstrijdweek.",
- "Which sports belong in it?": "Welke sporten horen erin?",
  "The other days are rest days.": "De andere dagen zijn rustdagen.",
  "How much time a week, roughly?": "Hoeveel tijd per week, ongeveer?",
  "Your AI coach builds up to it.": "Je AI-coach bouwt ernaartoe op.",
@@ -4622,5 +4621,8 @@
  "These choices could not be taken. Check them and send again.": "Deze keuzes konden niet worden verwerkt. Kijk ze na en stuur opnieuw.",
  "Nothing chosen: your AI coach works it out": "Niets gekozen: je AI-coach zoekt het uit",
  "What you leave open, your AI coach works out.": "Wat je openlaat, zoekt je AI-coach uit.",
- "Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below.": "Je keuzes zijn ingevuld vanuit je instellingen van de schemabouwer. Wat je openlaat, zoekt je AI-coach uit. Zet de rest hieronder in je eigen woorden."
+ "Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below.": "Je keuzes zijn ingevuld vanuit je instellingen van de schemabouwer. Wat je openlaat, zoekt je AI-coach uit. Zet de rest hieronder in je eigen woorden.",
+ "Which sports do you want to stay fit in?": "In welke sporten wil je fit blijven?",
+ "goal time {time}": "doeltijd {time}",
+ "From the race: {facts}": "Uit de wedstrijd: {facts}"
 }

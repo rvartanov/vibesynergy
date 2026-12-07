@@ -171,6 +171,10 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
         assert "Example city run" in block.locator("[data-fn-summary]").inner_text()
         assert page.evaluate(SIDEWAYS) <= 0
         block.locator("details.fn-choices > summary").click()
+        # His race brings its period; the sports follow from it and are not asked.
+        period_race = block.locator('[data-fn-field="period"] [data-chip-value="race"]')
+        assert period_race.get_attribute("aria-pressed") == "true"
+        assert block.locator('[data-fn-field="sports"]').is_hidden()
         # No race: "up to the race" is greyed with its reason, not hidden.
         block.locator('[data-fn-field="goal"] [data-chip-value="none"]').click()
         race_period = block.locator('[data-fn-field="period"] [data-chip-value="race"]')
@@ -179,6 +183,8 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
             "Kies eerst een wedstrijd"
             in block.locator('[data-fn-field="period"] [data-fn-reasons]').inner_text()
         )
+        assert race_period.get_attribute("aria-pressed") == "false"  # let go, not replaced
+        assert block.locator('[data-fn-field="sports"]').is_visible()  # asked without a race
         assert run_axe(page) == []
         block.locator("[data-fn-text]").fill(WISH)
         send.click()

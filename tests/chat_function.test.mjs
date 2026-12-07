@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { optionState, fallback } = await import("../src/vibesynergy/portal/static/js/chat_function.js");
+const { asked, optionState, raceOf } = await import("../src/vibesynergy/portal/static/js/chat_function.js");
 
 const PERIOD = [
   { value: "race", needs: { goal: "race" } },
@@ -24,7 +24,18 @@ test("up to the race needs a race", () => {
   assert.equal(optionState("period", PERIOD[0], { goal: "none" }).disabled, true);
   assert.equal(optionState("period", PERIOD[0], { goal: "none" }).reason, "Pick a race first.");
   assert.equal(optionState("period", PERIOD[0], { goal: "example-race" }).disabled, false);
-  assert.equal(fallback("period", PERIOD, { goal: "none" }), "4");
+});
+
+test("the sports are asked only without a race; a race brings its own facts", () => {
+  const sports = { id: "sports", when: { goal: "none" } };
+  assert.equal(asked(sports, { goal: "none" }), true);
+  assert.equal(asked(sports, { goal: "example-race" }), false);
+  assert.equal(asked(sports, {}), false); // nothing chosen yet: not asked
+  assert.equal(asked({ id: "days" }, {}), true);
+  const data = { fields: [{ id: "goal", options: [{ value: "example-race", sport: "triathlon", sports: ["run", "ride", "swim"], distance_km: 51.5 }, { value: "none" }] }] };
+  assert.deepEqual(raceOf(data, { goal: "example-race" }).sports, ["run", "ride", "swim"]);
+  assert.equal(raceOf(data, { goal: "none" }), null);
+  assert.equal(raceOf(data, {}), null);
 });
 
 test("methods follow the sports and the goal, with the reason", () => {
