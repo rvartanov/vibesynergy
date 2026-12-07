@@ -92,6 +92,13 @@ Details: [SOURCES.md](SOURCES.md).
   start time ("do 20 nov, 19:30"), says when that day has passed or already has another
   session in the plan, comes as a notice (portal and push), and is in the MCP plan view
   (#113). Read only; the link is kept encrypted.
+  **Connect with RunSynergy** (#166) links RunSynergy's MCP with your own login and
+  two-factor step (OAuth, no keys): the trainings you join as a runner (added to the calendar
+  link's, never twice), your Cooper tests and race results, and your messages with the group coach
+  (under Waiting for you, read only and private). The card shows your role per running group,
+  read again on every sync. The AI coach's brief and the MCP views (`vibesynergy_day`,
+  `vibesynergy_plan`, `vibesynergy_calendar`) carry the trainings with your role in each and
+  your results. The calendar link stays as the fallback and for the trainings you give.
 - **CalDAV calendars** (e.g. iCloud): events on the calendar; optionally a copy of your
   VibeSynergy plan (sessions, races and events of the whole season) in a chosen calendar
   (#229; before: the Garmin schedule, whose copies it replaces from today on).

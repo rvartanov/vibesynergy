@@ -26,6 +26,14 @@ The short "What changed" the portal shows after an update is in
   you start gets its own per-answer limits (`chat_function_max_rounds`,
   `chat_function_max_output_tokens`, `chat_function_max_input_tokens`); the monthly limit
   still holds.
+- RunSynergy's MCP as a source (#166): Settings → Sources → RunSynergy has **Connect with
+  RunSynergy**. You sign in at RunSynergy with your own login and two-factor step (OAuth, no
+  keys) and VibeSynergy reads, read only: the trainings you join as a runner, your Cooper
+  tests and race results, and your messages with the group coach (under Waiting for you, private).
+  The card shows your role per running group. The calendar link stays as the fallback and
+  for the trainings you give; no training shows twice. **Unlink RunSynergy** revokes the
+  link at RunSynergy. AI apps see the trainings (with your role) and results in
+  `vibesynergy_day`, `vibesynergy_plan` and `vibesynergy_calendar`.
 - The start page is calmer (#168, #230): every tile is one row with its title and one line
   of key figures, such as "Form -5 · High risk", the recovery summary or what is coming
   tomorrow. Tap a tile to open its details; only one is open at a time, so opening another

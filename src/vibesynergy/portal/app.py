@@ -45,6 +45,7 @@ from vibesynergy.portal.caldav_api import build_caldav_router
 from vibesynergy.portal.chat_api import build_chat_router
 from vibesynergy.portal.coach_runner_api import build_coach_runner_router
 from vibesynergy.portal.hosts import allowed_hosts, redirect_target
+from vibesynergy.portal.runsynergy_api import build_runsynergy_router
 from vibesynergy.portal.settings_api import build_settings_router
 from vibesynergy.portal.start_api import build_start_router
 from vibesynergy.portal.thresholds_api import build_thresholds_router
@@ -221,6 +222,7 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
     if not share_mode:
         app.include_router(build_settings_router(rt), prefix="/api")
         app.include_router(build_caldav_router(rt, caldav_http), prefix="/api")
+        app.include_router(build_runsynergy_router(rt), prefix="/api")
         app.include_router(build_coach_runner_router(rt), prefix="/api")
         app.include_router(build_chat_router(rt), prefix="/api")
         app.include_router(build_thresholds_router(rt), prefix="/api")

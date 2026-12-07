@@ -41,6 +41,18 @@ def _tomorrow(found: Any) -> dict[str, Any] | None:
     return found if isinstance(found, dict) and not found.get("error") else None
 
 
+def _runsynergy(engine: Engine, day: date) -> dict[str, Any]:
+    from vibesynergy.query import runsynergy
+
+    try:
+        return {
+            "group_trainings": runsynergy.group_trainings(engine, day, day + timedelta(days=7)),
+            "results": runsynergy.results(engine, day - timedelta(days=365), day)[:5],
+        }
+    except Exception:  # the brief never fails on RunSynergy
+        return {"group_trainings": [], "results": []}
+
+
 def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
     """What a coach needs for one day. Dates in ``date`` stay ISO; ``date_label`` is for people."""
     engine = rt.engine
@@ -93,6 +105,9 @@ def today_brief(rt: Runtime, day: date) -> dict[str, Any]:
             for g in board.get("group_trainings") or []
             if isinstance(g, dict) and "session_id" in g
         ],
+        # RunSynergy (#166): the trainings of the coming week, with his role (coach: he gives
+        # it; runner: he joins it), and his own recent results. No messages: they are private.
+        "runsynergy": _runsynergy(rt.engine, day),
         # Consistency layer 1 (#60): plan gaps in the coming two weeks, to fix or explain.
         "plan_checks": _plan_checks(rt.engine, day),
         "checkin": checkin,
