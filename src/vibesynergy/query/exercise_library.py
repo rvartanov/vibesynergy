@@ -12,7 +12,8 @@ comes from its seed, and ``problems`` says so.
 This module only reads: it parses the entries, finds one by id, name, other name or Garmin
 code, and resolves a workout's exercise line (Garmin code plus label) to its entry. The
 portal shows the entry under the exercise in a workout's step list; the AI coach reads it
-with ``vibesynergy_exercises``.
+with ``vibesynergy_exercises``. Pictures are not in the articles: they come from the active
+picture set (``exercise_pictures``, #300 part 2).
 """
 
 from __future__ import annotations
@@ -21,10 +22,13 @@ import re
 import tomllib
 import unicodedata
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.engine import Engine
+
+from vibesynergy.query import exercise_pictures
 
 SLUGS = ("exercises-strength", "exercises-core", "exercises-mobility", "exercises-activation")
 CATEGORIES = ("strength", "core", "mobility", "activation")
@@ -34,10 +38,9 @@ TEXT_FIELDS = ("name", "area", "equipment", "summary", "cue", "lighter", "harder
 # A list of lines per language, with how many it may hold.
 LIST_FIELDS = {"steps": (3, 5), "mistakes": (1, 3)}
 REQUIRED = ("category", *TEXT_FIELDS, *LIST_FIELDS)
-# Optional: other names (either language), Garmin exercise codes (``CATEGORY/NAME``), the
-# knowledge-base articles or rules behind a claim, and the picture (#300 part 2).
-OPTIONAL = ("aliases", "garmin", "kb", "image")
-IMAGE_FIELDS = ("file", "licence", "credit")
+# Optional: other names (either language), Garmin exercise codes (``CATEGORY/NAME``) and the
+# knowledge-base articles or rules behind a claim.
+OPTIONAL = ("aliases", "garmin", "kb")
 # Lines Garmin has no exercise for: matched by their label only.
 NO_CODE = frozenset({"timed", "warmup", "cooldown", "rest"})
 
@@ -119,13 +122,6 @@ def check_entry(entry_id: str, entry: Any) -> list[str]:
         _strings(entry["garmin"]) and all(_CODE.match(c) for c in entry["garmin"])
     ):
         out.append(f"{entry_id}.garmin must be a list of CATEGORY/NAME codes")
-    image = entry.get("image")
-    if image is not None and not (
-        isinstance(image, dict)
-        and set(image) <= set(IMAGE_FIELDS)
-        and all(isinstance(image.get(k), str) and image[k].strip() for k in IMAGE_FIELDS)
-    ):
-        out.append(f"{entry_id}.image needs file, licence and credit")
     return out
 
 
@@ -249,9 +245,13 @@ def find(library: Library, query: str) -> str | None:
 # --- views ---------------------------------------------------------------------------------
 
 
-def view(entry: dict[str, Any], lang: str | None = None) -> dict[str, Any]:
-    """One entry for a reader: both languages, or one when ``lang`` is given. ``image`` is
-    null until the library has pictures (#300 part 2)."""
+def view(
+    entry: dict[str, Any],
+    lang: str | None = None,
+    picture_sets: list[exercise_pictures.PictureSet] | None = None,
+) -> dict[str, Any]:
+    """One entry for a reader: both languages, or one when ``lang`` is given, with its
+    pictures from the first of ``picture_sets`` that has it (an empty list without one)."""
     out: dict[str, Any] = {
         "id": entry["id"],
         "category": entry["category"],
@@ -259,7 +259,7 @@ def view(entry: dict[str, Any], lang: str | None = None) -> dict[str, Any]:
         "aliases": list(entry.get("aliases") or []),
         "garmin": list(entry.get("garmin") or []),
         "kb": list(entry.get("kb") or []),
-        "image": entry.get("image"),
+        "pictures": exercise_pictures.pictures(picture_sets or [], entry["id"], lang),
     }
     for key in (*TEXT_FIELDS, *LIST_FIELDS):
         out[key] = entry[key][lang] if lang in LANGS else dict(entry[key])
@@ -274,23 +274,26 @@ def index(library: Library) -> list[dict[str, Any]]:
     ]
 
 
-def portal(engine: Engine | None, lang: str) -> dict[str, Any]:
+def portal(engine: Engine | None, lang: str, data_dir: Path | None = None) -> dict[str, Any]:
     """What the portal needs to explain a workout's exercises in the athlete's language:
-    the entries, the Garmin codes and the names (longest first, as ``_by_label`` reads
-    them)."""
+    the entries with their pictures, the picture set's credit, the Garmin codes and the
+    names (longest first, as ``_by_label`` reads them)."""
     library = load(engine)
     lang = lang if lang in LANGS else "en"
+    sets = exercise_pictures.shown(data_dir)
     return {
-        "entries": {k: view(e, lang) for k, e in library.entries.items()},
+        "entries": {k: view(e, lang, sets) for k, e in library.entries.items()},
+        "picture_set": sets[0].public() if sets else None,
         "codes": dict(library.codes),
         "names": sorted(library.names.items(), key=lambda kv: len(kv[0]), reverse=True),
         "no_code": sorted(NO_CODE),
     }
 
 
-def lookup(engine: Engine | None, query: str) -> dict[str, Any]:
-    """One entry for the AI coach (``vibesynergy_exercises``), both languages. Raises
-    ``LookupError`` with the closest names when nothing matches."""
+def lookup(engine: Engine | None, query: str, data_dir: Path | None = None) -> dict[str, Any]:
+    """One entry for the AI coach (``vibesynergy_exercises``), both languages, with its
+    pictures in the active set. Raises ``LookupError`` with the closest names when nothing
+    matches."""
     library = load(engine)
     found = find(library, query)
     if found is None:
@@ -301,7 +304,9 @@ def lookup(engine: Engine | None, query: str) -> dict[str, Any]:
             + (f"; did you mean {', '.join(near[:5])}?" if near else "")
         )
     entry = library.entries[found]
+    sets = exercise_pictures.shown(data_dir)
     return {
-        "entry": view(entry),
+        "entry": view(entry, picture_sets=sets),
+        "picture_set": sets[0].public() if sets else None,
         "article": {"slug": entry["article"], **library.articles[entry["article"]]},
     }

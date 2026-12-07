@@ -69,6 +69,21 @@ def concept_version(engine: Engine, concept_id: int) -> str:
     return version(plan_concepts.get(engine, concept_id))
 
 
+def concept_content(engine: Engine, concept_id: int) -> str:
+    """A fingerprint of what the concept holds (its items, range, title and status), without
+    when it was written: the same write again leaves it as it was (the loop guard)."""
+    import hashlib
+    import json
+
+    found = plan_concepts.get(engine, concept_id)
+    body = json.dumps(
+        [found.get(k) for k in ("items", "start", "end", "title", "status")],
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(body.encode()).hexdigest()[:16]
+
+
 def _session_of(engine: Engine, concept: dict[str, Any]) -> int | None:
     """The chat session the concept's request message is in."""
     number = str(concept.get("request_ref") or "").partition(":")[2]
@@ -158,6 +173,31 @@ def build_cost(engine: Engine, concept: dict[str, Any]) -> float | None:
         ):
             total += float(row.cost_usd or 0.0)
     return round(total, 4)
+
+
+def coverage(engine: Engine, concept_id: int, *, today: date, horizon_end: date) -> dict:
+    """Is the concept whole (#382 step 3c): every week of its range, from start to goal, has
+    its week (phase) in the plan as it would be once applied. A week that has already ended
+    cannot be written and does not count. ``weeks``: how many it covers, ``written``: how
+    many have their week, ``missing``: the Mondays without one."""
+    from datetime import timedelta
+
+    concept = plan_concepts.get(engine, concept_id)
+    if concept["status"] != plan_concepts.OPEN:
+        return {"weeks": 0, "written": 0, "missing": []}
+    first = date.fromisoformat(concept["start"])
+    first -= timedelta(days=first.weekday())
+    last = date.fromisoformat(concept["end"])
+    preview = plan_concepts.preview(engine, concept_id, today=today, horizon_end=horizon_end)
+    written = {w["monday"] for w in preview.get("plan") or [] if w.get("phase")}
+    mondays = []
+    day = first
+    while day <= last:
+        if day + timedelta(days=6) >= today:  # not ended yet: it can still be written
+            mondays.append(day.isoformat())
+        day += timedelta(days=7)
+    missing = [m for m in mondays if m not in written]
+    return {"weeks": len(mondays), "written": len(mondays) - len(missing), "missing": missing}
 
 
 def concept_card(

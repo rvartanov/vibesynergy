@@ -23,6 +23,18 @@ The short "What changed" the portal shows after an update is in
   much your AI coach thinks is now called the thinking level ("Denkniveau") and shows only
   the levels the chosen model takes. Costs follow Google's prices and OpenRouter's reported
   cost.
+- Making a plan in the chat no longer stops halfway with "this answer reached its length
+  limit" (#382): your AI coach's answers have no length limit of their own any more. An
+  answer that runs out at the model's own limit goes on by itself, a plan is finished in the
+  same turn when weeks are still missing, and a turn stops only when it goes round in
+  circles; then the chat says what is there and what is missing, and the concept is kept.
+  The monthly limit still holds. In `[coach_runner]` the `chat_*_output_tokens` and
+  `chat_*_input_tokens` keys now default to no limit, and `chat_max_rounds` and
+  `chat_function_max_rounds` (150) are only a last-resort backstop. Scheduled tasks have no
+  length limit of their own either (`max_output_tokens` now defaults to no limit): an answer
+  that was cut off goes on or the task is retried, and a report already written is never
+  redone or reported as failed. A conversation that grows too long goes on from its summary,
+  and the monthly limit is checked before every step, also with several turns at once.
 - Conversations and model levels (#382, step 3c): under Coach → Conversations you start
   separate conversations with your AI coach next to the main chat, in the same chat window
   (making a plan works there too); the main chat knows what you discussed in them, and a
@@ -33,6 +45,23 @@ The short "What changed" the portal shows after an update is in
   when a question needs it; making a plan runs on heavy. Each answer's cost line shows its
   level, and the cost report groups by level. For AI apps, `vibesynergy_chat_history` takes
   a `session_id` and lists the sessions with `list_sessions`.
+- A job no longer stays "running" for ever (#413) after the database was briefly locked: the
+  worker puts such a job back in the queue (or marks it dead after its last attempt) and
+  retries its own writes a few times; a job whose worker is gone is released on the next
+  poll. `vibesynergy update` names the job that holds it up, with its start time, and goes
+  on when that job's worker no longer exists.
+- Exercise pictures (#300, part 2): an exercise's explanation can show one or two pictures
+  from a picture set shipped with the app, with a credit line and the set's licence. Picture
+  sets are modules (a directory with a `set.toml` under `src/vibesynergy/exercise_sets/`),
+  found without code changes; Settings → System chooses between them when more than one is
+  installed, and `vibesynergy_exercises` returns the pictures. A check holds every set to its
+  licence, known exercise ids, files inside the set, allowed formats and sizes, and
+  `tools/import_exercise_pictures.py` turns a downloaded set into a module.
+- Exercise pictures: the first picture set, Workout Guide line drawings (Bryl Lim, partly
+  after Everkinetic, CC BY-SA 4.0, recoloured), shows a start and end position or one
+  picture for 44 of the 67 exercises in the library. An exercise the chosen set lacks takes
+  its pictures from another installed set unless "Fill gaps from the other sets" is switched
+  off in Settings → System; each credit line names its own set and licence.
 - Log in with a passkey (#405): Face ID, a fingerprint or your device's PIN. Add one in
   Settings → Account (it asks your password once), with a name you choose; the list shows when
   each was added and last used, and **Remove** takes one away (your password keeps working).

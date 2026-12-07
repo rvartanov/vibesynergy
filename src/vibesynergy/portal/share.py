@@ -168,8 +168,10 @@ def expand(pages: list[str] | tuple[str, ...]) -> tuple[str, ...]:
 
 
 # Every page needs /meta; a workout on any page opens its exercises from the library (#300),
-# which is product coaching text, nothing of the athlete.
+# which is product coaching text with the pictures shipped with the app, nothing of the
+# athlete.
 ALWAYS = ("/meta", "/exercises/library")
+ALWAYS_PREFIXES = ("/exercises/pictures/",)
 MAX_USES_WRITE_INTERVAL = timedelta(minutes=1)  # last_used_at is refreshed at most this often
 CODE_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,64}")
 
@@ -183,7 +185,7 @@ class Share:
 
     def allows(self, method: str, path: str) -> bool:
         """Whether this link may call ``method path`` on the portal API (path without /api)."""
-        if path in ALWAYS and method == "GET":
+        if method == "GET" and (path in ALWAYS or path.startswith(ALWAYS_PREFIXES)):
             return True
         for page in expand(self.pages):
             routes = PAGES.get(page, {})

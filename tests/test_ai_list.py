@@ -404,6 +404,57 @@ def test_openrouter_tool_loop_turn_carries_reasoning_and_its_cost() -> None:
     assert second_cost == pytest.approx((120 * 2.0 + 5 * 10.0) / 1_000_000)
 
 
+def test_a_streamed_answer_keeps_the_signature_and_the_reasoning_details() -> None:
+    signature = {"google": {"thought_signature": "c2lnLW1hZGUtdXA="}}
+    events = [
+        {"choices": [{"delta": {"reasoning_details": [
+            {"type": "reasoning.text", "index": 0, "text": "Eerst "}]}}]},
+        {"choices": [{"delta": {"reasoning_details": [
+            {"type": "reasoning.text", "index": 0, "text": "kijken.", "signature": "s1"}]}}]},
+        {"choices": [{"delta": {"tool_calls": [{
+            "index": 0, "id": "call_1", "extra_content": signature,
+            "function": {"name": "vibesynergy_today", "arguments": "{}"}}]}}]},
+        {"choices": [{"delta": {}, "finish_reason": "tool_calls"}],
+         "usage": {"prompt_tokens": 10, "completion_tokens": 3, "cost": 0.001}},
+    ]  # fmt: skip
+    lines = "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n"
+
+    class Stream:
+        status_code = 200
+
+        def __init__(self):
+            self.headers = {"content-type": "text/event-stream"}
+
+        @staticmethod
+        def iter_content(chunk_size=None):
+            yield lines.encode()
+
+    def post(url, json, headers, timeout, stream=False):
+        return Stream()
+
+    client = OpenAICompatClient(
+        "https://api.example.test/v1", OR_KEY, http=post, provider="openrouter", streaming=True
+    )
+    answer = client.stream(
+        {"model": "m", "max_tokens": 100, "messages": [{"role": "user", "content": "Hoi"}]},
+        lambda _text: None,
+    )
+    details = [b for b in answer["content"] if b["type"] == REASONING_DETAILS]
+    assert details[0]["details"] == [
+        {"type": "reasoning.text", "index": 0, "text": "Eerst kijken.", "signature": "s1"}
+    ]
+    call = next(b for b in answer["content"] if b["type"] == "tool_use")
+    assert call["extra_content"] == signature
+    assert answer["usage"]["cost_usd"] == pytest.approx(0.001)
+    # Both go back with the next turn.
+    sent = OpenAICompatClient.to_openai(
+        {"model": "m", "messages": [{"role": "assistant", "content": answer["content"]}]}
+    )
+    assistant = sent["messages"][-1]
+    assert assistant["tool_calls"][0]["extra_content"] == signature
+    assert assistant["reasoning_details"] == details[0]["details"]
+
+
 def test_a_key_is_checked_against_its_provider() -> None:
     assert runner_settings.key_fits("openrouter", OR_KEY)
     assert not runner_settings.key_fits("openai", OR_KEY)  # not taken for an OpenAI key

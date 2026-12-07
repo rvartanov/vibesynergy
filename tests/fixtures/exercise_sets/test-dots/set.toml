@@ -1,0 +1,15 @@
+# A second picture set for the tests only (#300): drawn for them, not shipped.
+id = "test-dots"
+name = "Test dot drawings"
+licence = "CC BY 4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+credit = "Test dots"
+source_url = "https://example.test/exercise-sets/test-dots"
+version = "1"
+style = "Dots, one position"
+
+[[exercises.plank]]
+file = "plank-1.svg"
+alt.nl = "Plank op de onderarmen, lichaam in één lijn"
+alt.en = "Forearm plank, body in one line"
+credit = "Test dots, plank"

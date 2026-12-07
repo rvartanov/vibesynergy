@@ -28,7 +28,7 @@ from test_coach_runner import (
 
 from vibesynergy.coach_runner import caching, catalog, runner
 from vibesynergy.coach_runner import settings as runner_settings
-from vibesynergy.coach_runner.model import OpenAICompatClient, request_options
+from vibesynergy.coach_runner.model import ModelError, OpenAICompatClient, request_options
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.runtime import Runtime
@@ -435,3 +435,82 @@ def test_another_provider_never_keeps_the_old_providers_model(rt, monkeypatch) -
     runner_settings.set_api_key(rt, "xai-1234567890abcdef", provider="xai")
     save(rt, {"levels": {"heavy": {"provider": "xai", "model": "grok-typed-by-hand"}}})
     assert runner_settings.load(rt).levels["heavy"]["provider"] == "xai"
+
+
+# --- the OpenAI format: streamed, its output limit sent, a lost call counted (#382 3c) ------
+
+
+def test_the_openai_format_streams_and_sends_the_output_limit():
+    import requests
+
+    events = [
+        {"choices": [{"delta": {"content": "Rustig "}}]},
+        {"choices": [{"delta": {"content": "aan."}}]},
+        {
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {"index": 0, "id": "c1", "function": {"name": "vibesynergy_today"}}
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "choices": [
+                {
+                    "delta": {"tool_calls": [{"index": 0, "function": {"arguments": '{"a": 1}'}}]},
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        },
+        {"choices": [], "usage": {"prompt_tokens": 50, "completion_tokens": 7}},
+    ]
+    lines = "".join(f"data: {json.dumps(e)}\n\n" for e in events) + "data: [DONE]\n\n"
+    sent = []
+
+    class Stream:
+        status_code = 200
+
+        def __init__(self):
+            self.headers = {"content-type": "text/event-stream"}
+
+        @staticmethod
+        def iter_content(chunk_size=None):
+            yield lines.encode()
+
+    def post(url, json, headers, timeout, stream=False):
+        sent.append({"json": json, "timeout": timeout, "stream": stream})
+        return Stream()
+
+    client = OpenAICompatClient(
+        "https://api.example.test/v1", "sk-made-up", http=post, provider="xai", streaming=True
+    )
+    pieces = []
+    answer = client.stream(
+        {"model": "m", "max_tokens": 4096, "messages": [{"role": "user", "content": "Hoi"}]},
+        pieces.append,
+    )
+    assert sent[0]["stream"] is True and sent[0]["json"]["stream"] is True
+    assert sent[0]["json"]["max_tokens"] == 4096
+    assert sent[0]["timeout"] == (15, 300)  # between pieces, not over the whole answer
+    assert pieces == ["Rustig ", "aan."]
+    assert answer["stop_reason"] == "tool_use"
+    assert answer["content"][0] == {"type": "text", "text": "Rustig aan."}
+    assert answer["content"][1]["input"] == {"a": 1}
+    assert answer["usage"]["output_tokens"] == 7
+
+    def slow(url, json, headers, timeout, stream=False):
+        raise requests.ReadTimeout("no answer")
+
+    lost = OpenAICompatClient(
+        "https://api.example.test/v1", "sk-made-up", http=slow, provider="openai"
+    )
+    with pytest.raises(ModelError) as raised:
+        lost.create(
+            {"model": "m", "max_tokens": 3000, "messages": [{"role": "user", "content": "x"}]}
+        )
+    assert raised.value.cost_unknown and raised.value.retry
+    assert raised.value.usage["output_tokens"] == 3000  # the output asked, counted in full
+    assert raised.value.usage["input_tokens"] > 0

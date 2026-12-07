@@ -1540,6 +1540,13 @@ ITEMS: tuple[Item, ...] = (
         "in Settings → Account; it replaces the second step, and your password keeps working.",
     ),
     Item(
+        "300-exercise-pictures",
+        "you",
+        "Many exercise explanations now show a drawing of the start and end position, with "
+        "who made it and its licence. With more than one picture set installed, choose one "
+        "under Settings, System.",
+    ),
+    Item(
         "ai-list-providers",
         "you",
         "Settings → AI coach now lists six AI providers in one fixed order, and one more of "

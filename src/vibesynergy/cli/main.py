@@ -159,9 +159,21 @@ def update(
         console.print(updater.how(kind) or "This install can't update itself.")
         raise typer.Exit(1)
     rt = _runtime(config)
-    running = rt.jobs.counts().get("running", 0)
-    if running and not force:
-        console.print("A job is running; try again when it has finished (or use --force).")
+    from vibesynergy.core.user_datetime import format_user_datetime
+    from vibesynergy.sync.worker import blocking_job
+
+    # A job whose worker is gone is released first; only a live one blocks the update.
+    blocker = blocking_job(rt.jobs)
+    if blocker and not force:
+        since = (
+            f", running since {format_user_datetime(blocker['started_at'], rt.settings.timezone)}"
+            if blocker["started_at"]
+            else ""
+        )
+        console.print(
+            f"A job is running (#{blocker['id']}, {blocker['kind']}{since}); "
+            "try again when it has finished (or use --force)."
+        )
         raise typer.Exit(1)
     if not yes and not typer.confirm("Back up the database and update now?", default=True):
         raise typer.Exit(0)

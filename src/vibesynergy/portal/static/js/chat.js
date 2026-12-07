@@ -50,11 +50,26 @@ const NOTES = {
   max_rounds: N("I stopped here: this answer reached its step limit. Ask me to go on."),
   max_output: N("I stopped here: this answer reached its length limit. Ask me to go on."),
   max_input: N("I stopped here: this answer read as much as one answer may. Ask me to go on."),
+  loop: N("I stopped here: I was going round in circles. What I did so far is kept; ask me to go on or put it differently."),
+  context_full: N("I stopped here: this answer got too long to keep in mind at once. What I did so far is kept; ask me to go on."),
   monthly_cap: N("The AI coach reached its monthly limit, so this answer stopped."),
   stopped: N("Stopped."),
   error: N("The AI coach could not answer. Try again."),
   interrupted: N("This answer was cut off when the server restarted. Try again."),
 };
+
+// A turn stopped (#382 step 3c) while the plan was not whole yet: why, and how far it got.
+const PLAN_PARTIAL = N("The plan is not finished: the concept has {written} of {weeks} weeks; {missing} still missing. What I wrote is kept; ask me to go on and I finish it.");
+
+function noteText(note) {
+  const partial = /^plan_partial:(\d+):(\d+)(?::(.*))?$/.exec(note || "");
+  if (partial) {
+    const [written, weeks] = [Number(partial[1]), Number(partial[2])];
+    const why = NOTES[partial[3]] ? `${t(NOTES[partial[3]])} ` : "";
+    return why + t(PLAN_PARTIAL, { written, weeks, missing: weeks - written });
+  }
+  return NOTES[note] ? t(NOTES[note]) : "";
+}
 
 const FUNCTION_TITLES = { plan: N("Make my plan") };
 // The model level an answer ran on (#382 step 3c), in its cost line.
@@ -218,7 +233,7 @@ function messageNode(message) {
       node.append(slot);
     }
   }
-  if (!mine && message.note && NOTES[message.note]) node.append(el("p", "sub chat-note", t(NOTES[message.note])));
+  if (!mine && noteText(message.note)) node.append(el("p", "sub chat-note", noteText(message.note)));
   if (!mine && message.status === "running" && !message.text) {
     doingLine.hidden = false;
     doingLine.textContent = t("Thinking…");
@@ -471,7 +486,7 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
         if (stick) toBottom();
       }
       setBusy(false);
-      say(message?.status === "done" ? t("The AI coach answered.") : t(NOTES[message?.note] || ""));
+      say(message?.status === "done" ? t("The AI coach answered.") : noteText(message?.note));
     });
     source.addEventListener("error", () => {
       // The browser tries again by itself; a closed stream means the turn is over: read it.

@@ -198,8 +198,9 @@ def start_update(rt) -> dict[str, Any]:
         raise ValueError(updater.how(kind) or "This server can't update itself from here.")
     if unit["running"]:
         raise ValueError("An update is already running.")
-    running = rt.jobs.counts().get("running", 0)
-    if running:
+    from vibesynergy.sync.worker import blocking_job
+
+    if blocking_job(rt.jobs):
         raise ValueError("A job is running; try again when it has finished.")
     news = updates()
     if news is not None and not news["behind"]:

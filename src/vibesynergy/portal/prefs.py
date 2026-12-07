@@ -241,6 +241,18 @@ def _plan_builder(value: Any) -> dict[str, Any]:
     return plan_builder.validate(value)
 
 
+def _exercise_pictures(value: Any) -> str:
+    """The picture set the exercise library shows (#300): a set id, or ``none``. A set that
+    is not installed falls back to the first installed one when read."""
+    from vibesynergy.query import exercise_pictures
+
+    if not isinstance(value, str) or not (
+        value == exercise_pictures.NONE or exercise_pictures.SET_ID.match(value)
+    ):
+        raise ValueError("exercise_pictures: a picture set id, or none")
+    return value
+
+
 def _athlete_name(value: Any) -> str:
     """How the coach names the athlete; one to forty characters."""
     if not isinstance(value, str) or not 1 <= len(value.strip()) <= 40:
@@ -291,4 +303,9 @@ VALIDATORS = {
     "daily_advice": lambda value: _one_of(value, "daily_advice", ("ai", "rules", "off")),
     # Where the calendar's weather forecast is for; absent = where you last trained outside.
     "weather_location": _weather_location,
+    # The exercise library's picture set (#300): a set id or "none"; absent = the first one.
+    "exercise_pictures": _exercise_pictures,
+    # An exercise the chosen set lacks takes its pictures from another installed set;
+    # absent = on.
+    "exercise_pictures_fill": lambda value: _bool(value, "exercise_pictures_fill"),
 }

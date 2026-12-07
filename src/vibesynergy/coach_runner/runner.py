@@ -5,9 +5,11 @@ evening and weekly jobs, the event id for an insight. A finished row is never ru
 crash or a transient API error leaves it retryable once (``MAX_ATTEMPTS``). Usage and cost
 are written after every model turn, so the monthly total also counts a run that died.
 
-Budget: ``max_turns`` and ``max_output_tokens`` per run, and the monthly cap. The cap is
-checked before every turn; at 80 % and 100 % of it VibeSynergy warns once per month by mail
-and in the log, and at 100 % runs stop until the next month or a higher cap.
+Budget: no token limit of its own (#382 step 3c; ``max_output_tokens`` in config.toml sets a
+total), the loop guard (``guards``), ``max_turns`` as a last-resort backstop, and the monthly
+cap. The cap is read fresh before every model call; at 80 % and 100 % of it VibeSynergy
+warns once per month by mail and in the log, and at 100 % runs stop until the next month or
+a higher cap.
 
 Logging: INFO only says which job ran, how it ended, tokens and cost. Prompts, replies,
 tool arguments and results never go to the log or the audit log.
@@ -31,6 +33,7 @@ from vibesynergy.coach_runner import (
     contact,
     context,
     contract,
+    guards,
     pricing,
     prompts,
     registry,
@@ -38,6 +41,7 @@ from vibesynergy.coach_runner import (
 )
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import (
+    CONTEXT_FULL,
     PLAN,
     AnthropicClient,
     ModelClient,
@@ -71,6 +75,30 @@ ACTOR = "coach_runner"
 RUNNER_AUTHOR = "client:coach-runner"
 ENTRY_TYPES = registry.entry_types()
 CHAT_TASK = "chat"
+
+
+# A response cut at the model's output limit (#382 step 3c) is never kept as if it were
+# whole: text goes on in the next turn, a cut tool call is redone in smaller steps (both
+# bounded, ``guards``), and a run that still ends on a cut, before any of its tools wrote
+# anything, fails to be retried.
+NOTE_GO_ON = (
+    "(Je antwoord werd afgebroken omdat het te lang werd. Ga precies verder waar het ophield, "
+    "zonder te herhalen wat er al staat.)"
+)
+NOTE_SMALLER_STEPS = (
+    "(Je vorige stap werd afgebroken omdat de tool-aanroep te groot werd en is niet "
+    "uitgevoerd. Doe hetzelfde in kleinere stappen, met meer aanroepen die elk minder "
+    "schrijven.)"
+)
+
+CUT_NOTES = (NOTE_GO_ON, NOTE_SMALLER_STEPS)
+
+
+def with_note(message: dict[str, Any], note: str) -> dict[str, Any]:
+    """A user message (the start, or tool results) with a short note added."""
+    content = message.get("content")
+    blocks = [{"type": "text", "text": content}] if isinstance(content, str) else list(content)
+    return {**message, "content": [*blocks, {"type": "text", "text": note}]}
 
 
 class RunnerError(Exception):
@@ -1052,8 +1080,11 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
     totals = {k: row[f"{k}_tokens"] for k in pricing.COUNTERS}
     cost = float(row["cost_usd"])
     turns = int(row["turns"])
-    month_before = usage(rt)["cost_usd"] - cost  # other runs this month
     stop: str | None = None
+    guard = guards.LoopGuard(box.is_write)
+    continued = 0  # continuations of the answer being written
+    ended_cut = False  # the run ended on a response cut at the model's limit
+    last_read = 0  # what the last call read: the context window's use
 
     def stopped() -> bool:
         """A newer change interrupted this replan run (#267): asked before every model
@@ -1064,50 +1095,15 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
 
         return replan.cancelled(rt, row["run_key"])
 
-    for _ in range(cfg.max_turns):
-        if stopped():
-            stop = "interrupted"
-            break
-        left = cfg.max_output_tokens - totals["output"]
-        if left <= 0:
-            stop = "max_output_tokens"
-            break
-        if month_before + cost >= cfg.monthly_cap_usd:
-            stop = "monthly_cap"
-            break
-        request = {
-            "model": model_name,
-            "max_tokens": min(runner_settings.RESPONSE_MAX_TOKENS, left),
-            "system": system,
-            "tools": tools,
-            "messages": messages,
-            # Thinking, the reasoning level and prompt caching where the provider has them.
-            **options,
-        }
-        budget = (request.get("thinking") or {}).get("budget_tokens")
-        if budget and budget >= request["max_tokens"]:
-            # A thinking budget must stay below max_tokens; near the run's end, none.
-            request.pop("thinking")
-        # When the prefix was last used: its cache lifetime runs from here (keep warm).
-        harness["cache"]["last_call"] = utc_now().isoformat()
-        try:
-            response = model.create(request)
-        except ModelError as exc:
-            raise RunnerError(str(exc), retry=exc.retry) from exc
-        counts = pricing.tokens(response.get("usage"))
-        if "first_turn" not in harness["cache"]:
-            # Read and written on the first turn: a read here is a warm prefix.
-            harness["cache"]["first_turn"] = {
-                "read": counts["cache_read"],
-                "write": counts["cache_write"],
-            }
+    def count(found: Any) -> dict[str, int]:
+        nonlocal cost
+        counts = pricing.tokens(found)
         for key in pricing.COUNTERS:
             totals[key] += counts[key]
         cost += run_cost(provider, model, counts, model_name)
-        if getattr(model, "billing", None) == PLAN:
-            harness["billing"] = PLAN  # the run log says "included in your plan"
-        turns += 1
-        stop = response.get("stop_reason")
+        return counts
+
+    def saved(stop_reason: str | None) -> None:
         _save(
             rt,
             row["id"],
@@ -1117,27 +1113,108 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             cache_write_tokens=totals["cache_write"],
             cache_read_tokens=totals["cache_read"],
             cost_usd=round(cost, 6),
-            stop_reason=stop,
+            stop_reason=stop_reason,
             harness=harness,
         )
+
+    for _ in range(cfg.max_turns):  # a last-resort backstop, far beyond normal use
+        if stopped():
+            stop = "interrupted"
+            break
+        if cfg.max_output_tokens is not None and totals["output"] >= cfg.max_output_tokens:
+            stop = "max_output_tokens"  # only when config.toml sets a total
+            break
+        # Read fresh before every call: runs and chat turns in parallel spend too.
+        if usage(rt)["cost_usd"] >= cfg.monthly_cap_usd:
+            stop = "monthly_cap"
+            break
+        request = {
+            "model": model_name,
+            "system": system,
+            "tools": tools,
+            "messages": messages,
+            # Thinking, the reasoning level and prompt caching where the provider has them.
+            **options,
+        }
+        room = guards.context_left(rt, provider, model_name, last_read, messages)
+        limit = guards.response_limit(rt, provider, model_name, context_left=room)
+        if limit:
+            request["max_tokens"] = limit  # the model's own limit, never a cap of ours
+        guards.fit_thinking(request)
+        # When the prefix was last used: its cache lifetime runs from here (keep warm).
+        harness["cache"]["last_call"] = utc_now().isoformat()
+        try:
+            response = guards.create(model.create, request, (provider, model_name))
+        except ModelError as exc:
+            if exc.usage:  # what the call spent, or a high estimate when that is unknown
+                count(exc.usage)
+                turns += 1
+                if exc.cost_unknown:
+                    harness["cost_unknown"] = True
+                saved("error")
+            if guard.wrote:
+                # Its tools already wrote: what they made stands; never run again whole.
+                harness["error"] = str(exc)[:300]
+                stop = "context_full" if exc.context else "error"
+                break
+            raise RunnerError(str(exc), retry=exc.retry and not exc.context) from exc
+        counts = count(response.get("usage"))
+        last_read = counts["input"] + counts["cache_write"] + counts["cache_read"]
+        if "first_turn" not in harness["cache"]:
+            # Read and written on the first turn: a read here is a warm prefix.
+            harness["cache"]["first_turn"] = {
+                "read": counts["cache_read"],
+                "write": counts["cache_write"],
+            }
+        if getattr(model, "billing", None) == PLAN:
+            harness["billing"] = PLAN  # the run log says "included in your plan"
+        turns += 1
+        stop = response.get("stop_reason")
+        saved(stop)
         content = response.get("content") or []
+        uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+        if stop == CONTEXT_FULL:
+            ended_cut = True
+            break
+        if stop == "max_tokens" and uses:
+            # Cut inside a tool call: its input is incomplete and is never run or sent back.
+            guard.cuts += 1
+            harness["cut_retries"] = harness.get("cut_retries", 0) + 1
+            if guard.cuts >= guards.CUTS_LIMIT:
+                harness["guard"] = "cut_tool_calls"
+                ended_cut = True
+                break
+            messages.append(with_note(messages.pop(), NOTE_SMALLER_STEPS))
+            continue
+        guard.cuts = 0
         messages.append({"role": "assistant", "content": content})
         if stop == "refusal":
             raise RunnerError("the model declined this run", retry=False)
         if stop == "pause_turn":
             continue
-        uses = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_use"]
+        if stop == "max_tokens":
+            # Cut inside text: it goes on in the next turn until it is whole.
+            continued += 1
+            harness["continuations"] = harness.get("continuations", 0) + 1
+            if continued > guards.CONTINUATIONS_LIMIT:
+                harness["guard"] = "continuations"
+                ended_cut = True
+                break
+            messages.append({"role": "user", "content": [{"type": "text", "text": NOTE_GO_ON}]})
+            continue
+        continued = 0
         if stop != "tool_use" or not uses:
             break
-        if totals["output"] >= cfg.max_output_tokens:
-            stop = "max_output_tokens"
-            break
         results = []
+        tripped = None
+        guard.start_round()
         for block in uses:
             if stopped():
                 stop = "interrupted"
                 break
-            text, is_error = box.call(block.get("name", ""), block.get("input"))
+            name, arguments = block.get("name", ""), block.get("input")
+            text, is_error = box.call(name, arguments)
+            tripped = guard.tool(name, arguments, text, is_error) or tripped
             results.append(
                 {
                     "type": "tool_result",
@@ -1148,9 +1225,27 @@ def _loop(rt, cfg, row, job, for_date, payload, client, started) -> RunResult:
             )
         if stop == "interrupted":
             break
+        tripped = tripped or guard.end_round()
+        if tripped:
+            harness["guard"] = tripped
+            stop = "loop"
+            break
         messages.append({"role": "user", "content": results})
     else:
         stop = "max_turns"
+    if stop == "max_turns" and messages[-1]["role"] == "user":
+        last = messages[-1]["content"]
+        if isinstance(last, list) and last and last[-1].get("text") in CUT_NOTES:
+            ended_cut = True  # the backstop came right after a cut
+    if ended_cut:
+        harness["ended_cut"] = True
+        _save(rt, row["id"], harness=harness)
+        if not guard.wrote:
+            # Nothing made yet and the answer is not whole: not complete, so retried.
+            if stop == CONTEXT_FULL:  # the same again would not fit either
+                raise RunnerError("the run's context window ran full", retry=False)
+            raise RunnerError("the run ended on a response cut at the model's limit", retry=True)
+        stop = stop if stop == CONTEXT_FULL else "cut"
     log.debug("coach runner %s tools used: %s", job, ", ".join(box.calls))
     result = RunResult(status="done", run_id=row["id"], cost_usd=cost, turns=turns, stop=stop)
     finished = utc_now()

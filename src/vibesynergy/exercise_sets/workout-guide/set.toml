@@ -1,0 +1,373 @@
+id = "workout-guide"
+name = "Workout Guide line drawings"
+licence = "CC BY-SA 4.0"
+licence_url = "https://creativecommons.org/licenses/by-sa/4.0/"
+credit = "Bryl Lim, Workout Guide (recoloured)"
+source_url = "https://github.com/bryllim/workout-guide/tree/aac599224bb9780305239607ef98540b7e0ce389/packages/workout-guide/assets"
+version = "1.0.0 (aac5992)"
+style = "Line drawings on a transparent background, recoloured dark for light paper; start and end position where the set has both"
+
+[[exercises.goblet_squat]]
+file = "goblet_squat-1.svg"
+alt.nl = "Rechtop staan met een dumbbell voor de borst"
+alt.en = "Standing tall with a dumbbell at the chest"
+
+[[exercises.goblet_squat]]
+file = "goblet_squat-2.svg"
+alt.nl = "Diep gezakt met het gewicht voor de borst, knieën boven de tenen"
+alt.en = "Squatting deep with the weight at the chest, knees over the toes"
+
+[[exercises.back_squat]]
+file = "back_squat-1.svg"
+alt.nl = "Rechtop staan met de stang op de bovenrug"
+alt.en = "Standing tall with the bar on the upper back"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.back_squat]]
+file = "back_squat-2.svg"
+alt.nl = "Gezakt met de stang op de bovenrug, rug recht"
+alt.en = "Squatting down with the bar on the upper back, back straight"
+
+[[exercises.romanian_deadlift]]
+file = "romanian_deadlift-1.svg"
+alt.nl = "Rechtop staan met de stang voor de bovenbenen"
+alt.en = "Standing tall with the bar in front of the thighs"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.romanian_deadlift]]
+file = "romanian_deadlift-2.svg"
+alt.nl = "Vanuit de heupen voorover gebogen, stang langs de benen omlaag"
+alt.en = "Hinged forward at the hips, the bar lowered along the legs"
+
+[[exercises.step_up]]
+file = "step_up-1.svg"
+alt.nl = "Eén voet op de bank, dumbbells in de handen"
+alt.en = "One foot on the bench, dumbbells in the hands"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.step_up]]
+file = "step_up-2.svg"
+alt.nl = "Rechtop staan op de bank"
+alt.en = "Standing tall on the bench"
+
+[[exercises.bulgarian_split_squat]]
+file = "bulgarian_split_squat-1.svg"
+alt.nl = "Achterste voet op de bank, rechtop met dumbbells"
+alt.en = "Rear foot on the bench, upright with dumbbells"
+
+[[exercises.bulgarian_split_squat]]
+file = "bulgarian_split_squat-2.svg"
+alt.nl = "Gezakt in de split squat, achterste voet op de bank"
+alt.en = "Lowered into the split squat, rear foot on the bench"
+
+[[exercises.walking_lunge]]
+file = "walking_lunge-1.svg"
+alt.nl = "Uitvalspas met dumbbells, achterste knie bijna op de grond"
+alt.en = "Lunge with dumbbells, rear knee close to the floor"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.hip_thrust]]
+file = "hip_thrust-1.svg"
+alt.nl = "Bovenrug tegen de bank, stang op de heupen, heupen laag"
+alt.en = "Upper back against the bench, bar on the hips, hips low"
+
+[[exercises.hip_thrust]]
+file = "hip_thrust-2.svg"
+alt.nl = "Heupen omhooggeduwd tot een rechte lijn van knieën tot schouders"
+alt.en = "Hips pushed up to a straight line from knees to shoulders"
+
+[[exercises.lat_pulldown]]
+file = "lat_pulldown-1.svg"
+alt.nl = "Zittend, armen gestrekt naar de stang boven je"
+alt.en = "Seated, arms reaching up to the bar"
+
+[[exercises.lat_pulldown]]
+file = "lat_pulldown-2.svg"
+alt.nl = "Stang naar de bovenborst getrokken"
+alt.en = "Bar pulled down to the upper chest"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.inverted_row]]
+file = "inverted_row-1.svg"
+alt.nl = "Onder de stang hangend, armen gestrekt, hielen op de grond"
+alt.en = "Hanging under the bar, arms straight, heels on the floor"
+
+[[exercises.inverted_row]]
+file = "inverted_row-2.svg"
+alt.nl = "Borst naar de stang getrokken, lichaam recht"
+alt.en = "Chest pulled to the bar, body straight"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.push_up]]
+file = "push_up-1.svg"
+alt.nl = "Opdrukhouding met gestrekte armen, lichaam in één lijn"
+alt.en = "Push-up position with straight arms, body in one line"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.push_up]]
+file = "push_up-2.svg"
+alt.nl = "Gezakt tot de borst dicht bij de grond"
+alt.en = "Lowered until the chest is close to the floor"
+
+[[exercises.calf_raise]]
+file = "calf_raise-1.svg"
+alt.nl = "Staand met steun voor de handen, klaar om op de tenen te komen"
+alt.en = "Standing with the hands on a support, ready to rise onto the toes"
+
+[[exercises.seated_calf_raise]]
+file = "seated_calf_raise-1.svg"
+alt.nl = "Zittend met gewicht op de knieën, voorvoeten op een verhoging"
+alt.en = "Seated with weight on the knees, balls of the feet on a raised edge"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.single_leg_calf_raise]]
+file = "single_leg_calf_raise-1.svg"
+alt.nl = "Op één been staand met een hand aan een steun"
+alt.en = "Standing on one leg with a hand on a support"
+
+[[exercises.hanging_knee_raise]]
+file = "hanging_knee_raise-1.svg"
+alt.nl = "Hangend aan de stang, benen gestrekt"
+alt.en = "Hanging from the bar, legs straight"
+
+[[exercises.hanging_knee_raise]]
+file = "hanging_knee_raise-2.svg"
+alt.nl = "Knieën opgetrokken naar de borst"
+alt.en = "Knees pulled up towards the chest"
+
+[[exercises.plank]]
+file = "plank-1.svg"
+alt.nl = "Plank op de onderarmen, lichaam in één lijn van hoofd tot hielen"
+alt.en = "Forearm plank, body in one line from head to heels"
+
+[[exercises.side_plank]]
+file = "side_plank-1.svg"
+alt.nl = "Zijplank op één onderarm, heupen hoog"
+alt.en = "Side plank on one forearm, hips high"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.plank_shoulder_tap]]
+file = "plank_shoulder_tap-1.svg"
+alt.nl = "Hoge plank op gestrekte armen"
+alt.en = "High plank on straight arms"
+
+[[exercises.plank_shoulder_tap]]
+file = "plank_shoulder_tap-2.svg"
+alt.nl = "Eén hand tikt de andere schouder aan, heupen stil"
+alt.en = "One hand taps the other shoulder, hips still"
+
+[[exercises.dead_bug]]
+file = "dead_bug-1.svg"
+alt.nl = "Op de rug, armen omhoog, knieën gebogen boven de heupen"
+alt.en = "On the back, arms up, knees bent over the hips"
+
+[[exercises.dead_bug]]
+file = "dead_bug-2.svg"
+alt.nl = "Arm en tegenovergesteld been uitgestrekt, onderrug op de grond"
+alt.en = "Arm and opposite leg stretched out, lower back on the floor"
+
+[[exercises.bird_dog]]
+file = "bird_dog-1.svg"
+alt.nl = "Op handen en knieën, rug recht"
+alt.en = "On hands and knees, back straight"
+
+[[exercises.bird_dog]]
+file = "bird_dog-2.svg"
+alt.nl = "Arm en tegenovergesteld been gestrekt in één lijn"
+alt.en = "Arm and opposite leg stretched out in one line"
+
+[[exercises.pallof_hold]]
+file = "pallof_hold-1.svg"
+alt.nl = "Staand naast het anker, band met beide handen voor de borst"
+alt.en = "Standing side-on to the anchor, band held at the chest with both hands"
+
+[[exercises.russian_twist]]
+file = "russian_twist-1.svg"
+alt.nl = "Zittend, achterover leunend, gewicht voor de buik"
+alt.en = "Seated, leaning back, weight in front of the belly"
+
+[[exercises.russian_twist]]
+file = "russian_twist-2.svg"
+alt.nl = "Romp en gewicht naar één kant gedraaid"
+alt.en = "Trunk and weight turned to one side"
+
+[[exercises.hollow_rock]]
+file = "hollow_rock-1.svg"
+alt.nl = "Holle houding: armen en benen gestrekt van de grond, onderrug laag"
+alt.en = "Hollow position: arms and legs stretched off the floor, lower back down"
+
+[[exercises.flutter_kicks]]
+file = "flutter_kicks-1.svg"
+alt.nl = "Op de rug, gestrekte benen om en om op en neer"
+alt.en = "On the back, straight legs kicking up and down in turn"
+
+[[exercises.superman]]
+file = "superman-1.svg"
+alt.nl = "Op de buik, armen en benen gestrekt van de grond"
+alt.en = "On the front, arms and legs stretched off the floor"
+
+[[exercises.glute_bridge]]
+file = "glute_bridge-1.svg"
+alt.nl = "Op de rug, knieën gebogen, voeten plat"
+alt.en = "On the back, knees bent, feet flat"
+
+[[exercises.glute_bridge]]
+file = "glute_bridge-2.svg"
+alt.nl = "Heupen omhoog in een rechte lijn van knieën tot schouders"
+alt.en = "Hips up in a straight line from knees to shoulders"
+credit = "Bryl Lim, Workout Guide, after Everkinetic (recoloured)"
+
+[[exercises.single_leg_glute_bridge]]
+file = "single_leg_glute_bridge-1.svg"
+alt.nl = "Op de rug, één been gestrekt omhoog"
+alt.en = "On the back, one leg stretched up"
+
+[[exercises.single_leg_glute_bridge]]
+file = "single_leg_glute_bridge-2.svg"
+alt.nl = "Heupen omhoog op één been"
+alt.en = "Hips up on one leg"
+
+[[exercises.marching_glute_bridge]]
+file = "marching_glute_bridge-1.svg"
+alt.nl = "In de heupbrug op twee voeten"
+alt.en = "In the glute bridge on both feet"
+
+[[exercises.marching_glute_bridge]]
+file = "marching_glute_bridge-2.svg"
+alt.nl = "Eén knie opgetild, heupen blijven hoog"
+alt.en = "One knee lifted, hips stay high"
+
+[[exercises.clamshell]]
+file = "clamshell-1.svg"
+alt.nl = "Op de zij, knieën gebogen en tegen elkaar, band om de benen"
+alt.en = "On the side, knees bent and together, band around the legs"
+
+[[exercises.clamshell]]
+file = "clamshell-2.svg"
+alt.nl = "Bovenste knie open, voeten blijven tegen elkaar"
+alt.en = "Top knee opened, feet stay together"
+
+[[exercises.side_lying_leg_raise]]
+file = "side_lying_leg_raise-1.svg"
+alt.nl = "Op de zij, benen gestrekt op elkaar"
+alt.en = "On the side, legs straight and stacked"
+
+[[exercises.side_lying_leg_raise]]
+file = "side_lying_leg_raise-2.svg"
+alt.nl = "Bovenste been gestrekt opgetild"
+alt.en = "Top leg lifted, straight"
+
+[[exercises.lateral_band_walk]]
+file = "lateral_band_walk-1.svg"
+alt.nl = "Licht gebogen knieën, band om de benen"
+alt.en = "Knees slightly bent, band around the legs"
+
+[[exercises.lateral_band_walk]]
+file = "lateral_band_walk-2.svg"
+alt.nl = "Zijwaartse stap tegen de band in"
+alt.en = "A side step against the band"
+
+[[exercises.half_kneeling_hip_flexor]]
+file = "half_kneeling_hip_flexor-1.svg"
+alt.nl = "Op één knie, heup naar voren geduwd, romp rechtop"
+alt.en = "On one knee, hip pushed forward, trunk upright"
+
+[[exercises.standing_hamstring]]
+file = "standing_hamstring-1.svg"
+alt.nl = "Hiel op een verhoging, been gestrekt, vanuit de heup voorover"
+alt.en = "Heel on a raised edge, leg straight, leaning forward from the hip"
+
+[[exercises.calf_wall_stretch]]
+file = "calf_wall_stretch-1.svg"
+alt.nl = "Handen tegen de muur, achterste been gestrekt, hiel op de grond"
+alt.en = "Hands on the wall, back leg straight, heel on the floor"
+
+[[exercises.cat_cow]]
+file = "cat_cow-1.svg"
+alt.nl = "Op handen en knieën, rug bol (kat)"
+alt.en = "On hands and knees, back rounded (cat)"
+
+[[exercises.cat_cow]]
+file = "cat_cow-2.svg"
+alt.nl = "Op handen en knieën, rug hol en blik omhoog (koe)"
+alt.en = "On hands and knees, back arched and eyes up (cow)"
+
+[[exercises.doorway_pec_stretch]]
+file = "doorway_pec_stretch-1.svg"
+alt.nl = "Onderarmen tegen de deurpost, borst naar voren"
+alt.en = "Forearms on the door frame, chest leaning through"
+
+[[exercises.childs_pose]]
+file = "childs_pose-1.svg"
+alt.nl = "Op handen en knieën"
+alt.en = "On hands and knees"
+
+[[exercises.childs_pose]]
+file = "childs_pose-2.svg"
+alt.nl = "Billen naar de hielen, armen ver naar voren"
+alt.en = "Hips back to the heels, arms stretched far forward"
+
+[[exercises.lunge_spinal_twist]]
+file = "lunge_spinal_twist-1.svg"
+alt.nl = "Diepe uitvalspas, handen naast de voorste voet"
+alt.en = "Deep lunge, hands beside the front foot"
+
+[[exercises.lunge_spinal_twist]]
+file = "lunge_spinal_twist-2.svg"
+alt.nl = "Romp gedraaid, arm omhoog naar het plafond"
+alt.en = "Trunk turned, arm reaching up to the ceiling"
+
+[[exercises.inchworm]]
+file = "inchworm-1.svg"
+alt.nl = "Van voorover gebogen staan met de handen naar voren lopen tot een plank"
+alt.en = "From a forward fold, walking the hands out to a plank"
+
+[[exercises.leg_swing_front_back]]
+file = "leg_swing_front_back-1.svg"
+alt.nl = "Hand aan een steun, been naar voren gezwaaid"
+alt.en = "Hand on a support, leg swung forward"
+
+[[exercises.leg_swing_front_back]]
+file = "leg_swing_front_back-2.svg"
+alt.nl = "Been naar achteren gezwaaid"
+alt.en = "Leg swung back"
+
+[[exercises.elbow_to_foot_lunge]]
+file = "elbow_to_foot_lunge-1.svg"
+alt.nl = "Diepe uitvalspas, elleboog omlaag naar de binnenkant van de voorste voet"
+alt.en = "Deep lunge, elbow down to the inside of the front foot"
+
+[[exercises.quadruped_hip_extension]]
+file = "quadruped_hip_extension-1.svg"
+alt.nl = "Op handen en knieën, rug recht"
+alt.en = "On hands and knees, back straight"
+
+[[exercises.quadruped_hip_extension]]
+file = "quadruped_hip_extension-2.svg"
+alt.nl = "Eén gebogen been naar achteren en omhoog gedrukt"
+alt.en = "One bent leg pushed back and up"
+
+[[exercises.arm_circles]]
+file = "arm_circles-1.svg"
+alt.nl = "Armen zijwaarts gestrekt, kleine cirkels draaien"
+alt.en = "Arms stretched out to the sides, drawing small circles"
+
+[[exercises.band_pull_apart]]
+file = "band_pull_apart-1.svg"
+alt.nl = "Band op schouderhoogte voor je, armen gestrekt"
+alt.en = "Band at shoulder height in front, arms straight"
+
+[[exercises.band_pull_apart]]
+file = "band_pull_apart-2.svg"
+alt.nl = "Band uit elkaar getrokken tot de borst"
+alt.en = "Band pulled apart to the chest"
+
+[[exercises.y_raise]]
+file = "y_raise-1.svg"
+alt.nl = "Op de buik, armen naast het hoofd op de grond"
+alt.en = "On the front, arms beside the head on the floor"
+
+[[exercises.y_raise]]
+file = "y_raise-2.svg"
+alt.nl = "Armen in een Y van de grond getild"
+alt.en = "Arms lifted off the floor in a Y"
