@@ -17,9 +17,14 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
-from collections.abc import Collection
+import threading
+import time
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Engine, and_, delete, func, insert, or_, select, update
@@ -413,10 +418,71 @@ def revision_in_progress(engine: Engine, now: Any = None) -> bool:
     return found is not None
 
 
+MIRROR_WAIT = 600.0  # seconds a mirror run waits for another one before it gives up
+
+
+class MirrorBusy(RuntimeError):
+    """Another mirror run held the lock for longer than ``MIRROR_WAIT``."""
+
+
+_local_mirror = threading.Lock()  # an engine without a database file (tests in memory)
+
+
+def _lock_path(engine: Engine) -> Path | None:
+    database = engine.url.database or ""
+    if engine.url.get_backend_name() != "sqlite" or database in ("", ":memory:"):
+        return None
+    if database.startswith("file:"):
+        database = database[len("file:") :].split("?", 1)[0]
+    path = Path(database)
+    return path.with_name(path.name + ".mirror.lock")
+
+
+@contextmanager
+def mirror_lock(engine: Engine, wait: float | None = None) -> Iterator[None]:
+    """One mirror run at a time (#312): the mirror after a sync, the queued mirror job and
+    ``vibesynergy plan mirror`` share this lock, across threads and processes, so two runs
+    never create the same workout. A run waits for the other one; after ``wait`` seconds it
+    raises ``MirrorBusy`` (a queued job is tried again). ``wait`` defaults to ``MIRROR_WAIT``."""
+    wait = MIRROR_WAIT if wait is None else wait
+    deadline = time.monotonic() + wait
+    path = _lock_path(engine)
+    if path is None:
+        if not _local_mirror.acquire(timeout=max(wait, 0)):
+            raise MirrorBusy("another plan mirror run is still busy")
+        try:
+            yield
+        finally:
+            _local_mirror.release()
+        return
+    import fcntl
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(fd, "a") as stream:
+        while True:
+            try:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise MirrorBusy("another plan mirror run is still busy") from None
+                time.sleep(0.2)
+        try:
+            yield
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
+
+
 def run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
     """Mirror the current plan, and the races and events (``race_mirror``, #91), to
     intervals.icu now. Races are copied with or without a plan; nothing happens while
-    intervals.icu is not set up."""
+    intervals.icu is not set up. One run at a time (``mirror_lock``)."""
+    with mirror_lock(engine):
+        return _run_mirror(engine, settings)
+
+
+def _run_mirror(engine: Engine, settings: Any = None) -> dict[str, Any] | None:
     from vibesynergy.sources.intervals_icu import credentials
     from vibesynergy.sources.intervals_icu.client import IntervalsIcuClient
 
@@ -1582,6 +1648,25 @@ def _mirror_skipped(
     return removed
 
 
+def _link_session(conn: Any, session_id: str, remote_id: str, version: str | None, fp: str) -> None:
+    """The session's link to its intervals.icu copy, replacing an older one."""
+    conn.execute(
+        delete(plan_link).where(
+            plan_link.c.session_id == session_id, plan_link.c.target == "intervals"
+        )
+    )
+    conn.execute(
+        insert(plan_link).values(
+            session_id=session_id,
+            target="intervals",
+            remote_id=remote_id,
+            remote_version=version,
+            fingerprint=fp,
+            synced_at=utc_now(),
+        )
+    )
+
+
 MIRROR_AUTHOR = "VibeSynergy"  # who the mirror's copies are written as
 COPY_FAILED = "mirror.failed"  # the audit action of a session intervals.icu did not take
 
@@ -1704,6 +1789,7 @@ def mirror(
         "put_back": [],
         "held": [],
         "later": 0,
+        "adopted": [],
     }
     if horizon_end is None:
         from vibesynergy.portal import prefs
@@ -1726,6 +1812,18 @@ def mirror(
             r.session_id: r
             for r in conn.execute(select(plan_link).where(plan_link.c.target == "intervals"))
         }
+        # Which linked copies are still in the cache, and the copies a run made before it
+        # could store their link (#312).
+        linked = [r.remote_id for r in links.values() if r.remote_id]
+        cached = set(
+            conn.execute(select(icu_event.c.id).where(icu_event.c.id.in_(linked))).scalars()
+        )
+        unlinked: dict[str, list[dict[str, Any]]] = {}
+        for r in conn.execute(
+            select(icu_event).where(icu_event.c.external_id.in_([s["id"] for s in sessions]))
+        ).mappings():
+            unlinked.setdefault(r["external_id"], []).append(dict(r))
+    today = utc_now().date()
     beyond: list[str] = []
     for s in sessions:
         if season_beyond(s, horizon_end):
@@ -1739,29 +1837,60 @@ def mirror(
         text = session_text(s)
         fp = fingerprint(s["date"], s["name"], s["sport"], text)
         link = links.get(s["id"])
-        if link and link.fingerprint == fp and s["id"] not in drifted:
+        remote_id = link.remote_id if link is not None and link.remote_id else None
+        # A linked copy no longer in the cache was likely removed in intervals.icu (#312).
+        # Past days drop out of the synced window, so only today and later are checked.
+        missing = bool(remote_id and remote_id not in cached and s["date"] >= today)
+        if remote_id is None and len(unlinked.get(s["id"], [])) == 1:
+            # Made by a run that stopped before it stored the link (#312): adopt that copy
+            # instead of creating a second one.
+            row = unlinked[s["id"]][0]
+            remote_id = str(row["id"])
+            there = fingerprint(
+                row["date"], row["name"], row["type"], _normalised(row["description"])
+            )
+            if there == fp:
+                if not dry_run:
+                    with engine.begin() as conn:
+                        _link_session(
+                            conn,
+                            s["id"],
+                            remote_id,
+                            icu_plan.version_token(row["updated"], row["raw"] or {}),
+                            fp,
+                        )
+                result["adopted"].append(s["id"])
+                continue
+        elif link and link.fingerprint == fp and s["id"] not in drifted and not missing:
             result["unchanged"] += 1
             continue
-        # Only the other app's change, not one of VibeSynergy's own: a put-back (#110).
-        restoring = bool(link and link.fingerprint == fp and s["id"] in drifted)
+        # Only the other app's change, not one of VibeSynergy's own: a put-back (#110). A
+        # copy removed there is one too.
+        restoring = bool(link and link.fingerprint == fp and (s["id"] in drifted or missing))
         if restoring and stopped:
             result["held"].append(s["id"])
             continue
         if dry_run:
-            result["updated" if link and link.remote_id else "created"].append(s["id"])
+            result["updated" if remote_id and not missing else "created"].append(s["id"])
             continue
         why = f"plan mirror: {s['name']}"
         try:
-            if link and link.remote_id:
+            if missing and remote_id:
+                if not icu_plan.gone(client, remote_id):
+                    # Still there, only not in the cache yet: the next sync brings it back.
+                    result["unchanged"] += 1
+                    continue
+                remote_id = None  # confirmed gone: create it again and link the new copy
+            if remote_id:
                 found = icu_plan.list_events(engine, s["date"], s["date"], "WORKOUT")
-                current = next((e for e in found if e["event_id"] == link.remote_id), None)
+                current = next((e for e in found if e["event_id"] == remote_id), None)
                 if current is None:  # moved: look it up by id across its old date
                     with engine.connect() as conn:
                         day = conn.execute(
-                            select(icu_event.c.date).where(icu_event.c.id == link.remote_id)
+                            select(icu_event.c.date).where(icu_event.c.id == remote_id)
                         ).scalar()
                     found = icu_plan.list_events(engine, day, day, "WORKOUT") if day else []
-                    current = next((e for e in found if e["event_id"] == link.remote_id), None)
+                    current = next((e for e in found if e["event_id"] == remote_id), None)
                 if current is None:
                     raise RuntimeError("intervals.icu event not in the cache")
                 done = icu_plan.update_event(
@@ -1775,21 +1904,11 @@ def mirror(
                         "type": s["sport"],
                         "start_date_local": f"{s['date'].isoformat()}T00:00:00",
                     },
-                    event_id=link.remote_id,
+                    event_id=remote_id,
                     author=author,
                     mirror_run=run,
                 )
                 result["updated"].append(s["id"])
-                if restoring:
-                    found_out = outside[s["id"]]
-                    put_back.append(
-                        {
-                            "item": s["id"],
-                            "name": s["name"],
-                            "changed_at": found_out.get("changed_at"),
-                            "writer": found_out.get("writer"),
-                        }
-                    )
             else:
                 external = s["id"] if ":icu:" not in s["id"] else None
                 done = icu_plan.create_event(
@@ -1807,27 +1926,23 @@ def mirror(
                     mirror_run=run,
                 )
                 result["created"].append(s["id"])
+            if restoring:
+                found_out = outside.get(s["id"], {})
+                put_back.append(
+                    {
+                        "item": s["id"],
+                        "name": s["name"],
+                        "changed_at": found_out.get("changed_at"),
+                        "writer": found_out.get("writer"),
+                    }
+                )
         except Exception as exc:  # one failed session must not stop the others
             error = str(exc)[:300]
             result["errors"].append({"session_id": s["id"], "error": error})
             _copy_failed(engine, s, link, error, author=author, run=run)
             continue
         with engine.begin() as conn:
-            conn.execute(
-                delete(plan_link).where(
-                    plan_link.c.session_id == s["id"], plan_link.c.target == "intervals"
-                )
-            )
-            conn.execute(
-                insert(plan_link).values(
-                    session_id=s["id"],
-                    target="intervals",
-                    remote_id=str(done.get("event_id")),
-                    remote_version=done.get("version"),
-                    fingerprint=fp,
-                    synced_at=utc_now(),
-                )
-            )
+            _link_session(conn, s["id"], str(done.get("event_id")), done.get("version"), fp)
     result["removed"] = _mirror_skipped(
         engine, client, plan_id, dry_run=dry_run, author=author, run=run, beyond=beyond
     )

@@ -31,6 +31,9 @@ The short "What changed" the portal shows after an update is in
   where, what was found, which knowledge-base rule or setting it rests on and whether it is
   worth a look or likely a problem. They inform and never block; a check that cannot be read
   reliably from a stored plan is listed as not checked, with why.
+- intervals.icu copy of the plan (#312): a workout the mirror made just before it stopped is
+  taken over instead of made a second time, a copy removed in intervals.icu comes back,
+  undoing the same change twice does it only once, and two mirror runs no longer overlap.
 - AI coach updates (#169): Settings → AI coach has a tick box "Limit updates to n per day",
   on by default with 10 (a number you saved before stays, ticked). Unticked there is no daily
   limit: only your monthly budget stops updates, and quick changes still join one update.
