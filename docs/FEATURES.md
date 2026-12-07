@@ -1071,6 +1071,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   page says so, and the texts keep syncing.
 - **Share links** (Settings → Sharing): read-only views of chosen pages, optionally with diary
   writing.
+- **The address share links use** (#231, Settings → System → Addresses): the public address
+  (`[server] public_url`, the default) or the own address (`canonical_url`), saved as
+  `[server] share_links = "public" | "own"`. Both addresses, also editable there (https,
+  no path, applied after a restart), serve every link without a login through the same
+  share guard and tile limit, so existing links keep working after a switch. Before saving,
+  an address that resolves only to a private or CGNAT range (or not at all) gets a warning;
+  the choice stays the athlete's. Settings → Sharing shows the address new links start
+  with. OAuth redirects, webhooks and the MCP endpoint stay on the public address. Install
+  without Tailscale: [INSTALL.md](../INSTALL.md#own-server-without-tailscale).
 
 ## Alerts
 
