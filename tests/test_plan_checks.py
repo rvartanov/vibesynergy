@@ -11,7 +11,7 @@ import json
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -290,6 +290,25 @@ def test_the_weeks_range_keeps_only_findings_in_it(kb) -> None:
 
 # --- the tool and the writes ------------------------------------------------------------------
 
+# A fixed Wednesday: tests never read the real date (a write on day + 1 or + 2 stays in its
+# week).
+FROZEN_NOW = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
+TODAY = FROZEN_NOW.date()
+
+
+@pytest.fixture
+def frozen(monkeypatch) -> None:
+    """Today is ``TODAY`` wherever the plan tools read it."""
+    from vibesynergy.core import timeutil
+    from vibesynergy.mcp import server
+    from vibesynergy.mcp.tools import orientation
+    from vibesynergy.query import plan_proposals
+
+    for module in (timeutil, server, orientation):
+        monkeypatch.setattr(module, "today_in", lambda _zone=None: TODAY)
+    for module in (timeutil, plan_proposals, plan_revision, plan_model):
+        monkeypatch.setattr(module, "utc_now", lambda: FROZEN_NOW)
+
 
 def _mcp(runtime: Any, client: str = "oa-own") -> Any:
     import anyio
@@ -321,7 +340,7 @@ def _mcp(runtime: Any, client: str = "oa-own") -> Any:
 def _hand_plan(runtime: Any) -> tuple[str, date]:
     """A plan with no builder settings and one hand-written session whose name says more
     minutes than its steps take, three weeks on."""
-    today = date.today()
+    today = TODAY
     pid = plan_model.create_plan(
         runtime.engine,
         name="Own plan",
@@ -344,7 +363,7 @@ def _hand_plan(runtime: Any) -> tuple[str, date]:
     return pid, day
 
 
-def test_the_plan_check_tool_on_the_whole_plan_a_range_and_a_revision(runtime) -> None:
+def test_the_plan_check_tool_on_the_whole_plan_a_range_and_a_revision(runtime, frozen) -> None:
     call = _mcp(runtime)
     _pid, day = _hand_plan(runtime)
     found = call("vibesynergy_plan_check")
@@ -364,8 +383,8 @@ def test_the_plan_check_tool_on_the_whole_plan_a_range_and_a_revision(runtime) -
         reason="made-up revision",
         author="athlete",
         cause={"kind": "build"},
-        today=date.today(),
-        horizon_end=date.today() + timedelta(days=8),
+        today=TODAY,
+        horizon_end=TODAY + timedelta(days=8),
         weeks=[],
         targets=[],
         sessions=[
@@ -383,7 +402,7 @@ def test_the_plan_check_tool_on_the_whole_plan_a_range_and_a_revision(runtime) -
     assert [f["where"]["date"] for f in by_revision["findings"]] == [other.isoformat()]
 
 
-def test_a_plan_write_returns_the_findings_of_its_week_and_refuses_nothing(runtime) -> None:
+def test_a_plan_write_returns_the_findings_of_its_week_and_refuses_nothing(runtime, frozen) -> None:
     call = _mcp(runtime)
     _pid, day = _hand_plan(runtime)
     other = day + timedelta(days=1)
@@ -415,7 +434,7 @@ def test_a_plan_write_returns_the_findings_of_its_week_and_refuses_nothing(runti
     )
 
 
-def test_the_tune_of_a_replan_run_returns_its_findings(runtime) -> None:
+def test_the_tune_of_a_replan_run_returns_its_findings(runtime, frozen) -> None:
     from vibesynergy.coach_runner import contract
 
     call = _mcp(runtime)
@@ -441,7 +460,7 @@ def test_the_tune_of_a_replan_run_returns_its_findings(runtime) -> None:
     assert {"Short run 45'", "Easy run 60'"} <= names
 
 
-def test_findings_never_stand_in_the_way_of_a_write(runtime, monkeypatch) -> None:
+def test_findings_never_stand_in_the_way_of_a_write(runtime, frozen, monkeypatch) -> None:
     call = _mcp(runtime)
     _pid, day = _hand_plan(runtime)
 
@@ -460,3 +479,100 @@ def test_findings_never_stand_in_the_way_of_a_write(runtime, monkeypatch) -> Non
     assert written.get("session_id")
     assert written["findings"]["findings"] == []
     assert "did not run" in written["findings"]["error"]
+
+
+def _session_on(runtime: Any, day: date) -> str:
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_session
+
+    with runtime.engine.connect() as conn:
+        return conn.execute(
+            select(plan_session.c.id).where(plan_session.c.date == day)
+        ).scalar_one()
+
+
+def test_a_tune_that_removes_a_session_checks_the_week_it_leaves(runtime, frozen) -> None:
+    from vibesynergy.coach_runner import contract
+
+    call = _mcp(runtime)
+    _pid, day = _hand_plan(runtime)
+    week = next(
+        f["where"]["week"]
+        for f in call("vibesynergy_plan_check")["findings"]
+        if f["where"].get("date") == day.isoformat()
+    )
+    plan_model.set_session(  # the week keeps a session after the removal
+        runtime.engine,
+        session_id=None,
+        day=day + timedelta(days=1),
+        name="Easy run 30'",
+        sport="Run",
+        description="Easy.\n\nMain set\n- 30m Z2 HR",
+        reason="made-up",
+        author="athlete",
+    )
+    token = contract.set_run({"task": "replan", "cause": {"kind": "replan"}})
+    try:
+        out = call(
+            "vibesynergy_revision_tune",
+            reason="made-up tune",
+            sessions=[{"session_id": _session_on(runtime, day), "remove": True}],
+        )
+    finally:
+        contract.reset_run(token)
+    assert out["findings"]["weeks"] == [week, week]
+    assert all(f["where"].get("date") != day.isoformat() for f in out["findings"]["findings"])
+
+
+def test_a_check_that_raises_is_named_in_not_checked(runtime, frozen, monkeypatch) -> None:
+    call = _mcp(runtime)
+    _pid, day = _hand_plan(runtime)
+
+    def _broken(*_args: Any) -> list[Any]:
+        raise RuntimeError("made-up failure")
+
+    monkeypatch.setattr(plan_invariants, "SEASON_CHECKS", (_broken,))
+    monkeypatch.setattr(plan_invariants, "workout_failures", _broken)
+    found = call("vibesynergy_plan_check")
+    errors = [item for item in found["not_checked"] if "error" in item]
+    assert {tuple(item["ids"]) for item in errors} == {("broken",), ("workout",)}
+    for item in errors:
+        assert item["error"] == "RuntimeError"
+        assert set(item["why"]) == {"en", "nl"} and item["why"]["en"] != item["why"]["nl"]
+        assert "made-up failure" not in json.dumps(item)
+    workout = next(item for item in errors if item["ids"] == ["workout"])
+    assert workout["sessions"][0]["date"] == day.isoformat()
+    assert found["findings"] == []
+
+
+def test_a_proposed_race_priority_and_stale_notes() -> None:
+    case = plan_checks.StoredCase(
+        id="p", method=None, sport="run", distance="", hours=(0.0, 5.0), rhythm=None,
+        taper=None, rest_days=(), fixed=(), chosen={}, season_races=(), start=TODAY,
+        race_date=None,
+    )  # fmt: skip
+    week = {"start": "2026-12-07", "sessions": [{"id": "s1", "date": "2026-12-09"}]}
+    race = {"title": "Made-up 10K", "date": date(2026, 12, 13), "priority": "B"}
+    stored = plan_checks.StoredPlan(
+        plan_id="p",
+        season={"weeks": [week]},
+        case=case,
+        plan=None,
+        races=[{**race, "proposed": True}, {**race, "title": "Set 5K", "proposed": False}],
+    )
+    (item,) = plan_checks._proposed(stored, {"race.day_free", "workout.adds_up"})
+    assert item["ids"] == ["race.day_free"]
+    assert [r["title"] for r in item["races"]] == ["Made-up 10K"]
+    assert plan_checks._proposed(stored, {"workout.adds_up"}) == []
+    notes = [
+        {"kind": "limits", "weeks": ["2026-11-30", "2026-12-07"]},
+        {"kind": "limits", "weeks": ["2026-11-30"]},
+        {"kind": "preference", "date": "2026-12-10"},
+        {"kind": "preference", "session_id": "gone"},
+        {"kind": "method", "text": "made-up"},
+    ]
+    assert plan_checks._current(notes, [week]) == [
+        {"kind": "limits", "weeks": ["2026-12-07"]},
+        {"kind": "method", "text": "made-up"},
+    ]

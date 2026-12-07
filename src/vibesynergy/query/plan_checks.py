@@ -199,6 +199,7 @@ class StoredPlan:
     weeks_without_kind: list[int] = field(default_factory=list)  # no phase or kind stored
     week_numbers: dict[str, int] = field(default_factory=dict)  # monday -> plan week n
     engine: Any = None
+    races: list[dict[str, Any]] = field(default_factory=list)  # with ``proposed``
 
 
 def _number(value: Any) -> float | None:
@@ -221,7 +222,7 @@ def _goal_day(chosen: dict[str, Any], races: list[dict[str, Any]]) -> date | Non
 
 def _season_races(engine: Any, chosen: dict[str, Any], start: date, end: date, kb: dict):
     """The races in the plan's span with their priority (stored, or the one VS proposes, as
-    the builder takes it), and the A race's day."""
+    the builder takes it; ``proposed`` marks the latter), and the A race's day."""
     from vibesynergy.query import race_blocks
     from vibesynergy.query import races as own_races
 
@@ -231,10 +232,11 @@ def _season_races(engine: Any, chosen: dict[str, Any], start: date, end: date, k
     out = []
     for r in found:
         priority = "A" if r["source_id"] == goal else r.get("priority")
+        proposed = priority is None
         priority = priority or race_blocks.propose(kb, r, goal_day)
         if priority is None:
             continue
-        out.append({**r, "priority": priority})
+        out.append({**r, "priority": priority, "proposed": proposed})
     return out, goal_day
 
 
@@ -255,9 +257,10 @@ def _method_phase(plan: Any, phase: str | None) -> str | None:
 def _week_roles(plan: Any, week: dict[str, Any], sport_choice: str) -> None:
     """Each session's role this week from its template (#382). The week's pattern says
     which roles it has and the method which template fills each. A template that fills one
-    role gives it; key roles that share a template go by date (key1 first); a template that
-    fills the long session and one easier role, with as many sessions as the pattern has
-    rows for it, gives the long role to the one session that is longer than the others.
+    role gives it to all its sessions that week; key roles that share a template go by date
+    (key1 first); a template that fills the long session and one easier role, with as many
+    sessions as the pattern has rows for it, gives the long role to the one session that is
+    longer than the others.
     Anything else stays unknown (None), as does every role of a week whose method phase or
     cycle kind is not known (the templates depend on them)."""
     from vibesynergy.query import plan_builder
@@ -488,7 +491,7 @@ def stored(
             without_hours.append(row["n"])
         numbers[week["start"]] = row["n"]
         weeks.append(week)
-    notes = _notes(engine, plan_id)
+    notes = _current(_notes(engine, plan_id), weeks)
     season = {
         "start": start.isoformat(),
         "race_date": goal_day.isoformat() if goal_day else None,
@@ -507,6 +510,7 @@ def stored(
         weeks_without_kind=without_kind,
         week_numbers=numbers,
         engine=engine,
+        races=races,
     )
 
 
@@ -602,6 +606,46 @@ def _notes(engine: Any, plan_id: str) -> list[dict[str, Any]]:
             ):
                 out.append(flag)
     return out
+
+
+def _current(notes: list[dict[str, Any]], weeks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The notes that still fit the stored plan: an older revision's note about a week, day
+    or session that is no longer in the plan does not name a finding of today's plan."""
+    starts = {w["start"] for w in weeks}
+    days = {s["date"] for w in weeks for s in w["sessions"]}
+    ids = {s["id"] for w in weeks for s in w["sessions"]}
+    out = []
+    for note in notes:
+        if isinstance(note.get("weeks"), list):
+            kept = [w for w in note["weeks"] if str(w)[:10] in starts]
+            if not kept:
+                continue
+            note = {**note, "weeks": kept}
+        if note.get("date") and str(note["date"])[:10] not in days:
+            continue
+        if note.get("session_id") and note["session_id"] not in ids:
+            continue
+        out.append(note)
+    return out
+
+
+def session_dates(engine: Any, ids: list[str]) -> list[str]:
+    """The stored days of these sessions (for a write that removes or moves them: the week
+    they leave is checked too). Never raises."""
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import plan_session
+
+    if not ids:
+        return []
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                select(plan_session.c.date).where(plan_session.c.id.in_(ids))
+            ).scalars()
+            return [d.isoformat() for d in rows if d]
+    except Exception:  # findings inform; they never stand in the way of a write
+        return []
 
 
 # --- the findings -------------------------------------------------------------------------
@@ -1222,7 +1266,7 @@ def plan_findings(
         try:
             raw += [(f, []) for f in fn(ctx, case, season, plan, kb)]
         except Exception as exc:  # a check that cannot read this plan: named, never raised
-            errors.append({"check": fn.__name__.strip("_"), "error": f"{type(exc).__name__}"})
+            errors.append(_error(fn.__name__.strip("_"), exc))
     # The workout checks depend on the session's text alone: once per text, and a finding
     # names the other days with the same text.
     texts: dict[tuple[Any, ...], list[tuple[Any, list[str]]]] = {}
@@ -1237,7 +1281,7 @@ def plan_findings(
                 texts[key] = [(f, []) for f in plan_invariants.workout_failures(ctx, case, s)]
             except Exception as exc:
                 texts[key] = []
-                errors.append({"check": "workout", "date": s["date"], "error": type(exc).__name__})
+                errors.append({**_error("workout", exc), "sessions": [_at(s)]})
             raw += texts[key]
     no_hours = {
         date for date, n in stored_plan.week_numbers.items() if n in stored_plan.weeks_without_hours
@@ -1287,9 +1331,46 @@ def plan_findings(
         "findings": out,
         "counts": {s: sum(1 for f in out if f["severity"] == s) for s in SEVERITIES},
         "checked": sorted(ok),
-        "not_checked": _not_checked(stored_plan, ok, weeks) + errors,
+        "not_checked": _not_checked(stored_plan, ok, weeks) + _proposed(stored_plan, ok) + errors,
         "note": NOTE,
     }
+
+
+ERROR_TEXT = "this check stopped with an error on this plan, so it did not run"
+PROPOSED_TEXT = (
+    "these races have no priority set; the checks used the priority VibeSynergy proposes"
+)
+# The checks that depend on a race's priority.
+RACE_CHECKS = (
+    "hard.per_week",
+    "race.day_free",
+    "race.easy_days",
+    "race.long_session",
+    "race.recovery",
+    "race.week_load",
+)
+
+
+def _error(check: str, exc: Exception) -> dict[str, Any]:
+    """A check that raised, in the same shape as the other not_checked items."""
+    return {"ids": [check], "why": _both(ERROR_TEXT), "error": type(exc).__name__}
+
+
+def _at(s: dict[str, Any]) -> dict[str, Any]:
+    return {"session_id": s["id"], "date": s["date"], "name": s["name"]}
+
+
+def _proposed(stored_plan: StoredPlan, ok: set[str]) -> list[dict[str, Any]]:
+    """A race whose priority was proposed, not set: the race checks rest on that proposal."""
+    races = [
+        {"title": r["title"], "date": r["date"].isoformat(), "priority": r["priority"]}
+        for r in stored_plan.races
+        if r.get("proposed")
+    ]
+    ids = [i for i in RACE_CHECKS if i in ok]
+    if not races or not ids:
+        return []
+    return [{"ids": ids, "races": races, "partly": True, "why": _both(PROPOSED_TEXT)}]
 
 
 # Checks that would see a session of unknown role as missing or as an endurance session:

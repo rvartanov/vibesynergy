@@ -1456,7 +1456,13 @@ athlete: no finding blocks, refuses or changes anything.
   lacks. A check is skipped rather than guessed: a stored session keeps no role when it was
   written by hand, a week without a stored kind is not checked as a load or recovery week,
   and checks about the builder's own run (`season.builds`, `season.deterministic`,
-  `input.named`, `revise.*`, `kb.*`, `block.sized`) never run on a stored plan.
+  `input.named`, `revise.*`, `kb.*`, `block.sized`) never run on a stored plan. Every item
+  has `ids` (the invariants, or for an error the check that raised) and `why` (`en`, `nl`),
+  and where it applies `missing` (what the plan lacks), `partly` (it ran on the rest of the
+  plan), `sessions`, `weeks` or `races` (a race without a set priority: the race checks used
+  the proposed one) and `error` (the error's type, when a check raised on this plan). The
+  plan's own notes count as `named` only from revisions still applied, and only where their
+  week, day or session is still in the plan.
 
 #### `vibesynergy_revision_comment` *(scope `coach.write`)*
 Add a comment to a revision; it changes nothing in the plan.

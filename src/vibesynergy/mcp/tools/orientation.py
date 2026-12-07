@@ -1077,6 +1077,11 @@ def register(kit: ToolKit) -> None:
             else day + timedelta(days=8)
         )
         out: dict[str, Any] = {"revision": under.get("revision"), "changed": None}
+        from vibesynergy.query import plan_checks
+
+        # The days of the sessions this call removes or moves, before it does (#382): the
+        # weeks they leave are checked too.
+        left = plan_checks.session_dates(engine, [i["id"] for i in items if i.get("id")])
         try:
             if items or week_items or target_items:
                 if under.get("revision"):
@@ -1105,8 +1110,6 @@ def register(kit: ToolKit) -> None:
                     )
                     if found.get("revision"):
                         under["revision"] = found["revision"]
-                from vibesynergy.query import plan_checks
-
                 out = {
                     "revision": found.get("revision") or under.get("revision"),
                     "changed": found.get("counts"),
@@ -1117,6 +1120,7 @@ def register(kit: ToolKit) -> None:
                         engine,
                         rt.settings.data_dir,
                         [i.get("date") for i in items]
+                        + left
                         + [i["monday"] for i in week_items]
                         + [i["monday"] for i in target_items],
                     ),
