@@ -137,7 +137,7 @@ html { scroll-padding-top: 8rem; }
 .field label, .cal-list legend { font-size: 14px; color: var(--ink); }
 .field input, .field select { width: 100%; min-width: 0; }
 /* A checkbox or radio sits at the start, right before its own label, in every form (#424). */
-.field input:is([type="checkbox"], [type="radio"]), .field .check input { width: auto; flex: none; margin: 0; }
+.field input:is([type="checkbox"], [type="radio"]), .field .check input { width: auto; flex: none; }
 .field label:has(> input:is([type="checkbox"], [type="radio"])) { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--space-2); min-height: var(--control); text-align: start; }
 .password-row { display: flex; gap: 8px; align-items: stretch; }
 .password-row input { flex: 1; }

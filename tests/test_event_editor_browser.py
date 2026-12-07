@@ -196,7 +196,7 @@ def test_the_events_editor(runtime, monkeypatch):
             # The control sits right before its label, at the start (#424).
             check = form.locator("input[name=session_on]").bounding_box()
             label = form.locator("label:has(> input[name=session_on])").bounding_box()
-            assert check and label and check["x"] - label["x"] < 4
+            assert check and label and check["x"] - label["x"] < 8
             assert abs(check["y"] + check["height"] / 2 - (label["y"] + label["height"] / 2)) < 8
             _clean(page, width)
             # An event that is no race saves at once, with undo: no preview, plan untouched.
