@@ -1,6 +1,8 @@
 // The start page, Vandaag (#/dashboard, #/dashboard/<date>; #247 phase 2): tiles for the
 // advice and the plan, the check-in, recovery, form, the week, what is coming up, the day in
-// numbers and complaints, each folded to its key line, which you can reorder and hide.
+// numbers and complaints, which you can reorder and hide. Each tile is one row of an
+// accordion (dash_tile.js, #168): closed, its title and one line of key figures; one open at
+// a time, today's advice when the page opens.
 // #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Today → Diary).
 import { summarySpan, workoutLine } from "../accordion.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
@@ -12,13 +14,14 @@ import { addDays, esc, hoursMinutes, isNum, km, longDate, number, sourceName, sp
 import { bindEffort, effortHtml } from "../effort.js";
 import { N, t } from "../i18n.js";
 import { weekRecords } from "../bests_block.js";
-import { formTileEmpty, formTileHtml, mountFormTileChart } from "../form_block.js";
+import { formTileEmpty, formTileHtml, formTileLine, mountFormTileChart } from "../form_block.js";
 import { deviationText, planLinesHtml, statusWord } from "../plan_lines.js";
-import { checkinComplete, mountQuickLog } from "../quicklog.js";
+import { checkinComplete, checkinLine, mountQuickLog } from "../quicklog.js";
 import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
-import { weekProgressHtml } from "../week_progress.js";
+import { weekProgressHtml, weekSummary } from "../week_progress.js";
 import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails } from "./day.js";
-import { bindCollapse, mountArrange, mountUpcoming } from "../start_blocks.js";
+import { mountArrange, mountUpcoming } from "../start_blocks.js";
+import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../dash_tile.js";
 import { arrangedBlocks } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
 import { groupWaitingHtml } from "../group_training.js";
@@ -95,6 +98,8 @@ export async function render(view, { args, query, meta, stale }) {
   const d = boardReply?.data || { date };
   const zone = (boardReply || dayReply)?.meta?.timezone;
   const viewState = captureViewState(view);
+  // The tile that was open on this page before a redraw stays open (undefined: first draw).
+  const previousTile = currentTile(view);
 
   // On a phone the guide waits behind its heading, so today's advice stays on the first
   // screen; when the guide is all there is (nothing connected yet), it is open.
@@ -126,9 +131,14 @@ export async function render(view, { args, query, meta, stale }) {
   // body on Health, best efforts on Training (a new one shows in This week).
   const html = {};
   if (showBoard) {
-    html.advice = `<section class="card dash-today verdict ${esc(adviceLevel(d.advice))}" aria-labelledby="dash-today-title">
-          <h2 id="dash-today-title" class="dash-kicker">${t("Advice for today")}</h2>
-          <div data-dash-advice>${todayAdviceHtml(d, !share)}</div>
+    html.advice = tileHtml({
+      id: "advice",
+      title: t("Advice for today"),
+      titleId: "dash-today-title",
+      kicker: true,
+      className: `dash-today verdict ${esc(adviceLevel(d.advice))}`,
+      line: adviceLine(d.advice, failed(d.plan) ? null : d.plan?.today),
+      body: `<div data-dash-advice>${todayAdviceHtml(d, !share)}</div>
           ${tomorrowAdviceHtml(d.advice_tomorrow, d.date)}
           ${share ? "" : sleepCheckHtml(d.verdict)}
           <div class="dash-plan">
@@ -136,40 +146,63 @@ export async function render(view, { args, query, meta, stale }) {
             ${completedHtml(d.completed?.activities, d.completed, share, { editable: true })}
           </div>
           ${share || failed(d.group_trainings) ? "" : groupWaitingHtml(d.group_trainings)}
-          ${!can("coach") || d.advice?.mode === "rules" || d.advice?.mode === "off" ? "" : `<div class="dash-coach" data-dash-coaching><p class="sub" role="status">${esc(t("Loading…"))}</p></div>`}
-        </section>`;
+          ${!can("coach") || d.advice?.mode === "rules" || d.advice?.mode === "off" ? "" : `<div class="dash-coach" data-dash-coaching><p class="sub" role="status">${esc(t("Loading…"))}</p></div>`}`,
+    });
   } else if (dayReply) {
+    const planned = dayReply.data.plan.filter((row) => TRAINING.has(row.kind));
     html.advice = `<div class="dash-block-group">
-        <section class="card dash-today" aria-labelledby="dash-plan-title">
-          <h2 id="dash-plan-title">${isFuture ? t("Planned") : t("Plan and done")}</h2>
-          <div class="dash-plan dash-plan-first">
-            ${planHtml(dayReply.data.plan.filter((row) => TRAINING.has(row.kind)), share)}
+        ${tileHtml({
+          id: "advice",
+          title: isFuture ? t("Planned") : t("Plan and done"),
+          titleId: "dash-plan-title",
+          className: "dash-today",
+          line: dayPlanLine(planned, isFuture ? [] : day.activities),
+          body: `<div class="dash-plan dash-plan-first">
+            ${planHtml(planned, share)}
             ${isFuture ? "" : completedHtml(day.activities, null, share)}
           </div>
-          ${isFuture && !share ? `<div data-day-weather></div>` : ""}
-        </section>
+          ${isFuture && !share ? `<div data-day-weather></div>` : ""}`,
+        })}
         ${!can("coach") ? "" : `<section class="card" aria-labelledby="day-coaching"><div data-day-coaching><h2 id="day-coaching">${t("Coaching")}</h2><p class="sub" role="status">${t("Loading…")}</p></div></section>`}
       </div>`;
   }
-  if (canDiary) html.checkin = `<section class="card dash-checkin" aria-labelledby="dash-checkin-title"><h2 id="dash-checkin-title">${t("Check-in")}</h2><div data-dash-checkin></div></section>`;
+  // Still to fill in, the check-in is an open card that asks (open work on top); filled in,
+  // it is a tile like the others, at the bottom, its line the answers.
+  if (canDiary) {
+    html.checkin = checkedIn
+      ? tileHtml({ id: "checkin", title: t("Check-in"), titleId: "dash-checkin-title", className: "dash-checkin", line: checkinLine(day?.journal?.checkin), body: `<div data-dash-checkin></div>` })
+      : `<section class="card dash-checkin" aria-labelledby="dash-checkin-title"><h2 id="dash-checkin-title">${t("Check-in")}</h2><div data-dash-checkin></div></section>`;
+  }
   if (showBoard) {
     const night = showMeasured && day?.sleep ? `<h3>${t("Last night")}</h3><div data-day-sleep></div>` : "";
-    html.recovery = `<section class="card dash-recovery" aria-labelledby="dash-recovery-title">${recoveryHtml(d.recovery, d.advice)}${night}
-      ${can("recovery") ? `<p class="sub"><a href="#/recovery">${t("Health → Recovery")}</a></p>` : ""}</section>`;
+    html.recovery = tileHtml({
+      id: "recovery",
+      title: t("Recovery"),
+      titleId: "dash-recovery-title",
+      className: "dash-recovery",
+      line: recoveryLine(d.recovery, d.advice),
+      body: `${recoveryHtml(d.recovery, d.advice)}${night}
+      ${can("recovery") ? `<p class="sub"><a href="#/recovery">${t("Health → Recovery")}</a></p>` : ""}`,
+    });
     // Without any load yet the tile is left out and named in the "not shown" line.
     html.form = failed(d.load) || formTileEmpty(d.load)
       ? ""
-      : `<section class="card dash-form" aria-labelledby="dash-form-title"><h2 id="dash-form-title">${t("Form")}</h2>${formTileHtml(d.load, { linkForm: can("zones", "training") })}</section>`;
-    html.week = `<section class="card dash-week" aria-labelledby="dash-week-title">${weekHtml(d.week, today, d.week_progress, share)}</section>`;
-    // What is coming: the next three days, open for the week. The calendar is Plan → Calendar.
-    html.upcoming = `<section class="card dash-upcoming-card" aria-labelledby="calendar-title">
-        <h2 id="calendar-title">${t("Coming up")}</h2>
-        <div data-upcoming><p class="sub" role="status">${t("Loading…")}</p></div>
-        ${can("schedule") ? `<p class="sub"><a href="#/schedule">${t("Plan → Calendar")}</a></p>` : ""}
-      </section>`;
+      : tileHtml({ id: "form", title: t("Form"), titleId: "dash-form-title", className: "dash-form", lineHtml: formTileLine(d.load), body: formTileHtml(d.load, { linkForm: can("zones", "training") }) });
+    html.week = tileHtml({ id: "week", title: t("This week"), titleId: "dash-week-title", className: "dash-week", line: weekLine(d.week, d.week_progress), body: weekHtml(d.week, today, d.week_progress, share) });
+    // What is coming: closed, the next day with something planned; open, the week. The
+    // calendar is Plan → Calendar.
+    html.upcoming = tileHtml({
+      id: "upcoming",
+      title: t("Coming up"),
+      titleId: "calendar-title",
+      className: "dash-upcoming-card",
+      line: t("Loading…"),
+      body: `<div data-upcoming><p class="sub" role="status">${t("Loading…")}</p></div>
+        ${can("schedule") ? `<p class="sub"><a href="#/schedule">${t("Plan → Calendar")}</a></p>` : ""}`,
+    });
   }
   if (dayReply) html.day = dayTileHtml({ isToday, showMeasured, journal, measured, line: showMeasured ? dayLineText(dayReply, meta.data.metrics, day.journal?.notes?.length || 0) : "" });
-  if (complaints) html.complaints = `<section class="card dash-complaints" aria-labelledby="dash-complaints-title">${complaints}</section>`;
+  if (complaints) html.complaints = tileHtml({ id: "complaints", title: t("Complaints"), titleId: "dash-complaints-title", className: "dash-complaints", line: complaintsLine(d.injuries), body: complaints });
   // Tiles with nothing to show are left out and named in one line below. What Recovery
   // already shows is not repeated as a key number; weight lives on Health → Body.
   const hiddenIds = new Set(Array.isArray(prefs.dashboard_hidden) ? prefs.dashboard_hidden : []);
@@ -187,6 +220,7 @@ export async function render(view, { args, query, meta, stale }) {
   const blocks = arrangedBlocks(prefs, Object.keys(html), empty, { checkedIn });
   const shownIds = new Set(blocks.filter((block) => !block.hidden && !block.noData).map((block) => block.id));
   const canArrange = !share;
+  const openTile = openTileId({ section: query?.get?.("section"), previous: previousTile, shown: [...shownIds] });
   view.innerHTML = `
     ${headerHtml(d, zone, { date, today, showBoard })}
     ${narrow ? "" : guide}
@@ -205,11 +239,14 @@ export async function render(view, { args, query, meta, stale }) {
       if (!stale()) render(view, { args, query, meta, stale });
     });
   }
+  // One tile open: the one asked for, the one open before a redraw, else today's advice.
+  const opened = openTile && view.querySelector(`details[data-tile="${openTile}"]`);
+  if (opened) opened.open = true;
   // The form chart is drawn when its tile is open: it loads six weeks and needs its size.
   const onOpen = (id) => {
     if (id === "form") mountFormTileChart(view.querySelector("[data-form-chart-host]"), stale);
   };
-  bindCollapse(view.querySelector("[data-dash-blocks]"), prefs, { canSave: canArrange, onOpen });
+  bindTiles(view.querySelector("[data-dash-blocks]"), { onOpen });
   const noData = { share, sourceConnected: setup ? setup.steps.source : true };
   paintNoData(view, blocks, noData);
   if (narrow && guide) {
@@ -281,7 +318,12 @@ export async function render(view, { args, query, meta, stale }) {
     );
   }
   const upcoming = view.querySelector("[data-upcoming]");
-  if (upcoming) mountUpcoming(upcoming, { today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard });
+  if (upcoming) {
+    mountUpcoming(upcoming, { today, stale, linkActivities: can("activities"), skipToday: shownIds.has("advice") && showBoard })
+      .then((line) => {
+        if (!stale()) setTileLine(view, "upcoming", { text: line });
+      });
+  }
   const records = view.querySelector("[data-week-records]");
   if (records) work.push(mountWeekRecords(records, { today, stale, linkActivities: can("activities") }));
   await Promise.all(work);
@@ -300,16 +342,14 @@ export async function render(view, { args, query, meta, stale }) {
 function dayTileHtml({ isToday, showMeasured, journal, measured, line }) {
   const title = isToday ? t("The day in numbers") : t("This day in numbers");
   const noted = journal || (!isToday ? `<p class="sub">${t("Nothing noted for this day.")}</p>` : "");
-  return `<section class="card dash-day" aria-labelledby="dash-day-title">
-    <h2 id="dash-day-title">${title}</h2>
-    ${showMeasured ? `<p class="dash-keep-line dash-day-line">${esc(line || t("Nothing recorded for this day yet."))}</p>` : ""}
+  const closed = showMeasured ? line || t("Nothing recorded for this day yet.") : journal ? "" : t("Nothing noted for this day.");
+  return tileHtml({ id: "day", title, titleId: "dash-day-title", className: "dash-day", line: closed, body: `
     ${showMeasured ? `<div data-day-numbers></div>` : ""}
     ${showMeasured && !isToday ? `<h3>${t("Sleep")}</h3><div data-day-sleep></div>` : ""}
     ${showMeasured ? `<div data-timeline-wrap><h3>${t("Timeline")}</h3><div data-timeline></div></div>` : ""}
     ${showMeasured ? `<details class="collapsible" data-day-other-wrap><summary data-other-summary>${t("Other measurements")}</summary><div data-day-other></div></details>` : ""}
     ${noted ? `<div class="day-diary"><h3>${isToday ? t("Noted today") : t("This day in your diary")}</h3>${noted}</div>` : ""}
-    ${measured ? `<h3>${isToday ? t("Measured today") : t("Measured on this day")}</h3>${measured}` : ""}
-  </section>`;
+    ${measured ? `<h3>${isToday ? t("Measured today") : t("Measured on this day")}</h3>${measured}` : ""}` });
 }
 
 // A new best of the last 12 months set this week, in the week tile (#247).
@@ -515,6 +555,20 @@ function syncWarning(delivery) {
   return `<p class="notice error">${esc(t("Sync is late: {sources}.", { sources: names }))}</p>`;
 }
 
+// The advice tile closed: the advice itself, else what is planned.
+function adviceLine(advice, sessions) {
+  if (advice && !failed(advice) && advice.advice) return advice.advice;
+  return dayPlanLine(sessions || [], []);
+}
+
+// Another day's plan tile closed: what was planned, else what was done.
+function dayPlanLine(sessions, activities) {
+  const planned = (sessions || []).map((x) => x.title || sportName(x.sport)).filter(Boolean);
+  if (planned.length) return planned.join(" + ");
+  const done = (activities || []).filter((a) => !a.part_of).map(activityTitle);
+  return done.length ? done.join(" + ") : t("Nothing planned for this day.");
+}
+
 // The day's advice (#89): the AI coach's when valid, else the fixed rules' with the reason.
 function todayAdviceHtml(d, refresh = false) {
   if (failed(d.advice) || !d.advice) return errorHtml();
@@ -706,22 +760,28 @@ function bindDoneEffort(view) {
   }
 }
 
+function complaintPain(injury) {
+  return isNum(injury.latest_pain) ? t("pain {n}/10", { n: number(injury.latest_pain) }) : t("no pain logged");
+}
+
+// Closed: each open complaint with its last pain.
+function complaintsLine(injuries) {
+  if (failed(injuries) || !injuries?.length) return "";
+  return injuries.map((injury) => `${injury.title} · ${complaintPain(injury)}`).join(", ");
+}
+
 function complaintsHtml(injuries) {
-  if (failed(injuries)) {
-    return `<h2 id="dash-complaints-title">${t("Complaints")}</h2>${errorHtml()}`;
-  }
+  if (failed(injuries)) return errorHtml();
   if (!injuries?.length) return "";
   const rows = injuries.map((injury) => {
     const rising = (injury.flags || []).some((flag) => flag.rule === "worsening");
-    const pain = isNum(injury.latest_pain)
-      ? t("pain {n}/10", { n: number(injury.latest_pain) })
-      : t("no pain logged");
+    const pain = complaintPain(injury);
     const trend = rising ? ` · ${t("rising")}` : "";
     const options = Array.from({ length: 11 }, (_, n) => `<option value="${n}">${n}</option>`).join("");
     return `<li><span>${esc(injury.title)} · ${esc(pain)}${esc(trend)}</span>
       <label class="sub">${t("Pain today")} <select class="btn" data-pain="${esc(injury.id)}"><option value="">–</option>${options}</select></label></li>`;
   }).join("");
-  return `<h2 id="dash-complaints-title">${t("Complaints")}</h2><ul class="trends dash-complaints-list">${rows}</ul>`;
+  return `<ul class="trends dash-complaints-list">${rows}</ul>`;
 }
 
 function bindComplaints(view, ctx) {
@@ -740,7 +800,7 @@ function bindComplaints(view, ctx) {
 }
 
 function recoveryHtml(recovery, verdict = null) {
-  if (failed(recovery)) return `<h2 id="dash-recovery-title">${t("Recovery")}</h2>${errorHtml()}`;
+  if (failed(recovery)) return errorHtml();
   const rows = RECOVERY_ROWS.map(([metric, label]) => {
     const block = recovery?.[metric];
     if (!block) return "";
@@ -748,19 +808,24 @@ function recoveryHtml(recovery, verdict = null) {
     return `<tr><th scope="row"><a href="#/metrics?m=${encodeURIComponent(metric)}">${t(label)}</a></th>
       <td><span class="chip ${meaning.tone}">${esc(meaning.text)}</span></td></tr>`;
   }).join("");
-  // Folded, the summary and the three signs stay; form has a tile of its own (#247).
+  // Open: the summary, the three signs against your usual; form has a tile of its own (#247).
   const body = rows
-    ? `<div class="table-wrap dash-keep-line"><table aria-label="${esc(t("Recovery"))}"><tbody>${rows}</tbody></table></div>`
-    : `<div class="empty dash-keep-line">${t("No recovery data today yet.")}</div>`;
-  return `<h2 id="dash-recovery-title">${t("Recovery")}</h2>${rows ? recoverySummary(recovery, verdict) : ""}${body}`;
+    ? `<div class="table-wrap"><table aria-label="${esc(t("Recovery"))}"><tbody>${rows}</tbody></table></div>`
+    : `<div class="empty">${t("No recovery data today yet.")}</div>`;
+  return `${rows ? `<p class="dash-recovery-summary">${esc(recoverySummary(recovery, verdict))}</p>` : ""}${body}`;
+}
+
+// Closed: the summary sentence, or that there is nothing yet.
+function recoveryLine(recovery, verdict) {
+  if (failed(recovery)) return t("This part could not load");
+  return RECOVERY_ROWS.some(([metric]) => recovery?.[metric]) ? recoverySummary(recovery, verdict) : t("No recovery data today yet.");
 }
 
 function recoverySummary(recovery, verdict) {
   const shown = RECOVERY_ROWS.map(([metric]) => [metric, recovery?.[metric]]).filter(([, block]) => block);
   const off = shown.filter(([metric, block]) => recoveryMeaning(metric, block).tone === "warning").length;
   const level = verdict && !failed(verdict) ? verdict.level : "amber";
-  const text = recoverySummaryText(off, shown.length, level);
-  return `<p class="dash-recovery-summary dash-keep-line">${esc(text)}</p>`;
+  return recoverySummaryText(off, shown.length, level);
 }
 
 function recoveryMeaning(metric, block) {
@@ -787,17 +852,24 @@ function recoveryMeaning(metric, block) {
   return { tone: "", text: t("normal") };
 }
 
-// This week (#247): folded, one sentence and a bar per sport; open, the day strip, the
-// sessions, a new record and the way to Plan → Week.
+// This week closed (#247): with a plan, the one sentence on how the week goes; without one,
+// the time and distance so far.
+function weekLine(week, progress) {
+  if (failed(week)) return t("This part could not load");
+  if (progress && !failed(progress) && progress.has_plan) return weekSummary(progress);
+  const actual = week?.actual || week?.this || {};
+  return `${hoursMinutes(actual.moving_s || 0)} · ${km(actual.distance_m || 0)}`;
+}
+
+// This week open (#247): the sentence and a bar per sport, the day strip, the sessions, a new
+// record and the way to Plan → Week.
 function weekHtml(week, today, progress, shared) {
-  const title = `<h2 id="dash-week-title">${t("This week")}</h2>`;
-  if (failed(week)) return `${title}${errorHtml()}`;
+  if (failed(week)) return errorHtml();
   const records = `<div class="dash-week-records" data-week-records hidden></div>`;
   const link = !shared || shared.has("planning") ? `<p class="sub"><a href="#/planning">${t("Plan → Week")}</a></p>` : "";
   // With a plan this week: per sport, goal against done and what is still planned.
   if (progress && !failed(progress) && progress.has_plan) {
-    return `${title}
-      ${weekProgressHtml(progress, { linkActivities: !shared || shared.has("activities") })}
+    return `${weekProgressHtml(progress, { linkActivities: !shared || shared.has("activities") })}
       ${weekStripHtml(week, today)}
       ${records}${link}`;
   }
@@ -829,9 +901,8 @@ function weekHtml(week, today, progress, shared) {
       ${bar(t("Climb"), actual.ascent_m || 0, target.ascent_m || 0, (value) => `${number(value)} m`)}`;
   const against = week?.compare === "plan" ? t("Against your plan.") : t("Against your usual week.");
   const note = week?.note?.title ? ` ${esc(week.note.title)}` : "";
-  return `${title}
-    <p class="sub dash-keep-line">${esc(against)}${note}</p>
-    <div class="zones dash-keep-line">${rows}</div>
+  return `<p class="sub">${esc(against)}${note}</p>
+    <div class="zones">${rows}</div>
     ${weekStripHtml(week, today)}
     ${records}${link}`;
 }

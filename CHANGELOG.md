@@ -22,6 +22,35 @@ The short "What changed" the portal shows after an update is in
   or maximum, only the levels the chosen model takes. More for plan revision and the
   reviews, less for the daily advice by default; the cost report shows the level per task.
   Settings saved before keep working with the task's default.
+- RunSynergy's MCP as a source (#166): Settings → Sources → RunSynergy has **Connect with
+  RunSynergy**. You sign in at RunSynergy with your own login and two-factor step (OAuth, no
+  keys) and VibeSynergy reads, read only: the trainings you join as a runner, your Cooper
+  tests and race results, and your messages with the group coach (under Waiting for you, private).
+  The card shows your role per running group. The calendar link stays as the fallback and
+  for the trainings you give; no training shows twice. **Unlink RunSynergy** revokes the
+  link at RunSynergy. AI apps see the trainings (with your role) and results in
+  `vibesynergy_day`, `vibesynergy_plan` and `vibesynergy_calendar`.
+- The start page is calmer (#168, #230): every tile is one row with its title and one line
+  of key figures, such as "Form -5 · High risk", the recovery summary or what is coming
+  tomorrow. Tap a tile to open its details; only one is open at a time, so opening another
+  closes the one before. The page opens with today's advice; a check-in still to fill in stays
+  open until it is done. Which tile you opened is kept while you use the page, not for the
+  next visit. The Form tile opens to fitness, fatigue and form with the last six weeks and a
+  link to Training → Form.
+- Chat with the AI coach (#382): the speech-bubble button at the top of every page opens one
+  ongoing conversation with your AI coach (full screen on a phone, a side panel on a
+  computer). Ask about your training, your plan or how you feel; what you ask it to change
+  is done at once with an Undo, the answer comes in as it is written, a Stop button ends it,
+  and each answer shows its cost. What you type stays until you send it. AI apps read the
+  conversation with `vibesynergy_chat_history`.
+- Mobility in the knowledge base (#292, first part): an evidence article with grades and
+  sources, a mobility method (dose, a table of which kind of mobility suits which kind of
+  session, progression over the season, when not to stretch) and fourteen new mobility
+  sessions next to the four that exist: a block after strength, short sessions per sport,
+  after a hard day and for a rest day, a short activation before a run, ride or swim, and a
+  focus session on one area. Each exercise has a cue, its hold or reps and a lighter and a
+  harder variant, and every session reaches the watch as a mobility workout. They arrive with
+  `vibesynergy kb sync`. A knowledge-base article may now be up to 100,000 characters long.
 - The absolute form bands (fresh, neutral, optimal training, overreaching risk) now come from
   the knowledge-base article `form-zones`, in an `[absolute]` table (in the product seed, so
   `vibesynergy kb sync --apply` brings it to an existing install), instead of fixed numbers

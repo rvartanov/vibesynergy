@@ -306,6 +306,21 @@ planned_item = Table(
     PrimaryKeyConstraint("source", "source_id"),
 )
 
+# Results and messages read from RunSynergy's MCP (#166). Replaced with every snapshot.
+runsynergy_item = Table(
+    "runsynergy_item",
+    metadata,
+    Column("source", String, nullable=False),
+    Column("source_id", String, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("date", Date, nullable=False, index=True),
+    Column("club", String, nullable=False),
+    Column("title", String),
+    Column("extra", JSON, nullable=False),
+    *_provenance(),
+    PrimaryKeyConstraint("source", "source_id"),
+)
+
 # Race priority (A, B or C) chosen for a Garmin event, before races moved into VibeSynergy
 # (``race``, migration 0053). Kept for the record; nothing reads it any more.
 race_priority = Table(
@@ -1869,4 +1884,45 @@ mirror_hold = Table(
     Column("held_at", UTCDateTime),
     Column("reset_at", UTCDateTime),
     Column("reset_by", String),
+)
+
+# The chat with the AI coach (#382 step 3a, #124). One ``main`` session, continuous and
+# permanent, created on first use (a partial unique index keeps it one); ``extra`` sessions
+# come later (#382 step 3c). ``summary`` is the rolling summary of the older conversation,
+# through message ``summary_through`` (its ``seq``); the newest messages are sent in full.
+chat_session = Table(
+    "chat_session",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("kind", String, nullable=False),  # main | extra
+    Column("title", String),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("last_used_at", UTCDateTime, nullable=False),
+    Column("summary", Text),
+    Column("summary_through", Integer),
+    Column("summary_at", UTCDateTime),
+    Index("uq_chat_session_main", "kind", unique=True, sqlite_where=text("kind = 'main'")),
+)
+
+# One message of a chat session, in order (``seq``). ``tools``: what the AI coach did in that
+# turn, compact (tool, plain label, ok, and the link or undo a write returned); ``page``: the
+# portal page it was sent from; ``status``: running, done, failed, stopped, limit or budget;
+# ``note``: why a turn ended early, in a short code; ``run_id``: its ``coach_run`` row (cost).
+chat_message = Table(
+    "chat_message",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("session_id", Integer, ForeignKey("chat_session.id"), nullable=False),
+    Column("seq", Integer, nullable=False),
+    Column("role", String, nullable=False),  # user | assistant
+    Column("text", Text, nullable=False, server_default=""),
+    Column("tools", JSON),
+    Column("cost_usd", Float),
+    Column("status", String, nullable=False),
+    Column("note", String),
+    Column("page", JSON),
+    Column("run_id", Integer),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+    UniqueConstraint("session_id", "seq", name="uq_chat_message_session_id_seq"),
 )

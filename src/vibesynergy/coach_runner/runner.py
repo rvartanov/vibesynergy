@@ -68,6 +68,7 @@ WARN_AT = (80, 100)
 ACTOR = "coach_runner"
 RUNNER_AUTHOR = "client:coach-runner"
 ENTRY_TYPES = registry.entry_types()
+CHAT_TASK = "chat"
 
 
 class RunnerError(Exception):
@@ -661,6 +662,9 @@ def run(
         # version, no context chain and no contract, so it does not run.
         log.warning("coach runner: %s is not a live harness task; not run", job)
         return RunResult(status="failed", error=f"{job} is not a harness task")
+    if job == CHAT_TASK:
+        # A chat turn is not a queued run: it has its own lane (coach_runner.chat, #382).
+        return RunResult(status="failed", error="the chat runs through coach_runner.chat")
     if over_budget(rt, cfg):
         check_budget(rt, cfg)
         existing = get_run(rt, job, run_key)

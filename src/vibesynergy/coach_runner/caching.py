@@ -79,7 +79,11 @@ STABLE_HEAD = (
 
 
 def family(job: str) -> str:
-    return "insight" if job == "insight" else "coach"
+    # The chat (#382) has its own tool list (``coach_runner.chat.CHAT_TOOLS``), so its own
+    # prefix; it is not kept warm (its calls follow the athlete, not a schedule).
+    if job in ("insight", "chat"):
+        return job
+    return "coach"
 
 
 def offer_scopes(fam: str) -> frozenset[str]:
@@ -90,7 +94,7 @@ def offer_scopes(fam: str) -> frozenset[str]:
         return INSIGHT_SCOPES
     scopes = set(COACH_SCOPES)
     for task in registry.TASKS:
-        if task.id != "insight" and task.runs == "model":
+        if task.id not in ("insight", "chat") and task.runs == "model":
             scopes |= set(task.scopes)
     return frozenset(scopes)
 

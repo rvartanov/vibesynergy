@@ -39,6 +39,16 @@ from vibesynergy.query import plan as plan_q
 log = logging.getLogger(__name__)
 # vibesynergy_model_runs(model_id=AI_COACH_RUNS): the AI coach's cost and cache report (#260).
 AI_COACH_RUNS = "ai_coach"
+# The built-in chat (#382): the plan changes the athlete asks for there are applied at once
+# and recorded with their undo, named after this "app" in the change log.
+CHAT_APP = "AI coach (chat)"
+CHAT_TURN_TOOLS = (
+    "vibesynergy_plan_session_set",
+    "vibesynergy_plan_session_move",
+    "vibesynergy_plan_session_skip",
+    "vibesynergy_plan_week_set",
+    "vibesynergy_plan_target_set",
+)
 
 
 def register(kit: ToolKit) -> None:
@@ -376,38 +386,120 @@ def register(kit: ToolKit) -> None:
                 raise ToolError(str(exc)) from exc
         else:
             found = {**found, "replay": True}
+        return _applied(found, name, cleaned), []
+
+    def _applied(found: dict[str, Any], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """The answer for a change applied from a chat (#319, #382): done, with its undo,
+        and the plan checks' findings for the weeks it touched (not on a replay)."""
         result = found.get("result") or {}
         if not found.get("replay"):
-            result = _with_findings(name, cleaned, dict(result))
-        return (
-            envelope(
-                {
-                    **result,
-                    "status": "applied",
-                    "written": True,
-                    "change_id": found["id"],
-                    "version": found.get("version"),
-                    "replay": bool(found.get("replay")),
-                    "confirmation": found.get("confirmation"),
-                    "link": f"#/inbox?change={found['id']}",
-                    "undo": {
-                        "how": "The athlete undoes it under Waiting for you (Undo on this "
-                        "change, at link). If he asks you to, send this call with his new "
-                        "agreement (athlete_confirmed, confirmation).",
-                        "call": found.get("undo"),
-                    },
-                    "note": (
-                        "Sent before with this idempotency key: nothing changed again. "
-                        if found.get("replay")
-                        else ""
-                    )
-                    + "Applied as agreed in the chat; the plan's change log shows your app, "
-                    "'agreed in chat' and the athlete's words. Tell the athlete it is done "
-                    "and that he can undo it.",
-                }
-            ),
-            [],
+            result = _with_findings(name, arguments, dict(result))
+        return envelope(
+            {
+                **result,
+                "status": "applied",
+                "written": True,
+                "change_id": found["id"],
+                "version": found.get("version"),
+                "replay": bool(found.get("replay")),
+                "confirmation": found.get("confirmation"),
+                "link": f"#/inbox?change={found['id']}",
+                "undo": {
+                    "how": "The athlete undoes it under Waiting for you (Undo on this "
+                    "change, at link). If he asks you to, send this call with his new "
+                    "agreement (athlete_confirmed, confirmation).",
+                    "call": found.get("undo"),
+                },
+                "note": (
+                    "Sent before with this idempotency key: nothing changed again. "
+                    if found.get("replay")
+                    else ""
+                )
+                + "Applied as agreed in the chat; the plan's change log shows your app, "
+                "'agreed in chat' and the athlete's words. Tell the athlete it is done "
+                "and that he can undo it.",
+            }
         )
+
+    def _chat_turn() -> dict[str, Any] | None:
+        """The built-in chat's turn this call belongs to (#382), else None: what the athlete
+        asks there is his own request."""
+        from vibesynergy.coach_runner import contract as harness_contract
+
+        run = harness_contract.current_run() or {}
+        return run if run.get("task") == "chat" and run.get("message_id") else None
+
+    def _chat_turn_apply(
+        name: str, arguments: dict[str, Any], reason: str, turn: dict[str, Any]
+    ) -> dict[str, Any]:
+        """A plan change the athlete asked for in the built-in chat (#382): applied at once
+        as his own request, recorded like a change agreed in an app's chat (#319), so the
+        coach feed and Waiting for you show it with Undo. Only a change that cannot be made
+        is refused (``chat_approval.VALIDITY``: a past day, beyond the plan horizon, a
+        running revision), with the reason. The coaching checks (``chat_approval.FINDINGS``:
+        a week's phase, kind or hours, the day's safety rules, a higher weekly target) never
+        refuse: they come back as ``coaching_findings`` for the AI coach to weigh with the
+        athlete."""
+        import hashlib
+        import json
+
+        from vibesynergy.query import chat_approval, horizon
+
+        cleaned = {k: v for k, v in arguments.items() if v is not None}
+        digest = hashlib.sha256(
+            json.dumps([name, cleaned], sort_keys=True, default=str).encode()
+        ).hexdigest()[:16]
+        key = f"chat-{turn['message_id']}-{digest}"
+        author = current_author() or "mcp"
+        # The plan log's words: the athlete's message that asked for it, when it fits; else
+        # a neutral line that names that message in the chat.
+        words = " ".join(str(turn.get("request") or "").split())
+        if not words or len(words) > chat_approval.CONFIRMATION_LIMIT:
+            words = f"Asked in the chat (message {turn['message_id']})"
+        findings: list[str] = []
+        try:
+            found = chat_approval.replay(engine, author, key, name, cleaned)
+            if found is None:
+                day = today()
+                why = chat_approval.blockers(
+                    rt,
+                    name,
+                    cleaned,
+                    confirmation=words,
+                    today=day,
+                    horizon=horizon.window(rt.settings.data_dir, day),
+                    revision_running=_revision_running() is not None,
+                )
+                refused = [c for c in why if c in chat_approval.VALIDITY]
+                if refused:
+                    raise ToolError(
+                        "Not changed: "
+                        + chat_approval.held_text(refused)
+                        + ". Tell the athlete why, and what can be done instead."
+                    )
+                findings = [chat_approval.FINDINGS[c] for c in why if c in chat_approval.FINDINGS]
+                found = chat_approval.apply(
+                    rt,
+                    tool=name,
+                    arguments=cleaned,
+                    reason=reason,
+                    confirmation=words,
+                    key=key,
+                    author=author,
+                    app=CHAT_APP,
+                )
+            else:
+                found = {**found, "replay": True}
+        except chat_approval.ChatError as exc:
+            raise ToolError(str(exc)) from exc
+        out = _applied(found, name, cleaned)
+        if findings:
+            out["data"]["coaching_findings"] = findings
+            out["data"]["note"] += (
+                " Findings for you to weigh: tell the athlete what you see in them, and adapt "
+                "the change or ask him."
+            )
+        return out
 
     # The plan writes whose result carries the plan checks' findings for the weeks they
     # touched (#382): information for the AI coach to weigh, never a refusal.
@@ -450,6 +542,9 @@ def register(kit: ToolKit) -> None:
 
         author = current_author() or "mcp"
         held_because: list[str] = []
+        turn = _chat_turn()
+        if turn is not None and name in CHAT_TURN_TOOLS:
+            return _chat_turn_apply(name, arguments, reason, turn)
         if chat and chat.get("confirmed"):
             applied, held_because = _chat_apply(name, arguments, reason, approval_id, chat)
             if applied is not None:

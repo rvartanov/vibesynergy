@@ -2,13 +2,17 @@
 
 ``ModelClient`` is all the runner needs, so tests pass a scripted fake and never reach the
 network. ``AnthropicClient`` is the real one (the ``anthropic`` SDK, streaming so long turns
-don't hit HTTP timeouts). Responses come back as dicts (``content`` blocks, ``stop_reason``,
+don't hit HTTP timeouts); its ``stream`` also hands the text deltas on, for the chat (#382).
+``stream`` below uses that where a client has it and otherwise gives the whole answer at once.
+Responses come back as dicts (``content`` blocks, ``stop_reason``,
 ``usage``); the runner appends ``content`` unchanged, thinking blocks included, as the API
 asks.
 """
 
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Callable
 from typing import Any, Protocol
 
 NO_TOOLS = "this model cannot use tools; the AI coach needs a model that can (pick another)"
@@ -76,11 +80,13 @@ CACHE_CONTROL = {
 
 
 class ModelError(Exception):
-    """A call failed. ``retry`` says whether trying again later can help."""
+    """A call failed. ``retry`` says whether trying again later can help; ``usage`` is what
+    a call that broke off mid-stream had spent (the response's ``usage`` form), or None."""
 
-    def __init__(self, message: str, *, retry: bool) -> None:
+    def __init__(self, message: str, *, retry: bool, usage: dict[str, Any] | None = None) -> None:
         super().__init__(message)
         self.retry = retry
+        self.usage = usage
 
 
 class ModelClient(Protocol):
@@ -95,15 +101,53 @@ class AnthropicClient:
         self._client = anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=600.0)
 
     def create(self, request: dict[str, Any]) -> dict[str, Any]:
+        if request.get("max_tokens") == 0:
+            # A keep-warm call (#260): it only reads the cached prefix and answers
+            # nothing; a request with max_tokens 0 may not stream.
+            return self._call(lambda: self._client.messages.create(**request)).to_dict()
+        return self.stream(request, lambda _text: None)
+
+    def stream(
+        self,
+        request: dict[str, Any],
+        on_text: Callable[[str], None],
+        stop: Callable[[], bool] | None = None,
+    ) -> dict[str, Any]:
+        """One call, passing each text delta to ``on_text`` as it comes (the chat, #382).
+        ``stop`` is asked between events: when it says yes the call ends there, with the
+        text so far and ``stop_reason`` ``stopped`` (an unfinished tool call is dropped)."""
+
+        seen: list[Any] = []  # the stream, to read what a failed call had spent
+
+        def run() -> Any:
+            with self._client.messages.stream(**request) as stream:
+                seen.append(stream)
+                for event in stream:
+                    if stop is not None and stop():
+                        try:
+                            snapshot = stream.current_message_snapshot
+                        except AssertionError:  # stopped before the message began
+                            return None
+                        return _stopped(snapshot.to_dict())
+                    if getattr(event, "type", "") == "text":
+                        on_text(event.text)
+                return stream.get_final_message()
+
+        try:
+            found = self._call(run)
+        except ModelError as exc:
+            # A call that broke off mid-stream was billed for what it read and wrote so far.
+            with contextlib.suppress(Exception):
+                exc.usage = seen[0].current_message_snapshot.usage.to_dict()
+            raise
+        if found is None:
+            return {"role": "assistant", "content": [], "stop_reason": STOPPED, "usage": {}}
+        return found if isinstance(found, dict) else found.to_dict()
+
+    def _call(self, fn: Callable[[], Any]) -> Any:
         sdk = self._sdk
         try:
-            if request.get("max_tokens") == 0:
-                # A keep-warm call (#260): it only reads the cached prefix and answers
-                # nothing; a request with max_tokens 0 may not stream.
-                message = self._client.messages.create(**request)
-            else:
-                with self._client.messages.stream(**request) as stream:
-                    message = stream.get_final_message()
+            return fn()
         except (sdk.AuthenticationError, sdk.PermissionDeniedError) as exc:
             raise ModelError(f"the API key was refused ({exc.status_code})", retry=False) from exc
         except sdk.NotFoundError as exc:
@@ -118,7 +162,33 @@ class AnthropicClient:
             raise ModelError(f"API error {exc.status_code}", retry=retry) from exc
         except sdk.APIConnectionError as exc:
             raise ModelError("could not reach the API", retry=True) from exc
-        return message.to_dict()
+
+
+STOPPED = "stopped"  # the athlete stopped the answer (the chat's stop button)
+
+
+def _stopped(message: dict[str, Any]) -> dict[str, Any]:
+    """A message cut off by the stop button: its text blocks only, ``stop_reason`` stopped."""
+    content = [b for b in message.get("content") or [] if b.get("type") == "text"]
+    return {**message, "content": content, "stop_reason": STOPPED}
+
+
+def stream(
+    client: ModelClient,
+    request: dict[str, Any],
+    on_text: Callable[[str], None],
+    stop: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    """Stream one call where the client can (``stream``); a client that cannot gets the
+    whole answer at the end, passed on as one piece."""
+    streaming = getattr(client, "stream", None)
+    if callable(streaming):
+        return streaming(request, on_text, stop)
+    response = client.create(request)
+    for block in response.get("content") or []:
+        if isinstance(block, dict) and block.get("type") == "text" and block.get("text"):
+            on_text(block["text"])
+    return response
 
 
 class OpenAICompatClient:

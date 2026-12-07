@@ -7,7 +7,6 @@ import {
   arrangedBlocks,
   blockOrder,
   checkinLast,
-  isFolded,
   moveBlock,
   moveVisible,
   leftOut,
@@ -29,15 +28,6 @@ test("a check-in filled in for today moves to the bottom", () => {
   const blocks = arrangedBlocks({}, DEFAULT_ORDER, [], { checkedIn: true });
   assert.deepEqual(blocks.map((b) => b.id).slice(-2), ["complaints", "checkin"]);
   assert.equal(arrangedBlocks({}, DEFAULT_ORDER)[1].id, "checkin");
-});
-
-test("tiles fold by default to their key line; opened ones are remembered", () => {
-  assert.equal(isFolded({}, "advice"), false);
-  assert.equal(isFolded({}, "checkin"), false);
-  assert.equal(isFolded({}, "form"), true);
-  assert.equal(isFolded({}, "day"), true);
-  assert.equal(isFolded({ dashboard_expanded: ["form"] }, "form"), false);
-  assert.equal(isFolded({ dashboard_collapsed: ["advice"] }, "advice"), true);
 });
 
 test("tiles without data are left out unless they are pinned; a saved order still wins", () => {

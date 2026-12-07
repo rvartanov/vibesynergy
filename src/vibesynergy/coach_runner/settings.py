@@ -43,17 +43,29 @@ TASKS = (
     "checkin",
     "insight",
     "replan",
+    "chat",
     "catch_up",
 )
 # Tasks started by an event, not a clock: their switch is "on" in the task; the
-# reports keep theirs in the schedule.
-EVENT_TASKS = ("test", "injury", "checkin", "insight", "replan", "catch_up")
+# reports keep theirs in the schedule. The chat (#382) is switched the same way.
+EVENT_TASKS = ("test", "injury", "checkin", "insight", "replan", "chat", "catch_up")
 STATE_DOC = "state"
 
 DEFAULT_CAP_USD = 95.0
 DEFAULT_MAX_TURNS = 40
 DEFAULT_MAX_OUTPUT_TOKENS = 60_000  # per run, all turns together
 RESPONSE_MAX_TOKENS = 16_000  # per model response
+# One chat turn (#382): at most this many model calls (each may call tools), this many
+# output tokens over them, and the newest messages sent in full (older ones live in the
+# rolling summary). It also reads at most this many input tokens over its calls (cached ones
+# included) and gets each tool result cut at this many characters.
+# ``[coach_runner] chat_max_rounds``, ``chat_max_output_tokens``, ``chat_history_messages``,
+# ``chat_max_input_tokens`` and ``chat_tool_result_chars`` in config.toml change them.
+DEFAULT_CHAT_MAX_ROUNDS = 8
+DEFAULT_CHAT_MAX_OUTPUT_TOKENS = 12_000
+DEFAULT_CHAT_HISTORY = 12
+DEFAULT_CHAT_MAX_INPUT_TOKENS = 400_000
+DEFAULT_CHAT_TOOL_RESULT_CHARS = 20_000
 DEFAULT_EFFORT = "high"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # The reasoning level per task (#291) when none is chosen: more for the tasks with many
@@ -67,6 +79,7 @@ DEFAULT_REASONING = {
     "evening": "medium",
     "injury": "medium",
     "checkin": "medium",
+    "chat": "medium",
     "insight": "low",
 }
 REASONING_CHOICES = ("off", *EFFORTS)
@@ -132,6 +145,12 @@ class RunnerSettings:
     caching: dict[str, Any] = field(default_factory=dict)
     # Whether config.toml sets ``effort``: then it is every task's default level (#291).
     effort_set: bool = False
+    # One chat turn's ceilings (#382).
+    chat_max_rounds: int = DEFAULT_CHAT_MAX_ROUNDS
+    chat_max_output_tokens: int = DEFAULT_CHAT_MAX_OUTPUT_TOKENS
+    chat_history: int = DEFAULT_CHAT_HISTORY
+    chat_max_input_tokens: int = DEFAULT_CHAT_MAX_INPUT_TOKENS
+    chat_tool_result_chars: int = DEFAULT_CHAT_TOOL_RESULT_CHARS
 
     def usable(self, provider: str) -> bool:
         if provider == "local":
@@ -173,6 +192,17 @@ def load(rt) -> RunnerSettings:
         contact=_contact(saved.get("contact")),
         caching=_caching(saved.get("caching")),
         effort_set=effort in EFFORTS and bool(cfg.get("effort")),
+        chat_max_rounds=int(_number(cfg.get("chat_max_rounds"), DEFAULT_CHAT_MAX_ROUNDS)),
+        chat_max_output_tokens=int(
+            _number(cfg.get("chat_max_output_tokens"), DEFAULT_CHAT_MAX_OUTPUT_TOKENS)
+        ),
+        chat_history=int(_number(cfg.get("chat_history_messages"), DEFAULT_CHAT_HISTORY)),
+        chat_max_input_tokens=int(
+            _number(cfg.get("chat_max_input_tokens"), DEFAULT_CHAT_MAX_INPUT_TOKENS)
+        ),
+        chat_tool_result_chars=int(
+            _number(cfg.get("chat_tool_result_chars"), DEFAULT_CHAT_TOOL_RESULT_CHARS)
+        ),
     )
 
 

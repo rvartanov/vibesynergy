@@ -1305,6 +1305,23 @@ ITEMS: tuple[Item, ...] = (
         "a coach-memory item into a limit word for word.",
     ),
     Item(
+        "166-runsynergy-mcp",
+        "you",
+        "Settings → Sources → RunSynergy has Connect with RunSynergy: sign in with your own "
+        "login and two-factor step, and the trainings you join, your Cooper tests and race "
+        "results and your messages with the group coach come in. Messages show under Waiting for "
+        "you and stay private. The calendar link stays as the fallback, and no training shows "
+        "twice.",
+    ),
+    Item(
+        "166-ai-runsynergy-mcp",
+        "ai",
+        "vibesynergy_day, vibesynergy_plan (runsynergy_trainings) and vibesynergy_calendar "
+        "carry the RunSynergy trainings with the athlete's role in each (coach or runner) and "
+        "his own results; vibesynergy_day also his messages with the group coach, marked private: "
+        "never for public texts.",
+    ),
+    Item(
         "218-chart-limits",
         "you",
         "Charts colour what crosses a limit: resting heart rate well above your usual, a short "
@@ -1318,6 +1335,13 @@ ITEMS: tuple[Item, ...] = (
         "Approving an AI app now uses your portal login: the same password, link by mail and "
         "second step. Already logged in on that address? Then you only confirm what the app may "
         "do. The separate passphrase is only for an installation without a portal account.",
+    ),
+    Item(
+        "168-start-tiles",
+        "you",
+        "The start page is calmer: each tile is one row with one line of key figures, such as "
+        "your form and its zone. Tap a tile for its details; one is open at a time. The page "
+        "opens with today's advice, and the Form tile opens to fitness, fatigue and form.",
     ),
     Item(
         "373-dates",
@@ -1404,6 +1428,21 @@ ITEMS: tuple[Item, ...] = (
         "Health pages had: the same choices, from 7 days to all time or your own dates. "
         "Training → Form and Performance use it too, one choice for all charts on the page, "
         "and each page remembers what you chose last.",
+    ),
+    Item(
+        "382-chat",
+        "you",
+        "Chat with your AI coach from every page: the speech-bubble button at the top "
+        "opens it. Ask about your training, your plan or how you feel; what you ask it to "
+        "change is done at once and shows an Undo. What you type stays until you send it, "
+        "the answer comes in as it is written, and each answer shows what it cost.",
+    ),
+    Item(
+        "382-ai-chat-history",
+        "ai",
+        "vibesynergy_chat_history reads the athlete's chat with the AI coach in "
+        "VibeSynergy: the rolling summary and a page of messages with what each answer "
+        "did and its undo.",
     ),
     Item(
         "325-closing-line",

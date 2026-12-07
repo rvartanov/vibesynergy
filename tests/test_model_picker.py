@@ -308,6 +308,8 @@ def test_settings_saved_before_keep_working(rt) -> None:
     assert runner_settings.reasoning_choice(cfg, "weekly") == "high"
     assert runner_settings.reasoning_choice(cfg, "morning") == "medium"
     assert runner_settings.reasoning_choice(cfg, "insight") == "low"
+    # The chat (#382) is conversational like the daily advice: its own model and level.
+    assert "chat" in cfg.tasks and runner_settings.reasoning_choice(cfg, "chat") == "medium"
 
 
 def test_effort_in_config_stays_every_tasks_default(runtime) -> None:

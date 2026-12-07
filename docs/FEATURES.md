@@ -92,6 +92,13 @@ Details: [SOURCES.md](SOURCES.md).
   start time ("do 20 nov, 19:30"), says when that day has passed or already has another
   session in the plan, comes as a notice (portal and push), and is in the MCP plan view
   (#113). Read only; the link is kept encrypted.
+  **Connect with RunSynergy** (#166) links RunSynergy's MCP with your own login and
+  two-factor step (OAuth, no keys): the trainings you join as a runner (added to the calendar
+  link's, never twice), your Cooper tests and race results, and your messages with the group coach
+  (under Waiting for you, read only and private). The card shows your role per running group,
+  read again on every sync. The AI coach's brief and the MCP views (`vibesynergy_day`,
+  `vibesynergy_plan`, `vibesynergy_calendar`) carry the trainings with your role in each and
+  your results. The calendar link stays as the fallback and for the trainings you give.
 - **CalDAV calendars** (e.g. iCloud): events on the calendar; optionally a copy of your
   VibeSynergy plan (sessions, races and events of the whole season) in a chosen calendar
   (#229; before: the Garmin schedule, whose copies it replaces from today on).
@@ -144,15 +151,23 @@ Details: [SOURCES.md](SOURCES.md).
   judge: "done, not checked".
 - **Today** (`#/dashboard`, Vandaag; #247): eight tiles in the athlete's order: Advice and
   plan, Check-in, Recovery, Form, This week, Coming up, The day in numbers and Complaints
-  (only with open complaints). A check-in filled in for today moves to the bottom. Most tiles
-  are folded to their key line and open with one tap (remembered per user): Recovery keeps
-  its summary and HRV, sleep and resting heart rate against your usual, and opens to last
-  night; Form keeps the zone, fitness and fatigue against a week ago, and opens to the last six
-  weeks with the projection to the races, the ramp rate and this week's load per sport (#230);
-  This week keeps one sentence and a bar per sport, and opens to the day strip, a new best of
-  the last 12 months and Plan → Week; Coming up keeps three days and opens to seven; The day
-  in numbers keeps one line (steps, stress, Body Battery, notes) and opens to the key numbers
-  with 14-day sparklines, the timeline, other measurements, what you noted and what was
+  (only with open complaints). A check-in filled in for today moves to the bottom. Every tile
+  is one row of an accordion (#168, `dash_tile.js`): closed, its title and one live line of key
+  figures; one tap opens its details and closes the tile that was open, so one is open at a
+  time. The page opens with today's advice open; a check-in still to fill in stays an open card
+  until it is done, then becomes a tile whose line gives the answers. A link with
+  `?section=<tile>` (also the former `calendar` and `diary`) opens that tile. Which tile is open
+  is kept while you use the page (a refresh, coming back to the app), not for the next visit.
+  Closed lines: the advice itself; the recovery summary; form with its zone ("Form -5 · High
+  risk", the zone named by the server from the knowledge base, never colour alone); how the
+  week goes, or its time and distance without a plan; the next day with something planned;
+  steps, stress, Body Battery and notes; each complaint with its last pain. Opened: Recovery
+  shows HRV, sleep and resting heart rate against your usual and last night; Form shows form,
+  fitness and fatigue against a week ago, the last six weeks with the projection to the races,
+  the ramp rate and this week's load per sport, and the way to Training → Form (#230); This
+  week shows a bar per sport, the day strip, a new best of the last 12 months and Plan → Week;
+  Coming up shows seven days; The day in numbers shows the key numbers with 14-day sparklines,
+  the timeline, other measurements, what you noted and what was
   measured today. A group training waiting for a decision is one line to Waiting for you.
   Tiles can be reordered and hidden ("Arrange the start page", each with a one-line hint); a
   tile without data takes no space and one line at the bottom names it. Body, best efforts,
@@ -693,6 +708,16 @@ Details: [SOURCES.md](SOURCES.md).
   the calendar and iCal feed like every session. A mobility, yoga or pilates activity counts
   as done for a planned mobility session. The AI coach adds, moves or skips mobility like any
   session (harness rules v15). `vibesynergy plan mobility on|off` switches it.
+  The knowledge base explains mobility for the AI coach (#292): an evidence article
+  (`evidence-mobility`: range of motion, timing before hard work, and what mobility does not
+  do: it does not prevent injuries or speed recovery), a method (`mobility-method`: dose,
+  which kind of mobility suits which kind of session, progression over the season, when not
+  to stretch and when to see a professional) and eighteen sessions of four kinds: a block in
+  or after a strength session, a short session (per area, per sport, after a hard day, a
+  full-body rest-day session), a short activation before a run, ride or swim, and a focus
+  session on one area (hips, ankles, upper back, shoulders). Every exercise names its cue,
+  its hold or reps and a lighter and a harder variant. The AI coach chooses and places them
+  with that guidance; the builder's own placement is unchanged.
 - **Core & stability** (#250): its own choice in the plan builder next to strength and
   mobility: on or off, sessions per week, minutes per session and when (after an easy
   session, on a rest day, or after a strength session; each explained on the page). What you
@@ -847,6 +872,20 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule, model and
   reasoning level, a monthly cost cap with warnings.
+- **Chat with the AI coach** (#382): the speech-bubble button in the header of every page
+  opens one ongoing conversation, full screen on a phone and a side panel on a computer;
+  the page stays underneath. The AI coach knows the page you write from, today's advice
+  and your races. What you ask it to change (a session, a week, a race, a setting, the
+  knowledge base) is done at once as your own request, with its Undo in the answer; an
+  agreement goes to its memory, a complaint or note you mention can go in your diary. Each
+  thing it changed or wrote is a short line under the answer. A change that cannot be made
+  (a day in the past, beyond the plan) it explains; what the safety rules or your targets
+  say about a change it tells you, and adapts or asks. The answer appears as it is written, a Stop button ends
+  it, and closing the page loses nothing: the answer is there when you open the chat
+  again. What you type stays on the device until you send it. Each answer shows its
+  cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
+  Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
+  read it with `vibesynergy_chat_history`.
 - **Model picker** (Settings → AI coach → Tasks, #295, #291): the model comes from the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with a refresh button and the time of the last fetch. When a fetch fails
@@ -855,8 +894,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   left the list is marked; on save a model that is not in a fetched list is refused. The
   reasoning level per task (off, low, medium, high, extra high, maximum) shows only the
   levels the chosen model takes and is hidden for a model without one; each task has a
-  default (more for plan revision and the reviews, less for the daily advice, least for the
-  line under a public activity), and the cost report shows the level per task.
+  default (more for plan revision and the reviews, less for the daily advice and the chat,
+  least for the line under a public activity), and the cost report shows the level per task.
 - **Cache and cost** (Settings → AI coach, #260): every AI coach run starts with the same text
   about you and the tools, kept ready for an hour (or five minutes; automatic by default,
   from how close your runs follow each other) and kept warm in your active hours only when a
@@ -986,7 +1025,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 135 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 136 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an

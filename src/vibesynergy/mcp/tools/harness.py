@@ -11,7 +11,7 @@ from typing import Any
 from mcp.server.mcpserver.exceptions import ToolError
 
 from vibesynergy.mcp.server import READ, WRITE, ToolKit
-from vibesynergy.query import coach_runner
+from vibesynergy.query import chat, coach_runner
 
 
 def register(kit: ToolKit) -> None:
@@ -30,6 +30,18 @@ def register(kit: ToolKit) -> None:
         """The run log, newest first (at most 50): status, cost, turns, error, the entry it
         wrote, and ``harness`` (context blocks loaded, contract issues). ``task`` narrows it."""
         return envelope({"runs": coach_runner.harness_runs(rt, task, limit)})
+
+    @tool(READ, "read")
+    def vibesynergy_chat_history(before: int | None = None, limit: int = 20) -> dict[str, Any]:
+        """The athlete's chat with the AI coach in VibeSynergy (the main session, #382):
+        the rolling summary of the older conversation and a page of messages, oldest first
+        (at most 100; ``before`` is a message's ``seq`` to page back, ``has_more`` says
+        whether older ones exist). Each message has role (user or assistant), text, the
+        page it was sent from, and for an answer its status (done, running, stopped,
+        limit, budget or failed), its cost and the tools used in that turn (with the undo
+        of a change it applied). Read it to know what the athlete and the AI coach agreed;
+        null session when the chat was never used."""
+        return envelope(chat.history(rt.engine, before=before, limit=limit))
 
     @tool(WRITE, "coach.write")
     def vibesynergy_harness_run(task: str, activity_id: str | None = None) -> dict[str, Any]:
