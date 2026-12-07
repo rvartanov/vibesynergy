@@ -67,6 +67,14 @@ DEFAULT_CHAT_MAX_OUTPUT_TOKENS = 12_000
 DEFAULT_CHAT_HISTORY = 12
 DEFAULT_CHAT_MAX_INPUT_TOKENS = 400_000
 DEFAULT_CHAT_TOOL_RESULT_CHARS = 20_000
+# A turn while a function is active in the chat (#382 step 3b, "make my plan"): building a
+# plan is heavy work (open a concept, write weeks and sessions, check, rework), so it gets
+# its own, higher ceilings. ``[coach_runner] chat_function_max_rounds``,
+# ``chat_function_max_output_tokens`` and ``chat_function_max_input_tokens`` change them;
+# the monthly limit holds as for every turn.
+DEFAULT_CHAT_FUNCTION_MAX_ROUNDS = 24
+DEFAULT_CHAT_FUNCTION_MAX_OUTPUT_TOKENS = 48_000
+DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS = 1_500_000
 DEFAULT_EFFORT = "high"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # The reasoning level per task (#291) when none is chosen: more for the tasks with many
@@ -152,6 +160,10 @@ class RunnerSettings:
     chat_history: int = DEFAULT_CHAT_HISTORY
     chat_max_input_tokens: int = DEFAULT_CHAT_MAX_INPUT_TOKENS
     chat_tool_result_chars: int = DEFAULT_CHAT_TOOL_RESULT_CHARS
+    # A turn while a function is active (#382 step 3b).
+    chat_function_max_rounds: int = DEFAULT_CHAT_FUNCTION_MAX_ROUNDS
+    chat_function_max_output_tokens: int = DEFAULT_CHAT_FUNCTION_MAX_OUTPUT_TOKENS
+    chat_function_max_input_tokens: int = DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS
 
     # Providers the athlete signed in to (#399): {"openai": True, ...}.
     linked: dict[str, bool] = field(default_factory=dict)
@@ -210,6 +222,20 @@ def load(rt) -> RunnerSettings:
         ),
         chat_tool_result_chars=int(
             _number(cfg.get("chat_tool_result_chars"), DEFAULT_CHAT_TOOL_RESULT_CHARS)
+        ),
+        chat_function_max_rounds=int(
+            _number(cfg.get("chat_function_max_rounds"), DEFAULT_CHAT_FUNCTION_MAX_ROUNDS)
+        ),
+        chat_function_max_output_tokens=int(
+            _number(
+                cfg.get("chat_function_max_output_tokens"),
+                DEFAULT_CHAT_FUNCTION_MAX_OUTPUT_TOKENS,
+            )
+        ),
+        chat_function_max_input_tokens=int(
+            _number(
+                cfg.get("chat_function_max_input_tokens"), DEFAULT_CHAT_FUNCTION_MAX_INPUT_TOKENS
+            )
         ),
     )
 

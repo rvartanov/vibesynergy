@@ -948,6 +948,129 @@ def _kb_comments(rt, day, cache):
     ] or None
 
 
+# --- the context packs of a chat function (#382 step 3b) -------------------------------------
+
+
+def _plan_methods(rt, day, cache):
+    """The training methods the knowledge base has, with whether each is on offer for the
+    athlete's sport and distance and why not, the article to read, and the builder's
+    one-line explanations; the method chosen in the form with its card text."""
+    from vibesynergy.query import plan_builder, plan_methods, workout_method
+
+    current = {
+        **plan_builder.defaults(rt.engine, day),
+        **plan_builder.chosen_settings(rt.settings.data_dir),
+    }
+    found = plan_methods.offered(
+        rt.engine, current.get("sport"), current.get("distance"), workout_method.load(rt.engine)
+    )
+    chosen = cache.get("method")
+    out: dict[str, Any] = {
+        "sport": current.get("sport"),
+        "distance": current.get("distance"),
+        "methods": [
+            {
+                "id": m["id"],
+                "name": m["name"],
+                "article": plan_methods.PREFIX + m["id"],
+                "offered": m["offered"],
+                "sports": m["sports"],
+                "no_race": m["no_race"],
+                **({"missing": m["missing"]} if m["missing"] else {}),
+            }
+            for m in found
+            if m["season"]
+        ],
+        "help": (plan_methods.help_texts(rt.engine) or {}).get("options"),
+    }
+    defn = plan_methods.get(rt.engine, chosen) if chosen else None
+    if defn is not None:
+        out["chosen"] = {"id": defn.id, "name": defn.name(), "card": defn.card}
+    return out
+
+
+def _plan_settings(rt, day, cache):
+    """What the plan builder has stored: sport, distance, goal, training days, hours, fixed
+    moments, day preferences, strength, mobility and core, method. Facts to start from; the
+    athlete's request and choices in the chat come first."""
+    from vibesynergy.query import plan_builder
+
+    chosen = plan_builder.chosen_settings(rt.settings.data_dir)
+    current = {**plan_builder.defaults(rt.engine, day), **chosen}
+    keys = (
+        "goal",
+        "sport",
+        "distance",
+        "type",
+        "method",
+        "hours_min",
+        "hours_max",
+        "rhythm",
+        "taper_weeks",
+        "training_days",
+        "strength",
+        "mobility",
+        "core",
+        "tests",
+        "fixed",
+        "preferences",
+        "block_sports",
+        "sport_methods",
+    )
+    return {
+        "chosen_by_athlete": sorted(chosen),
+        **{k: current.get(k) for k in keys if k in current},
+    }
+
+
+TRAINING_WEEKS = 12
+
+
+def _training_history(rt, day, cache):
+    """What the athlete trained the last ``TRAINING_WEEKS`` weeks: hours, km and sessions
+    per week and sport."""
+    from vibesynergy.query import training
+
+    start = day - timedelta(days=day.weekday() + 7 * TRAINING_WEEKS)
+    return {
+        "weeks": TRAINING_WEEKS,
+        "per_week": _volume(training.volume(rt.engine, Window(start, day), granularity="week")),
+    }
+
+
+SEASON_WEEKS = 40
+
+
+def _plan_season(rt, day, cache):
+    """The present plan from this week on: per week its phase, kind, hours and note, and
+    its planned sessions per sport; None without a plan."""
+    from vibesynergy.query import plan_model
+
+    monday = day - timedelta(days=day.weekday())
+    found = plan_model.view(rt.engine, monday, monday + timedelta(days=7 * SEASON_WEEKS - 1))
+    weeks = sorted(found.get("weeks") or [], key=lambda w: w["monday"])
+    if not weeks and not found.get("sessions"):
+        return None
+    per_week: dict[str, dict[str, int]] = {}
+    for s in found.get("sessions") or []:
+        if s.get("status") != "planned":
+            continue
+        when = date.fromisoformat(str(s["date"])[:10])
+        key = (when - timedelta(days=when.weekday())).isoformat()
+        sport = str(s.get("sport") or "other")
+        per_week.setdefault(key, {})[sport] = per_week.get(key, {}).get(sport, 0) + 1
+    return {
+        "version": found.get("version"),
+        "weeks": [
+            {
+                **{k: w.get(k) for k in ("monday", "phase", "kind", "hours", "note")},
+                "sessions": per_week.get(str(w["monday"]), {}),
+            }
+            for w in weeks
+        ],
+    }
+
+
 BLOCKS: dict[str, Block] = {
     b.name: b
     for b in (
@@ -1069,6 +1192,34 @@ BLOCKS: dict[str, Block] = {
             4000,
             _kb_comments,
         ),
+        # #382 step 3b: the context packs of "make my plan" in the chat.
+        Block(
+            "plan_methods",
+            "Trainingsmethodes in de kennisbank: welke passen bij sport en afstand en waarom "
+            "niet, het artikel om te lezen, en de uitleg bij de keuzes",
+            8000,
+            _plan_methods,
+        ),
+        Block(
+            "plan_settings",
+            "Wat de planbouwer heeft opgeslagen (feiten om van uit te gaan; het verzoek en de "
+            "keuzes in het gesprek gaan voor)",
+            5000,
+            _plan_settings,
+        ),
+        Block(
+            "training_history",
+            "Training van de afgelopen weken: uren, km en sessies per week en sport",
+            5000,
+            _training_history,
+        ),
+        Block(
+            "plan_season",
+            "Het huidige schema vanaf deze week: per week fase, soort, uren en notitie, en "
+            "geplande sessies per sport",
+            8000,
+            _plan_season,
+        ),
     )
 }
 
@@ -1108,6 +1259,23 @@ def stable(rt, day: date) -> dict[str, Any]:
         parts[name] = text
         report.append({"name": name, "version": block.version, "chars": len(text), "ok": ok})
     return {"text": "\n".join(parts.values()), "parts": parts, "blocks": report}
+
+
+def packs(rt, names: tuple[str, ...], day: date, **extra: Any) -> dict[str, Any]:
+    """The named blocks, rendered as ``preload`` renders a task's chain (a chat function's
+    context packs, #382 step 3b): ``{"text", "blocks": [...]}``."""
+    cache: dict[str, Any] = {**extra, "task": "function"}
+    parts: list[str] = []
+    report: list[dict[str, Any]] = []
+    for name in names:
+        block = BLOCKS.get(name)
+        if block is None:
+            report.append({"name": name, "version": None, "chars": 0, "ok": False})
+            continue
+        text, ok = _rendered(block, rt, day, cache)
+        parts.append(text)
+        report.append({"name": name, "version": block.version, "chars": len(text), "ok": ok})
+    return {"version": VERSION, "text": "\n".join(parts), "blocks": report}
 
 
 def preload(
