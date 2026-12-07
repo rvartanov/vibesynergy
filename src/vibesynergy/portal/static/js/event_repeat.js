@@ -150,3 +150,54 @@ export function askCoachText(item) {
     minutes: s.duration_min ?? "",
   });
 }
+
+// After saving one of these kinds, a quiet line offers to let the AI coach fit the weeks
+// around it (the owner's rule of 07-12-2026); saving itself never changes the plan.
+export const ADJUST_KINDS = ["camp", "tocht", "group_training", "unavailable"];
+const ADJUST_DATES = 4; // the dates of a repeating event the request names
+
+/** The ISO week number of a date (2027-01-05 → 1). */
+export function isoWeek(iso) {
+  const day = new Date(`${iso}T00:00:00Z`);
+  const thursday = new Date(day);
+  thursday.setUTCDate(day.getUTCDate() + 3 - ((day.getUTCDay() + 6) % 7));
+  const first = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((thursday - first) / 86400000 - 3 + ((first.getUTCDay() + 6) % 7)) / 7);
+}
+
+// The dates an event covers, as words, and its first and last day: one date, a span, or
+// the next dates of a repeating event.
+function eventSpan(item) {
+  const occurrence = /@\d{4}-\d{2}-\d{2}$/.test(item.id || "");
+  if (item.repeat && !occurrence && item.occurrences?.length) {
+    const next = item.occurrences.filter((o) => o.date >= (item.next || o.date)).slice(0, ADJUST_DATES);
+    const days = next.length ? next.map((o) => o.date) : [item.date];
+    return { first: days[0], last: days[days.length - 1], words: days.map(shortDay).join(", ") };
+  }
+  const last = item.end_date && item.end_date > item.date ? item.end_date : item.date;
+  const words = last === item.date ? shortDay(item.date) : `${shortDay(item.date)} – ${shortDay(last)}`;
+  return { first: item.date, last, words };
+}
+
+function weeksOf(span) {
+  const from = isoWeek(span.first);
+  const to = isoWeek(span.last);
+  return from === to ? String(from) : `${from}–${to}`;
+}
+
+/** The quiet line after saving: "Your plan for week 3–4 can absorb this better." */
+export function adjustLine(item) {
+  return t("Your plan for week {weeks} can absorb this better.", { weeks: weeksOf(eventSpan(item)) });
+}
+
+/** The request the AI coach gets, written out in the chat and not sent: the event, its
+ * dates and the weeks, revised only there through a plan concept. */
+export function adjustText(item, kindLabel) {
+  const span = eventSpan(item);
+  return t("{kind} \"{name}\" on {dates}. Please revise only week {weeks} of my plan for it, through a plan concept with a preview, and spread the load as evenly as possible within the method's rules.", {
+    kind: kindLabel,
+    name: item.name,
+    dates: span.words,
+    weeks: weeksOf(span),
+  });
+}

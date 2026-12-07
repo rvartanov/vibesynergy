@@ -1,8 +1,11 @@
 """The events editor for repeating events (#424), like an item in a phone calendar: a new
 event starts with name, kind, date, time and duration; "Herhalen" is one closed row whose
 summary says the pattern and opens the days and the end only when asked (one open row at a
-time); an event saves at once with undo, and only "Niet beschikbaar" goes through the
-preview of its own days. An open repeating event lists its next dates, each with Wijzigen
+time); the kind picker says in one line what the kind does to the plan; every event saves
+at once with undo and leaves the plan as it is, and after a camp, a challenge, a group
+training or "Niet beschikbaar" one quiet line offers "Laat de AI-coach het aanpassen" (the
+chat opens with the request for those weeks written out, not sent). An open repeating
+event lists its next dates, each with Wijzigen
 (only that date, this and later dates, or all) and, while its workout is empty, Maak er een
 (sport, minutes and one line; it plans the workout on that day) and Vraag de AI-coach (the
 chat opens with the request written out, not sent). Axe clean and no sideways scroll at 1280
@@ -214,8 +217,8 @@ def test_the_events_editor(runtime, monkeypatch):
             assert added["duration_min"] == 45 and added["end_date"] is None
             _clean(page, width)
 
-            # Niet beschikbaar: the name is an optional reason; the preview shows only the
-            # sessions of that day, and carrying it out takes out just those.
+            # Niet beschikbaar: the name is an optional reason; it saves at once too, the
+            # plan stays, and one quiet line offers the AI coach to fit the week around it.
             with runtime.engine.connect() as conn:
                 planned = conn.execute(
                     select(plan_session.c.date).where(
@@ -226,30 +229,36 @@ def test_the_events_editor(runtime, monkeypatch):
             _press(page, card.locator("[data-race-add]"))
             page.wait_for_function(FOCUS_NAME)
             form = card.locator("form[data-race-form]")
+            hint = form.locator("#race-kind-hint")
+            form.locator("#race-kind").select_option("coaching_session")
+            assert hint.inner_text().startswith("Training geven: jij bent de coach")
             form.locator("#race-kind").select_option("unavailable")
+            assert hint.inner_text() == "Niet beschikbaar: je wordt op deze dagen niet ingepland."
             assert form.locator("label[for=race-name]").inner_text() == "Reden (niet verplicht)"
-            assert form.locator("#race-name-hint").is_visible()
             assert form.locator("details[data-session-box]").is_hidden()
             form.locator("#race-date").fill(away.isoformat())
-            _press(page, form.get_by_role("button", name="Opslaan"))
-            page.wait_for_function(
-                "() => document.activeElement?.id === 'plan-preview-title'", timeout=30000
-            )
-            shown = page.locator("dialog.plan-preview-dialog").inner_text()
-            assert "[" not in shown, shown  # no knowledge-base keys
             _clean(page, width)
-            _press(page, page.locator("dialog.plan-preview-dialog [data-preview-apply]"))
-            page.wait_for_function(
-                "() => !document.querySelector('dialog.plan-preview-dialog')?.open",
-                timeout=60000,
-            )
+            _press(page, form.get_by_role("button", name="Opslaan"))
+            line = card.locator("[data-race-status] [data-race-adjust-line]")
+            line.wait_for()
+            assert not page.locator("dialog.plan-preview-dialog[open]").count()
+            week = away.isocalendar()[1]
+            assert f"Je schema voor week {week} kan dit beter opvangen." in line.inner_text()
             card.locator(".race-row", has_text="Niet beschikbaar").wait_for()
             with runtime.engine.connect() as conn:
                 left = conn.execute(
                     select(plan_session.c.date).where(plan_session.c.status == "planned")
                 ).all()
-            assert away not in {d for (d,) in left}
+            assert away in {d for (d,) in left}  # the plan is untouched
             _clean(page, width)
+            sent = len(posts)
+            _press(page, line.get_by_role("button", name="Laat de AI-coach het aanpassen"))
+            page.wait_for_function("() => document.activeElement?.id === 'chat-input'")
+            asked = page.locator("#chat-input").input_value()
+            assert f"week {week} van mijn schema" in asked and "schemaconcept" in asked
+            assert not [u for u in posts[sent:] if "/chat" in u], posts[sent:]
+            page.keyboard.press("Escape")
+            page.wait_for_function("() => !document.querySelector('dialog.chat-dialog[open]')")
             assert not errors, errors
             context.close()
         browser.close()

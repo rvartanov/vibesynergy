@@ -158,8 +158,8 @@ How to use it well:
   changes applied without approval (plan revisions and KB changes) with their comments;
   vibesynergy_change_comment answers one. Pass revert_to to copy an older article version
   forward.
-- Races and events (a camp, a group training, a time the athlete is not available) are VibeSynergy's
-  own: vibesynergy_races lists them; vibesynergy_race_add, vibesynergy_event_add,
+- Races and events (a camp, a challenge, a group training, a time not available) are
+  VibeSynergy's own: vibesynergy_races lists them; vibesynergy_race_add, vibesynergy_event_add,
   vibesynergy_race_update, vibesynergy_race_delete and vibesynergy_race_revert change them,
   each with a reason. intervals.icu only gets a copy.
 - The plan builder settings (rest days, fixed moments, hours, strength, mobility, core) change

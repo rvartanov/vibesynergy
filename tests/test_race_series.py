@@ -331,24 +331,65 @@ def test_only_this_one_this_and_following_and_all_with_undo(rt) -> None:
 
 
 def test_the_kind_decides_the_effect() -> None:
-    method = {"events": {"camp": {"train": True}, "group_training": {"load": "easy"}}}
+    method = {"events": {"camp": {"train": True}, "tocht": {"train": False}}}
+    kinds = {
+        "kinds": {
+            "tocht": {"load": "hard", "hard_day": True, "day_after": "easy"},
+            "coaching_session": {"load": "easy", "hard_day": False, "day_after": "normal"},
+            "other": {"hard_day": False, "day_after": "normal"},
+        }
+    }
     effect = race_events.effect
-    assert effect({"kind": "unavailable"}, method)["blocks_day"] is True
-    assert effect({"kind": "unavailable"}, method)["counts_as_load"] is False
-    assert effect({"kind": "camp"}, method)["blocks_day"] is False
+    assert effect({"kind": "unavailable"}, method, kinds)["blocks_day"] is True
+    assert effect({"kind": "unavailable"}, method, kinds)["counts_as_load"] is False
+    assert effect({"kind": "camp"}, method, kinds)["blocks_day"] is False
     assert effect({"kind": "camp"}, {"events": {"camp": {"train": False}}})["blocks_day"] is True
-    giving = effect({"kind": "group_training", "duration_min": 75}, method)
+    giving = effect({"kind": "coaching_session", "duration_min": 75}, method, kinds)
     assert giving == {
         "blocks_day": False,
         "counts_as_load": True,
         "load": "easy",
+        "hard_day": False,
+        "day_after": "normal",
         "duration_min": 75,
     }
-    # Without the KB rule the level is unknown, and named.
-    assert effect({"kind": "group_training"}, {})["rule_missing"] == "events.group_training.load"
-    other = effect({"kind": "other", "session": {"sport": "run", "duration_min": 45}}, method)
+    walk = effect({"kind": "tocht"}, method, kinds)
+    assert walk["blocks_day"] and walk["counts_as_load"] and walk["hard_day"]
+    assert (walk["load"], walk["day_after"]) == ("hard", "easy")
+    # Without the KB rule every value is unknown, and the rule is named.
+    assert effect({"kind": "coaching_session"}, {})["rule_missing"] == "kinds.coaching_session"
+    assert effect({"kind": "coaching_session"}, {})["counts_as_load"] is False
+    other = effect(
+        {"kind": "other", "session": {"sport": "run", "duration_min": 45}}, method, kinds
+    )
     assert other["counts_as_load"] is True and other["duration_min"] == 45
-    assert effect({"kind": "other"}, method)["counts_as_load"] is False
+    assert other["load"] is None and "rule_missing" not in other
+    assert effect({"kind": "other"}, method, kinds)["counts_as_load"] is False
+
+
+def test_the_kb_article_gives_every_event_kind_its_values() -> None:
+    """The owner's model of 07-12-2026: what each kind does is coaching content, in the KB
+    article ``event-kinds`` (with its seed), never in code."""
+    from pathlib import Path
+
+    from vibesynergy.query import event_kinds, kb_seeds, season_method
+
+    docs = Path(__file__).parents[1] / "docs" / "kb"
+    kinds = season_method.parse((docs / "event-kinds.md").read_text())
+    for kind in race_events.EVENT_KINDS:
+        assert event_kinds.missing(kinds, kind) is None, kind
+    assert event_kinds.rule(kinds, "tocht") == {
+        "load": "hard",
+        "hard_day": True,
+        "day_after": "easy",
+    }
+    assert event_kinds.rule(kinds, "coaching_session")["load"] == "easy"
+    assert event_kinds.rule(kinds, "coaching_session")["hard_day"] is False
+    assert event_kinds.SLUG in {s.slug for s in kb_seeds.load()}
+    # A tocht day holds no other training (the season method's [events]).
+    method = season_method.parse((docs / "season-method.md").read_text())
+    assert not season_method.trains_on(method, "tocht")
+    assert season_method.trains_on(method, "coaching_session")
 
 
 def test_a_hand_made_session_on_the_day_fills_the_empty_workout(rt) -> None:

@@ -1,11 +1,15 @@
 // Races and events on Plan → Season (#91, #247): the races with a countdown and the
-// projected race-day form, the other events that matter to the plan (group training, camp,
-// not available, with its reason such as a holiday), and one form to add, change or delete either. The server checks
-// it with the same function as the MCP (query/race_events.py), refuses a second copy of
-// one that is already there, and copies it to intervals.icu. A change that reshapes the
-// season plan (a new race or event, a delete, another date, priority, distance, sport or
-// kind) first shows a preview (#245, plan_preview.js): carry it out, keep it as a draft or
-// cancel. A change of the name, place, link, notes or times saves at once.
+// projected race-day form, the other events that matter to the plan (a training camp, a
+// challenge, a group training, a training you give, not available with its reason such as
+// a holiday, other), and one form to add, change or delete either. The kind picker says in
+// one line what the chosen kind does to the plan. The server checks it with the same
+// function as the MCP (query/race_events.py), refuses a second copy of one that is already
+// there, and copies it to intervals.icu. A race change that reshapes the season plan (a new
+// race, a delete, another date, priority, distance, sport or kind) first shows a preview
+// (#245, plan_preview.js): carry it out, keep it as a draft or cancel. An event that is no
+// race saves at once with undo and never changes the plan; after a camp, a challenge, a
+// group training or a time not available a quiet line offers to let the AI coach fit the
+// weeks around it (the chat opens with the request written out, not sent).
 // The list is an accordion (#247): each race or event is one closed row with its name and a
 // short summary; opening a row shows its details and its form, and only one is open at a
 // time. A new one opens with focus in its first field (the name). Opening another row while
@@ -23,7 +27,7 @@
 import { get, post } from "./api.js";
 import { dropUnsaved, isDirty, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { toggleChip } from "./chips.js";
-import { SESSION_SPORT_LABELS, askCoachText, readRepeat, readSession, repeatHtml, repeatText, scopeHtml, sessionHtml, sessionText, syncRepeat, syncSession } from "./event_repeat.js";
+import { ADJUST_KINDS, SESSION_SPORT_LABELS, adjustLine, adjustText, askCoachText, readRepeat, readSession, repeatHtml, repeatText, scopeHtml, sessionHtml, sessionText, syncRepeat, syncSession } from "./event_repeat.js";
 import { esc, isNum, longDate, number, shortDay } from "./format.js";
 import { N, t } from "./i18n.js";
 import { zoneText } from "./form_block.js";
@@ -31,10 +35,23 @@ import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, preview
 
 const KIND_LABELS = {
   race: N("Race"),
-  group_training: N("Group training"),
   camp: N("Training camp"),
+  tocht: N("Challenge"),
+  group_training: N("Group training"),
+  coaching_session: N("Coaching a session"),
   unavailable: N("Not available"),
   other: N("Other event"),
+};
+// What each kind does to the plan, in one line under the kind picker (the owner's words of
+// 07-12-2026). The numbers behind it are in the KB article event-kinds.
+const KIND_HINTS = {
+  race: N("Race: your plan builds up to it, with a taper and recovery."),
+  camp: N("Training camp: a lot of training in a few days; your weeks around it are adjusted to it."),
+  tocht: N("Challenge: no race, but a real effort; your week is adjusted to it."),
+  group_training: N("Group training: you train along in a group; it counts as a session of your week."),
+  coaching_session: N("Coaching a session: you are the coach; nothing moves, it counts as light load."),
+  unavailable: N("Not available: you are not planned on these days."),
+  other: N("Other event: a note in your calendar; your plan stays as it is."),
 };
 const SPORT_LABELS = {
   run: N("Running"),
@@ -162,8 +179,8 @@ function formHtml(item, kinds, sports, draftId = null, { sessionSports = [], sco
       <p class="actions"><button class="btn primary" type="button" data-race-leave-yes>${esc(t("Close without saving"))}</button>
       <button class="btn" type="button" data-race-leave-no>${esc(t("Keep editing"))}</button></p></div>
     <div class="race-form-grid">
-      ${field("name", t("Name"), `<input id="race-name" name="name" required maxlength="200" autocomplete="off" value="${esc(v.name || "")}">`, { hint: t("You are not planned on these days."), attr: "data-name-field" })}
-      ${field("kind", t("What"), `<select id="race-kind" name="kind">${kindOptions}</select>`)}
+      ${field("name", t("Name"), `<input id="race-name" name="name" required maxlength="200" autocomplete="off" value="${esc(v.name || "")}">`, { attr: "data-name-field" })}
+      ${field("kind", t("What"), `<select id="race-kind" name="kind" aria-describedby="race-kind-hint">${kindOptions}</select>`, { hint: t(KIND_HINTS[v.kind] || KIND_HINTS.other) })}
       ${field("date", t("Date"), `<input id="race-date" name="date" type="date" required value="${esc(v.date || "")}">`)}
       ${field("start_time", t("Start time"), `<input id="race-start_time" name="start_time" type="time" value="${esc(v.start_time || "")}">`)}
       ${field("duration_min", t("Duration (min)"), `<input id="race-duration_min" name="duration_min" type="number" inputmode="numeric" min="1" max="1440" step="5" value="${esc(isNum(v.duration_min) ? String(v.duration_min) : "")}">`, { event: true })}
@@ -206,7 +223,7 @@ function cardHtml(data, projected, readOnly, drafts = []) {
     ? `<p class="sub">${esc(t("Race-day form is a projection from the plan as it stands now."))}</p>`
     : "";
   return `<h2 id="plan-races-title">${esc(t("Races and events"))}</h2>
-    <p class="sub">${esc(readOnly ? t("Open one to see its details.") : t("Open one to see or change it. A race change shows what it does to your plan first. An event saves at once, with undo; a day you are not available first shows which sessions go."))}</p>
+    <p class="sub">${esc(readOnly ? t("Open one to see its details.") : t("Open one to see or change it. A race change shows what it does to your plan first. An event saves at once, with undo; your AI coach can then fit your weeks around it."))}</p>
     ${raceList}${note}${eventList}
     ${readOnly ? "" : draftsHtml(drafts.filter((d) => d.kind === "race"))}
     <div data-race-form-slot></div>
@@ -219,15 +236,14 @@ function showRaceFields(form) {
   const isRace = kind === "race";
   for (const el of form.querySelectorAll("[data-race-only]")) el.hidden = !isRace;
   for (const el of form.querySelectorAll("[data-event-only]")) el.hidden = isRace;
+  // What the chosen kind does to the plan, while it is chosen.
+  form.querySelector("#race-kind-hint").textContent = t(KIND_HINTS[kind] || KIND_HINTS.other);
   // Not available (#424): the name is its reason, and you do not train during it.
   const away = kind === "unavailable";
   const name = form.querySelector("[data-name-field]");
   name.querySelector("label").textContent = away ? t("Reason (optional)") : t("Name");
-  name.querySelector("#race-name-hint").hidden = !away;
   form.elements.name.placeholder = away ? t("Holiday, work, …") : "";
   form.elements.name.required = !away;
-  if (away) form.elements.name.setAttribute("aria-describedby", "race-name-hint");
-  else form.elements.name.removeAttribute("aria-describedby");
   const session = form.querySelector("[data-session-box]");
   if (session) session.hidden = away;
 }
@@ -415,8 +431,9 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     slot.querySelector("select").focus();
   }
 
-  // Ask the AI coach (#424): the chat opens with the request written out, not sent.
-  async function askCoach(id, opener) {
+  // Ask the AI coach (#424): the chat opens with the request written out, not sent: the
+  // workout of a date, or (``textOf``) fitting the weeks around an event.
+  async function askCoach(id, opener, textOf = askCoachText) {
     const series = itemById(id.replace(/@\d{4}-\d{2}-\d{2}$/, ""));
     const one = series?.occurrences?.find((o) => o.id === id);
     const item = one ? { ...series, ...one } : itemById(id);
@@ -425,7 +442,7 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     await openChat(opener);
     const input = document.getElementById("chat-input");
     if (!input || input.closest("[hidden]")) return; // no AI coach yet: the chat says how to set one up
-    input.value = askCoachText(item);
+    input.value = textOf(item);
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
@@ -462,6 +479,18 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
 
   const itemById = (id) => data.items.find((i) => i.id === id);
 
+  // After saving a camp, a challenge, a group training or a time not available: one quiet
+  // line that the weeks around it can absorb it better, with a button to let the AI coach
+  // adjust them. Saving changed nothing in the plan.
+  function offerAdjust(saved, said) {
+    const series = saved?.series_id ? itemById(saved.series_id) : null;
+    const own = series ? series.occurrences?.find((o) => o.id === saved.id) : null;
+    const item = own ? { ...series, ...own, repeat: null } : series || itemById(saved?.id);
+    if (!item || !ADJUST_KINDS.includes(item.kind)) return;
+    const id = esc(item.id);
+    status(`${said}<span class="race-adjust" data-race-adjust-line>${esc(adjustLine(item))} <button class="btn small" type="button" data-race-adjust="${id}">${esc(t("Let the AI coach adjust it"))}</button></span>`);
+  }
+
   el.addEventListener("click", async (event) => {
     if (event.target.closest?.("form[data-race-form] [data-chips]")) {
       if (toggleChip(event, (text) => status(esc(text)))) {
@@ -480,6 +509,8 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       openWorkoutForm(target.dataset.workoutMake, target);
     } else if (target.dataset.workoutAsk) {
       await askCoach(target.dataset.workoutAsk, target);
+    } else if (target.dataset.raceAdjust) {
+      await askCoach(target.dataset.raceAdjust, target, (item) => adjustText(item, t(KIND_LABELS[item.kind] || KIND_LABELS.other)));
     } else if (target.matches("[data-workout-cancel]")) {
       const slot = target.closest("[data-workout-slot]");
       const back = el.querySelector(`[data-workout-make="${CSS.escape(slot.dataset.workoutSlot)}"]`);
@@ -593,7 +624,9 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       const saved = done.reply.data.race;
       const said = deleting ? t("Deleted: {name}.", { name: saved?.name || "" }) : t("Saved: {name}.", { name: saved?.name || "" });
       const undo = done.reply.data.audit_id ? ` <button class="btn small" type="button" data-race-undo="${esc(String(done.reply.data.audit_id))}">${esc(t("Undo"))}</button>` : "";
-      await reloadAndSay(`${esc(said)}${undo}`, deleting ? null : saved?.series_id || saved?.id);
+      const focusId = deleting ? null : saved?.series_id || saved?.id;
+      await reloadAndSay(`${esc(said)}${undo}`, focusId);
+      if (!deleting && !stale()) offerAdjust(saved, `${esc(said)}${undo}`);
       return;
     }
     if (result.action === "cancel") {

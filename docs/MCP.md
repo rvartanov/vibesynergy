@@ -449,16 +449,19 @@ favicon of the connector's site instead, is up to the app.
   `not_checked`, or null when there is nothing to compare) and `rpe`; `vibesynergy_today`
   and `vibesynergy_week` give `planned` and `done` as one line each per session.
 - Races and events (#91): VibeSynergy is the only source of races and of the other events
-  that matter to the plan (kind `group_training`, `camp`, `unavailable`, `other`; `unavailable` is "not available": the
-  athlete is not planned on its days, its name says why, such as a holiday).
+  that matter to the plan (kind `camp`, `tocht` (a challenge), `group_training` (the athlete
+  trains along), `coaching_session` (he gives the training), `unavailable` (not planned on
+  its days; the name says why) or `other`; what each does to the load is in the KB article
+  `event-kinds`). Saving an event never changes the plan.
   - `vibesynergy_races(start?, end?, kind?)` (`read`): every race and event from today on (or
     the window) with all fields, its `id`, the Garmin and intervals.icu `copies` it is
     linked to, and `changes`: the latest writes with their `audit_id`. A repeating event
     (#424) is one item with `repeat`, `rrule` (RFC 5545 text) and `occurrences`: its dates in
     the window (a year ahead without `end`), each with its own id `<series id>@<date>`,
     `date`, `occurrence` (the date it stands for), `start_time` and `changed`; `next` is the
-    first. Every event has `effect` (`blocks_day`, `counts_as_load`, `load`, `duration_min`,
-    `rule_missing` when the KB season method lacks `[events.<kind>] load`) and, with a
+    first. Every event has `effect` (`blocks_day`, `counts_as_load`, `load`, `hard_day`,
+    `day_after`, `duration_min`, from the KB article `event-kinds`; `rule_missing` names a
+    rule it lacks) and, with a
     workout, `session` (`sport`, `duration_min`, `state` `empty` or `filled` with
     `session_id`).
   - `vibesynergy_race_add(reason, name, date, sport, distance_m?, priority?, start_time?,

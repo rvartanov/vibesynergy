@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { askCoachText, repeatText, sessionText } from "../src/vibesynergy/portal/static/js/event_repeat.js";
+import { ADJUST_KINDS, adjustLine, adjustText, askCoachText, isoWeek, repeatText, sessionText } from "../src/vibesynergy/portal/static/js/event_repeat.js";
 
 // #424: the Repeat row's summary says the pattern in plain words, dates as dd-mm-yyyy.
 test("the repeat pattern in words", () => {
@@ -18,4 +18,27 @@ test("the workout's state and the words for the AI coach", () => {
   assert.equal(sessionText({ sport: "ride", duration_min: 90, state: "filled" }), "Cycling · 90 min · made");
   const item = { name: "Run group training", date: "2027-01-05", session: { sport: "run", duration_min: 60 } };
   assert.equal(askCoachText(item), "Make the workout for Run group training on Tue 05-01-2027: Running, 60 minutes.");
+});
+
+// The owner's rule of 07-12-2026: after saving a camp, a challenge, a group training or a
+// time not available, the AI coach can fit the weeks around it, on request.
+test("the line and the request to fit the weeks around an event", () => {
+  assert.equal(isoWeek("2027-01-04"), 1);
+  assert.equal(isoWeek("2027-01-03"), 53);
+  assert.equal(isoWeek("2026-12-31"), 53);
+  assert.equal(isoWeek("2027-03-10"), 10);
+  const camp = { id: "c1", kind: "camp", name: "Spring camp", date: "2027-03-10", end_date: "2027-03-16" };
+  assert.equal(adjustLine(camp), "Your plan for week 10–11 can absorb this better.");
+  assert.equal(
+    adjustText(camp, "Training camp"),
+    "Training camp \"Spring camp\" on Wed 10-03-2027 – Tue 16-03-2027. Please revise only week 10–11 of my plan for it, through a plan concept with a preview, and spread the load as evenly as possible within the method's rules.",
+  );
+  const walk = { id: "t1", kind: "tocht", name: "Long walk", date: "2027-05-08" };
+  assert.equal(adjustLine(walk), "Your plan for week 18 can absorb this better.");
+  const weekly = {
+    id: "g1", kind: "group_training", name: "Track night", date: "2027-01-05", repeat: { byday: ["TU"] }, next: "2027-01-12",
+    occurrences: ["2027-01-05", "2027-01-12", "2027-01-19", "2027-01-26", "2027-02-02", "2027-02-09"].map((date) => ({ id: `g1@${date}`, date })),
+  };
+  assert.match(adjustText(weekly, "Group training"), /on Tue 12-01-2027, Tue 19-01-2027, Tue 26-01-2027, Tue 02-02-2027\. Please revise only week 2–5 /);
+  assert.deepEqual(ADJUST_KINDS, ["camp", "tocht", "group_training", "unavailable"]);
 });

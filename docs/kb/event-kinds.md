@@ -1,0 +1,74 @@
+# Soorten evenementen: wat elk evenement met je schema doet
+
+## Wat dit is
+Een evenement dat geen wedstrijd is, heeft een soort. Wat die soort met de belasting van je
+week doet, is coachingsinhoud en staat hier, niet in de code. VibeSynergy leest dit artikel
+bij elk evenement (`effect` in `vibesynergy_events` en `vibesynergy_races`) en de AI-coach
+volgt het als hij een week rond een evenement aanpast. Een evenement bewaren verandert het
+schema zelf niet: de atleet vraagt de AI-coach om de weken eromheen aan te passen, via een
+schemaconcept met voorbeeld. Wijzigen gaat via `vibesynergy_kb_propose_change`.
+
+De soorten:
+- **Trainingskamp** (`camp`): een paar dagen met veel training. De trainingen van het kamp
+  zijn de geplande trainingen van die dagen; het kamp telt niet nog eens apart.
+- **Tocht** (`tocht`): geen wedstrijd, wel een flinke inspanning (een lange wandel-, fiets-
+  of looptocht). Op de dag zelf staat geen andere training (`[events.tocht]` in
+  `season-method`).
+- **Groepstraining** (`group_training`): je traint als deelnemer mee in een groep.
+- **Training geven** (`coaching_session`): jij bent de trainer; je beweegt rustig mee.
+- **Niet beschikbaar** (`unavailable`): je wordt op die dagen niet ingepland.
+- **Ander evenement** (`other`): alleen een notitie in je agenda.
+
+Wedstrijden (A, B, C) staan in `season-method` (`[races]`).
+
+## Vorm
+Per soort een tabel `[kinds.<soort>]`:
+- `load` (`easy`, `moderate` of `hard`): hoe zwaar het evenement zelf telt als belasting,
+  voor de weekbelasting en de spreiding. Zonder `load` is het evenement geen belasting van
+  zichzelf (draagt het een training, dan telt die).
+- `hard_day` (`true` of `false`): of het evenement een van de harde dagen van de week is
+  (`hard_days` van de methode).
+- `day_after` (`normal`, `easy` of `rest`): de dag erna gewoon, zonder harde training, of
+  rust. Bij een evenement van meer dagen is dat de dag na de laatste dag.
+
+Of er op de dagen van een soort geplande trainingen staan, zegt `season-method`
+(`[events.<soort>] train`). Ontbreekt een regel, dan noemt VibeSynergy hem
+(`rule_missing`) en beslist de AI-coach niet op een eigen getal.
+
+## Eerste waarden
+Interpretatie, geen eigen bron: een tocht is een lange, zware dag zoals een lange training
+of een C-race; training geven is rustig bewegen; een groepstraining is een gewone training
+van gemiddelde zwaarte. Bijstellen op ervaring van de atleet.
+
+```toml
+[kinds.camp]
+# De trainingen van het kamp zijn de geplande trainingen; daarna een rustige dag.
+hard_day = false
+day_after = "easy"
+
+[kinds.tocht]
+# Een flinke inspanning: een harde dag, de dag erna geen harde training.
+load = "hard"
+hard_day = true
+day_after = "easy"
+
+[kinds.group_training]
+# Meetrainen in een groep: een training van gemiddelde zwaarte.
+load = "moderate"
+hard_day = false
+day_after = "normal"
+
+[kinds.coaching_session]
+# Training geven: wat lichte belasting, geen harde dag.
+load = "easy"
+hard_day = false
+day_after = "normal"
+
+[kinds.unavailable]
+hard_day = false
+day_after = "normal"
+
+[kinds.other]
+hard_day = false
+day_after = "normal"
+```

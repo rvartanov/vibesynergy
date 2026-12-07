@@ -13,11 +13,16 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
-- Events no longer rebuild your plan (#424): saving a group training, a camp or another
-  event that is no race keeps every planned session as it is, saves at once with Undo, and
-  its load counts from then on. "Holiday" is now "Not available", with an optional reason
-  (holiday, work, …): you are not planned on those days, and the preview shows only the
-  sessions on those days that go. Changing "this and later dates" takes one Undo. "Make
+- Events no longer change your plan (#424): every event that is no race, "Not available"
+  included, saves at once with Undo and keeps every planned session as it is. New kinds:
+  "Challenge" (no race, but a real effort) and "Coaching a session" (you are the coach);
+  "Group training" now means you train along in a group. The kind picker says in one line
+  what each kind does to your plan; what each kind does to your load (how heavy, a hard
+  day, the day after) is in the knowledge base. After saving a camp, a challenge, a group
+  training or a time not available, one line offers "Let the AI coach adjust it": the chat
+  opens with the request for those weeks written out, for you to send. "Holiday" is now
+  "Not available", with an optional reason (holiday, work, …). Changing "this and later
+  dates" takes one Undo. "Make
   one" asks the sport, the minutes and one line on what the workout is. In forms, a
   checkbox or radio button now sits right before its label.
 - Making a repeating event in the portal (#424) works like a phone calendar: name, kind,
@@ -31,7 +36,7 @@ The short "What changed" the portal shows after an update is in
   and the ones after it, or every date, each with undo. An event can say how long it takes
   and carry a workout that starts empty (sport and minutes) and is never sent to your watch
   until it is filled in. Its kind decides what it does to your training: not available
-  blocks the day, a training you give counts as light load. Your AI coach makes "every
+  blocks the day, coaching a session counts as light load. Your AI coach makes "every
   Tuesday I give a training" one repeating event, and intervals.icu gets the dates of the
   next 8 weeks.
 - Chat: a full-season plan check no longer ends the turn with an error. The check result

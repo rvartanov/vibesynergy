@@ -1,6 +1,7 @@
-"""An event that is no race never rebuilds the plan (#424): saving a repeating group training
-leaves every planned session as it is, a day you are not available only takes out the
-sessions on its own dates, and "this and later dates" is one undo. Synthetic data only."""
+"""An event that is no race never changes the plan (#424, the owner's rule of 07-12-2026):
+saving a repeating group training or a day you are not available leaves every planned
+session as it is and saves at once with undo, and "this and later dates" is one undo.
+Synthetic data only."""
 
 from __future__ import annotations
 
@@ -111,33 +112,26 @@ def test_a_repeating_light_load_event_leaves_every_session_untouched(rt) -> None
     assert _sessions(rt) == before and _revisions(rt) == revisions
 
 
-def test_a_day_not_available_only_touches_its_own_dates(rt) -> None:
+def test_a_day_not_available_saves_at_once_and_leaves_the_plan(rt) -> None:
     client = TestClient(create_portal_app(rt), base_url="http://localhost")
     days = _plan(rt)
     away = days[9]
-    before = _sessions(rt)
-    on_day = {k for k, v in before.items() if v[0] == away}
-    assert len(on_day) == 1
+    before, revisions = _sessions(rt), _revisions(rt)
     values = _form(kind="unavailable", name="Work", date=away.isoformat())
     edit = {"subject": "race", "action": "add", "values": values}
 
-    shown = client.post("/api/plan/preview", json={"edits": [edit]}, headers=HEADERS).json()
-    data = shown["data"]
-    assert data["reshapes"] is True
-    assert data["sessions"] == {"added": 0, "moved": 0, "changed": 0, "removed": 1}
-    monday = away - timedelta(days=away.weekday())
-    assert [w["monday"] for w in data["weeks"]] == [monday.isoformat()]
-    assert _sessions(rt) == before  # a preview writes nothing
-
-    done = client.post("/api/plan/changes", json={"edits": [edit]}, headers=HEADERS)
-    assert done.status_code == 200, done.text
-    assert done.json()["data"]["revision"]
-    after = _sessions(rt)
-    for ident, row in before.items():
-        if ident in on_day:
-            assert ident not in after or after[ident][1] != "planned"
-        else:
-            assert after[ident] == row
+    shown = client.post("/api/plan/preview", json={"edits": [edit]}, headers=HEADERS)
+    assert shown.json()["data"] == {"reshapes": False}
+    saved = client.post("/api/races", json=values, headers=HEADERS)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["data"]["audit_id"]  # with undo
+    ident = saved.json()["data"]["race"]["id"]
+    followed = plan_changes.follow(rt, races=[(ident, None)], author="ai_coach", today=_today(rt))
+    assert followed["revision"] is None and followed["queued"] is None
+    assert _sessions(rt) == before and _revisions(rt) == revisions
+    # The plan preview of events only changes nothing either.
+    found = plan_changes.preview(rt.engine, rt.settings.data_dir, _today(rt), [edit])
+    assert found["weeks"] == [] and found["sessions"]["removed"] == 0
 
     # A holiday (the kind that went) is a time you are not available.
     old = race_events.validate({"kind": "holiday", "name": "Holiday", "date": away})

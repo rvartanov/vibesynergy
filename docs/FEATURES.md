@@ -505,8 +505,8 @@ Details: [SOURCES.md](SOURCES.md).
   rule stays off and is named (`replan.triggers_off`).
 - **Races and events, added, changed and deleted** (#91): Plan → Season → "Races and
   events" lists your races (countdown, priority, projected race-day form) and your other
-  events (group training, training camp, not available with its reason such as a holiday
-  or work, other, over one or more days), with an "Add race or event" form and Edit and Delete per row; a delete can be undone
+  events (training camp, challenge, group training, coaching a session, not available with
+  its reason such as a holiday or work, other, over one or more days), with an "Add race or event" form and Edit and Delete per row; a delete can be undone
   at once. AI apps use `vibesynergy_race_add`, `vibesynergy_event_add`,
   `vibesynergy_race_update`, `vibesynergy_race_delete`, `vibesynergy_race_revert` and
   `vibesynergy_races`, each write with a reason and undoable. One check for both (name, date,
@@ -527,10 +527,14 @@ Details: [SOURCES.md](SOURCES.md).
   undone. An event can carry how long it takes and a workout that starts empty (only its
   sport and minutes): an empty workout is never sent to your watch or to intervals.icu; a
   planned session of that sport made for that day (by hand or by the AI coach) fills it.
-  What an event does to your training follows from its kind: not available blocks the
-  day, a kind the season method marks without training blocks it too, and a training you
-  give, or an event with a workout, counts as load at the level the season method gives
-  (`[events.<kind>] load`). The AI coach turns "every Tuesday I give a training" into one
+  What an event does to your training follows from its kind (the knowledge-base article
+  `event-kinds`, with first values): **Training camp** (its training is the planned
+  sessions; an easy day after), **Challenge** (no race, but a real effort: a hard day, no
+  other session that day and no hard session the day after), **Group training** (you train
+  along: moderate load), **Coaching a session** (you are the coach: light load, no hard
+  day), **Not available** (you are not planned on its days) and **Other event** (a note).
+  The kind picker says this in one line while the kind is chosen. An event with a workout
+  counts as load too. The AI coach turns "every Tuesday I give a training" into one
   repeating event. In the races and events card (Plan → Season) a new event starts with
   name, kind, date, start time and minutes; **Repeat** is one closed row that shows the
   pattern ("Every Tuesday") and opens how often, the days and the end only when you open
@@ -539,12 +543,15 @@ Details: [SOURCES.md](SOURCES.md).
   and later dates, or all dates; while its workout is empty, **Make one** opens a small form
   with its sport, minutes and one line on what it is (planned on that day, so it goes to your
   watch with the plan) and **Ask the AI coach** opens the chat with the request written out,
-  not sent. An event that is no race never rebuilds your plan: adding, changing, repeating
-  or deleting it saves at once, with Undo, and its load counts from then on. Only **Not
-  available** (you are not planned on its days; the name is the reason, such as a holiday)
-  first shows the preview of the sessions on its own days that go; carrying it out takes out
-  just those, as one revision with its own undo. A change of "this and later dates" is undone
-  with one Undo. A race change keeps its preview of the whole season.
+  not sent. An event that is no race never changes your plan: adding, changing, repeating
+  or deleting it, **Not available** included (the name is the reason, such as a holiday),
+  saves at once, with Undo, and every planned session stays. After saving a training camp,
+  a challenge, a group training or a time not available, one quiet line says your plan for
+  those weeks can absorb it better, with **Let the AI coach adjust it**: the chat opens
+  with the request written out, not sent, naming the event, its dates and the weeks, to
+  revise only those weeks through a plan concept with a preview and spread the load as
+  evenly as the method allows. A change of "this and later dates" is undone with one Undo.
+  A race change keeps its preview of the whole season.
 - **Workout library from the method**: run, ride, swim and strength templates whose every
   coaching value (cadence band, cues, % FTP and zones, warm-up and cool-down minutes,
   distances, exercises, names) is the knowledge-base article `workout-method` (Coach →

@@ -162,7 +162,7 @@ def _race_rows(rt, today: date) -> list[dict[str, Any]]:
                     | (race.c.occurrence >= today)
                 )
                 # Only races rebuild the season (#424): an event that is no race changes
-                # the days it takes out itself (``plan_changes.event_sessions``).
+                # nothing in the plan; the AI coach adjusts it when asked.
                 .where(race.c.kind == "race")
                 .order_by(race.c.date, race.c.id)
             ).mappings()

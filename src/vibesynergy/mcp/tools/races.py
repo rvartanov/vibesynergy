@@ -23,7 +23,7 @@ from vibesynergy.mcp.identity import current_author, current_label, current_scop
 from vibesynergy.mcp.server import READ, WRITE, ToolKit, _date
 
 Sport = Literal["run", "ride", "swim", "triathlon", "duathlon", "trail", "other"]
-EventKind = Literal["group_training", "camp", "unavailable", "other"]
+EventKind = Literal["camp", "tocht", "group_training", "coaching_session", "unavailable", "other"]
 Scope = Literal["one", "following", "all"]
 
 
@@ -353,7 +353,7 @@ def register(kit: ToolKit) -> None:
         end: str | None = None,
         kind: Literal["race", "event"] | None = None,
     ) -> dict[str, Any]:
-        """VibeSynergy's races and events (group training, camp, unavailable, other) with
+        """VibeSynergy's races and events (kinds in vibesynergy_event_add) with
         every field and their id (for vibesynergy_race_update and _delete), the
         copies in Garmin or intervals.icu they are linked to, and the latest changes with
         the audit_id that vibesynergy_race_revert undoes. Default: today and on (start and
@@ -361,8 +361,8 @@ def register(kit: ToolKit) -> None:
         with its rule (repeat, rrule) and occurrences: its dates in the period (a year
         ahead without end), each with its own id (series@date) to change or delete that
         date with a scope. Each event has effect (blocks_day, counts_as_load, load,
-        duration_min) and, with a workout, session (sport, duration_min, state empty or
-        filled with its session_id)."""
+        hard_day, day_after, duration_min; from the KB article event-kinds) and, with a
+        workout, session (sport, duration_min, state empty or filled with its session_id)."""
         first = _date(start) if start else today()
         last = _date(end) if end else None
         from vibesynergy.query import race_events
@@ -448,11 +448,11 @@ def register(kit: ToolKit) -> None:
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
     ) -> dict[str, Any]:
-        """Add an event that matters to the plan but is no race: kind group_training (a
-        training he gives), camp, unavailable (not available: he is not planned on its days;
-        the name says why, such as a holiday or work) or other. An event that is no race
-        never rebuilds the plan: its load counts from then on, and an unavailable one only
-        takes out the planned sessions on its own days (one revision with undo).
+        """Add an event that is no race. kind: camp, tocht (a challenge: no race, but a real
+        effort), group_training (he trains in a group), coaching_session (he gives the
+        training), unavailable (not planned on its days; the name says why) or other. What
+        each kind does to the load is in the KB article event-kinds. Saving never changes
+        the plan; to fit the weeks around it, revise only those weeks in a plan concept.
         date and end_date (its last day, for more days) as 2027-04-11; start_time 18:30;
         duration_min how long it takes; sport optional. Something that comes back every
         week is ONE event with repeat, never a row per date: {"byday": ["TU"]} (weekdays MO
@@ -500,7 +500,10 @@ def register(kit: ToolKit) -> None:
         goal_time: str | None = None,
         notes: str | None = None,
         end_date: str | None = None,
-        kind: Literal["race", "group_training", "camp", "unavailable", "other"] | None = None,
+        kind: Literal[
+            "race", "camp", "tocht", "group_training", "coaching_session", "unavailable", "other"
+        ]
+        | None = None,
         duration_min: int | None = None,
         repeat: dict[str, Any] | None = None,
         session: dict[str, Any] | None = None,

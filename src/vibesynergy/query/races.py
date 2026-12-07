@@ -212,8 +212,8 @@ def event_rows(
     A multi-day event carries ``extra.end`` (the day after its last day) and ``all_day``.
     A repeating event gives one row per date (``source_id`` its occurrence id,
     ``series_id``; #424); without ``until`` a year from ``since`` (or ``today``). Every row
-    carries ``effect`` (``race_events.effect``: blocks_day, counts_as_load, load,
-    duration_min) and, with a workout, ``session`` (its sport, minutes and state)."""
+    carries ``effect`` (``race_events.effect``: blocks_day, counts_as_load, load, hard_day,
+    day_after, duration_min) and, with a workout, ``session`` (its sport, minutes and state)."""
     with engine.connect() as conn:
         found = [
             dict(r)
@@ -222,12 +222,13 @@ def event_rows(
             ).mappings()
         ]
     found = [r for r in _with_pending(found) if (r.get("kind") or RACE) != RACE]
-    from vibesynergy.query import race_events, race_series, season_method
+    from vibesynergy.query import event_kinds, race_events, race_series, season_method
 
     # A repeating event is one row per date (#424), at most a year ahead without ``until``.
     expanded = race_series.expand(found, since, until, today or since or date.today())
     states = race_events.session_states(engine, expanded) if expanded else {}
     method = season_method.load(engine) if expanded else {}
+    kinds = event_kinds.load(engine) if expanded else {}
     out = []
     for r in expanded:
         last = r.get("end_date") or r["date"]
@@ -237,7 +238,7 @@ def event_rows(
         row["is_race"] = False
         row["priority"] = None
         row["event_kind"] = r["kind"]
-        row["effect"] = race_events.effect(r, method)
+        row["effect"] = race_events.effect(r, method, kinds)
         row["extra"] = {
             **row["extra"],
             "ownership": "vibesynergy_plan",

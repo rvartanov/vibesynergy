@@ -1,7 +1,8 @@
 """Races and events: add, change, delete and undo, for the MCP and the portal (#91).
 
 VibeSynergy is the only source of races and of the other events that matter to the plan
-(a group training, a camp, a time you are not available, such as a holiday). They live in the
+(a training camp, a challenge, a group training, a training you give, a time you are not
+available such as a holiday). They live in the
 ``race`` table (``kind`` says which); intervals.icu gets a copy (``race_mirror``) and a
 change made there never comes back. Garmin is read only: its events are matched, never
 written.
@@ -29,8 +30,12 @@ from vibesynergy.query import race_series, races
 from vibesynergy.store.schema import audit_log, coach_decision_log, icu_event, planned_item, race
 
 RACE = races.RACE
-# ``unavailable``: you are not planned on its days; its name says why (a holiday, work).
-EVENT_KINDS = ("group_training", "camp", "unavailable", "other")
+# The kinds of an event that is no race (the owner's model of 07-12-2026): a training camp,
+# a ``tocht`` (a challenge: no race, but a real effort), a group training you train at, a
+# coaching session you give, a time you are not available (its name says why) and other.
+# What each does to the plan is coaching content: the KB article ``event-kinds``
+# (``event_kinds``). An existing row keeps its kind.
+EVENT_KINDS = ("camp", "tocht", "group_training", "coaching_session", "unavailable", "other")
 # Kinds that went, and the kind they are now: a holiday is a time you are not available
 # (the owner's rule of 07-12-2026, migration 0099).
 OLD_KINDS = {"holiday": "unavailable"}
@@ -61,9 +66,6 @@ ICU_CATEGORIES = ("RACE_A", "RACE_B", "RACE_C", "NOTE")  # what an intervals.icu
 SCOPES = ("one", "following", "all")
 # The sports of a workout that goes with an event (#424): the race sports and strength.
 SESSION_SPORTS = (*races.SPORTS, "strength")
-# Event kinds that count as training load without a workout of their own: giving a training
-# (the owner's rule of 07-12-2026). How heavy comes from the KB season method.
-LOAD_KINDS = ("group_training",)
 
 # Input limits: field sizes, not coaching values.
 _TEXT_MAX = {"name": 200, "location": 200, "url": 500, "notes": 2000}
@@ -389,42 +391,50 @@ def public(r: dict[str, Any]) -> dict[str, Any]:
 # The effect of an event on the plan (#424) ----------------------------------------------
 
 
-def effect(row: dict[str, Any], method: dict[str, Any]) -> dict[str, Any]:
+def effect(
+    row: dict[str, Any], method: dict[str, Any], kinds: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """What an event does to the training of its days, decided by its kind in this one
     place, for the plan builder and the AI coach:
 
-    - ``blocks_day``: no training on its days (``unavailable``, or a kind whose KB season
-      method rule ``[events.<kind>]`` says ``train = false``);
+    - ``blocks_day``: no planned sessions on its days (``unavailable``, or a kind whose KB
+      season method rule ``[events.<kind>]`` says ``train = false``);
     - ``counts_as_load``: it is training load itself: it carries a workout (``session``),
-      or its kind is one you train at (giving a training, ``LOAD_KINDS``);
-    - ``load``: how heavy, from ``[events.<kind>] load`` (``easy``, ``moderate``, ``hard``)
-      in the KB season method; None when the method does not say (``rule_missing`` names
-      the rule);
+      or the KB article ``event-kinds`` gives its kind a ``load``;
+    - ``load`` (``easy``, ``moderate``, ``hard``), ``hard_day`` (it counts as one of the
+      week's hard days) and ``day_after`` (``normal``, ``easy``: no hard session, or
+      ``rest``), from ``[kinds.<kind>]`` in ``event-kinds``; a value the article does not
+      have is None, and ``rule_missing`` names the first such rule;
     - ``duration_min``: how long it is expected to take (its workout's minutes, else its
       own).
 
-    ``method``: the KB season method (``season_method.load``). A race is none of these:
-    the race rules decide it."""
-    from vibesynergy.query import season_method
+    ``method``: the KB season method (``season_method.load``); ``kinds``: the article
+    ``event-kinds`` (``event_kinds.load``). A race is none of these: the race rules decide
+    it."""
+    from vibesynergy.query import event_kinds, season_method
 
     kind = row.get("kind") or RACE
     session = row.get("session") or None
     minutes = (session or {}).get("duration_min") or row.get("duration_min")
     if kind == RACE:
-        return {"blocks_day": False, "counts_as_load": False, "load": None, "duration_min": minutes}
-    blocks = not season_method.trains_on(method, kind)
-    counts = not blocks and (session is not None or kind in LOAD_KINDS)
-    rule = (method.get("events") or {}).get(kind) if isinstance(method, dict) else None
-    level = rule.get("load") if isinstance(rule, dict) else None
-    level = level if level in ("easy", "moderate", "hard") else None
+        return {
+            "blocks_day": False,
+            "counts_as_load": False,
+            "load": None,
+            "hard_day": False,
+            "day_after": None,
+            "duration_min": minutes,
+        }
+    rule = event_kinds.rule(kinds or {}, kind)
     out: dict[str, Any] = {
-        "blocks_day": blocks,
-        "counts_as_load": counts,
-        "load": level if counts else None,
+        "blocks_day": not season_method.trains_on(method, kind),
+        "counts_as_load": session is not None or rule["load"] is not None,
+        **rule,
         "duration_min": minutes,
     }
-    if counts and level is None:
-        out["rule_missing"] = f"events.{kind}.load"
+    missing = event_kinds.missing(kinds or {}, kind)
+    if missing:
+        out["rule_missing"] = missing
     return out
 
 
@@ -509,7 +519,7 @@ def listing(
     item with ``occurrences``: its dates in the window (at most a year ahead when there is
     no ``until``), each with its id, date, start time and whether it was changed on its own;
     ``next`` is the first of them. Every event carries ``effect`` and its workout's state."""
-    from vibesynergy.query import season_method
+    from vibesynergy.query import event_kinds, season_method
 
     today = today or since or date.today()
     with engine.connect() as conn:
@@ -526,6 +536,7 @@ def listing(
             by_series.setdefault(str(r["series_id"]), []).append(r)
     states = session_states(engine, [r for r in expanded if (r.get("kind") or RACE) != RACE])
     method: dict[str, Any] | None = None
+    kinds: dict[str, Any] = {}
     out: list[tuple[date, dict[str, Any]]] = []
     for r in found:
         if r.get("series_id"):
@@ -566,8 +577,8 @@ def listing(
             first = r["date"]
         if not is_race:
             if method is None:
-                method = season_method.load(engine)
-            item["effect"] = effect(r, method)
+                method, kinds = season_method.load(engine), event_kinds.load(engine)
+            item["effect"] = effect(r, method, kinds)
         out.append((first, item))
     out.sort(key=lambda pair: (pair[0], pair[1]["id"]))
     return [item for _, item in out]
