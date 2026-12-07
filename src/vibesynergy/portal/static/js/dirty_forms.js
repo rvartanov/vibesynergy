@@ -49,6 +49,10 @@ export function holdsInput(root) {
   for (const form of root.querySelectorAll("form")) {
     if (form.hasAttribute("data-hold-refresh") || dirty.has(formKey(form))) return true;
   }
+  // A page's form that is no <form> element (the plan form) names itself with data-dirty-key.
+  for (const part of root.querySelectorAll(":not(form)[data-dirty-key]")) {
+    if (dirty.has(part.dataset.dirtyKey)) return true;
+  }
   return false;
 }
 

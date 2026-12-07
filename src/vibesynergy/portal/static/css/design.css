@@ -793,10 +793,16 @@ a.foot-link { display: inline-flex; align-items: center; }
 /* The plan form (#417): the choices in closed groups, the free text small and quiet below. */
 .fn-groups { display: grid; gap: var(--space-1); min-width: 0; }
 .fn-group { border-top: 1px solid var(--line); padding: var(--space-1) 0; min-width: 0; }
+.fn-groups > .fn-group:first-of-type { border-top: 0; }
 .fn-group-body { padding-bottom: var(--space-2); min-width: 0; }
-.fn-notice { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
-.fn-notice p { margin: 0; }
-.fn-notice:has(p:not(:empty)) { margin-top: var(--space-2); }
+/* The plan settings groups (#433) sit in the same list as the form's own groups. */
+.fn-details { display: contents; }
+/* The line that says a choice moved after the athlete's own change (#417), below its group. */
+.fn-changes { display: grid; gap: var(--space-1); }
+.fn-change { margin: 0 0 var(--space-2); color: var(--ink); }
+.fn-change:empty { display: none; }
+.fn-more { margin: var(--space-3) 0 0; }
+.fn-kept-row { border-top: 1px solid var(--line); margin-top: var(--space-3); padding-top: var(--space-1); }
 .fn-request .fn-text { margin-top: var(--space-3); font-weight: 400; }
 .fn-request .fn-text > span:first-child { font-weight: 600; }
 .fn-request .actions { margin: var(--space-2) 0 0; }
@@ -1000,10 +1006,10 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 /* The plan builder in sections (#270): each a closed row with a one-line summary, the
    first open; weekday choices as toggle chips; Save always in reach at the bottom. */
 .builder-section { border-top: 1px solid var(--line); }
-.builder-section:first-of-type { border-top: 0; }
+.builder-section:first-of-type, .builder-section[hidden] + .builder-section { border-top: 0; }
 .builder-section > summary { flex-wrap: wrap; column-gap: var(--space-2); padding: var(--space-2) 0; }
 .builder-section-title { font-size: var(--type-h2); line-height: var(--leading-h2); }
-.builder-section > summary .sub { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; color: var(--secondary); }
+.builder-section > summary .sub { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; color: var(--secondary); }
 .builder-section-body { padding: 0 0 var(--space-4); }
 .builder-section-body > h3 { margin: var(--space-4) 0 var(--space-2); }
 .pref-rows { display: grid; gap: var(--space-2); }
@@ -1023,6 +1029,9 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 /* Greyed with its reason (#417): not colour alone, a dashed edge and the reason in a line. */
 .day-chip[aria-disabled="true"] { color: var(--muted); border-style: dashed; cursor: not-allowed; }
 .day-chip[aria-disabled="true"]:hover { border-color: var(--line); }
+/* A greyed choice says why on itself (#417): a second, smaller line in the chip. */
+.day-chip:has(.chip-why) { border-radius: var(--radius); padding-block: var(--space-1); text-align: start; }
+.chip-why { display: block; font-size: 0.85em; }
 .builder-actions { position: sticky; bottom: 0; z-index: 2; background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-2) 0; margin-top: var(--space-3); }
 .builder-actions .actions { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .builder-actions [data-builder-status] { margin: var(--space-1) 0 0; }

@@ -5,7 +5,7 @@ On each page, for every named `<details>` group with two or more visible rows, i
 rows one after the other by tapping and asserts that only one stays open; every closed row of
 a group must show a non-empty one-line summary (a `.sub` in its summary, or a
 `data-summary` line right next to it). Groups only exist where the page has the data for
-them, so the walk also insists on the plan builder's groups, which the seed always fills."""
+them, so the walk also insists on the plan form's groups, which the seed always fills."""
 
 import pytest
 from browser_helpers import portal_server, require_browser
@@ -96,9 +96,9 @@ def test_one_collapsible_open_per_group_on_every_page(runtime) -> None:
             page.goto(f"{base}/#/{route}")
             page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
             page.wait_for_load_state("networkidle")
-            if route == "planning/builder/settings":
-                page.locator("details.builder-section").first.wait_for(timeout=20000)
+            if route.startswith("planning/builder"):  # the one plan form (#433)
+                page.locator("[data-plan-details]").wait_for(timeout=20000)
             _walk(page, route, groups_seen)
         assert not errors, errors
         browser.close()
-    assert {"builder-sections", "builder-prefs"} <= groups_seen, groups_seen
+    assert {"req-groups", "builder-prefs"} <= groups_seen, groups_seen

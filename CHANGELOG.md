@@ -39,6 +39,17 @@ The short "What changed" the portal shows after an update is in
   blocks the day, coaching a session counts as light load. Your AI coach makes "every
   Tuesday I give a training" one repeating event, and intervals.icu gets the dates of the
   next 8 weeks.
+## 0.1.0-beta.0.47 – 08-12-2026
+
+- Plan → Build a plan is one form with your plan settings in it: after Method come Tests and
+  starting point, Rhythm and taper, Fixed moments, Preferences and Other races, in the same
+  groups, each filled in with what you saved. **Make my plan** sends them with your choices;
+  they are saved when you apply the plan. The separate Plan settings page is gone (its
+  address opens the form). Without an AI coach the same form shows the plan the builder
+  makes, to carry out or keep as a draft. What you chose and typed in it is kept when the
+  browser drops the page, and comes back (it asks first after a reload by hand); a method
+  you choose sets the test weeks, rhythm and taper; days you leave out warn when a day
+  preference lands on them.
 - Chat: a full-season plan check no longer ends the turn with an error. The check result
   reaches the AI coach as shorter, valid JSON (one Dutch/English sentence, rule texts once),
   and the chat notes the checked concept from the call itself, so showing the plan works.

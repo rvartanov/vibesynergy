@@ -1,13 +1,13 @@
 // #382 step 3b, #417: the plan form is one form; the server says which options fit (fit).
 // The page only shows it: a greyed option's reason in the athlete's words, a closed group's
-// one-line summary, and one short notice for a choice cleared because an earlier one
-// changed. The sports are asked only without a race; a race brings its own facts.
+// one-line summary, and after his own change one plain line by a field whose choice moved
+// (never "no longer fits and is cleared"). The sports are asked only without a race; a race brings its own facts.
 // Made-up races and methods.
 import assert from "node:assert/strict";
 import test from "node:test";
 
 const { ApiError } = await import("../src/vibesynergy/portal/static/js/api.js");
-const { asked, clearedNotice, errorText, formSummary, groupSummary, raceOf, reasonText, settled } = await import("../src/vibesynergy/portal/static/js/chat_function.js");
+const { asked, changeLine, errorText, formSummary, groupSummary, raceOf, reasonText, settled } = await import("../src/vibesynergy/portal/static/js/chat_function.js");
 
 const DATA = {
   groups: [{ id: "goal", title: "Goal" }, { id: "time", title: "Days and time" }, { id: "method", title: "Method" }],
@@ -74,8 +74,14 @@ test("a closed group sums up its answers, or says it is left open", () => {
   assert.equal(formSummary(DATA, {}), "Nothing chosen: your AI coach works it out");
 });
 
-test("a cleared choice gets one short notice with its reason", () => {
-  const cleared = [{ field: "method", value: "runner", reason: { text: "Not made for a triathlon." } }];
-  assert.equal(clearedNotice(DATA, cleared), "Runner method no longer fits and is cleared: Not made for a triathlon.");
-  assert.equal(clearedNotice(DATA, []), "");
+test("a choice moved by his own change is said in one plain line by its field", () => {
+  const race = { text: "Only with a race.", because: "no race is chosen" };
+  assert.equal(changeLine(DATA, { field: "period", from: "race", to: "12", reason: race }), "Period is now 12 weeks, because no race is chosen.");
+  assert.equal(changeLine(DATA, { field: "method", from: "runner", to: "coach", reason: race }), "Method: your AI coach chooses now, because no race is chosen.");
+  const sport = { text: "Not made for a triathlon.", because: "{choice} is not made for this race" };
+  assert.equal(changeLine(DATA, { field: "period", from: "12", to: null, reason: sport }), "Period: your AI coach works it out now, because 12 weeks is not made for this race.");
+  for (const line of [changeLine(DATA, { field: "method", from: "runner", to: "coach", reason: sport })]) {
+    assert.equal(line, "Method: your AI coach chooses now, because Runner method is not made for this race.");
+    assert.doesNotMatch(line, /no longer fits|cleared/);
+  }
 });

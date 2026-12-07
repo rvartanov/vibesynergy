@@ -1,9 +1,9 @@
-"""Training methods in the plan builder (#252, #253), by keyboard only: the methods on offer
-fit the sport and distance; only the chosen method has a card, closed, right under the
-choice; it opens with the keyboard; choosing another method swaps the card for the new one,
-closed again, keeps focus on the choice, fills in the new method's defaults and greys out
-what it excludes, with the reason; the choices have their one-line help from the knowledge
-base. Axe clean at desktop and phone width, and in the preview after Save. A throwaway
+"""Training methods in the one plan form (#252, #253, #433), by keyboard only: the methods
+on offer fit the sport and distance (the others are greyed, with the reason), the Methode
+group opens with the keyboard, a method is chosen with the space bar and keeps the focus,
+and the choices have their one-line help from the knowledge base (the taper's, in Ritme en
+afbouw). Axe clean at desktop and phone width. (The closed card under the choice, the
+method's defaults and the greyed tick belonged to the former settings form.) A throwaway
 portal with synthetic data."""
 
 import json
@@ -11,7 +11,7 @@ import json
 import pytest
 from browser_helpers import (
     axe_script,
-    open_section,
+    open_plan_group,
     portal_server,
     require_browser,
     run_axe,
@@ -26,7 +26,7 @@ from vibesynergy.portal.app import create_portal_app
 pytestmark = pytest.mark.integration
 
 
-def test_method_cards_by_keyboard(runtime):
+def test_methods_by_keyboard(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -42,86 +42,45 @@ def test_method_cards_by_keyboard(runtime):
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/planning/builder/settings")
-        page.locator("[data-builder]").wait_for()
-        # The builder's sections are closed rows (#270), one open at a time (#334): Uren en
-        # ritme for the taper's help line, then Methode by keyboard.
-        open_section(page, "hours")
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-plan-details]").wait_for(timeout=20000)
+        # The groups are closed rows (#270), one open at a time (#334): Ritme en afbouw for
+        # the taper's help line, then Methode by keyboard.
+        open_plan_group(page, "rhythm")
         assert page.locator("#help-taper").inner_text().startswith("Taperweken")
-        open_section(page, "method")
+        open_plan_group(page, "method")
 
-        options = page.locator("[name=method] option")
-        ids = [options.nth(i).get_attribute("value") for i in range(options.count())]
-        # Marathon: the running methods are offered, the swim and bike methods are not.
-        assert {"friel", "daniels", "hansons", "pfitzinger"} <= set(ids), ids
-        assert "css" not in ids and "coggan" not in ids
-
-        # One card only: the chosen method's, closed, right under the choice.
-        cards = page.locator("[data-method-card]")
-        assert cards.count() == 1
-        assert cards.get_attribute("data-method-card") == "friel"
-        assert cards.get_attribute("open") is None
-        assert page.locator(".method-field > [data-method-card='friel']").count() == 1
-
-        # The next stop after the choice is the card, and Enter opens it.
-        page.locator("[name=method]").focus()
-        page.keyboard.press("Tab")
-        assert page.evaluate(
-            "() => document.activeElement?.tagName === 'SUMMARY'"
-            " && document.activeElement.closest('[data-method-card=\"friel\"]') !== null"
-        ), "the card is not the next Tab stop after the method"
-        assert "Friel" in page.locator("[data-method-card='friel'] summary").inner_text()
-        page.keyboard.press("Enter")
-        page.wait_for_function(
-            "() => document.querySelector('[data-method-card=\"friel\"]').open", timeout=5000
+        chips = page.locator("[data-fn-field='method'] [data-chip-value]")
+        greyed = chips.evaluate_all(
+            "els => Object.fromEntries(els.map(e =>"
+            " [e.dataset.chipValue, e.getAttribute('aria-disabled') === 'true']))"
         )
-        friel = page.locator("[data-method-card='friel']").inner_text()
-        assert "Kernprincipes" in friel and "Bronnen" in friel and "Voordelen" in friel
+        # Marathon: the running methods are offered, the swim and bike methods are greyed
+        # with their reason (on the option).
+        for fits in ("friel", "daniels", "hansons", "pfitzinger"):
+            assert greyed[fits] is False, greyed
+        for no in ("css", "coggan"):
+            assert greyed[no] is True, greyed
 
-        # Choose Hansons with the keyboard: the card swaps to Hansons, closed; its defaults
-        # come in, tests are greyed out with the reason.
-        method = page.locator("[name=method]")
-        method.focus()
-        for _ in range(len(ids)):
-            if method.input_value() == "hansons":
-                break
-            page.keyboard.press("ArrowDown")
-            page.wait_for_function("() => document.activeElement?.name === 'method'", timeout=5000)
-            method = page.locator("[name=method]")
-        assert method.input_value() == "hansons"
+        # Choose Hansons with the keyboard: it is the one pressed, focus stays on it.
+        assert tab_until(
+            page, "() => document.activeElement?.dataset?.chipValue === 'hansons'", steps=60
+        ), "Hansons is not reached by Tab"
+        page.keyboard.press("Space")
         page.wait_for_function(
-            "() => document.querySelector('[name=tests]')?.disabled", timeout=5000
+            "() => document.activeElement?.dataset?.chipValue === 'hansons'"
+            " && document.activeElement.getAttribute('aria-pressed') === 'true'",
+            timeout=5000,
         )
-        assert not page.locator("[name=tests]").is_checked()
-        assert "Past niet bij" in page.locator("label:has([name=tests])").inner_text()
-        assert page.evaluate("() => document.activeElement?.name") == "method"
-        cards = page.locator("[data-method-card]")
-        assert cards.count() == 1
-        assert cards.get_attribute("data-method-card") == "hansons"
-        assert cards.get_attribute("open") is None
-        page.keyboard.press("Tab")
-        page.keyboard.press("Enter")
-        page.wait_for_function(
-            "() => document.querySelector('[data-method-card=\"hansons\"]').open", timeout=5000
-        )
+        pressed = page.locator("[data-fn-field='method'] [aria-pressed='true']")
+        assert pressed.count() == 1
 
+        page.evaluate("() => Promise.all(document.getAnimations().map((a) => a.finished))")
         for width in (1280, 390):
             page.set_viewport_size({"width": width, "height": 900})
             violations = run_axe(page)
             assert not violations, json.dumps(violations, indent=2)
             wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             assert wide <= 1, f"the page scrolls sideways at {width}px"
-        page.set_viewport_size({"width": 1280, "height": 900})
-
-        assert tab_until(
-            page, "() => document.activeElement?.hasAttribute('data-builder-save')", steps=200
-        ), "Save is not reached by Tab"
-        page.keyboard.press("Enter")
-        page.wait_for_function(
-            "() => document.activeElement?.id === 'plan-preview-title'", timeout=30000
-        )
-        violations = run_axe(page)
-        assert not violations, json.dumps(violations, indent=2)
-        page.keyboard.press("Escape")
         assert not errors, errors
         browser.close()

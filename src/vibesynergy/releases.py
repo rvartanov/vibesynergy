@@ -53,6 +53,50 @@ class Release:
 RELEASES: tuple[Release, ...] = (
     # The next release goes below this line.
     Release(
+        "0.1.0-beta.0.47",
+        date(2026, 12, 8),
+        (
+            "331-kb-seeds",
+            "331-ai-kb-seeds",
+            "295-model-picker",
+            "291-ai-harness-reasoning",
+            "334-accordion-everywhere",
+            "336-diary-today-search",
+            "336-ai-diary-search",
+            "166-runsynergy-mcp",
+            "166-ai-runsynergy-mcp",
+            "168-start-tiles",
+            "373-dates",
+            "373-ai-dates",
+            "387-dates-two-digits",
+            "382-ai-plan-concepts",
+            "83-ai-kb-rules-proposals",
+            "382-ai-plan-check",
+            "169-update-limit",
+            "169-ai-update-limit",
+            "296-period-picker",
+            "382-chat",
+            "382-ai-chat-history",
+            "382-plan-in-chat",
+            "382-ai-plan-in-chat",
+            "382-chat-sessions",
+            "382-ai-chat-sessions",
+            "325-closing-line",
+            "325-ai-closing-line",
+            "287-stay-fit",
+            "287-ai-stay-fit",
+            "399-sign-in",
+            "300-exercise-library",
+            "300-ai-exercise-library",
+            "405-passkeys",
+            "417-plan-form",
+            "433-plan-form-settings",
+            "300-exercise-pictures",
+            "ai-list-providers",
+            "422-update-waits",
+        ),
+    ),
+    Release(
         "0.1.0-beta.0.46",
         date(2026, 12, 7),
         (
@@ -1543,6 +1587,13 @@ ITEMS: tuple[Item, ...] = (
         "Making a plan is now one form: your choices in short groups, then a small field for "
         "anything you want to add, then one button. A choice that does not fit what you chose "
         "before is greyed with the reason, and one that no longer fits is cleared with a note.",
+    ),
+    Item(
+        "433-plan-form-settings",
+        "you",
+        "Building a plan is now one form with your plan settings in it too: test weeks, rhythm "
+        "and taper, fixed moments, preferences and other races, filled in with what you "
+        "saved. They go with Make my plan and are saved when you apply the plan.",
     ),
     Item(
         "300-exercise-pictures",
