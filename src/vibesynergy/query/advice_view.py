@@ -110,10 +110,10 @@ def short_label(day: date, today: date, tr: Translator = ENGLISH) -> str:
 
 
 def _when(moment: datetime, today: date, tr: Translator) -> str:
-    """ "13:48", or "yesterday 21:46" / "Fri 20 Nov 21:46" when it was another day."""
-    from vibesynergy.core.user_datetime import format_user_short_day
+    """ "13:48", or "yesterday 21:46" / "Fri 20-11-2026 21:46" when it was another day."""
+    from vibesynergy.core.user_datetime import format_user_short_day, format_user_time
 
-    time = moment.strftime("%H:%M")
+    time = format_user_time(moment)
     shift = (today - moment.date()).days
     if shift == 0:
         return time
@@ -368,7 +368,7 @@ def view(
     "state", "colour", "colour_name", "headline", "verdict", "recovery", "notice", "push",
     "link", "version", "of", "status", "current_id", "earlier", "updated"}``:
 
-    - ``label`` "Advice for today - Sat 21 Nov" names the day it is for, said from today;
+    - ``label`` "Advice for today - Sat 21-11-2026" names the day it is for, said from today;
     - ``stamp`` "Updated 13:48, after your ride" (or "Written 21:46, evening preview")
       says when and why this version came; ``why`` is the reason alone;
     - ``state`` is ``colour`` (the colour and its meaning: ``verdict`` "Amber - Take it a

@@ -3,7 +3,7 @@
 // saves as you type. The coach reads unread replies at its next run; "akkoord" or "ja" on a
 // proposal approves it.
 import { post } from "./api.js";
-import { esc, userDateTime } from "./format.js";
+import { dayDateTime, esc } from "./format.js";
 import { t } from "./i18n.js";
 import { bindAutosave } from "./settings_autosave.js";
 
@@ -11,7 +11,7 @@ export const REPLYABLE = new Set(["morning", "evening", "note"]);
 
 function replyHtml(reply) {
   const id = esc(String(reply.id));
-  const when = esc(userDateTime(reply.updated_at || reply.at));
+  const when = esc(dayDateTime(reply.updated_at || reply.at));
   if (reply.read) {
     return `<li class="coach-reply"><p>${esc(reply.text)}</p>
       <p class="sub">${when} · ${esc(t("Read by your AI coach"))}</p></li>`;

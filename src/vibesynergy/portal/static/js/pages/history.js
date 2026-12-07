@@ -4,7 +4,7 @@
 // refreshes itself while something runs; the panels are left alone, so a half-filled form or
 // an upload in progress survives the refresh.
 import { get, post } from "../api.js";
-import { esc, hoursMinutes, monthYear, number, sourceName, userDateTime, weekday } from "../format.js";
+import { dayDateTime, esc, hoursMinutes, monthYear, number, sourceName } from "../format.js";
 import { N, t } from "../i18n.js";
 import { NO_ALL_TIME, bindPeriodPicker, periodPickerHtml, resolvePeriod } from "../period_picker.js";
 import { filesHtml } from "./data.js";
@@ -376,9 +376,7 @@ function month(iso) {
 }
 
 function when(iso) {
-  const day = String(iso).slice(0, 10);
-  const wd = weekday(day);
-  return `${wd} ${userDateTime(iso)}`;
+  return dayDateTime(iso);
 }
 
 export function mb(bytes) {
