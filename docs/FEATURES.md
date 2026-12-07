@@ -1312,7 +1312,11 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   settings: `[alerts] plan_conflict_repeats`, `plan_conflict_hours`,
   `plan_conflict_stop_after`. A Garmin put-back counts only when Garmin confirms the workout
   gone (#323); the update with #323 starts the Garmin count anew, so earlier false
-  put-backs neither keep this alert going nor stop the delivery.
+  put-backs neither keep this alert going nor stop the delivery. A race or event copy in
+  intervals.icu counts only when it changed after VibeSynergy's own last write (#427): a
+  copy intervals.icu merely reads back its own way (an event's sport on a note) is left as
+  it is and never raises this alert; the update with #427 drops such put-backs and lifts a
+  stop they caused.
 
 ## Settings
 
