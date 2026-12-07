@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select
 from test_evidence import START, put
-from test_publication import DEFAULT_OPENER, garmin_activity
+from test_publication import DEFAULT_CLOSER, DEFAULT_OPENER, garmin_activity
 from test_publication_auto import NOW, switch_on
 from test_publication_insight import PRIVATE, PUBLIC, write
 from test_publication_targets import FakeGarmin, FakeStrava
@@ -18,7 +18,7 @@ from vibesynergy.sources.intervals_icu.client import API_KEY_ENV, ATHLETE_ID_ENV
 from vibesynergy.store.schema import audit_log, publication_ledger
 
 OWN_TEXT = "Mijn eigen notitie in intervals.icu"
-CLOSER = "[ http://vibesynergy.nl/ */]"
+CLOSER = DEFAULT_CLOSER
 
 
 @pytest.fixture(autouse=True)

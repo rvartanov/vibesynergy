@@ -322,15 +322,9 @@ def _validate(settings: Settings) -> None:
     if not isinstance(providers, list) or any(x not in PROVIDERS for x in providers):
         raise ConfigError("[publication] quote_providers contains an unknown provider")
     from vibesynergy.query.publication_format import (
-        validate_closer,
         validate_label,
-        validate_opener,
     )
 
-    if "opener" in settings.publication:
-        validate_opener(settings.publication["opener"])
-    if "closer" in settings.publication:
-        validate_closer(settings.publication["closer"])
     for key in ("label_stats", "label_quote"):
         if key in settings.publication:
             validate_label(key, settings.publication[key])

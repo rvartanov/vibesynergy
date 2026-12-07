@@ -19,8 +19,12 @@ from vibesynergy.core.config import ConfigError
 from vibesynergy.query import activity_effort, source_removed, views
 from vibesynergy.store.schema import activity, activity_unified
 
+PRODUCT_URL = "https://vibesynergy.nl"
+SLOGAN = "Your data, your health, your potential."  # English whatever the language
 DEFAULT_OPENER = "[/*]"
-DEFAULT_CLOSER = "[ http://vibesynergy.nl/ */]"  # ; older closers still match
+# The one closing line of every published block: URL, then slogan. Fixed, not a setting.
+# Texts published with an earlier closer still match `_CLOSER_TOKEN` and are replaced.
+DEFAULT_CLOSER = f"[ {PRODUCT_URL} - {SLOGAN} */]"
 LEGACY_OPENER = "[VibeSynergy]"
 LEGACY_CLOSER = "[/VibeSynergy]"
 _OPENER_TOKEN = re.compile(r"^\[/\*.*\]$")
@@ -171,16 +175,8 @@ POINTS = (
 )
 
 
-def opener_closer(publication: dict) -> tuple[str, str]:
-    return (
-        publication.get("opener") or DEFAULT_OPENER,
-        publication.get("closer") or DEFAULT_CLOSER,
-    )
-
-
-def wrap_owned(body: str, publication: dict) -> str:
-    opener, closer = opener_closer(publication)
-    return f"{opener}\n{body}\n{closer}"
+def wrap_owned(body: str) -> str:
+    return f"{DEFAULT_OPENER}\n{body}\n{DEFAULT_CLOSER}"
 
 
 def section_labels(publication: dict, language: str) -> dict[str, str]:
@@ -292,36 +288,6 @@ def orphan_markers(text: str) -> bool:
         if (_is_opener_line(stripped) or _is_closer_line(stripped)) and line_start not in covered:
             return True
     return False
-
-
-def validate_opener(value: object) -> None:
-    if not isinstance(value, str):
-        raise ConfigError("[publication] opener must be a single-line string")
-    if "\n" in value or "\r" in value:
-        raise ConfigError("[publication] opener must be a single line")
-    if len(value) > 100:
-        raise ConfigError("[publication] opener must be at most 100 characters")
-    if not value.startswith("[/*") or not value.endswith("]"):
-        raise ConfigError("[publication] opener must start with [/* and end with ]")
-    if value.endswith("*/]") or _CLOSER_TOKEN.match(value):
-        raise ConfigError("[publication] opener must not end with */]")
-    if not _OPENER_TOKEN.match(value):
-        raise ConfigError("[publication] opener has an invalid marker shape")
-
-
-def validate_closer(value: object) -> None:
-    if not isinstance(value, str):
-        raise ConfigError("[publication] closer must be a single-line string")
-    if "\n" in value or "\r" in value:
-        raise ConfigError("[publication] closer must be a single line")
-    if len(value) > 100:
-        raise ConfigError("[publication] closer must be at most 100 characters")
-    if not value.startswith("[") or not value.endswith("*/]"):
-        raise ConfigError("[publication] closer must start with [ and end with */]")
-    if not _CLOSER_TOKEN.match(value):
-        raise ConfigError("[publication] closer has an invalid marker shape")
-    if _OPENER_TOKEN.match(value):
-        raise ConfigError("[publication] closer must not use the opener marker shape")
 
 
 def validate_label(name: str, value: object) -> None:
