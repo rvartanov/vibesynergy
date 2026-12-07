@@ -1143,6 +1143,24 @@ ITEMS: tuple[Item, ...] = (
         "references and personal markers in product articles.",
     ),
     Item(
+        "331-kb-seeds",
+        "you",
+        "The knowledge base that comes with VibeSynergy is now complete in every install: the "
+        "AI coach's working method, the training methods, the season and workout methods and the "
+        "evidence. Your own additions can live in a private article that adds to a product "
+        "article and never replaces it. A product update never overwrites your own edits: it "
+        "is merged, and a conflict is shown for you to decide.",
+    ),
+    Item(
+        "331-ai-kb-seeds",
+        "ai",
+        "Knowledge-base articles have a layer: product (the same for every install) or private "
+        "(the athlete's own). vibesynergy_kb_upsert takes layer and supplements: a private "
+        "article has its own slug and rule ids and names the product article it supplements; "
+        "it never replaces a product article or rule. vibesynergy_kb_get shows layer, "
+        "supplements, supplemented_by and seed. Keep product text free of anything personal.",
+    ),
+    Item(
         "335-builder-fewer-days",
         "you",
         "The plan builder asks for fewer days: your swim days and the day of your long run "

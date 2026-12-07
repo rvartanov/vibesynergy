@@ -296,7 +296,15 @@ favicon of the connector's site instead, is up to the app.
   markers in a product article (`private_marker`): the words in `[knowledge]
   private_markers` of the install's config.toml (names, places, races; the list stays in
   the install, never in the repository). `vibesynergy_kb_upsert` (`coach.write`) writes a new version
-  and keeps every older one; `revert_to` copies an older article version forward.
+  and keeps every older one; `revert_to` copies an older article version forward. Each
+  article has a `layer` (#331 step 3): `product` (seeded from the repository, the same for
+  every install) or `private` (the athlete's own). A private article names in `supplements`
+  the product article it adds to; it has its own slug (never a product seed's, `evidence-*`,
+  `method-*` or `coach-prompt-*`) and its own rule ids, and never replaces a product article
+  or rule (refused with `private_replaces_product` or `private_supplements`).
+  `vibesynergy_kb_get` shows `layer`, `supplements`, `supplemented_by` (the private
+  articles that add to a product article) and `seed` (the seed file and hash it was last
+  synced with); the article list shows `layer` and `supplements`.
   `vibesynergy_kb_propose_change` (`plan.propose`) stores a suggestion. The athlete approves
   or rejects it on the portal (Coach → Working method → Knowledge, and Coach → Working method for the texts
   there), where it shows as a diff: the changed lines with two lines of context
