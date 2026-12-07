@@ -196,6 +196,62 @@ def _compact(text: str) -> str:
         return text
 
 
+def _shrink_check(text: str, limit: int) -> str:
+    """The plan check of a whole season is far longer than a tool result may be: cut as text
+    it would no longer be JSON. Here it is made smaller without losing what the model needs
+    to fix findings: the Dutch sentence goes (the English one says the same), and the rule
+    text and its source, which repeat per finding, move to one ``rules`` map by id. When that
+    is still too long, the findings that do not fit are counted per check and week
+    (``more``), always as valid JSON."""
+    try:
+        env = json.loads(text)
+    except ValueError:
+        return text
+    data = env.get("data") if isinstance(env, dict) else None
+    if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
+        return text
+    rules: dict[str, dict[str, Any]] = {}
+    slim: list[dict[str, Any]] = []
+    for f in data["findings"]:
+        if not isinstance(f, dict):
+            continue
+        rule = rules.setdefault(str(f.get("id")), {})
+        for key in ("check", "rests_on"):
+            if f.get(key) is not None:
+                rule.setdefault(key, f[key])
+        found = f.get("found")
+        item = {k: v for k, v in f.items() if k not in ("check", "rests_on", "found")}
+        item["found"] = found.get("en") if isinstance(found, dict) else found
+        slim.append(item)
+    data["findings"], data["rules"] = slim, rules
+
+    def dump() -> str:
+        return json.dumps(env, ensure_ascii=False, separators=(",", ":"))
+
+    out = dump()
+    shown = len(slim)
+    while len(out) > limit and shown > 0:
+        shown = min(shown - 1, shown * 3 // 4)  # fewer until it fits
+        left: dict[str, int] = {}
+        for f in slim[shown:]:
+            where = f.get("where") if isinstance(f.get("where"), dict) else {}
+            key = f"{f.get('id')} week {where.get('week', '-')}"
+            left[key] = left.get(key, 0) + 1
+        data["findings"] = slim[:shown]
+        data["more"] = {
+            "findings_not_shown": len(slim) - shown,
+            "per_check_and_week": left,
+            "note": "Fix these first and check again; the rest then shows.",
+        }
+        ids = {f.get("id") for f in slim[:shown]}
+        data["rules"] = {k: v for k, v in rules.items() if k in ids}
+        out = dump()
+    return out
+
+
+COMPACT = {"vibesynergy_plan_concept_check": _shrink_check}
+
+
 class ToolBox:
     def __init__(
         self,
@@ -301,6 +357,8 @@ class ToolBox:
             _compact(block.text) for block in result.content if getattr(block, "type", "") == "text"
         ]
         text = "\n".join(parts) or "{}"
+        if name in COMPACT and len(text) > self._max_result_chars:
+            text = COMPACT[name](text, self._max_result_chars)
         if len(text) > self._max_result_chars:
             text = (
                 text[: self._max_result_chars]
