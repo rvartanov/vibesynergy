@@ -7,7 +7,7 @@
 // from the knowledge base too. Filled in from the current plan. "Build on your recent training"
 // (#251, on by default) starts the plan from where you are instead of from zero. The choices
 // follow from each other (#339, plan_choices.js): the main race decides the sport, the sport
-// the methods; "No race" offers only a method that works without one (#287). Strength,
+// the methods; "No race" offers only a method that works without one (stay fit, #287). Strength,
 // mobility (#126) and core & stability (#250) are three ticks next to the test weeks: the
 // method places them (how often and when). Fixed moments (#249) are every kind of session that is
 // always in your week, with load, time of day and how often.
@@ -319,11 +319,11 @@ function allowedTypesOf(race, s, c, types) {
   return allowedTypes(s.goal?.none ? null : race?.sport, c.race_types || {}, types);
 }
 
-// No method on offer: for "No race" that waits for a method that works without one (#287).
+// No method on offer: for "No race" only a method that works without one (#287).
 function noMethodHtml(s, ids) {
   if (ids.length) return "";
   const text = s.goal?.none
-    ? t("No training method works without a race yet. A method to stay fit is planned (#287); until then choose a race.")
+    ? t("No training method for this sport works without a race; choose a race or another sport.")
     : t("No training method fits this sport and distance.");
   return `<p class="notice warning" data-no-method>${esc(text)}</p>`;
 }
@@ -772,7 +772,7 @@ function changeLine(x, s, c) {
   if (x.key === "sport") return t("Sport is now {sport}: it follows your main race.", { sport: lower(label(x.to)) });
   if (x.key === "type") return t("Type is now {type}: it follows your main race.", { type: lower(label(x.to)) });
   if (!x.to) return s.goal?.none
-    ? t("{method} needs a race; no method works without one yet (#287).", { method: methodName(c, x.from) })
+    ? t("{method} needs a race; choose a method that works without one.", { method: methodName(c, x.from) })
     : t("{method} does not fit this sport and distance; choose another method.", { method: methodName(c, x.from) });
   return t("Method is now {method}: {old} does not fit your choice.", { method: methodName(c, x.to), old: methodName(c, x.from) });
 }
@@ -1000,7 +1000,7 @@ export async function mountBuilder(host, stale) {
       // The choices must fit each other (#339); the server refuses them too.
       if (!settings.method) {
         say(settings.goal.none
-          ? t("No training method works without a race yet. A method to stay fit is planned (#287); until then choose a race.")
+          ? t("No training method for this sport works without a race; choose a race or another sport.")
           : t("Choose a training method that fits your sport first."));
         return;
       }

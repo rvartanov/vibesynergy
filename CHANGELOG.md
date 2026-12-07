@@ -13,6 +13,14 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- A training method to stay fit without a goal race (#287): with "No race" the plan builder
+  now offers **Stay fit**. It is varied, fitness-focused training over one or more sports in
+  blocks of three or four weeks, each with its own theme, mostly easy with one harder
+  session a week, strength twice a week and mobility, and no peak or taper. The AI coach
+  makes the plan from it in the chat and judges progress without a race (consistency,
+  easy pace at the same heart rate, an occasional simple test, strength). Its evidence, with
+  grades and sources, is the knowledge-base article `evidence-stay-fit`; run
+  `vibesynergy kb sync --apply` to get both articles.
 - RunSynergy's MCP as a source (#166): Settings → Sources → RunSynergy has **Connect with
   RunSynergy**. You sign in at RunSynergy with your own login and two-factor step (OAuth, no
   keys) and VibeSynergy reads, read only: the trainings you join as a runner, your Cooper

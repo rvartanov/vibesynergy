@@ -1416,7 +1416,7 @@ moves one.
 The choices must fit each other (#339), checked when the change touches `goal`, `sport`,
 `distance`, `type` or `method`: the main race's sport sets the plan's sport (a trail race
 also the type `trail`), the method's `[method] sports` and `distances` must hold the sport
-and distance, and without a main race the method must say `no_race = true` (#287). A set that does not fit is refused with the reason.
+and distance, and without a main race the method must say `no_race = true` (such as `stayfit`, #287). A set that does not fit is refused with the reason.
 
 Choices that are not used are ignored (#335, #339): in `preferences` `run_days`, `ride_days`,
 `brick_days`, `key_<sport>_days`, `test_days`, `open_water_days`, `easy_days`, `hard_days`,
