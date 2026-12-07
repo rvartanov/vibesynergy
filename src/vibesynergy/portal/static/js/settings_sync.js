@@ -99,12 +99,6 @@ export function publicationOptions(s) {
       <details><summary>${t("Quote themes")}</summary><div class="settings-datasets">
         ${pub.themes.map((theme) => `<label class="check"><input type="checkbox" name="quote_theme" value="${esc(theme)}"${pub.quote_themes.includes(theme) ? " checked" : ""}> ${esc(t(theme))}</label>`).join("")}
       </div></details>
-      <h3 class="settings-subhead">${t("Description block markers")}</h3>
-      <p class="sub">${t("Opening and closing lines that wrap the published statistics block. Leave blank to use the default.")}</p>
-      <div class="settings-grid">
-        <label>${t("Opening line")}<input class="btn" type="text" name="opener" maxlength="100" placeholder="${esc(pub.defaults.opener)}" value="${esc(pub.opener === pub.defaults.opener ? "" : pub.opener)}"></label>
-        <label>${t("Closing line")}<input class="btn" type="text" name="closer" maxlength="100" placeholder="${esc(pub.defaults.closer)}" value="${esc(pub.closer === pub.defaults.closer ? "" : pub.closer)}"></label>
-      </div>
       <h3 class="settings-subhead">${t("Section names in the published block")}</h3>
       <p class="sub">${t("Optional names for the statistics and quote sections. Leave blank for the default in your language.")}</p>
       <div class="settings-grid">

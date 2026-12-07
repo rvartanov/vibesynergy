@@ -66,8 +66,6 @@ PUBLICATION_KEYS = (
     "quote_themes",
     "quote_sources",
     "quote_providers",
-    "opener",
-    "closer",
     "label_stats",
     "label_quote",
 )
