@@ -1,0 +1,290 @@
+"""What the AI coach changed in one chat answer, in a form the chat can show (#423).
+
+The chat keeps one compact item per tool call (``coach_runner.chat.tool_item``). For a write
+that item also carries ``what``: a language-neutral description of the thing that was
+changed (its kind, name, date, a short text and the fields that changed from what to what),
+taken from the change log's own data (the stored race audit, the plan change's summary) or
+from the call's arguments. ``group`` turns a message's items into the entries of its
+"N changes made" list: several writes to the same thing in one answer become one entry that
+shows the end result, a change waiting for the athlete stays apart, and an answer that
+changed nothing has no entries at all. All wording is added by the page (i18n), never here.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from sqlalchemy import Engine, select
+
+from vibesynergy.store.schema import audit_log, plan_chat_change
+
+log = logging.getLogger(__name__)
+
+TEXT_WORDS = 8  # a note's "first words"
+TEXT_CHARS = 60
+VALUE_CHARS = 40
+# The fields of a race or an event worth showing as "from, to" (short ones only).
+RACE_FIELDS = (
+    "name",
+    "date",
+    "end_date",
+    "priority",
+    "start_time",
+    "sport",
+    "location",
+    "goal_time",
+    "distance_m",
+    "kind",
+)
+
+
+def first_words(text: Any) -> str | None:
+    """The first words of a note or memory item, cut short."""
+    words = str(text or "").split()
+    if not words:
+        return None
+    cut = " ".join(words[:TEXT_WORDS])
+    more = len(cut) > TEXT_CHARS or len(words) > TEXT_WORDS
+    return cut[:TEXT_CHARS].rstrip() + ("…" if more else "")
+
+
+def _short(value: Any) -> Any:
+    if value is None or isinstance(value, (int, float, bool)):
+        return value
+    text = str(value)
+    return text if len(text) <= VALUE_CHARS else text[:VALUE_CHARS].rstrip() + "…"
+
+
+def _fields(before: dict[str, Any], after: dict[str, Any], names: tuple[str, ...]) -> list[dict]:
+    out = []
+    for field in names:
+        if before.get(field) != after.get(field):
+            out.append(
+                {"field": field, "from": _short(before.get(field)), "to": _short(after.get(field))}
+            )
+    return out
+
+
+def _race(engine: Engine | None, name: str, args: dict[str, Any], data: dict[str, Any]) -> dict:
+    race: dict[str, Any] = data["race"] if isinstance(data.get("race"), dict) else {}
+    ident = race.get("id") or args.get("race_id")
+    detail: dict[str, Any] = {}
+    if data.get("audit_id") and engine is not None:
+        with engine.connect() as conn:
+            found = conn.execute(
+                select(audit_log.c.detail).where(audit_log.c.id == int(data["audit_id"]))
+            ).scalar()
+        detail = found if isinstance(found, dict) else {}
+    before, after = detail.get("before"), detail.get("after")
+    shown = after or before or race or args
+    kind = shown.get("kind") or args.get("kind") or ("race" if "race" in name else "event")
+    action = "change" if name == "vibesynergy_race_update" else "add"
+    out: dict[str, Any] = {
+        "kind": "race" if kind == "race" else "event",
+        "action": action,
+        "key": f"race:{ident}" if ident else None,
+        "name": shown.get("name"),
+        "date": shown.get("date"),
+        "end_date": shown.get("end_date") if action == "add" else None,
+    }
+    if action == "change" and isinstance(before, dict) and isinstance(after, dict):
+        out["fields"] = _fields(before, after, RACE_FIELDS)
+    return out
+
+
+def _plan_change(engine: Engine, change_id: int) -> dict[str, Any]:
+    with engine.connect() as conn:
+        row = (
+            conn.execute(select(plan_chat_change).where(plan_chat_change.c.id == change_id))
+            .mappings()
+            .first()
+        )
+    return dict(row) if row else {}
+
+
+def _session(engine: Engine | None, name: str, args: dict[str, Any], data: dict[str, Any]) -> dict:
+    row = _plan_change(engine, int(data["change_id"])) if data.get("change_id") and engine else {}
+    summary = row.get("summary") or {}
+    undo_args = (row.get("undo") or {}).get("arguments") or {}
+    ident = args.get("session_id") or undo_args.get("session_id") or data.get("session_id")
+    action = str(summary.get("action") or "change")
+    if name == "vibesynergy_plan_session_skip":
+        action = "put_back" if args.get("put_back") else "skip"
+    day = summary.get("date") or args.get("date")
+    fields = []
+    if summary.get("from_date") and summary.get("from_date") != day:
+        fields.append({"field": "date", "from": summary["from_date"], "to": day})
+    return {
+        "kind": "session",
+        "action": action,
+        "key": f"session:{ident}" if ident else None,
+        "name": summary.get("name") or args.get("name") or None,
+        "date": day if not fields else None,
+        "sport": summary.get("sport") or args.get("sport"),
+        "fields": fields,
+    }
+
+
+def _memory(engine: Engine | None, args: dict[str, Any], data: dict[str, Any]) -> dict:
+    text = args.get("text")
+    ident = data.get("item_id") or args.get("item_id")
+    if not text and ident and engine is not None:
+        try:
+            from vibesynergy.query import coach
+
+            active = (coach.state(engine, "context", subject_id=1).get("active") or {}).get(
+                "payload"
+            ) or {}
+            found = next((r for r in active.get("constraints") or [] if r.get("id") == ident), {})
+            text = found.get("text")
+        except Exception:  # a description is never worth failing the answer for
+            log.debug("memory item text not found", exc_info=True)
+    return {
+        "kind": "memory",
+        "action": {"add": "add", "retire": "remove"}.get(str(args.get("action")), "change"),
+        "key": f"memory:{ident}" if ident else None,
+        "text": first_words(text),
+    }
+
+
+def describe(
+    engine: Engine | None, name: str, args: dict[str, Any] | None, data: dict[str, Any]
+) -> dict[str, Any] | None:
+    """The description of one write (the ``what`` of a chat item), or None for a tool this
+    does not know. Never raises: the answer matters more than its description."""
+    args = args if isinstance(args, dict) else {}
+    try:
+        if name in ("vibesynergy_race_add", "vibesynergy_race_update", "vibesynergy_event_add"):
+            return _race(engine, name, args, data)
+        if name.startswith("vibesynergy_plan_session_"):
+            return _session(engine, name, args, data)
+        if name == "vibesynergy_plan_week_set":
+            week = args.get("week")
+            return {"kind": "week", "action": "change", "key": f"week:{week}", "number": week}
+        if name == "vibesynergy_plan_target_set":
+            week = args.get("week")
+            return {
+                "kind": "week",
+                "action": "change",
+                "key": f"week:{week}",
+                "number": week,
+                "sport": args.get("sport"),
+            }
+        if name == "vibesynergy_coach_memory_write":
+            return _memory(engine, args, data)
+        if name == "vibesynergy_add_note":
+            return {
+                "kind": "note",
+                "action": "add",
+                "key": None,
+                "date": args.get("date"),
+                "text": first_words(args.get("text")),
+            }
+        if name == "vibesynergy_log_injury":
+            return {
+                "kind": "injury",
+                "action": "change" if args.get("injury_id") else "add",
+                "key": f"injury:{args['injury_id']}" if args.get("injury_id") else None,
+                "name": args.get("body_part") or args.get("title"),
+            }
+        if name == "vibesynergy_kb_propose_change":
+            return {
+                "kind": "knowledge",
+                "action": "change",
+                "key": f"knowledge:{args.get('kind')}:{args.get('target')}",
+                "name": args.get("title") or args.get("target"),
+            }
+        if name == "vibesynergy_coach_threshold_propose":
+            return {"kind": "zones", "action": "change", "key": "zones"}
+    except Exception:  # see the docstring
+        log.warning("could not describe %s", name, exc_info=True)
+    return None
+
+
+# --- grouping -----------------------------------------------------------------------------------
+
+DETAIL_KEYS = ("name", "date", "end_date", "sport", "text", "number")
+
+
+def _merge(entry: dict[str, Any], what: dict[str, Any]) -> None:
+    """A later write to the same thing: the end result wins, a field's "from" stays the first."""
+    for key in DETAIL_KEYS:
+        if what.get(key) is not None:
+            entry[key] = what[key]
+    fields = {f["field"]: dict(f) for f in entry["fields"]}
+    for f in what.get("fields") or []:
+        old = fields.get(f["field"])
+        fields[f["field"]] = {**f, "from": old["from"]} if old else dict(f)
+    entry["fields"] = [f for f in fields.values() if f["from"] != f["to"]]
+    if entry["action"] != "add" and what.get("action") in ("remove", "skip"):
+        entry["action"] = what["action"]
+
+
+def group(tools: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """The entries of "N changes made" for one answer's items, the changes that wait for the
+    athlete, a count per kind, and whether one Undo can take back everything."""
+    entries: list[dict[str, Any]] = []
+    waiting: list[dict[str, Any]] = []
+    by_key: dict[str, dict[str, Any]] = {}
+    for index, item in enumerate(tools or []):
+        if not item.get("ok"):
+            continue
+        what = item.get("what") or {"kind": "other", "action": "change", "key": None}
+        if item.get("waiting"):
+            waiting.append({"tool": item.get("tool"), "link": item.get("link"), "what": what})
+            continue
+        if not (item.get("write") or item.get("undo")):
+            continue
+        key = what.get("key") or f"item:{index}"
+        entry = by_key.get(key)
+        change = (item.get("undo") or {}).get("plan_chat_change")
+        link = (item.get("undo") or {}).get("link") or item.get("link")
+        if entry is None:
+            entry = {
+                "kind": what.get("kind") or "other",
+                "tool": item.get("tool"),
+                "action": what.get("action") or "change",
+                "fields": [],
+                "writes": 0,
+                "changes": [],
+                "undone": [],
+                "link": link,
+                "page_undo": False,
+            }
+            by_key[key] = entry
+            entries.append(entry)
+        entry["writes"] += 1
+        _merge(entry, what)
+        entry["link"] = link or entry["link"]
+        entry["page_undo"] = entry["page_undo"] or bool((item.get("undo") or {}).get("link"))
+        entry["changes"].append(change)
+        entry["undone"].append(bool(item.get("undone")))
+    for entry in entries:
+        ids = entry.pop("changes")
+        flags = entry.pop("undone")
+        if all(ids):
+            left = [i for i, gone in zip(ids, flags, strict=True) if not gone]
+            entry["undo"] = {"changes": sorted(left, reverse=True)}
+            entry["undone"] = all(flags)
+        else:
+            entry["undo"] = None  # undone on its page, through the link
+            entry["undone"] = False
+    counts: dict[str, int] = {}
+    for entry in entries:
+        counts[entry["kind"]] = counts.get(entry["kind"], 0) + 1
+    open_ids = [e for e in entries if e["undo"] is not None and not e["undone"]]
+    everything = (
+        len(entries) > 1 and all(e["undo"] is not None for e in entries) and len(open_ids) > 1
+    )
+    return {
+        "entries": entries,
+        "waiting": waiting,
+        "counts": counts,
+        "total": len(entries),
+        "undo_all": (
+            sorted((i for e in open_ids for i in e["undo"]["changes"]), reverse=True)
+            if everything
+            else None
+        ),
+    }

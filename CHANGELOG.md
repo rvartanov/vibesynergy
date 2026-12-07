@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The chat shows what your AI coach changed in an answer as one collapsed line ("5 changes made") instead of a stack of identical lines (#423). Opened, each change says what it is (the race and its date, the session and its day, the first words of a memory note, and from what to what), with its own Undo and Comment; several writes to the same thing become one entry, and "Undo everything from this answer" appears where every change can be undone. A change waiting for you stays visible above the line.
 - An update no longer cuts off your AI coach in the middle of an answer (#422).
   `vibesynergy update` waits (up to 15 minutes, with one line saying what runs and since
   when) until a chat answer or a scheduled report is finished; `--no-wait` stops at once

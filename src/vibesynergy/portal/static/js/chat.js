@@ -14,6 +14,7 @@
 // chat is made here once.
 import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
+import { changesNode } from "./chat_changes.js";
 import { renderIntro } from "./chat_intro.js";
 import { N, t } from "./i18n.js";
 
@@ -35,16 +36,6 @@ const DOING = [
   [/^vibesynergy_(plan|week|calendar|workout_library|races|events|limits)/, N("Looking at your plan")],
   [/^vibesynergy_(activit|intervals|compare|similar|bests|training|volume|intensity|distribution)/, N("Looking at your training")],
   [/^vibesynergy_(sleep|recovery|today|day|notes|injuries|body|blood|checkin|baselines|trend|fitness)/, N("Looking at your recovery and diary")],
-];
-// What the AI coach changed or wrote in this answer, one short line each.
-const DONE = [
-  [/^vibesynergy_plan_/, N("Changed your plan")],
-  [/^vibesynergy_(race|event)_/, N("Changed your races and events")],
-  [/^vibesynergy_kb_propose_change$/, N("A change to the knowledge base")],
-  [/^vibesynergy_coach_threshold_propose$/, N("Proposed new zones and thresholds")],
-  [/^vibesynergy_coach_memory_write$/, N("Noted this in the AI coach's memory")],
-  [/^vibesynergy_add_note$/, N("Added a note to your diary")],
-  [/^vibesynergy_log_injury$/, N("Logged the complaint in your diary")],
 ];
 // A restart of the app interrupted the answer at a safe point (#422): what it made is kept,
 // and a function the athlete started goes on below by itself, once.
@@ -88,11 +79,6 @@ const LEVEL_NAMES = { light: N("Light"), medium: N("Medium"), heavy: N("Heavy"),
 function doing(tool) {
   const found = DOING.find(([pattern]) => pattern.test(tool));
   return found ? found[1] : N("Looking at your data");
-}
-
-function done(tool) {
-  const found = DONE.find(([pattern]) => pattern.test(tool));
-  return found ? found[1] : N("Saved");
 }
 
 // What you type stays on this device until you send it: one draft per session.
@@ -185,30 +171,6 @@ function nearBottom(log) {
   return log.scrollHeight - log.scrollTop - log.clientHeight < NEAR_BOTTOM;
 }
 
-function toolsList(tools) {
-  const shown = (tools || []).filter((item) => item.ok && (item.write || item.undo || item.waiting));
-  if (!shown.length) return null;
-  const list = el("ul", "chat-tools");
-  for (const item of shown) {
-    const li = el("li", null, `${t(done(item.tool))} `);
-    if (item.undo?.plan_chat_change && item.undone) {
-      li.append(el("span", "chip", t("Undone")));
-    } else if (item.undo?.plan_chat_change) {
-      const button = el("button", "btn small", t("Undo"));
-      button.type = "button";
-      button.dataset.chatUndo = String(item.undo.plan_chat_change);
-      li.append(button);
-    } else if (item.link) {
-      const words = item.waiting ? t("Waiting for you") : item.undo ? t("Undo or comment") : t("Show");
-      const link = el("a", null, words);
-      link.href = item.link;
-      li.append(link);
-    }
-    list.append(li);
-  }
-  return list;
-}
-
 // The cost line of an answer: its cost and the model level it ran on.
 export function costLine(message) {
   if (message.role === "user" || message.status === "running") return "";
@@ -230,8 +192,8 @@ function messageNode(message) {
   if (mine && message.form?.function) {
     node.append(el("p", "sub chat-meta", t("With your choices for “{title}”", { title: t(FUNCTION_TITLES[message.form.function] || message.form.function) })));
   }
-  const tools = toolsList(message.tools);
-  if (tools) node.append(tools);
+  const changes = changesNode(message.changes);
+  if (changes) node.append(changes);
   for (const item of message.tools || []) {
     if (!item.ok) continue;
     if (item.result?.concept_id) {
@@ -299,6 +261,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     if (link && close) close({ same: link.getAttribute("href") === location.hash });
     const undo = event.target.closest?.("[data-chat-undo]");
     if (undo) undoChange(undo);
+    const undoAll = event.target.closest?.("[data-chat-undo-all]");
+    if (undoAll) undoEverything(undoAll);
     const answer = event.target.closest?.("[data-chat-ask-send]");
     if (answer) sendAsked(answer);
   });
@@ -624,11 +588,32 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     }
   }
 
+  // Undo one or more plan changes (newest first, so the state before the answer comes back).
+  async function undoIds(ids) {
+    for (const id of ids) await post(`plan_chat_changes/${id}/undo`);
+  }
+
   async function undoChange(button) {
     button.disabled = true;
     try {
-      await post(`plan_chat_changes/${button.dataset.chatUndo}/undo`);
+      await undoIds(button.dataset.chatUndo.split(","));
       button.replaceWith(el("span", "chip", t("Undone")));
+    } catch (error) {
+      button.disabled = false;
+      say(t(error.message || "This part could not load right now."));
+    }
+  }
+
+  // "Undo everything from this answer": one confirmation, then every change of the answer.
+  async function undoEverything(button) {
+    const ids = button.dataset.chatUndoAll.split(",");
+    if (!window.confirm(t("Undo {n} changes from this answer?", { n: ids.length }))) return;
+    button.disabled = true;
+    try {
+      await undoIds(ids);
+      const fold = button.closest(".chat-changes-fold");
+      for (const own of fold.querySelectorAll("[data-chat-undo]")) own.replaceWith(el("span", "chip", t("Undone")));
+      button.remove();
     } catch (error) {
       button.disabled = false;
       say(t(error.message || "This part could not load right now."));
