@@ -6,17 +6,18 @@ nothing reaches a real one.
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
 from dataclasses import replace
 from urllib.parse import parse_qs, urlsplit
 
+import httpx2
 import pytest
 from coach_signin_fake import (
     API,
     AUTH,
-    ISSUED,
     FakeProvider,
     RequestsAdapter,
     Signer,
@@ -44,9 +45,7 @@ from vibesynergy.runtime import Runtime
 from vibesynergy.store.schema import audit_log
 
 REMOTE = "https://portal.example.test:8447"
-LOOPBACK = "http://127.0.0.1:8447"
 WRITE = {"x-vibesynergy": "portal", "origin": REMOTE}
-CALLBACK = "http://127.0.0.1:8447/auth/callback"
 
 
 @pytest.fixture
@@ -80,204 +79,279 @@ def portal(rt):
     return TestClient(create_portal_app(rt), base_url=REMOTE)
 
 
-def _sign_in(fake: FakeProvider, url: str) -> str:
-    """Let the fake sign-in agree; the address the browser lands on."""
-    back = fake.client().get(url).headers["location"]
-    assert back.startswith(CALLBACK + "?")
-    return back
-
-
 def _audits(rt, action: str) -> list:
     with rt.engine.connect() as conn:
         rows = conn.execute(select(audit_log).where(audit_log.c.action == action))
         return list(rows.mappings())
 
 
-def _link(portal, fake) -> str:
+CLIENT = signin.OPENAI_DEVICE_CLIENT_ID
+
+
+def _start(portal) -> dict:
     started = portal.post(
         "/api/coach-runner/signin/start", json={"provider": "openai"}, headers=WRITE
     )
     assert started.status_code == 200, started.text
-    landed = _sign_in(fake, started.json()["data"]["url"])
-    done = portal.post("/api/coach-runner/signin/paste", json={"address": landed}, headers=WRITE)
-    assert done.status_code == 200, done.text
+    return started.json()["data"]
+
+
+def _poll(portal):
+    return portal.post("/api/coach-runner/signin/poll", json={"provider": "openai"}, headers=WRITE)
+
+
+def _link(portal, fake) -> str:
+    """The whole device sign-in: start, the person agrees at the provider, the page polls."""
+    started = _start(portal)
+    fake.decide(started["code"])
+    done = _poll(portal)
+    assert done.status_code == 200 and done.json()["data"]["state"] == "linked", done.text
     return done.text
 
 
-# -- linking --------------------------------------------------------------------------------
+# -- linking (the device code) ---------------------------------------------------------------
 
 
-def test_linking_registers_once_and_never_shows_a_token(rt, portal, fake, caplog) -> None:
+def test_start_shows_a_code_and_the_page_waits_then_links(rt, portal, fake, caplog) -> None:
     caplog.set_level(logging.DEBUG)
-    started = portal.post(
-        "/api/coach-runner/signin/start", json={"provider": "openai"}, headers=WRITE
-    ).json()["data"]
-    # The portal runs on another address than the loopback callback: paste the address.
-    assert started["mode"] == "paste"
-    url = urlsplit(started["url"])
-    assert f"{url.scheme}://{url.netloc}{url.path}" == f"{AUTH}/authorize"
-    query = parse_qs(url.query)
-    assert query["client_id"] == ["dynamic_agent_client"]
-    assert query["redirect_uri"] == [CALLBACK]
-    assert query["code_challenge_method"] == ["S256"] and query["code_challenge"][0]
-    assert query["agent_name_hint"] == ["VibeSynergy"]
-    assert query["ext_agent_host_id"][0].startswith("urn:uuid:")
-    assert "chatgpt.tokens.use.direct" in query["scope"][0].split()
-    page = portal.post(
-        "/api/coach-runner/signin/paste",
-        json={"address": _sign_in(fake, started["url"])},
-        headers=WRITE,
-    )
-    data = page.json()["data"]
-    assert data["signin"]["openai"]["linked"] is True and data["api_key_set"] is True
+    started = _start(portal)
+    assert started["mode"] == "device" and started["code"].startswith("MADE-")
+    assert started["url"] == f"{AUTH}/device" and started["interval"] == 5
+    assert 0 < started["expires_in"] <= signin.DEVICE_TTL_S
+    # Waiting: the card shows the same code again after a reload.
+    waiting = _poll(portal).json()["data"]
+    assert waiting == {"state": "waiting"}
+    shown = portal.get("/api/coach-runner").json()["data"]["signin"]["openai"]
+    assert shown["pending"]["code"] == started["code"] and shown["linked"] is False
+    # The person types the code at the provider's page.
+    fake.decide(started["code"])
+    done = _poll(portal).json()["data"]
+    assert done["state"] == "linked"
+    assert done["overview"]["signin"]["openai"]["linked"] is True
+    assert done["overview"]["signin"]["openai"]["pending"] is None
+    assert done["overview"]["api_key_set"] is True
     tokens = runner_settings.store(rt).get("signin_openai")
-    assert tokens["client_id"] == ISSUED and tokens["refresh_token"]
-    for text in (page.text, portal.get("/api/coach-runner").text, caplog.text):
+    assert tokens["client_id"] == CLIENT and tokens["refresh_token"]
+    assert tokens["account_id"] == "acct-user-1"
+    for text in (
+        json.dumps(done),
+        portal.get("/api/coach-runner").text,
+        caplog.text,
+    ):
         assert tokens["access_token"] not in text and tokens["refresh_token"] not in text
-        assert ISSUED not in text
     assert _audits(rt, "coach_runner.signin.linked")
-    # The issued client id is reused: no second registration.
-    again = portal.post(
+    # Nothing is left to poll for.
+    assert _poll(portal).json()["data"]["state"] == "linked"
+
+
+def test_a_refusal_at_the_provider_is_denied_and_does_not_link(rt, portal, fake) -> None:
+    started = _start(portal)
+    fake.decide(started["code"], "denied")
+    refused = _poll(portal)
+    assert refused.status_code == 400 and refused.json()["code"] == "denied"
+    assert not signin.linked(rt, "openai")
+    assert _poll(portal).json()["data"]["state"] == "expired"  # the attempt is gone
+
+
+def test_an_old_code_expires(rt, portal, fake, monkeypatch) -> None:
+    started = _start(portal)
+    fake.decide(started["code"])
+    later = time.time() + signin.DEVICE_TTL_S + 5
+    monkeypatch.setattr(signin.time, "time", lambda: later)
+    assert _poll(portal).json()["data"]["state"] == "expired"
+    assert not signin.linked(rt, "openai")
+    assert portal.get("/api/coach-runner").json()["data"]["signin"]["openai"]["pending"] is None
+
+
+def test_a_code_belongs_to_the_session_that_started_it(rt, fake) -> None:
+    started = signin.start(rt, "openai", session_id="session-a")
+    fake.decide(started["code"])
+    assert signin.poll(rt, "openai", session_id="session-b") == "expired"
+    assert not signin.linked(rt, "openai")
+    assert signin.poll(rt, "openai", session_id="session-a") == "linked"
+
+
+def test_a_code_is_exchanged_once_when_the_page_asks_twice_at_once(rt, fake) -> None:
+    started = signin.start(rt, "openai", session_id=None)
+    fake.decide(started["code"])
+    answers: list[str] = []
+    gate = threading.Barrier(4)
+
+    def ask() -> None:
+        gate.wait()
+        answers.append(signin.poll(rt, "openai", session_id=None))
+
+    threads = [threading.Thread(target=ask) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(60)
+    assert sorted(answers) == ["linked"] * 4
+    assert len([f for f in fake.token_forms if f["grant_type"] == "authorization_code"]) == 1
+
+
+def test_the_provider_that_cannot_be_reached_keeps_waiting(rt, fake, monkeypatch) -> None:
+    started = signin.start(rt, "openai", session_id=None)
+    fake.decide(started["code"])
+
+    class Down:
+        def post(self, *args, **kwargs):
+            raise httpx2.ConnectError("down")
+
+        def close(self) -> None:
+            pass
+
+    assert signin.poll(rt, "openai", session_id=None, client=Down()) == "waiting"
+    assert signin.poll(rt, "openai", session_id=None) == "linked"  # and then it works
+
+
+def test_a_start_the_provider_refuses_is_a_plain_error(rt, portal, fake) -> None:
+    fake.app.router.routes[:] = [r for r in fake.app.router.routes if r.path != "/usercode"]
+    refused = portal.post(
         "/api/coach-runner/signin/start", json={"provider": "openai"}, headers=WRITE
-    ).json()["data"]
-    query = parse_qs(urlsplit(again["url"]).query)
-    assert query["client_id"] == [ISSUED] and "agent_name_hint" not in query
-    assert (
-        query["ext_agent_host_id"] == parse_qs(urlsplit(started["url"]).query)["ext_agent_host_id"]
     )
+    assert refused.status_code == 400 and refused.json()["code"] == "token_failed"
 
 
-def test_on_the_loopback_address_the_callback_comes_back_by_itself(rt, fake) -> None:
-    portal = TestClient(create_portal_app(rt), base_url=LOOPBACK)
-    headers = {"x-vibesynergy": "portal", "origin": LOOPBACK}
-    started = portal.post(
-        "/api/coach-runner/signin/start", json={"provider": "openai"}, headers=headers
-    ).json()["data"]
-    assert started["mode"] == "auto"
-    landed = _sign_in(fake, started["url"])
-    back = portal.get(landed.removeprefix(LOOPBACK), follow_redirects=False)
-    assert back.status_code == 303
-    assert back.headers["location"] == "/#/coach/settings?signin=ok"
-    assert signin.linked(rt, "openai")
-
-
-def test_a_callback_with_another_state_is_refused(rt, fake) -> None:
-    portal = TestClient(create_portal_app(rt), base_url=LOOPBACK)
-    headers = {"x-vibesynergy": "portal", "origin": LOOPBACK}
-    started = portal.post(
-        "/api/coach-runner/signin/start", json={"provider": "openai"}, headers=headers
-    ).json()["data"]
-    landed = _sign_in(fake, started["url"])
-    forged = landed.replace("state=", "state=x")
-    back = portal.get(forged.removeprefix(LOOPBACK), follow_redirects=False)
-    assert back.headers["location"].endswith("signin=state_invalid")
-    assert not signin.linked(rt, "openai")
-    # The attempt is used up: the real answer no longer works either (one use).
-    back = portal.get(landed.removeprefix(LOOPBACK), follow_redirects=False)
-    assert back.headers["location"].endswith("signin=state_invalid")
-    assert not signin.linked(rt, "openai")
-
-
-def test_a_sign_in_belongs_to_the_session_that_started_it(rt, fake) -> None:
-    started = signin.start(rt, "openai", session_id="session-a", page_origin=REMOTE)
-    landed = _sign_in(fake, started["url"])
+def _link_fails(rt, fake, code: str) -> None:
+    started = signin.start(rt, "openai", session_id=None)
+    fake.decide(started["code"])
     with pytest.raises(oauth_pkce.OAuthError) as caught:
-        signin.paste(rt, landed, session_id="session-b")
-    assert caught.value.code == "state_invalid"
-    assert not signin.linked(rt, "openai")
-
-
-def test_an_old_attempt_expires(rt, fake, monkeypatch) -> None:
-    started = signin.start(rt, "openai", session_id=None, page_origin=REMOTE)
-    landed = _sign_in(fake, started["url"])
-    later = time.time() + oauth_pkce.LOGIN_TTL_S + 5
-    monkeypatch.setattr(oauth_pkce.time, "time", lambda: later)
-    with pytest.raises(oauth_pkce.OAuthError):
-        signin.paste(rt, landed, session_id=None)
-
-
-def test_a_refused_plan_permission_does_not_link(rt, fake) -> None:
-    fake.grant_scope = "openid profile email offline_access"
-    started = signin.start(rt, "openai", session_id=None, page_origin=REMOTE)
-    with pytest.raises(oauth_pkce.OAuthError) as caught:
-        signin.paste(rt, _sign_in(fake, started["url"]), session_id=None)
-    assert caught.value.code == "no_plan"
-    assert not signin.linked(rt, "openai")
-
-
-def _paste_fails(rt, fake, code: str) -> None:
-    started = signin.start(rt, "openai", session_id=None, page_origin=REMOTE)
-    with pytest.raises(oauth_pkce.OAuthError) as caught:
-        signin.paste(rt, _sign_in(fake, started["url"]), session_id=None)
+        signin.poll(rt, "openai", session_id=None)
     assert caught.value.code == code
     assert not signin.linked(rt, "openai")
-
-
-def test_another_account_signs_in_after_unlink(rt, portal, fake) -> None:
-    _link(portal, fake)
-    portal.post("/api/coach-runner/signin/unlink", json={"provider": "openai"}, headers=WRITE)
-    fake.account = "user-2"
-    started = signin.start(rt, "openai", session_id=None, page_origin=REMOTE)
-    # The kept registration went with the unlink: this sign-in registers again.
-    assert parse_qs(urlsplit(started["url"]).query)["client_id"] == ["dynamic_agent_client"]
-    signin.paste(rt, _sign_in(fake, started["url"]), session_id=None)
-    tokens = runner_settings.store(rt).get("signin_openai")
-    assert tokens["sub"] == "user-2" and tokens["client_id"] == fake.registrations["user-2"]
-    assert tokens["client_id"] != ISSUED
-
-
-def test_another_account_without_unlink_registers_on_the_next_try(rt, portal, fake) -> None:
-    _link(portal, fake)
-    store = runner_settings.store(rt)
-    store.delete("signin_openai")  # signed out at the provider's side, say
-    fake.account = "user-2"
-    _paste_fails(rt, fake, "state_invalid")  # came back for user-2's own registration
-    started = signin.start(rt, "openai", session_id=None, page_origin=REMOTE)
-    assert parse_qs(urlsplit(started["url"]).query)["client_id"] == ["dynamic_agent_client"]
-    signin.paste(rt, _sign_in(fake, started["url"]), session_id=None)
-    assert store.get("signin_openai")["sub"] == "user-2"
 
 
 @pytest.mark.parametrize(
     "claims",
     [
-        {"nonce": None},  # no nonce at all
-        {"nonce": "another-attempt"},
-        {"aud": "oaiapp_someone_else"},
+        {"aud": "app_someone_else"},
         {"iss": "https://elsewhere.example.test"},
         {"exp": 1},
     ],
 )
 def test_an_id_token_that_does_not_match_is_refused(rt, fake, claims) -> None:
     fake.id_token_claims = claims
-    _paste_fails(rt, fake, "token_failed")
+    _link_fails(rt, fake, "token_failed")
 
 
 def test_an_id_token_signed_with_another_key_is_refused(rt, fake) -> None:
     forger = Signer()
     forger.kid = fake.signer.kid  # same key id, other key
     fake.signer.sign = forger.sign
-    _paste_fails(rt, fake, "token_failed")
+    _link_fails(rt, fake, "token_failed")
 
 
 def test_an_unsigned_id_token_is_refused(rt, fake) -> None:
     original = fake.signer.sign
     fake.signer.sign = lambda claims: original(claims, alg="none")
-    _paste_fails(rt, fake, "token_failed")
+    _link_fails(rt, fake, "token_failed")
 
 
-def test_a_pasted_address_must_be_the_callback(rt, portal, fake) -> None:
-    portal.post("/api/coach-runner/signin/start", json={"provider": "openai"}, headers=WRITE)
-    refused = portal.post(
-        "/api/coach-runner/signin/paste",
-        json={"address": "https://elsewhere.example.test/?code=x&state=y"},
-        headers=WRITE,
-    )
-    assert refused.status_code == 400
-    assert "address" in refused.json()["error"]
+def test_another_account_signs_in_after_unlink(rt, portal, fake) -> None:
+    _link(portal, fake)
+    portal.post("/api/coach-runner/signin/unlink", json={"provider": "openai"}, headers=WRITE)
+    fake.account = "user-2"
+    _link(portal, fake)
+    assert runner_settings.store(rt).get("signin_openai")["account_id"] == "acct-user-2"
 
 
-# -- tokens ----------------------------------------------------------------------------------
+OLD_SET = {
+    "access_token": "made-up-old-access",
+    "refresh_token": "made-up-old-refresh",
+    "expires_at": time.time() + 3600,
+    "client_id": "oaiapp_made_up_old_registration",
+    "sub": "user-1",
+    "linked_at": "2026-12-01T08:00:00+00:00",
+}
+
+
+def _old_route(rt) -> None:
+    store = runner_settings.store(rt)
+    store.set("signin_openai", OLD_SET)
+    store.set("signin_host", {"id": "urn:uuid:made-up"})
+    store.set("signin_openai_client", {"client_id": OLD_SET["client_id"]})
+
+
+def test_a_token_set_from_the_old_route_is_dropped_and_asks_to_sign_in_again(
+    rt, portal, fake
+) -> None:
+    _old_route(rt)
+    store = runner_settings.store(rt)
+    shown = portal.get("/api/coach-runner").json()["data"]["signin"]["openai"]
+    assert shown["linked"] is False and shown["reauth"] is True
+    assert store.get("signin_openai") is None
+    assert store.get("signin_host") is None and store.get("signin_openai_client") is None
+    assert not signin.linked(rt, "openai")
+    with pytest.raises(oauth_pkce.OAuthError) as caught:
+        signin.access_token(rt, "openai")
+    assert caught.value.code == "reauth"
+    assert _audits(rt, "coach_runner.signin.expired")
+    # Signing in again clears the note.
+    _link(portal, fake)
+    shown = portal.get("/api/coach-runner").json()["data"]["signin"]["openai"]
+    assert shown["linked"] is True and shown["reauth"] is False
+
+
+def test_a_run_on_an_old_route_set_is_signed_out_not_stuck(rt, fake) -> None:
+    _old_route(rt)
+    assert runner.signed_in_client(rt, "openai") is None
+    assert runner_settings.store(rt).get("signin_openai") is None
+
+
+@pytest.mark.parametrize("error", ["invalid_client", "unauthorized_client"])
+def test_a_refresh_refused_for_the_client_ends_the_link(rt, portal, fake, error) -> None:
+    _link(portal, fake)
+    store = runner_settings.store(rt)
+    store.set("signin_openai", {**store.get("signin_openai"), "expires_at": 0})
+    fake.token_error = (error, 401)
+    with pytest.raises(oauth_pkce.OAuthError) as caught:
+        signin.access_token(rt, "openai")
+    assert caught.value.code == "reauth"
+    assert not signin.linked(rt, "openai")
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+def test_a_busy_provider_while_polling_keeps_waiting(rt, fake, status) -> None:
+    started = signin.start(rt, "openai", session_id=None)
+    fake.decide(started["code"])
+
+    class Busy:
+        def post(self, *args, **kwargs):
+            return httpx2.Response(status, headers={"retry-after": "30"}, json={})
+
+        def close(self) -> None:
+            pass
+
+    assert signin.poll(rt, "openai", session_id=None, client=Busy()) == "waiting"
+    pending = signin.pending_view(rt, "openai")
+    assert pending and pending["code"] == started["code"]
+    # Within the pause the provider is not asked again, afterwards it is.
+    assert signin.poll(rt, "openai", session_id=None) == "waiting"
+    later = time.time() + 40
+    from unittest import mock
+
+    with mock.patch.object(signin.time, "time", lambda: later):
+        assert signin.poll(rt, "openai", session_id=None) == "linked"
+
+
+def test_the_device_page_address_must_be_https(runtime) -> None:
+    from coach_signin_fake import signin_config
+
+    section = {**signin_config(), "device_url": "http://auth.example.test/device"}
+    rt = Runtime.open(_settings(runtime, openai=section))
+    try:
+        assert signin.missing(rt, "openai") == "no_endpoints"
+    finally:
+        rt.close()
+
+
+def test_the_redirect_and_paste_routes_for_openai_are_gone(rt, portal) -> None:
+    assert portal.post(
+        "/api/coach-runner/signin/paste", json={"address": "x"}, headers=WRITE
+    ).status_code in (404, 405)
+    assert signin.config(rt, "openai")["flow"] == "device"
+    assert "authorize_url" not in signin.PROVIDERS["openai"]
 
 
 def test_the_token_is_refreshed_before_it_expires_and_rotated(rt, portal, fake) -> None:
@@ -289,10 +363,10 @@ def test_the_token_is_refreshed_before_it_expires_and_rotated(rt, portal, fake) 
     after = store.get("signin_openai")
     assert token == after["access_token"] != before["access_token"]
     assert after["refresh_token"] != before["refresh_token"]
-    assert after["client_id"] == ISSUED
+    assert after["client_id"] == CLIENT and after["account_id"] == before["account_id"]
     form = fake.token_forms[-1]
-    assert form["grant_type"] == "refresh_token" and form["client_id"] == ISSUED
-    assert form["resource"] == "https://api.openai.com/v1"
+    assert form["grant_type"] == "refresh_token" and form["client_id"] == CLIENT
+    assert fake.token_as_json[-1] is True  # OpenAI takes the refresh as JSON
     # A fresh token is handed out as is.
     assert signin.access_token(rt, "openai") == token
     assert signin.status(rt, "openai")["last_used"]
@@ -390,6 +464,17 @@ def test_a_linked_account_wins_over_the_key(rt, portal, fake) -> None:
     counts = {"input": 1_000_000, "output": 1_000_000}
     assert runner.run_cost("openai", client, counts, "model-made-up-1") == 0.0
     assert runner_settings.load(rt).usable("openai")
+
+
+def test_the_signed_in_client_sends_the_backends_headers_and_plain_tools(rt, portal, fake) -> None:
+    _link(portal, fake)
+    client = runner._client(rt, None, "openai")
+    client._http = RequestsAdapter(fake)
+    client.create(REQUEST)
+    sent = fake.requests[-1]
+    assert sent["tools"][0]["type"] == "function"
+    headers = fake.headers[-1]
+    assert headers["chatgpt-account-id"] == "acct-user-1" and headers["originator"] == "vibesynergy"
 
 
 def _responses(rt, fake) -> ResponsesClient:
@@ -544,8 +629,9 @@ def test_the_linked_account_lists_its_own_models(rt, portal, fake, monkeypatch) 
     _link(portal, fake)
     adapter = TestClient(fake.app, base_url=API)
 
-    def get(url, headers=None, timeout=None):
-        return adapter.get(url, headers=headers)
+    def get(url, headers=None, timeout=None, params=None, allow_redirects=True):
+        assert allow_redirects is False  # the token goes to this address only
+        return adapter.get(url, headers=headers, params=params)
 
     import requests
 
@@ -553,6 +639,10 @@ def test_the_linked_account_lists_its_own_models(rt, portal, fake, monkeypatch) 
     view = catalog.refresh(rt, "openai")
     assert [m["id"] for m in view["models"]] == ["model-made-up-1"]
     assert view["error"] is None
+    call = fake.model_calls[-1]
+    assert call["headers"]["chatgpt-account-id"] == "acct-user-1"
+    assert call["headers"]["originator"] == "vibesynergy"
+    assert call["query"] == {"client_version": "0.157.1"}
 
 
 # -- Anthropic: only with an installer's own registration ---------------------------------------
@@ -582,8 +672,8 @@ def test_anthropic_with_a_registration_uses_the_portal_callback_and_a_bearer_tok
         from vibesynergy.portal.hosts import canonical_url
 
         own = canonical_url(rt.settings)
-        started = signin.start(rt, "anthropic", session_id=None, page_origin=own)
-        assert started["mode"] == "auto"
+        started = signin.start(rt, "anthropic", session_id=None)
+        assert started["mode"] == "redirect"
         query = parse_qs(urlsplit(started["url"]).query)
         assert query["client_id"] == ["made-up-client"]
         assert query["redirect_uri"] == [f"{own}/auth/callback"]
@@ -619,26 +709,20 @@ def _session(rt, account: dict) -> tuple[str, str]:
 
 
 @pytest.mark.auth
-def test_with_the_login_on_only_the_starting_session_completes(rt, fake) -> None:
+def test_with_the_login_on_only_the_starting_session_polls(rt, fake) -> None:
     account = auth.create_account(rt.engine, "athlete@example.test")
     mine, my_id = _session(rt, account)
     other, _ = _session(rt, account)
-    started = signin.start(rt, "openai", session_id=my_id, page_origin=LOOPBACK)
-    landed = _sign_in(fake, started["url"]).removeprefix(LOOPBACK)
-    portal = TestClient(create_portal_app(rt), base_url=LOOPBACK)
-    # No session: refused, and the attempt is still there.
-    back = portal.get(landed, follow_redirects=False)
-    assert back.headers["location"].endswith("signin=state_invalid")
-    # Another session: refused, and the attempt is still there.
-    portal.cookies.set("vs_session", other)
-    back = portal.get(landed, follow_redirects=False)
-    assert back.headers["location"].endswith("signin=state_invalid")
-    assert not signin.linked(rt, "openai")
-    # The session that started it completes it.
+    portal = TestClient(create_portal_app(rt), base_url=REMOTE)
     portal.cookies.set("vs_session", mine)
-    back = portal.get(landed, follow_redirects=False)
-    assert back.headers["location"].endswith("signin=ok")
-    assert signin.linked(rt, "openai")
+    started = _start(portal)
+    fake.decide(started["code"])
+    portal.cookies.set("vs_session", other)
+    assert _poll(portal).json()["data"]["state"] == "expired"  # not its sign-in
+    assert not signin.linked(rt, "openai")
+    portal.cookies.set("vs_session", mine)
+    assert _poll(portal).json()["data"]["state"] == "linked"
+    assert my_id
 
 
 # -- where the routes are not --------------------------------------------------------------------
@@ -648,6 +732,9 @@ def test_share_mode_has_no_sign_in_routes(rt) -> None:
     shared = TestClient(create_portal_app(rt, share_mode=True), base_url=REMOTE)
     assert shared.post(
         "/api/coach-runner/signin/start", json={"provider": "openai"}, headers=WRITE
+    ).status_code in (403, 404)
+    assert shared.post(
+        "/api/coach-runner/signin/poll", json={"provider": "openai"}, headers=WRITE
     ).status_code in (403, 404)
     assert shared.get("/auth/callback?code=x&state=y").status_code in (403, 404)
 

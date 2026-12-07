@@ -752,6 +752,20 @@ Details: [SOURCES.md](SOURCES.md).
   core, pilates or strength activity counts as done for a planned core session. The AI coach
   sets it with `vibesynergy_plan_settings_set` and sees it in the preview (harness rules
   v17). `vibesynergy plan core on|off` switches it.
+- **Exercise library** (#300): every strength, core, mobility and activation exercise a
+  workout can name (67 of them) is explained once, in Dutch and English: what it is for,
+  how to do it in three to five steps, the main point, common mistakes, an easier and a
+  harder version, and when to take care (a signal for you and the AI coach, not a ban). In a
+  workout's exercise list (the calendar, the plan, the start page and anywhere a planned
+  workout opens) each exercise is a row that opens in place to its explanation, one at a
+  time per workout; closed, it shows the exercise with its sets, reps and rest. The library
+  is coaching content in the knowledge base (`exercises-strength`, `exercises-core`,
+  `exercises-mobility`, `exercises-activation`, synced with `vibesynergy kb sync`), so an
+  edit there applies at once; an article an install lacks comes from its seed. An exercise
+  is matched by its Garmin code, else by the start of its name. The AI coach reads an
+  entry with `vibesynergy_exercises(exercise=...)` by id, name in either language or Garmin
+  code. A test fails when a workout template names an exercise the library lacks. Pictures
+  are not in yet: each entry has a place for one, with its licence and credit.
 - **Training methods from the knowledge base** (#253, #252): every method is one article
   `method-<id>` (topic `plan-methods`): the card text and one TOML definition, read by one
   reader (`plan_methods`). The builder offers the methods that fit the sport and distance
@@ -884,8 +898,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 - **AI coach inside VibeSynergy** on your own API key (Anthropic, OpenAI, xAI or a local
   server; any of them works just as well: nothing a model reads names a model or provider,
   and what a provider lacks, such as thinking settings or prompt caching, is left out), or
-  on your own account by signing in where the provider allows it (#399): OpenAI's "Sign in
-  with ChatGPT" uses your ChatGPT plan instead of API credits (Anthropic only with an
+  on your own account by signing in where the provider allows it (#399): **Sign in with
+  OpenAI** shows a link and a short code, you type the code on any device and the card links
+  by itself, and your ChatGPT plan is used instead of API credits (an unofficial route that
+  may stop working; an API key always works; Anthropic only with an
   installer's own approved registration; see [INSTALL.md](../INSTALL.md)),
   off until you switch it on: morning advice, evening review, week review, race brief,
   check-in, injury and threshold tasks, each with its own switch, schedule, model and

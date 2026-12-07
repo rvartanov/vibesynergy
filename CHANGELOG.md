@@ -43,11 +43,13 @@ The short "What changed" the portal shows after an update is in
   race in another sport (#408): the short sessions of that race's block are no longer reported
   as too short for an easy run. A plan saved before this update gets the fix at its next change.
 - Sign in instead of pasting a key (#399): Settings → AI coach → AI providers → OpenAI
-  has **Sign in**. Your AI coach then runs on your ChatGPT plan instead of API credits; the run
-  log and cost report say "included in your plan". On another device than the server you
-  paste the address the browser lands on after signing in. **Unlink** revokes it. The model
-  list comes from your account. Anthropic does not allow other apps to offer sign-in, so it
-  stays an API key there unless the installer has Anthropic's approval (INSTALL.md).
+  has **Sign in with OpenAI**. The card shows a link and a short code; type the code at that
+  link on any device and the card links by itself, with nothing to paste. Your AI coach then
+  runs on your ChatGPT plan instead of API credits; the run log and cost report say
+  "included in your plan". This is an unofficial route that may stop working (an API key
+  always works). **Unlink** revokes it. The model list comes from your account. Anthropic
+  does not allow other apps to offer sign-in, so it stays an API key there unless the
+  installer has Anthropic's approval (INSTALL.md).
 - Make my plan in the chat (#382, step 3b): the plan builder page has a short request block
   (your own words and a few choices: race or none, how long, training days, time a week,
   method or "let the AI coach choose", and the sports only without a race; a race brings its
@@ -65,6 +67,13 @@ The short "What changed" the portal shows after an update is in
 - On your phone an opened planned workout on Today no longer pushes the page wider than the
   screen: long text wraps inside the card, the list shows one bullet per row, and the section
   names and "free" steps of a workout read in your language.
+- Exercise library (#300, part 1): every exercise in a strength, core or mobility workout
+  opens in place to its explanation: the main point, how to do it, common mistakes, an
+  easier and a harder version and when to take care, in Dutch and English. The 67 exercises
+  live in four knowledge-base articles (`exercises-strength`, `-core`, `-mobility`,
+  `-activation`); `vibesynergy_exercises(exercise=...)` gives the AI coach the same entry.
+  The calendar's day list no longer pushes the page sideways on a phone when a workout has a
+  long summary.
 - A new, empty chat with the AI coach now starts with a short introduction of what you can ask,
   with example questions you can press to put them in the message field (nothing is sent).
 - The knowledge base has three new methods for the AI coach, each with its evidence and

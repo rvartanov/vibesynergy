@@ -1,8 +1,11 @@
 // A plan workout's text (intervals.icu workout syntax) as structure you can scan:
 // the intro as text, section heads (warm-up, main set, 8x), one line per step with the zone
 // mark (Z1…Z7 swatch + label, never colour alone), and a strength block ([garmin]) as
-// exercises with sets, reps, weight and rest. Everything is escaped; unknown lines stay
-// text, so nothing the coach wrote disappears.
+// exercises with sets, reps, weight and rest. Each exercise is a collapsed row that opens to
+// its explanation from the exercise library (#300, exercise_info.js); one open at a time per
+// workout. Everything is escaped; unknown lines stay text, so nothing the coach wrote
+// disappears.
+import { bindExerciseInfo } from "./exercise_info.js";
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
 import { zoneBadge } from "./zone_presentation.js";
@@ -51,8 +54,11 @@ export function parseExercise(line) {
   return { name, label: label || fallback, options };
 }
 
-function exerciseHtml(line) {
-  const { label, options } = parseExercise(line);
+// Lines that are not an exercise: the warm-up and cool-down of a strength session.
+const NOT_EXERCISE = new Set(["warmup", "cooldown", "rest"]);
+
+function exerciseHtml(line, group) {
+  const { name, label, options } = parseExercise(line);
   const facts = [];
   if (options.sets && options.reps) facts.push(t("{sets} × {reps}", { sets: options.sets, reps: options.reps }));
   else if (options.reps) facts.push(t("{reps} reps", { reps: options.reps }));
@@ -64,8 +70,15 @@ function exerciseHtml(line) {
   }
   if (options.rest) facts.push(t("rest {time}", { time: duration(options.rest) }));
   const sub = facts.length ? ` <span class="sub">${esc(facts.join(" · "))}</span>` : "";
-  return `<li>${esc(label)}${sub}</li>`;
+  if (NOT_EXERCISE.has(name.toLowerCase())) return `<li>${esc(label)}${sub}</li>`;
+  // Closed: the name and its sets, reps and rest; open: the explanation, filled on opening.
+  const data = `data-exercise-code="${esc(name)}" data-exercise-label="${esc(label)}"`;
+  return `<li class="exercise-row"><details class="collapsible exercise-info" name="${group}" ${data}><summary><span class="exercise-name">${esc(label)}</span>${sub}</summary><div class="exercise-explain" data-exercise-body></div></details></li>`;
 }
+
+// Each workout's exercises are their own group: one open at a time within it.
+let groups = 0;
+if (typeof document !== "undefined") bindExerciseInfo(document);
 
 // Split into blocks: text, head, steps, exercises (the [garmin] block, up to a blank line).
 export function parseWorkout(description) {
@@ -114,7 +127,10 @@ export function workoutHtml(description) {
       return `<p class="workout-head"><b>${esc(repeat ? t("{n}× repeat", { n: repeat[1] }) : headText(head))}</b></p>`;
     }
     if (block.type === "steps") return `<ul class="workout-steps">${block.items.map((s) => `<li>${stepHtml(s)}</li>`).join("")}</ul>`;
-    if (block.type === "exercises") return `<ol class="workout-exercises">${block.items.map(exerciseHtml).join("")}</ol>`;
+    if (block.type === "exercises") {
+      groups += 1;
+      return `<ol class="workout-exercises">${block.items.map((line) => exerciseHtml(line, `exercises-${groups}`)).join("")}</ol>`;
+    }
     return "";
   });
   return `<div class="plan-note workout-text">${html.join("")}</div>`;
