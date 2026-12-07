@@ -20,6 +20,30 @@ The short "What changed" the portal shows after an update is in
   open until it is done. Which tile you opened is kept while you use the page, not for the
   next visit. The Form tile opens to fitness, fatigue and form with the last six weeks and a
   link to Training → Form.
+- The Diary is a tab of Today now and searchable (#336): a word (or part of one) finds the matching notes and check-in notes, with the match marked, for a period and kind of entry. `vibesynergy_notes` takes `query` for the same; the global search finds check-in notes too. `#/diary` still works.
+- intervals.icu copy of the plan (#312): a workout the mirror made just before it stopped is
+  taken over instead of made a second time, a copy removed in intervals.icu comes back,
+  undoing the same change twice does it only once, and two mirror runs no longer overlap.
+- AI coach updates (#169): Settings → AI coach has a tick box "Limit updates to n per day",
+  on by default with 10 (a number you saved before stays, ticked). Unticked there is no daily
+  limit: only your monthly budget stops updates, and quick changes still join one update.
+  `vibesynergy_coach_state` shows the limit as `update_limit`.
+- One data time in the header (#271): the line under the header now says "Gegevens van 21:40 ·
+  Vernieuwen", the time of the newest sync of your data, instead of when the page was drawn
+  (that is in its tooltip and read by screen readers). A live source that is six hours or more
+  behind is named, for example "Garmin 7 u oud", and links to Settings → Sources. The footer
+  has no "updated" time any more.
+- Push notifications open their own page (#262): on iOS, tapping a notification no longer
+  leaves the app on the last page. The app is told where to go (and a cold start reads the
+  waiting target before it shows anything). A knowledge-base change opens its article with
+  the change, Restore and comments at the top.
+- One period picker for every page with charts (#296): the one the Health pages had, with
+  the same choices everywhere (7 days to 12 months, year to date, a year, all time or your
+  own dates). Training → Form uses it instead of its own range, and on Training →
+  Performance one choice now sets the period of the best efforts, the fitness markers and
+  the power curve. Each page remembers its last choice in this browser and keeps it in the
+  address, so it is still there when you come back. An older Form address with a range
+  opens the same past.
 - Dates read the same everywhere (#373): day-month-year (`12-11-2026`) and the time as
   `19:30`, on every page, in mail and push texts and in the plan export. Where the day matters
   (a training, a planned session, a message, an alert) the weekday comes first: short in lists

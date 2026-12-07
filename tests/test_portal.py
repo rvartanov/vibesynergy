@@ -900,15 +900,35 @@ def test_portal_period_pages_import_period_picker() -> None:
         "diary.js",
         "history.js",
         "metrics.js",
+        "recovery.js",
         "sleep.js",
+        "zones.js",
     ]
     missing = [p for p in pages if "period_picker.js" not in (js / p).read_text()]
     assert not missing, f"import period_picker.js in: {missing}"
     activities = (js / "activities.js").read_text()
-    assert "apiParams(periodValue" in activities and "offset: next" in activities
+    assert "...period.api()" in activities and "offset: next" in activities
     # Training → Performance asks for the power curve of the chosen sport and period (#247).
     zones = (js / "zones.js").read_text()
-    assert "loadCurve(" in zones and "sport: sport.value, period: period.value" in zones
+    assert "loadCurve(" in zones and "sport: sport.value, periodParams" in zones
+    # One period picker (#296): no page keeps its own list of periods or its own period
+    # select; the chart pages take theirs from pagePeriod().
+    for page in (
+        "activities.js",
+        "body.js",
+        "correlations.js",
+        "diary.js",
+        "metrics.js",
+        "recovery.js",
+        "sleep.js",
+        "zones.js",
+    ):
+        text = (js / page).read_text()
+        assert "pagePeriod(" in text, page
+        assert "const EXTRA" not in text and "mergePeriodValue(" not in text, page
+    for module in ("form_block.js", "bests_block.js", "training_analysis.js"):
+        text = (js.parent / module).read_text()
+        assert "_PERIODS = [" not in text and "_RANGES = [" not in text, module
 
 
 def test_mail_and_alert_settings(runtime, tmp_path) -> None:

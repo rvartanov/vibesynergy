@@ -234,17 +234,28 @@ function dayPicks(job, spec) {
 // The advice during the day (#90): new data makes a new version, at most this many a day.
 function adviceUpdatesHtml(data) {
   const advice = data.advice || {};
-  const cost = advice.cost_per_run_usd == null
+  const limited = advice.limited !== false;
+  const cost = !limited
+    ? t("No daily limit: your monthly budget is the limit.")
+    : advice.cost_per_run_usd == null
     ? t("The cost shows here after the first advice.")
     : t("About {each} per update: at most {day} a day, {month} a month.", {
       each: dollars(advice.cost_per_run_usd),
       day: dollars(advice.max_cost_per_day_usd),
       month: dollars(advice.max_cost_per_month_usd),
     });
-  return `<div class="settings-field">
-    <label for="coach-runner-advice-max">${esc(t("Updates of the advice per day, at most"))}</label>
-    <input class="btn" id="coach-runner-advice-max" name="advice_max_runs" type="number" min="0" max="${esc(String(advice.max_runs_limit ?? 24))}" step="1" inputmode="numeric" aria-describedby="coach-runner-advice-hint" value="${esc(String(advice.max_runs ?? 4))}">
-    <p class="sub" id="coach-runner-advice-hint">${esc(t("New sleep or HRV, your check-in, a workout, a plan change or your reply make a new version of the advice a few minutes later; a note or pain at once. 0 switches this off. At the maximum the fixed rules give the advice."))} ${esc(cost)} ${esc(t("Today: {n}.", { n: number(advice.runs_today ?? 0) }))}</p>
+  // The tick box saves at once; the number has its own Save button (typed fields never
+  // save while you type). Neither is part of the card's autosave (#169).
+  return `<div class="settings-field coach-update-limit" data-autosave-skip>
+    <div class="coach-update-limit-row">
+      <label class="check"><input type="checkbox" role="switch" name="advice_limited" aria-describedby="coach-runner-advice-hint"${limited ? " checked" : ""}> ${esc(t("Limit updates to"))}</label>
+      <input class="btn" id="coach-runner-advice-max" name="advice_max_runs" type="number" min="0" max="${esc(String(advice.max_runs_limit ?? 1000))}" step="1" inputmode="numeric" aria-label="${esc(t("Updates per day"))}" aria-describedby="coach-runner-advice-hint" value="${esc(String(advice.max_runs ?? 10))}"${limited ? "" : " disabled"}>
+      <span>${esc(t("per day"))}</span>
+      <button class="btn" type="button" data-advice-limit-save${limited ? "" : " disabled"}>${esc(t("Save"))}</button>
+    </div>
+    <p class="sub" id="coach-runner-advice-hint">${esc(t("Over the limit the fixed rules give the advice; 0 switches updates off. Unticked: only your monthly budget limits them."))} ${esc(cost)} ${esc(t("Today: {n}.", { n: number(advice.runs_today ?? 0) }))}</p>
+  </div>
+  <div class="settings-field">
     <label for="coach-runner-advice-wait">${esc(t("Wait for more new data, in minutes"))}</label>
     <input class="btn" id="coach-runner-advice-wait" name="advice_collapse_minutes" type="number" min="1" max="60" step="1" inputmode="numeric" aria-describedby="coach-runner-advice-wait-hint" value="${esc(String(advice.collapse_minutes ?? 5))}">
     <p class="sub" id="coach-runner-advice-wait-hint">${esc(t("New data within this many quiet minutes makes one update, after the last of it."))}</p>
@@ -427,7 +438,6 @@ function draw(el, stale, data) {
           .map((box) => [box.name.slice("task-on-".length), { on: box.checked }]))),
         local_url: el.querySelector('[name="local_url"]')?.value.trim() ?? "",
         advice: {
-          max_runs: Number(el.querySelector('[name="advice_max_runs"]').value),
           collapse_minutes: Number(el.querySelector('[name="advice_collapse_minutes"]').value),
         },
         caching: {
@@ -454,6 +464,28 @@ function draw(el, stale, data) {
     },
   });
   cleanups.set(el, () => autosave.unbind());
+  // The daily limit (#169): the tick box saves at once, the number with its Save button.
+  const saveLimit = async (changes, focus) => {
+    try {
+      const { data: next } = await post("coach-runner/settings", { advice: changes });
+      redraw(next);
+      el.querySelector("[data-runner-status]").textContent = t("Saved.");
+      if (focus) el.querySelector(focus)?.focus();
+    } catch (error) {
+      say(t(error.message));
+    }
+  };
+  el.querySelector('[name="advice_limited"]')?.addEventListener("change", (event) =>
+    saveLimit({ limited: event.target.checked }, '[name="advice_limited"]'));
+  el.querySelector("[data-advice-limit-save]")?.addEventListener("click", () => {
+    const input = el.querySelector('[name="advice_max_runs"]');
+    if (!input.value.trim()) {
+      say(t("Fill in a number first."));
+      input.focus();
+      return;
+    }
+    saveLimit({ max_runs: Number(input.value) }, "[data-advice-limit-save]");
+  });
   el.querySelector('[name="athlete_name"]')?.addEventListener("change", async (event) => {
     const value = event.target.value.trim();
     try {

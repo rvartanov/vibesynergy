@@ -3,7 +3,7 @@
 // numbers and complaints, which you can reorder and hide. Each tile is one row of an
 // accordion (dash_tile.js, #168): closed, its title and one line of key figures; one open at
 // a time, today's advice when the page opens.
-// #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Health → Diary).
+// #/today and #/day/<date> land here (#/calendar opens Plan → Calendar, #/diary Today → Diary).
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { get, post, prefs as loadAllPrefs } from "../api.js";
 import { recoverySummaryText } from "../recovery_summary.js";

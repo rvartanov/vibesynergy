@@ -1,0 +1,104 @@
+"""One period picker for every chart page (#296), on a phone (390 px): Training → Form and
+Health → Sleep show the same picker with the same choices, it works by keyboard and keeps
+focus, a choice survives leaving the page and coming back, and the picker (with its custom
+dates open) fits without sideways scrolling. Axe clean. A throwaway portal without data."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from browser_helpers import axe_script, portal_server, require_browser, run_axe
+
+from vibesynergy.portal.app import create_portal_app
+
+pytestmark = pytest.mark.integration
+
+CHOICES = [
+    "7 days",
+    "This week",
+    "2 weeks",
+    "Month",
+    "3 months",
+    "6 months",
+    "Year to date",
+    "12 months",
+    "All time",
+    "Year",
+    "Custom range",
+]
+PICKER = "#view [data-period-picker=period]"
+PRESET = f"{PICKER} [name=period-preset]"
+
+
+def _fits(page) -> None:
+    wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    assert wide <= 1, "the page scrolls sideways at 390px"
+    right = page.evaluate(
+        f"() => Math.max(...[...document.querySelectorAll('{PICKER} *')]"
+        ".map((el) => el.getBoundingClientRect().right))"
+    )
+    assert right <= 390, f"the period picker reaches {right}px"
+
+
+def _clean(page) -> None:
+    violations = run_axe(page)
+    assert not violations, json.dumps(violations, indent=2)
+
+
+def test_one_period_picker_on_a_phone(runtime) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-GB")
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+
+        # Training → Form: the shared picker, its labelled choices, its default.
+        page.goto(f"{base}/#/zones/form")
+        page.locator(PRESET).wait_for(timeout=20000)
+        view = page.locator("#view")
+        assert view.get_by_role("combobox", name="Period", exact=True).count() == 1
+        assert page.locator(f"{PRESET} option").all_inner_texts() == CHOICES
+        assert page.locator(PRESET).input_value() == "last_3m"
+        assert not page.locator("#form-range").count()  # the old range select is gone
+        _fits(page)
+        _clean(page)
+
+        # By keyboard: 3 months -> 6 months; the page redraws and focus stays on the picker.
+        page.locator(PRESET).focus()
+        page.keyboard.press("ArrowDown")
+        page.wait_for_function("() => location.hash === '#/zones/form?period=last_6m'")
+        page.wait_for_function(
+            "() => document.activeElement && document.activeElement.name === 'period-preset'"
+        )
+        assert page.locator(PRESET).input_value() == "last_6m"
+
+        # Health → Sleep: the same picker with the same choices.
+        page.goto(f"{base}/#/sleep")
+        page.locator(PRESET).wait_for(timeout=20000)
+        assert page.locator(f"{PRESET} option").all_inner_texts() == CHOICES
+        assert page.locator(PRESET).input_value() == "last_1m"  # Sleep's own default
+        # The custom range opens two labelled dates and Apply, still within the phone.
+        page.locator(PRESET).select_option("custom")
+        page.locator(f"{PICKER} [name=period-start]").wait_for()
+        assert view.get_by_label("From", exact=True).count() == 1
+        assert view.get_by_label("To", exact=True).count() == 1
+        _fits(page)
+        _clean(page)
+        page.locator(PRESET).select_option("last_12m")
+        page.wait_for_function("() => location.hash === '#/sleep?period=last_12m'")
+
+        # Leaving and coming back: each page opens on its own last choice.
+        page.goto(f"{base}/#/zones/form")
+        page.locator(PRESET).wait_for(timeout=20000)
+        assert page.locator(PRESET).input_value() == "last_6m"
+        page.goto(f"{base}/#/sleep")
+        page.locator(PRESET).wait_for(timeout=20000)
+        assert page.locator(PRESET).input_value() == "last_12m"
+        assert not errors, errors
+        browser.close()

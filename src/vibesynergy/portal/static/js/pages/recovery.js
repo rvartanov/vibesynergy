@@ -7,19 +7,9 @@ import { get } from "../api.js";
 import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, markLimits, mount, rangeColour, token, tooltipBase } from "../charts.js";
 import { esc, isNum, number, shortDate } from "../format.js";
 import { N, t } from "../i18n.js";
-import {
-  apiParams,
-  bindPeriodPicker,
-  isoToday,
-  mergePeriodValue,
-  periodPickerHtml,
-  saveStored,
-  writePeriodQuery,
-} from "../period_picker.js";
+import { isoToday, pagePeriod } from "../period_picker.js";
 
-const STORAGE = "vibesynergy.period.recovery";
 const DEFAULT = { period: "last_1m" };
-const EXTRA = [["last_12m", N("12 months")]];
 
 function column(data, metric) {
   const i = data.columns.indexOf(metric);
@@ -169,8 +159,8 @@ function markersHtml(markers) {
 
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoToday();
-  const value = mergePeriodValue(query, STORAGE, DEFAULT, { today });
-  const reply = await get("recovery", apiParams(value, today));
+  const period = pagePeriod({ screen: "recovery", route: "#/recovery", query, today, defaultValue: DEFAULT });
+  const reply = await get("recovery", period.api());
   if (stale()) return;
   document.title = `${t("Recovery")} · ${t("Health")} · VibeSynergy`;
   const { data, meta: replyMeta } = reply;
@@ -180,7 +170,7 @@ export async function render(view, { query, meta, stale }) {
   view.innerHTML = `
     <div class="page-head"><h1>${t("Recovery")}</h1>
       <div class="sub">${esc(shortDate(replyMeta.period.start))} – ${esc(shortDate(replyMeta.period.end))}</div></div>
-    <form class="filters">${periodPickerHtml({ id: "period", value, extra: EXTRA, today })}</form>
+    <form class="filters">${period.html()}</form>
     ${tilesHtml(s)}
     <section class="card"><h2>${t("HRV and your normal band")}</h2>
       ${has("hrv.night_avg") ? `<div class="chart rec-hrv" role="img" aria-label="${esc(t("HRV per night with your normal band"))}"></div>
@@ -191,19 +181,8 @@ export async function render(view, { query, meta, stale }) {
     <section class="card"><h2>${t("Readiness and Body Battery")}</h2>
       ${has("recovery.readiness") || has("recovery.body_battery.max") ? `<div class="chart rec-ready" role="img" aria-label="${esc(t("Readiness and highest Body Battery per day"))}"></div>${has("recovery.readiness") ? limitKeyHtml(ranges["recovery.readiness"], number) : ""}` : `<p class="empty">${esc(t("No readiness in this period."))}</p>`}</section>
     ${markersHtml(data.markers)}
-    <p class="sub">${esc(t("Your morning check-ins are in the diary:"))} <a href="#/diary">${esc(t("Health → Diary"))}</a></p>`;
-  bindPeriodPicker(view, {
-    id: "period",
-    value,
-    extra: EXTRA,
-    today,
-    onChange: (next) => {
-      saveStored(STORAGE, next);
-      const params = writePeriodQuery(new URLSearchParams(), next, { defaultValue: DEFAULT });
-      const qs = params.toString();
-      location.hash = `#/recovery${qs ? `?${qs}` : ""}`;
-    },
-  });
+    <p class="sub">${esc(t("Your morning check-ins are in the diary:"))} <a href="#/diary">${esc(t("Today → Diary"))}</a></p>`;
+  period.bind(view);
   const hrv = view.querySelector(".rec-hrv");
   if (hrv) lineChart(hrv, s, [["hrv.night_avg", N("HRV"), "s1"]], { band: ["hrv.baseline_low", "hrv.baseline_high", "ms"] });
   const rhr = view.querySelector(".rec-rhr");

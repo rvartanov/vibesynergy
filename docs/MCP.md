@@ -1,10 +1,8 @@
 # VibeSynergy MCP: interface specification
 
-> Issue and PR numbers in text written before 30-10-2026 refer to the old tracker (they are marked "old #N" where they were links); the GitHub tracker started fresh then.
-
-Status: the design of 2026-09-25, with what is built marked. "Implementation status" below
-and the "As built" lines say what the server offers now; where a tool section still gives
-the design's parameters, the tool's own description and input schema (`tools/list`) decide.
+Status: the specification, with what is built marked. "Implementation status" below and
+the "As built" lines say what the server offers; where a tool section gives the design's
+parameters, the tool's own description and input schema (`tools/list`) decide.
 This is the contract between VibeSynergy and any AI client (Claude,
 ChatGPT, OpenClaw, Hermes, local LLM clients). The portal uses the same query layer, so
 everything the MCP can answer, the portal can show and vice versa.
@@ -88,7 +86,7 @@ provider or model, and the server enforces them for every write tool
 ## App icon
 
 When `[server] public_url` is set, `initialize` returns `serverInfo.icons` and `websiteUrl`
-(MCP 2025-11-25): PNG icons of 48x48 and 192x192 and the SVG (`sizes: "any"`), each an absolute
+(MCP spec `2025-11-25`): PNG icons of 48x48 and 192x192 and the SVG (`sizes: "any"`), each an absolute
 https address under `<public_url>/vibesynergy/icons/`. Without a public address no icons are
 announced. The service serves these files, and `/favicon.ico` (also under `/vibesynergy/`),
 without login and with a 30-day cache. Whether an AI app draws the icon, or looks up the
@@ -96,10 +94,10 @@ favicon of the connector's site instead, is up to the app.
 
 ## Implementation status
 
-**Done (phases 3a to 3c, and the diary of phase 6):** read and action tools, 8 prompts and 5 resources, in
+**Built:** read and action tools, 8 prompts and 5 resources, in
 `src/vibesynergy/mcp/server.py` over the query layer in `src/vibesynergy/query/`.
 
-- Coach handbook (1-11-2026): `vibesynergy_coach_handbook(include_protocol=true)`
+- Coach handbook: `vibesynergy_coach_handbook(include_protocol=true)`
   (`read`) is the first call for any AI that coaches. It returns the provider-neutral coach
   protocol ([COACH_PROTOCOL.md](COACH_PROTOCOL.md): roles and what needs the athlete's
   akkoord, the morning/evening/weekly/insight runs and their tool order, idempotency keys,
@@ -176,11 +174,9 @@ favicon of the connector's site instead, is up to the app.
   public on Strava (title, description and gear final): the moment to write the public
   insight. A polling coach knows what to fill without a webhook. Schema:
   [EVENTS.md](EVENTS.md).
-- Workout proposals removed (1-11-2026): `vibesynergy_coach_propose`,
-  `vibesynergy_plan_status` and `vibesynergy_plan_withdraw` are gone, with VibeSynergy's own
-  propose → approve → Garmin push route. They were never called. The plan is written to
-  intervals.icu (`vibesynergy_icu_*`), which brings it to Garmin, or, when VibeSynergy leads
-  the plan, to its own plan (`vibesynergy_plan_session_set` and the other plan tools in §3.5). Coach entries
+- No workout proposal tools: `vibesynergy_coach_propose`, `vibesynergy_plan_status` and
+  `vibesynergy_plan_withdraw` do not exist. The plan is written with
+  `vibesynergy_plan_session_set` and the other plan tools in §3.5. Coach entries
   (`vibesynergy_coach_write`, `vibesynergy_coach_log`, `vibesynergy_coach_memory_write` for the coach's own memory items) and `vibesynergy_coach_threshold_propose`
   stay.
 - Retracting an entry (#80): `vibesynergy_coach_retract(entry_id, reason)` (`coach.write`)
@@ -193,7 +189,7 @@ favicon of the connector's site instead, is up to the app.
   `retracted: {by, at, reason}` or null. Another app's, the athlete's or VibeSynergy's own
   entries are refused; retracting the same entry again returns the first retraction. The
   athlete can retract any entry on the Coach page and undo it (a `restores` row).
-- Zones and thresholds (1-11-2026): `vibesynergy_thresholds` (`read`) returns per sport
+- Zones and thresholds: `vibesynergy_thresholds` (`read`) returns per sport
   (`bike`, `run`, `swim`) the confirmed values the plan must use (`sports.<sport>.values`:
   `ftp`, `threshold_power`, `lthr`, `max_hr`, `threshold_pace` in s/km, `css` in s/100m,
   each with `method`, `date_set`, `activity_id`), the derived zones (Friel HR from LTHR up to
@@ -264,13 +260,13 @@ favicon of the connector's site instead, is up to the app.
   none over a value set on or after the test's day (`older_than_current`). The test
   evaluation and threshold check never ask for an 'akkoord' reply (the output contract refuses
   it): a threshold is taken over on Zones & thresholds, and the mail after a test says so.
-- API coach runner (1 Nov 2026, off by default): VibeSynergy can run the AI coach itself on a
+- API coach runner (off by default): VibeSynergy can run the AI coach itself on a
   model API with these tools in-process; see [COACH_RUNNER.md](COACH_RUNNER.md) and §6.
   Its entries are ordinary `vibesynergy_coach_write` rows (author `client:coach-runner`).
 - Knowledge base: `vibesynergy_kb_search` and `vibesynergy_kb_get` (`read`) search and read
   articles, rules and sources. Only what is in use is searched and listed (#331): an
   article's status is `active`, `draft` or `archived` (`retired`, its old name, is still
-  accepted and stored as `archived`; migration 0082 moved the old rows). An archived or draft
+  accepted and stored as `archived`). An archived or draft
   article, its rules and its sources are not in `vibesynergy_kb_search`, the handbook's
   `knowledge` (`articles`, `rule_ids`), the article list `vibesynergy_kb_get` returns without
   `slug` or `rule_id`, the coach booklet, the plan export, the lint, the knowledge-base care
@@ -289,10 +285,10 @@ favicon of the connector's site instead, is up to the app.
   (#120, `knowledge.lint`) also warns on any article or rule in use that has a retired name
   (Vitality, the `plan source` command, an old slug), a rule range that does not match the
   rules in use (`ICU-1..4` while ICU-6 exists), a rule that does not exist, or a tool the MCP
-  server does not register (`SendUserMessage`; checked against the real tool list,
+  server does not register (`SendUserMessage`; compared with
   `mcp.server.tool_names`), and on an instruction or working-method article (or one of
   its rules, or a COACH rule) that writes a threshold as a number (`300 W`, `LTHR 170`,
-  `5:00/km`) instead of reading it with `vibesynergy_thresholds`. Since #331 it also names
+  `5:00/km`) instead of reading it with `vibesynergy_thresholds`. It also names
   (`unknown_rule`) a reference to a rule family with no rule in use at all (`PLAN-1`, or the
   rules of an archived article; zones such as `Z2-3` are no rules), a dead article reference
   (`dead_article`: an archived or draft article's slug, or an `evidence-*`, `method-*` or
@@ -319,7 +315,7 @@ favicon of the connector's site instead, is up to the app.
   request only; when it is not applied, `meta.warnings` says why. Coach → Working method
   lists the fixes of the last 30 days, each with an undo (the change log's revert), and
   Waiting for you → Notices has one line for those of the last week; nothing is pushed or
-  mailed. Proposals made before #137 keep their rows (`editorial` null). **A grounded
+  mailed. A proposal without this classification has `editorial` null. **A grounded
   change** (#236) applies at once too, as a version by its author, when the author is the
   athlete's own agent or the primary AI coach and it carries `requested_by_athlete=true`
   with `request_ref` (his words, or `comment:<id>`) or a `basis` (`{"kind": "source",
@@ -389,11 +385,11 @@ favicon of the connector's site instead, is up to the app.
   stored entry has `meta.safety` and `meta.harness` (`version`, `via` runner or mcp, `task`,
   `stamp`, `current`, `follows_current`, `rules_floor`); a write under an old or missing
   stamp is stored with a warning in `meta.warnings`. `vibesynergy_coach_handbook` has the
-  same under `harness`. **This changes behaviour**: a `morning` or `evening` write without
-  `safety`, or for another day than today, used to be stored and is now refused.
+  same under `harness`. A `morning` or `evening` write without `safety`, or for another day
+  than today, is refused.
   `vibesynergy_coach_threshold_propose`, `vibesynergy_coach_memory_write` and
   `vibesynergy_kb_propose_change` keep their own typed validation (they were already
-  refused when invalid); they do not carry the harness stamp yet.
+  refused when invalid); they do not carry the harness stamp.
 - The day thread (#115): a daily advice for a day that already has a valid version (from
   any AI coach that writes the daily advice, also last night's evening review) is the next
   version of it. `vibesynergy_coach_write` then needs `changed_because`
@@ -408,12 +404,11 @@ favicon of the connector's site instead, is up to the app.
   gets the same per-day notice and push as the built-in AI coach's, linked to its entry
   (`#/coach/report/<id>`). `vibesynergy_today` also has `continuity`: the gaps the
   continuity check finds between the thread and what was sent (empty when in line).
-  **This changes behaviour**: a second daily advice for the same day without
-  `changed_because` used to be stored and is now refused.
-- `vibesynergy_today` (#88): `safety` now also has `colour`, `reasons` (`[{rule, text}]`)
+  A second daily advice for the same day without `changed_because` is refused.
+- `vibesynergy_today` (#88): `safety` also has `colour`, `reasons` (`[{rule, text}]`)
   and `notes`; `measurement` says whether the night was updated after its first reading
-  and which readiness reading counts; `sleep_check` could be `updated` (since #100 a
-  reason of the sleep check, see above). A planned session
+  and which readiness reading counts; `sleep_check` can be `updated` (a reason of the
+  sleep check, see above). A planned session
   that departed from the plan carries `deviation` (`harder`, `longer`, `shorter`,
   `distance`, `structure`, `intensity`) in `vibesynergy_plan` and `vibesynergy_week`.
   Every planned session also has `comparison` (#116): `planned` (the main set from the
@@ -466,7 +461,7 @@ favicon of the connector's site instead, is up to the app.
   `races`, `next_event`, `supporting` and `next_race` include `source`, `source_id`, the
   priority and `priority_origin` (`saved` or `unset`). `next_race.is_primary` marks the
   primary race: the next A race (#120).
-- Coach preferences: `vibesynergy_coach_state` is read-only. Since (31-10-2026) it returns
+- Coach preferences: `vibesynergy_coach_state` is read-only. It returns
   only what the athlete sets on Settings → AI coach: `documents.policy.effective` has
   `language` (`auto`/`en`/`nl`), `detail` (`concise`/`standard`/`detailed`), `tone`
   (`direct`/`supportive`), `instructions` (the athlete's notes for the coach),
@@ -519,7 +514,7 @@ favicon of the connector's site instead, is up to the app.
   later change is kept with kind `overwritten` (never the current text). Without it nothing
   is sent; nothing is ever sent to intervals.icu. The AI coach's activity context reads these
   texts when the workout has them.
-- Insight and texts (#114, phase 4): the athlete's correction of the AI-coach insight (the
+- Insight and texts (#114): the athlete's correction of the AI-coach insight (the
   workout page) is a version with field `correction` in the same history
   (`vibesynergy_activity_texts(field="correction")`); private like the private text. The
   insight run starts from VibeSynergy's texts too: after the Publish tick when the workout
@@ -566,7 +561,7 @@ favicon of the connector's site instead, is up to the app.
 - Shared coaching read: `vibesynergy_activity_assessment`, `vibesynergy_daily_coaching`. Both
   read what the coach wrote (the coach feed) and the fixed safety rules; neither starts
   inference.
-- Diary (phase 6): `vibesynergy_notes`, `vibesynergy_add_note`, `vibesynergy_edit_note`,
+- Diary: `vibesynergy_notes`, `vibesynergy_add_note`, `vibesynergy_edit_note`,
   `vibesynergy_checkin`, `vibesynergy_injuries`, `vibesynergy_log_injury` over
   `src/vibesynergy/query/journal.py`: notes for a day, a span or an activity with tags, a
   1-5 morning check-in, and an injury log (body part, side, status, worst pain per day)
@@ -600,7 +595,7 @@ favicon of the connector's site instead, is up to the app.
 - Limits (#332): `vibesynergy_limits` (read) lists the athlete's limits, active and ended,
   each with its text (the athlete's own words, the source), `reading` (what VibeSynergy
   understood: `sports` paused, `suggested_sports` (a pause read from the words that waits for
-  the athlete's confirmation and does nothing yet), `exercises` with a Garmin code and
+  the athlete's confirmation and does nothing until then), `exercises` with a Garmin code and
   `exclude`, `adjust` or `allow` and `said` (his instruction), `until`, `review_on`, `kind`
   `advised` or `preference`), `understood` (the reading in words), `read_by` (`parser` or
   `ai`) and `history` (every change: old and new text and reading, who, when, the plan
@@ -696,8 +691,7 @@ starts from `<public_url>/vibesynergy/mcp` receives `resource_metadata` for
 `authorization_servers` value stays `<public_url>/vibesynergy`. That issuer is the
 same on every metadata document VibeSynergy serves. The approval redirect includes
 `iss` set to that issuer (RFC 9207) so the callback is bound to `/vibesynergy`, not
-the host root. Retiring a host-root `/register` forwarder is a live check after
-deploy, not part of this metadata change.
+the host root.
 
 Protected-resource metadata (RFC 9728): the Funnel forwards only `/vibesynergy/*` to this
 service; the host root belongs to the Garmin MCP connector. The strict path-inserted URL for
@@ -708,27 +702,27 @@ the 401 `WWW-Authenticate` header, `<public_url>/vibesynergy/.well-known/oauth-p
 whose `resource` is exactly `<public_url>/vibesynergy/mcp`. The service also answers the same
 document at `/.well-known/oauth-protected-resource` and the RFC 9728 path-inserted route
 `/.well-known/oauth-protected-resource/vibesynergy/mcp` when a proxy forwards those paths.
-The old `/.well-known/oauth-protected-resource/mcp` alias is removed: its `/mcp` path
-does not match the document's `/vibesynergy/mcp` resource. No client URL advertises that alias.
+`/.well-known/oauth-protected-resource/mcp` is not served: its `/mcp` path does not match
+the document's `/vibesynergy/mcp` resource.
 Clients that probe under the MCP address itself
 (`<public_url>/vibesynergy/mcp/.well-known/oauth-protected-resource`,
 `.../oauth-authorization-server` and `.../openid-configuration`, and the same three
 paths after the Funnel strips `/vibesynergy`) receive those same documents. Those routes
 are registered before the MCP endpoint so the endpoint does not take the request.
-The public root remains assigned to the Garmin connector; this change does not alter the
-Funnel mapping or make the strict path-inserted URL publicly reachable.
+VibeSynergy does not change the Funnel mapping, so the strict path-inserted URL is not
+publicly reachable when the root belongs to another service.
 
 Redirect URIs at dynamic registration: `https`, `http` loopback (`127.0.0.1`, `[::1]`,
 `localhost`, any port at authorization time) or a private-use app scheme (RFC 8252 §7.1, e.g.
 `cursor://`, `zed://`, `com.example.app:/`). Dangerous schemes (`javascript`, `data`, `file`,
 `vbscript`, `blob`, `about`, and other non-app schemes) are rejected.
 
-The old secret-path address (`/vibesynergy/<secret>/mcp` and per-client paths of that kind) has
-been removed (#9): every such path answers 404, and a leftover `[server] mcp_secret_url` key
+There is no secret-path address (`/vibesynergy/<secret>/mcp` or per-client paths of that
+kind): every such path answers 404, and a leftover `[server] mcp_secret_url` key
 is ignored with a warning at startup. Coaches use OAuth or a personal access token at
 `/vibesynergy/mcp`.
 
-Differences from the spec below, for now:
+Differences from the specification below:
 - Values are SI in every response (no unit conversion); the guide tells the AI to convert.
 - `vibesynergy_sql` is SQLite over the documented tables (Power tools, below), read-only,
   at most 5,000 rows, 10 s, 1 MB per value and about 20 MB for the whole result (beyond it
@@ -757,7 +751,7 @@ Differences from the spec below, for now:
 **Scopes (implemented):** `read`, `read.expert`, `diary.write`, `coach.write`,
 `plan.propose`, `plan.write`, `sync`, `publish`, `sql`. Each tool checks the token. `sql` is its own
 scope (`vibesynergy_sql`); it is not folded into read or `read.expert` (`vibesynergy_schema` is
-`read.expert`). The old single scope `vibesynergy` is retired: it is not advertised,
+`read.expert`). The single scope `vibesynergy` of older versions is not advertised,
 registration with it is refused, and an authorization request that names it gets
 `invalid_scope`. Grants stored with it (personal tokens, app registrations, live tokens)
 are rewritten once, when the service starts, to what it meant: every scope except
@@ -1269,8 +1263,8 @@ The training plan as VibeSynergy's own model, the only plan. Read this before a 
   `sport`, `status`, `description`: cue and steps as intervals.icu text) and the `weeks`
   the window touches (`week`, `monday`, `phase`, `kind`, `hours`, `note`, and `targets`
   per `sport` with `time_s`, `distance_m`, `load`).
-- Write with the five tools below. intervals.icu is no plan source: the old switch
-  `vibesynergy plan source` is gone. `vibesynergy plan import` copies a plan that lives in
+- Write with the five tools below. intervals.icu is no plan source (there is no
+  `vibesynergy plan source` switch). `vibesynergy plan import` copies a plan that lives in
   intervals.icu into VibeSynergy once (it then leads); it never runs by itself.
 
 The five plan writes share these rules (scope `plan.write`):
@@ -1383,10 +1377,9 @@ moves one.
 The choices must fit each other (#339), checked when the change touches `goal`, `sport`,
 `distance`, `type` or `method`: the main race's sport sets the plan's sport (a trail race
 also the type `trail`), the method's `[method] sports` and `distances` must hold the sport
-and distance, and without a main race the method must say `no_race = true` (none does yet,
-#287). A set that does not fit is refused with the reason.
+and distance, and without a main race the method must say `no_race = true` (#287). A set that does not fit is refused with the reason.
 
-Choices no longer used are ignored (#335, #339): in `preferences` `run_days`, `ride_days`,
+Choices that are not used are ignored (#335, #339): in `preferences` `run_days`, `ride_days`,
 `brick_days`, `key_<sport>_days`, `test_days`, `open_water_days`, `easy_days`, `hard_days`,
 `max_per_day` and every `*_time`; and `doubles` (two a day follows the method's
 `[addons.doubles]`), `strength_place` (strength days follow the method's pattern) and
@@ -1395,7 +1388,7 @@ are ignored, a new value is refused, and `[]` or `null` removes one. The plan ig
 until then; the settings in the preview and in this tool's reply show only the kept keys,
 with the stored old ones in `preferences_unused` (dotted for mobility and core, as
 `mobility.per_week`), and the preview names them in a `preferences_unused` warning (`keys`,
-`removed`). The old `longest` is still read and moved to the long-session days (#290); the
+`removed`). An older `longest` is read and moved to the long-session days (#290); the
 keys you pass replace those keys, the others stay; a preference not met is a `preference`
 flag with its text, and
 `preferences` says where they landed). Only what you pass changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
@@ -1404,8 +1397,8 @@ of `run`, `trail_run`, `coaching` (giving a training), `ride`, `mountain_bike`,
 `virtual_ride`, `swim`, `open_water`, `strength`, `pilates`, `core`, `yoga`, `group_class`,
 `mobility`, `walk`, `hike`, `workout`; `time` `morning`, `afternoon` or `evening`; `load`
 `easy`, `moderate` or `hard`; `frequency` `weekly`, `biweekly` (with `start`, a date) or
-`optional` (not planned and holds nothing; when it happens, the AI coach adjusts that week, #275). Left out: the kind's default. A row from
-before #249 (`{day, sport, name, minutes}`) is read in the new shape. A plan tool: the athlete's own agent writes at once, and so does the primary AI
+`optional` (not planned and holds nothing; when it happens, the AI coach adjusts that week, #275). Left out: the kind's default. A row in the
+older shape (`{day, sport, name, minutes}`) is read in the current one. A plan tool: the athlete's own agent writes at once, and so does the primary AI
 coach with `requested_by_athlete=true` and `request_ref` (his words, or `comment:<id>`);
 otherwise it is a proposal. A written change rebuilds the season from the first affected
 week at once (a revision whose reason and notice quote the request) and queues the replan.
@@ -1464,7 +1457,7 @@ a new change with its own entry.
 - Params: `subject`, `change_id`, `text`, `answer_to`.
 
 #### `vibesynergy_revision_tune` *(scope `plan.write`)*
-Only in the AI coach's replan run inside VibeSynergy (task "Schema herzien", #229 phase 3);
+Only in the AI coach's replan run inside VibeSynergy (task "Schema herzien", #229);
 refused anywhere else, so over MCP use the plan tools. Fine-tunes that run's revision,
 applied at once: the changes go into the same revision (`plan_revision.amend`: one entry,
 one notice, one undo; the revision's `tuning` lists them). Without a revision yet, the first
@@ -1707,7 +1700,7 @@ Open-Meteo at its start and hour).
 - Returns: bikes and shoes (from Strava) with Strava's total distance, how often they were
   used and when last, and a warning for running shoes past 600 km.
   Each item has a source-namespaced `ref` (e.g. `strava:g1`); `other_sources` reports Garmin's
-  own gear collection freshness only; it is not merged in yet. `references` cites the raw snapshots
+  own gear collection freshness only; it is not merged in. `references` cites the raw snapshots
   (`raw_item_id`, `sha256`). `activity_gear` lists Garmin gear ids used on activities, with
   no distance or model. Gear the athlete added in VibeSynergy (#114; swim gear such as a pull
   buoy, a wetsuit) has `source: "vs"`, a `vs:` ref, a `kind` (`swim`, `bike`, `shoes`,
@@ -1840,7 +1833,7 @@ Prompts only orchestrate the tools; they add no hidden logic.
   `vibesynergy_edit_note`.
 - **Audit**: every call logged with client id, author, tool, scope, target, outcome and
   duration. Settings → Sharing → Coach apps → Activity shows that log and can revoke the app.
-- **In-process caller** (1 Nov 2026): the API coach runner ([COACH_RUNNER.md](COACH_RUNNER.md))
+- **In-process caller**: the API coach runner ([COACH_RUNNER.md](COACH_RUNNER.md))
   builds this same server and calls its tools directly (`MCPServer.call_tool`), not over
   HTTP. It runs as client `coach-runner` (author `client:coach-runner`, label "AI coach
   (API)") with the scopes `read`, `coach.write` and `plan.write`, and offers the model only
@@ -1870,7 +1863,7 @@ Prompts only orchestrate the tools; they add no hidden logic.
 
 ## 8. Implementation notes
 
-- Built with the official MCP Python SDK (FastMCP), protocol ≥ 2025-06-18: structured
+- Built with the official MCP Python SDK (FastMCP), protocol ≥ `2025-06-18`: structured
   output and tool annotations. Resource templates, completion and cursor pagination are not
   built.
 - Transports: stdio (`vibesynergy mcp`) and streamable HTTP (`/vibesynergy/mcp`) with OAuth 2.1
@@ -1917,16 +1910,16 @@ publication. When the destination is one of the places under Settings → Publis
 other one too, through the same guarded path; the result's `others` says how that went
 (`published`, `unchanged`, `waiting` or `failed`; a failure never undoes the first write).
 Only VibeSynergy's section is written there: the name and the public text are the text
-sync's (#175; the earlier Strava → Garmin copy with its 7-day watch is gone).
+sync's (#175).
 `vibesynergy_activity_unpublish(id, destination, preview_version, language="en")` removes
 only the checked VibeSynergy section after an explicit call and verifies provider read-back,
 and removes it from the other platform too where VibeSynergy put it (`others`).
 
-VibeSynergy does not write activity descriptions to intervals.icu (#114, since the 22 Nov
-2026 incident #160: intervals.icu passed the block on to the linked Strava activity and the
-athlete's own Strava text was lost). intervals.icu reads activities from its own import; the
-former "Also in intervals.icu" switch (`[publication] icu_description_enabled`) is ignored.
-Blocks written there before stay as they are. An activity with only a Strava copy is
+VibeSynergy does not write activity descriptions to intervals.icu (#114, #160):
+intervals.icu passes a description on to the linked Strava activity, where it would replace
+the athlete's own Strava text. intervals.icu reads activities from its own import; a
+`[publication] icu_description_enabled` setting is ignored, and blocks already there stay as
+they are. An activity with only a Strava copy is
 published automatically 30 minutes after it ended when no Garmin copy came; the same block
 (same label) then carries what Strava has (Relative Effort, work in kJ, temperature, and
 RPE/feel from VibeSynergy or Garmin when there are any).
