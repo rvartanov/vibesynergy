@@ -40,7 +40,7 @@ test("a session links to its activity once done, opens to its workout while plan
   assert.match(html, /<a href="#\/activity\/g%201%2F2" data-workout-activity>Lange rit<\/a>/);
   assert.match(
     html,
-    /<details class="collapsible workout-ref" data-workout-steps><summary><span>Duurloop <span class="sub">rustig<\/span><\/span><\/summary>/,
+    /<details class="collapsible workout-ref" name="workout-refs" data-workout-steps><summary><span>Duurloop <span class="sub">rustig<\/span><\/span>/,
   );
   assert.match(html, /<ul class="workout-steps"><li>10m /);
   assert.match(html, /<span class="chip recovery">Skip<\/span> Zwemmen<\/li>/);

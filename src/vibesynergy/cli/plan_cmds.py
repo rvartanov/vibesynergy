@@ -215,7 +215,8 @@ def plan_mirror(
 
     rt = _runtime(config)
     client = None if dry_run else IntervalsIcuClient.from_env()
-    out = plan_model.mirror(rt.engine, client, dry_run=dry_run)
+    with plan_model.mirror_lock(rt.engine):  # not at the same time as the service's run
+        out = plan_model.mirror(rt.engine, client, dry_run=dry_run)
     typer.echo(_json.dumps(out, indent=2, ensure_ascii=False))
 
 
@@ -341,6 +342,53 @@ def kb_seed_prompts(
     ):
         version = f" v{row['version']}" if row["version"] else ""
         console.print(f"{row['job']}: {row['action']} ({row['slug']}{version})")
+
+
+@kb_app.command("sync")
+def kb_sync(
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Write; without it, only say what would happen.")
+    ] = False,
+    take: Annotated[
+        list[str] | None,
+        typer.Option("--take", help="Slug that gets the seed over the install's own edits."),
+    ] = None,
+    adopt: Annotated[
+        list[str] | None,
+        typer.Option("--adopt", help="Slug whose own text is kept; the seed becomes its base."),
+    ] = None,
+    config: ConfigOpt = None,
+) -> None:
+    """Bring the product knowledge base (docs/kb/seeds.toml) to this install (#331). A
+    three-way merge: the install's own edits are kept and a conflict is named, never
+    overwritten. Every write is a version with undo in the change log."""
+    from vibesynergy.query import kb_seeds
+
+    rt = _runtime(config)
+    try:
+        report = kb_seeds.sync(rt.engine, apply=apply, take=take or (), adopt=adopt or ())
+    except kb_seeds.SeedError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    for row in report["results"]:
+        parts = "; ".join(row.get("parts") or ([row["reason"]] if row.get("reason") else []))
+        console.print(f"{row['slug']}: {row['action']}" + (f" ({parts})" if parts else ""))
+    counts = ", ".join(f"{k} {v}" for k, v in sorted(report["counts"].items()))
+    console.print(("Applied: " if apply else "Dry run (use --apply to write): ") + counts)
+
+
+@kb_app.command("check-seeds")
+def kb_check_seeds(config: ConfigOpt = None) -> None:
+    """The privacy lint of the product seeds: this install's personal markers
+    ([knowledge] private_markers) and generic checks. Exits 1 on a finding."""
+    from vibesynergy.query import kb_seeds, knowledge
+
+    rt = _runtime(config, require_schema=False)
+    found = kb_seeds.privacy_findings(knowledge.private_markers(rt.settings))
+    for item in found:
+        console.print(f"{item['slug']} [{item['where']}] {item['check']}: {item['found']}")
+    if found:
+        raise typer.Exit(1)
+    console.print("The product seeds hold nothing personal.")
 
 
 @plan_app.command("mobility")

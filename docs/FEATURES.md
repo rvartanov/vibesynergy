@@ -114,8 +114,8 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Season and Build a plan; Training has Activities, Form,
-  Performance, Zones & thresholds and Gear; Health has Recovery, Sleep, Body, Complaints and
-  Diary; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
+  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery, Sleep, Body and
+  Complaints; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
   bell (Waiting for you) and **More** (Search, Insight: Metrics, Correlations and SQL, and
@@ -127,7 +127,7 @@ Details: [SOURCES.md](SOURCES.md).
   page and also when the phone threw the page away and loads it anew (kept per tab in
   `sessionStorage` for 12 hours; a reload by hand still asks before putting typed input
   back). What you typed in the plan builder comes back without asking.
-- **Old addresses keep working**: `#/calendar` opens Plan → Calendar, `#/diary` Health →
+- **Old addresses keep working**: `#/calendar` opens Plan → Calendar, `#/diary` Today →
   Diary, and the older ones still redirect; share links open the same pages as before. The
   order of the homes and tabs, and which tabs show, are set under Settings → System → Menu.
 
@@ -756,6 +756,10 @@ Details: [SOURCES.md](SOURCES.md).
   gemiddeld 8,5 u (loop 3,1 · fiets 3,4 · zwem 1,6 · kracht 0,4); start week 6 op 9 u,
   herstelweek 9 volgt je ritme"); the AI coach sets it with `vibesynergy_plan_settings_set`
   and reads it as `start_point` in `vibesynergy_plan_preview`.
+- **One open at a time, everywhere (#334)**: every set of sibling collapsibles in the portal is a named
+  `<details name>` group (`accordion.js`, bound once in `app.js`); opening one closes the others and scrolls it
+  into view, and a closed row shows a one-line summary. Alone-in-place collapsibles, the per-source tables under
+  Data (compared side by side) and a multisport's open parts are the listed exceptions.
 - **Gear**: shoes, bikes and the rest as an accordion (#247): each item one closed row with
   its distance against its lifetime and what needs attention, one open at a time; open, its
   details, your status, lifetime and note (kept with **Save**, never while you type; saving
@@ -855,7 +859,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   AI coach) and makes a new version when new data comes in: sleep or HRV, your check-in, a
   note, pain or an injury (at once), a workout, a plan change for today or tomorrow, or your
   reply. It waits until the data has been quiet for a few minutes (you set how long), so
-  several syncs give one update, up to a daily maximum you set, with its cost shown; at the maximum the fixed rules give the advice. The evening
+  several syncs give one update, up to a daily maximum you set with the tick box "Limit updates to n per day" (default on, 10; unticked there is no daily limit and your monthly budget is the limit), with its cost shown; at the maximum the fixed rules give the advice. The evening
   review's advice is for tomorrow. There is one current advice per day: the start page says
   when it was written and why, the Coach page lists the earlier versions, and a push or mail
   comes only for a new day's advice or a real change (#147).
@@ -936,7 +940,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   context, and neither are its rules. It stays readable with its history in the archive
   under Coach → Working method → Knowledge, and you can bring it back. No article is the plan:
   the plan is VibeSynergy's own, and the booklet and the export print the rules of the
-  training method you chose (only rules in use). A fix of such a
+  training method you chose (only rules in use).
+  **Product and private (#331).** The knowledge base that ships with VibeSynergy (prompts,
+  working method, training methods, season and workout methods, reference tables and
+  evidence) is in the repository (`docs/kb/seeds.toml`); a new install gets all of it, and
+  `vibesynergy kb sync` brings a newer version with a three-way merge that keeps your own
+  edits and shows a conflict instead of overwriting (each change with an undo). Your own
+  additions go in a private article that names the product article it supplements; it never
+  replaces a product article or rule, and the booklet and the export print its rules after
+  the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.
+  A fix of such a
   warning that needs no judgment (an old name, a rule range, a threshold on an instruction
   line now read live) goes through without your approval, from VibeSynergy's daily check or
   from your own agent or primary AI coach, never from an advisory AI coach; Working method
@@ -1075,6 +1088,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   page says so, and the texts keep syncing.
 - **Share links** (Settings → Sharing): read-only views of chosen pages, optionally with diary
   writing.
+- **The address share links use** (#231, Settings → System → Addresses): the public address
+  (`[server] public_url`, the default) or the own address (`canonical_url`), saved as
+  `[server] share_links = "public" | "own"`. Both addresses, also editable there (https,
+  no path, applied after a restart), serve every link without a login through the same
+  share guard and tile limit, so existing links keep working after a switch. Before saving,
+  an address that resolves only to a private or CGNAT range (or not at all) gets a warning;
+  the choice stays the athlete's. Settings → Sharing shows the address new links start
+  with. OAuth redirects, webhooks and the MCP endpoint stay on the public address. Install
+  without Tailscale: [INSTALL.md](../INSTALL.md#own-server-without-tailscale).
 
 ## Alerts
 

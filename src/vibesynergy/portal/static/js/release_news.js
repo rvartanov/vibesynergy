@@ -24,7 +24,7 @@ export function historyHtml(releases) {
   if (!releases?.length) return "";
   const versions = releases
     .map(
-      (release, i) => `<details class="details"${i === 0 ? " open" : ""} data-release="${esc(release.version)}">
+      (release, i) => `<details class="details" name="release-versions"${i === 0 ? " open" : ""} data-release="${esc(release.version)}">
         <summary>${esc(t("Version {version}", { version: release.version }))} <span class="sub">${esc(userDate(release.date))}</span></summary>
         <ul>${items(release)}</ul></details>`,
     )

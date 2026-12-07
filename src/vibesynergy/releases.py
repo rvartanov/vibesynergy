@@ -1143,6 +1143,24 @@ ITEMS: tuple[Item, ...] = (
         "references and personal markers in product articles.",
     ),
     Item(
+        "331-kb-seeds",
+        "you",
+        "The knowledge base that comes with VibeSynergy is now complete in every install: the "
+        "AI coach's working method, the training methods, the season and workout methods and the "
+        "evidence. Your own additions can live in a private article that adds to a product "
+        "article and never replaces it. A product update never overwrites your own edits: it "
+        "is merged, and a conflict is shown for you to decide.",
+    ),
+    Item(
+        "331-ai-kb-seeds",
+        "ai",
+        "Knowledge-base articles have a layer: product (the same for every install) or private "
+        "(the athlete's own). vibesynergy_kb_upsert takes layer and supplements: a private "
+        "article has its own slug and rule ids and names the product article it supplements; "
+        "it never replaces a product article or rule. vibesynergy_kb_get shows layer, "
+        "supplements, supplemented_by and seed. Keep product text free of anything personal.",
+    ),
+    Item(
         "335-builder-fewer-days",
         "you",
         "The plan builder asks for fewer days: your swim days and the day of your long run "
@@ -1218,6 +1236,29 @@ ITEMS: tuple[Item, ...] = (
         "idempotency_key: for an app he allowed, a change he agreed to in the chat applies once "
         "(status applied, change_id, undo). Every proposal answers status waiting with its "
         "proposal_id and link.",
+    ),
+    Item(
+        "334-accordion-everywhere",
+        "you",
+        "On every page, opening a collapsible row closes the others in its set (settings "
+        "cards, gear cards, workout details, history lists, the AI coach's log and more), "
+        "and a row you open scrolls to the top when its title is out of sight. A closed "
+        "row shows a one-line summary after its title.",
+    ),
+    Item(
+        "336-diary-today-search",
+        "you",
+        "The Diary is now a tab of Today, and you can search it: type a word (also part of a "
+        "word) and see the notes and check-in notes that contain it, with the match marked. "
+        "Choose a period and the kind of entry; the results open one at a time. Old links to "
+        "the Diary keep working.",
+    ),
+    Item(
+        "336-ai-diary-search",
+        "ai",
+        "vibesynergy_notes takes query: it keeps only the notes and check-in notes that "
+        "contain those words (case-insensitive, parts of words). The global search finds "
+        "check-in notes too.",
     ),
     Item(
         "327-running-power",
@@ -1305,6 +1346,20 @@ ITEMS: tuple[Item, ...] = (
         "look, likely a problem); not_checked says what could not be read reliably. The "
         "plan writes and revision_tune return findings for the weeks they touched. "
         "Information only: nothing is refused.",
+    ),
+    Item(
+        "169-update-limit",
+        "you",
+        'Settings → AI coach has a tick box "Limit updates to n per day", on by default with '
+        "10. A number you saved before stays. Untick it and there is no daily limit: only "
+        "your monthly budget stops updates, and quick changes still make one update.",
+    ),
+    Item(
+        "169-ai-update-limit",
+        "ai",
+        "vibesynergy_coach_state has update_limit (limited, max_runs, runs_today): the "
+        "athlete's daily limit on automatic advice updates. limited=false means no daily "
+        "limit; only the monthly budget stops updates.",
     ),
     Item(
         "296-period-picker",

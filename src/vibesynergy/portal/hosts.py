@@ -144,3 +144,82 @@ def normalize_hostname(value: str) -> str:
     if labels[-1].isdigit():
         raise ValueError("That is not a valid domain name.")
     return name
+
+
+def share_base(settings) -> str | None:
+    """The address new share links start with (#231): ``[server] public_url`` by default;
+    the own address (:func:`canonical_url`) with ``[server] share_links = "own"``. Only the
+    code is stored, and both apps serve every link, so changing this never breaks a link."""
+    if _server(settings).get("share_links") == "own":
+        own = canonical_url(settings)
+        if own:
+            return own
+    return settings.public_url
+
+
+def normalize_address(value: str | None, *, label: str = "The address") -> str | None:
+    """An address typed on Settings → System → Addresses: ``https://name`` without a path,
+    query or credentials, trailing slash dropped. Empty becomes None (back to the default)."""
+    text = str(value or "").strip().rstrip("/")
+    if not text:
+        return None
+    parts = urlsplit(text)
+    try:
+        port_ok = parts.port is None or 0 < parts.port < 65536
+    except ValueError:
+        port_ok = False
+    if (
+        parts.scheme != "https"
+        or not parts.hostname
+        or parts.username
+        or parts.password
+        or parts.path
+        or parts.query
+        or parts.fragment
+        or not port_ok
+    ):
+        raise ValueError(f"{label} must be https://name, without a path.")
+    return text
+
+
+PRIVATE_ADDRESS_WARNING = (
+    "This address is only reachable inside your own network; people outside cannot open the link."
+)
+UNKNOWN_ADDRESS_WARNING = (
+    "This address cannot be found in DNS now; people outside cannot open the link until it can."
+)
+RESOLVE_SECONDS = 3.0
+
+
+def _resolve(host: str) -> list[str]:
+    import socket
+
+    return [str(info[4][0]) for info in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
+
+
+def reachability_warning(url: str | None, resolve=None) -> str | None:
+    """A warning when ``url``'s name resolves only to private, CGNAT (a tailnet's
+    100.64.0.0/10), loopback or link-local addresses, or not at all. None when one address
+    is on the internet. Advice only: the athlete may still choose the address."""
+    host = _host_of(url)
+    if not host:
+        return None
+    try:
+        found = [ipaddress.ip_address(host.strip("[]"))]
+    except ValueError:
+        from concurrent.futures import ThreadPoolExecutor
+        from concurrent.futures import TimeoutError as Timeout
+
+        pool = ThreadPoolExecutor(max_workers=1)
+        try:
+            names = pool.submit(resolve or _resolve, host).result(timeout=RESOLVE_SECONDS)
+            found = [ipaddress.ip_address(n.split("%")[0]) for n in names]
+        except (OSError, ValueError, Timeout):
+            found = []
+        finally:
+            pool.shutdown(wait=False)
+    if not found:
+        return UNKNOWN_ADDRESS_WARNING
+    if any(ip.is_global for ip in found):
+        return None
+    return PRIVATE_ADDRESS_WARNING
