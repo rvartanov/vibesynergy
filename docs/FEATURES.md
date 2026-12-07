@@ -626,6 +626,14 @@ Details: [SOURCES.md](SOURCES.md).
   method, `--json` a machine-readable report. It reads the installed database read-only and
   builds in a scratch copy of the KB; nothing is written to your plan. The fast set runs in
   the tests on the seed KB, with today's known failures listed there.
+- **Plan checks on any plan** (#382): the audit's invariants also run on the stored plan,
+  whoever made it (the builder, an AI coach, another app, the athlete by hand), through the
+  MCP tool `vibesynergy_plan_check` and as `findings` in the results of the plan writes. A
+  finding names the week, day and session, says what was found (English and Dutch), the
+  knowledge-base rule or setting it rests on and a severity for information only ("worth a
+  look" or "likely a problem"). Nothing is blocked, refused or changed. What cannot be read
+  reliably from a stored plan (a hand-written session's role, a week without a kind) is
+  skipped and listed as not checked, never guessed.
 - **Workout lengths and long sessions** (#290): a workout never has a step without a length (a
   session too short for its warm-up and cool-down is one easy step; the smallest main part
   is `min_minutes` in the workout method). Key sessions keep the length of their structure
@@ -958,7 +966,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 126 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 127 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an
