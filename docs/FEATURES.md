@@ -886,6 +886,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   cost and counts toward the monthly cap; a turn has a ceiling on steps and length.
   Without an AI coach set up the chat says so and links to Settings → AI coach. AI apps
   read it with `vibesynergy_chat_history`.
+  A chat without messages opens with a short introduction (fixed text, not written by the
+  AI coach, so also shown when the chat is off): grouped example questions that fill the
+  message field when pressed, without sending and without replacing what you typed.
 - **Model picker** (Settings → AI coach → Tasks, #295, #291): the model comes from the
   provider's own list, fetched with your key, newest first with the provider's display name,
   kept for 12 hours, with a refresh button and the time of the last fetch. When a fetch fails

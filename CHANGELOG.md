@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- A new, empty chat with the AI coach now starts with a short introduction of what you can ask,
+  with example questions you can press to put them in the message field (nothing is sent).
 - On your phone the Today and Diary tabs now sit above the page on both, in the same place,
   instead of below Today.
 - Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the
