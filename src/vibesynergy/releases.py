@@ -1409,6 +1409,21 @@ ITEMS: tuple[Item, ...] = (
         "did and its undo.",
     ),
     Item(
+        "382-plan-in-chat",
+        "you",
+        "Make my plan in the chat: on the plan builder page, say what you want and check "
+        "a few prefilled choices. Your AI coach makes a concept plan with you and shows "
+        "what changes; Carry out applies it with an Undo, Draft keeps it for later. "
+        "The old builder stays.",
+    ),
+    Item(
+        "382-ai-plan-in-chat",
+        "ai",
+        "While the athlete makes a plan in the chat, the AI coach writes a concept "
+        "(vibesynergy_plan_concept_open, _write, _check) and shows it; the athlete "
+        "applies it himself in the portal. No new MCP tools.",
+    ),
+    Item(
         "325-closing-line",
         "you",
         "Every text VibeSynergy publishes on Strava or Garmin now ends with a link to "

@@ -1,0 +1,217 @@
+"""Make my plan in the chat at phone width (#382 step 3b). The plan builder page has a quiet
+request block: a few prefilled choices (closed, with a summary) and the athlete's own words.
+Its button opens the chat with the function active; the AI coach (a scripted fake) opens a
+concept on the message, writes it, checks it and shows it; the card has Doorvoeren and
+Concept. Doorvoeren makes the first plan and shows Undo; Undo takes it back. In the chat the
+menu "What do you want to do?" opens the same form above the message field. Without an AI
+coach the block says so and links to the setting. Nothing sideways at 375 px; axe finds
+nothing.
+
+A throwaway portal with synthetic data in Chrome's phone emulation; nothing leaves the test.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from test_chat_functions import DAY, freeze
+from tests_helpers import add_race
+
+from vibesynergy.coach_runner import runner
+from vibesynergy.coach_runner import settings as runner_settings
+from vibesynergy.portal import prefs
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import plan_concepts, plan_model
+from vibesynergy.runtime import Runtime
+
+pytestmark = pytest.mark.integration
+
+PHONE = {"width": 375, "height": 812}
+KEY = "sk-ant-api03-SYNTHETIC-plan-chat-browser-key"
+WISH = "Op vrijdag kan ik niet zwemmen"
+SIDEWAYS = """() => {
+  const de = document.documentElement;
+  const frames = [...document.querySelectorAll('dialog.chat-dialog[open] .chat-frame')];
+  const over = frames.map(f => f.scrollWidth - f.clientWidth);
+  return Math.max(de.scrollWidth - de.clientWidth, ...over);
+}"""
+
+
+def usage():
+    return {"input_tokens": 900, "output_tokens": 60}
+
+
+class Fake:
+    """Builds a concept on the athlete's message, checks it and shows it."""
+
+    def __init__(self, rt):
+        self.rt = rt
+        self.requests: list[dict] = []
+
+    def _concept(self) -> int:
+        return plan_concepts.listing(self.rt.engine, None)[0]["id"]
+
+    def create(self, request):
+        self.requests.append(request)
+        step = len(self.requests)
+        monday = DAY + timedelta(days=7 - DAY.weekday())
+        if step == 1:
+            ref = re.findall(r"chat:(\d+)", json.dumps(request["messages"]))[-1]
+            call = (
+                "vibesynergy_plan_concept_open",
+                {
+                    "start": monday.isoformat(),
+                    "end": (monday + timedelta(days=13)).isoformat(),
+                    "request_ref": f"chat:{ref}",
+                    "start_from": "empty",
+                    "title": "Twee rustige weken",
+                },
+            )
+        elif step == 2:
+            call = (
+                "vibesynergy_plan_concept_write",
+                {
+                    "concept_id": self._concept(),
+                    "weeks": [{"monday": monday.isoformat(), "phase": "base", "kind": "load"}],
+                    "sessions": [
+                        {
+                            "date": (monday + timedelta(days=1)).isoformat(),
+                            "name": "Easy run 40'",
+                            "sport": "Run",
+                            "description": "Easy, relaxed.\n\nMain set\n- 40m Z2 HR",
+                        }
+                    ],
+                },
+            )
+        elif step == 3:
+            call = ("vibesynergy_plan_concept_check", {"concept_id": self._concept()})
+        elif step == 4:
+            call = ("chat_function_result", {"concept_id": self._concept()})
+        else:
+            return {
+                "content": [{"type": "text", "text": "Twee rustige weken. Kies hieronder."}],
+                "stop_reason": "end_turn",
+                "usage": usage(),
+            }
+        return {
+            "content": [
+                {"type": "tool_use", "id": f"tu_{step}", "name": call[0], "input": call[1]}
+            ],
+            "stop_reason": "tool_use",
+            "usage": usage(),
+        }
+
+
+@pytest.fixture
+def rt(runtime):
+    settings = replace(runtime.settings, server={"public_url": "https://server.example.ts.net"})
+    rt = Runtime.open(settings)
+    yield rt
+    rt.close()
+
+
+def _page(playwright, chrome):
+    browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+    # Reduced motion: axe reads a chip's colours after its transition, not halfway.
+    context = browser.new_context(
+        viewport=PHONE, is_mobile=True, has_touch=True, reduced_motion="reduce"
+    )
+    context.add_init_script(axe_script())
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    return browser, page, errors
+
+
+def test_without_an_ai_coach_the_request_block_links_to_the_setting(rt) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        link = page.locator("[data-plan-request] a")
+        link.wait_for(timeout=20000)
+        assert link.get_attribute("href") == "#/coach/settings"
+        assert page.locator("[data-plan-request] [data-fn-send]").count() == 0
+        page.locator("[data-builder]").wait_for(timeout=20000)  # the old builder stays
+        assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
+        assert not errors, errors
+        browser.close()
+
+
+def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypatch) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.save(rt, {"enabled": True})
+    prefs.save(rt.settings.data_dir, {"language": "nl"})
+    freeze(monkeypatch)
+    add_race(rt.engine, "Example city run", DAY + timedelta(weeks=9), "A")
+    fake = Fake(rt)
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": fake)
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/planning/builder")
+        send = page.locator("[data-plan-request] [data-fn-send]")
+        send.wait_for(timeout=20000)
+        block = page.locator("[data-plan-request]")
+        # Quiet: the choices are closed, with a one-line summary, and fit within the phone.
+        assert block.locator("details.fn-choices").get_attribute("open") is None
+        assert "Example city run" in block.locator("[data-fn-summary]").inner_text()
+        assert page.evaluate(SIDEWAYS) <= 0
+        block.locator("details.fn-choices > summary").click()
+        # No race: "up to the race" is greyed with its reason, not hidden.
+        block.locator('[data-fn-field="goal"] [data-chip-value="none"]').click()
+        race_period = block.locator('[data-fn-field="period"] [data-chip-value="race"]')
+        assert race_period.is_disabled()
+        assert (
+            "Kies eerst een wedstrijd"
+            in block.locator('[data-fn-field="period"] [data-fn-reasons]').inner_text()
+        )
+        assert run_axe(page) == []
+        block.locator("[data-fn-text]").fill(WISH)
+        send.click()
+
+        # The chat opens with the function active and the answer comes with its card.
+        page.locator("dialog.chat-dialog[open]").wait_for(timeout=10000)
+        card = page.locator("dialog.chat-dialog .fn-card")
+        card.wait_for(timeout=30000)
+        assert page.locator(".chat-mine .chat-text").first.inner_text() == WISH
+        assert "Twee rustige weken" in card.inner_text()
+        assert "eerste schema" in card.inner_text()
+        assert plan_model.current_plan_id(rt.engine) is None  # nothing applied yet
+        assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
+
+        # Doorvoeren: the first plan is made, and Undo shows in the chat.
+        card.get_by_role("button", name="Doorvoeren").click()
+        undo = page.locator("dialog.chat-dialog [data-fn-undo]")
+        undo.wait_for(timeout=10000)
+        assert plan_model.current_plan_id(rt.engine) == plan_concepts.FIRST_PLAN_ID
+        undo.click()
+        page.locator("dialog.chat-dialog .fn-card .chip").wait_for(timeout=10000)
+        assert (
+            "schema is weer zoals het was"
+            in page.locator("dialog.chat-dialog .fn-card-status").inner_text()
+        )
+
+        # The chat's own menu opens the same form above the message field, and closes it.
+        page.locator("dialog.chat-dialog [data-chat-menu] > summary").click()
+        page.locator("dialog.chat-dialog [data-chat-fn='plan']").click()
+        panel = page.locator("dialog.chat-dialog [data-chat-fn-panel]")
+        panel.locator("[data-fn-field='days']").wait_for(timeout=10000)
+        assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
+        panel.locator("[data-chat-fn-close]").click()
+        assert panel.is_hidden()
+        assert page.evaluate("() => document.activeElement.id") == "chat-input"
+        assert not errors, errors
+        browser.close()

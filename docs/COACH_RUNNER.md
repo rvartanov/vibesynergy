@@ -636,6 +636,12 @@ provider is an adapter and tests run on a scripted fake with no network.
   row, after the session is free for the next message. Every way a turn ends (an error, a
   crash, stop, a server restart) closes its row with what it spent. Every chat turn is a `coach_run` row (job `chat`),
   so the monthly cap holds for the chat as for every run.
+- **Per chat turn with a function active** (#382, "make my plan"): the function's own
+  ceilings replace the three above, `chat_function_max_rounds` (default 24),
+  `chat_function_max_output_tokens` (48 000) and `chat_function_max_input_tokens`
+  (1 500 000). The last round tells the model it is the last, so it ends with where it
+  stands; a long build goes on in the next turn on the same concept. The monthly cap is
+  checked before every model call.
 - **Per month:** the cap (default **$95**, `[coach_runner] monthly_cap_usd`, the portal
   value wins). Cost is computed from every response's `usage` with the model's list
   price (`coach_runner/pricing.py`; a model without a listed price counts at the dearest

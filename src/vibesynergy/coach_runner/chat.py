@@ -45,7 +45,15 @@ from typing import Any
 
 from sqlalchemy import insert, select, update
 
-from vibesynergy.coach_runner import caching, context, pricing, prompts, registry, runner
+from vibesynergy.coach_runner import (
+    caching,
+    context,
+    functions,
+    pricing,
+    prompts,
+    registry,
+    runner,
+)
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner.model import STOPPED, ModelClient, ModelError, request_options
 from vibesynergy.coach_runner.model import capabilities as model_capabilities
@@ -203,6 +211,126 @@ UNDO_ELSEWHERE = frozenset(
     }
 )
 
+# The chat's own tools for its functions (#382 step 3b): handled here, not MCP tools.
+# ``chat_function_start`` is always offered (the athlete may ask in words); the other two only
+# while a function is active, with the function's own tools.
+FUNCTION_START = "chat_function_start"
+FUNCTION_RESULT = "chat_function_result"
+FUNCTION_END = "chat_function_end"
+LOCAL_TOOLS = frozenset({FUNCTION_START, FUNCTION_RESULT, FUNCTION_END})
+NOTE_LAST_ROUND = (
+    "(Dit is de laatste stap van deze beurt: rond af en zeg in een paar regels waar je staat "
+    "en wat er nog komt.)"
+)
+
+
+def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]:
+    """The definitions of the chat's own function tools the model is shown now."""
+    names = ", ".join(sorted(functions.FUNCTIONS))
+    start = {
+        "name": FUNCTION_START,
+        "description": (
+            "Start a function of the chat when the athlete asks for one in his own words "
+            f"(functions: {names}; 'plan' = make or remake his training plan). While it is "
+            "active you get its instructions, its context and its tools. ask: the questions "
+            "of its form that only he can answer and that his words and the stored data do "
+            "not settle (field ids); the chat shows him just those, prefilled, under your "
+            "answer: end your turn after asking. Leave ask out when you can go ahead."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "function": {"type": "string", "enum": sorted(functions.FUNCTIONS)},
+                "ask": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["function"],
+            "additionalProperties": False,
+        },
+    }
+    if active is None:
+        return [start]
+    return [
+        start,
+        {
+            "name": FUNCTION_RESULT,
+            "description": (
+                "Show the athlete the result of the active function under your answer: for "
+                "'plan' the preview of the concept (weeks, sessions per sport, what changes, "
+                "open findings) with the buttons Doorvoeren (apply) and Concept (keep). Call "
+                "it when the concept is ready, after the concept check on its last version."
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {"concept_id": {"type": "integer"}},
+                "required": ["concept_id"],
+                "additionalProperties": False,
+            },
+        },
+        {
+            "name": FUNCTION_END,
+            "description": (
+                "End the active function when the athlete no longer wants it or moves on to "
+                "something else. A concept stays as it is."
+            ),
+            "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    ]
+
+
+def function_tools(active: functions.Function | None) -> frozenset[str]:
+    """The MCP tools the chat may use now: ``CHAT_TOOLS``, and the active function's."""
+    return CHAT_TOOLS | (active.tools if active is not None else frozenset())
+
+
+def function_guard(rt) -> Any:
+    """While a function is active: a concept is opened on the athlete's chat message
+    (``request_ref`` ``chat:<id>``), and the chat writes into or discards only concepts
+    opened in the chat."""
+    from vibesynergy.query import plan_concepts
+
+    def guard(name: str, arguments: dict[str, Any]) -> str | None:
+        if name == "vibesynergy_plan_concept_open":
+            ref = "".join(str(arguments.get("request_ref") or "").split())
+            if not ref.startswith("chat:"):
+                return (
+                    "Open the concept on the athlete's message: request_ref chat:<id>, the id "
+                    "shown above his message."
+                )
+        elif name in ("vibesynergy_plan_concept_write", "vibesynergy_plan_concept_discard"):
+            try:
+                found = plan_concepts.get(rt.engine, int(arguments.get("concept_id") or 0))
+            except (LookupError, TypeError, ValueError):
+                return None  # the tool says it
+            if not str(found.get("request_ref") or "").startswith("chat:"):
+                return (
+                    "This concept was not opened in the chat: open your own with "
+                    "vibesynergy_plan_concept_open."
+                )
+        return None
+
+    return guard
+
+
+def function_block(rt, fn: functions.Function, day: date, method: str | None = None) -> str:
+    """What the AI coach gets while a function is active, after the chat's own prompt: the
+    goal, the function's prompt article and its context packs."""
+    from vibesynergy.query import coach_prompts
+
+    try:
+        found = coach_prompts.prompt(
+            rt.engine, fn.prompt, overlay=coach_prompts.overlay_dir(rt.settings)
+        )
+        instruction = prompts.clean(found["body_md"])
+    except LookupError:
+        instruction = ""
+    packs = context.packs(rt, fn.context, day, method=method)
+    return (
+        f'<function id="{fn.id}">\nFunctie actief in dit gesprek: {fn.id}.\nDoel: {fn.goal}\n'
+        "Het bericht van de atleet draagt zijn id (chat:<id>); dat is de request_ref.\n"
+        f"{instruction}\n\nVooraf geladen context voor deze functie (stand van nu; haal meer "
+        f"op met de tools):\n{packs['text']}\n</function>"
+    )
+
 
 class ChatUnavailable(Exception):
     """No turn can start: ``reason`` is ``off`` (no AI coach set up, or the chat switched
@@ -316,16 +444,55 @@ def _close_runs(engine, *, exclude: set[int] = frozenset(), only: int | None = N
         )
 
 
+def form_of(rt, form: Any) -> tuple[dict[str, Any], str]:
+    """A function's form as sent with a message: checked, with its answers in words for the
+    AI coach. Returns (what the message keeps, the message's text when he wrote none).
+    Raises ``chat_q.ChatError``."""
+    if not isinstance(form, dict):
+        raise chat_q.ChatError("The form is an object.")
+    day = utc_now().astimezone(runner.zone(rt)).date()
+    try:
+        fn = functions.get(form.get("function"))
+        built = fn.form(rt, day)
+        answers = functions.clean_answers(fn, form.get("answers") or {}, built)
+    except functions.FormError as exc:
+        raise chat_q.ChatError(str(exc)) from exc
+    kept: dict[str, Any] = {
+        "function": fn.id,
+        "answers": {k: v for k, v in answers.items() if k != "request"},
+        "words": fn.describe(answers, built),
+    }
+    concept = form.get("concept_id")
+    if concept:
+        from vibesynergy.query import plan_concepts
+
+        try:
+            found = plan_concepts.get(rt.engine, int(concept))
+        except (LookupError, TypeError, ValueError) as exc:
+            raise chat_q.ChatError("There is no such concept.") from exc
+        if found["status"] != plan_concepts.OPEN:
+            raise chat_q.ChatError("This concept was applied or set aside already.")
+        kept["concept_id"] = int(concept)
+    return kept, functions.request_text(fn, answers)
+
+
 def send(
     rt,
     text: Any,
     page: Any = None,
     *,
+    form: Any = None,
     client: ModelClient | None = None,
     background: bool = True,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Take the athlete's message and start the AI coach's turn. Returns (the message, the
-    answer to come). Raises ``ChatUnavailable``, ``Busy`` or ``chat_q.ChatError``."""
+    answer to come). ``form``: a function's form (``{"function", "answers", "concept_id"?}``)
+    sent with it; it makes that function active. Raises ``ChatUnavailable``, ``Busy`` or
+    ``chat_q.ChatError``."""
+    kept = None
+    if form is not None:
+        kept, fallback = form_of(rt, form)
+        text = str(text or "").strip() or fallback
     chat_q.clean_text(text)  # a bad message is refused before anything else
     reason = unavailable(rt)
     if reason:
@@ -335,7 +502,7 @@ def send(
         if any(lane.session_id == session["id"] for lane in _LANES.values()):
             raise Busy("The AI coach is still answering your previous message.")
         _recover(rt.engine, session["id"])
-        user, answer = chat_q.start_turn(rt.engine, session["id"], text, page)
+        user, answer = chat_q.start_turn(rt.engine, session["id"], text, page, form=kept)
         lane = Lane(session_id=session["id"], message_id=answer["id"])
         _LANES[answer["id"]] = lane
     args = (rt, session, user, answer, lane, client)
@@ -440,17 +607,19 @@ def conversation(
         rt.engine, session["id"], session.get("summary_through"), until=user["seq"]
     ):
         if row["role"] == chat_q.USER:
-            entries.append(("user", row["text"]))
+            entries.append(("user", _with_form(row)))
             continue
         text = (row["text"] or "").strip() or "(geen antwoord: die beurt werd afgebroken)"
         done = [t["tool"] for t in row.get("tools") or [] if t.get("ok")]
         if done:
             text += "\n[In die beurt gebruikt: " + ", ".join(done) + "]"
         entries.append(("assistant", text))
+    ref = f" (chat:{user['id']})" if user.get("id") else ""
     entries.append(
         (
             "user",
-            f"{now_lines(rt, day, user.get('page'))}\n\n---\nBericht van {name}:\n{user['text']}",
+            f"{now_lines(rt, day, user.get('page'))}\n\n---\nBericht van {name}{ref}:\n"
+            + _with_form(user),
         )
     )
     messages = _alternate(entries)
@@ -460,6 +629,20 @@ def conversation(
             {"type": "text", "text": before["content"], "cache_control": {"type": "ephemeral"}}
         ]
     return messages
+
+
+def _active(rt, session_id: int) -> functions.Function | None:
+    """The function active in the session now, or None."""
+    state = chat_q.active_function(chat_q.get_session(rt.engine, session_id))
+    return functions.FUNCTIONS.get(state["id"]) if state else None
+
+
+def _with_form(row: dict[str, Any]) -> str:
+    """A message of the athlete with the form's choices it was sent with, in words."""
+    form = row.get("form")
+    if isinstance(form, dict) and form.get("words"):
+        return f"{row['text']}\n[Keuzes in het formulier ({form.get('function')}): {form['words']}]"
+    return str(row["text"])
 
 
 # --- tool results, compact ---------------------------------------------------------------------
@@ -507,6 +690,11 @@ def tool_item(name: str, result: str, is_error: bool) -> dict[str, Any]:
         item["undo"] = {"link": link}
     if link:
         item["link"] = link
+    if name.startswith("vibesynergy_plan_concept"):
+        concept = data.get("concept") if isinstance(data.get("concept"), dict) else {}
+        found = concept.get("id") or data.get("concept_id")
+        if isinstance(found, int):
+            item["concept"] = found
     return item
 
 
@@ -605,37 +793,141 @@ def turn(
 
     current: list[str] = []
     model: ModelClient | None = None
+    from vibesynergy.mcp import roles
+
+    scopes = COACH_SCOPES | set(registry.BY_ID[TASK].scopes)
+    under = {
+        "task": TASK,
+        "for_date": day,
+        "run_id": run["id"],
+        "message_id": answer["id"],
+        "request": user["text"],
+    }
+    # The function active in the session (#382 step 3b): its tools, prompt, context and
+    # ceilings; it may start or end during the turn (``chat_function_start`` / ``_end``).
+    form = user.get("form") if isinstance(user.get("form"), dict) else {}
+    method = (form.get("answers") or {}).get("method")
+    method = method if method and method != functions.COACH_CHOOSES else None
+    live: dict[str, Any] = {"fn": _active(rt, session["id"])}
+    # Per concept, the index of its last write and of its last check in this turn: a result
+    # is shown only after the check on its last version.
+    written: dict[int, int] = {}
+    checked: dict[int, int] = {}
+
+    def setup() -> None:
+        fn = live["fn"]
+        live["box"] = ToolBox(
+            rt,
+            scopes,
+            only=function_tools(fn),
+            run=under,
+            role=roles.OWN,
+            max_result_chars=cfg.chat_tool_result_chars,
+            guard=function_guard(rt) if fn is not None else None,
+        )
+        definitions = live["box"].definitions()
+        prefix = caching.build_prefix(rt, FAMILY, definitions, day)
+        live["definitions"] = definitions + local_definitions(fn)
+        try:
+            system = runner.system_blocks(rt, TASK, prefix, live["ttl"])
+        except prompts.PromptError as exc:
+            raise runner.RunnerError(str(exc), retry=False) from exc
+        if fn is not None:
+            system.append({"type": "text", "text": function_block(rt, fn, day, method)})
+        live["system"] = system
+        live["prefix"] = prefix
+
+    def ceilings() -> tuple[int, int, int]:
+        if live["fn"] is not None:
+            return (
+                cfg.chat_function_max_rounds,
+                cfg.chat_function_max_output_tokens,
+                cfg.chat_function_max_input_tokens,
+            )
+        return cfg.chat_max_rounds, cfg.chat_max_output_tokens, cfg.chat_max_input_tokens
+
+    def local(name: str, arguments: Any, item: dict[str, Any]) -> tuple[str, bool]:
+        """The chat's own function tools."""
+        args = arguments if isinstance(arguments, dict) else {}
+        if name == FUNCTION_START:
+            try:
+                fn = functions.get(args.get("function"))
+            except functions.FormError as exc:
+                return str(exc), True
+            current_fn = live["fn"]
+            if current_fn is None or current_fn.id != fn.id:
+                chat_q.set_function(rt.engine, session["id"], fn.id, message_id=user["id"])
+            live["fn"] = fn
+            setup()
+            ask = [
+                f.id
+                for f in fn.fields
+                if f.id in {str(a) for a in args.get("ask") or [] if isinstance(a, str)}
+            ]
+            if ask:
+                item["form"] = {"function": fn.id, "fields": ask}
+            item["function"] = fn.id
+            return json.dumps(
+                {
+                    "active": fn.id,
+                    "asked": ask,
+                    "note": (
+                        "The chat shows him these questions, prefilled, under your answer: ask "
+                        "in one short sentence and end your turn."
+                        if ask
+                        else "The function's instructions and context are now in your system "
+                        "prompt: go ahead."
+                    ),
+                },
+                ensure_ascii=False,
+            ), False
+        fn = live["fn"]
+        if fn is None:
+            return "No function is active: start one with chat_function_start.", True
+        if name == FUNCTION_END:
+            chat_q.end_function(rt.engine, session["id"])
+            live["fn"] = None
+            setup()
+            item["function_end"] = fn.id
+            return json.dumps({"active": None}), False
+        # FUNCTION_RESULT
+        from vibesynergy.query import plan_concepts
+
+        try:
+            concept_id = int(args.get("concept_id"))
+            found = plan_concepts.get(rt.engine, concept_id)
+        except (LookupError, TypeError, ValueError):
+            return "There is no such concept.", True
+        if found["status"] != plan_concepts.OPEN:
+            return f"Concept {concept_id} is {found['status']}: nothing to show.", True
+        if concept_id in written and checked.get(concept_id, -1) < written[concept_id]:
+            return (
+                "Run vibesynergy_plan_concept_check on this concept first and weigh its "
+                "findings; then show it.",
+                True,
+            )
+        chat_q.touch_function(rt.engine, session["id"], concept_id=concept_id)
+        item["result"] = {"kind": fn.preview, "concept_id": concept_id}
+        return json.dumps(
+            {
+                "shown": concept_id,
+                "note": "The preview with Doorvoeren and Concept is under your answer. Say in "
+                "a few lines what the plan is and which findings stay open; do not ask "
+                "whether he agrees.",
+            },
+            ensure_ascii=False,
+        ), False
+
     try:
         model = runner._client(rt, client, provider)
         if not registry.model_ok(TASK, model_capabilities(provider, model_name)):
             raise runner.RunnerError(f"{model_name} lacks what {TASK} needs", retry=False)
         stamp = prompts.harness_stamp(rt.settings, TASK, rt.engine)
-        under = {
-            "task": TASK,
-            "for_date": day,
-            "stamp": stamp,
-            "run_id": run["id"],
-            "message_id": answer["id"],
-            "request": user["text"],
-        }
-        from vibesynergy.mcp import roles
-
-        box = ToolBox(
-            rt,
-            COACH_SCOPES | set(registry.BY_ID[TASK].scopes),
-            only=CHAT_TOOLS,
-            run=under,
-            role=roles.OWN,
-            max_result_chars=cfg.chat_tool_result_chars,
-        )
-        definitions = box.definitions()
-        prefix = caching.build_prefix(rt, FAMILY, definitions, day)
+        under["stamp"] = stamp
         cached = "prompt_cache" in model_capabilities(provider, model_name)
-        ttl = caching.choose_ttl(rt, cfg, TASK, model_name) if cached else None
-        try:
-            system = runner.system_blocks(rt, TASK, prefix, ttl)
-        except prompts.PromptError as exc:
-            raise runner.RunnerError(str(exc), retry=False) from exc
+        live["ttl"] = caching.choose_ttl(rt, cfg, TASK, model_name) if cached else None
+        setup()
+        ttl = live["ttl"]
         messages = conversation(rt, session, user, day, cache=ttl is not None)
         harness.update(
             {
@@ -648,26 +940,33 @@ def turn(
                     "family": FAMILY,
                     "provider": provider,
                     "model": model_name,
-                    "fingerprint": prefix.fingerprint,
-                    "parts": prefix.parts,
-                    "job_block": caching.digest(system[-1]["text"]),
+                    "fingerprint": live["prefix"].fingerprint,
+                    "parts": live["prefix"].parts,
+                    "job_block": caching.digest(live["system"][-1]["text"]),
                     "ttl": ttl,
-                    "prefix_tokens": prefix.tokens_estimate,
+                    "prefix_tokens": live["prefix"].tokens_estimate,
                 },
             }
         )
+        if live["fn"] is not None:
+            harness["function"] = live["fn"].id
         _save_run(rt, run["id"], harness=harness)
         month_before = runner.usage(rt)["cost_usd"]
-        for _ in range(cfg.chat_max_rounds):
+        calls = 0
+        while True:
+            max_rounds, max_output, max_input = ceilings()
+            if rounds >= max_rounds:
+                status, note = chat_q.LIMIT, NOTE_MAX_ROUNDS
+                break
             if lane.stop.is_set():
                 status, note = chat_q.STOPPED, NOTE_STOPPED
                 break
-            left = cfg.chat_max_output_tokens - totals["output"]
+            left = max_output - totals["output"]
             if left <= 0:
                 status, note = chat_q.LIMIT, NOTE_MAX_OUTPUT
                 break
             read = totals["input"] + totals["cache_write"] + totals["cache_read"]
-            if read >= cfg.chat_max_input_tokens:
+            if read >= max_input:
                 status, note = chat_q.LIMIT, NOTE_MAX_INPUT
                 break
             if month_before + cost >= cfg.monthly_cap_usd:
@@ -676,8 +975,8 @@ def turn(
             request = {
                 "model": model_name,
                 "max_tokens": min(runner_settings.RESPONSE_MAX_TOKENS, left),
-                "system": system,
-                "tools": definitions,
+                "system": live["system"],
+                "tools": live["definitions"],
                 "messages": messages,
                 **request_options(provider, model_name, cfg.effort),
             }
@@ -712,14 +1011,30 @@ def turn(
             uses = [b for b in content if b.get("type") == "tool_use"]
             if stop_reason != "tool_use" or not uses:
                 break
-            results = []
+            results: list[dict[str, Any]] = []
             for block in uses:
                 if lane.stop.is_set():
                     break
                 name = str(block.get("name") or "")
                 lane.publish("tool", {"tool": name})
-                text, is_error = box.call(name, block.get("input"))
-                item = tool_item(name, text, is_error)
+                calls += 1
+                if name in LOCAL_TOOLS:
+                    item: dict[str, Any] = {"tool": name, "ok": True}
+                    text, is_error = local(name, block.get("input"), item)
+                    item["ok"] = not is_error
+                else:
+                    text, is_error = live["box"].call(name, block.get("input"))
+                    item = tool_item(name, text, is_error)
+                    concept = item.get("concept")
+                    if not is_error and isinstance(concept, int):
+                        if name in (
+                            "vibesynergy_plan_concept_open",
+                            "vibesynergy_plan_concept_write",
+                        ):
+                            written[concept] = calls
+                            chat_q.touch_function(rt.engine, session["id"], concept_id=concept)
+                        elif name == "vibesynergy_plan_concept_check":
+                            checked[concept] = calls
                 tools.append(item)
                 lane.publish("tool_done", item)
                 results.append(
@@ -733,9 +1048,9 @@ def turn(
             if lane.stop.is_set():
                 status, note = chat_q.STOPPED, NOTE_STOPPED
                 break
+            if rounds == ceilings()[0] - 1:  # one model call left: it rounds off
+                results.append({"type": "text", "text": NOTE_LAST_ROUND})
             messages.append({"role": "user", "content": results})
-        else:
-            status, note = chat_q.LIMIT, NOTE_MAX_ROUNDS
     except runner.RunnerError as exc:
         status, note, error = chat_q.FAILED, NOTE_ERROR, str(exc)
     except Exception as exc:  # whatever broke, the turn and its run row are closed
