@@ -393,6 +393,13 @@ citation = "Maglischo, E. W. (2003). Swimming Fastest. Human Kinetics."
 id = "kbsrc_01M6ZRJJ4JWC002J0HQXZD5EXN"
 citation = "Friel, J. (2016). The Triathlete's Training Bible (4th ed.). VeloPress."
 
+[[article]]
+slug = "mobility-method"
+file = "kb/mobility-method.md"
+title = "Mobiliteitsmethode: wat, hoeveel, wanneer en hoe verder"
+topic = "mobility"
+grade = "C"
+
 # --- Reference and safety ---
 
 [[article]]
@@ -1119,6 +1126,187 @@ id = "kbsrc_01M6BY0T1083J7EFKHEKN0K3K5"
 citation = "Newman W, Parry-Williams G, Wiles J, et al. Risk of atrial fibrillation in athletes: a systematic review and meta-analysis. Br J Sports Med 2021;55:1233–1238."
 doi = "10.1136/bjsports-2021-103994"
 url = "https://doi.org/10.1136/bjsports-2021-103994"
+
+[[article]]
+slug = "evidence-mobility"
+file = "kb/evidence-mobility.md"
+title = "Mobiliteit: wat het onderzoek laat zien"
+topic = "mobility"
+grade = "B"
+
+[[article.rules]]
+id = "MOB-1"
+grade = "A"
+text = "Mobiliteit: ongeveer 10 minuten per week per gebied dat de sport of de beperking vraagt is genoeg, verdeeld over minstens twee dagen; ongeveer 4 minuten per gebied per sessie. Meer mag als de atleet dat wil, maar levert weinig extra op."
+
+[[article.rules]]
+id = "MOB-2"
+grade = "A"
+text = "Vóór een training is dynamisch werk de beste voorbereiding. Vóór harde of explosieve training geen statische houding langer dan 45 s per spier en daarna nog dynamisch bewegen: lange houdingen (60 s of meer) en PNF kosten vlak ervoor een paar procent kracht en snelheid. Lange houdingen en PNF dus na of los van harde training."
+
+[[article.rules]]
+id = "MOB-3"
+grade = "A"
+text = "Mobiliteit geeft bewegingsruimte en een los gevoel. Ze voorkomt geen blessures, versnelt het herstel niet en maakt het lopen niet zuiniger; zo wordt ze ook nooit genoemd. Blessurepreventie komt uit krachttraining (STR-1, STR-3)."
+
+[[article.rules]]
+id = "MOB-4"
+grade = "A"
+text = "Krachttraining over de volle range geeft evenveel bewegingsruimte als rekken. Staat kracht in het schema, dan is een kort mobiliteitsblok in of na de krachtsessie meestal genoeg, gericht op de gebieden die de oefeningen niet raken."
+
+[[article.rules]]
+id = "MOB-5"
+grade = "C"
+text = "Mobiliteit op lichte spanning, nooit op pijn. Scherpe, tintelende of uitstralende pijn of gevoelloosheid: stoppen; komt het terug, laten beoordelen. Een gebied met een acute klacht rust en volgt injury-method."
+
+[[article.rules]]
+id = "MOB-6"
+grade = "A"
+text = "De gewonnen ruimte blijft het best als de atleet blijft bewegen en vaker per week oefent: houd in herstel-, taper- en wedstrijdweken het aantal sessies, korter en lichter."
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGPZ"
+citation = "Ingram LA, Tomkinson GR, d'Unienville NMA, et al. Optimising the dose of static stretching to improve flexibility: a systematic review, meta-analysis and multivariate meta-regression. Sports Med 2025;55:597–617."
+doi = "10.1007/s40279-024-02143-9"
+url = "https://doi.org/10.1007/s40279-024-02143-9"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ0"
+citation = "Thomas E, et al. The relation between stretching typology and stretching duration: the effects on range of motion. Int J Sports Med 2018;39:243–254."
+doi = "10.1055/s-0044-101146"
+url = "https://doi.org/10.1055/s-0044-101146"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ1"
+citation = "Konrad A, et al. Chronic effects of stretching on range of motion with consideration of potential moderating variables: a systematic review with meta-analysis. J Sport Health Sci 2024;13:186–194."
+doi = "10.1016/j.jshs.2023.06.002"
+url = "https://doi.org/10.1016/j.jshs.2023.06.002"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ2"
+citation = "Afonso J, et al. Strength training versus stretching for improving range of motion: a systematic review and meta-analysis. Healthcare 2021;9:427."
+doi = "10.3390/healthcare9040427"
+url = "https://doi.org/10.3390/healthcare9040427"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ3"
+citation = "Alizadeh S, et al. Resistance training induces improvements in range of motion: a systematic review and meta-analysis. Sports Med 2023;53:707–722."
+doi = "10.1007/s40279-022-01804-x"
+url = "https://doi.org/10.1007/s40279-022-01804-x"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ4"
+citation = "O'Sullivan K, et al. The effects of eccentric training on lower limb flexibility: a systematic review. Br J Sports Med 2012;46:838–845."
+doi = "10.1136/bjsports-2011-090835"
+url = "https://doi.org/10.1136/bjsports-2011-090835"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ5"
+citation = "Konrad A, Warneke K, Donti O, et al. Detraining effects following chronic stretching training on range of motion: a systematic review and meta-analysis. Sports Med Open 2025;11:141."
+doi = "10.1186/s40798-025-00935-5"
+url = "https://doi.org/10.1186/s40798-025-00935-5"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ6"
+citation = "Sharman MJ, et al. Proprioceptive neuromuscular facilitation stretching: mechanisms and clinical implications. Sports Med 2006;36:929–939."
+doi = "10.2165/00007256-200636110-00002"
+url = "https://doi.org/10.2165/00007256-200636110-00002"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ7"
+citation = "Konrad A, Nakamura M, Paternoster FK, Tilp M, Behm DG. A comparison of a single bout of stretching or foam rolling on range of motion in healthy adults. Eur J Appl Physiol 2022;122:1545–1557."
+doi = "10.1007/s00421-022-04927-1"
+url = "https://doi.org/10.1007/s00421-022-04927-1"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ8"
+citation = "Konrad A, Nakamura M, Tilp M, Donti O, Behm DG. Foam rolling training effects on range of motion: a systematic review and meta-analysis. Sports Med 2022;52:2523–2535."
+doi = "10.1007/s40279-022-01699-8"
+url = "https://doi.org/10.1007/s40279-022-01699-8"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQ9"
+citation = "Warneke K, et al. Effects of chronic static stretching on maximal strength and muscle hypertrophy: a systematic review and meta-analysis with meta-regression. Sports Med Open 2024;10:45."
+doi = "10.1186/s40798-024-00706-8"
+url = "https://doi.org/10.1186/s40798-024-00706-8"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQA"
+citation = "Behm DG, et al. Acute effects of muscle stretching on physical performance, range of motion, and injury incidence in healthy active individuals: a systematic review. Appl Physiol Nutr Metab 2016;41:1–11."
+doi = "10.1139/apnm-2015-0235"
+url = "https://doi.org/10.1139/apnm-2015-0235"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQB"
+citation = "Kay AD, Blazevich AJ. Effect of acute static stretch on maximal muscle performance: a systematic review. Med Sci Sports Exerc 2012;44:154–164."
+doi = "10.1249/MSS.0b013e318225cb27"
+url = "https://doi.org/10.1249/MSS.0b013e318225cb27"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQC"
+citation = "Simic L, et al. Does pre-exercise static stretching inhibit maximal muscular performance? A meta-analytical review. Scand J Med Sci Sports 2013;23:131–148."
+doi = "10.1111/j.1600-0838.2012.01444.x"
+url = "https://doi.org/10.1111/j.1600-0838.2012.01444.x"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQD"
+citation = "Opplert J, Babault N. Acute effects of dynamic stretching on muscle flexibility and performance: an analysis of the current literature. Sports Med 2018;48:299–325."
+doi = "10.1007/s40279-017-0797-9"
+url = "https://doi.org/10.1007/s40279-017-0797-9"
+
+[[article.sources]]
+id = "kbsrc_01M97G1S20KBVR5E9YQGKFNGQE"
+citation = "Warneke K, Zechner M, Siegel SD, et al. Acute and chronic effects of stretching on running economy: a systematic review with meta-analysis. Sports Med Open 2025;11:61."
+doi = "10.1186/s40798-025-00859-0"
+url = "https://doi.org/10.1186/s40798-025-00859-0"
+
+[[article.sources]]
+id = "kbsrc_01M97G1W8XV7J4BQCR483WHNT1"
+citation = "Konrad A, et al. The impact of a single stretching session on running performance and running economy: a scoping review. Front Physiol 2021;11:630282."
+doi = "10.3389/fphys.2020.630282"
+url = "https://doi.org/10.3389/fphys.2020.630282"
+
+[[article.sources]]
+id = "kbsrc_01M97G1W8XV7J4BQCR483WHNT2"
+citation = "Jones AM. Running economy is negatively related to sit-and-reach test performance in international-standard distance runners. Int J Sports Med 2002;23:40–43."
+doi = "10.1055/s-2002-19271"
+url = "https://doi.org/10.1055/s-2002-19271"
+
+[[article.sources]]
+id = "kbsrc_01M97G1W8XV7J4BQCR483WHNT3"
+citation = "Craib MW, Mitchell VA, Fields KB, et al. The association between flexibility and running economy in sub-elite male distance runners. Med Sci Sports Exerc 1996;28:737–743."
+doi = "10.1097/00005768-199606000-00012"
+url = "https://doi.org/10.1097/00005768-199606000-00012"
+
+[[article.sources]]
+id = "kbsrc_01M97G1W8XV7J4BQCR483WHNT4"
+citation = "Wiewelhove T, et al. A meta-analysis of the effects of foam rolling on performance and recovery. Front Physiol 2019;10:376."
+doi = "10.3389/fphys.2019.00376"
+url = "https://doi.org/10.3389/fphys.2019.00376"
+
+[[article.sources]]
+id = "kbsrc_01M97G1W8XV7J4BQCR483WHNT5"
+citation = "Lauersen JB, Bertelsen DM, Andersen LB. The effectiveness of exercise interventions to prevent sports injuries: a systematic review and meta-analysis of randomised controlled trials. Br J Sports Med 2014;48:871–877."
+doi = "10.1136/bjsports-2013-092538"
+url = "https://doi.org/10.1136/bjsports-2013-092538"
+
+[[article.sources]]
+id = "kbsrc_01M97G1W8XV7J4BQCR483WHNT6"
+citation = "Pope RP, et al. A randomized trial of preexercise stretching for prevention of lower-limb injury. Med Sci Sports Exerc 2000;32:271–277."
+doi = "10.1097/00005768-200002000-00004"
+url = "https://doi.org/10.1097/00005768-200002000-00004"
+
+[[article.sources]]
+id = "kbsrc_01M97G1W8XV7J4BQCR483WHNT7"
+citation = "Herbert RD, et al. Stretching to prevent or reduce muscle soreness after exercise. Cochrane Database Syst Rev 2011;(7):CD004577."
+doi = "10.1002/14651858.CD004577.pub3"
+url = "https://doi.org/10.1002/14651858.CD004577.pub3"
+
+[[article.sources]]
+id = "kbsrc_01M97G1W8XV7J4BQCR483WHNT8"
+citation = "Afonso J, Clemente FM, Nakamura FY, et al. The effectiveness of post-exercise stretching in short-term and delayed recovery of strength, range of motion and delayed onset muscle soreness: a systematic review and meta-analysis of randomized controlled trials. Front Physiol 2021;12:677581."
+doi = "10.3389/fphys.2021.677581"
+url = "https://doi.org/10.3389/fphys.2021.677581"
 
 [[article]]
 slug = "evidence-red-s"
