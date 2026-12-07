@@ -261,6 +261,7 @@ def _week_roles(plan: Any, week: dict[str, Any], sport_choice: str) -> None:
     (key1 first); a template that fills the long session and one easier role, with as many
     sessions as the pattern has rows for it, gives the long role to the one session that is
     longer than the others.
+    A race block's session (#254) is no pattern session: it has no role, as in the draft.
     Anything else stays unknown (None), as does every role of a week whose method phase or
     cycle kind is not known (the templates depend on them)."""
     from vibesynergy.query import plan_builder
@@ -273,7 +274,10 @@ def _week_roles(plan: Any, week: dict[str, Any], sport_choice: str) -> None:
         mine = [
             s
             for s in week["sessions"]
-            if s["sport"] == sport and not s.get("fixed") and s.get("template")
+            if s["sport"] == sport
+            and not s.get("fixed")
+            and not s.get("block")
+            and s.get("template")
         ]
         if not mine:
             continue
@@ -492,7 +496,12 @@ def stored(
             )
         _week_roles(season_plan, week, case.sport)
         for x in week["sessions"]:
-            if not x.get("fixed") and x["sport"] in (*ENDURANCE, "strength") and not x["role"]:
+            if (
+                not x.get("fixed")
+                and not x.get("block")
+                and x["sport"] in (*ENDURANCE, "strength")
+                and not x["role"]
+            ):
                 unknown["role"].append(
                     {"session_id": x["id"], "date": x["date"], "name": x["name"]}
                 )
@@ -592,6 +601,10 @@ def _session(
     if out["load"] is None:
         unknown["load"].append(where)
     out["role"] = None  # set per week (``_week_roles``)
+    if stamp.get("block"):
+        # A race block's session (#254): the draft gives it no pattern role, so neither
+        # does the stored plan, whatever its template shares with the week's easy sessions.
+        out["block"] = stamp["block"]
     return out
 
 
