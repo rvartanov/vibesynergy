@@ -19,6 +19,9 @@ The short "What changed" the portal shows after an update is in
   paste the address the browser lands on after signing in. **Unlink** revokes it. The model
   list comes from your account. Anthropic does not allow other apps to offer sign-in, so it
   stays an API key there unless the installer has Anthropic's approval (INSTALL.md).
+- On your phone an opened planned workout on Today no longer pushes the page wider than the
+  screen: long text wraps inside the card, the list shows one bullet per row, and the section
+  names and "free" steps of a workout read in your language.
 - The knowledge base has three new methods for the AI coach, each with its evidence and
   sources (#286): trail and ultra running (train for the race's terrain, time on feet,
   back-to-back long days, climbing and descending), a long distance on few hours a week (a

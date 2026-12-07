@@ -4607,5 +4607,9 @@
  "This account's plan cannot be used by the AI coach. Use an API key instead.": "Het abonnement van dit account kan niet door de AI-coach worden gebruikt. Gebruik een API-sleutel.",
  "The provider could not check your plan's usage just now. It is tried again later.": "De aanbieder kon het gebruik van je abonnement nu niet controleren. Het wordt later opnieuw geprobeerd.",
  "The provider's sign-in could not be checked just now. It is tried again later.": "Het inloggen bij de aanbieder kon nu niet worden gecontroleerd. Het wordt later opnieuw geprobeerd.",
- "Your AI coach can run on your own plan with a provider instead of an API key, where the provider allows it: Settings → AI coach → AI providers → Sign in. Runs on it show as included in your plan, and Unlink ends it.": "Je AI-coach kan op je eigen abonnement bij een aanbieder draaien in plaats van op een API-sleutel, waar de aanbieder dat toestaat: Instellingen → AI-coach → AI-aanbieders → Inloggen. Runs daarop staan als inbegrepen in je abonnement, en Ontkoppelen beëindigt het."
+ "Your AI coach can run on your own plan with a provider instead of an API key, where the provider allows it: Settings → AI coach → AI providers → Sign in. Runs on it show as included in your plan, and Unlink ends it.": "Je AI-coach kan op je eigen abonnement bij een aanbieder draaien in plaats van op een API-sleutel, waar de aanbieder dat toestaat: Instellingen → AI-coach → AI-aanbieders → Inloggen. Runs daarop staan als inbegrepen in je abonnement, en Ontkoppelen beëindigt het.",
+ "Warmup": "Warming-up",
+ "Main set": "Hoofdset",
+ "Cooldown": "Cooling-down",
+ "{time} free": "{time} vrij"
 }
