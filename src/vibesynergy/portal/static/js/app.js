@@ -187,25 +187,12 @@ function applyShare(link) {
 }
 
 // The menu's order changed in Settings: redraw it.
-// On a phone the start page leads with today's advice and the check-in (#336): its tab row
-// (Today · Diary) sits below the page, not above it, so it costs no first-screen height.
-const phoneMedia = window.matchMedia("(max-width: 600px)");
-function placeTabs(name) {
-  const below = phoneMedia.matches && name === "dashboard";
-  if (below && tabsNav.previousElementSibling === view) return;
-  if (below) view.after(tabsNav);
-  else if (view.previousElementSibling !== tabsNav) view.before(tabsNav);
-  tabsNav.classList.toggle("tabs-below", below);
-}
-phoneMedia.addEventListener?.("change", () => drawMenus());
-
 function drawMenus() {
   const { name, args } = route();
   drawNav(nav);
   if (more.isConnected) drawMore(moreMenu);
   markCurrent(nav, name, args, moreMenu);
   drawTabs(tabsNav, name, args);
-  placeTabs(name);
 }
 window.addEventListener("vibesynergy-nav", drawMenus);
 
@@ -356,7 +343,6 @@ async function render() {
   closeMore();
   markCurrent(nav, name, args, moreMenu);
   drawTabs(tabsNav, name, args);
-  placeTabs(name);
   if (!shareAllows(name, args)) {
     view.innerHTML = `<div class="card empty">${esc(t("This page isn't part of this shared view."))}</div>`;
     document.title = "VibeSynergy";

@@ -88,7 +88,7 @@ export function value(v, unit) {
 // The ONE place for dates and times on screen (#373); core/user_datetime.py is its twin on the
 // server and gives the same output. Pages never format a date themselves
 // (tests/test_date_format_guard.py checks that).
-// - Day-month-year, unpadded, in Dutch and English alike: "12-11-2026"; clock "19:30" (no
+// - Day-month-year, two digits for day and month, in Dutch and English alike: "12-11-2026"; clock "19:30" (no
 //   seconds; durations, laps and splits keep them).
 // - Where the day matters (a training, a planned session, a message, an alert) the weekday goes
 //   in front: shortDay / dayDateTime in lists and tight rows ("do 12-11-2026 19:30", English
@@ -127,29 +127,29 @@ function instantParts(instant, timeZone) {
   const parts = new Intl.DateTimeFormat("nl-NL", {
     timeZone,
     year: "numeric",
-    month: "numeric",
-    day: "numeric",
+    month: "2-digit",
+    day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
   }).formatToParts(instant);
   const pick = (type) => parts.find((p) => p.type === type)?.value ?? "";
   return {
-    day: Number(pick("day")),
-    month: Number(pick("month")),
+    day: pick("day").padStart(2, "0"),
+    month: pick("month").padStart(2, "0"),
     year: Number(pick("year")),
     hour: pick("hour").padStart(2, "0"),
     minute: pick("minute").padStart(2, "0"),
   };
 }
 
-// "2026-09-25" -> "25-9-2026"
+// "2026-09-05" -> "05-09-2026"
 export function userDate(iso) {
   if (!iso) return "–";
   const day = String(iso).slice(0, 10);
   const [y, m, d] = day.split("-").map(Number);
   if (!y || !m || !d) return "–";
-  return `${d}-${m}-${y}`;
+  return `${String(d).padStart(2, "0")}-${String(m).padStart(2, "0")}-${y}`;
 }
 
 export function userTime(isoTimestamp, timeZone = USER_TZ_DEFAULT) {
@@ -170,11 +170,11 @@ export function dayDateTime(isoTimestamp, timeZone = USER_TZ_DEFAULT, { long = f
   const instant = new Date(isoTimestamp);
   if (Number.isNaN(instant.getTime())) return MISSING_DAY;
   const p = instantParts(instant, timeZone);
-  const iso = `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+  const iso = `${p.year}-${p.month}-${p.day}`;
   return `${long ? longDate(iso) : shortDay(iso)} ${p.hour}:${p.minute}`;
 }
 
-// "2026-09-25" -> "Friday 25-9-2026" (EN) / "vrijdag 25-9-2026" (NL)
+// "2026-09-25" -> "Friday 25-09-2026" (EN) / "vrijdag 25-09-2026" (NL)
 export function longDate(iso) {
   if (!validDay(iso)) return MISSING_DAY;
   return `${weekday(iso, { long: true })} ${userDate(iso)}`;
@@ -190,7 +190,7 @@ export function monthYear(iso, width = "short") {
   return parseDay(iso).toLocaleDateString(locale(), { month: width, year: "numeric", timeZone: "UTC" });
 }
 
-// "2026-09-25" -> "25-9-2026"
+// "2026-09-05" -> "05-09-2026"
 export function shortDate(iso) {
   return userDate(iso);
 }

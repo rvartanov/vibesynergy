@@ -15,19 +15,23 @@ from vibesynergy.core.user_datetime import (
 )
 
 
-def test_format_user_date_unpadded() -> None:
-    assert format_user_date(date(2026, 12, 1)) == "1-12-2026"
-    assert format_user_date(date(2026, 1, 9)) == "9-1-2026"
+def test_format_user_date_two_digits() -> None:
+    assert format_user_date(date(2026, 12, 1)) == "01-12-2026"
+    assert format_user_date(date(2026, 1, 9)) == "09-01-2026"
+    assert format_user_date(date(2026, 12, 9)) == "09-12-2026"
+    assert format_user_short_day(date(2026, 12, 9), "en") == "Wed 09-12-2026"
+    assert format_user_short_day(date(2026, 12, 9), "nl") == "wo 09-12-2026"
+    assert format_user_long_day(date(2026, 12, 9), "nl") == "woensdag 09-12-2026"
 
 
 def test_format_user_datetime_amsterdam_winter() -> None:
     instant = datetime(2026, 12, 1, 12, 45, 55, tzinfo=UTC)
-    assert format_user_datetime(instant, DISPLAY_TZ) == "1-12-2026 13:45"
+    assert format_user_datetime(instant, DISPLAY_TZ) == "01-12-2026 13:45"
 
 
 def test_format_user_datetime_amsterdam_summer_dst() -> None:
     instant = datetime(2026, 7, 1, 10, 30, 0, tzinfo=UTC)
-    assert format_user_datetime(instant, DISPLAY_TZ) == "1-7-2026 12:30"
+    assert format_user_datetime(instant, DISPLAY_TZ) == "01-07-2026 12:30"
 
 
 def test_format_js_user_display() -> None:
@@ -65,11 +69,11 @@ console.log(JSON.stringify({
         check=True,
     )
     got = json.loads(out.stdout)
-    assert got["day"] == "1-12-2026"
-    assert got["winter"] == "1-12-2026 13:45"
+    assert got["day"] == "01-12-2026"
+    assert got["winter"] == "01-12-2026 13:45"
     assert got["time"] == "13:45"
     # The page says it exactly as the server does (#373).
-    assert got["nlLong"] == "vrijdag 4-12-2026" == format_user_long_day(date(2026, 12, 4), "nl")
+    assert got["nlLong"] == "vrijdag 04-12-2026" == format_user_long_day(date(2026, 12, 4), "nl")
     assert got["nlShort"] == "do 12-11-2026" == format_user_short_day(date(2026, 11, 12), "nl")
     moment = datetime(2026, 11, 12, 18, 30, tzinfo=UTC)
     assert got["nlMoment"] == "do 12-11-2026 19:30" == format_user_day_time(moment, "nl")

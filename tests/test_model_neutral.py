@@ -544,13 +544,16 @@ def test_request_options_follow_what_the_provider_can_do() -> None:
         "output_config": {"effort": "high"},
         "cache_control": {"type": "ephemeral"},
     }
-    budget = runner_model.request_options("anthropic", "claude-haiku-4-5-20251001", "high")
+    budget = runner_model.request_options("anthropic", "claude-haiku-4-5-20251001", "medium")
     assert budget == {
         "thinking": {"type": "enabled", "budget_tokens": 4000},
         "cache_control": {"type": "ephemeral"},
     }
+    # The OpenAI format: only the reasoning level, where the model takes one (#291).
+    assert runner_model.request_options("openai", "gpt-5", "high") == {"reasoning_effort": "high"}
     for provider, name in (("openai", "gpt-5"), ("xai", "grok-4"), ("local", "qwen2.5")):
-        assert runner_model.request_options(provider, name, "high") == {}
+        if name != "gpt-5":
+            assert runner_model.request_options(provider, name, "high") == {}
         can = runner_model.capabilities(provider, name)
         assert can == {"tool_use"} and not can & set(runner_model.OPTIONAL)
         # Tool use is all a task requires, so every provider may run every task.

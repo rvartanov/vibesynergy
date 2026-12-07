@@ -2,9 +2,10 @@
 // credits. Off by default. The API key is write-only: the page sends it once and only ever
 // sees api_key_set. The switch, the monthly limit and the schedule save as you change them;
 // "Test now" makes one real report right away (it costs like any run).
-import { get, post } from "./api.js";
+import { ApiError, get, post } from "./api.js";
 import { esc, number, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { modelNote, reasoningSpec, resolveLevel } from "./model_picker.js";
 import { bindAutosave } from "./settings_autosave.js";
 
 const JOBS = {
@@ -79,7 +80,8 @@ const CONTEXT_NAMES = {
   revision_comments: N("your comments on plan revisions"),
   kb_comments: N("your comments on knowledge-base changes"),
 };
-const MODEL_HINTS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5", "claude-haiku-4-5-20251001", "gpt-5", "gpt-5-mini", "grok-4", "llama3.1", "qwen2.5"];
+// The reasoning levels (#291), from least to most; a model shows only those it takes.
+const LEVEL_NAMES = { off: N("Off"), low: N("Low"), medium: N("Medium"), high: N("High"), xhigh: N("Extra high"), max: N("Maximum") };
 // What VibeSynergy can steer of each provider's prompt cache (#260).
 const CACHE_CONTROL_TEXT = {
   anthropic: N("Caches the same start of every request for up to an hour, and keeps it warm when that is cheaper."),
@@ -109,7 +111,48 @@ function providerHtml(p, data) {
     <label for="${id}">${esc(p === "local" ? t("API key (if the server asks for one)") : t("API key"))}</label>
     <input class="btn" id="${id}" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(set ? t("Saved. Type a new one to replace it.") : t("Not set"))}">
     <div class="settings-save"><button class="btn" type="button" data-key-save="${esc(p)}">${esc(t("Save key"))}</button>${set ? `<button class="btn" type="button" data-key-clear="${esc(p)}">${esc(t("Remove key"))}</button>` : ""}</div>
+    <p class="sub" data-models-state="${esc(p)}">${esc(listStateText((data.catalog || {})[p]))}</p>
+    <div class="settings-save"><button class="btn" type="button" data-models-refresh="${esc(p)}"${usable(p, data) ? "" : " disabled"}>${esc(t("Refresh model list"))}</button></div>
   </details>`;
+}
+
+// Whether a provider can be asked for its list: a key, or the local server's address.
+function usable(p, data) {
+  return p === "local" ? Boolean(data.local_url) : Boolean((data.keys || {})[p]);
+}
+
+// The provider's model list (#295): when it was fetched, or why the known list shows.
+function listStateText(list) {
+  if (!list) return "";
+  const failed = list.error ? t("Last refresh failed: {error}.", { error: t(list.error) }) : "";
+  if (list.source === "provider") {
+    return [t("Model list from {when}.", { when: userDateTime(list.fetched_at) }), failed].filter(Boolean).join(" ");
+  }
+  return [failed, t("Showing the models known to VibeSynergy; you can also type a name.")].filter(Boolean).join(" ");
+}
+
+function datalistsHtml(data) {
+  return (data.providers || []).map((p) => {
+    const models = ((data.catalog || {})[p] || {}).models || [];
+    return `<datalist id="coach-runner-models-${esc(p)}">${models.map((m) => `<option value="${esc(m.id)}"${m.name ? ` label="${esc(m.name)}"` : ""}></option>`).join("")}</datalist>`;
+  }).join("");
+}
+
+function modelNoteText(data, provider, model) {
+  const note = modelNote(data.catalog, provider, model);
+  if (note.kind === "missing") return t("Not in the provider's list (any more). Pick another or refresh the list.");
+  return note.name;
+}
+
+// The reasoning choice of a task: "Default (level)" and the levels the model takes.
+function reasoningOptionsHtml(data, task, provider, model, chosen) {
+  const spec = reasoningSpec(data.catalog, data.reasoning_hints, provider, model);
+  const fallback = (data.reasoning_defaults || {})[task] || "high";
+  const levels = data.reasoning_levels || Object.keys(LEVEL_NAMES);
+  const sent = resolveLevel(spec, fallback, levels);
+  const options = [`<option value="">${esc(t("Default ({level})", { level: t(LEVEL_NAMES[sent] || sent || "") }))}</option>`]
+    .concat((spec.values || []).map((v) => `<option value="${esc(v)}"${chosen === v ? " selected" : ""}>${esc(t(LEVEL_NAMES[v] || v))}</option>`));
+  return { html: options.join(""), none: spec.kind === "none" || !(spec.values || []).length };
 }
 
 function taskCardHtml(entry, data) {
@@ -138,14 +181,22 @@ function taskCardHtml(entry, data) {
   const rules = WITH_REPORT.includes(task)
     ? `<details class="settings-more"><summary>${esc(t("Always added for {report}", { report: t(JOBS[task]).toLowerCase() }))}</summary><pre class="prompt-rules">${esc((data.rules || {})[task] || "")}</pre></details>`
     : "";
-  const line = [on ? t("On") : t("Off"), sched ? sched.time : t("after an event"), spec.model].filter(Boolean).join(" · ");
+  const level = spec.reasoning ? t(LEVEL_NAMES[spec.reasoning] || spec.reasoning) : "";
+  const line = [on ? t("On") : t("Off"), sched ? sched.time : t("after an event"), spec.model, level].filter(Boolean).join(" · ");
+  const reasoning = reasoningOptionsHtml(data, task, spec.provider, spec.model, spec.reasoning || "");
   return `<details class="settings-field coach-task" name="coach-tasks">
     <summary><strong>${name}</strong> <span class="sub">${esc(line)}</span></summary>
     <label class="check"><input type="checkbox" role="switch" name="${switchName}"${on ? " checked" : ""}> ${esc(t("On"))}</label>
     <label for="${id}-provider">${esc(t("Provider"))}</label>
     <select class="btn" id="${id}-provider" name="task-provider-${esc(task)}">${(data.providers || []).map((p) => `<option value="${esc(p)}"${spec.provider === p ? " selected" : ""}>${esc(t(PROVIDER_NAMES[p] || p))}</option>`).join("")}</select>
     <label for="${id}-model">${esc(t("Model"))}</label>
-    <input class="btn" id="${id}-model" name="task-model-${esc(task)}" list="coach-runner-models" value="${esc(spec.model || "")}" spellcheck="false">
+    <input class="btn" id="${id}-model" name="task-model-${esc(task)}" list="coach-runner-models-${esc(spec.provider || "anthropic")}" value="${esc(spec.model || "")}" spellcheck="false" autocomplete="off" aria-describedby="${id}-model-note">
+    <p class="sub" id="${id}-model-note" data-model-note="${esc(task)}">${esc(modelNoteText(data, spec.provider, spec.model))}</p>
+    <div data-reasoning-field="${esc(task)}"${reasoning.none ? " hidden" : ""}>
+      <label for="${id}-reasoning">${esc(t("Reasoning"))}</label>
+      <select class="btn" id="${id}-reasoning" name="task-reasoning-${esc(task)}" aria-describedby="${id}-reasoning-hint">${reasoning.html}</select>
+      <p class="sub" id="${id}-reasoning-hint">${esc(t("More reasoning can help a task with many constraints; it costs more and takes longer. Only the levels this model takes are listed."))}</p>
+    </div>
     ${sched ? scheduleRowHtml(task, sched, data.enabled) : ""}
     ${!sched && EVENT_TEXT[task] ? `<p class="sub">${esc(t(EVENT_TEXT[task]))}</p>` : ""}
     ${!sched && WITH_REPORT.includes(task) ? `<div class="settings-save" data-autosave-skip><button class="btn" type="button" data-runner-test="${esc(task)}"${data.enabled ? "" : " disabled"}>${esc(t("Test now"))}</button></div>` : ""}
@@ -290,12 +341,12 @@ function percent(value) {
 function cacheReportHtml(data) {
   const report = data.cache_report || {};
   const rows = report.jobs || [];
-  const head = [N("Task"), N("Provider"), N("Runs"), N("Input"), N("Cache written"), N("Cache read"), N("Cost"), N("From the cache")];
+  const head = [N("Task"), N("Provider"), N("Reasoning"), N("Runs"), N("Input"), N("Cache written"), N("Cache read"), N("Cost"), N("From the cache")];
   const table = rows.length
     ? `<div class="table-wrap"><table>
       <caption class="visually-hidden">${esc(t("Cost and cache per task"))}</caption>
       <thead><tr>${head.map((h) => `<th scope="col">${esc(t(h))}</th>`).join("")}</tr></thead>
-      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(t(TASK_NAMES[r.job] || (r.job === "keep_warm" ? N("Keep warm") : r.job)))}</th><td>${esc(t(PROVIDER_NAMES[r.provider] || r.provider))}</td><td>${esc(number(r.runs))}</td><td>${esc(number(r.input_tokens))}</td><td>${esc(number(r.cache_write_tokens))}</td><td>${esc(number(r.cache_read_tokens))}</td><td>${esc(dollars(r.cost_usd))}</td><td>${esc(percent(r.hit_rate))}</td></tr>`).join("")}</tbody>
+      <tbody>${rows.map((r) => `<tr><th scope="row">${esc(t(TASK_NAMES[r.job] || (r.job === "keep_warm" ? N("Keep warm") : r.job)))}</th><td>${esc(t(PROVIDER_NAMES[r.provider] || r.provider))}</td><td>${esc(r.reasoning ? t(LEVEL_NAMES[r.reasoning] || r.reasoning) : "–")}</td><td>${esc(number(r.runs))}</td><td>${esc(number(r.input_tokens))}</td><td>${esc(number(r.cache_write_tokens))}</td><td>${esc(number(r.cache_read_tokens))}</td><td>${esc(dollars(r.cost_usd))}</td><td>${esc(percent(r.hit_rate))}</td></tr>`).join("")}</tbody>
     </table></div>`
     : `<p class="sub">${esc(t("No runs yet in this period."))}</p>`;
   const total = report.total || {};
@@ -390,7 +441,7 @@ function cardHtml(data) {
     <p class="sub">${esc(t("Each task can be switched on or off and has its own model. Every task knows you, your injuries and what your AI coach remembers. Times are in {zone}. Test now makes one real report right away and mails it; it costs like any run.", { zone: data.timezone }))}</p>
     <p class="sub"><a href="#/coach/methods">${esc(t("Change what each report does"))}</a></p>
     <div class="settings-grid">${(data.registry || []).map((entry) => taskCardHtml(entry, data)).join("")}</div>
-    <datalist id="coach-runner-models">${MODEL_HINTS.map((m) => `<option value="${esc(m)}"></option>`).join("")}</datalist>
+    ${datalistsHtml(data)}
     <h3 class="settings-subhead">${esc(t("This month"))}</h3>
     <p>${esc(usageLine(data))}</p>
     <progress max="1" value="${esc(String(share))}" aria-label="${esc(t("Share of the monthly limit used"))}"></progress>
@@ -422,6 +473,12 @@ function draw(el, stale, data) {
   };
   const autosave = bindAutosave(el, {
     statusEl: status,
+    // A setting the server refused says why (e.g. a model not in the provider's list).
+    onError: (error) => {
+      if (!(error instanceof ApiError)) return false;
+      say(t(error.message));
+      return true;
+    },
     save: async () => {
       const toggle = el.querySelector('input[name="enabled"]');
       const cap = Number(el.querySelector('input[name="monthly_cap_usd"]').value);
@@ -431,6 +488,8 @@ function draw(el, stale, data) {
         tasks: Object.fromEntries([...el.querySelectorAll("[name^=task-provider-]")].map((sel) => {
           const task = sel.name.slice("task-provider-".length);
           const spec = { provider: sel.value, model: el.querySelector(`[name="task-model-${task}"]`).value.trim() };
+          const level = el.querySelector(`[name="task-reasoning-${task}"]`);
+          spec.reasoning = level && !level.closest("[hidden]") ? level.value : "";
           const on = el.querySelector(`[name="task-on-${task}"]`);
           if (on) spec.on = on.checked;
           return [task, spec];
@@ -465,6 +524,7 @@ function draw(el, stale, data) {
     },
   });
   cleanups.set(el, () => autosave.unbind());
+  bindModelPicker(el, data, say);
   // The daily limit (#169): the tick box saves at once, the number with its Save button.
   const saveLimit = async (changes, focus) => {
     try {
@@ -551,5 +611,73 @@ function draw(el, stale, data) {
         say(t(error.message));
       }
     });
+  }
+}
+
+// The model picker (#295, #291): a provider's list for the model field, the reasoning levels
+// of the chosen model, and the refresh of a list. Lists older than a few hours are fetched
+// again in the background once per page load; the field is never redrawn while typed in.
+const refreshed = new Set();
+
+function bindModelPicker(el, data, say) {
+  const update = (task, { pickModel = false } = {}) => {
+    const provider = el.querySelector(`[name="task-provider-${task}"]`)?.value;
+    const input = el.querySelector(`[name="task-model-${task}"]`);
+    if (!provider || !input) return;
+    input.setAttribute("list", `coach-runner-models-${provider}`);
+    const models = ((data.catalog || {})[provider] || {}).models || [];
+    if (pickModel && models.length && !models.some((m) => m.id === input.value.trim())) {
+      input.value = models[0].id; // the newest the provider offers
+    }
+    const model = input.value.trim();
+    const note = el.querySelector(`[data-model-note="${task}"]`);
+    if (note) note.textContent = modelNoteText(data, provider, model);
+    const field = el.querySelector(`[data-reasoning-field="${task}"]`);
+    const select = el.querySelector(`[name="task-reasoning-${task}"]`);
+    if (!field || !select) return;
+    const options = reasoningOptionsHtml(data, task, provider, model, select.value);
+    select.innerHTML = options.html;
+    field.hidden = options.none;
+  };
+  const tasks = () => [...el.querySelectorAll("[name^=task-provider-]")].map((sel) => sel.name.slice("task-provider-".length));
+  for (const task of tasks()) {
+    el.querySelector(`[name="task-provider-${task}"]`).addEventListener("change", () => update(task, { pickModel: true }));
+    el.querySelector(`[name="task-model-${task}"]`).addEventListener("input", () => update(task));
+  }
+  const apply = (provider, list) => {
+    data.catalog = { ...(data.catalog || {}), [provider]: list };
+    const datalist = el.querySelector(`#coach-runner-models-${provider}`);
+    if (datalist) {
+      datalist.innerHTML = (list.models || []).map((m) => `<option value="${esc(m.id)}"${m.name ? ` label="${esc(m.name)}"` : ""}></option>`).join("");
+    }
+    const state = el.querySelector(`[data-models-state="${provider}"]`);
+    if (state) state.textContent = listStateText(list);
+    for (const task of tasks()) {
+      if (el.querySelector(`[name="task-provider-${task}"]`).value === provider) update(task);
+    }
+  };
+  const fetchList = async (provider, force) => {
+    const { data: list } = await post("coach-runner/models", { provider, force });
+    if (el.isConnected) apply(provider, list);
+    return list;
+  };
+  for (const button of el.querySelectorAll("[data-models-refresh]")) {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const list = await fetchList(button.dataset.modelsRefresh, true);
+        say(list.error ? t("Last refresh failed: {error}.", { error: t(list.error) }) : t("Model list refreshed."));
+      } catch (error) {
+        say(t(error.message));
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+  for (const p of data.providers || []) {
+    const list = (data.catalog || {})[p];
+    if (!usable(p, data) || !list?.stale || refreshed.has(p)) continue;
+    refreshed.add(p);
+    fetchList(p, false).catch(() => {});
   }
 }

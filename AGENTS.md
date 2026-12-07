@@ -46,7 +46,7 @@ throwaway `--basetemp` outside the worktree. Give every long command a time limi
 - Portal pages are plain ES modules without a build step; the content security policy forbids
   `eval`.
 - User-facing strings go through i18n (`portal/static/i18n`, Dutch and English), never
-  hard-coded. Dates are `d-m-yyyy`, times 24-hour, through `vibesynergy.core.user_datetime`.
+  hard-coded. Dates are `dd-mm-yyyy`, times 24-hour, through `vibesynergy.core.user_datetime`.
 - Coaching values (cadence, cues, intensities) come from the knowledge base method, not from
   code.
 - Every pull request that changes `src/`, `Dockerfile` or `deploy/` adds a line under

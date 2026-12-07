@@ -19,6 +19,17 @@ The short "What changed" the portal shows after an update is in
   fixed weekly budget, one aim per session, the long session kept), and fuelling for long
   sessions and races (carbohydrate per hour, gut training, drinking and sodium, a race-day
   plan, stomach trouble). They arrive with `vibesynergy kb sync`.
+- On your phone the Today and Diary tabs now sit above the page on both, in the same place,
+  instead of below Today.
+- Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the
+  models your provider offers, fetched with your own key, newest first with their names,
+  with a refresh button and when the list was fetched. When the provider can't be reached
+  the last list stays and the page says so; you can still type a name. A model that is no
+  longer offered is marked, and saving a name the provider does not list is refused.
+- Choose how much your AI coach reasons per task (#291): off, low, medium, high, extra high
+  or maximum, only the levels the chosen model takes. More for plan revision and the
+  reviews, less for the daily advice by default; the cost report shows the level per task.
+  Settings saved before keep working with the task's default.
 - RunSynergy's MCP as a source (#166): Settings → Sources → RunSynergy has **Connect with
   RunSynergy**. You sign in at RunSynergy with your own login and two-factor step (OAuth, no
   keys) and VibeSynergy reads, read only: the trainings you join as a runner, your Cooper
@@ -127,6 +138,8 @@ The short "What changed" the portal shows after an update is in
   (a training, a planned session, a message, an alert) the weekday comes first: short in lists
   (`do 12-11-2026 19:30`, English `Thu 12-11-2026 19:30`), in full where there is room
   (`donderdag 12-11-2026`). Month names in dates (`12 nov`) are gone.
+- Dates always show two digits for the day and the month (#387): `09-12-2026`, with a weekday
+  `wo 09-12-2026` / `Wed 09-12-2026`, on every page and in mail and push texts.
 
 ## 0.1.0-beta.0.46 – 7-12-2026
 

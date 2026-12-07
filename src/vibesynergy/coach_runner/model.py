@@ -27,8 +27,8 @@ OPTIONAL = ("thinking", "effort", "prompt_cache")
 def capabilities(provider: str, model: str) -> set[str]:
     """What a model can do, as far as the harness knows before calling it. Every provider
     here speaks tool use; a local model that cannot is caught on its first reply
-    (``NO_TOOLS``). Thinking settings, an effort level and prompt caching exist in the
-    Messages format only; the OpenAI format has no counterpart the harness sets."""
+    (``NO_TOOLS``). Prompt caching with breakpoints exists in the Messages format only. Which
+    reasoning a model takes is ``catalog.reasoning`` (#291), not this."""
     if provider != "anthropic":
         return {"tool_use"}
     if model.startswith("claude-haiku-4-5"):
@@ -36,16 +36,32 @@ def capabilities(provider: str, model: str) -> set[str]:
     return {"tool_use", "thinking", "effort", "prompt_cache"}
 
 
-def request_options(provider: str, model: str, effort: str) -> dict[str, Any]:
+def request_options(
+    provider: str, model: str, reasoning: str | None, spec: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The request fields for what this model can do beyond tool use; nothing for a
-    provider without them, so the same run works there, only without those extras."""
+    provider without them, so the same run works there, only without those extras.
+
+    ``reasoning`` is the task's level (#291), already fitted to the model (``catalog.resolve``);
+    ``spec`` is what the model takes (``catalog.reasoning``; the hints when not given). Claude
+    gets adaptive thinking with ``output_config.effort``, or a thinking budget; the OpenAI
+    format gets ``reasoning_effort``. None of it is in the shared cached prefix (#260)."""
+    from vibesynergy.coach_runner import catalog
+
+    spec = spec or catalog.hinted(provider, model)
+    values = spec.get("values") or []
     can = capabilities(provider, model)
     out: dict[str, Any] = {}
-    if "thinking" in can and "effort" in can:
-        out["thinking"] = {"type": "adaptive"}
-        out["output_config"] = {"effort": effort}
-    elif "thinking" in can:  # a thinking budget instead of an effort level
-        out["thinking"] = {"type": "enabled", "budget_tokens": 4000}
+    if provider == "anthropic":
+        if spec.get("kind") == "effort":
+            if spec.get("adaptive", True):
+                out["thinking"] = {"type": "adaptive"}
+            if reasoning in values:
+                out["output_config"] = {"effort": reasoning}
+        elif spec.get("kind") == "budget" and reasoning in catalog.BUDGETS:
+            out["thinking"] = {"type": "enabled", "budget_tokens": catalog.BUDGETS[reasoning]}
+    elif spec.get("kind") == "effort" and reasoning in values:
+        out["reasoning_effort"] = reasoning
     if "prompt_cache" in can:
         # Moves a breakpoint to the end of the conversation every turn, so each turn
         # reads the previous ones from the cache. The 5-minute cache: the turns of one run
@@ -179,8 +195,9 @@ class OpenAICompatClient:
     """OpenAI's Chat Completions format: OpenAI, xAI and local servers (Ollama, LM Studio,
     vLLM) speak it. The runner keeps talking in Anthropic's Messages shape; this client
     translates the request (system, messages with tool_use / tool_result, tools) and the
-    answer (text, tool_calls, finish_reason, usage) both ways. Thinking settings, cache hints
-    and thinking blocks have no counterpart and are left out.
+    answer (text, tool_calls, finish_reason, usage) both ways. The reasoning level goes as
+    ``reasoning_effort`` where the model takes it (#291); Claude's thinking settings, cache
+    hints and thinking blocks have no counterpart and are left out.
 
     Prompt caching (#260): these providers cache an identical start of the request on their
     own; the runner keeps that start stable. On top, per provider: OpenAI gets
@@ -285,6 +302,8 @@ class OpenAICompatClient:
             ]
         if request.get("max_tokens"):
             body["max_tokens"] = request["max_tokens"]
+        if request.get("reasoning_effort"):  # the task's reasoning level (#291)
+            body["reasoning_effort"] = request["reasoning_effort"]
         return body
 
     @staticmethod
@@ -337,10 +356,12 @@ class OpenAICompatClient:
             headers["Authorization"] = f"Bearer {self._key}"
         extra, cache_headers = self.cache_fields()
         headers.update(cache_headers)
+        body = {**self.to_openai(request), **extra}
+        if self._provider == "openai" and "max_tokens" in body:
+            # OpenAI's reasoning models refuse max_tokens; every OpenAI model takes this.
+            body["max_completion_tokens"] = body.pop("max_tokens")
         try:
-            response = self._http(
-                self._url, json={**self.to_openai(request), **extra}, headers=headers, timeout=600
-            )
+            response = self._http(self._url, json=body, headers=headers, timeout=600)
         except self._requests.RequestException as exc:
             raise ModelError("could not reach the API", retry=True) from exc
         status = getattr(response, "status_code", 200)

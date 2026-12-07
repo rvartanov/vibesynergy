@@ -245,6 +245,8 @@ def test_a_turn_streams_its_answer_and_stores_it_with_its_cost(rt, monkeypatch, 
     assert "Harnasregels v20" in request["system"][-1]["text"]
     last = request["messages"][-1]["content"]
     assert "2030-03-04" in last and "(#/plan)" in last and last.endswith(SECRET)
+    # The chat task's reasoning level (#291) is sent with the model's own fields and logged.
+    assert request["output_config"] == {"effort": "medium"}
     # One coach_run row (job chat) carries the cost, so the monthly limit counts it.
     with rt.engine.connect() as conn:
         (run,) = conn.execute(select(coach_run).where(coach_run.c.job == "chat"))
