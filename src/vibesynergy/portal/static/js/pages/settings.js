@@ -14,7 +14,7 @@ import { THEMES, settingsTabsHtml } from "../settings_tabs.js";
 import { bindAutosave, reportSaveError } from "../settings_autosave.js";
 import { field, saveRow, select } from "../settings_pieces.js";
 import { syncTabHtml } from "../settings_sync.js";
-import { appearanceHtml, bindAddresses, bindPortalHosts, configurationHtml, dailyAdviceHtml, regionHtml } from "../settings_system.js";
+import { appearanceHtml, bindAddresses, bindPortalHosts, configurationHtml, dailyAdviceHtml, mountExercisePictures, regionHtml } from "../settings_system.js";
 import { icuNotesCheck, scheduleHtml, sourcesTabHtml } from "../settings_sources.js";
 import { alertGroupsHtml, alertsHtml, bindAlertGroups, bindRoutes, mailHtml, routesHtml, syncEmailState } from "../settings_alerts.js";
 import { mountPush, pushHtml } from "../push_settings.js";
@@ -208,6 +208,7 @@ function draw(view, ctx, flash = "") {
       ${dailyAdviceHtml(prefs)}
       <section class="card settings-section" data-weather-location aria-labelledby="weather-location-title"><h2 id="weather-location-title">${t("Weather on the calendar")}</h2><p class="sub" role="status" aria-busy="true">${t("Loading…")}</p></section>
       ${appearanceHtml(prefs)}
+      <div data-exercise-pictures-host></div>
       <details class="card collapsible settings-more" name="settings-system"><summary>${t("Change the menu")} ${summarySpan(t("Hide or reorder pages"))}</summary><section data-menu></section></details>
       ${scheduleHtml(s)}
       <details class="card collapsible settings-more" name="settings-system" data-best-source-details><summary>${t("Best source per measurement")} ${summarySpan(t("Which source counts first"))}</summary><section data-best-source></section></details>
@@ -760,6 +761,7 @@ function bind(view, ctx) {
   bindPortalHosts(view, ctx, draw);
   bindAddresses(view, ctx, draw);
   mountAbout(view.querySelector("[data-about-host]"), { open: ctx.query?.get?.("section") === "about" });
+  mountExercisePictures(view.querySelector("[data-exercise-pictures-host]"));
   bindBugReport(view.querySelector("[data-bug-report]"));
   mountAccount(view.querySelector("[data-account-host]"));
   mountPush(view.querySelector("[data-push]"));

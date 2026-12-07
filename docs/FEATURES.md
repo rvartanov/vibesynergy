@@ -764,8 +764,34 @@ Details: [SOURCES.md](SOURCES.md).
   edit there applies at once; an article an install lacks comes from its seed. An exercise
   is matched by its Garmin code, else by the start of its name. The AI coach reads an
   entry with `vibesynergy_exercises(exercise=...)` by id, name in either language or Garmin
-  code. A test fails when a workout template names an exercise the library lacks. Pictures
-  are not in yet: each entry has a place for one, with its licence and credit.
+  code. A test fails when a workout template names an exercise the library lacks.
+- **Exercise pictures** (#300 part 2): an explanation shows one or two pictures of the
+  exercise (a start and an end position) when the installed picture set has them, with one
+  credit line naming the maker and the set's licence. Picture sets are modules shipped with
+  the app, each a directory under `src/vibesynergy/exercise_sets/`; the pictures come from
+  this server only, load when the row opens and keep a fixed square, on light paper in light
+  and dark. With more than one set installed, Settings → System chooses the set or "No
+  pictures", and whether an exercise the chosen set lacks takes its pictures from another
+  set ("Fill gaps from the other sets", on by default; both saved at once); otherwise the
+  one set is used. An exercise's pictures always come from one set, and the credit line
+  names that set's maker and licence. An exercise no set has shows its explanation without
+  one. The AI coach gets the same pictures from `vibesynergy_exercises(exercise=...)`.
+  Installed: **Workout Guide** line drawings by Bryl Lim, partly after Everkinetic
+  (CC BY-SA 4.0), recoloured for a light background, for 44 of the 67 exercises; licence
+  and changes in THIRD_PARTY.md.
+
+  *Adding a picture set:* download the set yourself, write a mapping file (the set's id,
+  name, licence, licence address, credit, source address, version and style, and per library
+  exercise id one or two pictures by their path in the download with an alt text in Dutch
+  and English), then run `uv run python tools/import_exercise_pictures.py --source <download>
+  --mapping <mapping.toml>` (`--svg-fill "#172b35"` recolours drawings made light for a
+  dark background; a set's mapping is kept in `tools/exercise-set-mappings/`). It copies the mapped pictures into the set's directory with its
+  `set.toml` and refuses a set that does not pass the check every set is held to: the
+  licence and credit present, every id an exercise in the library, every file present inside
+  the set's directory, SVG, WebP, PNG or JPEG of at most 300 kB, and no script or outside
+  reference in an SVG (`tests/test_exercise_pictures.py`). Record the set in
+  THIRD_PARTY.md and put a `LICENSE` note in its directory (a replaced set keeps it). The
+  script downloads nothing.
 - **Training methods from the knowledge base** (#253, #252): every method is one article
   `method-<id>` (topic `plan-methods`): the card text and one TOML definition, read by one
   reader (`plan_methods`). The builder offers the methods that fit the sport and distance
@@ -1285,8 +1311,8 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 
 - **Sources**, **Sync**, **Alerts**, **Sharing**, **Account**, **AI coach** (its settings and
   tasks) and **System** (time zone, units,
-  daily advice (AI, rules only or off), temperature scale, wind unit, weather place, appearance and colour palette, language, the
-  menu, schedules, best source per measurement, drop folder, about this version).
+  daily advice (AI, rules only or off), temperature scale, wind unit, weather place, appearance and colour palette, language,
+  the exercise picture set (with more than one installed), the menu, schedules, best source per measurement, drop folder, about this version).
   Edits save directly; settings the service reads at start say so with a restart banner.
 
 ## Feedback

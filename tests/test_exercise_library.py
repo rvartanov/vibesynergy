@@ -74,7 +74,7 @@ def test_every_entry_has_both_languages_and_the_full_explanation() -> None:
             assert entry[key]["nl"] and entry[key]["en"], f"{entry_id}.{key}"
         assert 3 <= len(entry["steps"]["nl"]) == len(entry["steps"]["en"]) <= 5, entry_id
         assert 1 <= len(entry["mistakes"]["nl"]) == len(entry["mistakes"]["en"]) <= 3, entry_id
-        assert entry.get("image") is None  # pictures are part 2 of #300
+        assert "image" not in entry  # pictures come from a picture set (#300 part 2)
 
 
 def test_the_rules_an_entry_cites_exist() -> None:
@@ -155,10 +155,9 @@ def test_check_entry_names_what_is_wrong() -> None:
         ),
     )
     joined = "\n".join(wrong)
+    # Pictures come from a picture set (#300 part 2), not from the article.
     for part in ("category", "cue", "steps", "garmin", "image", "colour"):
         assert f"plank.{part}" in joined, part
-    image = {"file": "plank.svg", "licence": "CC0", "credit": "Example"}
-    assert exercise_library.check_entry("plank", _entry(image=image)) == []
 
 
 # --- the install's own article ---------------------------------------------------------------
@@ -241,7 +240,7 @@ def test_the_ai_coach_reads_an_entry_in_both_languages(runtime) -> None:
     entry = out["entry"]
     assert entry["id"] == "bulgarian_split_squat"
     assert entry["name"] == {"nl": "Bulgaarse split squat", "en": "Bulgarian split squat"}
-    assert entry["image"] is None and entry["category"] == "strength"
+    assert isinstance(entry["pictures"], list) and entry["category"] == "strength"
     assert out["article"]["slug"] == "exercises-strength"
 
     error, text = _tool(runtime, {"exercise": "no such thing"})

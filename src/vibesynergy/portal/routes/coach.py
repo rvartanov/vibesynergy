@@ -7,7 +7,7 @@ from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from vibesynergy.core.timeutil import Window
 from vibesynergy.portal.api import (
@@ -163,11 +163,31 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/exercises/library")
     def exercise_library_route(lang: str = "en") -> dict[str, Any]:
-        """The exercise library (#300) in the athlete's language: what a workout's exercise
-        row opens to (workout_text.js)."""
+        """The exercise library (#300) in the athlete's language, with the pictures of the
+        active picture set: what a workout's exercise row opens to (workout_text.js)."""
         from vibesynergy.query import exercise_library
 
-        return envelope(exercise_library.portal(engine, lang))
+        return envelope(exercise_library.portal(engine, lang, rt.settings.data_dir))
+
+    @router.get("/exercises/picture-sets")
+    def exercise_picture_sets() -> dict[str, Any]:
+        """The installed picture sets and the active one (Settings → System)."""
+        from vibesynergy.query import exercise_pictures
+
+        return envelope(exercise_pictures.state(rt.settings.data_dir))
+
+    @router.get("/exercises/pictures/{set_id}/{name}")
+    def exercise_picture(set_id: str, name: str) -> Response:
+        """One picture of an installed set, from this server only; a file its manifest does
+        not list is not served."""
+        from vibesynergy.query import exercise_pictures
+
+        found = exercise_pictures.file_path(set_id, name)
+        if found is None:
+            return Response(status_code=404)
+        return FileResponse(
+            found[0], media_type=found[1], headers={"cache-control": "public, max-age=86400"}
+        )
 
     @router.get("/knowledge/methods")
     def knowledge_methods() -> dict[str, Any]:

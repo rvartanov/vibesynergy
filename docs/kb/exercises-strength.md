@@ -30,9 +30,10 @@ heeft een Nederlandse (`nl`) en een Engelse (`en`) tekst:
 - `lighter` en `harder`: een lichtere en een zwaardere variant;
 - `careful`: wanneer je voorzichtig bent, als signaal;
 - `kb` (optioneel): artikelen of regels die een bewering onderbouwen;
-- `image` (optioneel, later): `file`, `licence` en `credit` van de afbeelding.
 
 Elke oefening die een sjabloon in `workout-method` noemt, staat hier; een test bewaakt dat.
+Afbeeldingen staan niet in deze artikelen: ze komen uit een afbeeldingenset die met de app
+meekomt en vinden een oefening op haar id.
 
 ```toml
 [goblet_squat]

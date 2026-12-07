@@ -1539,6 +1539,13 @@ ITEMS: tuple[Item, ...] = (
         "You can log in with a passkey: Face ID, a fingerprint or your device's PIN. Add one "
         "in Settings → Account; it replaces the second step, and your password keeps working.",
     ),
+    Item(
+        "300-exercise-pictures",
+        "you",
+        "Many exercise explanations now show a drawing of the start and end position, with "
+        "who made it and its licence. With more than one picture set installed, choose one "
+        "under Settings, System.",
+    ),
 )
 
 VERSION = RELEASES[0].version

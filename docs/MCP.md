@@ -1875,7 +1875,11 @@ Open-Meteo at its start and hour).
   and English: `category` (strength, core, mobility, activation), `name`, `aliases`,
   `garmin` codes, `area`, `equipment`, `summary`, `steps`, `cue`, `mistakes`, `lighter`,
   `harder`, `careful` (a coaching signal, not a ban), `kb` (rules or articles behind it) and
-  `image` (null until pictures are added). `article` names the knowledge-base article
+  `pictures`: from the active picture set or, when it lacks the exercise and gaps are
+  filled, the next installed set that has it; each with `src` (a portal path below `api/`),
+  `alt` in Dutch and English, `credit`, `set`, `licence` and `licence_url`; empty when no
+  set has it. `picture_set` names the active set (id, name, licence, licence address, credit, source, version,
+  style), or is null without one. `article` names the knowledge-base article
   (`exercises-strength`, `-core`, `-mobility`, `-activation`) and whether the install's own
   version or the seed was read. An unknown exercise is an error that names the closest ones.
 - Without: `library` (id, category and name of every entry) and the strength exercises
