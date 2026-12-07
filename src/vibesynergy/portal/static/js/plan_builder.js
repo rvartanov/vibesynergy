@@ -32,8 +32,9 @@
 // unsaved input the page never refreshes by itself.
 import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
 import { get } from "./api.js";
+import { DAYS, chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
-import { esc, hoursMinutes, shortDate, weekday, weekdayName } from "./format.js";
+import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
 import { allowedSports, allowedTypes, fitChoices, fits, offeredMethods as methodsOnOffer, sportFromName, triathlonByName } from "./plan_choices.js";
 import { prefConflicts } from "./plan_prefs_check.js";
@@ -79,7 +80,6 @@ const LABELS = {
   block: N("Blocks (one hard week, then lighter weeks)"),
 };
 const label = (key) => t(LABELS[key] || key);
-const DAYS = [N("Monday"), N("Tuesday"), N("Wednesday"), N("Thursday"), N("Friday"), N("Saturday"), N("Sunday")];
 // Fixed moments (#249): every kind the plan knows, grouped, with load, time of day, how
 // often, whether it counts toward the week's hours and whether it stays in race week. The
 // defaults per kind (load, counting) come from the server (choices.fixed.kinds).
@@ -105,11 +105,6 @@ function kindDefaults(kind, c) {
 // easy · every week".
 const FIXED_OFTEN = { weekly: N("every week"), biweekly: N("every other week"), optional: N("sometimes") };
 const KIND_NAMES = Object.fromEntries(FIXED_GROUPS.flatMap(([, items]) => items));
-
-function shortWeekday(day) {
-  const name = weekdayName(day); // day 0 is Monday
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
 
 export function fixedSummary(m) {
   const lower = (key, values) => (values[key] ? t(values[key]).toLowerCase() : "");
@@ -153,24 +148,7 @@ function fixedSectionHtml(s, c, open = null) {
     ${(s.fixed || []).length < max ? `<button class="btn" type="button" data-fixed-add>${esc(t("Add a fixed moment"))}</button>` : ""}`;
 }
 
-// Weekday choices as compact toggle chips (#270): Ma … Zo and "No preference" (the default,
-// pressed while no day is). Every chip is a button with aria-pressed; the group is a fieldset
-// with its legend. `values` gives other choices than weekdays ([value, short, full]).
-function chipsHtml(key, chosen, { legend, none = N("No preference"), hint = "", values = null, hideLegend = false, max = 0, min = 0 } = {}) {
-  const picked = new Set((chosen || []).map(String));
-  const items = values || DAYS.map((d, i) => [String(i), shortWeekday(i), t(d)]);
-  const hintId = hint ? `chips-${key}-hint` : "";
-  const chips = items.map(([v, short, full]) => `<button type="button" class="day-chip" data-chip-value="${esc(v)}" aria-pressed="${picked.has(v)}">${short === full ? esc(short) : `<span aria-hidden="true">${esc(short)}</span><span class="visually-hidden">${esc(full)}</span>`}</button>`).join("");
-  // `none: null`: no "none" chip (the training days, #339); `min`: at least that many.
-  const noneChip = none === null ? "" : `<button type="button" class="day-chip day-chip-none" data-chip-none aria-pressed="${!picked.size}">${esc(t(none))}</button>`;
-  return `<fieldset class="day-chips" data-chips="${esc(key)}"${max ? ` data-chips-max="${max}"` : ""}${min ? ` data-chips-min="${min}"` : ""}${hintId ? ` aria-describedby="${hintId}"` : ""}><legend${hideLegend ? ' class="visually-hidden"' : ""}>${esc(legend)}</legend>${hint ? `<p class="sub field-help" id="${hintId}">${esc(hint)}</p>` : ""}
-    <div class="chip-row">${chips}${noneChip}</div></fieldset>`;
-}
-
-function chipValues(form, key) {
-  return [...form.querySelectorAll(`[data-chips="${key}"] [data-chip-value][aria-pressed="true"]`)].map((b) => b.dataset.chipValue);
-}
-
+// Weekday choices as compact toggle chips (#270): chips.js, shared with the chat's forms.
 const hasChips = (form, key) => Boolean(form.querySelector(`[data-chips="${key}"]`));
 const chipDays = (form, key) => chipValues(form, key).map(Number);
 
@@ -949,31 +927,9 @@ export async function mountBuilder(host, stale) {
     },
   });
   host.addEventListener("click", async (event) => {
-    // A weekday chip (#270): on or off; "No preference" clears the others.
-    const chip = event.target.closest("[data-chips] button");
-    if (chip) {
-      const group = chip.closest("[data-chips]");
-      const pressed = chip.getAttribute("aria-pressed") === "true";
-      const max = Number(group.dataset.chipsMax || 0);
-      const min = Number(group.dataset.chipsMin || 0);
-      if (pressed && min && !chip.hasAttribute("data-chip-none") && group.querySelectorAll('[data-chip-value][aria-pressed="true"]').length <= min) {
-        say(t("At least {n} days.", { n: min }));
-        return;
-      }
-      if (chip.hasAttribute("data-chip-none")) {
-        for (const other of group.querySelectorAll("[data-chip-value]")) other.setAttribute("aria-pressed", "false");
-      } else if (!pressed && max && group.querySelectorAll('[data-chip-value][aria-pressed="true"]').length >= max) {
-        say(t("At most {n} days.", { n: max }));
-        return;
-      } else {
-        chip.setAttribute("aria-pressed", String(!pressed));
-      }
-      const any = group.querySelector('[data-chip-value][aria-pressed="true"]');
-      group.querySelector("[data-chip-none]")?.setAttribute("aria-pressed", String(!any));
-      // The same path as any other field: unsaved input, summaries, kept for a reload.
-      chip.dispatchEvent(new Event("change", { bubbles: true }));
-      return;
-    }
+    // A weekday chip (#270): on or off; "No preference" clears the others (chips.js). It
+    // fires "change": the same path as any other field (unsaved input, summaries, kept).
+    if (toggleChip(event, say)) return;
     const add = event.target.closest("[data-fixed-add]");
     const remove = event.target.closest("[data-fixed-remove]");
     if (add || remove) {

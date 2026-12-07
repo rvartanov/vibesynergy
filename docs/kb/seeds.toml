@@ -117,6 +117,13 @@ topic = "coach-prompts"
 grade = "C"
 
 [[article]]
+slug = "coach-prompt-plan-chat"
+file = "coach-prompts/plan-chat.md"
+title = "Opdracht schema maken in het gesprek met de AI-coach"
+topic = "coach-prompts"
+grade = "C"
+
+[[article]]
 slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 title = "Werkwijze AI-coach"

@@ -1571,8 +1571,11 @@ check work on the plan as it would be once applied, without writing it.
   transaction, so one message carries one submit); an app set as primary AI coach
   when the athlete switched on "May apply plan changes I agreed to in the chat" for it and
   the call carries `athlete_confirmed=true` and his words of yes in `confirmation`
-  (audited as `plan.chat_change.apply`). Otherwise, and always for an advisory AI coach,
-  nothing changes and the answer is `status: concept` (the athlete applies it himself).
+  (audited as `plan.chat_change.apply`). Otherwise, always for an advisory AI coach, and
+  always for a concept made for "make my plan" in the chat (`request_ref` the chat message
+  that started that function, #382),
+  nothing changes and the answer is `status: concept` (the athlete applies it himself; a
+  chat concept with Doorvoeren under its preview, which also marks his message used).
   Only the concept's author or the athlete's own agent submits it. The concept is marked
   submitted in the revision's own transaction while it is still open, so it makes one
   revision at most; without a plan the first one is made in that transaction (undoing the

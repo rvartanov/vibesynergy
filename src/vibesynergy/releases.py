@@ -1451,6 +1451,21 @@ ITEMS: tuple[Item, ...] = (
         "did and its undo.",
     ),
     Item(
+        "382-plan-in-chat",
+        "you",
+        "Make my plan in the chat: on the plan builder page, say what you want and check "
+        "a few prefilled choices. Your AI coach makes a concept plan with you and shows "
+        "what changes; Carry out applies it with an Undo, Draft keeps it for later. "
+        "The old builder stays.",
+    ),
+    Item(
+        "382-ai-plan-in-chat",
+        "ai",
+        "While the athlete makes a plan in the chat, the AI coach writes a concept "
+        "(vibesynergy_plan_concept_open, _write, _check) and shows it; the athlete "
+        "applies it himself in the portal. No new MCP tools.",
+    ),
+    Item(
         "325-closing-line",
         "you",
         "Every text VibeSynergy publishes on Strava or Garmin now ends with a link to "
@@ -1481,6 +1496,13 @@ ITEMS: tuple[Item, ...] = (
         "to 7 days and several sports, themed blocks, strength and mobility, progress "
         "without a race, moving to a race method). Read them with vibesynergy_kb_get or "
         "vibesynergy_kb_rules.",
+    ),
+    Item(
+        "399-sign-in",
+        "you",
+        "Your AI coach can run on your own plan with a provider instead of an API key, where "
+        "the provider allows it: Settings → AI coach → AI providers → Sign in. Runs on it show "
+        "as included in your plan, and Unlink ends it.",
     ),
 )
 

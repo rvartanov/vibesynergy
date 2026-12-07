@@ -164,3 +164,59 @@ def test_update_limit_tick_box_and_number(runtime):
             violations = run_axe(page)
             assert not violations, json.dumps(violations, indent=2)
             browser.close()
+
+
+def test_sign_in_card_at_phone_width(runtime):
+    """#399: OpenAI's Sign in on a phone: the paste step, then linked with Unlink; axe clean,
+    nothing wider than the screen, no token on the page. No provider is reached: the sign-in
+    page is only offered as a link, and the link is made in the store directly."""
+    import time as _time
+
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    with portal_server(create_portal_app(runtime)) as base:
+        axe = axe_script()
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+            context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-GB")
+            context.add_init_script(axe)
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(base + "/#/coach/settings")
+            openai = page.locator("details:has([data-signin-start=openai]) > summary")
+            openai.wait_for()
+            openai.click()
+            page.locator("[data-signin-start=openai]").click()
+            # The portal's address is not the loopback callback: the paste step shows.
+            field = page.locator("#coach-runner-signin-openai")
+            field.wait_for()
+            assert page.get_by_role("link", name="Open the sign-in page").is_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            violations = run_axe(page)
+            assert not violations, json.dumps(violations, indent=2)
+
+            token = "made-up-access-token-never-shown"
+            runner_settings.store(runtime).set(
+                "signin_openai",
+                {
+                    "access_token": token,
+                    "refresh_token": "made-up-refresh-token",
+                    "expires_at": _time.time() + 3600,
+                    "client_id": "oaiapp_made_up",
+                    "linked_at": "2026-12-01T08:00:00+00:00",
+                },
+            )
+            page.reload()
+            openai = page.locator("details:has([data-signin-unlink=openai]) > summary")
+            openai.wait_for()
+            openai.click()
+            assert page.locator("[data-signin-unlink=openai]").is_visible()
+            assert page.get_by_role("link", name="Manage usage").is_visible()
+            assert token not in page.content() and "oaiapp_made_up" not in page.content()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            violations = run_axe(page)
+            assert not violations, json.dumps(violations, indent=2)
+            assert not errors
+            browser.close()

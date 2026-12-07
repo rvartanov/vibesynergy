@@ -219,15 +219,17 @@ def register(kit: ToolKit) -> None:
         wrote in the last 48 hours that no earlier submit used (one message, one
         submit); an app set as primary AI coach when the athlete switched on "May apply
         plan changes I agreed to in the chat" for it, with athlete_confirmed=true and
-        confirmation (his own words of yes). Otherwise nothing changes and it stays a
-        concept for the athlete to apply himself (status concept); an advisory AI coach's
-        concept always does. Only the concept's author or the athlete's own agent submits
-        it. Changes to an agreement or to a session the athlete made himself are left out
-        of the revision unless he submits himself: each becomes a proposal he approves
-        under Waiting for you (proposals). While a revision is running nothing is submitted
-        (status waiting): submit again when it ends."""
+        confirmation (his own words of yes). A concept made for "make my plan" in the chat
+        (request_ref the chat message that started it) only the athlete applies. Otherwise
+        nothing changes and it stays a concept for the athlete to apply himself (status
+        concept); an advisory AI coach's concept always does. Only the concept's author or
+        the athlete's own agent submits it. Changes to an agreement or to a session the
+        athlete made himself are left out of the revision unless he submits himself: each
+        becomes a proposal he approves under Waiting for you (proposals). While a revision
+        is running nothing is submitted (status waiting): submit again when it ends."""
         from vibesynergy.coach_runner import replan
         from vibesynergy.mcp import identity, roles
+        from vibesynergy.query import chat as chat_q
         from vibesynergy.query import chat_approval, plan_model, plan_proposals
 
         role = roles.current(engine)
@@ -247,6 +249,11 @@ def register(kit: ToolKit) -> None:
         why = "own"
         if role == roles.OWN:
             pass
+        elif chat_q.function_request(engine, found.get("request_ref")):
+            # Made for a function of the chat with the AI coach (#382, "make my plan"): only
+            # the athlete applies it, with the card's button or as his own agent; never a
+            # run of the AI coach.
+            why = "chat_concept"
         elif role == roles.PRIMARY and (approval_id or "").strip():
             checked = _call(
                 plan_proposals.check_approval, engine, approval_id or "", author=author, take=False
@@ -381,6 +388,11 @@ def register(kit: ToolKit) -> None:
             return "An advisory AI coach's concept is applied by the athlete."
         if why == "not_yes":
             return "The confirmation does not read as an explicit yes from the athlete."
+        if why == "chat_concept":
+            return (
+                "This concept was made in the chat: the athlete applies it himself with "
+                "Doorvoeren under its preview."
+            )
         return (
             "It applies at once with the athlete's approval_id, for VibeSynergy's own AI "
             "coach when request_ref is his recent comment or reply not used before, or for "

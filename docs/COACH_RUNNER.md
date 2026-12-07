@@ -636,6 +636,14 @@ provider is an adapter and tests run on a scripted fake with no network.
   row, after the session is free for the next message. Every way a turn ends (an error, a
   crash, stop, a server restart) closes its row with what it spent. Every chat turn is a `coach_run` row (job `chat`),
   so the monthly cap holds for the chat as for every run.
+- **Per chat turn of a function the athlete started** (#382, "make my plan": his form, or
+  showing a kept concept again): the function's own ceilings replace the three above for
+  the whole turn, `chat_function_max_rounds` (default 24),
+  `chat_function_max_output_tokens` (48 000) and `chat_function_max_input_tokens`
+  (1 500 000). A function the AI coach starts itself keeps the chat's ceilings. The last
+  round tells the model it is the last, so it ends with where it stands; a long build goes
+  on in the next turn on the same concept. The monthly cap is checked before every model
+  call.
 - **Per month:** the cap (default **$95**, `[coach_runner] monthly_cap_usd`, the portal
   value wins). Cost is computed from every response's `usage` with the model's list
   price (`coach_runner/pricing.py`; a model without a listed price counts at the dearest
@@ -652,6 +660,24 @@ provider is an adapter and tests run on a scripted fake with no network.
   every tool call has its own `mcp` audit row as usual.
 - **API key:** stored encrypted in the `coach_runner` secret store, write-only in the page,
   never in a response, log line or audit row (only "set" and when it changed).
+- **Signing in instead of a key (#399):** `coach_runner/signin.py`, with the OAuth steps in
+  `core/oauth_pkce.py` (shared with RunSynergy's link). Authorization code with PKCE (S256),
+  a fresh `state` and `nonce`; the pending attempt (`signin_login` in the runner's store) is
+  bound to the portal session that started it, used once and valid 15 minutes. The provider
+  comes back to `/auth/callback` (outside `/api`, so it checks the session itself; not in
+  share mode) or, when the portal runs on another machine than the browser, the athlete
+  pastes the address (`POST /api/coach-runner/signin/paste`). Tokens (`signin_<provider>`)
+  are refreshed under the store's lock two minutes before they expire, and once when the
+  provider refuses the current one; a refused refresh ends the link (audit
+  `coach_runner.signin.expired`). **Unlink** revokes the refresh token where the provider
+  has a revocation endpoint. The page learns only linked or not, when it was linked and last
+  used. A linked account wins over the key: OpenAI's token goes to the Responses API
+  (`model.ResponsesClient`: `store: false`, `stream: true`, `instructions`, function tools in
+  one namespace, no `max_output_tokens`; a field the provider names as unsupported is left
+  out once), Anthropic's (only with an installer's own registration) to the Messages API as a
+  bearer token. Runs on a linked account cost $0 here (`harness.billing` "plan"; the run log
+  says "included in your plan"), do not count toward the monthly cap, and skip keep-warm.
+  Setup and what each provider officially supports: [INSTALL.md](../INSTALL.md).
 
 ## Contact window (#119)
 
