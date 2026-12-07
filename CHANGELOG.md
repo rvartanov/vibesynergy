@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- A group training or other event with a sport no longer makes VibeSynergy think another
+  app keeps changing your plan in intervals.icu (#427). intervals.icu keeps no sport on such
+  an event, and VibeSynergy took that for someone else's change, wrote the event again on
+  every run and after a few runs stopped putting your plan back. Now a copy only counts as
+  changed by another app when it really changed after VibeSynergy wrote it. If your
+  intervals.icu copy was stopped by this false alarm, the update lifts the stop by itself.
+
 - Making a plan in the chat no longer stops halfway with "this answer reached its length
   limit" (#382): your AI coach's answers have no length limit of their own any more. An
   answer that runs out at the model's own limit goes on by itself, a plan is finished in the
