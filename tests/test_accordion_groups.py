@@ -22,6 +22,7 @@ UNGROUPED = {
     "annotation_preview.js": 1,
     "archive_import.js": 1,
     "change_entry.js": 1,  # one comment form per change card
+    "chat_function.js": 1,  # the saved concepts of a form, alone under it
     "coach_runner_settings.js": 2,  # "Always added" rules, "shared start rewritten" list
     "coach_settings.js": 1,  # provenance inside one open note
     "daily_review.js": 1,  # one coach note per card
