@@ -131,7 +131,9 @@ def test_the_events_editor(runtime, monkeypatch):
 
             # Maak er een: a small form with the sport, the minutes and one line.
             make = panel.locator(f"[data-workout-make='{series}@{first.isoformat()}']")
-            _press(page, make)
+            # A click, not focus and Enter: the closing chat hands focus back to its opener,
+            # which could take the Enter key on a slow machine.
+            make.click()
             made = panel.locator("form[data-workout-form]")
             made.wait_for()
             assert made.locator("select[name=sport]").input_value() == "ride"
