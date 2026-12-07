@@ -190,6 +190,7 @@ def test_the_form_offers_few_choices_and_prefills_only_what_the_athlete_chose(rt
         "goal",
         "period",
         "sports",
+        "extras",
         "days",
         "hours",
         "method",
@@ -220,6 +221,7 @@ def test_the_form_offers_few_choices_and_prefills_only_what_the_athlete_chose(rt
         "request": "",
         "goal": race["value"],
         "period": "race",
+        "extras": ["strength"],
         "days": ["1", "3", "5"],
         "hours": "8",
     }
@@ -234,8 +236,8 @@ def test_answers_are_checked_against_the_options(rt):
         functions.PLAN,
         {
             "goal": "none",
-            "period": "race",  # no race: dropped, the coach works it out
-            "sports": ["run", "kayak", "run", "strength"],
+            "sports": ["run", "kayak", "run"],
+            "extras": ["strength"],
             "days": ["1", "3", "9"],
             "hours": "6",
             "method": "made-up",
@@ -246,13 +248,17 @@ def test_answers_are_checked_against_the_options(rt):
     )
     assert clean == {
         "goal": "none",
-        "sports": ["run", "strength"],
+        "sports": ["run"],
+        "extras": ["strength"],
         "days": ["1", "3"],
         "hours": "6",
         "request": "geen zwembad op vrijdag",
     }
     with pytest.raises(functions.FormError):
         functions.clean_answers(functions.PLAN, {"days": ["2"]}, built)
+    # "Up to the race" without one is greyed in the form (#417), so it is refused when sent.
+    with pytest.raises(functions.FormError, match="do not fit"):
+        functions.clean_answers(functions.PLAN, {"goal": "none", "period": "race"}, built, DAY)
     # With a race the sports are not asked: they follow from the race.
     race = add_race(rt.engine, "Example tri", RACE_DAY, "A", sport="triathlon", distance_m=51500)
     built = functions.PLAN.form(rt, DAY)
@@ -270,7 +276,8 @@ def test_answers_are_checked_against_the_options(rt):
     assert functions.clean_answers(functions.PLAN, {"days": [], "sports": []}, built) == {}
     assert functions.PLAN.describe({}, built) == ""
     words = functions.PLAN.describe(clean, built)
-    assert "geen wedstrijd" in words and "lopen, kracht" in words and "di, do" in words
+    assert "geen wedstrijd" in words and "sporten (nu gekozen): lopen" in words
+    assert "erbij (nu gekozen): kracht" in words and "di, do" in words
 
 
 # --- the turn ----------------------------------------------------------------------------------
