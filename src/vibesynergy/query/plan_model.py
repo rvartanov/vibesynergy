@@ -308,34 +308,58 @@ def create_plan(
     ident = plan_id or "-".join(re.findall(r"[a-z0-9]+", name.lower()))
     if not _PLAN_ID.fullmatch(ident):
         raise ValueError("a plan id has lower-case letters, digits and hyphens only")
-    now = utc_now()
     with engine.begin() as conn:
-        if conn.execute(select(plan.c.id).where(plan.c.id == ident)).scalar():
-            raise ValueError(f"plan {ident!r} already exists")
-        conn.execute(
-            insert(plan_version).values(
-                plan_id=ident,
-                n=1,
-                created_at=now,
-                author=author,
-                reason=reason,
-                summary={"created": ident},
-            )
-        )
-        conn.execute(
-            insert(plan).values(
-                id=ident,
-                subject_id=SUBJECT,
-                name=name,
-                method=method,
-                start=start,
-                end=end,
-                status=LEADING,
-                current_version=1,
-                updated_at=now,
-            )
+        insert_plan(
+            conn,
+            ident=ident,
+            name=name,
+            start=start,
+            end=end,
+            reason=reason,
+            author=author,
+            method=method,
         )
     return {"plan_id": ident, "version": 1}
+
+
+def insert_plan(
+    conn: Any,
+    *,
+    ident: str,
+    name: str,
+    start: date,
+    end: date,
+    reason: str,
+    author: str,
+    method: str | None = None,
+) -> None:
+    """The rows of a new, empty plan (version 1), in the caller's transaction."""
+    now = utc_now()
+    if conn.execute(select(plan.c.id).where(plan.c.id == ident)).scalar():
+        raise ValueError(f"plan {ident!r} already exists")
+    conn.execute(
+        insert(plan_version).values(
+            plan_id=ident,
+            n=1,
+            created_at=now,
+            author=author,
+            reason=reason,
+            summary={"created": ident},
+        )
+    )
+    conn.execute(
+        insert(plan).values(
+            id=ident,
+            subject_id=SUBJECT,
+            name=name,
+            method=method,
+            start=start,
+            end=end,
+            status=LEADING,
+            current_version=1,
+            updated_at=now,
+        )
+    )
 
 
 def summary(engine: Engine, plan_id: str | None = None) -> dict[str, Any] | None:
@@ -617,6 +641,7 @@ def session_row(
     slot: str | None = None,
     template: dict[str, Any] | None = None,
     layer: str | None = None,
+    origin: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """The id and stored row of one planned session, checked as every plan write checks
     it: one sport vocabulary, steps understood, a valid Garmin block, complete on its own.
@@ -651,10 +676,15 @@ def session_row(
         row["workout"]["template"] = made
     if layer:
         row["workout"]["layer"] = layer
+    if origin:
+        # Who wrote it, when not by hand (``CONCEPT``: an AI session's concept plan, #382),
+        # so the plan builder's merge does not take it for the athlete's own session.
+        row["workout"]["origin"] = origin
     return ident, row
 
 
 SEASON = "season"  # ``workout.layer`` of a session the season layer wrote (#229)
+CONCEPT = "concept"  # ``workout.origin`` of a session written through a concept plan (#382)
 
 
 def season_beyond(row: dict[str, Any], horizon_end: date) -> bool:

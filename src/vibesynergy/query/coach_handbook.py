@@ -192,10 +192,14 @@ def approval_index() -> dict[str, Any]:
         # #382: a concept changes nothing until it is submitted.
         "concept_plans": "vibesynergy_plan_concept_open, _write and _discard change nothing "
         "in the plan, for every role. vibesynergy_plan_concept_submit applies one revision: "
-        "the athlete's own agent at once; the primary AI coach when the concept carries the "
-        "athlete's request (requested_by_athlete) or with approval_id, else it stays a "
-        "concept; an advisory AI coach's concept stays a concept. Changes to agreements or "
-        "the athlete's own sessions become proposals unless his own agent submits.",
+        "the athlete's own agent at once; the primary AI coach with approval_id (taken only "
+        "when the revision applies); VibeSynergy's own AI coach when the concept's "
+        "request_ref is a comment or reply the athlete wrote; an app set as primary AI coach "
+        "that the athlete allowed to apply what he agreed to in the chat, with "
+        "athlete_confirmed and confirmation; else it stays a concept. An advisory AI coach's "
+        "concept stays a concept. Only the concept's author or the athlete's own agent "
+        "writes, submits or discards it. Changes to agreements or the athlete's own "
+        "sessions become proposals unless his own agent submits.",
         # #236: a grounded KB change from a trusted author needs no approval.
         "kb_grounded": "vibesynergy_kb_propose_change applies at once, for the athlete's own "
         "agent and the primary AI coach, when the athlete asked for it (requested_by_athlete "

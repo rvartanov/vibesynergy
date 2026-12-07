@@ -3,7 +3,10 @@
 ``plan_concept`` holds a staged plan for a date range that an AI session writes, checks and
 submits: the athlete's request and choices, and the weeks, targets and sessions it would
 change, in the shape a plan revision takes. It changes nothing in the plan, the calendar or
-a device until it is submitted as one plan revision (``revision_id``).
+a device until it is submitted as one plan revision (``revision_id``). It keeps who wrote
+it (``author``), the athlete's message its request rests on (``request_ref``), and the plan
+version and the range's rows when it was opened (``plan_version``, ``snapshot``), so a
+submit can say what changed in the plan since.
 
 ``proposal_id`` on ``kb_article_revision``, ``kb_rule_revision`` and ``kb_source_revision``
 names the knowledge-base proposal a version came from (null for a direct write). Existing
@@ -43,7 +46,9 @@ def upgrade() -> None:
         sa.Column("base", sa.String(), nullable=False),
         sa.Column("title", sa.String(), nullable=False),
         sa.Column("request", sa.Text(), nullable=True),
-        sa.Column("requested_by_athlete", sa.Boolean(), nullable=False),
+        sa.Column("request_ref", sa.String(), nullable=True),
+        sa.Column("plan_version", sa.Integer(), nullable=True),
+        sa.Column("snapshot", sa.JSON(), nullable=True),
         sa.Column("choices", sa.JSON(), nullable=True),
         sa.Column("items", sa.JSON(), nullable=False),
         sa.Column("author", sa.String(), nullable=False),

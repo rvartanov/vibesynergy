@@ -352,11 +352,13 @@ def stored(
     plan_id: str | None = None,
     chosen: dict[str, Any] | None = None,
     overlay: dict[str, list[dict[str, Any]]] | None = None,
+    new_plan: dict[str, Any] | None = None,
 ) -> StoredPlan:
     """The plan as the invariants read it. ``chosen``: the builder settings (default: as
     stored). ``overlay``: a revision's changes (``plan_revision.apply(dry_run=True)``), to
     read the plan as it would be once they are applied (a concept plan); nothing is
-    written. Reads only; LookupError when there is no plan."""
+    written. ``new_plan``: ``{"start", "end"}`` of plan ``plan_id`` when it is not made yet
+    (a concept that makes the first plan). Reads only; LookupError when there is no plan."""
     from sqlalchemy import select
 
     from vibesynergy.query import (
@@ -377,6 +379,8 @@ def stored(
     chosen = dict(plan_builder.chosen_settings(data_dir) if chosen is None else chosen)
     with engine.connect() as conn:
         head = conn.execute(select(plan).where(plan.c.id == plan_id)).mappings().first()
+        if head is None and new_plan is not None:
+            head = {"start": new_plan["start"], "end": new_plan["end"]}
         if head is None:
             raise LookupError(f"no plan {plan_id!r}")
         week_rows = [
@@ -1508,14 +1512,16 @@ def concept(
     start: date,
     end: date,
     ctx: Any = None,
+    plan_id: str | None = None,
+    new_plan: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The findings on a concept plan (#382): the plan as it would be once ``changes`` are
     applied, in the plan weeks from ``start`` to ``end``, and season-wide ones. Nothing is
-    written. LookupError without a plan."""
+    written. ``new_plan``: see ``stored``. LookupError without a plan."""
     from vibesynergy.query import plan_invariants
 
     ctx = ctx or plan_invariants.Context.load(engine)
-    found = stored(engine, data_dir, ctx=ctx, overlay=changes)
+    found = stored(engine, data_dir, ctx=ctx, plan_id=plan_id, overlay=changes, new_plan=new_plan)
     first, last = _monday(start.isoformat()), _monday(end.isoformat())
     numbers = sorted(n for monday, n in found.week_numbers.items() if first <= monday <= last)
     return plan_findings(found, ctx, weeks=(numbers[0], numbers[-1]) if numbers else (0, -1))

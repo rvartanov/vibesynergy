@@ -35,12 +35,18 @@ def register(kit: ToolKit) -> None:
         except (LookupError, ValueError) as exc:
             raise ToolError(str(exc)) from exc
 
+    def _who() -> dict[str, Any]:
+        """Who changes a concept: its author, or the athlete's own agent (any concept)."""
+        from vibesynergy.mcp import roles
+
+        return {"author": current_author() or "mcp", "own": roles.current(engine) == roles.OWN}
+
     @tool(WRITE, "plan.write")
     def vibesynergy_plan_concept_open(
         start: str,
         end: str,
         request: str | None = None,
-        requested_by_athlete: bool = False,
+        request_ref: str | None = None,
         choices: dict[str, Any] | None = None,
         start_from: Literal["stored", "empty"] = "stored",
         title: str | None = None,
@@ -52,13 +58,21 @@ def register(kit: ToolKit) -> None:
         round again until it meets the request, then show the preview
         (vibesynergy_plan_concept) and submit it (vibesynergy_plan_concept_submit) or keep it.
 
-        request: what was asked, in the athlete's own words (or comment:<id> of his
-        comment); requested_by_athlete=true when he asked for it himself. choices: the
-        preset choices of the request as given (sport, goal, days, anything). start_from:
-        "stored" (default) starts from the stored plan of the range, so only what you write
-        changes; "empty" starts blank, so every stored session of the range you do not
-        write again is taken out on submit (agreements and the athlete's own sessions stay).
-        Returns the concept with its id."""
+        request: what was asked, in the athlete's own words. request_ref: the athlete's own
+        message it rests on: comment:<id> (his comment on a change), reply:<id> (his reply
+        in the coach feed) or chat:<id>; a comment or reply must exist and be his, and its
+        text is the request when request is empty. choices: the preset choices of the
+        request as given (sport, goal, days, anything). start_from: "stored" (default)
+        starts from the stored plan of the range, so only what you write changes; "empty"
+        starts blank: on submit every planned session of the range after today that you do
+        not write is taken out, every week of the range that has not started keeps only the
+        fields you write (phase, kind, hours and note you do not write are cleared), and
+        every target of those weeks you do not write is taken out. With either, agreements,
+        the athlete's own sessions and what was added to the plan after you opened the
+        concept stay (the preview lists the latter under changed_since_open). Without a plan
+        yet the concept makes the first one when it is submitted. Only you (and the
+        athlete's own agent) write into, submit or discard the concept. Returns the concept
+        with its id."""
         found = _call(
             plan_concepts.open_concept,
             engine,
@@ -68,7 +82,7 @@ def register(kit: ToolKit) -> None:
             today=today(),
             title=title or "",
             request=request,
-            requested_by_athlete=requested_by_athlete,
+            request_ref=request_ref,
             choices=choices,
             base=start_from,
         )
@@ -81,6 +95,7 @@ def register(kit: ToolKit) -> None:
         sessions: list[dict[str, Any]] | None = None,
         weeks: list[dict[str, Any]] | None = None,
         targets: list[dict[str, Any]] | None = None,
+        drop: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Write weeks, targets and sessions into an open concept; nothing in the plan
         changes. Call it as often as you like: a week's fields add to what the concept has
@@ -98,8 +113,15 @@ def register(kit: ToolKit) -> None:
         workout method), or {"session_id", "remove": true} to take one out. weeks:
         {"monday", "note"?, "phase"?, "kind"?, "hours"?} (only what you give changes).
         targets: {"monday", "sport", "time_s"?, "distance_m"?, "load"?} (no values removes
-        it). Returns the concept and the revision it would be so far: per week what is
-        added, changed, moved or taken out (with session ids), and the counts."""
+        it). drop: forget the concept's own change, so the stored plan stays as it is
+        there: {"session_id"} (a session the concept adds, changes or takes out),
+        {"monday"} (its fields for that week) or {"monday", "sport"} (its target). That is
+        not the same as {"session_id", "remove": true}, which takes a stored session out of
+        the plan. Only the concept's author or the athlete's own agent writes into it.
+        Returns the concept and the revision it would be so far: per week what is added,
+        changed, moved or taken out (with session ids), the counts, and left_out (items
+        that moved into the past since they were written: they are left out, not
+        refused)."""
         return envelope(
             _call(
                 plan_concepts.write,
@@ -110,6 +132,8 @@ def register(kit: ToolKit) -> None:
                 sessions=sessions,
                 weeks=weeks,
                 targets=targets,
+                drop=drop,
+                **_who(),
             )
         )
 
@@ -125,9 +149,13 @@ def register(kit: ToolKit) -> None:
         written), weeks (per week what is added, changed, moved or taken out against the
         stored plan), counts, flags (what the revision's entry would say), ownership (the
         changes that touch an agreement or the athlete's own session: they become proposals
-        unless the athlete himself submits) and plan (the range as it would be: per week
-        phase, kind, hours, note and sessions). full=true adds every change with its state
-        before and after."""
+        unless the athlete himself submits), changed_since_open (what changed in the stored
+        plan of the range after the concept was opened, and what the submit does with it:
+        overwritten, removed, or kept when it was added later and the concept starts empty;
+        to tell the athlete, nothing blocks), left_out (items that moved into the past:
+        left out of the submit), first_plan (true when the submit makes the first plan) and
+        plan (the range as it would be: per week phase, kind, hours, note and sessions).
+        full=true adds every change with its state before and after."""
         if concept_id is None:
             return envelope(
                 {
@@ -156,7 +184,8 @@ def register(kit: ToolKit) -> None:
         check again; what cannot be met you say plainly with the reason. Per finding: id,
         where, found (en and nl), check, severity ("likely a problem" or "worth a look") and
         rests_on (the knowledge-base rule or the athlete's setting). not_checked lists what
-        did not run and why."""
+        did not run and why; left_out the items that moved into the past (not checked, not
+        submitted)."""
         return envelope(
             _call(
                 plan_concepts.check,
@@ -170,54 +199,97 @@ def register(kit: ToolKit) -> None:
 
     @tool(ICU_WRITE, "plan.write")
     def vibesynergy_plan_concept_submit(
-        concept_id: int, reason: str, approval_id: str | None = None
+        concept_id: int,
+        reason: str,
+        approval_id: str | None = None,
+        athlete_confirmed: bool = False,
+        confirmation: str | None = None,
     ) -> dict[str, Any]:
         """Apply an open concept as one plan revision, the way every revision applies: one
         plan version, one entry in the change log with per week before and after, a notice,
         undo for the whole revision (vibesynergy_plan_revision_revert) and room for the
         athlete's comment; intervals.icu and Garmin get it as for any revision. reason: why,
-        in a sentence or two for the athlete; it is the entry's text.
+        in a sentence or two for the athlete; it is the entry's text. Items that moved into
+        the past are left out (left_out); what changed in the plan since the concept was
+        opened is listed (changed_since_open). Without a plan this makes the first one.
 
-        Who applies it: the athlete's own agent at once; the primary AI coach at once when
-        the concept carries the athlete's own request (requested_by_athlete when it was
-        opened) or with approval_id (his approval); otherwise nothing changes and it stays a
-        concept for the athlete to apply himself (status concept). An advisory AI coach's
-        concept always stays a concept. Changes to an agreement or to a session the athlete
-        made himself are left out of the revision unless he submits himself: each becomes a
-        proposal he approves under Waiting for you (proposals). While a revision is running
-        nothing is submitted (status waiting): submit again when it ends."""
+        Who applies it at once: the athlete's own agent; the primary AI coach with
+        approval_id (his approval, taken only when the revision is applied); VibeSynergy's
+        own AI coach when the concept's request_ref is a comment or reply the athlete
+        wrote; an app set as primary AI coach when the athlete switched on "May apply plan
+        changes I agreed to in the chat" for it, with athlete_confirmed=true and
+        confirmation (his own words of yes). Otherwise nothing changes and it stays a
+        concept for the athlete to apply himself (status concept); an advisory AI coach's
+        concept always does. Only the concept's author or the athlete's own agent submits
+        it. Changes to an agreement or to a session the athlete made himself are left out
+        of the revision unless he submits himself: each becomes a proposal he approves
+        under Waiting for you (proposals). While a revision is running nothing is submitted
+        (status waiting): submit again when it ends."""
         from vibesynergy.coach_runner import replan
-        from vibesynergy.mcp import roles
-        from vibesynergy.query import plan_model, plan_proposals
+        from vibesynergy.mcp import identity, roles
+        from vibesynergy.query import chat_approval, plan_model, plan_proposals
 
         role = roles.current(engine)
         author = current_author() or "mcp"
+        client = identity.current_connection().client
         found = _call(plan_concepts.get, engine, concept_id)
         if found["status"] != plan_concepts.OPEN:
             raise ToolError(f"concept {concept_id} is {found['status']}: nothing to submit")
-        may = role == roles.OWN
-        if role == roles.PRIMARY:
-            if (approval_id or "").strip():
-                _call(plan_proposals.check_approval, engine, approval_id or "", author=author)
-                may = True
-            elif found.get("requested_by_athlete"):
-                may = True
-        if not may:
+        if role != roles.OWN and found["author"] != author:
+            raise ToolError(
+                f"concept {concept_id} was opened by another AI session: only that session or "
+                "the athlete's own agent submits it."
+            )
+        approval = None
+        audit = None
+        why = "own"
+        if role == roles.OWN:
+            pass
+        elif role == roles.PRIMARY and (approval_id or "").strip():
+            checked = _call(
+                plan_proposals.check_approval, engine, approval_id or "", author=author, take=False
+            )
+            approval, why = checked["reference"], "approval"
+        elif (
+            role == roles.PRIMARY
+            and client == roles.RUNNER_CLIENT
+            and plan_concepts.request_message(engine, found.get("request_ref")) is not None
+        ):
+            why = "request"
+            audit = {
+                "action": "plan.concept.apply",
+                "client_id": client,
+                "detail": {"concept": int(concept_id), "request_ref": found["request_ref"]},
+            }
+        elif (
+            role == roles.PRIMARY
+            and client != roles.RUNNER_CLIENT
+            and athlete_confirmed
+            and chat_approval.enabled(engine, client)
+        ):
+            try:
+                words = chat_approval.clean_confirmation(confirmation)
+            except chat_approval.ChatError as exc:
+                raise ToolError(str(exc)) from exc
+            if plan_proposals.is_yes(words):
+                why = "chat"
+                audit = {
+                    "action": "plan.chat_change.apply",
+                    "client_id": client,
+                    "detail": {"concept": int(concept_id), "confirmation": words},
+                }
+            else:
+                why = "not_yes"
+        else:
+            why = "none"
+        if why not in ("own", "approval", "request", "chat"):
             return envelope(
                 {
                     "status": "concept",
                     "written": False,
                     "concept_id": int(concept_id),
-                    "note": (
-                        "Kept as a concept: nothing changed in the plan. "
-                        + (
-                            "An advisory AI coach's concept is applied by the athlete."
-                            if role == roles.ADVISORY
-                            else "It applies at once when the athlete asked for it "
-                            "(open the concept with requested_by_athlete and his words) or "
-                            "with his approval_id; else he applies it himself."
-                        )
-                    ),
+                    "note": "Kept as a concept: nothing changed in the plan. "
+                    + _held_note(role, why),
                 }
             )
         running = replan.running(rt)
@@ -241,6 +313,8 @@ def register(kit: ToolKit) -> None:
             today=today(),
             horizon_end=_horizon_end(),
             own=role == roles.OWN,
+            approval=approval,
+            audit=audit,
         )
         proposals: list[dict[str, Any]] = []
         for name, arguments in out.pop("held_calls"):
@@ -293,5 +367,20 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_plan_concept_discard(concept_id: int) -> dict[str, Any]:
         """Set an open concept aside when the athlete does not want it (or a newer one
         replaces it). It stays listed as discarded and changed nothing in the plan. To keep
-        a concept for later, do nothing: it stays open."""
-        return envelope({"concept": _call(plan_concepts.discard, engine, concept_id)})
+        a concept for later, do nothing: it stays open. Only the concept's author or the
+        athlete's own agent discards it."""
+        return envelope({"concept": _call(plan_concepts.discard, engine, concept_id, **_who())})
+
+    def _held_note(role: str, why: str) -> str:
+        from vibesynergy.mcp import roles
+
+        if role == roles.ADVISORY:
+            return "An advisory AI coach's concept is applied by the athlete."
+        if why == "not_yes":
+            return "The confirmation does not read as an explicit yes from the athlete."
+        return (
+            "It applies at once with the athlete's approval_id, for VibeSynergy's own AI "
+            "coach when request_ref is his comment or reply, or for an app he allowed to "
+            "apply what he agreed to in the chat (athlete_confirmed and confirmation); else "
+            "he applies it himself."
+        )

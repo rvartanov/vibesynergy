@@ -1304,8 +1304,10 @@ ITEMS: tuple[Item, ...] = (
         "takes weeks, targets and sessions in the shapes of revision_tune; "
         "vibesynergy_plan_concept_check runs the plan checks on it as it would be; "
         "vibesynergy_plan_concept is the preview; vibesynergy_plan_concept_submit "
-        "applies it as one revision with undo (the primary AI coach on the athlete's "
-        "request or approval_id; agreements and his own sessions become proposals); "
+        "applies it as one revision with undo (the primary AI coach with approval_id, "
+        "VibeSynergy's own AI coach on the athlete's own comment or reply, an app he "
+        "allowed to apply what he agreed to in the chat; agreements and his own sessions "
+        "become proposals); "
         "vibesynergy_plan_concept_discard sets it aside. Nothing reaches the plan "
         "before the submit.",
     ),

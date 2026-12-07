@@ -19,9 +19,11 @@ The short "What changed" the portal shows after an update is in
   touching your plan, calendar or watch; applied, it is one plan revision with an entry,
   undo and room for your comment (new tools `vibesynergy_plan_concept_open`, `_write`,
   `_check`, `_submit`, `_discard` and `vibesynergy_plan_concept`). Agreements and sessions
-  you made yourself change only through a proposal. `vibesynergy_kb_rules` gives the text of
-  many rules in one call, `vibesynergy_kb_proposals` lists the knowledge-base proposals, and
-  each version of a text names the proposal it came from.
+  you made yourself change only through a proposal; a concept kept for later stays usable
+  (what moved into the past is left out, and the preview says what changed in the plan
+  since), and with no plan yet a concept makes the first one. `vibesynergy_kb_rules` gives
+  the text of many rules in one call, `vibesynergy_kb_proposals` lists the knowledge-base
+  proposals, and each version of a text names the proposal it came from.
 - Plan checks on any plan (#382, first step): the checks the plan builder runs on its own
   draft now also run on the plan as it is stored, whoever made it. An AI app reads them with
   the new tool `vibesynergy_plan_check` (the whole plan, a range of weeks or one revision),

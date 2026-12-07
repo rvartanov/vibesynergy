@@ -499,7 +499,8 @@ def rules(
 ) -> dict[str, Any]:
     """The active rules of the articles in use, with their text, in one call (#83): per
     rule ``id, text, grade, version, article`` (its slug) and ``updated_at``, without
-    history. ``ids``: these rules (an unknown or inactive one is listed in ``missing``);
+    history. ``ids``: these rules, in any case (an unknown or inactive one is listed in
+    ``missing``);
     ``article``: one article's slug (an older slug works); ``prefix``: ids that start with
     it (``HRV`` for HRV-1..n). The filters combine; none returns every active rule. Sorted
     by id, at most ``RULES_LIMIT``."""
@@ -511,7 +512,7 @@ def rules(
     )
     wanted = list(dict.fromkeys(" ".join(str(i).split()) for i in ids or []))
     if ids is not None:
-        query = query.where(kb_rule.c.id.in_(wanted or [""]))
+        query = query.where(func.upper(kb_rule.c.id).in_([i.upper() for i in wanted] or [""]))
     if article:
         query = query.where(kb_article.c.slug == canonical_slug(_slug(article)))
     if prefix:
@@ -530,8 +531,11 @@ def rules(
         }
         for r in rows[:RULES_LIMIT]
     ]
-    seen = {r["id"] for r in found}
-    out: dict[str, Any] = {"rules": found, "missing": [i for i in wanted if i not in seen]}
+    seen = {r["id"].upper() for r in found}
+    out: dict[str, Any] = {
+        "rules": found,
+        "missing": [i for i in wanted if i.upper() not in seen],
+    }
     if len(rows) > RULES_LIMIT:
         out["truncated"] = True
     return out

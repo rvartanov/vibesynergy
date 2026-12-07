@@ -300,10 +300,10 @@ favicon of the connector's site instead, is up to the app.
   and keeps every older one; `revert_to` copies an older article version forward.
   `vibesynergy_kb_rules(ids, article, prefix)` (`read`) gives the text of many rules in one
   call: per active rule of an article in use `id`, `text`, `grade`, `version`, `article`
-  (its slug) and `updated_at`, without history. `ids` lists rules (an unknown or inactive
-  one is named in `missing`, not an error), `article` is one article's slug, `prefix` the
-  start of the ids (`HRV` for HRV-1..n); filters combine, none gives every active rule,
-  sorted by id, at most 200 (`truncated` when there were more).
+  (its slug) and `updated_at`, without history. `ids` lists rules, in any case (an unknown
+  or inactive one is named in `missing`, not an error), `article` is one article's slug,
+  `prefix` the start of the ids (`HRV` for HRV-1..n); filters combine, none gives every
+  active rule, sorted by id, at most 200 (`truncated` when there were more).
   `vibesynergy_kb_proposals(status, target, limit=20)` (`read`) lists the proposals, newest
   first: `id`, `kind`, `target`, `base_version`, `status` (`pending`, `approved`, `applied`,
   `rejected`, `superseded`), `author`, `created_at`, `decided_at`, `decided_by`,
@@ -1489,12 +1489,21 @@ its items in the shape a revision takes (`query/plan_concepts.py`); the preview 
 check work on the plan as it would be once applied, without writing it.
 
 - `vibesynergy_plan_concept_open` *(scope `plan.write`)*: `start`, `end` (days after
-  today, at most 400 days), `request` (what was asked: the athlete's words, or
-  `comment:<id>` of his comment), `requested_by_athlete`, `choices` (the preset choices of
-  the request, an object), `start_from` (`stored`, default: only what is written changes;
-  `empty`: every stored session of the range that the concept does not write again is
-  taken out on submit, except agreements and the athlete's own sessions), `title`. Returns
-  `concept` with its `id`. At most 20 concepts are open at a time.
+  today, at most 400 days), `request` (what was asked, in the athlete's words),
+  `request_ref` (the athlete's own message it rests on: `comment:<id>` of his comment on a
+  change, `reply:<id>` of his reply in the coach feed, or `chat:<id>`; a comment or reply
+  must exist and be his, and its text is the request when `request` is empty; a chat
+  reference is kept but not verified yet), `choices` (the preset choices of the request, an
+  object), `start_from`, `title`. `start_from` `stored` (default): only what is written
+  changes. `empty`: on submit every planned session of the range after today that the
+  concept does not write is taken out, every week of the range that has not started keeps
+  only the fields the concept writes (phase, kind, hours and note it does not write are
+  cleared), and every target of those weeks it does not write is taken out. Either way
+  agreements, sessions the athlete made himself and what was added to the plan after the
+  concept was opened stay. The concept records its author, the plan version and the
+  range's sessions, weeks and targets at that moment. Without a plan the concept is for
+  the first plan, made when it is submitted. Returns `concept` with its `id`. At most 20
+  concepts are open at a time.
 - `vibesynergy_plan_concept_write` *(scope `plan.write`)*: `concept_id`, `sessions`,
   `weeks`, `targets` in the shapes of `vibesynergy_revision_tune`. A week's fields add to
   what the concept has for that week; a target or a session replaces the concept's one with
@@ -1502,37 +1511,59 @@ check work on the plan as it would be once applied, without writing it.
   out, or drops one the concept added. A new session gets its id here (in `weeks[].added`).
   Every item lies in the concept's range and is checked as a plan write is (steps
   understood, complete on its own, not on or before today); the concept is kept only when
-  all of it can be applied. Returns `concept`, `counts` and `weeks` (per week added,
-  changed, moved, removed).
+  all of it can be applied. `drop` forgets the concept's own change, so the stored plan
+  stays as it is there: `{session_id}`, `{monday}` (its fields for that week) or
+  `{monday, sport}` (its target); that differs from `{session_id, remove: true}`, which
+  takes a stored session out. Only the concept's author or the athlete's own agent writes
+  into it. Returns `concept`, `counts`, `weeks` (per week added, changed, moved, removed)
+  and `left_out`.
 - `vibesynergy_plan_concept` *(scope `read`)*: without `concept_id` the concepts
   (`status` `open` by default, or `submitted`, `discarded`, `all`), newest first, without
   their items. With `concept_id` the preview: `concept` (request, choices, `items`),
   `weeks` and `counts` (the revision it would be against the stored plan), `flags` (what
   the revision's entry would say), `ownership` (changes that touch an agreement or a
-  session the athlete made himself, each with `why` `agreement` or `own_session`) and
-  `plan` (the range as it would be: per week `phase`, `kind`, `hours`, `note` and its
-  sessions). `full=true` adds `changes` with every state before and after.
+  session the athlete made himself, each with `why` `agreement` or `own_session`),
+  `changed_since_open` (stored sessions, weeks and targets of the range changed or added
+  after the concept was opened, each with `effect`: `overwritten` or `removed` by the
+  submit, or `kept` when it was added later and the concept starts empty; to inform, it
+  blocks nothing), `left_out` (items that moved into the past since they were written:
+  sessions on or before today, weeks that ended; left out of the submit, not refused),
+  `first_plan` (the submit makes the first plan) and `plan` (the range as it would be: per
+  week `phase`, `kind`, `hours`, `note` and its sessions). `full=true` adds `changes` with
+  every state before and after.
 - `vibesynergy_plan_concept_check` *(scope `read`)*: the findings of
   `vibesynergy_plan_check` on the plan as it would be once the concept is applied, in the
-  concept's weeks and season-wide, in the same shape, plus `concept_id` and
-  `counts_changed`. Information only, never a refusal.
+  concept's weeks and season-wide, in the same shape, plus `concept_id`, `counts_changed`
+  and `left_out`. Information only, never a refusal.
 - `vibesynergy_plan_concept_submit` *(scope `plan.write`)*: `concept_id`, `reason` (the
-  entry's text for the athlete), `approval_id`. It applies as one plan revision through the
+  entry's text for the athlete), `approval_id`, `athlete_confirmed`, `confirmation`. It
+  applies as one plan revision through the
   same path as every revision (`plan_revision.apply`): one plan version, cause `build` with
   the concept id and the request, the change-log entry and notice, undo with
   `vibesynergy_plan_revision_revert`, comments, and the copy to intervals.icu and Garmin as
-  for any revision. The athlete's own agent applies at once; the primary AI coach applies at
-  once when the concept was opened with `requested_by_athlete`, or with `approval_id`;
-  otherwise, and always for an advisory AI coach, nothing changes and the answer is
-  `status: concept` (the athlete applies it himself). Unless the athlete's own agent
+  for any revision. Who applies at once: the athlete's own agent; the primary AI coach with
+  `approval_id` (the approval is taken only when the revision is applied, not when the
+  submit waits or fails); VibeSynergy's own AI coach (`coach-runner`) when the concept's
+  `request_ref` is a comment or reply the athlete wrote; an app set as primary AI coach
+  when the athlete switched on "May apply plan changes I agreed to in the chat" for it and
+  the call carries `athlete_confirmed=true` and his words of yes in `confirmation`
+  (audited as `plan.chat_change.apply`). Otherwise, and always for an advisory AI coach,
+  nothing changes and the answer is `status: concept` (the athlete applies it himself).
+  Only the concept's author or the athlete's own agent submits it. The concept is marked
+  submitted in the revision's own transaction while it is still open, so it makes one
+  revision at most; without a plan the first one is made in that transaction (undoing the
+  revision leaves it empty). Items that moved into the past are left out (`left_out`).
+  Sessions it writes carry `workout.origin` `concept`, so they never count as the
+  athlete's own later. Unless the athlete's own agent
   submits, a change to an agreement or to a session the athlete made himself is left out of
   the revision and stored as a proposal for the matching plan tool (`proposals`, each with
   `proposal_id` and `link`). While a revision runs nothing is submitted (`status: waiting`).
   Returns `status` (`applied` or `nothing_changed`), `revision`, `version`, `counts`,
-  `held` (counts), `held_changes`, `flags`, `weeks`, `proposals`.
+  `held` (counts), `held_changes`, `left_out`, `changed_since_open`, `flags`, `weeks`,
+  `proposals`.
 - `vibesynergy_plan_concept_discard` *(scope `plan.write`)*: `concept_id`; the concept
-  stays listed as `discarded` and changed nothing. Keeping a concept for later needs no
-  call: it stays open.
+  stays listed as `discarded` and changed nothing. Only its author or the athlete's own
+  agent discards it. Keeping a concept for later needs no call: it stays open.
 
 #### `vibesynergy_revision_comment` *(scope `coach.write`)*
 Add a comment to a revision; it changes nothing in the plan.

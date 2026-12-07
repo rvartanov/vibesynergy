@@ -6,20 +6,26 @@ the weeks, targets and sessions it would change, in the shape a plan revision ta
 mirror or a device until it is submitted.
 
 - ``open_concept``: a concept for a range, starting from the stored plan (``stored``: only
-  what is written changes) or empty (``empty``: every stored session of the range that the
-  concept does not keep is taken out on submit; agreements and the athlete's own sessions
-  stay).
-- ``write``: weeks, targets and sessions into the concept; each write is checked as a plan
-  write is (steps understood, complete on its own, not in the past), never coached.
+  what is written changes) or empty (``empty``: see ``_inputs``). It records its author,
+  the plan version and the range's rows at that moment, and the athlete's message its
+  request rests on (``request_ref``). Without a plan the submit makes the first one.
+- ``write``: weeks, targets and sessions into the concept, or ``drop`` to forget the
+  concept's own change to one; each write is checked as a plan write is (steps understood,
+  complete on its own, not in the past), never coached. Only the concept's author or the
+  athlete's own agent writes into it or discards it.
 - ``preview``: the concept against the stored plan, as the revision it would be (per week
-  before and after, every change, the flags its entry would carry) and the plan of the
+  before and after, every change, the flags its entry would carry), what changed in the
+  plan since it was opened, what moved into the past and is left out, and the plan of the
   range as it would be.
 - ``check``: the plan checks (``plan_checks``) on the plan as it would be once applied:
   findings that inform, never a refusal.
 - ``submit``: one plan revision through ``plan_revision.apply`` (log entry, notice, undo
   and comments as every revision). Agreements and the athlete's own sessions keep the
   existing ownership rule: unless the athlete himself submits, their changes are left out
-  of the revision and returned as plan tool calls for the tool to store as proposals.
+  of the revision and returned as plan tool calls for the tool to store as proposals. The
+  concept is marked submitted in the revision's own transaction (one revision per concept).
+  Sessions it writes carry ``workout.origin`` ``concept``, so they never count as the
+  athlete's own later.
 - ``discard``: the concept is set aside; it stays listed as discarded.
 
 Nothing here decides what the plan should be: the AI session does, with the athlete.
@@ -27,6 +33,7 @@ Nothing here decides what the plan should be: the AI session does, with the athl
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
@@ -34,7 +41,15 @@ from sqlalchemy import Engine, insert, select, update
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import plan_model, plan_revision
-from vibesynergy.store.schema import plan_concept, plan_session, plan_week
+from vibesynergy.store.schema import (
+    audit_log,
+    plan,
+    plan_concept,
+    plan_session,
+    plan_target,
+    plan_week,
+)
+from vibesynergy.store.schema import plan_revision as revision_table
 
 OPEN, SUBMITTED, DISCARDED = "open", "submitted", "discarded"
 STATUSES = (OPEN, SUBMITTED, DISCARDED)
@@ -44,6 +59,9 @@ MAX_DAYS = 400  # a season and a bit
 TITLE_LIMIT = 200
 REQUEST_LIMIT = 4000
 CHOICES_LIMIT = 8000
+# A concept opened before there is a plan makes the first one when it is submitted.
+FIRST_PLAN_NAME = "Training plan"
+FIRST_PLAN_ID = "training-plan"
 
 
 class ConceptError(ValueError):
@@ -200,6 +218,110 @@ def listing(engine: Engine, status: str | None = OPEN, limit: int = 20) -> list[
     return out
 
 
+# --- the athlete's own message behind a request --------------------------------------------------
+
+
+def _comment_text(engine: Engine, number: int) -> str | None:
+    """The text of the athlete's own comment on a change (``author`` user), else None."""
+    from vibesynergy.store.schema import change_comment
+
+    with engine.connect() as conn:
+        return conn.execute(
+            select(change_comment.c.text).where(
+                change_comment.c.id == number, change_comment.c.author == "user"
+            )
+        ).scalar()
+
+
+def _reply_text(engine: Engine, number: int) -> str | None:
+    """The text of the athlete's own reply in the coach feed (``author`` user), else None."""
+    from vibesynergy.store.schema import coach_reply
+
+    with engine.connect() as conn:
+        return conn.execute(
+            select(coach_reply.c.text).where(
+                coach_reply.c.id == number, coach_reply.c.author == "user"
+            )
+        ).scalar()
+
+
+# How each kind of ``request_ref`` is checked: the message must exist and be the athlete's.
+# ``chat:<id>`` (the chat window, #382 step 3) has no stored messages yet: add its check
+# here once it has; until then a chat reference is kept but not verified.
+VERIFY: dict[str, Callable[[Engine, int], str | None]] = {
+    "comment": _comment_text,
+    "reply": _reply_text,
+}
+REF_KINDS = ("comment", "reply", "chat")
+
+
+def _ref(value: Any) -> str | None:
+    text = "".join(str(value or "").split())
+    if not text:
+        return None
+    kind, _, number = text.partition(":")
+    if kind not in REF_KINDS or not number.isdigit():
+        raise ConceptError(
+            "request_ref points at the athlete's own message: comment:<id>, reply:<id> or "
+            f"chat:<id>, got {value!r}"
+        )
+    return f"{kind}:{int(number)}"
+
+
+def request_message(engine: Engine, ref: str | None) -> dict[str, Any] | None:
+    """The athlete's own message a ``request_ref`` points at, checked: ``{"ref", "text"}``
+    when it exists and he wrote it; None when it cannot be checked (a kind without a check
+    yet, such as ``chat``) or is not his."""
+    if not ref:
+        return None
+    kind, _, number = ref.partition(":")
+    check = VERIFY.get(kind)
+    if check is None or not number.isdigit():
+        return None
+    text = check(engine, int(number))
+    return None if text is None else {"ref": ref, "text": " ".join(str(text).split())}
+
+
+# --- opening ------------------------------------------------------------------------------------
+
+
+def _snapshot(engine: Engine, plan_id: str, first: date, last: date) -> dict[str, Any]:
+    """What the stored plan has in the range now: planned session ids, week numbers and
+    targets (``[week, sport]``). A submit leaves what was added later alone."""
+    monday = _monday(first)
+    with engine.connect() as conn:
+        sessions = [
+            r[0]
+            for r in conn.execute(
+                select(plan_session.c.id).where(
+                    plan_session.c.plan_id == plan_id,
+                    plan_session.c.status == "planned",
+                    plan_session.c.date >= first,
+                    plan_session.c.date <= last,
+                )
+            )
+        ]
+        weeks = [
+            r[0]
+            for r in conn.execute(
+                select(plan_week.c.n).where(
+                    plan_week.c.plan_id == plan_id,
+                    plan_week.c.monday >= monday,
+                    plan_week.c.monday <= last,
+                )
+            )
+        ]
+        targets = [
+            [r[0], r[1]]
+            for r in conn.execute(
+                select(plan_target.c.week, plan_target.c.sport).where(
+                    plan_target.c.plan_id == plan_id, plan_target.c.week.in_(weeks or [-1])
+                )
+            )
+        ]
+    return {"sessions": sorted(sessions), "weeks": sorted(weeks), "targets": sorted(targets)}
+
+
 def open_concept(
     engine: Engine,
     *,
@@ -209,16 +331,16 @@ def open_concept(
     today: date,
     title: str = "",
     request: str | None = None,
-    requested_by_athlete: bool = False,
+    request_ref: str | None = None,
     choices: dict[str, Any] | None = None,
     base: str = STORED,
 ) -> dict[str, Any]:
-    """A new concept for ``start``..``end`` (days after today). ``request``: what was asked,
-    in the athlete's words when ``requested_by_athlete`` (or ``comment:<id>`` of his
-    comment); ``choices``: the preset choices of the request, as given."""
+    """A new concept for ``start``..``end`` (days after today). ``request``: what was
+    asked; ``request_ref``: the athlete's own message it rests on (``comment:<id>``,
+    ``reply:<id>``, ``chat:<id>``; a comment or reply must exist and be his, and gives the
+    request's words when ``request`` is empty); ``choices``: the preset choices of the
+    request, as given. Without a plan the concept makes the first one when it is submitted."""
     import json
-
-    from vibesynergy.query import plan_changes
 
     first, last = _day(start, "start"), _day(end, "end")
     if last < first:
@@ -229,23 +351,31 @@ def open_concept(
         raise ConceptError(f"a concept covers at most {MAX_DAYS} days")
     if base not in (STORED, EMPTY):
         raise ConceptError(f"start_from is {STORED} or {EMPTY}")
-    plan_id = plan_model.current_plan_id(engine)
-    if not plan_id:
-        raise ConceptError("there is no plan yet: create one with `vibesynergy plan create`")
     if choices is not None and not isinstance(choices, dict):
         raise ConceptError("choices is an object")
     if choices is not None and len(json.dumps(choices, default=str)) > CHOICES_LIMIT:
         raise ConceptError(f"choices are at most {CHOICES_LIMIT} characters as JSON")
-    if requested_by_athlete:
-        try:
-            words = plan_changes.request_text(engine, True, request)
-        except plan_changes.ChangeError as exc:
-            raise ConceptError(str(exc).replace("request_ref", "request")) from None
-    else:
-        words = " ".join(str(request or "").split())[:REQUEST_LIMIT] or None
+    ref = _ref(request_ref)
+    words = " ".join(str(request or "").split())[:REQUEST_LIMIT] or None
+    if ref and ref.partition(":")[0] in VERIFY:
+        message = request_message(engine, ref)
+        if message is None:
+            raise ConceptError(f"request_ref {ref}: there is no such message from the athlete")
+        words = words or message["text"][:REQUEST_LIMIT]
     label = " ".join(str(title or "").split())[:TITLE_LIMIT] or (
         f"Concept {first.isoformat()} to {last.isoformat()}"
     )
+    plan_id = plan_model.current_plan_id(engine)
+    version: int | None = None
+    snapshot: dict[str, Any] = {"sessions": [], "weeks": [], "targets": []}
+    if plan_id:
+        with engine.connect() as conn:
+            version = conn.execute(
+                select(plan.c.current_version).where(plan.c.id == plan_id)
+            ).scalar()
+        snapshot = _snapshot(engine, plan_id, first, last)
+    else:
+        plan_id = FIRST_PLAN_ID  # made by the submit, in the revision's transaction
     now = utc_now()
     with engine.begin() as conn:
         count = len(
@@ -263,7 +393,9 @@ def open_concept(
                 base=base,
                 title=label,
                 request=words,
-                requested_by_athlete=bool(requested_by_athlete),
+                request_ref=ref,
+                plan_version=version,
+                snapshot=snapshot,
                 choices=choices,
                 items=_empty_items(),
                 author=author,
@@ -275,27 +407,61 @@ def open_concept(
     return get(engine, int(ident))
 
 
-def _open(engine: Engine, concept_id: int) -> dict[str, Any]:
+def _plan_exists(engine: Engine, plan_id: str) -> bool:
+    with engine.connect() as conn:
+        return conn.execute(select(plan.c.id).where(plan.c.id == plan_id)).first() is not None
+
+
+def _new_plan(engine: Engine, concept: dict[str, Any]) -> dict[str, Any] | None:
+    """The first plan a concept makes when it is submitted (no plan yet), else None."""
+    if _plan_exists(engine, concept["plan_id"]):
+        return None
+    return {
+        "name": FIRST_PLAN_NAME,
+        "start": date.fromisoformat(concept["start"]),
+        "end": date.fromisoformat(concept["end"]),
+    }
+
+
+def _open(
+    engine: Engine, concept_id: int, *, author: str | None = None, own: bool = True
+) -> dict[str, Any]:
+    """An open concept of the current plan (or of the first plan it makes). ``author``
+    and ``own``: who changes it; only its author or the athlete's own agent may."""
     found = get(engine, concept_id)
     if found["status"] != OPEN:
         raise ConceptError(f"concept {concept_id} is {found['status']}: it is not changed")
-    if found["plan_id"] != plan_model.current_plan_id(engine):
+    current = plan_model.current_plan_id(engine)
+    if current != found["plan_id"] and not (current is None and found["plan_version"] is None):
         raise ConceptError(f"concept {concept_id} belongs to a plan that is no longer current")
+    if not own and author is not None and author != found["author"]:
+        raise ConceptError(
+            f"concept {concept_id} was opened by another AI session: only that session or "
+            "the athlete's own agent changes it. Open your own concept instead."
+        )
     return found
 
 
-def _stored_ids(engine: Engine, plan_id: str, ids: list[str]) -> set[str]:
+def _stored_sessions(engine: Engine, plan_id: str, ids: list[str]) -> dict[str, dict[str, Any]]:
     if not ids:
-        return set()
+        return {}
     with engine.connect() as conn:
         return {
-            r[0]
+            r["id"]: dict(r)
             for r in conn.execute(
-                select(plan_session.c.id).where(
+                select(plan_session.c.id, plan_session.c.date, plan_session.c.status).where(
                     plan_session.c.plan_id == plan_id, plan_session.c.id.in_(ids)
                 )
-            )
+            ).mappings()
         }
+
+
+def _past_session(day: date | None, stored: dict[str, Any] | None, today: date) -> bool:
+    return (day is not None and day <= today) or (stored is not None and stored["date"] <= today)
+
+
+def _ended(monday: date, today: date) -> bool:
+    return monday + timedelta(days=6) < today
 
 
 def write(
@@ -307,13 +473,19 @@ def write(
     sessions: list[dict[str, Any]] | None = None,
     weeks: list[dict[str, Any]] | None = None,
     targets: list[dict[str, Any]] | None = None,
+    drop: list[dict[str, Any]] | None = None,
+    author: str | None = None,
+    own: bool = True,
 ) -> dict[str, Any]:
     """Weeks, targets and sessions into a concept (the shapes of ``parse_items``). A week's
     fields add to what the concept has for that week; a target or session replaces the
     concept's one with the same week and sport or id. A new session gets its id here, so a
-    later write can change or take it out. Every item lies in the concept's range. The
-    whole concept is checked as the revision would check it before it is kept."""
-    found = _open(engine, concept_id)
+    later write can change or take it out. Every item lies in the concept's range and after
+    today. ``drop``: forget the concept's own change to a session (``session_id``), a week
+    (``monday``) or a target (``monday`` and ``sport``): the stored plan stays as it is
+    there. The whole concept is checked as the revision would check it before it is kept.
+    Only the concept's author or the athlete's own agent (``own``) writes into it."""
+    found = _open(engine, concept_id, author=author, own=own)
     first, last = date.fromisoformat(found["start"]), date.fromisoformat(found["end"])
     plan_id = found["plan_id"]
     new_sessions, new_weeks, new_targets = parse_items(
@@ -329,31 +501,62 @@ def write(
             )
 
     week_list = [dict(w) for w in items.get("weeks") or []]
+    target_list = [dict(t) for t in items.get("targets") or []]
+    session_list = [dict(s) for s in items.get("sessions") or []]
+    for raw in drop or []:
+        if not isinstance(raw, dict):
+            raise ConceptError("each drop is an object")
+        if raw.get("session_id"):
+            ident = str(raw["session_id"])
+            kept = [s for s in session_list if s["id"] != ident]
+            if len(kept) == len(session_list):
+                raise ConceptError(f"the concept has no change to session {ident!r}")
+            session_list = kept
+        elif raw.get("monday") and raw.get("sport"):
+            key = (_monday(_day(raw["monday"], "monday")).isoformat(), str(raw["sport"]).lower())
+            kept = [t for t in target_list if (t["monday"], t["sport"]) != key]
+            if len(kept) == len(target_list):
+                raise ConceptError(f"the concept has no target for {key[1]} in week {key[0]}")
+            target_list = kept
+        elif raw.get("monday"):
+            monday = _monday(_day(raw["monday"], "monday")).isoformat()
+            kept = [w for w in week_list if w["monday"] != monday]
+            if len(kept) == len(week_list):
+                raise ConceptError(f"the concept has no change to the week of {monday}")
+            week_list = kept
+        else:
+            raise ConceptError('a drop is {"session_id"}, {"monday"} or {"monday", "sport"}')
     by_monday = {w["monday"]: w for w in week_list}
     for item in new_weeks:
         monday = _monday(item["monday"])
         inside(monday, "the week of")
+        if _ended(monday, today):
+            raise ConceptError(f"the week of {monday.isoformat()} has ended: never changed")
         stored = by_monday.get(monday.isoformat())
         if stored is None:
             stored = {"monday": monday.isoformat()}
             by_monday[monday.isoformat()] = stored
             week_list.append(stored)
         stored.update({k: v for k, v in item.items() if k != "monday"})
-    target_list = [dict(t) for t in items.get("targets") or []]
     for item in new_targets:
         monday = _monday(item["monday"])
         inside(monday, "the week of")
+        if _ended(monday, today):
+            raise ConceptError(f"the week of {monday.isoformat()} has ended: never changed")
         key = (monday.isoformat(), str(item["sport"]).strip().lower())
         target_list = [t for t in target_list if (t["monday"], t["sport"]) != key]
         target_list.append(_stored_item({**item, "monday": monday, "sport": key[1]}))
-    session_list = [dict(s) for s in items.get("sessions") or []]
-    stored_ids = _stored_ids(engine, plan_id, [str(i["id"]) for i in new_sessions if i.get("id")])
+    stored_rows = _stored_sessions(
+        engine, plan_id, [str(i["id"]) for i in new_sessions if i.get("id")]
+    )
     for item in new_sessions:
+        ident = item.get("id")
+        if _past_session(item.get("date"), stored_rows.get(ident or ""), today):
+            raise ConceptError(f"session {ident or item['date']} is on or before today")
         if item.get("remove"):
-            ident = item["id"]
             mine = any(s["id"] == ident and not s.get("remove") for s in session_list)
             session_list = [s for s in session_list if s["id"] != ident]
-            if ident in stored_ids:
+            if ident in stored_rows:
                 session_list.append({"id": ident, "remove": True})
             elif not mine:
                 raise ConceptError(f"no session {ident!r} in the plan or the concept")
@@ -374,9 +577,11 @@ def write(
         session_list = [s for s in session_list if s["id"] != ident]
         session_list.append(_stored_item({**item, "id": ident}))
     updated = {"weeks": week_list, "targets": target_list, "sessions": session_list}
-    # The whole concept as the revision would be: a past day, an ended week or a session of
-    # another plan is said now, not at submit.
-    diff = _diff({**found, "items": updated}, engine, today=today, horizon_end=horizon_end)
+    # The whole concept as the revision would be: a session of another plan is said now,
+    # not at submit.
+    found = {**found, "items": updated}
+    inputs = _inputs(engine, found, today)
+    diff = _diff(found, engine, inputs, today=today, horizon_end=horizon_end)
     with engine.begin() as conn:
         conn.execute(
             update(plan_concept)
@@ -387,82 +592,301 @@ def write(
         "concept": {k: v for k, v in get(engine, concept_id).items() if k != "items"},
         "counts": diff["counts"],
         "weeks": diff["weeks"],
+        "left_out": inputs["left_out"],
     }
 
 
 # --- the concept as a revision ------------------------------------------------------------------
 
 
-def _implicit_removals(
-    engine: Engine, concept: dict[str, Any], today: date, mentioned: set[str]
-) -> list[dict[str, Any]]:
-    """For a concept that starts empty: the stored planned sessions of its range (after
-    today) it does not mention, to take out. Agreements and the athlete's own sessions stay
-    (the same rule as the plan builder's merge)."""
-    if concept["base"] != EMPTY:
-        return []
-    first = max(date.fromisoformat(concept["start"]), today + timedelta(days=1))
+def _range_rows(engine: Engine, concept: dict[str, Any], today: date) -> dict[str, Any]:
+    """The stored plan of the concept's range that a concept starting empty clears: planned
+    sessions after today, and weeks (with their targets) that have not started."""
+    plan_id = concept["plan_id"]
+    first = date.fromisoformat(concept["start"])
     last = date.fromisoformat(concept["end"])
     with engine.connect() as conn:
-        rows = [
+        sessions = [
             dict(r)
             for r in conn.execute(
                 select(plan_session).where(
-                    plan_session.c.plan_id == concept["plan_id"],
+                    plan_session.c.plan_id == plan_id,
                     plan_session.c.status == "planned",
-                    plan_session.c.date >= first,
+                    plan_session.c.date >= max(first, today + timedelta(days=1)),
                     plan_session.c.date <= last,
                 )
             ).mappings()
         ]
-    agreed, methods = _ownership(engine, concept["plan_id"])
-    return [
-        {"id": r["id"], "remove": True}
-        for r in rows
-        if r["id"] not in mentioned and _protected_session(engine, r, agreed, methods) is None
-    ]
+        weeks = [
+            dict(r)
+            for r in conn.execute(
+                select(plan_week).where(
+                    plan_week.c.plan_id == plan_id,
+                    plan_week.c.monday >= _monday(first),
+                    plan_week.c.monday > today,
+                    plan_week.c.monday <= last,
+                )
+            ).mappings()
+        ]
+        targets = [
+            dict(r)
+            for r in conn.execute(
+                select(plan_target).where(
+                    plan_target.c.plan_id == plan_id,
+                    plan_target.c.week.in_([w["n"] for w in weeks] or [-1]),
+                )
+            ).mappings()
+        ]
+    return {"sessions": sessions, "weeks": weeks, "targets": targets}
 
 
-def _inputs(
-    engine: Engine, concept: dict[str, Any], today: date
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """The concept's items as ``plan_revision.apply`` takes them."""
+def _inputs(engine: Engine, concept: dict[str, Any], today: date) -> dict[str, Any]:
+    """The concept's items as ``plan_revision.apply`` takes them (``weeks``, ``targets``,
+    ``sessions``), with ``left_out``: items that moved into the past since they were
+    written (a session on or before today, a week that ended), and ``kept``: for a concept
+    that starts empty, the stored rows of its range it leaves alone because they were added
+    after it was opened.
+
+    Starting empty (``base`` empty) means, for the range: every planned session after today
+    the concept does not write is taken out; every week that has not started gets exactly
+    the concept's fields (the rest cleared); every target of those weeks the concept does
+    not write is taken out. Agreements, the athlete's own sessions and what was added after
+    the concept was opened stay."""
     items = concept["items"]
-    weeks = [{**w, "monday": date.fromisoformat(w["monday"])} for w in items.get("weeks") or []]
-    targets = [{**t, "monday": date.fromisoformat(t["monday"])} for t in items.get("targets") or []]
-    sessions = [
-        s if s.get("remove") else {**s, "date": date.fromisoformat(s["date"])}
-        for s in items.get("sessions") or []
-    ]
-    sessions += _implicit_removals(engine, concept, today, {s["id"] for s in sessions})
-    return weeks, targets, sessions
+    left_out: list[dict[str, Any]] = []
+    weeks: list[dict[str, Any]] = []
+    for w in items.get("weeks") or []:
+        monday = date.fromisoformat(w["monday"])
+        if _ended(monday, today):
+            left_out.append({"kind": "week", "monday": w["monday"], "why": "the week has ended"})
+            continue
+        weeks.append({**w, "monday": monday})
+    targets: list[dict[str, Any]] = []
+    for t in items.get("targets") or []:
+        monday = date.fromisoformat(t["monday"])
+        if _ended(monday, today):
+            left_out.append(
+                {
+                    "kind": "target",
+                    "monday": t["monday"],
+                    "sport": t["sport"],
+                    "why": "the week has ended",
+                }
+            )
+            continue
+        targets.append({**t, "monday": monday})
+    raw_sessions = items.get("sessions") or []
+    stored = _stored_sessions(engine, concept["plan_id"], [str(s["id"]) for s in raw_sessions])
+    sessions: list[dict[str, Any]] = []
+    for s in raw_sessions:
+        day = None if s.get("remove") else date.fromisoformat(s["date"])
+        if _past_session(day, stored.get(s["id"]), today):
+            left_out.append(
+                {
+                    "kind": "session",
+                    "id": s["id"],
+                    "date": (day or stored[s["id"]]["date"]).isoformat(),
+                    "why": "on or before today",
+                }
+            )
+            continue
+        if s.get("remove"):
+            sessions.append(s)
+        else:
+            sessions.append({**s, "date": day, "origin": plan_model.CONCEPT})
+    kept: list[dict[str, Any]] = []
+    if concept["base"] == EMPTY:
+        _empty_base(engine, concept, today, raw_sessions, weeks, targets, sessions, kept)
+    return {
+        "weeks": weeks,
+        "targets": targets,
+        "sessions": sessions,
+        "left_out": left_out,
+        "kept": kept,
+    }
+
+
+def _empty_base(
+    engine: Engine,
+    concept: dict[str, Any],
+    today: date,
+    raw_sessions: list[dict[str, Any]],
+    weeks: list[dict[str, Any]],
+    targets: list[dict[str, Any]],
+    sessions: list[dict[str, Any]],
+    kept: list[dict[str, Any]],
+) -> None:
+    """What starting empty adds to the inputs (see ``_inputs``), in place."""
+    snapshot = concept.get("snapshot") or {}
+    at_open_sessions = set(snapshot.get("sessions") or [])
+    at_open_weeks = set(snapshot.get("weeks") or [])
+    at_open_targets = {tuple(t) for t in snapshot.get("targets") or []}
+    rows = _range_rows(engine, concept, today)
+    agreed, methods = _ownership(engine, concept["plan_id"])
+    mentioned = {s["id"] for s in raw_sessions}
+    for r in rows["sessions"]:
+        if r["id"] in mentioned or _protected_session(engine, r, agreed, methods):
+            continue
+        if r["id"] not in at_open_sessions:
+            kept.append(
+                {
+                    "kind": "session",
+                    "id": r["id"],
+                    "date": r["date"].isoformat(),
+                    "name": r["name"],
+                    "why": "added after the concept was opened",
+                }
+            )
+            continue
+        sessions.append({"id": r["id"], "remove": True})
+    written_weeks = {w["monday"]: w for w in weeks}
+    written_targets = {(_monday(t["monday"]), str(t["sport"]).lower()) for t in targets}
+    cleared = dict.fromkeys(("phase", "kind", "hours", "note"))
+    open_weeks: dict[int, date] = {}
+    for r in rows["weeks"]:
+        if r["version"] in agreed:
+            continue
+        mine = written_weeks.get(r["monday"])
+        if r["n"] not in at_open_weeks:
+            if mine is not None:
+                continue  # the concept writes it: changed_since_open says so
+            kept.append(
+                {
+                    "kind": "week",
+                    "week": r["n"],
+                    "monday": r["monday"].isoformat(),
+                    "why": "added after the concept was opened",
+                }
+            )
+            continue
+        open_weeks[r["n"]] = r["monday"]
+        if mine is None:
+            weeks.append({"monday": r["monday"], **cleared})
+        else:
+            mine.update({k: mine.get(k) for k in cleared})
+    for r in rows["targets"]:
+        monday = open_weeks.get(r["week"])
+        if monday is None or (monday, r["sport"]) in written_targets:
+            continue
+        if (r["week"], r["sport"]) not in at_open_targets:
+            kept.append(
+                {
+                    "kind": "target",
+                    "week": r["week"],
+                    "sport": r["sport"],
+                    "why": "added after the concept was opened",
+                }
+            )
+            continue
+        targets.append({"monday": monday, "sport": r["sport"]})
 
 
 def _diff(
-    concept: dict[str, Any], engine: Engine, *, today: date, horizon_end: date
+    concept: dict[str, Any],
+    engine: Engine,
+    inputs: dict[str, Any],
+    *,
+    today: date,
+    horizon_end: date,
 ) -> dict[str, Any]:
-    weeks, targets, sessions = _inputs(engine, concept, today)
+    new_plan = _new_plan(engine, concept)
     return plan_revision.apply(
         engine,
         reason=concept["title"],
         author=concept["author"],
-        cause=_cause(concept),
+        cause=_cause(engine, concept),
         today=today,
         horizon_end=horizon_end,
-        weeks=weeks,
-        targets=targets,
-        sessions=sessions,
+        weeks=inputs["weeks"],
+        targets=inputs["targets"],
+        sessions=inputs["sessions"],
         plan_id=concept["plan_id"],
         dry_run=True,
+        new_plan=new_plan,
     )
 
 
-def _cause(concept: dict[str, Any]) -> dict[str, Any]:
+def _cause(engine: Engine, concept: dict[str, Any]) -> dict[str, Any]:
     cause: dict[str, Any] = {"kind": "build", "concept": concept["id"]}
     if concept.get("request"):
         cause["text"] = concept["request"][:300]
-        cause["requested_by_athlete"] = bool(concept.get("requested_by_athlete"))
+    if request_message(engine, concept.get("request_ref")) is not None:
+        # The entry says "You asked for it" with the reference, as for other requests.
+        cause["requested_by_athlete"] = True
+        cause["request_ref"] = concept["request_ref"]
     return cause
+
+
+def changed_since_open(
+    engine: Engine, concept: dict[str, Any], changes: dict[str, list], kept: list[dict]
+) -> list[dict[str, Any]]:
+    """What changed in the stored plan of the range after the concept was opened and what
+    the submit does with it: ``overwritten`` (the concept writes it), ``removed`` (the
+    concept takes it out) or ``kept`` (added after opening; a concept that starts empty
+    leaves it). To inform: the submit goes ahead either way."""
+    since = concept.get("plan_version") or 0
+    plan_id = concept["plan_id"]
+    out: list[dict[str, Any]] = []
+    with engine.connect() as conn:
+        week_rows = {
+            r["n"]: r["version"]
+            for r in conn.execute(
+                select(plan_week.c.n, plan_week.c.version).where(plan_week.c.plan_id == plan_id)
+            ).mappings()
+        }
+        target_rows = {
+            (r["week"], r["sport"]): r["version"]
+            for r in conn.execute(
+                select(plan_target.c.week, plan_target.c.sport, plan_target.c.version).where(
+                    plan_target.c.plan_id == plan_id
+                )
+            ).mappings()
+        }
+        ids = [str(s["id"]) for s in changes.get("sessions") or []]
+        session_rows = {
+            r["id"]: r["version"]
+            for r in conn.execute(
+                select(plan_session.c.id, plan_session.c.version).where(
+                    plan_session.c.plan_id == plan_id, plan_session.c.id.in_(ids or [""])
+                )
+            ).mappings()
+        }
+    for item in changes.get("weeks") or []:
+        if (week_rows.get(item["week"]) or 0) > since:
+            out.append(
+                {
+                    "kind": "week",
+                    "week": item["week"],
+                    "monday": item["monday"],
+                    "effect": "overwritten",
+                }
+            )
+    for item in changes.get("targets") or []:
+        if (target_rows.get((item["week"], item["sport"])) or 0) > since:
+            out.append(
+                {
+                    "kind": "target",
+                    "week": item["week"],
+                    "sport": item["sport"],
+                    "effect": "removed" if item["after"] is None else "overwritten",
+                }
+            )
+    for item in changes.get("sessions") or []:
+        if (session_rows.get(item["id"]) or 0) > since:
+            before = item["before"] or {}
+            after = item["after"]
+            gone = after is None or after.get("status") != "planned"
+            out.append(
+                {
+                    "kind": "session",
+                    "id": item["id"],
+                    "date": before.get("date"),
+                    "name": before.get("name"),
+                    "effect": "removed" if gone else "overwritten",
+                }
+            )
+    out += [{**k, "effect": "kept"} for k in kept]
+    return out
 
 
 def _ownership(engine: Engine, plan_id: str) -> tuple[set[int], list[Any]]:
@@ -475,7 +899,8 @@ def _protected_session(
     engine: Engine, row: dict[str, Any], agreed: set[int], methods: list[Any]
 ) -> str | None:
     """Why a stored session changes only through a proposal, or None: it carries an
-    agreement, or it is the athlete's own (not from a template)."""
+    agreement, or it is the athlete's own (not from a template, not written by an AI
+    session through a concept)."""
     from vibesynergy.query import plan_builder
 
     if row["version"] in agreed:
@@ -605,19 +1030,25 @@ def preview(
 ) -> dict[str, Any]:
     """The concept as the revision it would be: per week before and after, the counts, the
     flags its entry would carry, the changes that touch agreements or the athlete's own
-    sessions (``ownership``), and the plan of the range as it would be (``plan``).
-    ``full``: every change with its state before and after too. Nothing is written."""
+    sessions (``ownership``), what changed in the plan since the concept was opened
+    (``changed_since_open``), the items left out because they moved into the past
+    (``left_out``), and the plan of the range as it would be (``plan``). ``full``: every
+    change with its state before and after too. Nothing is written."""
     found = get(engine, concept_id)
     out: dict[str, Any] = {"concept": {k: v for k, v in found.items() if k != "items"}}
     out["concept"]["items"] = found["items"]
     if found["status"] != OPEN:
         return out
-    diff = _diff(found, engine, today=today, horizon_end=horizon_end)
+    inputs = _inputs(engine, found, today)
+    diff = _diff(found, engine, inputs, today=today, horizon_end=horizon_end)
     out.update(
         counts=diff["counts"],
         weeks=diff["weeks"],
         flags=diff["flags"],
         ownership=ownership(engine, found["plan_id"], diff["changes"]),
+        changed_since_open=changed_since_open(engine, found, diff["changes"], inputs["kept"]),
+        left_out=inputs["left_out"],
+        first_plan=_new_plan(engine, found) is not None,
         plan=_range_plan(engine, found, diff["changes"]),
     )
     if full:
@@ -633,15 +1064,23 @@ def check(
     from vibesynergy.query import plan_checks
 
     found = _open(engine, concept_id)
-    diff = _diff(found, engine, today=today, horizon_end=horizon_end)
+    inputs = _inputs(engine, found, today)
+    diff = _diff(found, engine, inputs, today=today, horizon_end=horizon_end)
     out = plan_checks.concept(
         engine,
         data_dir,
         diff["changes"],
         start=date.fromisoformat(found["start"]),
         end=date.fromisoformat(found["end"]),
+        plan_id=found["plan_id"],
+        new_plan=_new_plan(engine, found),
     )
-    return {"concept_id": int(concept_id), "counts_changed": diff["counts"], **out}
+    return {
+        "concept_id": int(concept_id),
+        "counts_changed": diff["counts"],
+        "left_out": inputs["left_out"],
+        **out,
+    }
 
 
 def proposal_calls(changes: dict[str, list[dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
@@ -696,16 +1135,26 @@ def submit(
     today: date,
     horizon_end: date,
     own: bool,
+    approval: str | None = None,
+    audit: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Apply the concept as one plan revision (``plan_revision.apply``: one plan version,
     the feed entry and notice, undo and comments). ``own``: the athlete himself submits, so
     agreements and his own sessions change with it; else their changes are left out of the
     revision and returned under ``held`` as plan tool calls (``proposal_calls``) for the
-    caller to store as proposals. The concept is marked submitted with its revision."""
+    caller to store as proposals. Items that moved into the past are left out
+    (``left_out``). Without a plan the first one is made in the same transaction.
+
+    The concept is marked submitted with its revision in the revision's own transaction,
+    only while it is still open: a second submit of the same concept makes no second
+    revision. ``approval`` (a checked approval reference) is taken there too, and ``audit``
+    (``{"action", "client_id", "detail"}``) is written there: both only when the revision
+    is really applied."""
     if not (reason or "").strip():
         raise ConceptError("a reason is required: why, in a sentence or two for the athlete")
-    found = _open(engine, concept_id)
-    diff = _diff(found, engine, today=today, horizon_end=horizon_end)
+    found = _open(engine, concept_id, author=author, own=own)
+    inputs = _inputs(engine, found, today)
+    diff = _diff(found, engine, inputs, today=today, horizon_end=horizon_end)
     held_keys = (
         set() if own else {_key(e) for e in ownership(engine, found["plan_id"], diff["changes"])}
     )
@@ -717,46 +1166,93 @@ def submit(
     held_ids = {i["id"] for i in held["sessions"]}
     held_weeks = {i["monday"] for i in held["weeks"]}
     held_targets = {(i["monday"], i["sport"]) for i in held["targets"]}
-    weeks, targets, sessions = _inputs(engine, found, today)
-    weeks = [w for w in weeks if _monday(w["monday"]).isoformat() not in held_weeks]
+    weeks = [w for w in inputs["weeks"] if _monday(w["monday"]).isoformat() not in held_weeks]
     targets = [
         t
-        for t in targets
+        for t in inputs["targets"]
         if (_monday(t["monday"]).isoformat(), str(t["sport"]).strip().lower()) not in held_targets
     ]
-    sessions = [s for s in sessions if s["id"] not in held_ids]
+    sessions = [s for s in inputs["sessions"] if s["id"] not in held_ids]
+    changed = changed_since_open(engine, found, diff["changes"], inputs["kept"])
+    base = {
+        "held": {k: len(v) for k, v in held.items()},
+        "left_out": inputs["left_out"],
+        "changed_since_open": changed,
+    }
+
+    def mark(conn: Any, revision_id: int | None, result: dict[str, Any]) -> None:
+        now = utc_now()
+        done = conn.execute(
+            update(plan_concept)
+            .where(plan_concept.c.id == int(concept_id), plan_concept.c.status == OPEN)
+            .values(
+                status=SUBMITTED,
+                submitted_at=now,
+                updated_at=now,
+                revision_id=revision_id,
+                result=result,
+            )
+        )
+        if done.rowcount != 1:
+            raise ConceptError(
+                f"concept {concept_id} was submitted or discarded meanwhile: nothing changed"
+            )
+
+    def within(conn: Any, revision_id: int) -> None:
+        from vibesynergy.query import plan_proposals
+
+        row = conn.execute(
+            select(revision_table.c.version, revision_table.c.changes).where(
+                revision_table.c.id == revision_id
+            )
+        ).one()
+        counts = {k: len(v) for k, v in (row.changes or {}).items()}
+        mark(
+            conn,
+            revision_id,
+            {"revision": revision_id, "version": row.version, "counts": counts, **base},
+        )
+        if approval:
+            plan_proposals.use_in(conn, approval, author)
+        if audit:
+            conn.execute(
+                audit_log.insert().values(
+                    at=utc_now(),
+                    actor="mcp",
+                    action=audit["action"],
+                    client_id=audit.get("client_id"),
+                    author=author,
+                    target=f"plan_concept:{int(concept_id)}",
+                    detail={**(audit.get("detail") or {}), "revision": revision_id},
+                )
+            )
+
     applied = plan_revision.apply(
         engine,
         reason=reason,
         author=author,
-        cause=_cause(found),
+        cause=_cause(engine, found),
         today=today,
         horizon_end=horizon_end,
         weeks=weeks,
         targets=targets,
         sessions=sessions,
         plan_id=found["plan_id"],
+        new_plan=_new_plan(engine, found),
+        within=within,
     )
-    result = {
+    if applied["revision"] is None:  # nothing to change: the concept is done all the same
+        with engine.begin() as conn:
+            mark(
+                conn,
+                None,
+                {"revision": None, "version": None, "counts": applied["counts"], **base},
+            )
+    return {
         "revision": applied["revision"],
         "version": applied["version"],
         "counts": applied["counts"],
-        "held": {k: len(v) for k, v in held.items()},
-    }
-    with engine.begin() as conn:
-        conn.execute(
-            update(plan_concept)
-            .where(plan_concept.c.id == int(concept_id))
-            .values(
-                status=SUBMITTED,
-                submitted_at=utc_now(),
-                updated_at=utc_now(),
-                revision_id=applied["revision"],
-                result=result,
-            )
-        )
-    return {
-        **result,
+        **base,
         "flags": applied["flags"],
         "weeks": applied["weeks"],
         "held_changes": held,
@@ -774,21 +1270,25 @@ def record_proposals(engine: Engine, concept_id: int, proposals: list[dict[str, 
         )
 
 
-def discard(engine: Engine, concept_id: int) -> dict[str, Any]:
-    """Set an open concept aside: it stays listed as discarded and changes nothing."""
-    _open_any_plan(engine, concept_id)
+def discard(
+    engine: Engine, concept_id: int, *, author: str | None = None, own: bool = True
+) -> dict[str, Any]:
+    """Set an open concept aside: it stays listed as discarded and changes nothing. Only
+    its author or the athlete's own agent discards it."""
+    found = get(engine, concept_id)
+    if found["status"] != OPEN:
+        raise ConceptError(f"concept {concept_id} is {found['status']}: it is not changed")
+    if not own and author is not None and author != found["author"]:
+        raise ConceptError(
+            f"concept {concept_id} was opened by another AI session: only that session or "
+            "the athlete's own agent discards it."
+        )
     with engine.begin() as conn:
         conn.execute(
             update(plan_concept)
-            .where(plan_concept.c.id == int(concept_id))
+            .where(plan_concept.c.id == int(concept_id), plan_concept.c.status == OPEN)
             .values(status=DISCARDED, updated_at=utc_now())
         )
     found = get(engine, concept_id)
     found.pop("items")
     return found
-
-
-def _open_any_plan(engine: Engine, concept_id: int) -> None:
-    found = get(engine, concept_id)
-    if found["status"] != OPEN:
-        raise ConceptError(f"concept {concept_id} is {found['status']}: it is not changed")

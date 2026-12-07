@@ -63,7 +63,7 @@ def register(kit: ToolKit) -> None:
         rules a decision or a plan rests on (for example every HRV, LOAD and TID rule)
         instead of one vibesynergy_kb_get per rule. Per active rule of an article in use:
         id, text, grade, version, article (its slug) and updated_at, without history (that
-        is vibesynergy_kb_get with rule_id). ids: these rules; article: one article's
+        is vibesynergy_kb_get with rule_id). ids: these rules (any case); article: one article's
         slug; prefix: ids that start with it ("HRV" gives HRV-1..n). Filters combine;
         none gives every active rule. Sorted by id, at most 200 (truncated says there were
         more). missing: ids you asked for that are not active or do not exist."""

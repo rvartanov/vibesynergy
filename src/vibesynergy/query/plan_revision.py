@@ -23,6 +23,7 @@ or a week that has ended, is refused.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, timedelta
 from typing import Any
 
@@ -144,15 +145,18 @@ def _weeks(conn: Any, plan_id: str) -> dict[date, dict[str, Any]]:
     }
 
 
-def _week_number(conn: Any, plan_id: str, monday: date, known: dict[date, dict]) -> int:
-    """The plan's number for the week of ``monday`` (week 1 is the week of the plan's start)."""
+def _week_number(
+    conn: Any, plan_id: str, monday: date, known: dict[date, dict], start: date | None = None
+) -> int:
+    """The plan's number for the week of ``monday`` (week 1 is the week of the plan's start;
+    ``start``: the start of a plan that is not made yet)."""
     if monday in known:
         return known[monday]["n"]
     if known:
         anchor, row = next(iter(known.items()))
         n = row["n"] + (monday - anchor).days // 7
     else:
-        start = conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar()
+        start = conn.execute(select(plan.c.start).where(plan.c.id == plan_id)).scalar() or start
         if start is None:
             raise ValueError(f"plan {plan_id!r} has no start date to count weeks from")
         n = 1 + (monday - (start - timedelta(days=start.weekday()))).days // 7
@@ -191,6 +195,7 @@ def _prepare_sessions(
             slot=item.get("slot"),
             template=item.get("template"),
             layer=item.get("layer"),
+            origin=item.get("origin"),
         )
         out.append((ident, row))
     return out
@@ -204,8 +209,10 @@ def _diff(
     targets: list[dict[str, Any]],
     sessions: list[dict[str, Any]],
     today: date,
+    start: date | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Every change with its state before and after; changes that change nothing left out."""
+    """Every change with its state before and after; changes that change nothing left out.
+    ``start``: the start of a plan that is not made yet (its week numbers)."""
     wanted_sessions = _prepare_sessions(engine, plan_id, sessions)
     out: dict[str, list[dict[str, Any]]] = {"weeks": [], "targets": [], "sessions": []}
     with engine.connect() as conn:
@@ -225,7 +232,7 @@ def _diff(
             after = {**(before or dict.fromkeys(WEEK_KEYS)), **fields}
             if after == before:
                 continue
-            n = _week_number(conn, plan_id, monday, known)
+            n = _week_number(conn, plan_id, monday, known, start)
             out["weeks"].append(
                 {"week": n, "monday": monday.isoformat(), "before": before, "after": after}
             )
@@ -243,7 +250,7 @@ def _diff(
             if not sport:
                 raise ValueError("a target needs a sport")
             values = plan_model.target_values({k: item.get(k) for k in TARGET_KEYS})
-            n = _week_number(conn, plan_id, monday, known)
+            n = _week_number(conn, plan_id, monday, known, start)
             before = _target_state(target_rows.get((n, sport)))
             after = values if any(v is not None for v in values.values()) else None
             if after == before:
@@ -560,8 +567,15 @@ def apply(
     notes: list[dict[str, Any]] | None = None,
     plan_id: str | None = None,
     dry_run: bool = False,
+    new_plan: dict[str, Any] | None = None,
+    within: Callable[[Any, int], None] | None = None,
 ) -> dict[str, Any]:
     """Apply one revision at once, in one plan version.
+
+    ``new_plan``: ``{"name", "start", "end"}`` of a first plan (id ``plan_id``) that is
+    made in the same transaction (a concept built from nothing). ``within(conn,
+    revision_id)``: more writes that belong to this revision, done in its transaction
+    (raise to undo it all).
 
     ``weeks``: ``{"monday", "phase"?, "kind"?, "hours"?, "note"?}`` (only the fields given
     change). ``targets``: ``{"monday", "sport", "time_s", "distance_m", "load"}`` (no values
@@ -583,6 +597,7 @@ def apply(
         targets=targets or [],
         sessions=sessions or [],
         today=today,
+        start=(new_plan or {}).get("start"),
     )
     found = flags(engine, changes, cause=cause, horizon_end=horizon_end, notes=notes)
     counts = {k: len(v) for k, v in changes.items()}
@@ -600,6 +615,16 @@ def apply(
         return out
     now = utc_now()
     with engine.begin() as conn:
+        if new_plan is not None:
+            plan_model.insert_plan(
+                conn,
+                ident=plan_id,
+                name=new_plan["name"],
+                start=new_plan["start"],
+                end=new_plan["end"],
+                reason=reason,
+                author=author,
+            )
         n = plan_model._bump(  # pyright: ignore[reportPrivateUsage]
             conn, plan_id, author=author, reason=reason, summary={"revision": counts}
         )
@@ -646,6 +671,8 @@ def apply(
                 "counts": counts,
             },
         )
+        if within is not None:
+            within(conn, ident)
     out.update(revision=ident, version=n)
     return out
 

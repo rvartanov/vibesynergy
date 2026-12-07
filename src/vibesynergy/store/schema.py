@@ -1487,10 +1487,10 @@ plan_draft = Table(
 # Concept plans (#382): a staged plan for a date range that an AI session writes, checks
 # and submits. ``items`` holds the weeks, targets and sessions it would change, in the shape
 # ``plan_revision.apply`` takes; ``base`` says whether the range starts from the stored plan
-# (``stored``) or empty (``empty``: stored sessions it does not keep are taken out on
-# submit). Nothing reads it for the plan, the calendar or a device: it changes nothing until
-# it is submitted as one plan revision (``revision_id``). ``status``: open, submitted or
-# discarded.
+# (``stored``) or empty (``empty``: stored sessions, week fields and targets of the range it
+# does not write are cleared on submit, see ``plan_concepts._inputs``). Nothing reads it
+# for the plan, the calendar or a device: it changes nothing until it is submitted as one
+# plan revision (``revision_id``). ``status``: open, submitted or discarded.
 plan_concept = Table(
     "plan_concept",
     metadata,
@@ -1502,7 +1502,12 @@ plan_concept = Table(
     Column("base", String, nullable=False),
     Column("title", String, nullable=False),
     Column("request", Text),
-    Column("requested_by_athlete", Boolean, nullable=False),
+    # The athlete's own message the request rests on (``comment:<id>``, ``reply:<id>``,
+    # ``chat:<id>``); the plan version when the concept was opened (null: no plan yet, the
+    # submit makes the first one) and the session ids, Mondays and targets of the range then.
+    Column("request_ref", String),
+    Column("plan_version", Integer),
+    Column("snapshot", JSON),
     Column("choices", JSON),
     Column("items", JSON, nullable=False),
     Column("author", String, nullable=False),

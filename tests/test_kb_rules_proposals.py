@@ -94,6 +94,9 @@ def test_kb_rules_filters_and_names_what_is_missing(runtime) -> None:
     by_ids = _call(runtime, "vibesynergy_kb_rules", ids=["LOAD-1", "HRV-4", "OLD-1", "NOPE-9"])
     assert [r["id"] for r in by_ids["rules"]] == ["LOAD-1"]
     assert by_ids["missing"] == ["HRV-4", "OLD-1", "NOPE-9"]  # inactive, archived, unknown
+    any_case = _call(runtime, "vibesynergy_kb_rules", ids=["load-1", "hrv-1", "nope-9"])
+    assert [r["id"] for r in any_case["rules"]] == ["HRV-1", "LOAD-1"]
+    assert any_case["missing"] == ["nope-9"]
 
 
 def test_the_handbook_carries_rule_text_on_request(runtime) -> None:
