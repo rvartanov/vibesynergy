@@ -140,10 +140,18 @@ def test_coming_back_keeps_the_open_section_the_scroll_and_the_input(runtime):
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-builder]").wait_for()
         open_section(page, "hours")
+        # A section that opens scrolls itself into view one frame later (accordion.js):
+        # let that frame pass, or it can move the page after the scroll below.
+        page.evaluate(
+            "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))"
+        )
         page.locator("[data-chips='training_days'] [data-chip-value='5']").click()
         assert "Nog niet opgeslagen" in _status(page)
-        page.evaluate("window.scrollTo(0, 300)")
-        page.wait_for_function("() => Math.abs(window.scrollY - 300) < 2")
+        # Scroll until it holds: the page may still be growing under the first attempt, and
+        # the browser stops a scroll at the end of the page.
+        page.wait_for_function(
+            "() => { window.scrollTo(0, 300); return Math.abs(window.scrollY - 300) < 2; }"
+        )
 
         # Another app, and the browser drops the page; coming back loads it anew. Chrome
         # says so with document.wasDiscarded, which a test can only stand in for.

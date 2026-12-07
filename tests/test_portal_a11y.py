@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from browser_helpers import (
     axe_script,
+    layout_settled,
     open_section,
     portal_server,
     require_browser,
@@ -1841,6 +1842,7 @@ def test_plan_builder_light_tick_keyboard(portal, browser, axe, key) -> None:
     if violations:
         findings.append({"where": f"{where} on", "axe": violations})
     page.set_viewport_size({"width": 390, "height": 844})
+    layout_settled(page, 390)
     if page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth + 1"):
         findings.append({"where": f"{where} 390", "scroll": "sideways"})
     violations = run_axe(page)
