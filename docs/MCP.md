@@ -1862,10 +1862,21 @@ Open-Meteo at its start and hour).
   `other`) and no km total; `activities_seen` counts the workouts it was linked to.
 
 #### `vibesynergy_exercises`
-- Returns: strength exercises (`category` + specific `name`) your synced Garmin sessions
-  used, each matched against Garmin's own workout-editor catalog (`known: true/false`) with
-  a readable `label`, stable `ref`, session count and first/last date seen. `freshness` is
-  the Garmin activities collection. `catalog.fingerprint` identifies the unique catalog rows.
+- Parameters: `exercise` (optional): an id (`romanian_deadlift`), a name or other name in
+  Dutch or English, or a Garmin code (`SQUAT/GOBLET_SQUAT`).
+- With `exercise`: that exercise's entry in the exercise library (#300) as `entry`, in Dutch
+  and English: `category` (strength, core, mobility, activation), `name`, `aliases`,
+  `garmin` codes, `area`, `equipment`, `summary`, `steps`, `cue`, `mistakes`, `lighter`,
+  `harder`, `careful` (a coaching signal, not a ban), `kb` (rules or articles behind it) and
+  `image` (null until pictures are added). `article` names the knowledge-base article
+  (`exercises-strength`, `-core`, `-mobility`, `-activation`) and whether the install's own
+  version or the seed was read. An unknown exercise is an error that names the closest ones.
+- Without: `library` (id, category and name of every entry) and the strength exercises
+  (`category` + specific `name`) your synced Garmin sessions used, each matched against
+  Garmin's own workout-editor catalog (`known: true/false`) with a readable `label`, stable
+  `ref`, its library entry's id (`library`, or null), session count and first/last date seen.
+  `freshness` is the Garmin activities collection. `catalog.fingerprint` identifies the
+  unique catalog rows.
 
 #### `vibesynergy_profile`
 - Returns: current heart-rate and power zones and thresholds per sport, with their history

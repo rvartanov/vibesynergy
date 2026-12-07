@@ -46,9 +46,18 @@ test("the strength block reads as exercises", () => {
   });
   const html = workoutHtml(STRENGTH);
   assert.match(html, /<li>5&#39; rustig fietsen <span class="sub">5 min<\/span><\/li>/);
-  assert.match(html, /<li>Back squat 60 kg <span class="sub">3 × 10 · 60 kg · rest 2 min<\/span><\/li>/);
-  assert.match(html, /<li>inverted row <span class="sub">3 × 10 · bodyweight · rest 75 s<\/span><\/li>/);
-  assert.match(html, /<li>Zijplank <span class="sub">3 × 30 s · both sides · rest 30 s<\/span><\/li>/);
+  // Each exercise is a closed row (#300): its name and sets, reps and rest; it opens in place
+  // to its explanation, one open at a time within the workout.
+  const row = (code, label, facts) =>
+    `<li class="exercise-row"><details class="collapsible exercise-info" name="exercises-\\d+" data-exercise-code="${code}" data-exercise-label="${label}"><summary><span class="exercise-name">${label}</span> <span class="sub">${facts}</span></summary><div class="exercise-explain" data-exercise-body></div></details></li>`;
+  assert.match(html, new RegExp(row("SQUAT/BARBELL_BACK_SQUAT", "Back squat 60 kg", "3 × 10 · 60 kg · rest 2 min")));
+  assert.match(html, new RegExp(row("ROW/INVERTED_ROW", "inverted row", "3 × 10 · bodyweight · rest 75 s")));
+  assert.match(html, new RegExp(row("PLANK/SIDE_PLANK", "Zijplank", "3 × 30 s · both sides · rest 30 s")));
+  const groups = [...html.matchAll(/name="(exercises-\d+)"/g)].map((m) => m[1]);
+  assert.equal(groups.length, 3);
+  assert.equal(new Set(groups).size, 1);
+  const other = [...workoutHtml(STRENGTH).matchAll(/name="(exercises-\d+)"/g)].map((m) => m[1]);
+  assert.notEqual(other[0], groups[0], "another workout is another group");
   assert.match(html, /<ul class="workout-steps"><li>40m free<\/li><\/ul>/);
 });
 

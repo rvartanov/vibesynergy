@@ -161,6 +161,14 @@ def register(kit: PortalKit) -> None:
         except knowledge.KnowledgeError as exc:
             return JSONResponse(status_code=409, content={"error": exc.code})
 
+    @router.get("/exercises/library")
+    def exercise_library_route(lang: str = "en") -> dict[str, Any]:
+        """The exercise library (#300) in the athlete's language: what a workout's exercise
+        row opens to (workout_text.js)."""
+        from vibesynergy.query import exercise_library
+
+        return envelope(exercise_library.portal(engine, lang))
+
     @router.get("/knowledge/methods")
     def knowledge_methods() -> dict[str, Any]:
         """Coach → Methods & rules: routine prompts, working method and evidence."""

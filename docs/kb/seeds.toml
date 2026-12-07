@@ -400,6 +400,36 @@ title = "Mobiliteitsmethode: wat, hoeveel, wanneer en hoe verder"
 topic = "mobility"
 grade = "C"
 
+# The exercise library (#300): every exercise a workout can name, explained once (nl + en).
+
+[[article]]
+slug = "exercises-strength"
+file = "kb/exercises-strength.md"
+title = "Oefeningenbibliotheek: kracht"
+topic = "exercises"
+grade = "C"
+
+[[article]]
+slug = "exercises-core"
+file = "kb/exercises-core.md"
+title = "Oefeningenbibliotheek: romp en heupstabiliteit"
+topic = "exercises"
+grade = "C"
+
+[[article]]
+slug = "exercises-mobility"
+file = "kb/exercises-mobility.md"
+title = "Oefeningenbibliotheek: mobiliteit"
+topic = "exercises"
+grade = "C"
+
+[[article]]
+slug = "exercises-activation"
+file = "kb/exercises-activation.md"
+title = "Oefeningenbibliotheek: activatie en dynamische warming-up"
+topic = "exercises"
+grade = "C"
+
 # --- Reference and safety ---
 
 [[article]]

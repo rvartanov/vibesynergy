@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Exercise library (#300, part 1): every exercise in a strength, core or mobility workout
+  opens in place to its explanation: the main point, how to do it, common mistakes, an
+  easier and a harder version and when to take care, in Dutch and English. The 67 exercises
+  live in four knowledge-base articles (`exercises-strength`, `-core`, `-mobility`,
+  `-activation`); `vibesynergy_exercises(exercise=...)` gives the AI coach the same entry.
+  The calendar's day list no longer pushes the page sideways on a phone when a workout has a
+  long summary.
 - On your phone the Today and Diary tabs now sit above the page on both, in the same place,
   instead of below Today.
 - Pick your AI coach's model from a list (#295): Settings → AI coach → Tasks shows the

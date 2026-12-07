@@ -264,12 +264,32 @@ def register(kit: ToolKit) -> None:
             raise ToolError(str(exc)) from exc
 
     @tool(READ, "read")
-    def vibesynergy_exercises() -> dict[str, Any]:
-        """Strength exercises (category + specific variant) your synced Garmin sessions used,
-        matched against Garmin's own workout-editor catalog, with how many sessions and the
-        first/last date seen. 'known' is false for an identity Garmin's catalog does not name
-        (shown with its enum turned into readable text instead). 'freshness' is the Garmin
-        activities collection. 'catalog.fingerprint' identifies the unique catalog rows."""
+    def vibesynergy_exercises(exercise: str | None = None) -> dict[str, Any]:
+        """The exercise library and the exercises your Garmin sessions used.
+
+        With exercise (an id such as romanian_deadlift, a name or other name in Dutch or
+        English, or a Garmin code such as SQUAT/GOBLET_SQUAT): that exercise's library entry
+        (#300) in Dutch and English: category, area, equipment, a one-line summary, how to
+        do it in steps, the main cue, common mistakes, a lighter and a harder variant, when
+        to be careful (a coaching signal, not a ban), the knowledge-base rules behind it and
+        image (null until pictures are added). The library is knowledge-base content
+        (articles exercises-strength, -core, -mobility, -activation); 'article' says which
+        one and whether the install's own version or the seed was read. Point the athlete to
+        the entry instead of rewriting it; change it with vibesynergy_kb_propose_change.
+
+        Without exercise: 'library' (id, category, name of every entry) and the strength
+        exercises (category + specific variant) your synced Garmin sessions used, matched
+        against Garmin's own workout-editor catalog, with how many sessions, the first/last
+        date seen and 'library' (the entry's id, or null). 'known' is false for an identity
+        Garmin's catalog does not name. 'freshness' is the Garmin activities collection.
+        'catalog.fingerprint' identifies the unique catalog rows."""
+        if exercise:
+            from vibesynergy.query import exercise_library
+
+            try:
+                return envelope(exercise_library.lookup(engine, exercise))
+            except LookupError as exc:
+                raise ToolError(str(exc)) from exc
         return envelope(workouts.exercises(engine))
 
     @tool(READ, "read")
