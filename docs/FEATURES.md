@@ -114,8 +114,8 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Season and Build a plan; Training has Activities, Form,
-  Performance, Zones & thresholds and Gear; Health has Recovery, Sleep, Body, Complaints and
-  Diary; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
+  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery, Sleep, Body and
+  Complaints; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
   bell (Waiting for you) and **More** (Search, Insight: Metrics, Correlations and SQL, and
@@ -127,7 +127,7 @@ Details: [SOURCES.md](SOURCES.md).
   page and also when the phone threw the page away and loads it anew (kept per tab in
   `sessionStorage` for 12 hours; a reload by hand still asks before putting typed input
   back). What you typed in the plan builder comes back without asking.
-- **Old addresses keep working**: `#/calendar` opens Plan → Calendar, `#/diary` Health →
+- **Old addresses keep working**: `#/calendar` opens Plan → Calendar, `#/diary` Today →
   Diary, and the older ones still redirect; share links open the same pages as before. The
   order of the homes and tabs, and which tabs show, are set under Settings → System → Menu.
 
