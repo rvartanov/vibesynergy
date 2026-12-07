@@ -11,6 +11,7 @@
 // under the answer; a result shows as a card with Doorvoeren and Concept.
 import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
+import { renderIntro } from "./chat_intro.js";
 import { N, t } from "./i18n.js";
 
 const DRAFT_KEY = "vibesynergy-chat-draft";
@@ -324,8 +325,8 @@ function drawMessages(messages, { prepend = false } = {}) {
     log.append(...nodes);
   }
   if (!log.children.length) {
-    const empty = el("p", "sub chat-empty", t("Ask anything about your training, your plan or how you feel. What you ask the AI coach to change is done at once, and you can undo it."));
-    log.append(empty);
+    const field = dialog.querySelector("[data-chat-form]").hidden ? null : dialog.querySelector("#chat-input");
+    log.append(renderIntro(field));
   }
   hydrate();
 }

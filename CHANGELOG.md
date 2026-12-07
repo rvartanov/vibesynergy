@@ -29,6 +29,9 @@ The short "What changed" the portal shows after an update is in
   easy pace at the same heart rate, an occasional simple test, strength). Its evidence, with
   grades and sources, is the knowledge-base article `evidence-stay-fit`; run
   `vibesynergy kb sync --apply` to get both articles.
+- The plan check on a saved plan now agrees with the check on the draft for a season with a B or C
+  race in another sport (#408): the short sessions of that race's block are no longer reported
+  as too short for an easy run. A plan saved before this update gets the fix at its next change.
 - Sign in instead of pasting a key (#399): Settings → AI coach → AI providers → OpenAI
   has **Sign in**. Your AI coach then runs on your ChatGPT plan instead of API credits; the run
   log and cost report say "included in your plan". On another device than the server you
@@ -52,6 +55,8 @@ The short "What changed" the portal shows after an update is in
 - On your phone an opened planned workout on Today no longer pushes the page wider than the
   screen: long text wraps inside the card, the list shows one bullet per row, and the section
   names and "free" steps of a workout read in your language.
+- A new, empty chat with the AI coach now starts with a short introduction of what you can ask,
+  with example questions you can press to put them in the message field (nothing is sent).
 - The knowledge base has three new methods for the AI coach, each with its evidence and
   sources (#286): trail and ultra running (train for the race's terrain, time on feet,
   back-to-back long days, climbing and descending), a long distance on few hours a week (a
