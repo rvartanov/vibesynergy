@@ -275,6 +275,8 @@ LONG_DESCRIPTION = (
 # What the plan model accepts: long unbroken words in the notes, valid steps.
 PLAN_DESCRIPTION = (
     "Slow and controlled, " + "side_plank_with_leg_lift_and_rotation_" * 4 + "\n\n"
+    "[garmin]\n"
+    'SQUAT/GOBLET_SQUAT sets=2 reps=15 rest=75s "Goblet squat"\n\n'
     "Main set\n"
     "- 15m Z2 HR\n"
 )
