@@ -705,12 +705,19 @@ def _series(run: _Run, key: str, group: list[Training], ends: date | None) -> se
 def _own_dates(run: _Run, own_dates: dict[date, Training]) -> set[str]:
     """The dates of a series that are an event of their own (his hand-made event, another
     start time): each a one-off."""
-    by_key = {
-        str((link_of(r) or {}).get("key")): r
-        for r in run.linked()
-        if (link_of(r) or {}).get("key") is not None
-    }
+    by_key = _by_key(run)
     return {i for t in own_dates.values() if (i := _one_off(run, t, by_key)) is not None}
+
+
+def _by_key(run: _Run) -> dict[str, dict[str, Any]]:
+    """The linked single events by the training they stand for; a live one wins over one
+    deleted before (a training cancelled and back again)."""
+    out: dict[str, dict[str, Any]] = {}
+    for r in run.linked():
+        key = (link_of(r) or {}).get("key")
+        if key is not None and (str(key) not in out or r["deleted_at"] is None):
+            out[str(key)] = r
+    return out
 
 
 def _ends(group: list[Training], everything: list[Training]) -> date | None:
@@ -746,11 +753,7 @@ def reconcile(engine: Engine, today: date) -> dict[str, int]:
         if key in linked_series or len(group) >= SERIES_FROM:
             used |= _series(run, key, group, _ends(group, trainings))
             keys_done.add(key)
-    by_key = {
-        str((link_of(r) or {}).get("key")): r
-        for r in run.linked()
-        if (link_of(r) or {}).get("key") is not None
-    }
+    by_key = _by_key(run)
     for key, group in groups.items():
         if key in keys_done:
             continue
