@@ -1,8 +1,8 @@
 """The one plan form in groups, with its day preferences (#270, #335, #334, #339, #433), by
 keyboard.
 
-The form is nine closed rows with a one-line summary (the first open): Doel, Sporten, Dagen en
-tijd, Methode, Testweken en startpunt, Ritme en afbouw, Vaste momenten, Voorkeuren,
+The form is eight closed rows with a one-line summary (the first open): Doel, Sporten, Dagen en
+tijd, Methode, Testweken en startpunt, Ritme en afbouw, Voorkeuren,
 Andere wedstrijden. They are one accordion (#334): opening one closes the others, a group
 opened by hand scrolls into view, and a closed one keeps its live summary. Voorkeuren holds
 only the long-session days of the plan's sport (#335, #339); choices stored from before are
@@ -36,7 +36,6 @@ TITLES = [
     "Methode",
     "Testweken en startpunt",
     "Ritme en afbouw",
-    "Vaste momenten",
     "Voorkeuren",
     "Andere wedstrijden",
 ]
@@ -102,7 +101,7 @@ def test_groups_and_preference_chips_by_keyboard(runtime):
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-plan-details]").wait_for(timeout=20000)
 
-        # Nine groups, each a row with its summary; only the first is open.
+        # Eight groups, each a row with its summary; only the first is open.
         groups = page.locator(GROUPS)
         own = groups.locator(":scope > summary > span:first-child")
         titles = [x.strip() for x in own.all_inner_texts()]
