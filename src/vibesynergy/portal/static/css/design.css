@@ -1274,6 +1274,7 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 
 /* The week view (#424 phase c): Plan → Calendar · Week and the "This week" tile on Today. */
 .week-view { display: grid; gap: var(--space-3, 12px); min-width: 0; }
+.week-view ul, .week-view ol { list-style: none; padding: 0; }
 .wv-summary { display: grid; gap: var(--space-2, 8px); min-width: 0; }
 .wv-conclusion { margin: 0; font-weight: 600; }
 .wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }
@@ -1301,7 +1302,7 @@ button.wv-sport:hover, button.wv-sport[aria-pressed="true"] { background: var(--
 .cal-status.is-no_watch, .cal-status.is-waiting { color: var(--msg-warning, var(--ink)); }
 .wv-attn { margin: 0; }
 .wv-attn > summary, .wv-group > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; }
-.wv-legend > summary { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; }
+.wv-legend > summary { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; gap: 6px; }
 .wv-legend-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; }
 .wv-filter { margin: 0; }
 .wv-days { display: grid; gap: var(--space-2, 8px); margin: 0; min-width: 0; }

@@ -111,7 +111,7 @@ function sportRowHtml(s, { filter, total = false }) {
   const body = `${icon}<span class="wv-track" aria-hidden="true"><span class="wv-fill" style="width:${fill}%"></span><span class="wv-tick" style="left:${tick}%"></span></span>
     <span class="wv-num">${mark}<span>${esc(t("{done} / {total} h", { done: hours(done), total: hours(goal) }))}</span></span>`;
   const state = s.state ? ` data-state="${esc(s.state)}"` : "";
-  if (total) return `<li class="wv-sport is-total"${state} role="img" aria-label="${esc(label)}">${body}</li>`;
+  if (total) return `<li><span class="wv-sport is-total"${state} role="img" aria-label="${esc(label)}">${body}</span></li>`;
   const key = sportKey(s.family);
   return `<li><button type="button" class="wv-sport" data-wv-filter="${esc(key)}" data-sport="${esc(key)}"${state} aria-pressed="${filter === key}" aria-label="${esc(label)}">${body}</button></li>`;
 }
@@ -188,7 +188,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
 }
 
 function itemHtml(item, { canEdit, data }) {
-  const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || "";
+  const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || `<span aria-hidden="true"></span>`;
   const meta = [item.time, isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
   const icons = `<span class="wv-icons">${kindIcon(item.kind)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
   const text = `<span class="wv-title">${esc(item.title)}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
@@ -224,7 +224,7 @@ function dayHtml(day, items, ctx) {
   const seconds = sumSeconds(items);
   const allDone = items.length && day.date < today && items.every((i) => i.status === "done" || !i.plan);
   const head = `<span class="wv-day-name">${esc(weekday(day.date))} ${esc(String(Number(day.date.slice(8))))}</span>${isToday ? ` <span class="chip planned">${esc(t("Today"))}</span>` : ""}
-    ${iconRow(items)}<span class="sub wv-day-hours">${seconds ? esc(hoursText(seconds)) : ""}${allDone ? statusIcon("done") : ""}</span>`;
+    ${iconRow(items)}<span class="sub wv-day-hours">${esc(seconds ? hoursText(seconds) : items.length ? items[0].title : t("Rest"))}${allDone ? statusIcon("done") : ""}</span>`;
   const body = items.length
     ? `<ul class="plain wv-items">${items.map((i) => itemHtml(i, { canEdit, data })).join("")}</ul>`
     : `<p class="sub">${esc(ctx.filter ? t("Nothing in this sport") : t("Rest"))}</p>`;

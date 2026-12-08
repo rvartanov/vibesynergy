@@ -38,8 +38,10 @@ function svg(shape, size) {
 }
 
 /** One icon with its name for a screen reader and as a tooltip. */
-export function calIcon(name, label, { cls = "", size = 14 } = {}) {
+export function calIcon(name, label, { cls = "", size = 14, hidden = false } = {}) {
   const shape = SHAPES[name] || SHAPES.other;
+  // Beside its own words the icon is decoration: hidden from a screen reader.
+  if (hidden) return `<span class="cal-ic${cls ? ` ${cls}` : ""}" data-icon="${esc(name)}" aria-hidden="true">${svg(shape, size)}</span>`;
   return `<span class="cal-ic${cls ? ` ${cls}` : ""}" data-icon="${esc(name)}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${svg(shape, size)}</span>`;
 }
 
@@ -53,6 +55,6 @@ export function iconLegendHtml() {
   const kinds = ["workout", "coaching_session", "group_training", "race", "unavailable", "camp", "other"].map((k) => row(kindIcon(k), kindLabel(k)));
   const origins = Object.keys(ORIGIN_LABELS).map((o) => row(originIcon(o), t(ORIGIN_LABELS[o])));
   const states = Object.keys(STATUS_LABELS).map((s) => row(statusIcon(s), t(STATUS_LABELS[s])));
-  return `<details class="wv-legend" name="wv-attn"><summary>${calIcon("info", t("What the icons mean"))}</summary>
+  return `<details class="wv-legend" name="wv-attn"><summary>${calIcon("info", "", { hidden: true })} <span class="sub">${esc(t("What the icons mean"))}</span></summary>
     <ul class="plain wv-legend-list">${[...kinds, ...origins, ...states].join("")}</ul></details>`;
 }

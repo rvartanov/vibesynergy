@@ -129,7 +129,7 @@ def test_overview_and_mini_calendar_on_a_phone(runtime) -> None:
             "() => location.hash.includes('view=week') && location.hash.includes('list=1')"
         )
         page.wait_for_function(
-            "() => document.querySelectorAll('#view .sched-list-day').length === 7"
+            "() => document.querySelectorAll('#view .wv-days > .wv-day').length === 7"
             " && document.querySelector('#view [data-week-text]')",
             timeout=20000,
         )
@@ -140,11 +140,21 @@ def test_overview_and_mini_calendar_on_a_phone(runtime) -> None:
 
         # The calendar remembers the last view: without a view in the address, the week list.
         page.goto(f"{base}/#/schedule")
-        page.locator("#view .sched-day-list > .sched-list-day").nth(6).wait_for(timeout=20000)
-        assert page.locator("#view .sched-day-list > .sched-list-day").count() == 7
-        # Back to the grid: the week grid keeps the week's text on top.
+        page.wait_for_function(
+            "() => document.querySelectorAll('#view .wv-days > .wv-day').length === 7"
+            " && document.querySelector('#view .wv-day[aria-current=date] > details[open]')",
+            timeout=20000,
+        )
+        chosen = page.locator("#view .sched-nav a[aria-current=true]", has_text="Overview")
+        assert chosen.count() == 1
+        # Back to the grid: the week keeps the week's text on top, only today open.
         page.locator("#view .sched-nav a", has_text="Grid").tap()
-        page.locator("#view .sched-grid.is-week .sched-cell").nth(6).wait_for(timeout=20000)
+        page.wait_for_function("() => !location.hash.includes('list=1')")
+        page.wait_for_function(
+            "() => document.querySelectorAll('#view .wv-days > .wv-day').length === 7"
+            " && document.querySelectorAll('#view .wv-day > details[open]').length === 1",
+            timeout=20000,
+        )
         assert page.locator("#view [data-week-text]").count() == 1
         assert "list=1" not in _hash(page)
         # The former Overview address (a year of weeks) opens the month as a list.
@@ -189,9 +199,7 @@ def test_overview_and_mini_calendar_on_a_phone(runtime) -> None:
         monday = row.get_attribute("data-week")
         row.tap()
         page.wait_for_function("() => location.hash.includes('view=week')")
-        page.locator(f'#view .sched-grid.is-week .sched-cell[data-day="{monday}"]').wait_for(
-            timeout=20000
-        )
+        page.locator(f'#view .wv-days > .wv-day[data-day="{monday}"]').wait_for(timeout=20000)
         assert page.locator(POPUP).count() == 0
         _fits(page, "week view")
 
