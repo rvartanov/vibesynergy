@@ -1,5 +1,5 @@
 // Mirrors query/units.py. Source measurements stay in SI; this module owns display units.
-import { clock, isNum, km, number } from "./format.js";
+import { clock, distanceUnit, isNum, km, metresPerUnit, number, speed } from "./format.js";
 import { t } from "./i18n.js";
 
 export function sportFamily(sport) {
@@ -14,12 +14,16 @@ export function sportFamily(sport) {
 
 export function speedUnit(sport) {
   const family = sportFamily(sport);
-  if (family === "run") return "/km";
+  if (family === "run") return `/${distanceUnit()}`;
   if (family === "pool_swim" || family === "open_water_swim") return "/100m";
   if (family === "row") return "/500m";
-  if (family === "cycle") return "km/h";
+  if (family === "cycle") return distanceUnit() === "mi" ? "mph" : "km/h";
   return null;
 }
+
+const isSpeed = (unit) => unit === "km/h" || unit === "mph";
+// Metres per pace unit: a kilometre or a mile (localisation, #436), 500 m rowing, 100 m swimming.
+const paceMetres = (unit) => (unit === "/km" || unit === "/mi" ? metresPerUnit() : unit === "/500m" ? 500 : 100);
 
 export function distanceText(sport, metres) {
   if (!isNum(metres)) return "–";
@@ -27,12 +31,11 @@ export function distanceText(sport, metres) {
     ? `${number(metres)} m` : km(metres);
 }
 
-export function speedText(sport, speed) {
+export function speedText(sport, value) {
   const unit = speedUnit(sport);
-  if (!unit || !isNum(speed) || speed <= 0) return "–";
-  if (unit === "km/h") return `${number(speed * 3.6, 1)} km/h`;
-  const metres = unit === "/km" ? 1000 : unit === "/500m" ? 500 : 100;
-  return `${clock(metres / speed)}${unit}`;
+  if (!unit || !isNum(value) || value <= 0) return "–";
+  if (isSpeed(unit)) return speed(value);
+  return `${clock(paceMetres(unit) / value)}${unit}`;
 }
 
 // An activity's average speed (m/s): the recorded one, else distance over moving (or
@@ -46,13 +49,13 @@ export function averageSpeed(activity) {
 export function speedChannel(sport) {
   const unit = speedUnit(sport);
   if (!unit) return null;
-  if (unit === "km/h") return ["speed", t("Speed"), unit, (v) => v * 3.6, (v) => number(v, 1)];
-  const metres = unit === "/km" ? 1000 : unit === "/500m" ? 500 : 100;
+  if (isSpeed(unit)) return ["speed", t("Speed"), unit, (v) => (unit === "mph" ? (v * 3600) / metresPerUnit() : v * 3.6), (v) => number(v, 1)];
+  const metres = paceMetres(unit);
   return ["speed", t("Pace"), unit, (v) => v > 0 ? metres / v / 60 : null, (v) => clock(v * 60)];
 }
 
 export function speedLabel(sport, average = false) {
   const unit = speedUnit(sport);
   if (!unit) return null;
-  return unit === "km/h" ? t(average ? "Average speed" : "Speed") : t(average ? "Average pace" : "Pace");
+  return isSpeed(unit) ? t(average ? "Average speed" : "Speed") : t(average ? "Average pace" : "Pace");
 }

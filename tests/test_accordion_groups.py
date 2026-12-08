@@ -40,6 +40,7 @@ UNGROUPED = {
     "settings_access.js": 1,
     "settings_sources.js": 2,  # the plan-copy details of the intervals.icu card
     "settings_sync.js": 2,  # "What goes in the text" and its themes, inside one form
+    "settings_system.js": 1,  # the custom parts inside the Localisation card
     "setup_guide.js": 1,
     "sync_error.js": 1,
     "training_analysis.js": 1,

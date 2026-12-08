@@ -14,6 +14,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from vibesynergy import __version__
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import Window
 from vibesynergy.portal.api import (
     INTRADAY_METRICS,
@@ -84,12 +85,14 @@ def register(kit: PortalKit) -> None:
         behind a share link also what it shows (title, pages, whether it may write)."""
         status = views.sync_status(engine)
         link = request.scope.get("vibesynergy_share")
+        loc = localisation.for_settings(settings)
         return envelope(
             {
                 "version": __version__,
                 "today": str(today()),
                 "units": settings.units,
-                "weather_units": {"temperature": settings.temperature, "wind": settings.wind},
+                "weather_units": {"temperature": loc.temperature, "wind": loc.wind},
+                "localisation": localisation.for_portal(settings),
                 "sources": sorted({d["source"] for d in status["datasets"]}),
                 "problems": len(status["problems"]),
                 "metrics": {m.id: m.to_dict() for m in catalog.KNOWN.values()},

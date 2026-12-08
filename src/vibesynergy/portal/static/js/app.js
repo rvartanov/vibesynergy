@@ -3,7 +3,7 @@ import { get, invalidateMeta, post, meta, prefs as loadAllPrefs, setMetaMaxAge }
 import { autoRefreshAllowed, calendarDay, shouldAutoRefresh } from "./refresh_policy.js";
 import { holdsInput, markClean, watchEdits } from "./dirty_forms.js";
 import { bindBugReport } from "./bugreport.js";
-import { esc, timeOfDay } from "./format.js";
+import { esc, setLocalisation, timeOfDay } from "./format.js";
 import { mountPushOpen, openPending } from "./push_open.js";
 import { dataFreshness } from "./data_freshness.js";
 import { mountPageRefresh } from "./page_refresh.js";
@@ -381,6 +381,7 @@ async function render() {
     if (CHART_PAGES.has(name)) chartsLoaded = true;
     const m = await meta();
     noteServerClock(m);
+    setLocalisation(m?.data?.localisation);
     // The page is drawn anew: no form in it has input yet (#266).
     markClean();
     // A newer navigation started while this one was loading: drop this one.

@@ -180,10 +180,12 @@ chat with the AI coach. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).
 
 ## Dates and times
 
-Dates are shown day-month-year (`dd-mm-yyyy`), clock times on 24 hours, in the time zone from
-`[user] timezone`. The portal is in Dutch or English. Weather and temperatures in °C or °F,
-wind in km/h, m/s, knots or Beaufort: Settings → System (`[user] temperature`, `[user] wind`).
-AI apps always get SI values (°C, m/s) over MCP.
+Dates, times, numbers and units follow one region choice under Settings → System →
+Localisation (#436): by default (Netherlands) dates are day-month-year (`dd-mm-yyyy`), clock
+times on 24 hours, a decimal comma, km, m, °C, km/h and kg; the United States get
+`mm/dd/yyyy`, a 12-hour clock, weeks from Sunday, miles, feet, °F, mph and pounds. Each part
+can also be set on its own. Times are in the time zone from `[user] timezone`. The portal is in
+Dutch or English. AI apps always get SI values (°C, m/s) over MCP.
 
 ## Development
 

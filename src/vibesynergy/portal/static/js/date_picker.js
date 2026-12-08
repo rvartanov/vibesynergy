@@ -7,17 +7,14 @@
 // One shared module, so every page with a calendar jumps the same way. A non-modal dialog:
 // the trigger says it opens one (aria-haspopup, aria-expanded), focus moves into it, Escape
 // or a tap outside closes it and focus goes back to the trigger. Weekday and month names come
-// from format.js; Monday is the first day of the week, as everywhere in the portal.
-import { addDays, esc, isoDay, longDate, monthName, monthYear, parseDay, weekdayName } from "./format.js";
+// from format.js; the week starts on the localisation's first weekday (Monday, or Sunday in
+// the United States; #436), as in the calendar grid.
+import { addDays, esc, firstWeekday, isoDay, longDate, monthName, monthYear, parseDay, weekdayName, weekStartOf } from "./format.js";
 import { t } from "./i18n.js";
 
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
 const YEARS_AROUND = 4; // the year list: this many before and after the chosen year
-
-function monday(day) {
-  return addDays(day, -((parseDay(day).getUTCDay() + 6) % 7));
-}
 
 const clampYear = (y) => Math.min(MAX_YEAR, Math.max(MIN_YEAR, y));
 const firstOf = (year, month) => `${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}-01`;
@@ -27,12 +24,12 @@ export function datePickerButtonHtml(label, { mode = "month" } = {}) {
   return `<span class="date-pick"><button type="button" class="btn date-pick-open" data-date-pick="${esc(mode)}" aria-haspopup="dialog" aria-expanded="false">${esc(label)} <span aria-hidden="true">▾</span></button></span>`;
 }
 
-/** The weeks of a month as Mondays: every week that has a day in it. Exported for tests. */
+/** The weeks of a month by their first day: every week that has a day in it. Exported for tests. */
 export function monthWeeks(first) {
   const d = parseDay(first);
   const last = isoDay(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
   const out = [];
-  for (let m = monday(first); m <= last; m = addDays(m, 7)) out.push(m);
+  for (let m = weekStartOf(first); m <= last; m = addDays(m, 7)) out.push(m);
   return out;
 }
 
@@ -46,8 +43,8 @@ function dayCells(start, { month, today }) {
 
 function gridHtml(first, { mode, value, today }) {
   const month = first.slice(0, 7);
-  const head = `<div class="date-pick-row date-pick-head" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<span>${esc(weekdayName(i))}</span>`).join("")}</div>`;
-  const chosen = monday(value);
+  const head = `<div class="date-pick-row date-pick-head" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<span>${esc(weekdayName(i + firstWeekday()))}</span>`).join("")}</div>`;
+  const chosen = weekStartOf(value);
   const rows = monthWeeks(first).map((m) => mode === "week"
     ? `<button type="button" class="date-pick-row date-pick-week" data-week="${m}" aria-pressed="${m === chosen}" aria-label="${esc(t("Week of {date}", { date: longDate(m) }))}">${dayCells(m, { month, today })}</button>`
     : `<div class="date-pick-row" aria-hidden="true">${dayCells(m, { month, today })}</div>`).join("");
@@ -84,7 +81,7 @@ const TITLES = { month: "Choose a month", week: "Choose a week", year: "Choose a
 /**
  * Make `trigger` (from datePickerButtonHtml) open the mini calendar. `value` is the day the
  * calendar shows now (yyyy-mm-dd); `onPick(day)` gets the first day of the chosen month (month
- * mode), the Monday of the chosen week (week mode) or the chosen year's first day (year
+ * mode), the first day of the chosen week (week mode) or the chosen year's first day (year
  * mode). Returns `close()`.
  */
 export function bindDatePicker(trigger, { mode = "month", value, today = value, onPick }) {

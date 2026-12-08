@@ -19,6 +19,7 @@ from typing import Any
 import requests
 from sqlalchemy import select
 
+from vibesynergy.core.localisation import for_settings
 from vibesynergy.query import publication_format, publication_plugins, views
 from vibesynergy.store.schema import activity, activity_unified
 
@@ -75,7 +76,8 @@ def for_activity(rt, activity_id: str, language: str = "nl", *, http=requests.ge
     group = views.resolve_activity(rt.engine, activity_id)
     if publication_plugins.indoor(rt, group):
         return None
-    key = f"{group}:{language}:{rt.settings.temperature}:{rt.settings.wind}"
+    loc = for_settings(rt.settings)
+    key = f"{group}:{language}:{loc.temperature}:{loc.wind}"
     cached = publication_plugins._cached(rt, key, PLUGIN)
     if cached and cached.get("version") == CACHE_VERSION:
         return {

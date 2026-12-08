@@ -15,7 +15,9 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-FILE = "portal-prefs.json"
+from vibesynergy.core import localisation
+
+FILE = localisation.PREFS_FILE
 ID = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 MAX_IDS = 64
 
@@ -288,6 +290,8 @@ VALIDATORS = {
     "best_runs_period": lambda value: _one_of(value, "best_runs_period", BEST_RUN_PERIODS),
     "best_sport": lambda value: _one_of(value, "best_sport", BEST_SPORTS),
     "language": lambda value: _one_of(value, "language", ("auto", "en", "nl")),
+    # Region and custom parts for dates, numbers and units (#436; core/localisation.py).
+    "localisation": localisation.validate,
     "palette": lambda value: _one_of(value, "palette", PALETTES),
     # Copy diary notes to intervals.icu wellness comments, only while those are private.
     "intervals_icu.private_notes": lambda value: _bool(value, "intervals_icu.private_notes"),

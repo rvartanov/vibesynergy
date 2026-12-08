@@ -9,6 +9,7 @@ adopt existing markers, or modify a human-written description.
 from __future__ import annotations
 
 from vibesynergy.core.config import current_publication
+from vibesynergy.core.localisation import for_settings
 from vibesynergy.query import coach, evidence, publication_format, publication_insight
 
 FORMAT_VERSION = 2
@@ -47,7 +48,7 @@ def preview(rt, activity_id: str, *, language: str = "en") -> dict:
     }
     # Only whitelisted Garmin numbers, formatted deterministically; never freeform text.
     fields = publication_format.garmin_fields(rt, activity_id)
-    scale = rt.settings.temperature
+    scale = for_settings(rt.settings).temperature
     stats = publication_format.stats_lines(fields, language, temperature=scale)
     source = "garmin"
     if not stats and not publication_format.has_garmin(rt, activity_id):

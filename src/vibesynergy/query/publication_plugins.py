@@ -20,6 +20,7 @@ import requests
 from sqlalchemy import select
 
 from vibesynergy.core.config import current_publication
+from vibesynergy.core.localisation import for_settings
 from vibesynergy.query import publication_format, views
 from vibesynergy.store.schema import activity, activity_unified, publication_enrichment
 
@@ -1423,7 +1424,8 @@ def _weather(
         garmin = publication_format.garmin_fields(rt, activity_id).get("weather")
     except ValueError:
         garmin = None
-    units = {"temperature": rt.settings.temperature, "wind": rt.settings.wind}
+    loc = for_settings(rt.settings)
+    units = {"temperature": loc.temperature, "wind": loc.wind}
     if line := publication_format.garmin_weather(garmin, language, **units):
         return line, {
             "source": "garmin activity weather",
@@ -1515,7 +1517,7 @@ def collect(
         extra_key = (
             settings.get("quote_themes")
             if name == "quote"
-            else (rt.settings.temperature, rt.settings.wind)
+            else (for_settings(rt.settings).temperature, for_settings(rt.settings).wind)
         )
         old = _cached(rt, identity, name)
         cache_version = hashlib.sha256(

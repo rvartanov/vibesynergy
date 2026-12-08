@@ -1,12 +1,70 @@
 // Display formatting. The API sends SI values (s, m, kg, m/s); pages show them here, in the
-// chosen language's formats (i18n.js).
+// chosen localisation (#436): Settings → System → Localisation picks a region that fills every
+// part (date order, clock, first weekday, decimal separator, distance, elevation, temperature,
+// wind, weight, height), and each part can be set on its own. core/localisation.py is the
+// server's twin and has the same regions.
 import { language, locale, t } from "./i18n.js";
+
+const NL = { region: "nl", date_order: "dmy", clock: "24", week_start: "mon", decimal: "comma", distance: "km", elevation: "m", temperature: "c", wind: "kmh", weight: "kg", height: "cm" };
+export const REGION_DEFAULTS = {
+  nl: NL,
+  de: { ...NL, region: "de" },
+  uk: { ...NL, region: "uk", decimal: "point", distance: "mi", wind: "mph" },
+  us: { region: "us", date_order: "mdy", clock: "12", week_start: "sun", decimal: "point", distance: "mi", elevation: "ft", temperature: "f", wind: "mph", weight: "lb", height: "in" },
+};
+export const REGIONS = Object.keys(REGION_DEFAULTS);
+export const LOCALISATION_PARTS = {
+  date_order: ["dmy", "mdy"],
+  clock: ["24", "12"],
+  week_start: ["mon", "sun"],
+  decimal: ["comma", "point"],
+  distance: ["km", "mi"],
+  elevation: ["m", "ft"],
+  temperature: ["c", "f"],
+  wind: ["kmh", "ms", "kn", "bft", "mph"],
+  weight: ["kg", "lb"],
+  height: ["cm", "in"],
+};
+const M_PER_MILE = 1609.344;
+const M_PER_FOOT = 0.3048;
+const KG_PER_LB = 0.45359237;
+const CM_PER_INCH = 2.54;
+
+// The parts in use. Until a region is chosen (`chosen` false) the decimal separator follows
+// the language, as it did before.
+let loc = { ...NL };
+let decimalChosen = false;
+
+export function setLocalisation(next) {
+  if (!next || typeof next !== "object") return;
+  const base = REGION_DEFAULTS[next.region] || NL;
+  loc = { ...base };
+  for (const [part, values] of Object.entries(LOCALISATION_PARTS)) {
+    if (values.includes(next[part])) loc[part] = next[part];
+  }
+  decimalChosen = next.chosen !== false;
+}
+
+export function localisation() {
+  return { ...loc };
+}
+
+// The parts a region fills, with `custom` over them.
+export function regionParts(region, custom = {}) {
+  return { ...(REGION_DEFAULTS[region] || NL), ...custom, region: REGION_DEFAULTS[region] ? region : "nl" };
+}
+
+function numberLocale() {
+  if (!decimalChosen) return locale();
+  return loc.decimal === "point" ? "en-US" : "nl-NL";
+}
 
 const formats = new Map();
 function nf(digits) {
-  const key = `${locale()}:${digits}`;
+  const tag = numberLocale();
+  const key = `${tag}:${digits}`;
   if (!formats.has(key)) {
-    formats.set(key, new Intl.NumberFormat(locale(), { maximumFractionDigits: digits, minimumFractionDigits: digits }));
+    formats.set(key, new Intl.NumberFormat(tag, { maximumFractionDigits: digits, minimumFractionDigits: digits }));
   }
   return formats.get(key);
 }
@@ -39,8 +97,55 @@ export function clock(seconds) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
+// A distance in the chosen unit: "12,30 km" or "7.64 mi" (the name stays from before #436).
 export function km(metres) {
-  return isNum(metres) ? `${number(metres / 1000, metres < 100000 ? 2 : 1)} km` : "–";
+  if (!isNum(metres)) return "–";
+  const amount = loc.distance === "mi" ? metres / M_PER_MILE : metres / 1000;
+  return `${number(amount, amount < 100 ? 2 : 1)} ${loc.distance}`;
+}
+
+export const distance = km;
+
+// The distance unit alone ("km" / "mi"), for labels and pace ("/km" / "/mi").
+export function distanceUnit() {
+  return loc.distance;
+}
+
+// Metres per distance unit, for pace and for a typed distance (input stays metric inside).
+export function metresPerUnit() {
+  return loc.distance === "mi" ? M_PER_MILE : 1000;
+}
+
+// Running pace from m/s: "5:12/km" or "8:22/mi".
+export function pace(metresPerSecond) {
+  if (!isNum(metresPerSecond) || metresPerSecond <= 0) return "–";
+  return `${clock(metresPerUnit() / metresPerSecond)}/${loc.distance}`;
+}
+
+// Speed from m/s: "25,2 km/h" or "15.7 mph".
+export function speed(metresPerSecond) {
+  if (!isNum(metresPerSecond)) return "–";
+  return loc.distance === "mi"
+    ? `${number((metresPerSecond * 3600) / M_PER_MILE, 1)} mph`
+    : `${number(metresPerSecond * 3.6, 1)} km/h`;
+}
+
+// Climb and height above sea: "120 m" or "394 ft".
+export function elevation(metres) {
+  if (!isNum(metres)) return "–";
+  return loc.elevation === "ft" ? `${number(metres / M_PER_FOOT)} ft` : `${number(metres)} m`;
+}
+
+// Body weight: "72,4 kg" or "159.6 lb".
+export function weight(kg) {
+  if (!isNum(kg)) return "–";
+  return loc.weight === "lb" ? `${number(kg / KG_PER_LB, 1)} lb` : `${number(kg, 1)} kg`;
+}
+
+// Body height: "180 cm" or "71 in".
+export function height(cm) {
+  if (!isNum(cm)) return "–";
+  return loc.height === "in" ? `${number(cm / CM_PER_INCH)} in` : `${number(cm)} cm`;
 }
 
 const UNIT_LABEL = {
@@ -70,9 +175,12 @@ export function valueParts(value, unit) {
   if (!isNum(value)) return { text: "–", unit: "" };
   if (unit === "s") return { text: hoursMinutes(value), unit: "" };
   if (unit === "m") {
+    if (loc.distance === "mi") return { text: number(value / M_PER_MILE, 1), unit: "mi" };
     return value >= 1000 ? { text: number(value / 1000, 1), unit: "km" } : { text: number(value), unit: "m" };
   }
-  if (unit === "kg") return { text: number(value, 1), unit: "kg" };
+  if (unit === "kg") {
+    return loc.weight === "lb" ? { text: number(value / KG_PER_LB, 1), unit: "lb" } : { text: number(value, 1), unit: "kg" };
+  }
   if (unit === "pct") return { text: number(value, 1), unit: "%" };
   // Small non-whole values keep one decimal (BMI 23.4, skin temperature -0.3 °C).
   const digits = !Number.isInteger(value) && Math.abs(value) < 100 ? 1 : 0;
@@ -88,8 +196,10 @@ export function value(v, unit) {
 // The ONE place for dates and times on screen (#373); core/user_datetime.py is its twin on the
 // server and gives the same output. Pages never format a date themselves
 // (tests/test_date_format_guard.py checks that).
-// - Day-month-year, two digits for day and month, in Dutch and English alike: "12-11-2026"; clock "19:30" (no
-//   seconds; durations, laps and splits keep them).
+// - The order and the clock follow the localisation (#436). The default (Netherlands, also
+//   Germany/Europe and the UK) is day-month-year, two digits for day and month, in Dutch and
+//   English alike: "12-11-2026"; the United States have "11/12/2026". Clock "19:30", or
+//   "7:30 PM" with the 12-hour clock (no seconds; durations, laps and splits keep them).
 // - Where the day matters (a training, a planned session, a message, an alert) the weekday goes
 //   in front: shortDay / dayDateTime in lists and tight rows ("do 12-11-2026 19:30", English
 //   "Thu 12-11-2026 19:30"), longDate / dayDateTime(…, {long: true}) where there is room
@@ -143,25 +253,39 @@ function instantParts(instant, timeZone) {
   };
 }
 
-// "2026-09-05" -> "05-09-2026"
+function dateText(y, m, d) {
+  const dd = String(d).padStart(2, "0");
+  const mm = String(m).padStart(2, "0");
+  return loc.date_order === "mdy" ? `${mm}/${dd}/${y}` : `${dd}-${mm}-${y}`;
+}
+
+// A clock time from 24-hour parts: "19:30", or "7:30 PM" with the 12-hour clock.
+export function clockTime(hour, minute) {
+  const h = Number(hour);
+  const mm = String(minute).padStart(2, "0");
+  if (loc.clock === "12") return `${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`;
+  return `${String(h).padStart(2, "0")}:${mm}`;
+}
+
+// "2026-09-05" -> "05-09-2026" (or "09/05/2026")
 export function userDate(iso) {
   if (!iso) return "–";
   const day = String(iso).slice(0, 10);
   const [y, m, d] = day.split("-").map(Number);
   if (!y || !m || !d) return "–";
-  return `${String(d).padStart(2, "0")}-${String(m).padStart(2, "0")}-${y}`;
+  return dateText(y, m, d);
 }
 
 export function userTime(isoTimestamp, timeZone = USER_TZ_DEFAULT) {
   if (!isoTimestamp) return "–";
   const p = instantParts(new Date(isoTimestamp), timeZone);
-  return `${p.hour}:${p.minute}`;
+  return clockTime(p.hour, p.minute);
 }
 
 export function userDateTime(isoTimestamp, timeZone = USER_TZ_DEFAULT) {
   if (!isoTimestamp) return "–";
   const p = instantParts(new Date(isoTimestamp), timeZone);
-  return `${p.day}-${p.month}-${p.year} ${p.hour}:${p.minute}`;
+  return `${dateText(p.year, p.month, p.day)} ${clockTime(p.hour, p.minute)}`;
 }
 
 // A moment with its weekday: "do 12-11-2026 19:30"; { long: true } gives "donderdag …".
@@ -171,7 +295,7 @@ export function dayDateTime(isoTimestamp, timeZone = USER_TZ_DEFAULT, { long = f
   if (Number.isNaN(instant.getTime())) return MISSING_DAY;
   const p = instantParts(instant, timeZone);
   const iso = `${p.year}-${p.month}-${p.day}`;
-  return `${long ? longDate(iso) : shortDay(iso)} ${p.hour}:${p.minute}`;
+  return `${long ? longDate(iso) : shortDay(iso)} ${clockTime(p.hour, p.minute)}`;
 }
 
 // "2026-09-25" -> "Friday 25-09-2026" (EN) / "vrijdag 25-09-2026" (NL)
@@ -206,6 +330,17 @@ const WEEKDAYS = {
     nl: ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"],
   },
 };
+
+// The first day of the week (#436): 0 = Monday, 6 = Sunday, in the same numbering as below.
+export function firstWeekday() {
+  return loc.week_start === "sun" ? 6 : 0;
+}
+
+// The first day of the week `iso` falls in: its Monday, or its Sunday in the United States.
+export function weekStartOf(iso) {
+  const back = (parseDay(iso).getUTCDay() + 6 - firstWeekday() + 7) % 7;
+  return addDays(iso, -back);
+}
 
 // A weekday by number, 0 = Monday: "ma" / "Mon", or "maandag" / "Monday" with { long: true }.
 export function weekdayName(index, { long = false } = {}) {

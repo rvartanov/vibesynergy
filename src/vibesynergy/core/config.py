@@ -499,7 +499,9 @@ DEFAULT_CONFIG = """\
 timezone = "{timezone}"
 units = "metric"   # metric | imperial
 # temperature = "c" # c | f; default f with imperial units
-# wind = "kmh"      # kmh | ms | kn (knots) | bft (Beaufort)
+# wind = "kmh"      # kmh | ms | kn (knots) | bft (Beaufort) | mph
+# The portal's Settings → System → Localisation (a region and custom parts) overrides units,
+# temperature and wind once it is chosen there.
 # For the heart-rate training load (TRIMP), all optional: sex = "male" | "female" (Banister's
 # weighting; male when unset), max_hr and resting_hr in bpm (default: the highest max HR in
 # your heart-rate zones and your median resting HR).

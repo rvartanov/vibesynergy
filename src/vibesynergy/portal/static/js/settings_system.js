@@ -1,9 +1,10 @@
-// Settings → System (split from pages/settings.js): appearance (theme, palette,
-// language), region and units, the configuration file and the portal addresses.
+// Settings → System (split from pages/settings.js): localisation (region, language, time
+// zone and the display parts), appearance (theme, palette), the configuration file and the portal addresses.
 // `draw` redraws the whole Settings page after a change.
-import { get, post } from "./api.js";
-import { esc } from "./format.js";
-import { language, languageChoice, N, t } from "./i18n.js";
+import { summarySpan } from "./accordion.js";
+import { get, invalidateMeta, post } from "./api.js";
+import { esc, localisation, REGIONS, regionParts, setLocalisation } from "./format.js";
+import { languageChoice, N, t } from "./i18n.js";
 import { PALETTES, storedPalette, storedTheme } from "./theme.js";
 import { reportSaveError } from "./settings_autosave.js";
 import { saveRow, select } from "./settings_pieces.js";
@@ -30,17 +31,14 @@ export const PALETTE_NAMES = {
 };
 
 export function appearanceHtml(prefs) {
-  const langChoice = languageChoice() || prefs.language || "auto";
   const themeChoice = storedTheme();
   const paletteChoice = storedPalette() || prefs.palette || "vibesynergy";
   return `<section class="card settings-section" data-section="appearance">
-    <h2>${t("Language and theme")}</h2>
+    <h2>${t("Theme")}</h2>
     <div class="settings-grid">
-      <label>${t("Language")} <select class="btn" name="language" data-autosave-skip>${[["auto", t("Like this browser")], ["en", "English"], ["nl", "Nederlands"]].map(([v, label]) => `<option value="${esc(v)}"${v === langChoice ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
       <label>${t("Colour theme")} <select class="btn" name="palette" data-autosave-skip>${PALETTES.map((v) => `<option value="${esc(v)}"${v === paletteChoice ? " selected" : ""}>${esc(t(PALETTE_NAMES[v]))}</option>`).join("")}</select></label>
       <label>${t("Light or dark")} <select class="btn" name="theme" data-autosave-skip>${[["auto", t("System")], ["light", t("Light")], ["dark", t("Dark")]].map(([v, label]) => `<option value="${esc(v)}"${v === themeChoice ? " selected" : ""}>${esc(label)}</option>`).join("")}</select></label>
     </div>
-    <p class="sub">${t("The portal's texts, dates and numbers, and the Dashboard's advice and warnings. Alert emails use the language chosen here (English when it follows the browser).")}</p>
     <p class="sub" data-appearance-status role="status" aria-live="polite"></p>
   </section>
   <section class="card" data-refresh>
@@ -62,21 +60,107 @@ export function dailyAdviceHtml(prefs) {
   </section>`;
 }
 
-// Time zone and units; the athlete's sport values moved to Training → Zones & thresholds.
-export function regionHtml(s) {
+// Localisation (#436): language, time zone and one region that fills every display part
+// (dates, clock, first weekday, numbers, distance, elevation, weather, body measures). Behind
+// "Custom" each part can be set on its own. The region and the parts are a preference: they
+// save at once and apply on every device; the time zone is in the config file.
+export const REGION_NAMES = {
+  nl: N("Netherlands"),
+  us: N("United States"),
+  uk: N("United Kingdom"),
+  de: N("Germany/Europe"),
+};
+
+export const PART_CHOICES = {
+  date_order: [N("Date"), [["dmy", N("dd-mm-yyyy")], ["mdy", N("mm/dd/yyyy")]]],
+  clock: [N("Time"), [["24", N("24 hours (19:30)")], ["12", N("12 hours (7:30 PM)")]]],
+  week_start: [N("Week starts on"), [["mon", N("Monday")], ["sun", N("Sunday")]]],
+  decimal: [N("Numbers"), [["comma", N("1.234,5 (decimal comma)")], ["point", N("1,234.5 (decimal point)")]]],
+  distance: [N("Distance, pace and speed"), [["km", N("km, min/km, km/h")], ["mi", N("mi, min/mi, mph")]]],
+  elevation: [N("Elevation"), [["m", N("Metres (m)")], ["ft", N("Feet (ft)")]]],
+  temperature: [N("Temperature"), [["c", N("Celsius (°C)")], ["f", N("Fahrenheit (°F)")]]],
+  wind: [N("Wind"), [["kmh", "km/h"], ["ms", "m/s"], ["kn", N("Knots (kn)")], ["bft", N("Beaufort (Bft)")], ["mph", "mph"]]],
+  weight: [N("Weight"), [["kg", N("Kilograms (kg)")], ["lb", N("Pounds (lb)")]]],
+  height: [N("Height"), [["cm", N("Centimetres (cm)")], ["in", N("Inches (in)")]]],
+};
+
+// The parts that differ from the region's own, for the closed "Custom" row.
+export function customParts(loc) {
+  const base = regionParts(loc.region);
+  return Object.keys(PART_CHOICES).filter((part) => loc[part] !== base[part]);
+}
+
+function customSummary(loc) {
+  const parts = customParts(loc);
+  return parts.length ? parts.map((part) => t(PART_CHOICES[part][0])).join(", ") : t("All as the region");
+}
+
+function localSelect(name, options, current) {
+  return `<select class="btn" name="${name}" data-autosave-skip>${options.map(([v, label]) => `<option value="${esc(v)}"${v === current ? " selected" : ""}>${esc(label)}</option>`).join("")}</select>`;
+}
+
+export function regionHtml(s, prefs = {}) {
+  const loc = localisation();
   const zones = ZONES.includes(s.user.timezone) ? ZONES : [s.user.timezone, ...ZONES];
-  return `<section class="card settings-section" data-section="user">
-    <h2>${t("Time zone and units")}</h2>
+  const langChoice = languageChoice() || prefs.language || "auto";
+  const parts = Object.entries(PART_CHOICES).map(([part, [label, options]]) =>
+    `<label>${esc(t(label))} ${localSelect(`loc_${part}`, options.map(([v, text]) => [v, t(text)]), loc[part])}</label>`).join("");
+  return `<section class="card settings-section" data-section="user" data-localisation aria-labelledby="localisation-title">
+    <h2 id="localisation-title">${t("Localisation")}</h2>
     <div class="settings-grid">
+      <label>${t("Region")} ${localSelect("region", REGIONS.map((r) => [r, t(REGION_NAMES[r])]), loc.region)}</label>
+      <label>${t("Language")} ${localSelect("language", [["auto", t("Like this browser")], ["en", "English"], ["nl", "Nederlands"]], langChoice)}</label>
       <label>${t("Time zone")} ${select("timezone", zones.map((zone) => [zone, zone]), s.user.timezone)}</label>
-      <label>${t("Units")} ${select("units", [["metric", t("Metric (km, kg)")], ["imperial", t("Imperial (mi, lb)")]], s.user.units)}</label>
-      <label>${t("Temperature")} ${select("temperature", [["c", t("Celsius (°C)")], ["f", t("Fahrenheit (°F)")]], s.user.temperature || "c")}</label>
-      <label>${t("Wind")} ${select("wind", [["kmh", "km/h"], ["ms", "m/s"], ["kn", t("Knots (kn)")], ["bft", t("Beaufort (Bft)")]], s.user.wind || "kmh")}</label>
     </div>
+    <p class="sub">${t("The region sets how dates, times, numbers and units look; values are kept in metric. The language sets the portal's texts and the Dashboard's advice; alert emails use it too (English when it follows the browser).")}</p>
+    <details class="collapsible settings-more" data-localisation-custom><summary>${t("Custom choices")} ${summarySpan(customSummary(loc), "data-custom-summary")}</summary>
+      <div class="settings-grid">${parts}</div>
+      <p class="sub">${t("Picking a region sets all of these again.")}</p>
+    </details>
+    <p class="sub" data-localisation-status role="status" aria-live="polite">${t("Saved at once; the same on every device.")}</p>
     <p class="sub">${t("Sex, heart rates and thresholds are under Training.")} <a href="#/zones">${t("Zones & thresholds")}</a>
       · ${t("Notes for your AI coach and what to remember are on the Coach page.")} <a href="#/coach/memory">${t("Coach settings")}</a></p>
     ${saveRow()}
   </section>`;
+}
+
+// Region and parts save at once as the `localisation` preference. Picking a region fills all
+// parts; a part chosen on its own is kept as custom. The select that changed is never redrawn.
+export function bindLocalisation(view) {
+  const root = view.querySelector("[data-localisation]");
+  if (!root) return;
+  const status = root.querySelector("[data-localisation-status]");
+  const regionEl = root.querySelector("[name=region]");
+  const show = (loc) => {
+    for (const part of Object.keys(PART_CHOICES)) {
+      const el = root.querySelector(`[name=loc_${part}]`);
+      if (el && document.activeElement !== el) el.value = loc[part];
+    }
+    root.querySelector("[data-custom-summary]").textContent = customSummary(loc);
+  };
+  const save = async (region, custom, control) => {
+    const next = { ...regionParts(region, custom), chosen: true };
+    setLocalisation(next);
+    show(next);
+    try {
+      await post("prefs", { changes: { localisation: { region, custom } } });
+      invalidateMeta();
+      window.dispatchEvent(new Event("vibesynergy-prefs"));
+      status.classList.remove("error-text");
+      status.textContent = t("Saved.");
+    } catch {
+      reportSaveError(status, () => control.dispatchEvent(new Event("change")));
+    }
+  };
+  regionEl.addEventListener("change", () => save(regionEl.value, {}, regionEl));
+  for (const part of Object.keys(PART_CHOICES)) {
+    const el = root.querySelector(`[name=loc_${part}]`);
+    el?.addEventListener("change", () => {
+      const loc = { ...localisation(), [part]: el.value };
+      const custom = Object.fromEntries(customParts(loc).map((p) => [p, loc[p]]));
+      save(loc.region, custom, el);
+    });
+  }
 }
 
 export function configurationHtml(s) {
