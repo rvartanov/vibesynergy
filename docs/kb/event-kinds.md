@@ -9,6 +9,9 @@ schema zelf niet: de atleet vraagt de AI-coach om de weken eromheen aan te passe
 schemaconcept met voorbeeld. Wijzigen gaat via `vibesynergy_kb_propose_change`.
 
 De soorten:
+- **Workout** (`workout`): een training van jezelf op een vast moment in je agenda. Het item
+  zelf telt niet als belasting: de gekoppelde workout bepaalt de belasting en of het een
+  harde dag is. Zonder workout (nog toe te voegen) telt het niet mee.
 - **Trainingskamp** (`camp`): een paar dagen met veel training. De trainingen van het kamp
   zijn de geplande trainingen van die dagen; het kamp telt niet nog eens apart.
 - **Tocht** (`tocht`): geen wedstrijd, wel een flinke inspanning (een lange wandel-, fiets-
@@ -17,7 +20,8 @@ De soorten:
 - **Groepstraining** (`group_training`): je traint als deelnemer mee in een groep.
 - **Training geven** (`coaching_session`): jij bent de trainer; je beweegt rustig mee.
 - **Niet beschikbaar** (`unavailable`): je wordt op die dagen niet ingepland.
-- **Ander evenement** (`other`): alleen een notitie in je agenda.
+- **Notitie** (`other`): alleen een notitie in je agenda; telt niet mee voor de belasting
+  en verandert niets aan het plan.
 
 Wedstrijden (A, B, C) staan in `season-method` (`[races]`).
 
@@ -41,6 +45,11 @@ of een C-race; training geven is rustig bewegen; een groepstraining is een gewon
 van gemiddelde zwaarte. Bijstellen op ervaring van de atleet.
 
 ```toml
+[kinds.workout]
+# Belasting en harde dag komen van de gekoppelde workout, niet van het item zelf.
+hard_day = false
+day_after = "normal"
+
 [kinds.camp]
 # De trainingen van het kamp zijn de geplande trainingen; daarna een rustige dag.
 hard_day = false

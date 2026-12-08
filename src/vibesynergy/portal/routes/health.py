@@ -427,12 +427,35 @@ def register(kit: PortalKit) -> None:
             )
         )
 
+    def _from_source(race_id: str) -> bool:
+        """Whether a calendar item comes from RunSynergy (#425, #424 phase b): its own data
+        is read only here, and it cannot be deleted here."""
+        from vibesynergy.query import race_events
+
+        return race_events.from_source(race_events.get(engine, race_id))
+
     @router.post("/races/{race_id}")
     def races_change(race_id: str, request: RaceForm) -> Any:
-        """Change a race or event: every field as the form sends it."""
+        """Change a race or event: every field as the form sends it. An item from RunSynergy
+        changes only what is yours in VibeSynergy: its notes and its workout; the rest is
+        kept as RunSynergy said it (a sync never writes the notes)."""
         from vibesynergy.query import race_events
 
         values = request.model_dump(exclude={"scope"})
+        if _from_source(race_id):
+            values = {k: values[k] for k in ("notes", "session") if values.get(k) is not None}
+            if not values:
+                return JSONResponse(status_code=400, content={"error": "nothing to change"})
+            return _race_write(
+                lambda: race_events.change(
+                    engine,
+                    race_id,
+                    values,
+                    reason="changed in the portal",
+                    author="portal",
+                    scope=request.scope,
+                )
+            )
         # A field the form leaves out keeps its value only for the repeat, the length and
         # the workout (#424, not on every form); every other field is the form's.
         keep = ("repeat", "duration_min", "session")
@@ -468,22 +491,52 @@ def register(kit: PortalKit) -> None:
         """Make the empty workout of an event by hand: a planned session on its day (#424)."""
         from vibesynergy.query import race_events
 
+        name, description, sport, minutes = (
+            request.name,
+            request.description,
+            request.sport,
+            request.duration_min,
+        )
+        if request.template_id:
+            # A ready workout from the library (#424 phase b): its name and steps.
+            from vibesynergy.query import workout_library, workout_method
+
+            try:
+                ready = workout_library.render(
+                    request.template_id, request.lang, workout_method.load(engine)
+                )
+            except ValueError as exc:
+                return JSONResponse(status_code=400, content={"error": str(exc)})
+            name, description, minutes = ready["name"], ready["text"], None
+            sport = ready["sport"] if ready["sport"] in race_events.SESSION_SPORTS else sport
         return _race_write(
             lambda: race_events.make_workout(
                 engine,
                 race_id,
-                name=request.name,
-                description=request.description,
+                name=name,
+                description=description,
                 author="portal",
-                sport=request.sport,
-                minutes=request.duration_min,
+                sport=sport,
+                minutes=minutes,
             )
         )
+
+    @router.get("/workout-library")
+    def workout_library_list(lang: str = "nl") -> dict[str, Any]:
+        """The ready workouts to pick for a calendar item (#424 phase b): id, sport, name and
+        purpose, from the KB's workout method."""
+        from vibesynergy.query import workout_library, workout_method
+
+        lang = lang if lang in ("nl", "en") else "nl"
+        found = workout_library.catalogue(lang, workout_method.load(engine))
+        keys = ("id", "sport", "name", "purpose", "load")
+        return envelope({"templates": [{k: t.get(k) for k in keys} for t in found]})
 
     @router.post("/races/{race_id}/delete")
     def races_delete(race_id: str, scope: str | None = None) -> Any:
         """Delete a race or event; the answer's audit_id undoes it. For one date of a
-        repeating event ``scope`` is one, following or all (#424)."""
+        repeating event ``scope`` is one, following or all (#424). An item from RunSynergy
+        is not deleted here: it follows RunSynergy (``race_events`` refuses it)."""
         from vibesynergy.query import race_events
 
         return _race_write(

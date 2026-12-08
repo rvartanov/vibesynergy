@@ -384,8 +384,10 @@ async function render() {
     const m = await meta();
     noteServerClock(m);
     setLocalisation(m?.data?.localisation);
-    // The page is drawn anew: no form in it has input yet (#266).
+    // The page is drawn anew: no form in it has input yet (#266). An item sheet still open
+    // closes; its unsaved input stays in this tab and the page offers it back.
     markClean();
+    for (const sheet of document.querySelectorAll("dialog.item-sheet[open]")) sheet.close();
     // A newer navigation started while this one was loading: drop this one.
     if (name === "settings" && args[0] === "sources") {
       await page.render(view, { args: ["data", "sources"], query, meta: m, stale: () => id !== renderId });

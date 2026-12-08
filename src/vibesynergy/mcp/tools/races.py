@@ -25,7 +25,9 @@ from vibesynergy.mcp.identity import current_author, current_label, current_scop
 from vibesynergy.mcp.server import READ, WRITE, ToolKit, _date
 
 Sport = Literal["run", "ride", "swim", "triathlon", "duathlon", "trail", "other"]
-EventKind = Literal["camp", "tocht", "group_training", "coaching_session", "unavailable", "other"]
+EventKind = Literal[
+    "workout", "camp", "tocht", "group_training", "coaching_session", "unavailable", "other"
+]
 Scope = Literal["one", "following", "all"]
 
 
@@ -437,7 +439,8 @@ def register(kit: ToolKit) -> None:
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
     ) -> dict[str, Any]:
-        """Add an event that is no race. kind: camp, tocht (a challenge: no race, but a real
+        """Add an event that is no race. kind: workout (his own training at a set time; its
+        load is its workout's), camp, tocht (a challenge: no race, but a real
         effort), group_training (he trains in a group), coaching_session (he gives the
         training), unavailable (not planned on its days; the name says why) or other. What
         each kind does to the load is in the KB article event-kinds. Saving never changes
@@ -490,7 +493,14 @@ def register(kit: ToolKit) -> None:
         notes: str | None = None,
         end_date: str | None = None,
         kind: Literal[
-            "race", "camp", "tocht", "group_training", "coaching_session", "unavailable", "other"
+            "race",
+            "workout",
+            "camp",
+            "tocht",
+            "group_training",
+            "coaching_session",
+            "unavailable",
+            "other",
         ]
         | None = None,
         duration_min: int | None = None,

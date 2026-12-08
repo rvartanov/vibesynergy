@@ -1,17 +1,19 @@
-"""Fixed moments are repeating events since #424: the one plan form has no fixed-moment
-group any more, only one line that links to Races and events; the events page says once
-that the stored moments became events, with one Undo. Axe clean at phone width. A throwaway
-portal with synthetic data."""
+"""Fixed moments are repeating events since #424: the one plan form has no fixed-moment group any
+more, only one line that links to Races and events, which says once that the stored moments
+became repeating calendar items, with one Undo; Races lists no race for them. Axe clean at phone
+width. A throwaway portal with synthetic data."""
 
 import os
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
+from sqlalchemy import select
 from test_replan_task import _season
 
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import plan_builder
+from vibesynergy.store.schema import race
 
 pytestmark = pytest.mark.integration
 
@@ -48,10 +50,17 @@ def test_the_plan_form_links_to_events_and_the_events_page_says_what_became_of_t
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/plan-form-events-line.png", full_page=True)
 
-        # The plan form's read did the conversion; the events page lists the new event.
+        # The plan form's read did the conversion; the moment is a repeating calendar item
+        # now (#424 phase b), so Races lists no race for it.
         page.goto(f"{base}/#/planning/events")
-        row = page.locator(".race-row", has_text="Run group")
-        row.wait_for(timeout=20000)
+        page.locator("[data-races-tab] [data-race-new]").wait_for(timeout=20000)
+        assert not page.locator(".race-card", has_text="Run group").count()
+        with runtime.engine.connect() as conn:
+            kinds = [
+                (r.name, r.kind, bool(r.repeat))
+                for r in conn.execute(select(race).where(race.c.deleted_at.is_(None)))
+            ]
+        assert ("Run group", "coaching_session", True) in kinds, kinds
         assert run_axe(page) == []
         if SHOTS:
             page.screenshot(path=f"{SHOTS}/events-converted.png", full_page=True)

@@ -104,7 +104,7 @@ def test_homes_tabs_and_more(runtime) -> None:
                 "() => [...document.querySelectorAll('nav.home-tabs .home-tabs-row a')]"
                 ".map(a => a.textContent)"
             )
-            assert tabs == ["Kalender", "Evenementen", "Plan bouwen"], (where, tabs)
+            assert tabs == ["Kalender", "Wedstrijden", "Plan bouwen"], (where, tabs)
             assert page.get_by_role("navigation", name="Plan").is_visible(), where
             assert _current_tab(page) == "Kalender" and _current_home(page) == "Plan", where
             # The former Week tab's address opens the calendar's week view.
@@ -113,8 +113,8 @@ def test_homes_tabs_and_more(runtime) -> None:
             _wait_h1(page, "Kalender")
             assert _current_tab(page) == "Kalender", where
             page.locator("nav.home-tabs a[data-tab=events]").click()
-            _wait_h1(page, "Evenementen")
-            assert _current_tab(page) == "Evenementen", where
+            _wait_h1(page, "Wedstrijden")
+            assert _current_tab(page) == "Wedstrijden", where
 
             # Training → Form took in the former Training analysis: its old address
             # redirects. Form has a second row with Plan against done (#424). Performance and

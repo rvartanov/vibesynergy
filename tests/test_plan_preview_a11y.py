@@ -1,9 +1,9 @@
-"""The preview before your own plan change (#245), by keyboard only: a draft of the plan
-settings (a rest day) is listed below the plan form (Build a plan, #247); Doorvoeren there
-previews it and carries it out (one revision) and focus comes back; a race priority change
-on Events saves at once, with no preview and no plan revision. Axe clean with the dialog
-open, at desktop and phone width. (The plan builder's own Save with its preview belonged to
-the former settings form.) A throwaway portal with synthetic data."""
+"""The preview before your own plan change (#245), by keyboard only: a draft of the plan settings
+(a rest day) is listed below the plan form (Build a plan, #247); Doorvoeren there previews it
+and carries it out (one revision) and focus comes back; a race priority change in its item sheet
+on Races (#424 phase b) saves at once, with no preview and no plan revision. Axe clean with the
+dialog open, at desktop and phone width. (The plan builder's own Save with its preview belonged
+to the former settings form.) A throwaway portal with synthetic data."""
 
 import json
 from datetime import timedelta
@@ -114,17 +114,20 @@ def test_the_preview_by_keyboard(runtime):
         for width in (1280, 390):
             page.set_viewport_size({"width": width, "height": 900})
             page.goto(f"{base}/#/planning/events")
-            edit = page.locator(f"[data-race-edit='{race}']")
+            edit = page.locator(f"[data-race-open='{race}']")
             edit.wait_for()
             edit.focus()
             page.keyboard.press("Enter")
-            page.locator("#race-priority").focus()
-            page.keyboard.press("ArrowUp")
-            page.locator("form[data-race-form] button[type=submit]").focus()
+            sheet = page.locator("dialog.item-sheet[open]")
+            sheet.wait_for()
+            before_priority = sheet.locator("input[name=priority]:checked").get_attribute("value")
+            sheet.locator("input[name=priority]:checked").focus()
+            page.keyboard.press("ArrowRight")
+            after_priority = sheet.locator("input[name=priority]:checked").get_attribute("value")
+            assert after_priority and after_priority != before_priority
+            sheet.locator("button[type=submit]").focus()
             page.keyboard.press("Enter")
-            page.wait_for_function(
-                "() => !document.querySelector('form[data-race-form]')", timeout=15000
-            )
+            page.wait_for_selector("dialog.item-sheet", state="detached", timeout=15000)
             assert not page.locator("dialog.plan-preview-dialog[open]").count()
             violations = run_axe(page)
             assert not violations, json.dumps(violations, indent=2)

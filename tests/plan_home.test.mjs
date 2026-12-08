@@ -1,29 +1,28 @@
-// Plan home (#247, phase 3): the closed row of a race or event says what it is in one line,
+// Plan home (#247, phase 3; #424 phase b): a race card says what it is in one line,
 // and the shared Move / Skip control.
 import assert from "node:assert/strict";
 import test from "node:test";
 
 globalThis.window ??= { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
-const { raceSummary } = await import("../src/vibesynergy/portal/static/js/race_events.js");
+const { raceLine, KIND_LABELS, ITEM_KINDS } = await import("../src/vibesynergy/portal/static/js/calendar_item.js");
 const { sessionEditHtml } = await import("../src/vibesynergy/portal/static/js/session_edit.js");
 
-test("a race row sums up date, sport and distance", () => {
-  const line = raceSummary({ kind: "race", date: "2027-04-11", sport: "run", distance_m: 10000 });
+test("a race card sums up date, place or distance and goal time (#424 phase b)", () => {
+  const line = raceLine({ kind: "race", date: "2027-04-11", distance_m: 10000, goal_time: "0:45:00" });
   assert.match(line, /11/);
-  assert.match(line, /Running/);
-  assert.match(line, /10 km$/);
+  assert.match(line, /10 km/);
+  assert.match(line, /0:45:00$/);
   assert.equal(line.split(" · ").length, 3);
 });
 
-test("a race without sport or distance keeps only what it has", () => {
-  assert.equal(raceSummary({ kind: "race", date: "2027-04-11" }).split(" · ").length, 1);
+test("a race without a goal time says so", () => {
+  assert.match(raceLine({ kind: "race", date: "2027-04-11" }), /no goal time$/);
 });
 
-test("an event row names its kind and its days", () => {
-  const line = raceSummary({ kind: "camp", date: "2027-05-03", end_date: "2027-05-09" });
-  assert.match(line, /^Training camp · /);
-  assert.match(line, / – /);
-  assert.doesNotMatch(raceSummary({ kind: "holiday", date: "2027-05-03", end_date: "2027-05-03" }), / – /);
+test("the stored kind other is called a Note and is the last kind to pick", () => {
+  assert.equal(KIND_LABELS.other, "Note");
+  assert.equal(ITEM_KINDS.at(-1), "other");
+  assert.ok(!ITEM_KINDS.includes("race"));
 });
 
 test("the Move / Skip control carries the session and never a day before today", () => {

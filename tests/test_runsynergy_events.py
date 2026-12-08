@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import date
 
+import pytest
 from sqlalchemy import select, update
 from test_runsynergy import TUESDAY, _calendar, _event, _put
 
@@ -260,8 +261,13 @@ def test_a_hand_change_is_not_undone_by_the_next_sync(runtime) -> None:
     runsynergy.save_roles(runtime.engine, ["coach"])
     _sync(runtime, _tuesday("2026-11-17"))
     (event,) = _events(runtime)
+    # Since #424 phase b its time is RunSynergy's (refused here); its notes are his.
+    with pytest.raises(race_events.RaceError, match="RunSynergy"):
+        race_events.change(
+            runtime.engine, event["id"], {"start_time": "18:45"}, reason="mine", author="athlete"
+        )
     race_events.change(
-        runtime.engine, event["id"], {"start_time": "18:45"}, reason="mine", author="athlete"
+        runtime.engine, event["id"], {"notes": "Bring shoes"}, reason="mine", author="athlete"
     )
     (session,) = _sessions(runtime, date(2026, 11, 17))
     plan_model.set_session(
@@ -279,19 +285,23 @@ def test_a_hand_change_is_not_undone_by_the_next_sync(runtime) -> None:
     later["onderdelen"] = TUESDAY["onderdelen"][:3]  # no cool-down: 70 minutes
     _sync(runtime, later)
     (event,) = _events(runtime)
-    assert event["start_time"] == "18:45"  # his
+    assert event["start_time"] == "19:30"  # RunSynergy's
+    assert event["notes"] == "Bring shoes"  # his
     assert event["session"]["duration_min"] == 70  # RunSynergy's, he left it
     (session,) = _sessions(runtime, date(2026, 11, 17))
     assert "My own version" in group_training.session_text(session)
 
 
-def test_an_event_he_deleted_does_not_come_back(runtime) -> None:
+def test_an_event_from_runsynergy_is_not_deleted_here(runtime) -> None:
+    """#424 phase b: it follows RunSynergy; a delete here is refused for every caller."""
     runsynergy.save_roles(runtime.engine, ["coach"])
     _sync(runtime, _tuesday("2026-11-17"))
     (event,) = _events(runtime)
-    race_events.delete(runtime.engine, event["id"], reason="not this one", author="athlete")
+    with pytest.raises(race_events.RaceError) as refused:
+        race_events.delete(runtime.engine, event["id"], reason="not this one", author="athlete")
+    assert refused.value.code == "from_source"
     _sync(runtime, _tuesday("2026-11-17", start="19:15"))
-    assert _events(runtime) == []
+    assert [e["start_time"] for e in _events(runtime)] == ["19:15"]
 
 
 # -- never two events for one training ---------------------------------------------------------

@@ -27,9 +27,10 @@ export const HOMES = [
     id: "plan",
     label: N("Plan"),
     tabs: [
-      // The Week tab went (#424): its week is the calendar's week view.
+      // The Week tab went (#424): its week is the calendar's week view. Events became Races
+      // (#424 phase b): every other event is a calendar item in the Calendar.
       tab("schedule", N("Calendar"), "schedule"),
-      tab("events", N("Events"), "planning/events", PLANNING_SHARES),
+      tab("events", N("Races"), "planning/events", PLANNING_SHARES),
       tab("builder", N("Build a plan"), "planning/builder", PLANNING_SHARES),
     ],
   },

@@ -1,7 +1,7 @@
 // Are the coming days on the watch? One place for the words the calendar's week view and
 // the inbox use (#232), the "no steps" line with its request to the AI coach (#445), the
-// summary of "Try again" (#445), and the card itself (watchCheckHtml, on the calendar's
-// current week since the Week tab went, #424).
+// summary of "Try again" (#445), and the card itself (watchCheckHtml, on Today since #424
+// phase b).
 
 import { post } from "./api.js";
 import { shortText, summarySpan } from "./accordion.js";
