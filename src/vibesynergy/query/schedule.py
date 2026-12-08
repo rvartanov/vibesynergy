@@ -295,9 +295,27 @@ def calendar(
         for w in weeks
     }
     races = [
-        {"date": str(r.get("date"))[:10], "title": r.get("title"), "priority": r.get("priority")}
+        {
+            "date": str(r.get("date"))[:10],
+            "title": r.get("title"),
+            "priority": r.get("priority"),
+            "id": r.get("race_id"),
+        }
         for r in view.get("races") or []
         if start.isoformat() <= str(r.get("date"))[:10] <= end.isoformat()
+    ]
+    # The other events of these days (#424), each with the id that opens it on Events: one
+    # date of a repeating event carries its occurrence id (``<series>@<date>``).
+    from vibesynergy.query import races as races_q
+
+    events = [
+        {
+            "date": e["date"].isoformat(),
+            "end": (e.get("extra") or {}).get("end"),
+            "title": e.get("title"),
+            "id": e.get("source_id"),
+        }
+        for e in races_q.event_rows(engine, start, end, today)
     ]
     return {
         "start": start.isoformat(),
@@ -332,4 +350,5 @@ def calendar(
             for k, fams in planned_by_week.items()
         },
         "races": races,
+        "events": events,
     }

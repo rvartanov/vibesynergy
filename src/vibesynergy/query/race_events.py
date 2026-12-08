@@ -142,9 +142,14 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
             merged[key] = value
     rule = given.get("repeat")
     before = (current or {}).get("repeat")
-    if isinstance(rule, dict) and rule and "exdates" not in rule and isinstance(before, dict):
-        # A new rule from a form keeps the dates skipped before.
-        merged["repeat"] = {**rule, "exdates": before.get("exdates") or []}
+    if isinstance(rule, dict) and rule and isinstance(before, dict) and before:
+        # A rule that names only some parts (a new end, the days from a form) changes those
+        # parts of the rule there is; the dates skipped before stay unless it names them.
+        merged["repeat"] = {**before, **rule}
+    elif current is not None and isinstance(rule, dict) and not rule.get("byday"):
+        # A change never turns a single event into a repeating one by accident (#424): an
+        # event only starts to repeat when the change names its days.
+        merged["repeat"] = None
     if "distance_km" in given or "distance_m" in given:
         merged["distance_m"] = _distance(given)
     else:

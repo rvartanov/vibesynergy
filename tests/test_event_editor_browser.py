@@ -5,11 +5,11 @@ time); the kind picker says in one line what the kind does to the plan; every ev
 at once with undo and leaves the plan as it is, and after a camp, a challenge, a group
 training or "Niet beschikbaar" one quiet line offers "Laat de AI-coach het aanpassen" (the
 chat opens with the request for those weeks written out, not sent). An open repeating
-event lists its next dates, each with Wijzigen
-(only that date, this and later dates, or all) and, while its workout is empty, Maak er een
-(sport, minutes and one line; it plans the workout on that day) and Vraag de AI-coach (the
-chat opens with the request written out, not sent). Axe clean and no sideways scroll at 1280
-and 390 px. A throwaway portal with synthetic data."""
+event lists its next dates, each with Wijzigen (Save and Delete ask: only this date, or this
+one and all future ones) and, while its workout is empty, Maak er een (sport, minutes and
+one line; it plans the workout on that day) and Vraag de AI-coach (the chat opens with the
+request written out, not sent). Axe clean and no sideways scroll at 1280 and 390 px. A
+throwaway portal with synthetic data."""
 
 import json
 from datetime import timedelta
@@ -158,10 +158,13 @@ def test_the_events_editor(runtime, monkeypatch):
             page.wait_for_function(FOCUS_NAME)
             assert "wijzigen" in form.locator("#race-form-title").inner_text()
             assert not form.locator("[data-repeat-box]").count()
-            assert form.locator("input[name=scope][value=one]").is_checked()
+            assert form.locator("[data-scope-ask]").is_hidden()
             _clean(page, width)
             form.locator("#race-start_time").fill("19:00")
             _press(page, form.get_by_role("button", name="Opslaan"))
+            # Like a phone calendar: only this date, or this one and all future ones.
+            form.locator("[data-scope-ask]").wait_for()
+            _press(page, form.get_by_role("button", name="Alleen deze"))
             card.locator("[data-race-status]").get_by_text("Opgeslagen").wait_for()
             moved = {r["id"]: r for r in _rows(runtime)}[f"{series}@{second.isoformat()}"]
             assert moved["start_time"] == "19:00" and moved["series_id"] == series

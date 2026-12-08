@@ -156,7 +156,8 @@ async function mountMore(view, { stale, share, focus }) {
 }
 
 // Events (#247): the races and events, each one closed row with its summary, one open at a
-// time, and their own drafts. It was part of the former Season page.
+// time, and their own drafts. It was part of the former Season page. ?edit=<id> (a link from
+// the Calendar) opens that event, or that date of a repeating one (#424).
 async function renderEvents(view, ctx) {
   const { stale } = ctx;
   const share = Boolean(ctx.meta?.data?.share);
@@ -172,7 +173,7 @@ async function renderEvents(view, ctx) {
     get("planning").then((r) => r.data, () => null),
   ]);
   if (stale()) return;
-  await mountRaceEvents(view.querySelector("[data-race-events]"), { projection: d?.projection, stale, readOnly: share });
+  await mountRaceEvents(view.querySelector("[data-race-events]"), { projection: d?.projection, stale, readOnly: share, edit: ctx.query?.get("edit") || null });
 }
 
 // The former Season page (#247): its weeks are in Calendar → Overview, its races and events

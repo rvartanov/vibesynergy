@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Events: saving a change to an event (its kind, say) no longer makes it repeat every week
+  by itself. Changing or deleting one date of a repeating event now asks, like a phone
+  calendar, "This event only" or "All future events", and each saves at once with Undo;
+  deleting only one date works again in Dutch. A day in the Calendar shows its events, and
+  one opens on Events as that date. In Calendar → Overview, **Today** brings this week back
+  into view.
 - The Season tab under Plan is gone; nothing on it is lost. Your weeks are in Calendar →
   Overview. Your races and events have their own tab, Plan → Events. Your drafts are at the
   bottom of Build a plan, and below them, each in a closed row with a one-line summary, the

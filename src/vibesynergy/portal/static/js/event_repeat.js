@@ -2,8 +2,9 @@
 // form (race_events.js). Like an item in a phone calendar: the form starts with name, kind,
 // date, time and duration; "Repeat" is one closed row whose summary says the pattern
 // ("Every Tuesday") and that opens the pattern and its end only when asked for. A date of a
-// repeating event is changed from that date, with "Only this date", "This and later
-// dates" or "All dates". The rule has the server's shape (query/race_series.py): byday as
+// repeating event is changed or deleted from that date, and Save or Delete then asks, like a
+// phone calendar, "This event only" or "All future events". A save sends the repeat only
+// when you changed the Repeat row. The rule has the server's shape (query/race_series.py): byday as
 // MO … SU, interval in weeks, until a date or none.
 import { summarySpan } from "./accordion.js";
 import { chipValues, chipsHtml } from "./chips.js";
@@ -12,11 +13,6 @@ import { N, t } from "./i18n.js";
 
 export const CODES = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 const EVERY = [1, 2, 3, 4];
-export const SCOPES = [
-  ["one", N("Only this date")],
-  ["following", N("This and later dates")],
-  ["all", N("All dates")],
-];
 export const SESSION_SPORT_LABELS = {
   run: N("Running"),
   trail: N("Trail running"),
@@ -55,7 +51,7 @@ export function repeatHtml(rule, day) {
   const until = rule?.until || "";
   return `<details class="collapsible event-more" name="race-form-more" data-repeat-box>
       <summary>${esc(t("Repeat"))} ${summarySpan(repeatText(on ? rule : null), "data-repeat-summary")}</summary>
-      <div class="field"><label for="race-repeat_every">${esc(t("How often"))}</label><select id="race-repeat_every" name="repeat_every">${options}</select></div>
+      <div class="field"><label for="race-repeat_every">${esc(t("How often"))}</label><select id="race-repeat_every" name="repeat_every" autocomplete="off">${options}</select></div>
       <div data-repeat-more${on ? "" : " hidden"}>
         ${chipsHtml("repeat_days", picked, { legend: t("On which days"), none: null, min: 1 })}
         <fieldset class="field event-ends"><legend>${esc(t("Ends"))}</legend>
@@ -134,10 +130,33 @@ export function syncSession(form) {
   box.querySelector("[data-session-summary]").textContent = sessionText(on ? { ...value, duration_min: Number(value.duration_min) || 0 } : null);
 }
 
-/** Which dates a change of one date of a repeating event is for. */
-export function scopeHtml(chosen = "one") {
-  return `<fieldset class="field event-scope" data-scope-box><legend>${esc(t("Which dates"))}</legend>
-    ${SCOPES.map(([value, label]) => `<label><input type="radio" name="scope" value="${value}"${value === chosen ? " checked" : ""}> ${esc(t(label))}</label>`).join("")}</fieldset>`;
+/** The question after Save or Delete on one date of a repeating event, as a phone calendar
+ * asks it: this event only, or this one and all future ones. Hidden until asked. */
+export function scopeAskHtml() {
+  return `<div class="notice" data-scope-ask role="group" aria-labelledby="race-scope-text" hidden>
+      <p id="race-scope-text" data-scope-text></p>
+      <p class="actions"><button class="btn primary" type="button" data-scope-pick="one">${esc(t("This event only"))}</button>
+      <button class="btn" type="button" data-scope-pick="following">${esc(t("All future events"))}</button>
+      <button class="btn" type="button" data-scope-pick="">${esc(t("Cancel"))}</button></p></div>`;
+}
+
+/** Ask which dates a save (`deleting` false) or a delete of one date is for; focus goes to
+ * the first answer. The answer arrives as a click on a [data-scope-pick] button. */
+export function askScope(form, deleting) {
+  const box = form.querySelector("[data-scope-ask]");
+  if (!box) return;
+  form.dataset.scopeFor = deleting ? "delete" : "save";
+  box.querySelector("[data-scope-text]").textContent = deleting
+    ? t("This event repeats. Delete only this date, or this date and all future ones?")
+    : t("This event repeats. Save the change for this date only, or for this date and all future ones?");
+  box.hidden = false;
+  box.querySelector("[data-scope-pick]").focus();
+}
+
+/** Mark the Repeat row as changed by you: only then does a save send the repeat (#424), so
+ * saving an edit never changes the repeat by itself. */
+export function touchRepeat(form) {
+  if (form) form.dataset.repeatTouched = "1";
 }
 
 /** The words for the AI coach to make the workout of an event on its date (not sent). */

@@ -20,13 +20,15 @@
 // An event can repeat and carry a workout (#424, event_repeat.js): the form asks name, kind,
 // date, time and duration first; Repeat and Workout are closed rows that open when asked
 // for. A repeating event is one row; opening it lists its next dates, each with Change (that
-// date's own form, with "Only this date", "This and later dates" or "All dates") and, for
-// an empty workout, Make one and Ask the AI coach. Deleting a repeating event from its own
-// row deletes all its dates, after the preview.
+// date's own form; Save and Delete there ask "This event only" or "All future events", like
+// a phone calendar) and, for an empty workout, Make one and Ask the AI coach. Deleting a
+// repeating event from its own row deletes all its dates. Saving sends the repeat only when
+// the Repeat row was changed, so an edit never makes an event repeat by itself. A link with
+// ?edit=<id> (from the Calendar) opens that event, or that date of a repeating one.
 import { get, post } from "./api.js";
 import { dropUnsaved, isDirty, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { toggleChip } from "./chips.js";
-import { ADJUST_KINDS, SESSION_SPORT_LABELS, adjustLine, adjustText, askCoachText, readRepeat, readSession, repeatHtml, repeatText, scopeHtml, sessionHtml, sessionText, syncRepeat, syncSession } from "./event_repeat.js";
+import { ADJUST_KINDS, SESSION_SPORT_LABELS, adjustLine, adjustText, askCoachText, askScope, readRepeat, readSession, repeatHtml, repeatText, scopeAskHtml, sessionHtml, sessionText, syncRepeat, syncSession, touchRepeat } from "./event_repeat.js";
 import { esc, isNum, longDate, number, shortDay } from "./format.js";
 import { N, t } from "./i18n.js";
 import { zoneText } from "./form_block.js";
@@ -161,7 +163,7 @@ function options(pairs, current) {
   return pairs.map(([value, label]) => `<option value="${esc(value)}"${value === (current ?? "") ? " selected" : ""}>${esc(label)}</option>`).join("");
 }
 
-function formHtml(item, kinds, sports, draftId = null, { sessionSports = [], scope = null } = {}) {
+function formHtml(item, kinds, sports, draftId = null, { sessionSports = [] } = {}) {
   const v = item || { kind: "race" };
   const occurrence = isOccurrence(v.id);
   const km = isNum(v.distance_m) ? String(Math.round(v.distance_m / 10) / 100) : "";
@@ -204,8 +206,8 @@ function formHtml(item, kinds, sports, draftId = null, { sessionSports = [], sco
       ${field("url", t("Link"), `<input id="race-url" name="url" type="url" maxlength="500" placeholder="https://" value="${esc(v.url || "")}">`)}
       ${field("notes", t("Notes"), `<textarea id="race-notes" name="notes" rows="2" maxlength="2000">${esc(v.notes || "")}</textarea>`)}
     </div>
-    ${occurrence ? scopeHtml(scope || "one") : ""}
     <p class="notice warning" data-race-error role="alert" hidden></p>
+    ${occurrence ? scopeAskHtml() : ""}
     <p class="actions">
       <button class="btn primary" type="submit">${esc(t("Save"))}</button>
       <button class="btn" type="button" data-race-cancel>${esc(t("Cancel"))}</button>
@@ -259,7 +261,9 @@ function formValues(form) {
   if (out.kind !== "race") {
     out.priority = "";
     out.goal_time = "";
-    if (form.querySelector("[data-repeat-box]")) out.repeat = readRepeat(form);
+    // The repeat only when you changed the Repeat row (#424): an edit of the kind, the time
+    // or a note leaves the repeat as it is stored.
+    if (form.querySelector("[data-repeat-box]") && form.dataset.repeatTouched) out.repeat = readRepeat(form);
     out.session = out.kind === "unavailable" ? {} : readSession(form);
     if (out.kind === "unavailable" && !out.name) out.name = t("Not available");
   } else {
@@ -267,8 +271,6 @@ function formValues(form) {
   }
   return out;
 }
-
-const scopeOf = (form) => form.querySelector('input[name="scope"]:checked')?.value || null;
 
 // The browser's own check first (required, dates), in the page's language.
 function localProblem(values) {
@@ -319,8 +321,9 @@ const UNSAVED = "race-event";
 /** Mount the card into `el` (a <section>). `projection` is the planning page's; a shared
  * page (`readOnly`) shows the list without the form. `drafts`: list this card's own drafts
  * (off where the page lists all drafts). `changed()` runs after a race or event was saved,
- * carried out, deleted or put back. Returns `{ editDraft(draft, opener), reload() }`. */
-export async function mountRaceEvents(el, { projection = null, stale = () => false, readOnly = false, drafts: showDrafts = true, changed = () => {} } = {}) {
+ * carried out, deleted or put back. `edit`: the id of a race or event (or one date of a
+ * repeating one) to open at once. Returns `{ editDraft(draft, opener), reload() }`. */
+export async function mountRaceEvents(el, { projection = null, stale = () => false, readOnly = false, drafts: showDrafts = true, changed = () => {}, edit = null } = {}) {
   const projected = Object.fromEntries((projection?.races || []).map((r) => [`${r.date}|${r.title}`, r]));
   let data;
   let drafts = [];
@@ -372,32 +375,35 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
 
   // Open a row (`id`, or "new") with `item`'s values; `draftId` when it is a draft. Focus
   // goes to the name.
-  function openItem(id, item, draftId = null) {
+  function openItem(id, item, draftId = null, { touched = false } = {}) {
     closeOpen();
     if (id === "new" || !rowButton(id)) {
       const slot = el.querySelector("[data-race-form-slot]");
-      slot.innerHTML = `<div class="race-item race-new">${formHtml(item, data.kinds, data.sports, draftId, formOptions(item))}</div>`;
+      slot.innerHTML = `<div class="race-item race-new">${formHtml(item, data.kinds, data.sports, draftId, formOptions())}</div>`;
       el.querySelector("[data-race-add]")?.setAttribute("aria-expanded", "true");
       openId = "new";
     } else {
       const button = rowButton(id);
       const panel = button.parentElement.querySelector("[data-race-panel]");
-      panel.innerHTML = `${detailsHtml(item, projected, readOnly)}${readOnly ? "" : formHtml(item, data.kinds, data.sports, draftId, formOptions(item))}`;
+      panel.innerHTML = `${detailsHtml(item, projected, readOnly)}${readOnly ? "" : formHtml(item, data.kinds, data.sports, draftId, formOptions())}`;
       panel.hidden = false;
       button.setAttribute("aria-expanded", "true");
       openId = id;
     }
     const form = openForm();
     if (form) {
+      // A restored or draft repeat was changed by you: it is sent again.
+      if (touched) touchRepeat(form);
       showRaceFields(form);
       form.elements.name.focus();
     }
   }
 
-  const formOptions = (item, scope = null) => ({ sessionSports: data.session_sports || [], scope: scope || item?.scope || null });
+  const formOptions = () => ({ sessionSports: data.session_sports || [] });
 
-  // One date of the open repeating event (#424): its own form replaces the series' form in
-  // the same panel, with which dates the change is for. Focus goes to its name.
+  // One date of a repeating event (#424): its own form replaces the series' form in the
+  // series' open row (opened first when it is closed), or stands on its own when the series
+  // has no row in the list. Save and Delete there ask which dates. Focus goes to its name.
   async function openOccurrence(id, opener) {
     let item;
     try {
@@ -407,10 +413,12 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       return;
     }
     if (stale()) return;
+    const seriesId = item.series_id || id.replace(/@\d{4}-\d{2}-\d{2}$/, "");
+    if (openId !== seriesId) openItem(rowButton(seriesId) ? seriesId : "new", rowButton(seriesId) ? itemById(seriesId) : null);
     const form = openForm();
     if (!form) return;
     dropUnsaved(UNSAVED);
-    form.outerHTML = formHtml(item, data.kinds, data.sports, null, formOptions(item));
+    form.outerHTML = formHtml(item, data.kinds, data.sports, null, formOptions());
     lastFocus = opener;
     const next = openForm();
     showRaceFields(next);
@@ -510,6 +518,7 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     if (event.target.closest?.("form[data-race-form] [data-chips]")) {
       if (toggleChip(event, (text) => status(esc(text)))) {
         const form = event.target.closest("form[data-race-form]");
+        touchRepeat(form);
         syncRepeat(form); // the summary follows the days
         remember({ target: form });
         return;
@@ -556,12 +565,28 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     } else if (target.dataset.raceDelete) {
       // A race or event delete saves at once with Undo (#424); a draft of it is the other way.
       // A repeating event deleted from its own row goes with all its dates; from one date,
-      // the chosen dates go (#424). The preview is the one confirmation.
+      // you are asked first: this date only, or this one and all future ones (#424).
       const form = target.closest("form[data-race-form]");
-      const edit = { subject: "race", action: "delete", id: target.dataset.raceDelete };
-      const scope = form ? scopeOf(form) : null;
-      if (scope) edit.scope = scope;
-      await previewAndChoose(form, edit, target);
+      if (form?.hasAttribute("data-occurrence")) {
+        askScope(form, true);
+        return;
+      }
+      await previewAndChoose(form, { subject: "race", action: "delete", id: target.dataset.raceDelete }, target);
+    } else if (target.dataset.scopePick !== undefined) {
+      // The answer to "this event only or all future events" (#424); empty is Cancel.
+      const form = target.closest("form[data-race-form]");
+      const box = form.querySelector("[data-scope-ask]");
+      const scope = target.dataset.scopePick;
+      const deleting = form.dataset.scopeFor === "delete";
+      box.hidden = true;
+      const button = deleting ? form.querySelector("[data-race-delete]") : form.querySelector('button[type="submit"]');
+      if (!scope) {
+        button?.focus();
+        return;
+      }
+      const id = form.dataset.raceForm;
+      const edit = deleting ? { subject: "race", action: "delete", id, scope } : { subject: "race", action: "change", id, values: formValues(form), scope };
+      await previewAndChoose(form, edit, button);
     } else if (target.matches("[data-fixed-undo]")) {
       const done = await send("races/fixed-moments/undo", {});
       if (stale()) return;
@@ -602,6 +627,7 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
   el.addEventListener("change", (event) => {
     const form = event.target.closest("form[data-race-form]");
     if (form && event.target.name === "kind") showRaceFields(form);
+    if (form && event.target.closest("[data-repeat-box]")) touchRepeat(form);
     if (form && (event.target.closest("[data-repeat-box]") || event.target.name === "date")) syncRepeat(form);
     if (form && event.target.closest("[data-session-box]")) syncSession(form);
     remember(event);
@@ -671,7 +697,7 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     const item = draftItem(draft, data.items);
     const id = draft.edit?.id && rowButton(draft.edit.id) ? draft.edit.id : "new";
     whenFree(() => {
-      openItem(id, item, draft.id);
+      openItem(id, item, draft.id, { touched: "repeat" in (draft.edit?.values || {}) });
       openForm()?.scrollIntoView({ block: "nearest" });
     });
   }
@@ -723,10 +749,12 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       return;
     }
     box.hidden = true;
+    if (form.hasAttribute("data-occurrence")) {
+      askScope(form, false); // this event only, or all future events (#424)
+      return;
+    }
     const id = form.dataset.raceForm;
     const edit = id ? { subject: "race", action: "change", id, values } : { subject: "race", action: "add", values };
-    const scope = scopeOf(form);
-    if (scope) edit.scope = scope;
     await previewAndChoose(form, edit, form.querySelector('button[type="submit"]'));
   });
 
@@ -737,7 +765,21 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       await load();
     },
   };
-  if (!(await load()) || readOnly) return api;
+  // A link from the Calendar (?edit=<id>): that event's row opens, or for one date of a
+  // repeating event that date's own form (only its row in a shared view).
+  async function openLinked(id) {
+    const seriesId = id.replace(/@\d{4}-\d{2}-\d{2}$/, "");
+    if (isOccurrence(id) && !readOnly) await openOccurrence(id, null);
+    else if (rowButton(seriesId)) openItem(seriesId, itemById(seriesId));
+    else return;
+    openForm()?.scrollIntoView({ block: "nearest" });
+  }
+
+  if (!(await load())) return api;
+  if (readOnly) {
+    if (edit) await openLinked(edit);
+    return api;
+  }
   const kept = storedUnsaved(UNSAVED);
   if (kept?.values) {
     offerRestore(el, UNSAVED, {
@@ -745,13 +787,15 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       onRestore: () => {
         lastFocus = null;
         const item = draftItem({ edit: { id: kept.id || undefined, values: kept.values } }, data.items);
-        openItem(kept.id && rowButton(kept.id) ? kept.id : "new", item, kept.draftId);
+        openItem(kept.id && rowButton(kept.id) ? kept.id : "new", item, kept.draftId, { touched: "repeat" in kept.values });
         markDirty(UNSAVED);
         keepUnsaved(UNSAVED, kept);
         status(esc(t("Your unsaved changes are back in the form.")));
       },
       onDiscard: () => el.querySelector("[data-race-add]")?.focus(),
     });
+  } else if (edit) {
+    await openLinked(edit);
   }
   return api;
 }
