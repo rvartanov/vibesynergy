@@ -22,6 +22,9 @@ from vibesynergy.store.schema import plan_session
 pytestmark = pytest.mark.integration
 
 SHEET = "dialog.item-sheet[open]"
+# A closed sheet leaves the page at once, not in a later close event (that one could pull the
+# focus out of the next sheet).
+GONE = "dialog.item-sheet"
 FOCUS_NAME = (
     "() => document.activeElement?.name === 'name' && !!document.activeElement.closest('dialog')"
 )
@@ -71,7 +74,6 @@ def test_the_plan_home_by_keyboard(runtime):
             page = context.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
-            page.on("console", lambda m: print("console", width, m.text[:300]))  # DBG
 
             # The former Week tab opens the calendar's week view (#424); as a list (Overview)
             # each day holds its sessions with Move and Skip, and nothing of Events or the trend.
@@ -130,7 +132,7 @@ def test_the_plan_home_by_keyboard(runtime):
                 "() => document.activeElement?.hasAttribute('data-item-leave-yes')"
             )
             page.keyboard.press("Enter")
-            page.wait_for_selector(SHEET, state="detached")
+            page.wait_for_selector(GONE, state="detached")
             page.wait_for_function(f"() => document.activeElement?.dataset.raceOpen === '{race}'")
             assert "changed" not in card.locator(".race-card").first.inner_text()
 
@@ -138,7 +140,7 @@ def test_the_plan_home_by_keyboard(runtime):
             _open_card(page, race)
             page.wait_for_function(FOCUS_NAME)
             page.keyboard.press("Escape")
-            page.wait_for_selector(SHEET, state="detached")
+            page.wait_for_selector(GONE, state="detached")
             page.wait_for_function(f"() => document.activeElement?.dataset.raceOpen === '{race}'")
 
             # A new race opens with focus in its title, the type fixed.
@@ -148,10 +150,23 @@ def test_the_plan_home_by_keyboard(runtime):
             page.wait_for_function(FOCUS_NAME)
             assert sheet.locator("input[name=name]").input_value() == ""
             assert not sheet.locator(".item-seg").count()
+            if width >= 900:
+                # The side panel starts below the header: its buttons stay in view and tappable.
+                for button in (".top .chat-open", ".top .more-toggle"):
+                    assert page.evaluate(
+                        """(selector) => {
+                          const el = document.querySelector(selector);
+                          const box = el.getBoundingClientRect();
+                          const x = box.x + box.width / 2, y = box.y + box.height / 2;
+                          const hit = document.elementFromPoint(x, y);
+                          return el.contains(hit) && box.width >= 24 && box.height >= 24;
+                        }""",
+                        button,
+                    ), button
             _clean(page, width)
             sheet.locator("input[name=name]").focus()
             page.keyboard.press("Escape")
-            page.wait_for_selector(SHEET, state="detached")
+            page.wait_for_selector(GONE, state="detached")
 
             # Calendar: the week on a phone, the month on a laptop when no view was kept;
             # no day measurements.

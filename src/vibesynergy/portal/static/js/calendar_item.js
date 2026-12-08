@@ -71,9 +71,6 @@ const toMinutes = (hhmm) => {
   const [h, m] = String(hhmm || "").split(":").map(Number);
   return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
 };
-document.addEventListener("focusin", (e) => console.log("DBG focus", e.target.outerHTML.slice(0, 70)));
-document.addEventListener("keydown", (e) => console.log("DBG key", e.key, e.target.outerHTML.slice(0, 50)), true);
-document.addEventListener("click", (e) => console.log("DBG click", e.target.outerHTML.slice(0, 60), e.isTrusted, e.detail), true);
 // Kept unsaved input of the open sheet, for after a reload (#266, interface rule 4).
 const UNSAVED = "item-sheet";
 const clockOf = (minutes) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -394,7 +391,6 @@ function read(form, item) {
  * saving it removes the draft). `opener` gets the focus back. `done()` runs after a save or
  * delete, when the page should draw itself again and show the notice (`mountNotice`). */
 export async function openItemSheet({ id = null, date = null, race = false, fixedType = false, draft = null, opener = null, done = () => {}, restore = null } = {}) {
-  console.log("DBG open", JSON.stringify({id, race, fixedType, h: location.hash, open: !!document.querySelector("dialog.item-sheet[open]")}), new Error().stack.split("\n").slice(1,5).join(" | "));
   // One sheet at a time: an open one closes first, or asks when it holds unsaved input.
   const already = document.querySelector("dialog.item-sheet[open]");
   if (already && !already.leave?.()) return;
@@ -449,9 +445,21 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     markDirty(UNSAVED);
     keepUnsaved(UNSAVED, { opened, snapshot: snapshotOf(form), repeatTouched: Boolean(form.dataset.repeatTouched), workoutMode: form.dataset.workoutMode || "" });
   };
+  // Gone at once, not in the dialog's close event: that event comes in a later task, at
+  // times after the next sheet has opened, and its focus move would pull focus out of it.
+  let gone = false;
+  const cleanup = () => {
+    if (gone) return;
+    gone = true;
+    dialog.remove();
+    if (document.querySelector("dialog.item-sheet[open]")) return; // another sheet keeps the focus
+    document.body.classList.remove("item-panel-open");
+    if (opener?.isConnected) opener.focus();
+  };
   const close = () => {
     dropUnsaved(UNSAVED);
     dialog.close();
+    cleanup();
   };
   const leaveBox = form.querySelector("[data-item-leave]");
   // ✕ or Escape: closes at once, or asks first when it holds unsaved input. True: closed.
@@ -473,12 +481,7 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     event.preventDefault();
     dialog.leave();
   });
-  dialog.addEventListener("close", () => {
-    console.log("DBG close", item.id || "new", document.activeElement?.outerHTML?.slice(0,60));
-    dialog.remove();
-    document.body.classList.remove("item-panel-open");
-    if (opener?.isConnected) opener.focus();
-  });
+  dialog.addEventListener("close", cleanup); // closed some other way (the page drawn again)
   if (panel) {
     // Below the sticky header, whose buttons stay usable beside the panel.
     const head = document.querySelector("header.top");
