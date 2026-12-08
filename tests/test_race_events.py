@@ -257,6 +257,59 @@ def test_an_event_is_added_with_a_kind_and_shown_in_the_calendar(rt) -> None:
     assert call(rt, "vibesynergy_coach_state")["data"]["events"] == []
 
 
+def test_a_runsynergy_item_follows_runsynergy_for_every_caller(rt) -> None:
+    """#424 phase b: the read-only rule lives in the query layer, so the MCP obeys it too.
+    Notes and the workout stay yours; the rest and a delete are refused; the sync itself
+    still writes."""
+    day = _today(rt) + timedelta(days=5)
+    out = call(
+        rt,
+        "vibesynergy_event_add",
+        reason="Groepstraining",
+        kind="group_training",
+        name="Groepstraining",
+        date=day.isoformat(),
+        start_time="19:00",
+    )["data"]
+    ident = out["race"]["id"]
+    with rt.engine.begin() as conn:
+        conn.execute(
+            update(race)
+            .where(race.c.id == ident)
+            .values(links={"runsynergy": {"key": "rs:1234567", "role": "athlete", "seen": {}}})
+        )
+    with pytest.raises(ValueError, match="RunSynergy"):
+        call(rt, "vibesynergy_race_update", reason="Later", race_id=ident, start_time="20:00")
+    with pytest.raises(ValueError, match="RunSynergy"):
+        call(rt, "vibesynergy_race_delete", reason="Weg", race_id=ident)
+    with pytest.raises(race_events.RaceError) as refused:
+        race_events.delete(rt.engine, ident, reason="weg", author="coach")
+    assert refused.value.code == "from_source"
+    call(rt, "vibesynergy_race_update", reason="Notitie", race_id=ident, notes="Schoenen mee")
+    assert _row(rt, ident)["notes"] == "Schoenen mee"
+    assert _row(rt, ident)["start_time"] == "19:00"
+    race_events.change(
+        rt.engine, ident, {"start_time": "20:00"}, reason="sync", author="runsynergy"
+    )
+    assert _row(rt, ident)["start_time"] == "20:00"
+    race_events.delete(rt.engine, ident, reason="sync", author="runsynergy")
+    assert _row(rt, ident)["deleted_at"] is not None
+
+
+def test_a_workout_item_is_a_kind_whose_load_is_its_workout(rt) -> None:
+    """#424 phase b: kind ``workout`` is stored; it is no load of its own."""
+    day = _today(rt) + timedelta(days=4)
+    out = call(
+        rt,
+        "vibesynergy_event_add",
+        reason="Eigen training",
+        kind="workout",
+        name="Duurloop",
+        date=day.isoformat(),
+    )["data"]
+    assert out["race"]["kind"] == "workout"
+
+
 # Dedupe -----------------------------------------------------------------------------------
 
 

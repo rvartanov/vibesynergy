@@ -27,9 +27,9 @@ import { workoutHtml } from "../workout_text.js";
 import { weatherHtml } from "../weather_day.js";
 import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.js";
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
-import { bindAskSteps, bindWatchRetry, watchCheckHtml } from "../garmin_watch.js";
+import { bindAskSteps } from "../garmin_watch.js";
 import { groupWaitingHtml } from "../group_training.js";
-import { NOTE_ICON, mountNotice, openItemSheet } from "../calendar_item.js";
+import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
 
 // The item sheet (#424 phase b): after a save or delete the calendar draws itself again.
 function reloadCalendar() {
@@ -404,34 +404,48 @@ function pickedDay(day, today, span) {
   return today.slice(0, span) === day.slice(0, span) ? today : day;
 }
 
-// The week's text from the plan, on top of the week view (#424; it was the Week tab): the
-// week's name with its phase and kind, the focus (the note's first paragraph), the targets
-// per sport, and the rest of the note folded. Nothing when the plan says nothing about it.
-function weekTextHtml(week, planWeek, start) {
+// The week's text from the plan (#424; it was the Week tab), as one closed bar: on top of
+// the week view, and at the start of every week in the month's Overview. The summary says it
+// first in a few words: the phase and kind (or the focus), and the hours and distance
+// planned. Inside: the week's name, the focus, the targets per sport and the full note. Every
+// bar is in one group (`name`), so one is open at a time. On the week view nothing when the
+// plan says nothing about the week; in the Overview every week has its bar (`always`).
+function weekBarHtml(start, data, planWeek, { always = false } = {}) {
+  const week = data.weeks.find((w) => w.start === start);
   const note = (week?.note || "").trim();
   const [focus, ...more] = note ? note.split(/\n\s*\n/) : [];
   const targets = (week?.targets || []).filter((x) => isNum(x.time_s) && x.time_s > 0);
-  if (!week?.title && !note && !targets.length && !planWeek) return "";
+  if (!always && !week?.title && !note && !targets.length && !planWeek) return "";
   // The plan's week title holds its number, phase and kind; read, they are said in words.
   const name = isNum(planWeek?.number) ? t("Week {n}", { n: number(planWeek.number) }) : "";
   const title = (planWeek ? name : week?.title) || t("Week of {date}", { date: longDate(start) });
   const meta = [planWeek?.phase, planWeek?.kind && WEEK_KINDS[planWeek.kind] ? t(WEEK_KINDS[planWeek.kind]) : ""].filter(Boolean).join(" · ");
+  const planned = Object.values(data.week_planned?.[start] || {});
+  const time = targets.reduce((sum, x) => sum + x.time_s, 0) || planned.reduce((sum, p) => sum + (isNum(p.target_s) ? p.target_s : isNum(p.time_s) ? p.time_s : 0), 0);
+  const distance = planned.reduce((sum, p) => sum + (isNum(p.distance_m) ? p.distance_m : 0), 0);
+  const amount = [time ? hoursMinutes(time) : "", km(distance)].filter(Boolean).join(" · ");
+  const lead = meta || (focus ? workoutLine(focus) : "");
+  const line = [lead, amount ? t("{amount} planned", { amount }) : ""].filter(Boolean).join(" · ");
   const rest = more.join("\n\n").trim();
-  return `<section class="card sched-week-text" aria-labelledby="sched-week-text-title" data-week-text>
-    <h2 id="sched-week-text-title">${esc(title)}</h2>
+  return `<details class="collapsible card sched-week-text" name="sched-week" data-week-text data-week="${esc(start)}">
+    <summary><h2>${esc(title)}</h2> ${summarySpan(line || t("Nothing planned yet"))}</summary>
     ${meta ? `<p class="sub">${esc(meta)}</p>` : ""}
     ${focus ? `<p class="wp-focus">${esc(t("Focus: {text}", { text: focus.trim() }))}</p>` : ""}
     ${targets.length ? `<p class="sub">${esc(t("Targets this week"))}</p><ul class="plain sched-sports">${targets.map((x) => `<li data-sport="${esc(sportKey(x.family))}"><span class="sport-icon">${sportIcon(sportKey(x.family))}</span>${esc(sportLabel(x.family))} ${esc(hoursMinutes(x.time_s))}</li>`).join("")}</ul>` : ""}
-    ${rest ? `<details class="collapsible sched-note" name="sched-week-note"><summary>${esc(t("Week note"))} ${summarySpan(workoutLine(rest))}</summary><div class="plan-note">${esc(rest).replaceAll("\n", "<br>")}</div></details>` : ""}
-  </section>`;
+    ${rest ? `<div class="plan-note">${esc(rest).replaceAll("\n", "<br>")}</div>` : ""}
+    ${meta || focus || targets.length || rest ? "" : `<p class="sub">${esc(t("The plan says nothing about this week yet."))}</p>`}
+  </details>`;
 }
 
 // The list (Overview, #424): every day of the span below each other, each with what it holds.
-function listHtml(data, { start, end, today, canEdit, title }) {
+function listHtml(data, { start, end, today, canEdit, title, planWeeks = null }) {
   const days = data.days.filter((d) => d.date >= start && d.date <= end).map((day) => {
     const current = day.date === today ? ' aria-current="date"' : "";
     const rest = isRest(day, data);
-    return `<li class="card sched-list-day${day.date === today ? " is-today" : ""}${rest ? " is-rest" : ""}" data-day="${day.date}"${current}>
+    // The month's Overview: the week's bar where each week starts (and on the first day).
+    const first = monday(day.date);
+    const bar = planWeeks && (day.date === first || day.date === start) ? weekBarHtml(first, data, planWeeks.find((w) => w.start === first), { always: true }) : "";
+    return `${bar ? `<li class="sched-list-week">${bar}</li>` : ""}<li class="card sched-list-day${day.date === today ? " is-today" : ""}${rest ? " is-rest" : ""}" data-day="${day.date}"${current}>
       <h2 class="sched-list-date" tabindex="-1"><a href="#/dashboard/${day.date}">${esc(longDate(day.date))}</a>${day.date === today ? ` <span class="chip planned">${esc(t("Today"))}</span>` : ""}</h2>
       ${dayBodyHtml(day, { data, canEdit })}</li>`;
   }).join("");
@@ -465,7 +479,7 @@ export async function render(view, { query, meta, stale }) {
     get("weather").then((r) => r.data, () => null),
     // The week view's plan facts: the week's number, phase and kind, and for this week the
     // watch check and the group trainings waiting for you. A link without the plan: none.
-    week ? get("planning", { week: monday(anchor) }).then((r) => r.data, () => null) : Promise.resolve(null),
+    week || list ? get("planning", { week: monday(anchor) }).then((r) => r.data, () => null) : Promise.resolve(null),
   ]);
   if (stale()) return;
   const month = mode === "month" ? anchor.slice(0, 7) : null;
@@ -476,17 +490,17 @@ export async function render(view, { query, meta, stale }) {
   const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === monday(anchor));
   const waiting = share || !thisWeek ? [] : (planning?.group_trainings || []).filter((g) => g.state === "proposed");
   const top = week
-    ? `${weekTextHtml(data.weeks.find((w) => w.start === monday(anchor)), planWeek, monday(anchor))}
-      ${waiting.length ? groupWaitingHtml(waiting) : ""}
-      ${thisWeek ? watchCheckHtml(planning?.horizon, share) : ""}`
+    ? `${weekBarHtml(monday(anchor), data, planWeek)}
+      ${waiting.length ? groupWaitingHtml(waiting) : ""}`
     : "";
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Calendar"))}</h1><p class="sub">${esc(title)}${list ? ` · ${esc(t("Overview"))}` : ""}</p></div></div>
     ${navHtml({ mode, list, anchor, prev, next, today, href, label: monthYear(anchor, "long") })}
     ${top}
     <p class="sub" data-item-notice role="status" aria-live="polite"></p>
-    ${list ? listHtml(data, { ...span, today, canEdit: !share, title }) : gridHtml(data, { mode, month, today, selected: anchor, title })}
+    ${list ? listHtml(data, { ...span, today, canEdit: !share, title, planWeeks: mode === "month" ? planning?.plan?.weeks || [] : null }) : gridHtml(data, { mode, month, today, selected: anchor, title })}
     ${share ? "" : `<button class="item-fab" type="button" data-item-fab aria-label="${esc(t("New calendar item"))}"><span aria-hidden="true">+</span></button>`}`;
   mountNotice(view.querySelector("[data-item-notice]"), { reload: reloadCalendar });
+  if (!share) offerKeptItem(view, { done: reloadCalendar, before: view.querySelector("[data-item-notice]") });
   view.dataset.itemDay = anchor;
   if (!share && !view.dataset.itemBound) {
     // The view stays between draws: bound once, the day from the latest draw or address.
@@ -507,7 +521,6 @@ export async function render(view, { query, meta, stale }) {
       location.hash = href(mode === "month" ? pickedDay(day, today, 7) : day);
     },
   });
-  bindWatchRetry(view);
   bindAskSteps(view);
   if (!list) {
     bindDays(view, { data, weather, meta, mode, selected: anchor, href });

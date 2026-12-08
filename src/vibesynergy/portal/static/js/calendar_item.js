@@ -19,14 +19,16 @@
 import { get, post } from "./api.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { ADJUST_KINDS, CODES, SESSION_SPORT_LABELS, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
-import { addDays, esc, isNum, number, shortDay } from "./format.js";
+import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
+import { addDays, clockOfMinutes, esc, isNum, number, parseClock, shortDay } from "./format.js";
 import { N, language, t } from "./i18n.js";
 
 /** The kinds of a calendar item in the order the picker shows them, and their names. The
  * stored kind of a note stays ``other``. */
-export const ITEM_KINDS = ["coaching_session", "group_training", "camp", "tocht", "unavailable", "other"];
+export const ITEM_KINDS = ["workout", "coaching_session", "group_training", "camp", "tocht", "unavailable", "other"];
 export const KIND_LABELS = {
   race: N("Race"),
+  workout: N("Workout"),
   coaching_session: N("Coaching a session"),
   group_training: N("Group training"),
   camp: N("Training camp"),
@@ -38,6 +40,7 @@ export const KIND_LABELS = {
 // the KB article event-kinds).
 const KIND_HINTS = {
   race: N("Race: your plan builds up to it, with a taper and recovery."),
+  workout: N("Workout: your own training at a set time; its workout decides the load."),
   camp: N("Training camp: a lot of training in a few days; your weeks around it are adjusted to it."),
   tocht: N("Challenge: no race, but a real effort; your week is adjusted to it."),
   group_training: N("Group training: you train along in a group; it counts as a session of your week."),
@@ -61,6 +64,8 @@ const toMinutes = (hhmm) => {
   const [h, m] = String(hhmm || "").split(":").map(Number);
   return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
 };
+// Kept unsaved input of the open sheet, for after a reload (#266, interface rule 4).
+const UNSAVED = "item-sheet";
 const clockOf = (minutes) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
 /** One line for a race card: "Sat 31 Dec · 10 km · goal 0:45:00". */
@@ -94,8 +99,11 @@ function dayChip(name, value, label) {
   return `<span class="item-chip item-day"><span aria-hidden="true" data-day-shown="${name}">${esc(value ? shortDay(value) : "")}</span><input type="date" name="${name}" value="${esc(value || "")}" aria-label="${esc(label)}" required></span>`;
 }
 
+// A clock time in the region's clock (24-hour by default), typed: a native time field shows
+// AM/PM in some browsers whatever the region says. Read back with parseClock.
 function timeChip(name, value, label) {
-  return `<input class="item-chip" type="time" name="${name}" value="${esc(value || "")}" aria-label="${esc(label)}" data-timed>`;
+  const shown = value ? clockOfMinutes(toMinutes(value)) : "";
+  return `<input class="item-chip item-time" name="${name}" value="${esc(shown)}" aria-label="${esc(label)}" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="${esc(clockOfMinutes(19 * 60))}" data-timed>`;
 }
 
 function repeatRowHtml(v, occurrence) {
@@ -166,6 +174,7 @@ function workoutBlockHtml(v, sports, { fromSource = false } = {}) {
   return `<div class="item-block" data-event-only data-workout-box>
       <div class="item-row"><span class="item-k" id="item-workout-label">${esc(t("Workout"))}</span>
         <span class="item-v" data-workout-shown>${esc(session ? sessionText(session) : t("None"))}</span>
+        <span class="item-v item-todo" data-workout-todo hidden>${esc(t("Workout still to add"))}</span>
         <button class="btn small" type="button" data-workout-add aria-describedby="item-workout-label" aria-expanded="false">${esc(session ? t("Change") : t("Add"))}</button></div>
       ${remove ? `<div class="item-row">${remove}</div>` : ""}
       ${fromSource && session ? `<p class="item-eff item-pad">${esc(t("Delete the workout and it is not on your watch. You can have it made again later."))}</p>` : ""}
@@ -212,12 +221,16 @@ function sheetHtml(v, { isNew, race, fromSource, sessionSports }) {
       <div class="item-block item-kind" data-race-only><div class="item-row item-big"><span class="item-k">${esc(t("Kind"))}</span>
         <span class="item-v"><span class="item-dot" data-kind="race"></span>${esc(t("Race"))}</span><p class="item-eff">${esc(t(KIND_HINTS.race))}</p></div></div>
       ${sportSlotHtml(v)}`;
-  return `<form class="item-sheet-form" novalidate data-item-form="${esc(v.id || "")}"${occurrence ? " data-occurrence" : ""}${fromSource ? " data-from-source" : ""} aria-labelledby="item-sheet-title">
+  return `<form class="item-sheet-form" novalidate data-dirty-key="${UNSAVED}" data-hold-refresh data-item-form="${esc(v.id || "")}"${occurrence ? " data-occurrence" : ""}${fromSource ? " data-from-source" : ""} aria-labelledby="item-sheet-title">
     <div class="item-head">
       <button class="item-round" type="button" data-item-close aria-label="${esc(t("Close without saving"))}">✕</button>
       <h2 id="item-sheet-title">${esc(title)}</h2>
       <button class="item-round item-ok" type="submit" aria-label="${esc(t("Save"))}"${fromSource ? " disabled" : ""}>✓</button>
     </div>
+    <div class="notice item-leave" data-item-leave role="group" aria-labelledby="item-leave-text" hidden>
+      <p id="item-leave-text">${esc(t("You have unsaved changes here. Close without saving?"))}</p>
+      <p class="actions"><button class="btn primary" type="button" data-item-leave-yes>${esc(t("Close without saving"))}</button>
+      <button class="btn" type="button" data-item-leave-no>${esc(t("Keep editing"))}</button></p></div>
     ${seg}
     <div class="item-block">${name}</div>
     <div class="item-block item-bar" data-kind-bar data-kind="${esc(kind)}">
@@ -280,6 +293,20 @@ function sync(form) {
   if (priorityHint) priorityHint.textContent = priority ? t(PRIORITY_HINTS[priority]) : t("Choose A, B or C.");
   const box = form.querySelector("[data-workout-box]");
   if (box && !race) box.hidden = kind === "unavailable" || kind === "other";
+  // A Workout item is about its workout: the row stands out, and without one yet it says so
+  // and shows the three ways to add it at once.
+  if (box) {
+    const main = !race && kind === "workout";
+    const none = !form.dataset.workoutMode && (form.dataset.workoutRemoved || !form.dataset.hasSession);
+    box.classList.toggle("item-workout-main", main);
+    form.querySelector("[data-workout-todo]").hidden = !(main && none);
+    form.querySelector("[data-workout-shown]").hidden = main && none;
+    const choose = form.querySelector("[data-workout-choose]");
+    if (main && none && !form.dataset.chooseClosed) {
+      choose.hidden = false;
+      form.querySelector("[data-workout-add]").setAttribute("aria-expanded", "true");
+    }
+  }
   const mode = form.dataset.workoutMode || "";
   for (const el of form.querySelectorAll("[data-mode-only]")) el.hidden = el.dataset.modeOnly !== mode;
   const again = form.querySelector("[data-repeat-workout]");
@@ -311,10 +338,12 @@ function read(form, item) {
     v.duration_min = "";
     v.end_date = endDay > date ? endDay : "";
   } else {
-    const startMin = toMinutes(form.elements.start_time.value);
-    const endMin = toMinutes(form.elements.end_time.value);
+    const startMin = parseClock(form.elements.start_time.value);
+    const endText = form.elements.end_time.value.trim();
+    const endMin = endText ? parseClock(endText) : null;
     if (startMin === null) return { problem: t("Choose a start time, or turn on All day.") };
-    v.start_time = form.elements.start_time.value;
+    if (endText && endMin === null) return { problem: t("Write the end time as {example}.", { example: clockOfMinutes(20 * 60) }) };
+    v.start_time = clockOf(startMin);
     v.end_date = "";
     if (endMin !== null) {
       const minutes = endMin - startMin + (Date.parse(endDay) - Date.parse(date)) / 60000;
@@ -354,7 +383,10 @@ function read(form, item) {
  * type fixed when `fixedType`). `draft`: a plan draft of a race to open instead (its values;
  * saving it removes the draft). `opener` gets the focus back. `done()` runs after a save or
  * delete, when the page should draw itself again and show the notice (`mountNotice`). */
-export async function openItemSheet({ id = null, date = null, race = false, fixedType = false, draft = null, opener = null, done = () => {} } = {}) {
+export async function openItemSheet({ id = null, date = null, race = false, fixedType = false, draft = null, opener = null, done = () => {}, restore = null } = {}) {
+  // One sheet at a time: an open one closes first, or asks when it holds unsaved input.
+  const already = document.querySelector("dialog.item-sheet[open]");
+  if (already && !already.leave?.()) return;
   const listsNow = await loadLists();
   let item;
   if (id) {
@@ -365,7 +397,7 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
       await done();
       return;
     }
-  } else item = { date: date || new Date().toISOString().slice(0, 10), kind: race ? "race" : "other", fixedType };
+  } else item = { date: date || new Date().toISOString().slice(0, 10), kind: race ? "race" : "workout", fixedType };
   if (draft) {
     const { distance_km: km, ...rest } = draft.values;
     item = { ...item, ...rest, id: draft.raceId || item.id };
@@ -379,20 +411,64 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     item.duration_min = 60;
   }
   const fromSource = Boolean(item.runsynergy);
+  // On a wide screen the sheet is a side panel that leaves the calendar usable (board 7); on
+  // a phone a full-screen modal sheet.
+  const panel = globalThis.matchMedia?.("(min-width: 900px)").matches;
   const dialog = document.createElement("dialog");
-  dialog.className = "item-sheet";
+  dialog.className = panel ? "item-sheet item-panel" : "item-sheet";
   dialog.setAttribute("aria-labelledby", "item-sheet-title");
   dialog.innerHTML = sheetHtml(item, { isNew, race: isRace, fromSource, sessionSports: listsNow.session_sports || Object.keys(SESSION_SPORT_LABELS) });
   document.body.append(dialog);
   const form = dialog.querySelector("form");
   form.dataset.race = isRace ? "1" : "";
+  if (item.session) form.dataset.hasSession = "1";
+  let dirty = false;
+  if (restore?.snapshot) {
+    fillForm(form, restore.snapshot);
+    if (restore.repeatTouched) form.dataset.repeatTouched = "1";
+    dirty = true;
+  }
   sync(form);
-  const close = () => dialog.close();
+  // What you type stays in this tab until you save or close, and comes back after a reload.
+  const opened = { id: item.id || null, date: item.date, race: isRace, fixedType: Boolean(fixedType), draft };
+  const remember = () => {
+    dirty = true;
+    markDirty(UNSAVED);
+    keepUnsaved(UNSAVED, { opened, snapshot: snapshotOf(form), repeatTouched: Boolean(form.dataset.repeatTouched), workoutMode: form.dataset.workoutMode || "" });
+  };
+  const close = () => {
+    dropUnsaved(UNSAVED);
+    dialog.close();
+  };
+  const leaveBox = form.querySelector("[data-item-leave]");
+  // ✕ or Escape: closes at once, or asks first when it holds unsaved input. True: closed.
+  dialog.leave = () => {
+    if (!dirty) {
+      close();
+      return true;
+    }
+    leaveBox.hidden = false;
+    leaveBox.querySelector("[data-item-leave-no]").focus();
+    return false;
+  };
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    dialog.leave();
+  });
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || dialog.matches(":modal") || event.target.tagName === "SELECT") return;
+    event.preventDefault();
+    dialog.leave();
+  });
   dialog.addEventListener("close", () => {
     dialog.remove();
+    document.body.classList.remove("item-panel-open");
     if (opener?.isConnected) opener.focus();
   });
-  dialog.showModal();
+  if (panel) {
+    dialog.show();
+    document.body.classList.add("item-panel-open");
+  } else dialog.showModal();
   if (!fromSource) form.elements.name.focus();
   else dialog.querySelector("[data-item-close]").focus();
 
@@ -406,12 +482,16 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     fail("");
   };
 
-  form.addEventListener("input", changedSome);
+  form.addEventListener("input", () => {
+    changedSome();
+    remember();
+  });
   form.addEventListener("change", (event) => {
     if (event.target.closest("[data-repeat-more]") || event.target.name === "repeat_every") form.dataset.repeatTouched = "1";
     if (event.target.name === "date" && form.elements.end_day.value < form.elements.date.value) form.elements.end_day.value = form.elements.date.value;
     changedSome();
     sync(form);
+    remember();
   });
 
   async function chooseMode(mode) {
@@ -422,6 +502,7 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     form.querySelector("[data-workout-shown]").textContent = t({ build: "Build it now", library: "Pick from the library", coach: "Let the AI coach make it" }[mode]);
     sync(form);
     changedSome();
+    remember();
     if (mode === "library") {
       const select = form.elements.template_id;
       const found = await loadLibrary();
@@ -517,11 +598,17 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     }
     const button = event.target.closest("button");
     if (!button) return;
-    if (button.matches("[data-item-close]")) close();
+    if (button.matches("[data-item-close]")) dialog.leave();
+    else if (button.matches("[data-item-leave-yes]")) close();
+    else if (button.matches("[data-item-leave-no]")) {
+      leaveBox.hidden = true;
+      (form.elements.name || dialog.querySelector("[data-item-close]")).focus();
+    }
     else if (button.matches("[data-item-delete]")) await remove();
     else if (button.matches("[data-workout-add]")) {
       const box = form.querySelector("[data-workout-choose]");
       box.hidden = !box.hidden;
+      form.dataset.chooseClosed = box.hidden ? "1" : "";
       button.setAttribute("aria-expanded", String(!box.hidden));
       if (!box.hidden) box.querySelector("button").focus();
     } else if (button.dataset.workoutMode) await chooseMode(button.dataset.workoutMode);
@@ -549,6 +636,23 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     await save();
+  });
+  if (restore?.workoutMode) {
+    await chooseMode(restore.workoutMode);
+    fillForm(form, restore.snapshot);
+    sync(form);
+  }
+}
+
+/** After a reload: offer the sheet's unsaved input back at the top of `host` (Restore opens
+ * the sheet again with it, Discard drops it), the way every portal form does (#266).
+ * `done` as for openItemSheet. */
+export function offerKeptItem(host, { done = () => {}, before = host?.firstChild } = {}) {
+  const kept = storedUnsaved(UNSAVED);
+  if (!host || !kept?.opened || document.querySelector("dialog.item-sheet[open]")) return null;
+  return offerRestore(host, UNSAVED, {
+    before,
+    onRestore: () => openItemSheet({ ...kept.opened, restore: kept, done }),
   });
 }
 

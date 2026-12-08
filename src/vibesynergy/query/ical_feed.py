@@ -185,6 +185,7 @@ SPORTS = {
     "core": "Core & stability",
 }
 EVENT_KINDS = {
+    "workout": "Workout",
     "camp": "Training camp",
     "tocht": "Challenge",
     "group_training": "Group training",

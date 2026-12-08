@@ -1,4 +1,5 @@
-"""A session without steps on the calendar's current week at phone width (#445, #424): "Are
+"""A session without steps, on Today at phone width (#445; moved from the calendar's week in
+#424 phase b, never on both): "Are
 your workouts on your watch?" names it in plain words with "Let the AI coach make the steps",
 which opens the chat; Try again says in one line what it did, the sessions it could not send
 under Details. Axe clean and nothing sideways at 375 px. A throwaway portal with synthetic
@@ -7,6 +8,7 @@ data."""
 from __future__ import annotations
 
 import json
+import os
 from datetime import timedelta
 
 import pytest
@@ -19,6 +21,8 @@ from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import plan_model
 from vibesynergy.store.schema import plan_session
+
+SHOTS = os.environ.get("VS_SHOTS")  # a folder outside the repo, to keep screenshots
 
 pytestmark = pytest.mark.integration
 
@@ -72,9 +76,19 @@ def test_a_session_without_steps_asks_the_ai_coach(runtime, monkeypatch):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
 
+        # Not on the calendar any more (#424 phase b): only on Today.
         page.goto(f"{base}/#/schedule?view=week")
-        card = page.locator(".plan-garmin")
-        card.wait_for()
+        page.locator("#view .sched-grid.is-week[role=group]").wait_for(timeout=20000)
+        assert not page.locator(".plan-garmin").count()
+        page.goto(f"{base}/#/dashboard")
+        card = page.locator("#view .plan-garmin")
+        card.wait_for(timeout=20000)
+        assert page.locator("#view .plan-garmin").count() == 1
+        if SHOTS:
+            page.screenshot(path=f"{SHOTS}/v2-today-watch-phone.png", full_page=True)
+            page.set_viewport_size({"width": 1280, "height": 900})
+            page.screenshot(path=f"{SHOTS}/v2-today-watch-desktop.png", full_page=True)
+            page.set_viewport_size(PHONE)
         assert "Kracht A" in card.inner_text()
         assert "Niet op je horloge: deze training heeft geen stappen." in card.inner_text()
         ask = card.locator(f"[data-garmin-steps='{ident}']")

@@ -4,7 +4,7 @@
 // reload by itself (app.js): no automatic refresh, no reload at midnight and no module
 // reload after a deploy; the "New version available" notice shows instead.
 //
-// The plan builder and the race and event editor also keep what you filled in, in this
+// The plan builder and the calendar item sheet also keep what you filled in, in this
 // tab's sessionStorage, so that after any reload they can offer it back ("You had unsaved
 // changes – restore them?"). It is dropped when you carry it out, save it as a draft or
 // cancel.
@@ -49,6 +49,8 @@ export function holdsInput(root) {
   for (const form of root.querySelectorAll("form")) {
     if (form.hasAttribute("data-hold-refresh") || dirty.has(formKey(form))) return true;
   }
+  // An open sheet over the page (the calendar item sheet) holds it too.
+  if (root.ownerDocument?.querySelector("dialog[open] form[data-hold-refresh]")) return true;
   // A page's form that is no <form> element (the plan form) names itself with data-dirty-key.
   for (const part of root.querySelectorAll(":not(form)[data-dirty-key]")) {
     if (dirty.has(part.dataset.dirtyKey)) return true;

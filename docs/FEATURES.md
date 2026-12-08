@@ -108,8 +108,9 @@ Details: [SOURCES.md](SOURCES.md).
   schedule has the content for that day, the workout is a placeholder (kind and minutes)
   that never goes to the watch; then it is written as a planned session that day (a
   "Training geven" session already in the plan takes it). A change or cancellation in
-  RunSynergy updates or removes the event and its workout; what you change by hand stays,
-  and an event you delete stays deleted. A training never makes a second event: not when
+  RunSynergy updates or removes the event and its workout; its title, time, kind and repeat
+  are RunSynergy's and it is not deleted in VibeSynergy (#424 phase b), while your notes and
+  your version of its workout stay yours. A training never makes a second event: not when
   both ways in report it, and not when you already made an event of that kind on that day
   (it is linked, never converted). In the group's workout the easy part between blocks (a
   jog, dribble, walk or DL1 between pyramid blocks, in a repeat, or what is left of a clock
@@ -386,10 +387,12 @@ Details: [SOURCES.md](SOURCES.md).
   Skip). **Today** opens the span with today and scrolls to today, also when it is already
   shown. The former Overview address (`view=overview`, a year of weeks) opens the month as a
   list. **The week view** opens with the week's text from the plan (#424, it was the Week
-  tab): the week's number and title, its phase and kind, the focus (the first paragraph of the
-  week note), the targets per sport and the rest of the note folded. On this week it also
-  says whether your workouts are on your watch (one line when they are, the sessions to check
-  and Try again when not), and a line to Waiting for you when a group training waits.
+  tab) as one closed bar: its summary says the phase and kind (or the focus) and the hours
+  and distance planned; opened, it shows the week's number and title, the focus (the first
+  paragraph of the week note), the targets per sport and the full note. Month + Overview has
+  the same bar at the start of every week, one open at a time. On this week a line leads to
+  Waiting for you when a group training waits. Whether your workouts are on your watch is on
+  **Today** (#424 phase b).
   **Jump with the mini calendar**: the month and year in the calendar's header open a small
   calendar with a month and a year choice and the month's grid. In Month view "Go to …" jumps
   to the chosen month, in Week view a tap on a week row jumps to that week. Escape or a tap
@@ -402,12 +405,18 @@ Details: [SOURCES.md](SOURCES.md).
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
   calendar's: **✕** closes without saving, **✓** saves at once with Undo; no Save button below
   and no reason field. On a phone it fills the screen, on a wide screen it is a panel on the
-  right with the calendar still in view. A new one starts with **Calendar item | Race**; an
+  right; the calendar beside it stays usable (choose another day, scroll). What you type
+  stays in this tab until you save or close: after a reload the page offers it back
+  (Restore opens the sheet with it), and ✕ or Escape with unsaved input asks **Close without
+  saving?** first. Times follow the Localisation region (24-hour by default; type 19:30,
+  1930 or 7:30 pm). A new one starts with **Calendar item | Race**; an
   existing one keeps its type (an item never becomes a race or the other way round). A
   calendar item has its title, start and end (or **All day**), **Repeat** (never, or every
   week or few weeks on chosen days, until a date or not), location, **Kind** with one line on
-  what it does to the plan (Coaching a session, Group training, Training camp, Challenge, Not
-  available, Note), its **Workout** and notes and link. Under **Workout**, **Add** offers **Build it
+  what it does to the plan (Workout, Coaching a session, Group training, Training camp,
+  Challenge, Not available, Note), its **Workout** and notes and link. A new item is a
+  **Workout**: its load is that of its workout, so the Workout row stands out and, until it
+  has one, says "Workout still to add" with the three ways to add it. Under **Workout**, **Add** offers **Build it
   now** (sport, minutes and one line on what it is: planned on that day, so it goes to your
   watch), **Pick from the library** (a ready workout of the workout method) or **Let the AI
   coach make it** (the chat opens with the request written out, not sent); on a repeating
@@ -416,7 +425,8 @@ Details: [SOURCES.md](SOURCES.md).
   each and a goal time (may stay empty). Saving or deleting one date of a repeating item asks
   **Only this one** or **This and all following**; a single item is deleted at once, with
   Undo. **An item from RunSynergy** keeps its source: title, time, kind and repeat are read
-  only (changed in RunSynergy) and it cannot be deleted in VibeSynergy; its notes and its
+  only (changed in RunSynergy) and it cannot be deleted in VibeSynergy, also not through the
+  MCP or the AI coach (the query layer refuses it); its notes and its
   workout are yours (change or delete the workout; deleted, it is not on your watch), never
   sent to RunSynergy and never overwritten by a sync. There is no reminder field: reminders
   come from your phone's calendar. API: the race API (`/api/races`), and
@@ -454,7 +464,7 @@ Details: [SOURCES.md](SOURCES.md).
   Garmin delivery reads the plan itself, so a workout reaches the watch also when
   intervals.icu refuses its copy or is not set up; a session's sport is one of intervals.icu's
   types (`running` is stored as `Run`, an unknown sport is refused); the calendar's
-  "Are your workouts on your watch?" (on this week) says per missing workout why (intervals.icu or Garmin did
+  "Are your workouts on your watch?" (on Today) says per missing workout why (intervals.icu or Garmin did
   not accept it, not sent yet, or the session has no steps, with **Let the AI coach make the
   steps**), shows one changed minutes ago as on its way, and has **Try again**, which says in
   one line what it sent, what was already on the watch and what it could not send (the

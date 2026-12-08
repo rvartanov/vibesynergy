@@ -919,6 +919,9 @@ a.foot-link { display: inline-flex; align-items: center; }
 .sched-list-day.is-rest > * { margin: 0; }
 .sched-week-text, .sched-nav + .plan-garmin { margin-bottom: var(--space-3); }
 .sched-week-text h2 { margin: 0 0 var(--space-1); font-size: 1rem; }
+.sched-week-text > summary h2 { margin: 0; flex: none; }
+.sched-list-week { list-style: none; }
+.sched-list-week .sched-week-text { margin: var(--space-2) 0 var(--space-1); }
 .sched-week-text p { margin: 0 0 var(--space-1); }
 .sched-week-text .plan-note { margin-top: var(--space-1); }
 /* The mini calendar of a calendar's header (#247, rule 41): a small popup under its button. */
@@ -1142,6 +1145,7 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
    Each kind has its colour (the bar of the time block, the dot, the calendar bar); a note
    is quiet: an outlined, dashed bar with a note icon in a neutral colour. */
 [data-kind="race"] { --kind: var(--msg-race-border); }
+[data-kind="workout"] { --kind: var(--sport-run-border); }
 [data-kind="coaching_session"] { --kind: var(--sport-walk-border); }
 [data-kind="group_training"] { --kind: var(--sport-swim-border); }
 [data-kind="camp"] { --kind: var(--sport-brick-border); }
@@ -1154,7 +1158,16 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 @media (min-width: 900px) {
   .item-sheet { width: 360px; height: 100dvh; margin: 0 0 0 auto; border-radius: 0; border-left: 1px solid var(--line); }
   .item-sheet::backdrop { background: rgb(0 0 0 / 15%); }
+  /* Board 7: a side panel, not modal; the calendar beside it stays usable. */
+  .item-sheet.item-panel { position: fixed; inset: 0 0 0 auto; z-index: 40; box-shadow: -4px 0 16px rgb(0 0 0 / 8%); }
+  body.item-panel-open #view { padding-right: 376px; }
+  body.item-panel-open .item-fab { right: calc(360px + var(--space-4)); }
 }
+.item-workout-main { box-shadow: 0 0 0 2px var(--action); }
+.item-workout-main #item-workout-label { font-weight: 600; }
+.item-todo { color: var(--ink); font-style: italic; }
+.item-leave { margin: 0; }
+.item-time { width: 6.5em; }
 .item-sheet-form { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
 .item-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .item-head h2 { margin: 0; font-size: 1.05rem; text-align: center; flex: 1; min-width: 0; overflow-wrap: anywhere; }

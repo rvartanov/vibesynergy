@@ -90,8 +90,9 @@ def test_runsynergy_card_and_messages_by_keyboard(runtime, monkeypatch):
 
 
 def test_role_choice_by_keyboard_brings_the_runner_trainings_in_as_events(runtime, monkeypatch):
-    """#425: tick "Ik ben atleet" with the keyboard; the trainings he joins appear as events
-    marked "Uit RunSynergy", axe clean on a phone."""
+    """#425: tick "Ik ben atleet" with the keyboard; the trainings he joins appear as calendar
+    items marked "Uit RunSynergy" whose sheet keeps them read only (#424 phase b), axe clean
+    on a phone."""
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -120,15 +121,32 @@ def test_role_choice_by_keyboard_brings_the_runner_trainings_in_as_events(runtim
         assert runsynergy.roles(runtime.engine) == {"athlete"}
         choice.scroll_into_view_if_needed()
         _clean(page, 375)
-        page.goto(f"{base}/#/planning/events")
-        card = page.locator("[data-race-events]")
-        chip = card.locator(".from-runsynergy").first
-        chip.wait_for()
-        assert chip.inner_text() == "Uit RunSynergy"
-        row = card.locator(".race-item:has(.from-runsynergy) .race-row").first
-        row.focus()
+        # Since #424 phase b the trainings are calendar items: marked in the calendar, and
+        # their sheet keeps RunSynergy's part read only.
+        from sqlalchemy import select
+
+        from vibesynergy.store.schema import race
+
+        with runtime.engine.connect() as conn:
+            rows = [
+                dict(r)
+                for r in conn.execute(select(race).where(race.c.deleted_at.is_(None))).mappings()
+                if (r["links"] or {}).get("runsynergy")
+            ]
+        assert rows
+        first = min(rows, key=lambda r: r["date"])
+        page.goto(f"{base}/#/schedule?view=week&list=1&date={first['date'].isoformat()}")
+        item = page.locator(f"#view [data-item-open^='{first['id']}']").first
+        item.wait_for()
+        mark = item.locator("xpath=..").locator(".sub")
+        assert mark.inner_text() == "Uit RunSynergy"
+        item.focus()
         page.keyboard.press("Enter")
-        card.locator("[data-event-from]").first.wait_for()
+        sheet = page.locator("dialog.item-sheet[open]")
+        sheet.wait_for()
+        assert sheet.locator(".from-runsynergy").inner_text() == "Uit RunSynergy"
+        assert not sheet.locator("input[name=name]").count()
+        assert sheet.locator("textarea[name=notes]").is_enabled()
         _clean(page, 375)
         assert not errors, errors
         context.close()

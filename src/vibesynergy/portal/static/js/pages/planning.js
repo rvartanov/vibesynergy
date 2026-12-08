@@ -143,6 +143,7 @@ async function renderEvents(view, ctx) {
   }
   sheet.mountNotice(notice, { reload });
   if (share) return;
+  sheet.offerKeptItem(host, { done: reload, before: notice });
   const open = (options) => sheet.openItemSheet({ ...options, done: reload });
   host.addEventListener("click", async (event) => {
     const button = event.target.closest("button");

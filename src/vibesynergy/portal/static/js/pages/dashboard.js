@@ -25,6 +25,7 @@ import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../da
 import { arrangedBlocks } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
 import { groupWaitingHtml } from "../group_training.js";
+import { bindAskSteps, bindWatchRetry, watchCheckHtml } from "../garmin_watch.js";
 import { weatherHtml } from "../weather_day.js";
 import { workoutHtml } from "../workout_text.js";
 
@@ -66,6 +67,11 @@ async function fetchDailyCoaching(date) {
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// Training weeks run Monday to Sunday (the plan's weeks).
+function weekStartMonday(day) {
+  return addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+}
 
 function dayHref(date, today) {
   return date === today ? "#/dashboard" : `#/dashboard/${date}`;
@@ -145,6 +151,7 @@ export async function render(view, { args, query, meta, stale }) {
             ${completedHtml(d.completed?.activities, d.completed, share, { editable: true })}
           </div>
           ${share || failed(d.group_trainings) ? "" : groupWaitingHtml(d.group_trainings)}
+          ${share ? "" : `<div data-dash-watch></div>`}
           ${!can("coach") || d.advice?.mode === "rules" || d.advice?.mode === "off" ? "" : `<div class="dash-coach" data-dash-coaching><p class="sub" role="status">${esc(t("Loading…"))}</p></div>`}`,
     });
   } else if (dayReply) {
@@ -279,6 +286,19 @@ export async function render(view, { args, query, meta, stale }) {
     });
   }
   const work = [];
+  // "Are your workouts on your watch?" (#232): on Today since #424 phase b, for the coming
+  // days of the plan; nothing without a plan.
+  const watchHost = view.querySelector("[data-dash-watch]");
+  if (watchHost) {
+    work.push(
+      get("planning", { week: weekStartMonday(today) }).then((reply) => {
+        if (stale() || !watchHost.isConnected) return;
+        watchHost.innerHTML = watchCheckHtml(reply.data?.horizon, false);
+        bindWatchRetry(watchHost);
+        bindAskSteps(watchHost);
+      }, () => {}),
+    );
+  }
   const weatherHost = view.querySelector("[data-day-weather]");
   if (weatherHost) {
     // The forecast reaches 14 days; a later day simply shows none. Not in a shared view:

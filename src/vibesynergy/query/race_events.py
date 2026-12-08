@@ -32,10 +32,19 @@ from vibesynergy.store.schema import audit_log, coach_decision_log, icu_event, p
 RACE = races.RACE
 # The kinds of an event that is no race (the owner's model of 07-12-2026): a training camp,
 # a ``tocht`` (a challenge: no race, but a real effort), a group training you train at, a
-# coaching session you give, a time you are not available (its name says why) and other.
+# coaching session you give, a time you are not available (its name says why), a workout
+# of your own (its load is its workout's, #424 phase b) and other (a note).
 # What each does to the plan is coaching content: the KB article ``event-kinds``
 # (``event_kinds``). An existing row keeps its kind.
-EVENT_KINDS = ("camp", "tocht", "group_training", "coaching_session", "unavailable", "other")
+EVENT_KINDS = (
+    "workout",
+    "camp",
+    "tocht",
+    "group_training",
+    "coaching_session",
+    "unavailable",
+    "other",
+)
 # Kinds that went, and the kind they are now: a holiday is a time you are not available
 # (the owner's rule of 07-12-2026, migration 0099).
 OLD_KINDS = {"holiday": "unavailable"}
@@ -968,6 +977,35 @@ def _change_row(
     return {"race": public(stored), "audit_id": audit_id, "changed": True}
 
 
+# An item linked to a training in RunSynergy (#425) follows RunSynergy: only its own notes
+# and its workout are changed here, and it is not deleted here (#424 phase b). Every caller
+# (portal, MCP, AI coach, plan drafts) obeys it; only the RunSynergy sync itself
+# (``runsynergy_events.AUTHOR``) writes the rest.
+SOURCE_AUTHOR = "runsynergy"
+SOURCE_OWN = ("notes", "session")
+
+
+def from_source(row: dict[str, Any] | None) -> bool:
+    """Whether ``row`` comes from RunSynergy (a live link, not a removed one)."""
+    return bool(row and public(row).get("runsynergy"))
+
+
+def _guard_source(row: dict[str, Any], author: str, values: dict[str, Any] | None = None) -> None:
+    if author in (SOURCE_AUTHOR, "preview") or not from_source(row):
+        return
+    if values is None:
+        raise RaceError(
+            "this item comes from RunSynergy and cannot be deleted here", code="from_source"
+        )
+    locked = sorted(k for k, v in values.items() if v is not None and k not in SOURCE_OWN)
+    if locked:
+        raise RaceError(
+            "this item comes from RunSynergy: only its notes and workout can be changed here, "
+            f"not {', '.join(locked)}",
+            code="from_source",
+        )
+
+
 def change(
     engine: Engine,
     ident: str,
@@ -988,6 +1026,7 @@ def change(
         if current is None:
             raise RaceError(f"there is no race or event {ident!r}")
         _expect(current, expect)
+        _guard_source(current, author, values)
         return _change_on(conn, ident, values, why=why, author=author, scope=scope)
 
 
@@ -1015,6 +1054,9 @@ def delete(
     the series the day before, ``all`` deletes the series."""
     why = _reason(reason)
     with engine.begin() as conn:
+        current = get_on(conn, ident)
+        if current is not None:
+            _guard_source(current, author)
         return _delete_on(conn, ident, why=why, author=author, expect=expect, scope=scope)
 
 

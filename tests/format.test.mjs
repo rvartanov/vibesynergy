@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { addDays, dayDateTime, longDate, monthName, monthYear, parseDay, shortDate, shortDay, userDate, weekday, weekdayName } from "../src/vibesynergy/portal/static/js/format.js";
+import { addDays, clockOfMinutes, dayDateTime, parseClock, setLocalisation, longDate, monthName, monthYear, parseDay, shortDate, shortDay, userDate, weekday, weekdayName } from "../src/vibesynergy/portal/static/js/format.js";
 
 test("a missing date is a dash, never an exception", () => {
   // Planning & progress crashed on longDate(null) for a user without a plan.
@@ -41,4 +41,18 @@ test("dates are day-month-year with the weekday in front, in English", () => {
   assert.equal(dayDateTime("2026-11-12T18:30:00Z", "Europe/Amsterdam", { long: true }), "Thursday 12-11-2026 19:30");
   // Late in the evening in UTC is already the next day in Amsterdam: the weekday follows.
   assert.equal(dayDateTime("2026-11-12T23:30:00Z"), "Fri 13-11-2026 00:30");
+});
+
+test("a typed clock time reads in any form, and shows in the region's clock (#424 phase b)", () => {
+  for (const [typed, minutes] of [["19:30", 1170], ["19.30", 1170], ["1930", 1170], ["7:30 PM", 1170], ["7 pm", 1140], ["12 am", 0], ["07:05", 425], ["9", 540]]) {
+    assert.equal(parseClock(typed), minutes, typed);
+  }
+  for (const bad of ["", "24:00", "19:60", "13 pm", "abc", null]) assert.equal(parseClock(bad), null, String(bad));
+  setLocalisation({ region: "nl" });
+  assert.equal(clockOfMinutes(1170), "19:30");
+  assert.equal(clockOfMinutes(425), "07:05");
+  setLocalisation({ region: "nl", clock: "12" });
+  assert.equal(clockOfMinutes(1170), "7:30 PM");
+  setLocalisation({ region: "nl" });
+  assert.equal(clockOfMinutes(null), "");
 });

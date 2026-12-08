@@ -267,6 +267,29 @@ export function clockTime(hour, minute) {
   return `${String(h).padStart(2, "0")}:${mm}`;
 }
 
+// A typed clock time back to minutes after midnight: "19:30", "19.30", "1930", "7:30 PM",
+// "7 pm" or "19"; null when it is no time. One reader for every time field, whatever the
+// region's clock (#424 phase b: a native time field shows AM/PM in some browsers).
+export function parseClock(text) {
+  const raw = String(text ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  const m = /^(\d{1,2})(?:[:.h]?(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?$/.exec(raw);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = Number(m[2] || 0);
+  const half = m[3]?.[0];
+  if (half) {
+    if (hour < 1 || hour > 12) return null;
+    hour = (hour % 12) + (half === "p" ? 12 : 0);
+  }
+  if (hour > 23 || minute > 59) return null;
+  return hour * 60 + minute;
+}
+
+/** Minutes after midnight as the region writes a clock time ("19:30", or "7:30 PM"). */
+export function clockOfMinutes(minutes) {
+  return isNum(minutes) ? clockTime(Math.floor(minutes / 60) % 24, minutes % 60) : "";
+}
+
 // "2026-09-05" -> "05-09-2026" (or "09/05/2026")
 export function userDate(iso) {
   if (!iso) return "–";

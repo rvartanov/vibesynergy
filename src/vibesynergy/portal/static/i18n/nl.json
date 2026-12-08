@@ -5011,5 +5011,13 @@
  "calendar item": "agenda-item",
  "Add to {date}": "Toevoegen op {date}",
  "+ Add": "+ Toevoegen",
- "New calendar item": "Nieuw agenda-item"
+ "New calendar item": "Nieuw agenda-item",
+ "Workout: your own training at a set time; its workout decides the load.": "Workout: je eigen training op een vast moment; de workout bepaalt de belasting.",
+ "Workout still to add": "Workout nog toevoegen",
+ "Write the end time as {example}.": "Schrijf de eindtijd als {example}.",
+ "You have unsaved changes here. Close without saving?": "Je hebt hier niet-opgeslagen wijzigingen. Sluiten zonder opslaan?",
+ "Keep editing": "Verder bewerken",
+ "{amount} planned": "{amount} gepland",
+ "Nothing planned yet": "Nog niets gepland",
+ "The plan says nothing about this week yet.": "Het schema zegt nog niets over deze week."
 }

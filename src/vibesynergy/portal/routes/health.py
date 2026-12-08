@@ -432,8 +432,7 @@ def register(kit: PortalKit) -> None:
         is read only here, and it cannot be deleted here."""
         from vibesynergy.query import race_events
 
-        found = race_events.get(engine, race_id)
-        return bool(found and race_events.public(found).get("runsynergy"))
+        return race_events.from_source(race_events.get(engine, race_id))
 
     @router.post("/races/{race_id}")
     def races_change(race_id: str, request: RaceForm) -> Any:
@@ -537,14 +536,9 @@ def register(kit: PortalKit) -> None:
     def races_delete(race_id: str, scope: str | None = None) -> Any:
         """Delete a race or event; the answer's audit_id undoes it. For one date of a
         repeating event ``scope`` is one, following or all (#424). An item from RunSynergy
-        is not deleted here: it follows RunSynergy."""
+        is not deleted here: it follows RunSynergy (``race_events`` refuses it)."""
         from vibesynergy.query import race_events
 
-        if _from_source(race_id):
-            return JSONResponse(
-                status_code=400,
-                content={"error": "this item comes from RunSynergy", "code": "from_source"},
-            )
         return _race_write(
             lambda: race_events.delete(
                 engine, race_id, reason="deleted in the portal", author="portal", scope=scope

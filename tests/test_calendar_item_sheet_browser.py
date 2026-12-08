@@ -6,11 +6,14 @@ looks quieter in the calendar. Axe clean, no sideways scroll at 375 px, a side p
 screen. A throwaway portal with synthetic data."""
 
 import json
+import os
+import re
 from datetime import timedelta
 
 import pytest
 from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
 from sqlalchemy import select, update
+from test_calendar_overview_browser import _plan
 from test_replan_task import _season, _today
 
 from vibesynergy.portal import prefs
@@ -21,6 +24,12 @@ from vibesynergy.store.schema import race
 pytestmark = pytest.mark.integration
 
 SHEET = "dialog.item-sheet[open]"
+SHOTS = os.environ.get("VS_SHOTS")  # a folder outside the repo, to keep screenshots
+
+
+def _shot(page, name: str) -> None:
+    if SHOTS:
+        page.screenshot(path=f"{SHOTS}/v2-{name}.png", full_page=True)
 
 
 def _rows(runtime) -> dict[str, dict]:
@@ -285,5 +294,120 @@ def test_runsynergy_item_is_read_only_but_notes_are_yours(runtime):
         stored = _rows(runtime)[ident]
         assert stored["deleted_at"] is None and stored["notes"] == "x"
         assert _rows(runtime)[ident]["name"] == "Intervallen"
+        assert not errors, errors
+        browser.close()
+
+
+def test_new_item_defaults_clock_kept_input_and_week_bars(runtime):
+    """A new item is a Workout ("Workout nog toevoegen" with the three ways at once); times
+    show in the region's 24-hour clock whatever the browser; typed input comes back after a
+    reload, and ✕ asks first. The week's text is one closed bar on top of the week and at the
+    start of every week in the month's Overview, one open at a time."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    day = _today(runtime)
+    _plan(runtime, day)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, base)
+        page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
+        # The week's text: one bar, closed, its summary in a few words.
+        bar = page.locator("#view details[name=sched-week][data-week-text]")
+        bar.wait_for()
+        assert bar.count() == 1 and bar.get_attribute("open") is None
+        assert bar.locator("summary [data-summary]").inner_text().strip()
+        assert not page.locator(".plan-garmin").count()  # the watch card is on Today now
+        _clean(page)
+        _shot(page, "calendar-week-phone")
+
+        page.locator("[data-item-fab]").click()
+        sheet = page.locator(SHEET)
+        sheet.wait_for()
+        assert sheet.locator("select[name=kind]").input_value() == "workout"
+        assert sheet.locator("[data-workout-todo]").inner_text() == "Workout nog toevoegen"
+        assert sheet.locator("[data-workout-choose]").is_visible()
+        assert sheet.locator("[data-workout-box]").evaluate(
+            "e => e.classList.contains('item-workout-main')"
+        )
+        start = sheet.locator("input[name=start_time]").input_value()
+        assert re.fullmatch(r"\d{2}:\d{2}", start), start  # 24-hour, no AM/PM
+        _clean(page)
+        _shot(page, "sheet-phone")
+        sheet.locator("input[name=name]").fill("Duurloop")
+        sheet.locator("input[name=start_time]").fill("1930")
+        sheet.locator("input[name=end_time]").fill("20.30")
+
+        # A reload offers the input back; Terugzetten opens the sheet with it.
+        page.reload()
+        prompt = page.locator("[data-unsaved-restore='item-sheet']")
+        prompt.wait_for()
+        _clean(page)
+        prompt.locator("[data-unsaved-yes]").click()
+        sheet.wait_for()
+        assert sheet.locator("input[name=name]").input_value() == "Duurloop"
+        assert sheet.locator("input[name=start_time]").input_value() == "1930"
+
+        # ✕ with input asks first; Verder bewerken keeps it; ✓ saves the times as 19:30.
+        sheet.locator("[data-item-close]").click()
+        leave = sheet.locator("[data-item-leave]")
+        leave.wait_for()
+        _clean(page)
+        leave.get_by_role("button", name="Verder bewerken").click()
+        assert leave.is_hidden()
+        sheet.get_by_role("button", name="Opslaan", exact=True).click()
+        _saved(page, "Opgeslagen: Duurloop")
+        (made,) = [r for r in _rows(runtime).values() if r["name"] == "Duurloop"]
+        assert made["kind"] == "workout"
+        assert made["start_time"] == "19:30" and made["duration_min"] == 60
+        assert not page.evaluate("sessionStorage.getItem('vibesynergy-unsaved:item-sheet')")
+
+        # The month's Overview: a closed bar at the start of every week, one open at a time.
+        page.goto(f"{base}/#/schedule?view=month&list=1&date={day.isoformat()}")
+        bars = page.locator("#view .sched-day-list > .sched-list-week details[name=sched-week]")
+        bars.first.wait_for(timeout=20000)
+        assert bars.count() >= 4
+        assert not page.locator("#view details[name=sched-week][open]").count()
+        bars.nth(0).locator("summary").click()
+        bars.nth(1).locator("summary").click()
+        assert page.locator("#view details[name=sched-week][open]").count() == 1
+        assert bars.nth(1).get_attribute("open") is not None
+        _clean(page)
+        _shot(page, "calendar-overview-phone")
+        assert not errors, errors
+        browser.close()
+
+
+def test_wide_panel_leaves_the_calendar_usable(runtime):
+    """Board 7: on a wide screen the sheet is a side panel and the calendar beside it stays
+    usable: another day can be chosen while the panel is open."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    day = _today(runtime)
+    _plan(runtime, day)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, base, width=1280, height=900)
+        page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
+        page.locator("#view details[name=sched-week]").wait_for()
+        _shot(page, "calendar-week-desktop")
+        page.locator("[data-item-fab]").click()
+        sheet = page.locator(SHEET)
+        sheet.wait_for()
+        assert not sheet.evaluate("e => e.matches(':modal')")
+        panel = sheet.bounding_box()
+        grid = page.locator("#view .sched-grid[role=group]").bounding_box()
+        assert panel and grid and grid["x"] + grid["width"] <= panel["x"] + 1, (grid, panel)
+        _clean(page, 1280)
+        _shot(page, "sheet-desktop")
+        other = (day + timedelta(days=1)) if day.weekday() < 6 else (day - timedelta(days=1))
+        cell = page.locator(f"#view .sched-cell[data-day='{other.isoformat()}']")
+        cell.click()
+        assert cell.get_attribute("aria-pressed") == "true"
+        assert page.locator(SHEET).count() == 1  # still open
+        sheet.locator("input[name=name]").focus()
+        page.keyboard.press("Escape")
+        page.wait_for_selector(SHEET, state="detached")
         assert not errors, errors
         browser.close()
