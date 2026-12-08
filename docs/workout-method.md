@@ -83,6 +83,15 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   zonder zo'n woord. Het woord gaat voor. Ook deze tabel komt alleen uit dit artikel:
   zonder haar gaat een zwemstap zonder doel naar Garmin, met alleen zijn tekst; nooit als
   snelheid.
+- `[group_training]` (#447): hoe een groepstraining uit het schema van de loopgroep op het
+  horloge komt. `easy_words`: de woorden (hoofdletters maken niet uit; een woord telt ook als
+  begin van een langer woord, `dribbel` vindt `dribbelen`) waaraan VibeSynergy een rustig deel
+  tussen twee blokken herkent: een dribbel of wandeling tussen piramideblokken, het rustige
+  deel van een herhaling (`7x (3 min DL3 + 1 min DL1)`), de rest van een klokherhaling en een
+  rustig stuk tussen twee kernblokken. Dat deel is een herstelstap; het werk blijft een
+  werkstap. Warming-up en cooling-down blijven elk één stap tot Lap. Een rustig stuk helemaal
+  aan het eind van de kern blijft een werkstap (het horloge slaat een herstelstap vlak voor
+  Lap over). Zonder deze tabel in het artikel geldt die van de meegeleverde basiswaarden.
 - `[fixed_kinds]` (#249): als welke categorie een soort vast moment uit de planbouwer telt.
   `mobility`: die week één mobiliteitssessie minder; `strength`: het vaste moment neemt de
   plaats in van de krachttraining van die dag; `core`: die week één coresessie minder (#250),
@@ -325,6 +334,13 @@ cooldown = { metres = 200, pace_zone = [1], cue = "Licht" }
 [garmin_swim]
 words = { Licht = "easy", Middel = "moderate", Zwaar = "hard" }
 pace_zone = { 1 = "easy", 2 = "moderate", 3 = "hard" }
+
+[group_training]
+# Groepstrainingen uit het schema van de loopgroep (#447): welke woorden in een stap een
+# rustig deel tussen twee blokken aanwijzen (DL1, dribbelen, wandelen, rust). Zo'n deel
+# wordt op het horloge een herstelstap, geen looptempo. Een woord telt als begin van een
+# woord in de tekst van de stap.
+easy_words = ["dl1", "dribbel", "jog", "wandel", "rust", "herstel", "uitdribbel", "walk", "easy"]
 
 [run_power]
 # Loopvermogen (#327): zone 1-5 als % van de drempel uit de looptest. Interpretatie van

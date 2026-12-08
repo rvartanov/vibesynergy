@@ -111,7 +111,11 @@ Details: [SOURCES.md](SOURCES.md).
   RunSynergy updates or removes the event and its workout; what you change by hand stays,
   and an event you delete stays deleted. A training never makes a second event: not when
   both ways in report it, and not when you already made an event of that kind on that day
-  (it is linked, never converted). Each such event says "From RunSynergy"; every change is
+  (it is linked, never converted). In the group's workout the easy part between blocks (a
+  jog, dribble, walk or DL1 between pyramid blocks, in a repeat, or what is left of a clock
+  repeat) is a recovery step on the watch, not a running interval (#447); the words that
+  mean easy are in the workout method article (`[group_training]`), and a changed build is
+  written to the session on the next run. Each such event says "From RunSynergy"; every change is
   in the log with Undo. A role that is not ticked brings nothing in; until you choose, the
   trainings you give stay workout proposals as before:
   a trainer workout with no target: warm-up (with

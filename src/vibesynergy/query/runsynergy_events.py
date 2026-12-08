@@ -109,13 +109,13 @@ class Training:
     def minutes(self) -> int:
         return group_training.minutes_of(self.extra) or DEFAULT_MINUTES
 
-    def workout(self) -> str | None:
+    def workout(self, easy: group_training.Easy | None = None) -> str | None:
         """The workout text once the group schedule has content; None before that."""
         if not group_training.has_content(self.extra):
             return None
         if self.role == "coach":
-            return group_training.build(self.extra)[0]
-        return group_training.build_runner(self.extra)
+            return group_training.build(self.extra, easy)[0]
+        return group_training.build_runner(self.extra, easy)
 
 
 # Reading -------------------------------------------------------------------------------------
@@ -280,7 +280,7 @@ def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None
     nothing without a plan VibeSynergy leads, and never over his own hand."""
     from vibesynergy.query import plan_model
 
-    text = t.workout()
+    text = t.workout(group_training.easy_check(engine))
     if text is None or plan_id is None:
         return False
     dates = info.setdefault("dates", {})

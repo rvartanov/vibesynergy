@@ -128,7 +128,21 @@ FIXED_TEMPLATE_SPORTS = ("run", "ride", "swim")
 # of the method: from the article only. Without the table there are no running power zones.
 RUN_POWER = "run_power"
 # Tables that are not templates.
-SETTING_TABLES = (MOBILITY, CORE, GARMIN_SWIM, FIXED_KINDS, FIXED_TEMPLATES, RUN_POWER)
+# The [group_training] table (#447): ``easy_words``, the words that mark the easy part of a
+# group training's block as a recovery step.
+GROUP_TRAINING = "group_training"
+GROUP_TRAINING_FIELDS = {
+    "easy_words": lambda v: _strings(v) and bool(v) and all(w.strip() for w in v),
+}
+SETTING_TABLES = (
+    MOBILITY,
+    CORE,
+    GARMIN_SWIM,
+    FIXED_KINDS,
+    FIXED_TEMPLATES,
+    RUN_POWER,
+    GROUP_TRAINING,
+)
 
 
 def kb_only(table: str) -> bool:
@@ -622,6 +636,30 @@ def _garmin_swim_settings(
     return out
 
 
+def _group_training_settings(mine: Any, seed: Any, problems: list[str]) -> dict[str, Any] | None:
+    """The [group_training] table (#447): the article's values, a value it lacks or gets
+    wrong from the seed's."""
+    given = mine if isinstance(mine, dict) else {}
+    if mine is not None and not isinstance(mine, dict):
+        problems.append(f"{GROUP_TRAINING} is not a table")
+    base = seed if isinstance(seed, dict) else {}
+    out: dict[str, Any] = {}
+    for key, check in GROUP_TRAINING_FIELDS.items():
+        if key in given and check(given[key]):
+            out[key] = list(given[key])
+            continue
+        if key in given:
+            problems.append(f"{GROUP_TRAINING}.{key} has the wrong form")
+        if key in base and check(base[key]):
+            out[key] = list(base[key])
+    problems += [
+        f"{GROUP_TRAINING}.{key} is not a group training value"
+        for key in given
+        if key not in GROUP_TRAINING_FIELDS
+    ]
+    return out or None
+
+
 def _fixed_kinds_settings(mine: Any, problems: list[str], missing: list[str]) -> dict | None:
     """The [fixed_kinds] table from the article alone (#249): kind -> category."""
     if not isinstance(mine, dict):
@@ -710,6 +748,10 @@ def merge_all(
         found = _garmin_swim_settings(data.get(GARMIN_SWIM), problems, missing)
         if found is not None:
             settings[GARMIN_SWIM] = found
+    if GROUP_TRAINING in seed:
+        found = _group_training_settings(data.get(GROUP_TRAINING), seed[GROUP_TRAINING], problems)
+        if found is not None:
+            settings[GROUP_TRAINING] = found
     if FIXED_KINDS in seed:
         found = _fixed_kinds_settings(data.get(FIXED_KINDS), problems, missing)
         if found is not None:
@@ -894,6 +936,7 @@ def explain(engine: Engine | None, template_id: str | None = None) -> dict[str, 
         "mobility": method.settings.get(MOBILITY),
         "core": method.settings.get(CORE),
         "garmin_swim": method.settings.get(GARMIN_SWIM),
+        "group_training": method.settings.get(GROUP_TRAINING),
         "fixed_kinds": method.settings.get(FIXED_KINDS),
         "fixed_templates": method.settings.get(FIXED_TEMPLATES),
         "templates": {

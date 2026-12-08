@@ -39,6 +39,7 @@ lets him adopt it, after which the normal plan delivery puts it on the watch.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -88,6 +89,29 @@ _PYRAMID = re.compile(
 )
 # Where a timed part starts: at the start, or after ",", ";" or "." (and "daarna", "dan", "en").
 _PART_START = re.compile(rf"(?:^|(?<=[,;.]))\s*(?:(?:daarna|dan|en)\s+)?{_MIN}\s*", re.IGNORECASE)
+
+
+Easy = Callable[[str], bool]
+
+
+def easy_check(engine: Engine | None = None) -> Easy:
+    """Whether a step's text is an easy part (jog, dribble, walk, DL1): its words come from
+    the workout method article's ``[group_training]`` table (#447), the seed's without an
+    install. No word, nothing is easy."""
+    table = _method_settings(engine)
+    words = [str(w).strip().casefold() for w in table.get("easy_words") or [] if str(w).strip()]
+    if not words:
+        return lambda _text: False
+    found = re.compile(
+        r"(?<!\w)(?:" + "|".join(re.escape(w) for w in words) + r")(?!\d)", re.IGNORECASE
+    )
+    return lambda text: found.search(text or "") is not None
+
+
+def _method_settings(engine: Engine | None) -> dict[str, Any]:
+    from vibesynergy.query import workout_method
+
+    return workout_method.load(engine).settings.get(workout_method.GROUP_TRAINING) or {}
 
 
 def _minutes(value: Any) -> float | None:
@@ -156,18 +180,25 @@ def _timed(text: str) -> list[tuple[float, str]] | None:
     return out
 
 
-def _repeat(body: str, kind: str) -> tuple[dict[str, Any], str, str] | None:
+def _recover(steps: list[dict[str, Any]], easy: Easy) -> None:
+    """An easy part after a first step is a recovery step (#447); the first stays work."""
+    for step in steps[1:]:
+        if step["kind"] == "work" and easy(step.get("cue", "")):
+            step["kind"] = "recovery"
+
+
+def _repeat(body: str, kind: str, easy: Easy) -> tuple[dict[str, Any], str, str] | None:
     """``7x (3 min DL3 + 1 min DL1-dribbel)`` or ``7x 4' DL2 / 2' DL3``: the first repeat
     that reads, the text before it and the text after it."""
     for match in _TIMES.finditer(body):
-        found = _repeat_at(body, match, kind)
+        found = _repeat_at(body, match, kind, easy)
         if found is not None:
             return found
     return None
 
 
 def _repeat_at(
-    body: str, match: re.Match[str], kind: str
+    body: str, match: re.Match[str], kind: str, easy: Easy
 ) -> tuple[dict[str, Any], str, str] | None:
     times = int(match.group("n"))
     rest = body[match.end() :]
@@ -190,16 +221,36 @@ def _repeat_at(
         if minutes is None:
             return None
         steps.append(_step(kind, minutes, label))
+    _recover(steps, easy)
     return {"kind": "repeat", "times": times, "steps": steps}, body[: match.start()], after
 
 
-def _block(kind: str, label: str, minutes: float | None, body: str) -> tuple[list, bool]:
+def _clock_steps(
+    kind: str, times: int, clock: float, label: str, body: str
+) -> list[dict[str, Any]]:
+    """``6x op de 5-minutenklok: 4 min DL3, rest wandelen``: each round starts on the clock,
+    so what is left of the clock after the effort is the easy part (#447)."""
+    first = _MIN_TOKEN.match(body.strip())
+    work = _minutes(first.group(1)) if first else None
+    steps = [_step(kind, clock, body or label)]
+    if first is not None and work is not None and 0 < work < clock:
+        effort, _, rest = body.strip()[first.end() :].partition(",")
+        steps = [
+            _step(kind, work, effort),
+            _step("recovery", clock - work, rest.strip(" ,;.") or "rustig"),
+        ]
+    return [{"kind": "repeat", "times": times, "steps": steps}]
+
+
+def _block(
+    kind: str, label: str, minutes: float | None, body: str, easy: Easy
+) -> tuple[list, bool]:
     """One RunSynergy block as steps, and whether its time was read (not one fallback step).
     The steps must add up to the block's stated minutes."""
     body = body.strip(" ,;.")
     whole = _join(label, body)
     found: list[dict[str, Any]] | None = None
-    repeat = _repeat(body, kind)
+    repeat = _repeat(body, kind, easy)
     clock = _CLOCK.search(f"{label} {body}")
     pyramid = _PYRAMID.search(body)
     if repeat is not None and not _MIN_TOKEN.search(repeat[1]):
@@ -210,21 +261,19 @@ def _block(kind: str, label: str, minutes: float | None, body: str) -> tuple[lis
             first["cue"] = _cue(f"{first.get('cue', '')} ({note})")
         found = [step]
     elif pyramid is not None and not body[: pyramid.start()].strip():
-        easy = _minutes(pyramid.group(3)) or 0
+        pause = _minutes(pyramid.group(3)) or 0
         found = []
         for value in re.findall(r"\d+", pyramid.group("steps")):
             found += [
                 _step(kind, float(value), pyramid.group("work")),
-                _step(kind, easy, pyramid.group("easy")),
+                _step(
+                    "recovery" if easy(pyramid.group("easy")) else kind,
+                    pause,
+                    pyramid.group("easy"),
+                ),
             ]
     elif clock is not None:
-        found = [
-            {
-                "kind": "repeat",
-                "times": int(clock.group("n")),
-                "steps": [_step(kind, float(clock.group("m")), body or label)],
-            }
-        ]
+        found = _clock_steps(kind, int(clock.group("n")), float(clock.group("m")), label, body)
     elif (parts := _timed(body)) is not None:
         if len(parts) == 1 and label:
             parts = [(parts[0][0], _join(label, parts[0][1]))]
@@ -254,7 +303,7 @@ def _part_blocks(part: dict[str, Any]) -> list[tuple[str, float | None, str]]:
     return out
 
 
-def _from_structured(blocks: Any) -> list[dict[str, Any]] | None:
+def _from_structured(blocks: Any, easy: Easy) -> list[dict[str, Any]] | None:
     """``kern_stappen``: ``[{"herhaal": 7, "stappen": [{"min": 4, "zone": "DL2"}, …]}]`` or
     single steps ``{"min": 10, "zone": "DL1", "tekst": …}``. None when it doesn't read."""
     if not isinstance(blocks, list) or not blocks:
@@ -264,11 +313,12 @@ def _from_structured(blocks: Any) -> list[dict[str, Any]] | None:
         if not isinstance(block, dict):
             return None
         if "stappen" in block:
-            inner = _from_structured(block.get("stappen"))
+            inner = _from_structured(block.get("stappen"), easy)
             times = int(block.get("herhaal") or 1)
             if not inner or any(s["kind"] == "repeat" for s in inner) or not 1 <= times <= 50:
                 return None
             if times > 1:
+                _recover(inner, easy)
                 out.append({"kind": "repeat", "times": times, "steps": inner})
             else:
                 out.extend(inner)
@@ -281,32 +331,43 @@ def _from_structured(blocks: Any) -> list[dict[str, Any]] | None:
     return out
 
 
-def _part_steps(part: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
+def _part_steps(part: dict[str, Any], easy: Easy) -> tuple[list[dict[str, Any]], bool]:
     kind = "work"
     steps: list[dict[str, Any]] = []
     read = True
     for label, minutes, body in _part_blocks(part):
-        found, ok = _block(kind, label, minutes, body)
+        found, ok = _block(kind, label, minutes, body, easy)
         steps += found
         read = read and ok
     return steps, read
 
 
-def core_steps(data: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+def _between(steps: list[dict[str, Any]], easy: Easy) -> list[dict[str, Any]]:
+    """An easy step between two core steps is a recovery step (#447). One at the very start
+    or end stays work: a recovery before the cool-down's lap button never reaches the watch."""
+    for step in steps[1:-1]:
+        if step["kind"] == "work" and easy(step.get("cue", "")):
+            step["kind"] = "recovery"
+    return steps
+
+
+def core_steps(data: dict[str, Any], easy: Easy | None = None) -> tuple[list[dict[str, Any]], str]:
     """The core as steps and how it was read: ``structured``, ``text`` or ``fallback``
-    (a block that is one timed step with its text)."""
-    structured = _from_structured(data.get("kern_stappen"))
+    (a block that is one timed step with its text). The easy parts between blocks are
+    recovery steps (#447); ``easy`` says which text is easy (the method's words)."""
+    easy = easy or easy_check()
+    structured = _from_structured(data.get("kern_stappen"), easy)
     if structured:
-        return structured, "structured"
+        return _between(structured, easy), "structured"
     steps: list[dict[str, Any]] = []
     read = True
     for part in (p for p in _main_parts(data) if p["deel"] == "kern"):
-        found, ok = _part_steps(part)
+        found, ok = _part_steps(part, easy)
         steps += found
         read = read and ok
     if not steps:
         return [_step("work", DEFAULT_CORE_MIN, "Kern volgens het groepsschema")], "fallback"
-    return steps, "text" if read else "fallback"
+    return _between(steps, easy), "text" if read else "fallback"
 
 
 def _lap_step(
@@ -330,12 +391,12 @@ def _lap_step(
     return step
 
 
-def build(data: dict[str, Any]) -> tuple[str, str]:
+def build(data: dict[str, Any], easy: Easy | None = None) -> tuple[str, str]:
     """intervals.icu text for the session, and how the core was read. A trainer workout,
     no target anywhere: warm-up and cool-down until lap, the core one time step per
     RunSynergy block; each cue says what the runners do."""
     parts = _main_parts(data)
-    core, how = core_steps(data)
+    core, how = core_steps(data, easy)
     steps = [
         _lap_step(parts, ("warming_up", "techniek"), "warmup", DEFAULT_WARMUP_MIN, "Inlopen"),
         *core,
@@ -375,7 +436,7 @@ def minutes_of(data: dict[str, Any]) -> int | None:
     return round(length) if length else None
 
 
-def build_runner(data: dict[str, Any]) -> str:
+def build_runner(data: dict[str, Any], easy: Easy | None = None) -> str:
     """intervals.icu text for a group training he joins as a runner (#425): the group's own
     training, warm-up and cool-down until the lap button, the core on time as the group
     schedule gives it, no target on the watch (the group sets the pace)."""
@@ -383,7 +444,7 @@ def build_runner(data: dict[str, Any]) -> str:
     if not parts and data.get("kern"):
         # The runner's schedule (MCP) gives the core as one line and the steps as text.
         parts = [{"deel": "kern", "tekst": str(data["kern"])}]
-    core, _how = core_steps({**data, "onderdelen": parts})
+    core, _how = core_steps({**data, "onderdelen": parts}, easy)
     steps = [
         _lap_step(parts, ("warming_up", "techniek"), "warmup", DEFAULT_WARMUP_MIN, "Inlopen"),
         *core,
@@ -571,6 +632,7 @@ def proposals(
     found = trainings(engine, start, end)
     if not found:
         return {}
+    easy = easy_check(engine)
     by_day: dict[date, list[dict[str, Any]]] = {}
     for item in found:
         by_day.setdefault(item["date"], []).append(item)
@@ -583,7 +645,7 @@ def proposals(
         if training is None:
             continue
         current = _current_text(session)
-        out[session["id"]] = _proposal(training, session["id"], current, planned, now)
+        out[session["id"]] = _proposal(training, session["id"], current, planned, now, easy)
     from vibesynergy.query import plan_model
 
     if plan_model.current_plan_id(engine) is None:
@@ -596,7 +658,7 @@ def proposals(
             if training["extra"].get("cancelled"):
                 continue
             ident = f"{ADD}{training['source_id']}"
-            out[ident] = {**_proposal(training, ident, "", planned, now), "adds": True}
+            out[ident] = {**_proposal(training, ident, "", planned, now, easy), "adds": True}
     return out
 
 
@@ -606,11 +668,12 @@ def _proposal(
     current: str,
     planned: list[dict[str, Any]],
     now: datetime | None,
+    easy: Easy | None = None,
 ) -> dict[str, Any]:
     """One proposal: the training, the workout built from it and its state against the
     session's workout (``current``; empty for a session still to add)."""
     extra = training["extra"]
-    built, how = build(extra)
+    built, how = build(extra, easy)
     steps = workout_model.parse_intervals(built).steps
     if extra.get("cancelled"):
         state = "cancelled"

@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Group trainings from the running club schedule: the easy part between blocks (a jog,
+  dribble, walk or DL1 between pyramid blocks, in a repeat or after the effort on a clock
+  repeat) is now a recovery step on the watch, not a running interval. Warm-up and
+  cool-down stay one Press lap step. Which words mean easy is in the workout method
+  article (`[group_training]`); adopted sessions are rebuilt on the next run.
 - Planned sessions no longer silently miss your watch: a plan change that would leave a
   strength, mobility or core session without its exercises, or a run, ride or swim without
   steps, is refused with what to add; a session that lost them anyway keeps its earlier

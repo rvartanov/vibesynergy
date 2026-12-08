@@ -76,6 +76,7 @@ def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
         workout_method.FIXED_KINDS,  # what a fixed moment counts as (#249)
         workout_method.CORE,  # the builder's core and stability defaults (#250)
         workout_method.RUN_POWER,  # the running power zones (#327)
+        workout_method.GROUP_TRAINING,  # the easy words of a group training (#447)
     }
     assert workout_method.seed_method().missing == []
     assert workout_method.lint_body(workout_method.seed_body()) == []
@@ -484,3 +485,17 @@ def test_the_garmin_swim_table_is_read_from_the_article_only_and_checked() -> No
         ("hard", 5),
     ]
     assert garmin_endurance.SWIM_INTENSITY_IDS["descend"] == 10
+
+
+def test_the_easy_words_of_a_group_training_come_from_the_article() -> None:
+    body = workout_method.seed_body() or ""
+    seed = workout_method.seed_method().settings[workout_method.GROUP_TRAINING]
+    assert "dl1" in seed["easy_words"]
+    own = body.replace('easy_words = ["dl1",', 'easy_words = ["fietsen", "dl1",')
+    assert own != body
+    method = workout_method.from_body(own, version=3)
+    assert method.settings[workout_method.GROUP_TRAINING]["easy_words"][0] == "fietsen"
+    broken = body.replace('easy_words = ["dl1",', "easy_words = [3, ")
+    method = workout_method.from_body(broken, version=4)
+    assert method.settings[workout_method.GROUP_TRAINING] == seed  # the seed's words
+    assert any("group_training.easy_words" in p for p in method.problems)
