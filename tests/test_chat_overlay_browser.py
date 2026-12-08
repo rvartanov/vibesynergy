@@ -150,7 +150,7 @@ def test_the_chat_opens_keeps_the_draft_and_answers(rt, monkeypatch) -> None:
         # Closed with Escape, another page, opened again: the draft is still there.
         page.keyboard.press("Escape")
         page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
-        page.goto(f"{base}/#/planning")
+        page.goto(f"{base}/#/schedule")
         page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
         _open(page)
         assert page.locator("#chat-input").input_value() == DRAFT

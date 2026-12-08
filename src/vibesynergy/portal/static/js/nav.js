@@ -27,7 +27,7 @@ export const HOMES = [
     id: "plan",
     label: N("Plan"),
     tabs: [
-      tab("planning", N("Week"), "planning", PLANNING_SHARES),
+      // The Week tab went (#424): its week is the calendar's week view.
       tab("schedule", N("Calendar"), "schedule"),
       tab("events", N("Events"), "planning/events", PLANNING_SHARES),
       tab("builder", N("Build a plan"), "planning/builder", PLANNING_SHARES),
@@ -42,6 +42,8 @@ export const HOMES = [
       // that shares the plan or the old Training page sees it too.
       tab("form", N("Form"), "zones/form", ["zones", ...PLANNING_SHARES]),
       tab("bests", N("Performance"), "zones/bests", ["zones"]),
+      // Plan against done came from below Plan → Build a plan (#424); its data is the plan's.
+      tab("plandone", N("Plan against done"), "zones/plan", PLANNING_SHARES),
       tab("zones", N("Zones & thresholds"), "zones"),
       tab("gear", N("Gear"), "gear"),
     ],
@@ -148,7 +150,7 @@ export function locate(name, args = []) {
       if (first === "events" || first === "season") return at("plan", "events"); // Season moved (#247)
       if (first === "builder") return at("plan", "builder");
       if (first === "analysis") return at("training", "form"); // redirected to zones/form
-      return at("plan", "planning");
+      return at("plan", "schedule"); // the former Week tab opens the calendar's week (#424)
     case "schedule":
       return at("plan", "schedule");
     case "activities":
@@ -157,6 +159,7 @@ export function locate(name, args = []) {
     case "zones":
       if (first === "form") return at("training", "form");
       if (first === "bests") return at("training", "bests");
+      if (first === "plan") return at("training", "plandone");
       return at("training", "zones");
     case "gear":
       return at("training", "gear");

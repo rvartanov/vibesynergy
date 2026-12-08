@@ -348,7 +348,7 @@ function agendaHtml(data, agendaValue, today, years, races = null) {
     : state?.processing?.last_received_at ? t("Calendar last received {time}", { time: ago(state.processing.last_received_at) })
     : t("Personal calendars are not connected yet.");
   return `<section class="card"><h3>${t("Agenda")}</h3>
-    <p class="sub">${t("Appointments are context, not completed exercise.")} <a href="#/planning">${t("Planned training is in your training plan.")}</a></p>
+    <p class="sub">${t("Appointments are context, not completed exercise.")} <a href="#/schedule">${t("Planned training is in your training plan.")}</a></p>
     <div class="filters">
       ${periodPickerHtml({
         id: "agenda",

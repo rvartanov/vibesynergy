@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Calendar (#424, phase a): Overview is now a list of the month or week you are looking at,
+  day by day, instead of a year of collapsible weeks; Today scrolls to today, and the
+  calendar remembers your last view. Plan → Week is gone: its week text (focus, targets,
+  note) and the watch check are on top of the calendar's week view, and old Week links open
+  that week. Plan against done moved to Training → Plan against done.
 - Strength loads follow a decision order in the knowledge base (#448, part 1): the AI coach
   takes each weight from your recent sets of that exercise, older sets (reduced), a related
   exercise (on the low side) or, with no history, asks you for a working weight you know or

@@ -1,7 +1,8 @@
-"""A session without steps on the Planning page at phone width (#445): "Are your workouts on
-your watch?" names it in plain words with "Let the AI coach make the steps", which opens the
-chat; Try again says in one line what it did, the sessions it could not send under Details.
-Axe clean and nothing sideways at 375 px. A throwaway portal with synthetic data."""
+"""A session without steps on the calendar's current week at phone width (#445, #424): "Are
+your workouts on your watch?" names it in plain words with "Let the AI coach make the steps",
+which opens the chat; Try again says in one line what it did, the sessions it could not send
+under Details. Axe clean and nothing sideways at 375 px. A throwaway portal with synthetic
+data."""
 
 from __future__ import annotations
 
@@ -71,7 +72,7 @@ def test_a_session_without_steps_asks_the_ai_coach(runtime, monkeypatch):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
 
-        page.goto(f"{base}/#/planning")
+        page.goto(f"{base}/#/schedule?view=week")
         card = page.locator(".plan-garmin")
         card.wait_for()
         assert "Kracht A" in card.inner_text()

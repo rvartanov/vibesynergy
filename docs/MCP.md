@@ -1731,7 +1731,7 @@ Monday to Sunday, planned against what was done.
 
 #### `vibesynergy_plan_vs_done`
 Plan against done per Monday-to-Sunday week and per training phase, the numbers the
-Plan → Week page shows (`query/planning.py`, built on `week_progress`).
+Training → Plan against done page shows (`query/planning.py`, built on `week_progress`).
 - Params: `start`, `end` (dates; their Mondays count) or `weeks` (default 12, at most 52,
   ending with this week).
 - Returns: `weeks` (per week `goal_s`, `done_s`, `done_pct`, `planned_load` (from the

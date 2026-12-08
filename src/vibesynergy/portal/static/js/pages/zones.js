@@ -13,6 +13,9 @@
 // are choices that also apply.
 //
 // Performance: best efforts, the race predictions, the fitness markers and the power curve.
+//
+// Plan against done (#/zones/plan, #424): how the weeks went against the plan (plan_done.js);
+// it was a closed row below Plan → Build a plan.
 import { mountBests } from "../bests_block.js";
 import { formHtml, mountForm } from "../form_block.js";
 import { mountPredictions } from "../race_predictions.js";
@@ -66,6 +69,7 @@ function headHtml(title, hint) {
 export async function render(view, { args = [], query, meta, stale }) {
   if (args[0] === "bests") return renderBests(view, { query, meta, stale });
   if (args[0] === "form") return renderForm(view, { query, meta, stale });
+  if (args[0] === "plan") return renderPlanDone(view, { stale });
   document.title = `${t("Zones & thresholds")} · ${t("Training")} · VibeSynergy`;
   view.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
   let reply;
@@ -216,6 +220,26 @@ async function renderForm(view, { query, meta, stale }) {
   mountForm(body, fitness, projection);
   mountVolume(body, data);
   bindZoneKind(body, choices.sport, data.zone_kinds || { hr: data.zones });
+}
+
+// Training → Plan against done (#424) ---------------------------------------------------------
+
+async function renderPlanDone(view, { stale }) {
+  document.title = `${t("Plan against done")} · ${t("Training")} · VibeSynergy`;
+  view.innerHTML = `${headHtml(N("Plan against done"), t("How your weeks went against the plan, per week and per phase."))}
+    <div data-plan-done-body><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>`;
+  const [{ planDoneChart, planDoneHtml }, reply] = await Promise.all([
+    import("../plan_done.js"),
+    get("planning").then((r) => r.data, () => null),
+  ]);
+  if (stale()) return;
+  const body = view.querySelector("[data-plan-done-body]");
+  if (!reply) {
+    body.innerHTML = `<p class="notice error" role="alert">${esc(t("This could not be loaded. Try again later."))}</p>`;
+    return;
+  }
+  body.innerHTML = planDoneHtml(reply.trend);
+  planDoneChart(body.querySelector(".planning-trend"), reply.trend);
 }
 
 // Training → Performance --------------------------------------------------------------------

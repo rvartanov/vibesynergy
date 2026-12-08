@@ -374,14 +374,8 @@ a.week-day:hover { background: var(--wash); }
 .dash-body-day > summary { cursor: pointer; font-weight: 600; }
 .note-activity { margin-top: var(--space-1); }
 
-/* Plan → Week (#247): the week card, the watch line and the coming days, one column. */
-.plan-session .sched-edit { margin-top: var(--space-1); }
+/* The watch check (garmin_watch.js) on the calendar's current week (#424). */
 .plan-garmin h2 + .sub { margin-top: var(--space-1); }
-.plan-week-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
-.plan-week-head h2 { margin: 0; }
-.plan-week-head .sub { margin: var(--space-1) 0 0; }
-.plan-week h3, .plan-day h3 { font-size: var(--type-h3); margin: var(--space-4) 0 var(--space-2); }
-.plan-current { box-shadow: inset 4px 0 0 var(--action); }
 .plan-note { max-width: var(--measure); line-height: var(--leading-body); }
 .workout-text { overflow-wrap: anywhere; }
 .workout-text p { margin: var(--space-2) 0 0; }
@@ -413,14 +407,6 @@ a.week-day:hover { background: var(--wash); }
 .exercise-picture-frame { display: block; aspect-ratio: 1 / 1; background: var(--picture-paper); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .exercise-picture { display: block; width: 100%; height: 100%; object-fit: contain; }
 .exercise-pictures figcaption { margin-top: var(--space-1); }
-.plan-days { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-.plan-day h3 { margin-top: var(--space-3); }
-.plan-session { padding: var(--space-2) 0; border-top: 1px solid var(--subtle); }
-.plan-session p { margin: 0; }
-.plan-session details { margin-top: var(--space-1); }
-.page-head:has(.plan-picker) { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
-.plan-picker { display: grid; gap: var(--space-1); min-width: min(100%, 22rem); }
-.plan-picker select { min-height: var(--control); width: 100%; }
 /* Races and events (#91, #247): an accordion. Each one is a closed row (countdown, name,
    priority, one-line summary) that opens to its details and form; one open at a time. */
 .plan-races { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
@@ -585,7 +571,6 @@ table.activities td { vertical-align: middle; }
   /* The bare sport icon, without its pill: every column has to fit next to it. */
   .activities .ds-sport--icon { padding: 0; border: 0; background: none; }
 }
-.plan-session[data-sport] { border-left: 4px solid var(--sport-edge); padding-left: var(--space-3); }
 /* A list line that starts with a sport icon needs no bullet as well. */
 .trends > li:has(> [data-sport]:first-child, > details:first-child) { padding-left: 0; }
 .trends > li:has(> [data-sport]:first-child, > details:first-child)::before { display: none; }
@@ -860,6 +845,8 @@ a.foot-link { display: inline-flex; align-items: center; }
    dashed = planned), the week's totals and the chosen day below. Same grid on a phone. */
 .sched-nav { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
 .sched-views { display: inline-flex; gap: var(--space-1); margin-left: auto; }
+/* The chosen span and layout: a border and bold text, not colour alone. */
+.sched-views a[aria-current] { background: var(--subtle); border-color: var(--action); font-weight: 600; }
 .sched-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .sched-head { margin-bottom: 4px; font-size: 13px; color: var(--muted); text-align: center; text-transform: capitalize; }
 .sched-cell { font: inherit; color: inherit; text-align: start; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px; min-height: 64px; min-width: 0; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
@@ -918,13 +905,21 @@ a.foot-link { display: inline-flex; align-items: center; }
    pushed sideways on a phone. */
 .sched-entry { min-width: 0; }
 .sched-entry > div { flex: 1 1 auto; min-width: 0; }
-/* Calendar → Overview (#247): the weeks of a year, one open at a time. */
-.sched-overview { display: grid; gap: var(--space-2); }
-.sched-ov-week { padding: 0 var(--space-3); }
-.sched-ov-week[aria-current="date"] { border-left: 4px solid var(--focus); }
-.sched-ov-week > summary { min-width: 0; }
-.sched-ov-name { flex: none; }
-.sched-ov-body { padding-bottom: var(--space-3); }
+/* Calendar → Overview (#424): the month or week as a list, a card per day; today marked
+   with an edge and a chip (not colour alone). The week view's text from the plan on top. */
+.sched-day-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.sched-list-day { min-width: 0; }
+.sched-list-day.is-today { border-left: 4px solid var(--focus); }
+.sched-list-date { margin: 0 0 var(--space-1); font-size: 1rem; text-transform: capitalize; }
+.sched-list-day h3 { margin: var(--space-2) 0 var(--space-1); font-size: 0.95rem; }
+.sched-list-day > p { margin: 0 0 var(--space-1); }
+/* A day with nothing on it is one short line: date and "Rest". */
+.sched-list-day.is-rest { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); padding-block: var(--space-2); }
+.sched-list-day.is-rest > * { margin: 0; }
+.sched-week-text, .sched-nav + .plan-garmin { margin-bottom: var(--space-3); }
+.sched-week-text h2 { margin: 0 0 var(--space-1); font-size: 1rem; }
+.sched-week-text p { margin: 0 0 var(--space-1); }
+.sched-week-text .plan-note { margin-top: var(--space-1); }
 /* The mini calendar of a calendar's header (#247, rule 41): a small popup under its button. */
 .date-pick { position: relative; display: inline-block; }
 .date-pick-open { text-transform: capitalize; }
@@ -947,8 +942,7 @@ button.date-pick-week[aria-pressed="true"] { border: 2px solid var(--focus); }
 .date-pick-year[aria-pressed="true"] { border: 2px solid var(--focus); font-weight: 700; }
 .sched-entry.is-planned { border-left-style: dashed; }
 /* A skipped session (#330): a dotted edge and a muted, struck title; Put back below it. */
-.sched-entry.is-skipped, .plan-session.is-skipped[data-sport] { border-left-style: dotted; }
-.plan-session.is-skipped { display: flex; gap: var(--space-2); }
+.sched-entry.is-skipped { border-left-style: dotted; }
 .is-skipped > div { min-width: 0; }
 .is-skipped > div > b { color: var(--muted); text-decoration: line-through; overflow-wrap: anywhere; }
 .sched-weather { margin: 0 0 var(--space-2); }
