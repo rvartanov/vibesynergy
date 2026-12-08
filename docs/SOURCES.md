@@ -573,6 +573,26 @@ data reaches VibeSynergy. Coach tools (RunSynergy step 2: his groups, today with
 are a hook only (`mcp_client.COACH_TOOLS`); until they are read, the trainings he gives come
 from the calendar link, so the calendar link cannot be dropped yet.
 
+**Trainings as events (#425).** The roles ticked under **Which trainings come in**
+(`source_setting` `runsynergy`/`roles`, migration 0100: `coach`, `athlete`, both or none;
+no row until chosen) decide which trainings become events. After every RunSynergy sync, and
+right after the roles are saved, `query.runsynergy_events.reconcile` brings them in line,
+through the same event writes as the portal (`race_events`, author `runsynergy`, with undo):
+a training he gives (role coach or assistant) is a `coaching_session` event, one he joins
+(role `loper`) a `group_training` event; only `soort` `groep`, from today on. Trainings of
+one role and group on one weekday make a weekly series once there are two; a date with
+another start time, or with his own event of that kind, is an event of its own and a
+skipped date of the series. The link is kept in `race.links["runsynergy"]` (training or
+series key, group, role, what RunSynergy last said per field, the skipped dates the sync
+set, and per date the workout it wrote), so a field he changed, a workout he edited or
+skipped and an event he deleted are left alone. The event's workout is the placeholder
+(`session` `{sport, duration_min}`) until the group schedule has content; then the trainer
+workout (`group_training.build`) or the group's workout (`group_training.build_runner`) is
+written as a planned session that day of the plan VibeSynergy leads. A cancellation skips
+that session and removes the event (a date of a series is skipped). Nothing asks for a
+replan. Until roles are chosen nothing is made and the workout proposals stay; once chosen
+they stop.
+
 ## intervals.icu (`intervals_icu`)
 
 intervals.icu is where VibeSynergy puts the active plan, so its workouts reach Zwift and the

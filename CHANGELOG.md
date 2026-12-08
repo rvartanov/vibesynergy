@@ -13,6 +13,15 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- RunSynergy trainings now appear as events by themselves (#425). Under Settings → Sources →
+  RunSynergy, tick "I am a coach", "I am an athlete" or both. A training you give becomes a
+  "Coaching a session" event with the trainer workout; one you join becomes a "Group
+  training" event with the group's workout. Weekly trainings are one repeating event; a
+  substitute turn is an event of its own. Until the group schedule is filled in, the workout
+  is a placeholder that never goes to your watch. A change or cancellation in RunSynergy
+  follows; what you change yourself stays. No training shows up twice, and an event you
+  already made for that day is linked instead. Each one says "From RunSynergy" and every
+  change has Undo.
 - Events no longer change your plan (#424): every event that is no race, "Not available"
   included, saves at once with Undo and keeps every planned session as it is. New kinds:
   "Challenge" (no race, but a real effort) and "Coaching a session" (you are the coach);

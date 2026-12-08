@@ -624,11 +624,15 @@ def build_settings_router(rt: Runtime) -> APIRouter:
             link = feed.status(settings.secrets_dir)
             mcp = mcp_link.status(mcp_link.store_for(settings.secrets_dir))
             problems = views.sync_status(rt.engine, sid)["problems"]
+            from vibesynergy.query import runsynergy
+
+            chosen = runsynergy.roles(rt.engine)
             return {
                 "state": "logged in" if link["set"] or mcp["linked"] else "not logged in",
                 "account": link["host"] or mcp["host"],
                 "calendar_link": link["set"],
                 "mcp": mcp,
+                "roles": None if chosen is None else sorted(chosen),
                 "error": (problems[0]["last_error"] or "")[:200] or None if problems else None,
                 "write_access": None,
                 "app_set": None,

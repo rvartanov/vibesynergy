@@ -1,0 +1,506 @@
+"""RunSynergy trainings become events with their workout (#425). Synthetic feed data only."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+
+from sqlalchemy import select, update
+from test_runsynergy import TUESDAY, _calendar, _event, _put
+
+from vibesynergy.normalize.normaliser import write_records
+from vibesynergy.query import (
+    group_training,
+    plan_model,
+    race_events,
+    race_series,
+    runsynergy,
+    runsynergy_events,
+)
+from vibesynergy.sources.runsynergy import AHEAD_DAYS, PAST_DAYS, map_trainings
+from vibesynergy.store.schema import plan_session, race
+
+TODAY = date(2026, 11, 16)  # a Monday; the trainings are on Tuesdays
+
+
+def _tuesday(day: str, **changes) -> dict:
+    return TUESDAY | {"datum": day} | changes
+
+
+def _uid(day: str, n: int = 1) -> str:
+    return f"rs-3-{day.replace('-', '')}-{n}@runsynergy.example"
+
+
+def _ics(*items: dict, cancelled: tuple[str, ...] = ()) -> str:
+    events = []
+    for n, data in enumerate(items, 1):
+        start = (
+            data["datum"].replace("-", "")
+            + "T"
+            + data.get("start", "19:00").replace(":", "")
+            + "00"
+        )
+        status = "CANCELLED" if data["datum"] in cancelled else "CONFIRMED"
+        events.append(_event(_uid(data["datum"], n), start, data, status=status))
+    return _calendar(*events)
+
+
+def _plan(runtime) -> str:
+    out = plan_model.create_plan(
+        runtime.engine,
+        name="Plan",
+        start=date(2026, 11, 2),
+        end=date(2027, 7, 3),
+        reason="r",
+        author="athlete",
+    )
+    return out["plan_id"] if isinstance(out, dict) else out
+
+
+def _events(runtime, *, deleted: bool = False) -> list[dict]:
+    with runtime.engine.connect() as conn:
+        rows = [dict(r) for r in conn.execute(select(race).order_by(race.c.id)).mappings()]
+    return [r for r in rows if deleted or r["deleted_at"] is None]
+
+
+def _sessions(runtime, day: date) -> list[dict]:
+    with runtime.engine.connect() as conn:
+        return [
+            dict(r)
+            for r in conn.execute(select(plan_session).where(plan_session.c.date == day)).mappings()
+        ]
+
+
+def _sync(runtime, *items: dict, cancelled: tuple[str, ...] = ()) -> dict:
+    _put(runtime, _ics(*items, cancelled=cancelled), TODAY)
+    return runsynergy_events.reconcile(runtime.engine, TODAY)
+
+
+# -- the role choice ----------------------------------------------------------------------
+
+
+def test_nothing_comes_in_until_a_role_is_chosen(runtime) -> None:
+    _plan(runtime)
+    assert runsynergy.roles(runtime.engine) is None
+    assert _sync(runtime, _tuesday("2026-11-17")) == {}
+    assert _events(runtime) == []
+    # Before the choice, the older workout proposal is still there.
+    assert group_training.proposals(runtime.engine, TODAY, date(2026, 11, 30))
+
+
+def test_only_the_ticked_role_brings_trainings_in(runtime) -> None:
+    runner = _tuesday("2026-11-18", rol="loper", club="Run group", datum="2026-11-18")
+    runsynergy.save_roles(runtime.engine, ["athlete"])
+    _sync(runtime, _tuesday("2026-11-17"), runner)
+    (event,) = _events(runtime)
+    assert event["kind"] == "group_training"
+    assert event["date"] == date(2026, 11, 18)
+    assert race_events.public(event)["runsynergy"] == {"role": "runner"}
+
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    runsynergy_events.reconcile(runtime.engine, TODAY)
+    (event,) = _events(runtime)  # the runner's event went, the coach's came
+    assert event["kind"] == "coaching_session"
+    assert event["date"] == date(2026, 11, 17)
+    # With a choice made, the trainings no longer wait as proposals.
+    assert group_training.proposals(runtime.engine, TODAY, date(2026, 11, 30)) == {}
+
+
+def test_save_roles_refuses_an_unknown_role(runtime) -> None:
+    try:
+        runsynergy.save_roles(runtime.engine, ["manager"])
+    except ValueError:
+        pass
+    else:  # pragma: no cover
+        raise AssertionError("an unknown role was saved")
+    assert runsynergy.save_roles(runtime.engine, ["athlete", "coach"]) == ["coach", "athlete"]
+
+
+# -- a new one-off and a weekly series ---------------------------------------------------------
+
+
+def test_a_new_one_off_training_becomes_an_event_with_the_trainer_workout(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    done = _sync(runtime, _tuesday("2026-11-17"))
+    assert done["added"] == 1
+    (event,) = _events(runtime)
+    assert event["kind"] == "coaching_session"
+    assert event["origin"] == "runsynergy"
+    assert event["name"] == "Training geven Loopgroep Stad"
+    assert event["start_time"] == "19:00"
+    assert event["repeat"] is None
+    assert event["session"] == {"sport": "run", "duration_min": 90}
+    (session,) = _sessions(runtime, date(2026, 11, 17))
+    built, _how = group_training.build(_tuesday("2026-11-17"))
+    assert group_training.same_text(group_training.session_text(session), built)
+    states = race_events.session_states(runtime.engine, [event])
+    assert states[event["id"]]["state"] == "filled"
+    # The change is visible with undo: one revertable entry by the sync.
+    history = race_events.history(runtime.engine, event["id"])
+    assert history[0]["author"] == "runsynergy"
+    # A second sync with nothing new changes nothing.
+    assert _sync(runtime, _tuesday("2026-11-17")) == {}
+
+
+def test_trainings_on_the_same_weekday_become_one_weekly_series(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24", "2026-12-01")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    (series,) = _events(runtime)
+    assert series["repeat"]["byday"] == ["TU"]
+    assert series["date"] == date(2026, 11, 17)
+    assert series["start_time"] == "19:00"
+    dates = race_series.dates(series["repeat"], series["date"], TODAY, date(2026, 12, 1))
+    assert [d.isoformat() for d in dates] == list(days)
+    for d in days:
+        assert len(_sessions(runtime, date.fromisoformat(d))) == 1
+    item = race_events.listing(runtime.engine, since=TODAY, until=date(2026, 12, 1), today=TODAY)
+    assert {o["session"]["state"] for o in item[0]["occurrences"]} == {"filled"}
+
+
+def test_a_substitute_turn_is_a_one_off_next_to_the_series(runtime) -> None:
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    thursday = _tuesday("2026-11-19")
+    _sync(runtime, _tuesday("2026-11-17"), _tuesday("2026-11-24"), thursday)
+    events = _events(runtime)
+    assert sorted(bool(e["repeat"]) for e in events) == [False, True]
+    (single,) = [e for e in events if not e["repeat"]]
+    assert single["date"] == date(2026, 11, 19)
+
+
+# -- the placeholder until the content is there ------------------------------------------------
+
+
+def test_the_workout_is_the_placeholder_until_the_group_schedule_has_content(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    empty = _tuesday("2026-11-17", onderdelen=[])
+    _sync(runtime, empty)
+    (event,) = _events(runtime)
+    assert event["session"] == {"sport": "run", "duration_min": runsynergy_events.DEFAULT_MINUTES}
+    assert _sessions(runtime, date(2026, 11, 17)) == []  # nothing goes to the watch
+    assert race_events.session_states(runtime.engine, [event])[event["id"]]["state"] == "empty"
+
+    _sync(runtime, _tuesday("2026-11-17"))  # the content arrives
+    (event,) = _events(runtime)
+    assert event["session"] == {"sport": "run", "duration_min": 90}
+    assert len(_sessions(runtime, date(2026, 11, 17))) == 1
+    assert race_events.session_states(runtime.engine, [event])[event["id"]]["state"] == "filled"
+
+
+# -- a change and a cancellation --------------------------------------------------------------
+
+
+def test_a_change_in_runsynergy_updates_the_event_and_its_workout(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    _sync(runtime, _tuesday("2026-11-17"))
+    later = _tuesday("2026-11-17", start="19:30", titel="Heuvels")
+    later["onderdelen"] = [
+        *TUESDAY["onderdelen"][:2],
+        {"deel": "kern", "min": 30, "tekst": "6x 4' DL3 / 1' DL1"},
+        TUESDAY["onderdelen"][3],
+    ]
+    done = _sync(runtime, later)
+    assert done["changed"] >= 1
+    (event,) = _events(runtime)
+    assert event["start_time"] == "19:30"
+    assert event["session"]["duration_min"] == 78
+    (session,) = [s for s in _sessions(runtime, date(2026, 11, 17)) if s["status"] == "planned"]
+    assert group_training.same_text(
+        group_training.session_text(session), group_training.build(later)[0]
+    )
+
+
+def test_a_cancellation_removes_the_event_and_its_workout(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    _sync(runtime, _tuesday("2026-11-17"))
+    done = _sync(runtime, _tuesday("2026-11-17"), cancelled=("2026-11-17",))
+    assert done["removed"] == 1
+    assert _events(runtime) == []
+    assert {s["status"] for s in _sessions(runtime, date(2026, 11, 17))} == {"skipped"}
+    # Back on in RunSynergy: back as an event.
+    _sync(runtime, _tuesday("2026-11-17"))
+    assert len(_events(runtime)) == 1
+
+
+def test_a_cancelled_date_of_a_series_is_skipped(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24", "2026-12-01")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    _sync(runtime, *(_tuesday(d) for d in days), cancelled=("2026-11-24",))
+    (series,) = _events(runtime)
+    assert series["repeat"]["exdates"] == ["2026-11-24"]
+    assert {s["status"] for s in _sessions(runtime, date(2026, 11, 24))} == {"skipped"}
+
+
+def test_another_start_time_on_one_date_is_its_own_event(runtime) -> None:
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    days = ("2026-11-17", "2026-11-24", "2026-12-01")
+    _sync(runtime, *(_tuesday(d) for d in days))
+    moved = [_tuesday(d) for d in days]
+    moved[1] = _tuesday("2026-11-24", start="20:00")
+    _sync(runtime, *moved)
+    events = _events(runtime)
+    (series,) = [e for e in events if e["repeat"]]
+    (single,) = [e for e in events if not e["repeat"]]
+    assert "2026-11-24" in series["repeat"]["exdates"]
+    assert (single["date"], single["start_time"]) == (date(2026, 11, 24), "20:00")
+
+
+# -- what he changed by hand stays --------------------------------------------------------------
+
+
+def test_a_hand_change_is_not_undone_by_the_next_sync(runtime) -> None:
+    _plan(runtime)
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    _sync(runtime, _tuesday("2026-11-17"))
+    (event,) = _events(runtime)
+    race_events.change(
+        runtime.engine, event["id"], {"start_time": "18:45"}, reason="mine", author="athlete"
+    )
+    (session,) = _sessions(runtime, date(2026, 11, 17))
+    plan_model.set_session(
+        runtime.engine,
+        session_id=session["id"],
+        day=session["date"],
+        name=session["name"],
+        sport=session["sport"],
+        description="My own version\n\n- 60m Z1 HR",
+        reason="mine",
+        author="athlete",
+        slot=session["slot"],
+    )
+    later = _tuesday("2026-11-17", start="19:30", titel="Heuvels")
+    later["onderdelen"] = TUESDAY["onderdelen"][:3]  # no cool-down: 70 minutes
+    _sync(runtime, later)
+    (event,) = _events(runtime)
+    assert event["start_time"] == "18:45"  # his
+    assert event["session"]["duration_min"] == 70  # RunSynergy's, he left it
+    (session,) = _sessions(runtime, date(2026, 11, 17))
+    assert "My own version" in group_training.session_text(session)
+
+
+def test_an_event_he_deleted_does_not_come_back(runtime) -> None:
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    _sync(runtime, _tuesday("2026-11-17"))
+    (event,) = _events(runtime)
+    race_events.delete(runtime.engine, event["id"], reason="not this one", author="athlete")
+    _sync(runtime, _tuesday("2026-11-17", start="19:15"))
+    assert _events(runtime) == []
+
+
+# -- never two events for one training ---------------------------------------------------------
+
+
+def test_both_routes_report_one_training_once(runtime) -> None:
+    runsynergy.save_roles(runtime.engine, ["athlete"])
+    runner = _tuesday("2026-11-17", rol="loper", club="Run group")
+    mcp = {
+        "clubs": [{"slug": "run-group", "naam": "Run group", "rollen": ["loper"]}],
+        "weeks": {
+            "run-group": [
+                {
+                    "trainingen": [
+                        {
+                            "id": 77,
+                            "datum": "2026-11-17",
+                            "soort": "groep",
+                            "titel": "Other title",
+                            "kern": "6x 1 min DL3",
+                            "stappen": ["10 min inlopen"],
+                        }
+                    ]
+                }
+            ]
+        },
+        "today": {},
+    }
+    first = date.fromordinal(TODAY.toordinal() - PAST_DAYS)
+    last = date.fromordinal(TODAY.toordinal() + AHEAD_DAYS)
+    stored = runtime.raw.put(
+        source="runsynergy",
+        dataset="trainings",
+        item_key="calendar-link",
+        payload=json.dumps(
+            {
+                "ics": _ics(runner),
+                "mcp": mcp,
+                "timezone": "Europe/Amsterdam",
+                "window": f"{first}..{last}",
+            }
+        ).encode(),
+        content_type="application/json",
+    )
+    with runtime.engine.begin() as conn:
+        write_records(
+            conn,
+            list(map_trainings(runtime.raw.load(stored.id))),
+            source="runsynergy",
+            raw_item_id=stored.id,
+        )
+    runsynergy_events.reconcile(runtime.engine, TODAY)
+    (event,) = _events(runtime)
+    assert event["kind"] == "group_training"
+
+
+def test_two_rows_for_one_training_still_make_one_event(runtime) -> None:
+    from vibesynergy.model import PlannedItem
+
+    runsynergy.save_roles(runtime.engine, ["athlete"])
+    rows = [
+        PlannedItem(
+            source_id=key,
+            date=date(2026, 11, 17),
+            kind="group_training",
+            title="Groepstraining",
+            sport="running",
+            extra={
+                "club": "Run group",
+                "rol": "loper",
+                "soort": "groep",
+                "start": start,
+                "via": via,
+            },
+        )
+        for key, start, via in (
+            ("rs-1@x", "19:00", None),
+            ("mcp:run-group:9:2026-11-17", None, "mcp"),
+        )
+    ]
+    stored = runtime.raw.put(
+        source="runsynergy",
+        dataset="trainings",
+        item_key="calendar-link",
+        payload=b"{}",
+        content_type="application/json",
+    )
+    with runtime.engine.begin() as conn:
+        write_records(conn, rows, source="runsynergy", raw_item_id=stored.id)
+    runsynergy_events.reconcile(runtime.engine, TODAY)
+    assert len(_events(runtime)) == 1
+
+
+def test_a_hand_made_event_on_that_date_is_linked_not_doubled(runtime) -> None:
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    own = race_events.add(
+        runtime.engine,
+        {"name": "Training geven", "date": "2026-11-17", "kind": "coaching_session"},
+        reason="mine",
+        author="athlete",
+    )["race"]
+    _sync(runtime, _tuesday("2026-11-17"), _tuesday("2026-11-24"))
+    events = _events(runtime)
+    mine = next(e for e in events if e["id"] == own["id"])
+    assert mine["name"] == "Training geven"  # never converted
+    assert mine["origin"] == "vibesynergy"
+    assert mine["session"] == {"sport": "run", "duration_min": 90}  # what he left empty
+    assert race_events.public(mine)["runsynergy"] == {"role": "coach"}
+    # The other Tuesday is its own event; no second event on the 17th.
+    on_17 = [e for e in events if e["date"] == date(2026, 11, 17) and not e["repeat"]]
+    assert [e["id"] for e in on_17] == [own["id"]]
+    series = [e for e in events if e["repeat"]]
+    for s in series:
+        assert "2026-11-17" in (s["repeat"]["exdates"] or []) or s["date"] > date(2026, 11, 17)
+    # The next sync keeps it that way.
+    _sync(runtime, _tuesday("2026-11-17"), _tuesday("2026-11-24"), _tuesday("2026-12-01"))
+    on_17 = [
+        r
+        for r in race_events.listing(
+            runtime.engine, since=date(2026, 11, 17), until=date(2026, 11, 17), today=TODAY
+        )
+    ]
+    assert [e["id"] for e in on_17 if not e.get("occurrences")] == [own["id"]]
+    assert all(o["date"] != "2026-11-17" for e in on_17 for o in e.get("occurrences") or [])
+
+
+def test_the_plan_is_not_rebuilt(runtime) -> None:
+    plan_id = _plan(runtime)
+    other = plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=date(2026, 11, 18),
+        name="Duurloop 45'",
+        sport="Run",
+        description="- 45m Z2 HR",
+        reason="r",
+        author="athlete",
+        slot="morning",
+    )["session_id"]
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    _sync(runtime, _tuesday("2026-11-17"))
+    with runtime.engine.connect() as conn:
+        ids = {
+            r.id
+            for r in conn.execute(
+                select(plan_session.c.id).where(plan_session.c.plan_id == plan_id)
+            )
+        }
+    assert other in ids and len(ids) == 2  # his session, and the training's workout
+
+
+def test_a_training_geven_session_in_the_plan_takes_the_workout(runtime) -> None:
+    _plan(runtime)
+    moment = plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=date(2026, 11, 17),
+        name="Training geven Loopgroep Stad 1u15",
+        sport="Run",
+        description="Training geven.\n\n- 75m Z1 HR",
+        reason="r",
+        author="Claude",
+        slot="evening",
+    )["session_id"]
+    with runtime.engine.begin() as conn:  # the builder's moment: a template session
+        conn.execute(
+            update(plan_session)
+            .where(plan_session.c.id == moment)
+            .values(workout={"template": "coaching", "steps": []})
+        )
+    runsynergy.save_roles(runtime.engine, ["coach"])
+    _sync(runtime, _tuesday("2026-11-17"))
+    (session,) = _sessions(runtime, date(2026, 11, 17))
+    assert session["id"] == moment
+    assert session["name"] == "Training geven Loopgroep Stad 90'"
+
+
+def test_portal_saves_the_roles_and_brings_the_events_in(env, monkeypatch) -> None:
+    from dataclasses import replace
+
+    from fastapi.testclient import TestClient
+    from test_runsynergy import TAILNET, WRITE
+
+    from vibesynergy.core import timeutil
+    from vibesynergy.core.config import load_settings
+    from vibesynergy.portal.app import create_portal_app
+    from vibesynergy.runtime import Runtime
+
+    monkeypatch.setattr(timeutil, "today_in", lambda zone: TODAY)
+    settings = replace(load_settings(), server={"public_url": f"https://{TAILNET}"})
+    runtime = Runtime.open(settings)
+    runtime.migrate()
+    try:
+        client = TestClient(create_portal_app(runtime), base_url=f"https://{TAILNET}:8447")
+        assert client.get("/api/sources/runsynergy/roles").json()["data"]["chosen"] is False
+        _put(runtime, _ics(_tuesday("2026-11-17")), TODAY)
+        bad = client.post("/api/sources/runsynergy/roles", json={"roles": ["boss"]}, headers=WRITE)
+        assert bad.status_code == 400
+        saved = client.post(
+            "/api/sources/runsynergy/roles", json={"roles": ["coach"]}, headers=WRITE
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["data"]["roles"] == ["coach"]
+        assert saved.json()["data"]["done"]["added"] == 1
+        listed = client.get("/api/races?past=true").json()["data"]
+        items = listed["items"] if isinstance(listed, dict) else listed
+        (event,) = [i for i in items if i["kind"] == "coaching_session"]
+        assert event["runsynergy"] == {"role": "coach"}
+        none = client.post("/api/sources/runsynergy/roles", json={"roles": []}, headers=WRITE)
+        assert none.json()["data"]["done"]["removed"] == 1
+    finally:
+        runtime.close()

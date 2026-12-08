@@ -87,3 +87,49 @@ def test_runsynergy_card_and_messages_by_keyboard(runtime, monkeypatch):
         assert fake.revoked == {1}
         context.close()
         browser.close()
+
+
+def test_role_choice_by_keyboard_brings_the_runner_trainings_in_as_events(runtime, monkeypatch):
+    """#425: tick "Ik ben atleet" with the keyboard; the trainings he joins appear as events
+    marked "Uit RunSynergy", axe clean on a phone."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    from vibesynergy.query import runsynergy
+
+    fake = FakeRunSynergy()
+    fake.install(monkeypatch)
+    _linked(runtime, fake)
+    runtime.sync.sync("runsynergy")
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 375, "height": 800})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/settings/sources")
+        choice = page.locator("[data-runsynergy-role-choice]")
+        choice.wait_for(state="attached")
+        athlete = choice.get_by_label("Ik ben atleet")
+        assert not athlete.is_checked()
+        athlete.focus()
+        page.keyboard.press("Space")
+        page.locator("[data-connect-status]").get_by_text("Opgeslagen").first.wait_for()
+        assert runsynergy.roles(runtime.engine) == {"athlete"}
+        choice.scroll_into_view_if_needed()
+        _clean(page, 375)
+        page.goto(f"{base}/#/planning/season")
+        card = page.locator("[data-race-events]")
+        chip = card.locator(".from-runsynergy").first
+        chip.wait_for()
+        assert chip.inner_text() == "Uit RunSynergy"
+        row = card.locator(".race-item:has(.from-runsynergy) .race-row").first
+        row.focus()
+        page.keyboard.press("Enter")
+        card.locator("[data-event-from]").first.wait_for()
+        _clean(page, 375)
+        assert not errors, errors
+        context.close()
+        browser.close()

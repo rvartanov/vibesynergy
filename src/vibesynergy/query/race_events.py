@@ -358,6 +358,8 @@ def public(r: dict[str, Any]) -> dict[str, Any]:
     and ``occurrence`` (the date it stands for, ``changed`` when changed on its own)."""
     links = r.get("links") or {}
     occurrence = r.get("occurrence")
+    # Linked to a training in RunSynergy (#425, ``runsynergy_events``): read only from there.
+    rs = links.get("runsynergy") if isinstance(links.get("runsynergy"), dict) else None
     out = {
         "id": r["id"],
         "kind": r.get("kind") or RACE,
@@ -378,6 +380,7 @@ def public(r: dict[str, Any]) -> dict[str, Any]:
         "rrule": race_series.text(r.get("repeat")),
         "copies": {k: v for k, v in links.items() if k in ("garmin", "intervals") and v},
         "origin": r.get("origin"),
+        "runsynergy": {"role": rs.get("role")} if rs and not rs.get("removed") else None,
         "deleted": r.get("deleted_at") is not None,
     }
     if r.get("series_id"):

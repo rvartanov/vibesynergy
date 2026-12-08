@@ -98,8 +98,23 @@ Details: [SOURCES.md](SOURCES.md).
   the Coach page: Settings → Sources → intervals.icu shows when the last copy changed
   something and how many changes it made, with what was copied under Details (#141).
 - **RunSynergy** (the running-group app): the group trainings you give, read from your personal
-  calendar link (Settings → Sources → RunSynergy). Each becomes a workout proposal for the
-  plan's "Training geven" session that day, a trainer workout with no target: warm-up (with
+  calendar link (Settings → Sources → RunSynergy). **Which trainings come in** (#425): tick
+  "I am a coach", "I am an athlete" or both. Each training of a ticked role becomes an event
+  by itself, with no step to adopt it: one you give a "Coaching a session" event (nothing in
+  the plan moves, light load) with the trainer workout, one you join as a runner a "Group
+  training" event with the group's workout (the event row offers to let the AI coach fit the
+  weeks around it). Trainings on the same weekday become one weekly event; a single
+  training on another day (a substitute turn) is an event of its own. Until the group
+  schedule has the content for that day, the workout is a placeholder (kind and minutes)
+  that never goes to the watch; then it is written as a planned session that day (a
+  "Training geven" session already in the plan takes it). A change or cancellation in
+  RunSynergy updates or removes the event and its workout; what you change by hand stays,
+  and an event you delete stays deleted. A training never makes a second event: not when
+  both ways in report it, and not when you already made an event of that kind on that day
+  (it is linked, never converted). Each such event says "From RunSynergy"; every change is
+  in the log with Undo. A role that is not ticked brings nothing in; until you choose, the
+  trainings you give stay workout proposals as before:
+  a trainer workout with no target: warm-up (with
   technique) and cool-down until lap, the core in time steps, one per block of the group
   schedule, so you can blow the whistle; each step says what the runners do, and the
   session's name gets the workout's length (#235). Adopt it on Today, under Waiting for you or on

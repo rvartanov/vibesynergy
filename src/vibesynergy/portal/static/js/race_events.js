@@ -102,9 +102,10 @@ function rowHtml(item, today) {
   const race = item.kind === "race";
   const letter = race && item.priority ? ` <span class="chip race plan-priority">${esc(t("{letter} race", { letter: item.priority }))}</span>` : "";
   const days = race ? `<span class="race-days">${esc(countdown(daysBetween(today, item.date)))}</span>` : "";
+  const from = item.runsynergy ? ` <span class="chip from-runsynergy">${esc(t("From RunSynergy"))}</span>` : "";
   return `<li class="race-item" data-race-id="${id}">
     <button class="race-row" type="button" data-race-edit="${id}" aria-expanded="false" aria-controls="race-panel-${id}">
-      ${days}<span class="race-what"><b>${esc(item.name)}</b>${letter}<span class="sub">${esc(raceSummary(item))}</span></span></button>
+      ${days}<span class="race-what"><b>${esc(item.name)}</b>${letter}${from}<span class="sub">${esc(raceSummary(item))}</span></span></button>
     <div class="race-panel" id="race-panel-${id}" data-race-panel hidden></div></li>`;
 }
 
@@ -125,8 +126,13 @@ function detailsHtml(item, projected, readOnly = false) {
   if (item.notes) lines.push(item.notes);
   const link = item.url && /^https?:\/\//.test(item.url) ? `<p class="sub"><a href="${esc(item.url)}" target="_blank" rel="noopener">${esc(t("Link"))}</a></p>` : "";
   const dates = item.repeat ? datesHtml(item, readOnly) : "";
+  // An event from RunSynergy (#425): where it comes from, and for a group training the quiet
+  // line that the weeks around it can absorb it better, with the AI coach's button.
+  const rs = item.runsynergy
+    ? `<p class="sub" data-event-from>${esc(t("From RunSynergy: a change or cancellation there follows here. What you change here stays yours."))}</p>${!readOnly && item.kind === "group_training" ? `<p class="sub race-adjust">${esc(adjustLine(item))} <button class="btn small" type="button" data-race-adjust="${esc(item.id)}">${esc(t("Let the AI coach adjust it"))}</button></p>` : ""}`
+    : "";
   const workout = !item.repeat && item.session ? `<div class="event-workout"><p class="sub">${esc(t("Workout"))}: ${esc(sessionText(item.session))}</p>${readOnly ? "" : workoutActions(item)}</div>` : "";
-  return `<div class="race-details">${lines.map((l) => `<p class="sub">${esc(l)}</p>`).join("")}${link}${workout}${dates}</div>`;
+  return `<div class="race-details">${lines.map((l) => `<p class="sub">${esc(l)}</p>`).join("")}${rs}${link}${workout}${dates}</div>`;
 }
 
 // Make one and Ask the AI coach, on an empty workout of an event or of one date (#424).

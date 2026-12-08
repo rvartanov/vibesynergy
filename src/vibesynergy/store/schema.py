@@ -321,6 +321,18 @@ runsynergy_item = Table(
     PrimaryKeyConstraint("source", "source_id"),
 )
 
+# A small choice about a source, set in the portal and read everywhere (#425, migration
+# 0100): RunSynergy's ``roles`` (which trainings come in as events). No row: never chosen.
+source_setting = Table(
+    "source_setting",
+    metadata,
+    Column("source", String, nullable=False),
+    Column("name", String, nullable=False),
+    Column("value", JSON, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+    PrimaryKeyConstraint("source", "name"),
+)
+
 # Race priority (A, B or C) chosen for a Garmin event, before races moved into VibeSynergy
 # (``race``, migration 0053). Kept for the record; nothing reads it any more.
 race_priority = Table(
