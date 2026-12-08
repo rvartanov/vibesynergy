@@ -21,7 +21,7 @@ from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
-from vibesynergy.query import plan_changes, race_events
+from vibesynergy.query import plan_changes
 from vibesynergy.runtime import Runtime
 
 pytestmark = pytest.mark.integration
@@ -37,15 +37,29 @@ def rt(runtime):
     opened.close()
 
 
-def _open_race(page, base: str, race: str) -> None:
+def _make_draft(page, base: str) -> None:
+    """A draft of the plan settings (Wednesday no longer a training day), as the portal's own
+    "Opslaan als concept" makes it. A race edit no longer previews (#424): only a change of
+    the plan settings does."""
+    page.goto(f"{base}/#/dashboard")
+    made = page.evaluate(
+        """async () => {
+          const head = {'Content-Type': 'application/json', 'X-VibeSynergy': 'portal'};
+          const got = await (await fetch('/api/plan/builder', {headers: head})).json();
+          const settings = got.data.settings;
+          settings.training_days = settings.training_days.filter((d) => d !== 2);
+          const r = await fetch('/api/plan/drafts', {method: 'POST', headers: head,
+            body: JSON.stringify({edit: {subject: 'settings', settings}})});
+          return r.status;
+        }"""
+    )
+    assert made == 200, made
+
+
+def _open_preview(page, base: str) -> None:
     page.goto(f"{base}/#/planning/season")
-    edit = page.locator(f"[data-race-edit='{race}']")
-    edit.wait_for()
-    edit.focus()
-    page.keyboard.press("Enter")
-    page.locator("#race-priority").focus()
-    page.keyboard.press("ArrowUp")  # C → B
-    page.locator("form[data-race-form] button[type=submit]").focus()
+    page.locator("[data-season-drafts]").wait_for()
+    page.locator("[data-draft-apply]").first.focus()
     page.keyboard.press("Enter")
     page.wait_for_function(
         "() => document.activeElement?.id === 'plan-preview-title'", timeout=20000
@@ -64,7 +78,7 @@ def test_a_running_revision_by_keyboard(rt):
     _season(rt)
     prefs.save(rt.settings.data_dir, {"language": "nl"})
     today = _today(rt)
-    race = add_race(
+    add_race(
         rt.engine,
         "Synthetic 10K",
         _next_monday(today) + timedelta(weeks=6, days=6),
@@ -97,9 +111,10 @@ def test_a_running_revision_by_keyboard(rt):
         assert header.get_attribute("aria-live") == "polite"
         page.locator("p.revision-status").get_by_text("stap 1 van 3").wait_for()
 
+        _make_draft(page, base)
         for width in (1280, 390):
             page.set_viewport_size({"width": width, "height": 900})
-            _open_race(page, base, race)
+            _open_preview(page, base)
             notice = page.locator("[data-preview-running]")
             text = notice.inner_text()
             assert "Er loopt al een herziening (gestart om " in text, text
@@ -120,10 +135,10 @@ def test_a_running_revision_by_keyboard(rt):
                 "() => !document.querySelector('dialog.plan-preview-dialog')?.open",
                 timeout=10000,
             )
-            assert (race_events.get(rt.engine, race) or {})["priority"] == "C"
+            assert not replan.held(rt)  # Annuleren keeps nothing for after
 
         # Wacht en voer daarna uit, by keyboard: kept for after the running revision.
-        _open_race(page, base, race)
+        _open_preview(page, base)
         page.keyboard.press("Tab")
         assert page.evaluate("document.activeElement.dataset.previewWhen") == "after"
         page.keyboard.press("Enter")
@@ -132,7 +147,6 @@ def test_a_running_revision_by_keyboard(rt):
         )
         page.get_by_text("Dit wordt de volgende herziening").first.wait_for(timeout=15000)
         assert len(replan.held(rt)) == 1
-        assert (race_events.get(rt.engine, race) or {})["priority"] == "C"  # not yet
         assert not errors, errors
         context.close()
         browser.close()

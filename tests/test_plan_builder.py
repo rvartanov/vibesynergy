@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from tests_helpers import fixed_moments_as_events
 
 from vibesynergy.query import plan_builder
 
@@ -134,6 +135,7 @@ def test_rest_days_and_fixed_moments_shape_the_draft(runtime) -> None:
             }
         },
     )
+    fixed_moments_as_events(runtime, date(2026, 11, 9))
     weeks = plan_builder.draft(runtime.engine, runtime.settings.data_dir, date(2026, 11, 9))[
         "weeks"
     ]
