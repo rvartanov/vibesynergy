@@ -56,7 +56,7 @@ function gridHtml(first, { mode, value, today }) {
 
 function monthPopupHtml(first, { mode, value, today }) {
   const year = Number(first.slice(0, 4));
-  const shown = Number(first.slice(5, 7)) - 1;
+  const shown = parseDay(first).getUTCMonth();
   const years = [];
   for (let y = clampYear(year - YEARS_AROUND - 1); y <= clampYear(year + YEARS_AROUND + 1); y++) years.push(y);
   const months = Array.from({ length: 12 }, (_, m) => `<option value="${m}"${m === shown ? " selected" : ""}>${esc(monthName(firstOf(2000, m)))}</option>`).join("");
@@ -110,7 +110,7 @@ export function bindDatePicker(trigger, { mode = "month", value, today = value, 
   // Only the grid and the Go button change when the month or year changes: the select that
   // has focus is never drawn again.
   const redrawGrid = () => {
-    pop.querySelector("[data-pick-month]").value = String(Number(first.slice(5, 7)) - 1);
+    pop.querySelector("[data-pick-month]").value = String(parseDay(first).getUTCMonth());
     const years = pop.querySelector("[data-pick-year]");
     const year = first.slice(0, 4);
     if (![...years.options].some((o) => o.value === String(Number(year)))) {
