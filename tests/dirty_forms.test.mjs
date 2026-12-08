@@ -55,7 +55,7 @@ test("a dirty page does not refresh, not even across midnight", () => {
 
 test("form pages are not in the automatic refresh", () => {
   assert.equal(autoRefreshAllowed("planning", []), true);
-  assert.equal(autoRefreshAllowed("planning", ["season"]), true);
+  assert.equal(autoRefreshAllowed("planning", ["events"]), true);
   assert.equal(autoRefreshAllowed("planning", ["builder"]), false);
   assert.equal(autoRefreshAllowed("settings", ["system"]), false);
   assert.equal(autoRefreshAllowed("dashboard", []), true);

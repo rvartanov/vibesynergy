@@ -3,12 +3,14 @@
 // whether the workouts are on your watch, one line unless something needs checking; and the
 // coming days of the plan horizon, each planned session with Move and Skip
 // (session_edit.js) and a mark when a group training for it waits for you. Calendar is
-// pages/schedule.js. Season (#/planning/season): every week up to the A race
-// (season_view.js), the races and events as an accordion (race_events.js), plan against
-// done over the weeks and phases, the drafts and the latest plan revisions with Undo and
-// Comment, and the downloads. Build a plan (#/planning/builder) is the one plan form
-// (chat_function.js, #417, #433) with the plan settings in it; the former settings page
-// (#/planning/builder/settings) goes there.
+// pages/schedule.js (its Overview lists every week of the season). Events
+// (#/planning/events): the races and events as an accordion (race_events.js) with their own
+// drafts. Build a plan (#/planning/builder) is the one plan form (chat_function.js, #417,
+// #433) with the plan settings in it; the former settings page (#/planning/builder/settings)
+// goes there. Below the form: the open drafts, and closed rows for the latest plan revisions
+// with Undo and Comment, plan against done, and the downloads. The former Season page
+// (#/planning/season) is gone: its address leads to Events, or with ?revision= to that
+// revision on Build a plan.
 // The former Training analysis (#/planning/analysis) is part of Training → Form (#247);
 // the shell redirects its address there.
 import { shortText, summarySpan, workoutLine } from "../accordion.js";
@@ -56,7 +58,8 @@ async function mountRevisionSlot(view) {
 export async function render(view, ctx) {
   const { args = [], query, stale } = ctx;
   if (args[0] === "builder") return renderBuilder(view, ctx);
-  if (args[0] === "season") return renderSeason(view, ctx);
+  if (args[0] === "events") return renderEvents(view, ctx);
+  if (args[0] === "season") return seasonMoved(ctx);
   const week = query.get("week") || "";
   const reply = await get("planning", week ? { week } : {});
   if (stale()) return;
@@ -104,79 +107,90 @@ async function renderBuilder(view, ctx) {
     return;
   }
   const share = Boolean(ctx.meta?.data?.share);
+  const focus = ctx.query?.get("revision") || "";
   document.title = `${t("Build a plan")} · ${t("Plan")} · VibeSynergy`;
   view.innerHTML = `<div class="page-head"><h1 id="plan-builder-title">${t("Build a plan")}</h1></div>
     ${revisionSlot(ctx)}
-    ${share ? "<div data-plan-builder>" : '<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>'}<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>${share ? "</div>" : "</section>"}`;
+    ${share ? "<div data-plan-builder>" : '<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>'}<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>${share ? "</div>" : "</section>"}
+    <div class="plan-builder-more" data-builder-more><div data-plan-changes></div></div>`;
   mountRevisionSlot(view);
+  // Below the form (#247, the former Season page): drafts, revisions, plan against done.
+  const more = mountMore(view, { stale: ctx.stale, share, focus });
   if (share) {
     const { mountBuilder } = await import("../plan_builder.js");
     if (ctx.stale()) return;
     await mountBuilder(view.querySelector("[data-plan-builder]"), ctx.stale);
-    return;
+  } else {
+    const { mountRequest } = await import("../chat_function.js");
+    if (ctx.stale()) return;
+    await mountRequest(view.querySelector("[data-plan-request]"));
   }
-  const { mountRequest } = await import("../chat_function.js");
-  if (ctx.stale()) return;
-  await mountRequest(view.querySelector("[data-plan-request]"));
+  // The page counts as drawn once the form is (a kept scroll place is put back then); the
+  // rows below may come a moment later, and a revision the address names gets the focus.
+  more.then((changes) => {
+    if (!ctx.stale()) changes?.focusRevision();
+  }, () => {});
 }
 
-// The season (#229, #247): every week up to the A race, the races and events, plan against
-// done, the drafts and the latest plan revisions, and the downloads. The race card and the
-// season view redraw each other: a carried-out race change reshapes the weeks, and a
-// carried-out draft can change the races.
-async function renderSeason(view, ctx) {
+// The rows below the form come in top to bottom, each after the one above it has its
+// content: what is added then lies below what you see, so a kept scroll place stays put.
+async function mountMore(view, { stale, share, focus }) {
+  const [{ mountPlanChanges }, d] = await Promise.all([
+    import("../season_view.js"),
+    get("planning").then((r) => r.data, () => null),
+  ]);
+  if (stale()) return null;
+  const host = view.querySelector("[data-builder-more]");
+  const changes = await mountPlanChanges(host.querySelector("[data-plan-changes]"), { stale, readOnly: share, focus });
+  if (stale()) return null;
+  host.insertAdjacentHTML("beforeend", `${d?.trend ? trendHtml(d.trend) : ""}${downloadsHtml(share)}`);
+  // The chart is drawn when its row first opens: a closed row has no width to draw in.
+  const row = host.querySelector("[data-plan-trend-row]");
+  row?.addEventListener("toggle", () => {
+    if (!row.open || row.dataset.drawn) return;
+    row.dataset.drawn = "1";
+    const el = row.querySelector(".planning-trend");
+    if (el) trendChart(el, d.trend.weeks);
+  });
+  return changes;
+}
+
+// Events (#247): the races and events, each one closed row with its summary, one open at a
+// time, and their own drafts. It was part of the former Season page.
+async function renderEvents(view, ctx) {
   const { stale } = ctx;
   const share = Boolean(ctx.meta?.data?.share);
-  const focus = ctx.query?.get("revision") || "";
-  document.title = `${t("Season")} · ${t("Plan")} · VibeSynergy`;
-  view.innerHTML = `<div class="page-head"><div><h1>${t("Season")}</h1>
-      <p class="sub">${esc(t("Every week up to your A race, your races and events, and how the plan changed."))}</p></div></div>
+  document.title = `${t("Events")} · ${t("Plan")} · VibeSynergy`;
+  view.innerHTML = `<div class="page-head"><div><h1>${t("Events")}</h1>
+      <p class="sub">${esc(t("Your races and the other events your plan takes into account."))}</p></div></div>
     ${revisionSlot(ctx)}
-    <div data-season-weeks><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></div>
     <section class="card plan-race-events" aria-labelledby="plan-races-title" data-race-events>
-      <h2 id="plan-races-title">${t("Races and events")}</h2><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>
-    <div data-season-trend></div>
-    <div data-season></div>
-    ${downloadsHtml(share)}`;
+      <h2 id="plan-races-title">${t("Races and events")}</h2><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>`;
   mountRevisionSlot(view);
-  const [{ mountSeason }, { mountRaceEvents }] = await Promise.all([import("../season_view.js"), import("../race_events.js")]);
+  const [{ mountRaceEvents }, d] = await Promise.all([
+    import("../race_events.js"),
+    get("planning").then((r) => r.data, () => null),
+  ]);
   if (stale()) return;
-  let races = null;
-  const planning = get("planning").then((r) => r.data, () => null);
-  const season = await mountSeason(view.querySelector("[data-season]"), {
-    weeksRoot: view.querySelector("[data-season-weeks]"),
-    stale,
-    readOnly: share,
-    focus,
-    editRaceDraft: (draft, button) => races?.editDraft(draft, button),
-    changed: () => races?.reload(),
-  });
-  const d = await planning;
-  if (stale()) return;
-  const trendHost = view.querySelector("[data-season-trend]");
-  if (d?.trend) {
-    trendHost.innerHTML = trendHtml(d.trend);
-    const trendEl = trendHost.querySelector(".planning-trend");
-    if (trendEl) trendChart(trendEl, d.trend.weeks);
-  }
-  races = await mountRaceEvents(view.querySelector("[data-race-events]"), {
-    projection: d?.projection,
-    stale,
-    readOnly: share,
-    drafts: false,
-    changed: () => season?.redraw(),
-  });
-  if (stale()) return;
-  season?.focusRevision();
+  await mountRaceEvents(view.querySelector("[data-race-events]"), { projection: d?.projection, stale, readOnly: share });
+}
+
+// The former Season page (#247): its weeks are in Calendar → Overview, its races and events
+// on Events, its revisions on Build a plan. Old links (bookmarks, mail, push, the AI coach's
+// links, Undo links saved with a change) land where their content is now: a revision on
+// Build a plan with that revision open, anything else on Events (the links that pointed here
+// were about races and events).
+function seasonMoved(ctx) {
+  const revision = ctx.query?.get("revision");
+  location.replace(revision ? `#/planning/builder?revision=${encodeURIComponent(revision)}` : "#/planning/events");
 }
 
 // The season plan as a file (Excel, PDF, CSV, the coach booklet), and where to subscribe to
-// it in your own calendar.
+// it in your own calendar: one closed row below the plan form.
 function downloadsHtml(share) {
   const lang = language();
-  return `<section class="card" aria-labelledby="season-download-title">
-    <h2 id="season-download-title">${esc(t("Download"))}</h2>
-    <p class="sub">${esc(t("Your season plan as a file to keep or print."))}</p>
+  return `<details class="collapsible card" name="builder-more" data-plan-download>
+    <summary><h2 id="season-download-title">${esc(t("Download"))}</h2> ${summarySpan(t("Your season plan as a file to keep or print."))}</summary>
     <p class="actions">
       <a class="btn" href="${esc(url(`plan/export.xlsx?lang=${lang}`))}" download>Excel</a>
       <a class="btn" href="${esc(url(`plan/export.pdf?lang=${lang}`))}" download>PDF</a>
@@ -184,14 +198,14 @@ function downloadsHtml(share) {
       <a class="btn" href="${esc(url("plan/booklet"))}" target="_blank" rel="noopener">${esc(t("Coach booklet (print)"))}</a>
     </p>
     ${share ? "" : `<p class="sub"><a href="#/settings/sync">${esc(t("Your plan in your own calendar: Settings → Publishing and sync"))}</a></p>`}
-  </section>`;
+  </details>`;
 }
 
 // No plan yet: say so once, with the next step.
 function noPlanHtml() {
   return `<section class="card empty-state" aria-labelledby="plan-empty-title">
     <h2 id="plan-empty-title">${esc(t("No plan yet"))}</h2>
-    <p>${esc(t("Build a plan, or set up your AI coach and let it plan with you. Your weeks then show here, and your races under Season."))}</p>
+    <p>${esc(t("Build a plan, or set up your AI coach and let it plan with you. Your weeks then show here, and your races under Events."))}</p>
     <p class="actions"><a class="btn primary" href="#/planning/builder">${esc(t("Build a plan"))}</a> <a class="btn" href="#/coach/settings">${esc(t("Set up your AI coach"))}</a></p>
   </section>`;
 }
@@ -352,16 +366,15 @@ function trendHtml(trend) {
       <td>${esc(pct(p.done_pct))}</td><td>${esc(pct(p.sessions_done_pct))}</td><td>${esc(pct(p.compliance_avg))}</td></tr>`).join("");
   const head = `<thead><tr><th scope="col">${t("Week")}</th><th scope="col">${t("Planned")}</th><th scope="col">${t("Done")}</th><th scope="col">${t("Of plan")}</th><th scope="col">${t("Workouts as planned")}</th><th scope="col">${t("Time as planned")}</th></tr></thead>`;
   const phaseHead = head.replace(`>${t("Week")}<`, `>${t("Phase")}<`);
-  return `<section class="card" aria-labelledby="plan-trend-title">
-    <h2 id="plan-trend-title">${t("Plan against done")}</h2>
-    <p class="wp-summary">${esc(trendSummary(trend))}</p>
+  return `<details class="collapsible card" name="builder-more" data-plan-trend-row>
+    <summary><h2 id="plan-trend-title">${t("Plan against done")}</h2> ${summarySpan(trendSummary(trend))}</summary>
     <div class="chart planning-trend" role="img" aria-label="${esc(t("Planned and done training time per week"))}"></div>
     <details class="details"><summary>${t("Per week and phase")}</summary>
       <div class="table-wrap"><table>${head}<tbody>${rows}</tbody></table></div>
       ${phaseRows ? `<h3>${t("Per phase")}</h3><div class="table-wrap"><table>${phaseHead}<tbody>${phaseRows}</tbody></table></div>` : ""}
       <p class="sub">${esc(t("Workouts as planned: of the planned workouts whose day has passed, the share done as planned. Time as planned: the time you trained against the time planned, for the workouts you did."))}</p>
     </details>
-  </section>`;
+  </details>`;
 }
 
 function trendChart(el, weeks) {

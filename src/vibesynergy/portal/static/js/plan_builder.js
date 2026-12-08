@@ -86,7 +86,7 @@ const FIXED_TIMES = { morning: N("Morning"), afternoon: N("Afternoon"), evening:
 function eventsLineHtml(converted = null) {
   const names = converted ? [...(converted.made || []), ...(converted.linked || [])].map((e) => e.name).join(", ") : "";
   const said = names ? ` ${esc(t("Your fixed moments are now repeating events: {names}.", { names }))} <button class="btn small" type="button" data-fixed-undo>${esc(t("Undo"))}</button>` : "";
-  return `<p class="sub builder-events-line" data-builder-events>${esc(t("Fixed moments, like a group training, are repeating events now."))} <a href="#/planning/season">${esc(t("Races and events"))}</a>${said}</p>`;
+  return `<p class="sub builder-events-line" data-builder-events>${esc(t("Fixed moments, like a group training, are repeating events now."))} <a href="#/planning/events">${esc(t("Races and events"))}</a>${said}</p>`;
 }
 
 // Undo of the conversion (#424): the events it made go; the line says so.

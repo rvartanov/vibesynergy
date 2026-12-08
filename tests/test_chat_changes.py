@@ -16,8 +16,8 @@ def race_item(engine, *, ident, name, audit_id, tool="vibesynergy_race_update", 
         "tool": tool,
         "ok": True,
         "write": True,
-        "undo": {"link": "#/planning/season"},
-        "link": "#/planning/season",
+        "undo": {"link": "#/planning/events"},
+        "link": "#/planning/events",
         "what": what,
     }
 
@@ -51,7 +51,7 @@ def test_four_writes_to_the_same_event_are_one_entry_with_the_end_result(runtime
     assert by_field["date"] == {"field": "date", "from": "2030-04-02", "to": "2030-04-06"}
     assert by_field["location"]["from"] is None and by_field["location"]["to"] == "Test park"
     assert grouped["counts"] == {"event": 1}
-    assert entry["link"] == "#/planning/season" and entry["page_undo"] is True
+    assert entry["link"] == "#/planning/events" and entry["page_undo"] is True
     json.dumps(grouped)  # it is stored and sent as JSON
 
 

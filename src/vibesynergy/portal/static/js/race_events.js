@@ -1,4 +1,4 @@
-// Races and events on Plan → Season (#91, #247): the races with a countdown and the
+// Races and events on Plan → Events (#91, #247): the races with a countdown and the
 // projected race-day form, the other events that matter to the plan (a training camp, a
 // challenge, a group training, a training you give, not available with its reason such as
 // a holiday, other), and one form to add, change or delete either. The kind picker says in
@@ -16,7 +16,7 @@
 // editing. While the form is open the page does not refresh by itself, and what you type is
 // kept in this tab (#266, dirty_forms.js): after a reload the card offers it back, until you
 // save, carry it out, keep it as a draft or cancel. Open drafts of races and events are
-// listed with the season's other drafts (season_view.js), which open them here.
+// listed in this card, and with all drafts on Build a plan (season_view.js).
 // An event can repeat and carry a workout (#424, event_repeat.js): the form asks name, kind,
 // date, time and duration first; Repeat and Workout are closed rows that open when asked
 // for. A repeating event is one row; opening it lists its next dates, each with Change (that

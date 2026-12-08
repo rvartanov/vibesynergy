@@ -14,7 +14,7 @@ const { HOMES, INSIGHT, REDIRECTS, START_PAGES, formQuery, layout, limitTo, loca
 assert.deepEqual(HOMES.map((h) => h.id), ["today", "plan", "training", "health", "coach"]);
 const tabs = (id) => HOMES.find((h) => h.id === id).tabs.map((x) => x.label);
 assert.deepEqual(tabs("today"), ["Today", "Diary"]);
-assert.deepEqual(tabs("plan"), ["Week", "Calendar", "Season", "Build a plan"]);
+assert.deepEqual(tabs("plan"), ["Week", "Calendar", "Events", "Build a plan"]);
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
 assert.deepEqual(tabs("health"), ["Recovery", "Sleep", "Body", "Complaints"]);
 assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Working method", "Log"]);
@@ -33,7 +33,8 @@ assert.equal(spot("dashboard"), "today/dashboard");
 assert.equal(spot("dashboard", ["2026-10-30"]), "today/dashboard");
 assert.equal(spot("planning"), "plan/planning");
 assert.equal(spot("schedule"), "plan/schedule");
-assert.equal(spot("planning", ["season"]), "plan/season");
+assert.equal(spot("planning", ["events"]), "plan/events");
+assert.equal(spot("planning", ["season"]), "plan/events"); // the former Season page redirects (#247)
 assert.equal(spot("planning", ["builder"]), "plan/builder");
 assert.equal(spot("planning", ["analysis"]), "training/form"); // redirected to Form (#247)
 assert.equal(spot("activity", ["123"]), "training/activities");
@@ -106,17 +107,17 @@ markCurrent(nav, "dashboard");
 assert.deepEqual(current(), ["today:true"]);
 markCurrent(nav, "zones", ["form"]);
 assert.deepEqual(current(), ["training:true"]);
-rememberTab("plan", "season");
+rememberTab("plan", "events");
 markCurrent(nav, "coach", ["settings"]);
 assert.deepEqual(current(), []);
-assert.equal(links.find((l) => l.dataset.home === "plan").getAttribute("href"), "#/planning/season");
+assert.equal(links.find((l) => l.dataset.home === "plan").getAttribute("href"), "#/planning/events");
 assert.equal(links.find((l) => l.dataset.home === "health").getAttribute("href"), "#/recovery");
 
 // Behind a share link only its pages: Coach without Memory; Training opens on Form when only
 // the plan is shared (Form took in its former Training analysis).
 limitTo(["planning", "coach"]);
 markCurrent(nav, "zones", ["form"]);
-assert.equal(links.find((l) => l.dataset.home === "plan").getAttribute("href"), "#/planning/season");
+assert.equal(links.find((l) => l.dataset.home === "plan").getAttribute("href"), "#/planning/events");
 assert.equal(links.find((l) => l.dataset.home === "training").getAttribute("href"), "#/zones/form");
 
 console.log("check_nav: ok");

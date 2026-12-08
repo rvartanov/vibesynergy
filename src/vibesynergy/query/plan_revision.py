@@ -699,9 +699,9 @@ def _comment(item: dict[str, Any]) -> dict[str, Any]:
     return {**item, "revision_id": item["subject_id"]}
 
 
-def season_link(revision_id: int) -> str:
-    """The revision in the season overview (#229 phase 4): the weeks with its diff."""
-    return f"#/planning/season?revision={int(revision_id)}"
+def revision_link(revision_id: int) -> str:
+    """The revision on Build a plan (#229 phase 4, #247): its row open, with its weeks' diff."""
+    return f"#/planning/builder?revision={int(revision_id)}"
 
 
 def entry(revision: dict[str, Any]) -> dict[str, Any]:
@@ -721,7 +721,7 @@ def entry(revision: dict[str, Any]) -> dict[str, Any]:
         diff={"kind": "weeks", "weeks": revision.get("weeks") or []},
         undo=undo,
         comments=revision.get("comments") or [],
-        link=season_link(revision["id"]),
+        link=revision_link(revision["id"]),
     )
 
 

@@ -225,9 +225,9 @@ SUMMARY_JOB = "chat-summary"  # its prompt: the KB article coach-prompt-chat-sum
 # Where a write of the chat is seen, and undone where its tool has an undo (the plan tools
 # have their own, inline: query.chat_approval).
 WRITE_LINKS = {
-    "vibesynergy_race_add": "#/planning/season",
-    "vibesynergy_race_update": "#/planning/season",
-    "vibesynergy_event_add": "#/planning/season",
+    "vibesynergy_race_add": "#/planning/events",
+    "vibesynergy_race_update": "#/planning/events",
+    "vibesynergy_event_add": "#/planning/events",
     "vibesynergy_kb_propose_change": "#/coach/knowledge",
     "vibesynergy_coach_threshold_propose": "#/zones",
     "vibesynergy_coach_memory_write": "#/coach/log",

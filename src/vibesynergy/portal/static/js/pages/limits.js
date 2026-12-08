@@ -49,7 +49,7 @@ function historyHtml(item) {
       ? `<span class="limit-old">“${esc(h.old_text)}”</span> → “${esc(h.new_text)}”`
       : h.action === "end" ? esc(h.reason || "") : `“${esc(h.new_text || "")}”`;
     const plan = h.revision
-      ? ` · <a href="#/planning/season?revision=${encodeURIComponent(h.revision)}">${esc(t("plan revision {n}", { n: h.revision }))}</a>`
+      ? ` · <a href="#/planning/builder?revision=${encodeURIComponent(h.revision)}">${esc(t("plan revision {n}", { n: h.revision }))}</a>`
       : "";
     return `<li><span class="sub">${esc(userDateTime(h.at))} · ${esc(who(h.author, h.author_name))}${plan}</span><br><b>${esc(what)}</b>${words ? `: ${words}` : ""}</li>`;
   }).join("");

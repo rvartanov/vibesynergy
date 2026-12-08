@@ -27,7 +27,7 @@ ROUTES = (
     "planning",
     "schedule",
     "schedule?view=overview",
-    "planning/season",
+    "planning/events",
     "planning/builder",
     "planning/builder/settings",
     "activities",

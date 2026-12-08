@@ -97,7 +97,7 @@ def test_the_events_editor(runtime, monkeypatch):
                 "request",
                 lambda r, posts=posts: posts.append(r.url) if r.method == "POST" else None,
             )
-            page.goto(f"{base}/#/planning/season")
+            page.goto(f"{base}/#/planning/events")
             card = page.locator("[data-race-events]")
             card.locator(".race-row").first.wait_for()
             row = card.locator(f"[data-race-edit='{series}']")

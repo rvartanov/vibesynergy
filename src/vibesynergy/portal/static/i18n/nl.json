@@ -3524,11 +3524,6 @@
  "A race": "A-wedstrijd",
  "B race": "B-wedstrijd",
  "C race": "C-wedstrijd",
- "Your season plan has no weeks ahead yet. Your AI coach builds them with the plan builder.": "Je seizoensschema heeft nog geen komende weken. Je AI-coach bouwt ze met de planbouwer.",
- "Up to {race} on {date}.": "Tot {race} op {date}.",
- "Up to {date} your AI coach adapts the sessions day by day; after that they are planned, but can still change.": "Tot en met {date} past je AI-coach de trainingen dag voor dag aan; daarna zijn ze gepland, maar kunnen ze nog wijzigen.",
- "Your season, week by week": "Je seizoen, week voor week",
- "Hours per sport": "Uren per sport",
  "{sport} target: {before} → {after}": "Doel {sport}: {before} → {after}",
  "Added: {name}, {date}": "Erbij: {name}, {date}",
  "Changed: {name}, {date}": "Gewijzigd: {name}, {date}",
@@ -3920,8 +3915,7 @@
  "The new Form tile shows your form zone, fitness and fatigue against a week ago, and the last six weeks. Form uses the same five zones everywhere, with bounds from the knowledge base.": "De nieuwe tegel Vorm toont je vormzone, fitheid en vermoeidheid tegenover een week geleden, en de laatste zes weken. Vorm gebruikt overal dezelfde vijf zones, met grenzen uit de kennisbank.",
  "Form zones (transition, fresh, grey, optimal, high_risk) take their bounds from the knowledge-base article form-zones; change them there with vibesynergy_kb_propose_change.": "Vormzones (transition, fresh, grey, optimal, high_risk) halen hun grenzen uit het kennisbankartikel form-zones; wijzig ze daar met vibesynergy_kb_propose_change.",
  "Your AI coach changes the plan; you can move or skip a session under the coming days.": "Je AI-coach wijzigt het plan; bij de komende dagen kun je een sessie verplaatsen of overslaan.",
- "Build a plan, or set up your AI coach and let it plan with you. Your weeks then show here, and your races under Season.": "Bouw een plan, of stel je AI-coach in en laat die met je plannen. Je weken staan dan hier, je wedstrijden onder Seizoen.",
- "Every week up to your A race, your races and events, and how the plan changed.": "Elke week tot je A-wedstrijd, je wedstrijden en evenementen, en hoe het plan veranderde.",
+ "Build a plan, or set up your AI coach and let it plan with you. Your weeks then show here, and your races under Events.": "Bouw een plan, of stel je AI-coach in en laat die met je plannen. Je weken staan dan hier, je wedstrijden onder Evenementen.",
  "Download": "Downloaden",
  "Your season plan as a file to keep or print.": "Je seizoensplan als bestand, om te bewaren of af te drukken.",
  "Your plan in your own calendar: Settings → Publishing and sync": "Je plan in je eigen agenda: Instellingen → Publiceren en sync",
@@ -4969,5 +4963,7 @@
  "Custom choices": "Aangepast",
  "Picking a region sets all of these again.": "Een regio kiezen zet al deze onderdelen opnieuw.",
  "The region sets how dates, times, numbers and units look; values are kept in metric. The language sets the portal's texts and the Dashboard's advice; alert emails use it too (English when it follows the browser).": "De regio bepaalt hoe datums, tijden, getallen en eenheden eruitzien; waarden blijven metrisch bewaard. De taal bepaalt de teksten van het portaal en het advies op het Dashboard; ook meldingsmails gebruiken haar (Engels als ze de browser volgt).",
- "Theme": "Thema"
+ "Theme": "Thema",
+ "Events": "Evenementen",
+ "Your races and the other events your plan takes into account.": "Je wedstrijden en de andere evenementen waar je plan rekening mee houdt."
 }

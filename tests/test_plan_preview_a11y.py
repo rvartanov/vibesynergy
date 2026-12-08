@@ -1,9 +1,9 @@
 """The preview before your own plan change (#245), by keyboard only: a draft of the plan
-settings (a rest day) is listed in the season view; Doorvoeren there previews it and carries
-it out (one revision) and focus comes back; a race priority change saves at once, with no
-preview and no plan revision. Axe clean with the dialog open, at desktop and phone
-width. (The plan builder's own Save with its preview belonged to the former settings form.)
-A throwaway portal with synthetic data."""
+settings (a rest day) is listed below the plan form (Build a plan, #247); Doorvoeren there
+previews it and carries it out (one revision) and focus comes back; a race priority change
+on Events saves at once, with no preview and no plan revision. Axe clean with the dialog
+open, at desktop and phone width. (The plan builder's own Save with its preview belonged to
+the former settings form.) A throwaway portal with synthetic data."""
 
 import json
 from datetime import timedelta
@@ -59,7 +59,7 @@ def test_the_preview_by_keyboard(runtime):
         # A draft of the plan settings (Wednesday no longer a training day, #339). The one
         # plan form (#433) has no Save and no preview of its own: its button asks the AI
         # coach. The draft is made as the portal's own call, as the preview's "Opslaan als
-        # concept" makes it, and the season view lists it.
+        # concept" makes it, and Build a plan lists it below the form.
         page.goto(f"{base}/#/dashboard")
         made = page.evaluate(
             """async () => {
@@ -76,9 +76,12 @@ def test_the_preview_by_keyboard(runtime):
         dialog = page.locator("dialog.plan-preview-dialog")
         assert _revisions(runtime) == before  # a draft changes nothing
 
-        # The season view lists the draft; Doorvoeren previews it again and applies it.
-        page.goto(f"{base}/#/planning/season")
-        page.locator("[data-season-drafts]").wait_for()
+        # Build a plan lists the draft below its form; Doorvoeren previews it again and
+        # applies it.
+        page.goto(f"{base}/#/planning/builder")
+        page.locator("[data-season-drafts]").wait_for(timeout=20000)
+        page.locator("[data-plan-request] [data-fn-send]").wait_for(timeout=20000)
+        page.locator("[data-fn-send]").focus()
         assert tab_until(
             page, "() => document.activeElement?.hasAttribute('data-draft-apply')", steps=200
         ), "Doorvoeren of the draft is not reached by Tab"
@@ -93,7 +96,8 @@ def test_the_preview_by_keyboard(runtime):
             "() => !document.querySelector('dialog.plan-preview-dialog')?.open", timeout=20000
         )
         page.wait_for_function(
-            "() => document.activeElement?.id === 'season-revisions-title'", timeout=15000
+            "() => document.activeElement?.matches('[data-plan-revisions] > summary')",
+            timeout=15000,
         )
         assert _revisions(runtime) == before + 1
         assert prefs.load(runtime.settings.data_dir)["plan_builder"]["training_days"] == [
@@ -109,7 +113,7 @@ def test_the_preview_by_keyboard(runtime):
         # A race priority saves at once (events part 2): no preview, no plan revision.
         for width in (1280, 390):
             page.set_viewport_size({"width": width, "height": 900})
-            page.goto(f"{base}/#/planning/season")
+            page.goto(f"{base}/#/planning/events")
             edit = page.locator(f"[data-race-edit='{race}']")
             edit.wait_for()
             edit.focus()

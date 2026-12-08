@@ -343,7 +343,7 @@ def test_the_season_overview_has_every_week_races_events_and_the_latest_revision
     assert any(w["phase"] for w in weeks) and any(w["hours"] for w in weeks)
     (latest,) = out["revisions"][:1]
     assert latest["subject"] == "plan_revision" and latest["diff"]["kind"] == "weeks"
-    assert latest["link"] == f"#/planning/season?revision={latest['id']}"
+    assert latest["link"] == f"#/planning/builder?revision={latest['id']}"
     # The portal reads it, and a share of Planning may too.
     client = TestClient(create_portal_app(rt), base_url="http://localhost")
     reply = client.get("/api/plan/season", headers=HEADERS)

@@ -1,14 +1,12 @@
-// Plan → Season (#229 phase 4, #247): every week of your season plan up to your
-// A race (or the last race when that is later): the phase, the kind of week, the hours per
-// sport, the races and events on it, this week marked, and the weeks beyond the plan
-// horizon marked "planned, can still change". Below: the latest plan revisions, each with
-// its cause, what it says (a large change beyond the horizon, a setting that did not fit),
-// the per-week before and after, and the shared actions of change_entry.js: undo the whole
-// revision ("Herstellen") or comment on it ("Commentaar geven"), with your AI coach's answers.
+// The season plan's weeks in one line (Calendar → Overview, #247), and the plan's open drafts
+// and latest revisions at the bottom of Build a plan (#229 phase 4, #247; the former
+// Plan → Season page). Each revision has its cause, what it says (a large change beyond the
+// horizon, a setting that did not fit), the per-week before and after, and the shared
+// actions of change_entry.js: undo the whole revision ("Herstellen") or comment on it
+// ("Commentaar geven"), with your AI coach's answers.
 import { summarySpan } from "./accordion.js";
 import { get } from "./api.js";
-import { holdsInput } from "./dirty_forms.js";
-import { esc, hoursMinutes, isNum, longDate, shortDate, shortDay, userDate, userDateTime } from "./format.js";
+import { esc, hoursMinutes, isNum, shortDate, shortDay, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
 import { sportLabel } from "./symbols.js";
 import { bindChangeEntries, changeEntryHtml } from "./change_entry.js";
@@ -29,7 +27,6 @@ const EVENT_KINDS = {
   unavailable: N("Not available"),
   other: N("Other event"),
 };
-const TENTATIVE = N("planned, can still change");
 const FLAGS = {
   large_beyond_horizon: N("Large change beyond the horizon."),
   no_clear_cause: N("No clear cause."),
@@ -77,48 +74,6 @@ export function weekLine(week) {
     ...(week.races || []).map(raceText),
     ...(week.events || []).map(eventText),
   ].filter(Boolean).join(" · ");
-}
-
-// The first week beyond the horizon carries the mark; the weeks after it say it to a screen
-// reader only, so the table does not repeat it on every row.
-function weekRowHtml(week, index, weeks) {
-  const name = weekName(week);
-  const firstBeyond = week.horizon === "beyond" && weeks[index - 1]?.horizon !== "beyond";
-  let tentative = "";
-  if (firstBeyond) tentative = `<span class="chip">${esc(t(TENTATIVE))}</span>`;
-  else if (week.horizon === "beyond") tentative = `<span class="visually-hidden">${esc(t(TENTATIVE))}</span>`;
-  const marks = [week.current ? `<span class="chip planned">${esc(t("this week"))}</span>` : "", tentative].join(" ").trim();
-  const hours = hoursText(week.hours) || plannedText(week.planned);
-  const happenings = [
-    ...week.races.map((r) => `<li><span class="chip race">${esc(raceText(r))}</span></li>`),
-    ...week.events.map((e) => `<li>${esc(eventText(e))}</li>`),
-  ].join("");
-  return `<tr${week.current ? ' aria-current="true" class="season-now"' : ""}${week.horizon === "beyond" ? ' data-tentative' : ""}>
-    <th scope="row">${esc(name)}<div class="sub">${esc(shortDate(week.monday))}</div>${marks ? `<div>${marks}</div>` : ""}</th>
-    <td>${esc(week.phase || "–")}</td>
-    <td>${esc(week.kind ? t(KINDS[week.kind] || week.kind) : "–")}</td>
-    <td>${esc(hours || "–")}</td>
-    <td>${happenings ? `<ul class="plain">${happenings}</ul>` : ""}</td>
-  </tr>`;
-}
-
-function weeksHtml(data) {
-  if (!data.weeks.length) {
-    return `<section class="card"><h2>${esc(t("Weeks"))}</h2><p class="sub">${esc(t("Your season plan has no weeks ahead yet. Your AI coach builds them with the plan builder."))}</p></section>`;
-  }
-  const until = data.goal || data.last_race;
-  const intro = until
-    ? t("Up to {race} on {date}.", { race: until.name, date: longDate(until.date) })
-    : "";
-  return `<section class="card" aria-labelledby="season-weeks-title">
-    <h2 id="season-weeks-title">${esc(t("Weeks"))}</h2>
-    <p class="sub">${esc(intro)} ${esc(t("Up to {date} your AI coach adapts the sessions day by day; after that they are planned, but can still change.", { date: userDate(data.horizon_end) }))}</p>
-    <div class="table-wrap"><table class="season-weeks">
-      <caption class="visually-hidden">${esc(t("Your season, week by week"))}</caption>
-      <thead><tr><th scope="col">${esc(t("Week"))}</th><th scope="col">${esc(t("Phase"))}</th><th scope="col">${esc(t("Kind"))}</th><th scope="col">${esc(t("Hours per sport"))}</th><th scope="col">${esc(t("Races and events"))}</th></tr></thead>
-      <tbody>${data.weeks.map((week, i, all) => weekRowHtml(week, i, all)).join("")}</tbody>
-    </table></div>
-  </section>`;
 }
 
 function stateText(state) {
@@ -179,10 +134,14 @@ function revisionHtml(change, { canAct, focus, open }) {
   </article>`;
 }
 
-function revisionsHtml(data, { canAct, focus }) {
+// The latest revisions: one closed row at the bottom of Build a plan, with a one-line summary
+// (the newest revision), open when an address names a revision.
+function revisionsHtml(data, { canAct, focus, open }) {
   const list = data.revisions || [];
-  return `<section aria-labelledby="season-revisions-title">
-    <h2 id="season-revisions-title">${esc(t("Latest plan revisions"))}</h2>
+  const newest = list[0];
+  const line = newest ? `${t("Plan revision {n}", { n: newest.id })} · ${userDateTime(newest.at)}` : t("No plan revision yet.");
+  return `<details class="collapsible card" name="builder-more" data-plan-revisions${open ? " open" : ""}>
+    <summary><h2 id="season-revisions-title">${esc(t("Latest plan revisions"))}</h2> ${summarySpan(line)}</summary>
     ${list.length
       ? list.map((change, i) => {
         const mine = String(change.id) === focus;
@@ -190,15 +149,15 @@ function revisionsHtml(data, { canAct, focus }) {
         return revisionHtml(change, { canAct, focus: mine, open: mine || (!focus && i === 0) });
       }).join("")
       : `<p class="sub">${esc(t("No plan revision yet."))}</p>`}
-  </section>`;
+  </details>`;
 }
 
-// Your open drafts (#245): changes of the builder settings or a race or event that change
-// nothing until you carry them out. A settings draft is edited on Build a plan; a race or
-// event draft opens in the race card on this page (`editRaceDraft`).
-function draftsSectionHtml(drafts, { raceEdits }) {
+// Your open drafts (#245): changes of the plan settings or a race or event that change
+// nothing until you carry them out. A settings draft is the form on this page; a race or
+// event draft is edited on Plan → Events.
+function draftsSectionHtml(drafts) {
   if (!drafts.length) return "";
-  const editHref = (d) => (d.kind === "settings" ? "#/planning/builder" : raceEdits ? null : "#/planning/season");
+  const editHref = (d) => (d.kind === "settings" ? "#/planning/builder" : "#/planning/events");
   return `<section class="card" aria-labelledby="season-drafts-title" data-season-drafts>
     <h2 id="season-drafts-title" tabindex="-1">${esc(t("Drafts"))}</h2>
     ${draftsHtml(drafts, { heading: false, editHref, all: true })}
@@ -207,51 +166,41 @@ function draftsSectionHtml(drafts, { raceEdits }) {
 }
 
 /**
- * Draw the season view: the weeks into `weeksRoot` (else into `root`), the drafts and the
- * latest revisions into `root`. `focus` is a revision id from the address; `editRaceDraft`
- * opens a race or event draft in the race card; `changed()` runs after a draft was carried
- * out or discarded (the races may have changed). Returns `{ redraw, focusRevision }`;
+ * Draw the open drafts and the latest revisions into `root` (Build a plan, #247). `focus` is
+ * a revision id from the address: its row opens. Returns `{ focusRevision }`;
  * `focusRevision()` scrolls to and focuses the revision `focus` names, once the page is
  * complete.
  */
-export async function mountSeason(root, { weeksRoot = null, stale, readOnly = false, focus = "", editRaceDraft = null, changed = () => {} } = {}) {
+export async function mountPlanChanges(root, { stale, readOnly = false, focus = "" } = {}) {
   let drafts = [];
-  // `weeksOnly`: leave the drafts and revisions as they are (a comment is being written).
-  const draw = async ({ weeksOnly = false } = {}) => {
+  const draw = async () => {
     const [reply, found] = await Promise.all([
       get("plan/season", focus ? { revision: focus } : {}),
       readOnly ? [] : loadDrafts(),
     ]);
     if (stale()) return;
-    const data = reply.data;
     drafts = found;
-    const rest = `${draftsSectionHtml(drafts, { raceEdits: Boolean(editRaceDraft) })}${revisionsHtml(data, { canAct: !readOnly, focus })}`;
-    if (weeksRoot) {
-      weeksRoot.innerHTML = weeksHtml(data);
-      if (weeksOnly) return;
-      root.innerHTML = rest;
-    } else root.innerHTML = `${weeksHtml(data)}${rest}`;
+    // A redraw keeps the revisions row as it was; the first draw opens it for a named one.
+    const was = root.querySelector("[data-plan-revisions]");
+    const open = was ? was.open : Boolean(focus);
+    root.innerHTML = `${draftsSectionHtml(drafts)}${revisionsHtml(reply.data, { canAct: !readOnly, focus, open })}`;
     bindChangeEntries(root, draw);
   };
   if (!readOnly) {
     bindDrafts(root, {
       drafts: () => drafts,
-      onEdit: editRaceDraft,
       after: async (text, focusOn) => {
         await draw();
-        if (stale()) return;
-        await changed();
         if (stale()) return;
         const line = root.querySelector("[data-drafts-status]");
         if (line) {
           line.textContent = text;
           (focusOn?.isConnected ? focusOn : root.querySelector("#season-drafts-title"))?.focus();
         } else {
-          // No draft left: the status goes with the newest revision, which now has the focus.
+          // No draft left: the status goes with the revisions, which now have the focus.
           const status = document.querySelector("#route-status");
           if (status) status.textContent = text;
-          root.querySelector("#season-revisions-title")?.setAttribute("tabindex", "-1");
-          root.querySelector("#season-revisions-title")?.focus();
+          root.querySelector("[data-plan-revisions] > summary")?.focus();
         }
       },
     });
@@ -260,14 +209,13 @@ export async function mountSeason(root, { weeksRoot = null, stale, readOnly = fa
   const focusRevision = () => {
     if (stale() || !focus) return;
     const target = root.querySelector(`#season-revision-${CSS.escape(focus)}`);
-    // Someone who is already working in the season view keeps the focus where it is.
-    const busy = root.contains(document.activeElement) && document.activeElement !== target;
+    // Someone who is already working on the page (in the form or here) keeps the focus.
+    const now = document.activeElement;
+    const busy = now !== target && (root.contains(now) || Boolean(now?.matches?.("input, textarea, select, [contenteditable]")));
     if (target && !busy) {
       target.scrollIntoView({ block: "start" });
       target.focus();
     }
   };
-  // Another card changed the plan: draw again, but never over a comment being written.
-  const redraw = () => draw({ weeksOnly: holdsInput(root) });
-  return { redraw, focusRevision };
+  return { focusRevision };
 }
