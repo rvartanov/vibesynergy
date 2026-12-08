@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Plan check: a fixed moment that is a repeating event (a weekly group run, a training you
+  give) now counts as kept when its day has a planned session of its sport at about its
+  length, also one the AI coach wrote for it. It is read from your events even without plan
+  builder settings, and a day where you removed the event is not asked for. (#450)
 - Calendar (#424, phase a): Overview is now a list of the month or week you are looking at,
   day by day, instead of a year of collapsible weeks; Today scrolls to today, and the
   calendar remembers your last view. Plan → Week is gone: its week text (focus, targets,

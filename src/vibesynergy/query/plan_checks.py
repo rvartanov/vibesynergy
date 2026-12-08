@@ -80,7 +80,7 @@ NEEDS: dict[str, tuple[str, ...]] = {
     "intensity.split": ("method", "method_phase"),
     "days.rest": ("settings",),
     "race.day_free": (),
-    "fixed.honoured": ("settings",),
+    "fixed.honoured": (),
     "fixed.optional_empty": ("settings",),
     "prefs.honoured": ("settings",),
     "prefs.key_day": ("settings",),
@@ -433,8 +433,9 @@ def stored(
         rhythm=chosen.get("rhythm") if isinstance(chosen.get("rhythm"), str) else None,
         taper=chosen.get("taper_weeks") if isinstance(chosen.get("taper_weeks"), int) else None,
         rest_days=tuple(plan_builder.rest_days(chosen)) if has_settings else (),
-        # Fixed moments are events since #424 (``fixed_events.moments``).
-        fixed=tuple(fixed_events.moments(engine, start, last)) if has_settings else (),
+        # Fixed moments are events since #424 (``fixed_events.moments``), read with or
+        # without builder settings (#450).
+        fixed=tuple(fixed_events.moments(engine, start, last)),
         chosen=chosen,
         season_races=tuple({**r, "date": r["date"]} for r in races if r["priority"] in ("B", "C")),
         start=start,
@@ -1085,7 +1086,6 @@ RULES: dict[str, tuple[str, tuple[str, ...]]] = {
     "race.recovery": ("season", ("races",)),
     "intensity.split": ("method", ("intensity",)),
     "days.rest": ("setting", ("training_days",)),
-    "fixed.honoured": ("setting", ("fixed",)),
     "fixed.optional_empty": ("setting", ("fixed",)),
     "prefs.honoured": ("setting", ("preferences",)),
     "prefs.key_day": ("setting", ("preferences",)),
@@ -1426,12 +1426,18 @@ def _blurred(stored_plan: StoredPlan, failure: Any, place: dict[str, Any]) -> bo
     return False
 
 
+# Week checks that read no phase or kind of the week: a week the plan has no kind for is read
+# by them all the same (a fixed moment is on its day whatever the week is called, #450).
+KIND_FREE = frozenset({"fixed.honoured"})
+
+
 def _week_level(invariant: str) -> bool:
-    """A check about a week or the season as a whole (not a day or a workout)."""
+    """A check about a week or the season as a whole (not a day or a workout) that reads the
+    week's phase or kind."""
     from vibesynergy.query import plan_invariants
 
     level = plan_invariants.INVARIANTS[invariant].level
-    return level in ("week", "season") and invariant not in DAY_LEVEL
+    return level in ("week", "season") and invariant not in DAY_LEVEL | KIND_FREE
 
 
 def _in_range(place: dict[str, Any], weeks: tuple[int, int]) -> bool:
