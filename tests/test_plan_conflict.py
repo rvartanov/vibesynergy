@@ -164,7 +164,7 @@ def test_an_outside_writer_in_intervals_is_found_named_and_stopped_until_confirm
     (notice,) = [
         n for n in inbox._notices(runtime, date(2026, 11, 19)) if n["kind"] == "plan_conflict"
     ]
-    assert notice["held"] and notice["link"] == "#/planning"
+    assert notice["held"] and notice["link"] == "#/schedule?view=week"
     with TestClient(create_portal_app(runtime), base_url="http://localhost") as client:
         done = client.post("/api/plan_conflict/intervals/resume", headers=HEADERS)
         assert done.status_code == 200 and done.json()["data"]["held"] is False

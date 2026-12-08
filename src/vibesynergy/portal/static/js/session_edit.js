@@ -1,5 +1,5 @@
 // Move or skip a planned session while VibeSynergy leads the plan (#247): one control, on
-// Plan → Week's coming days and on the day you pick in Plan → Calendar. "Change" folds
+// the day you pick in Plan → Calendar and on every day of its Overview (#424). "Change" folds
 // open to a date and Move, or Skip this session (asked first). The plan, intervals.icu and
 // Garmin follow within minutes. A skipped session shows with Put back (#330): it returns
 // exactly as it was before the skip, or a line says why it cannot.
@@ -18,19 +18,18 @@ const PUT_BACK_WHY = {
 };
 
 /**
- * One skipped session (`schedule` day `skipped`, Plan → Week `upcoming.skipped`): its title,
- * a Skipped mark, time and distance, and Put back, or why it cannot be put back. `tag` is
- * the element it is drawn as (an `li` in a list, a `div` elsewhere).
+ * One skipped session (`schedule` day `skipped`): its title, a Skipped mark, time and
+ * distance, and Put back, or why it cannot be put back. A list item of the calendar's day.
  */
-export function skippedHtml(item, { editable = true, tag = "li", cls = "sched-entry" } = {}) {
+export function skippedHtml(item, { editable = true } = {}) {
   const facts = [isNum(item.duration_s) && item.duration_s > 0 ? hoursMinutes(item.duration_s) : "", isNum(item.distance_m) && item.distance_m > 0 ? `${number(item.distance_m / 1000, 1)} km` : ""].filter(Boolean).join(" · ");
   const why = item.put_back?.why;
   const action = !editable ? ""
     : item.put_back?.available
       ? `<div class="filters"><button class="btn" type="button" data-put-back="${esc(item.session_id)}">${esc(t("Put back"))}</button></div><p class="sub" role="status" data-edit-status></p>`
       : why ? `<p class="sub">${esc(t(PUT_BACK_WHY[why] || PUT_BACK_WHY.changed))}</p>` : "";
-  return `<${tag} class="${cls} is-skipped" data-sport="${esc(sportKey(item.sport))}" data-put-back-box><span class="sport-icon">${sportIcon(sportKey(item.sport))}</span>
-    <div><b>${esc(item.title || "")}</b> <span class="chip">${esc(t("Skipped"))}</span>${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${action}</div></${tag}>`;
+  return `<li class="sched-entry is-skipped" data-sport="${esc(sportKey(item.sport))}" data-put-back-box><span class="sport-icon">${sportIcon(sportKey(item.sport))}</span>
+    <div><b>${esc(item.title || "")}</b> <span class="chip">${esc(t("Skipped"))}</span>${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${action}</div></li>`;
 }
 
 /** The folded "Change" control for session `sessionId` on `day`; no day before `today`. */

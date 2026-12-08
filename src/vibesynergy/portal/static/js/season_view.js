@@ -1,6 +1,5 @@
-// The season plan's weeks in one line (Calendar → Overview, #247), and the plan's open drafts
-// and latest revisions at the bottom of Build a plan (#229 phase 4, #247; the former
-// Plan → Season page). Each revision has its cause, what it says (a large change beyond the
+// The plan's open drafts and latest revisions at the bottom of Build a plan (#229 phase 4,
+// #247; the former Plan → Season page). Each revision has its cause, what it says (a large change beyond the
 // horizon, a setting that did not fit), the per-week before and after, and the shared
 // actions of change_entry.js: undo the whole revision ("Herstellen") or comment on it
 // ("Commentaar geven"), with your AI coach's answers.
@@ -18,15 +17,6 @@ const KINDS = {
   race: N("Race week"),
   taper: N("Taper week"),
 };
-const PRIORITY = { A: N("A race"), B: N("B race"), C: N("C race") };
-const EVENT_KINDS = {
-  camp: N("Training camp"),
-  tocht: N("Challenge"),
-  group_training: N("Group training"),
-  coaching_session: N("Coaching a session"),
-  unavailable: N("Not available"),
-  other: N("Other event"),
-};
 const FLAGS = {
   large_beyond_horizon: N("Large change beyond the horizon."),
   no_clear_cause: N("No clear cause."),
@@ -38,42 +28,6 @@ function hoursText(hours) {
     .filter(([, h]) => isNum(h) && h > 0)
     .map(([sport, h]) => `${sportLabel(sport)} ${hoursMinutes(h * 3600)}`);
   return parts.join(" · ");
-}
-
-function plannedText(planned) {
-  const parts = Object.entries(planned || {})
-    .filter(([, p]) => p.seconds > 0)
-    .map(([sport, p]) => `${sportLabel(sport)} ${hoursMinutes(p.seconds)}`);
-  return parts.join(" · ");
-}
-
-function raceText(race) {
-  const what = race.priority ? `${t(PRIORITY[race.priority])}: ` : "";
-  return `${what}${race.name} (${shortDay(race.date)})`;
-}
-
-function eventText(event) {
-  const kind = EVENT_KINDS[event.kind] ? `${t(EVENT_KINDS[event.kind])}: ` : "";
-  const when = event.end_date && event.end_date !== event.date ? `${shortDay(event.date)} – ${shortDay(event.end_date)}` : shortDay(event.date);
-  return `${kind}${event.name} (${when})`;
-}
-
-// A week's name: its number in the plan, else the date of its Monday.
-export function weekName(week) {
-  return week.n != null ? t("Week {n}", { n: week.n }) : t("Week of {date}", { date: shortDate(week.monday) });
-}
-
-// A week of the season in one line, as its row in the table says it: phase, kind, hours per
-// sport, races and events. Calendar → Overview shows it on a closed week (#247). Empty when
-// the plan says nothing about the week.
-export function weekLine(week) {
-  return [
-    week.phase,
-    week.kind ? t(KINDS[week.kind] || week.kind) : "",
-    hoursText(week.hours) || plannedText(week.planned),
-    ...(week.races || []).map(raceText),
-    ...(week.events || []).map(eventText),
-  ].filter(Boolean).join(" · ");
 }
 
 function stateText(state) {

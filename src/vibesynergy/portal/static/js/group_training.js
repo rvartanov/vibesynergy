@@ -31,7 +31,7 @@ function stepsHtml(steps) {
 }
 
 /** Group trainings waiting for a decision: one line to Waiting for you, where you decide
- * (Today and Plan → Week, #247). */
+ * (Today and the calendar's current week, #247, #424). */
 export function groupWaitingHtml(list) {
   const n = Array.isArray(list) ? list.length : 0;
   if (!n) return "";

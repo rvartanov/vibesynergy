@@ -113,7 +113,8 @@ def test_the_training_home_by_keyboard(runtime):
             page.goto(f"{base}/#/planning/analysis?sport=run&period=last_3m")
             page.wait_for_function("() => location.hash === '#/zones/form?sport=run'")
             page.get_by_role("heading", level=1, name="Vorm").wait_for()
-            assert not page.locator("nav.home-tabs .home-subtabs").count()
+            # Form has one second row: Form · Plan against done (#424 phase a).
+            assert page.locator("nav.home-tabs .home-subtabs").count() == 1
             # Form: the chart, the volume and the time in zones, under one row of choices.
             page.goto(f"{base}/#/zones/form")
             # The page just left (its sport, its chart) is still on screen until the router

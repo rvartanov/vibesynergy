@@ -1638,6 +1638,13 @@ ITEMS: tuple[Item, ...] = (
         "recovery weeks through a plan concept when the athlete asks. Fixed moments are "
         "repeating events; vibesynergy_plan_settings_set no longer takes fixed.",
     ),
+    Item(
+        "424-calendar-list",
+        "you",
+        "Calendar → Overview now lists the month or week you look at, day by day, and Today "
+        "scrolls to today. Plan → Week is gone: its week text and the watch check are on top "
+        "of the calendar's week view. Plan against done is under Training.",
+    ),
 )
 
 VERSION = RELEASES[0].version

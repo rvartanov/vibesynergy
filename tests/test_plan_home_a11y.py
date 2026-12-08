@@ -1,10 +1,10 @@
-"""The Plan home (#247, phase 3), by keyboard: Week shows the week, the watch line and the
-coming days with Move and Skip, and no longer the races, the trend or the phases; Events
-holds the races and events as an accordion (one row open at a time, a new one opens with
-focus in its name, unsaved input asks before another row opens), and the former Season
-address leads there; Calendar opens on the week on a phone and on the month on a laptop, without the
-day's measurements. Axe clean and no sideways scroll at 1280 and 390 px. A throwaway portal
-with synthetic data."""
+"""The Plan home (#247, phase 3; #424), by keyboard: the former Week tab opens the calendar's
+week view, whose list (Overview) has the sessions with Move and Skip and no races or trend;
+Events holds the races and events as an accordion (one row open at a time, a new one opens
+with focus in its name, unsaved input asks before another row opens), and the former Season
+address leads there; Calendar opens on the week on a phone and on the month on a laptop,
+without the day's measurements. Axe clean and no sideways scroll at 1280 and 390 px. A
+throwaway portal with synthetic data."""
 
 import json
 from datetime import timedelta
@@ -45,10 +45,12 @@ def test_the_plan_home_by_keyboard(runtime):
     _season(runtime)
     prefs.save(runtime.settings.data_dir, {"language": "nl"})
     today = _today(runtime)
+    day = today + timedelta(days=2)
+    monday = day - timedelta(days=day.weekday())
     session = plan_model.set_session(
         runtime.engine,
         session_id=None,
-        day=today + timedelta(days=2),
+        day=day,
         name="Synthetic easy run",
         sport="Run",
         description="- 30m Z2 HR",
@@ -68,16 +70,21 @@ def test_the_plan_home_by_keyboard(runtime):
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
 
-            # Week: the week, the coming days with Move and Skip; the rest moved elsewhere.
-            page.goto(f"{base}/#/planning")
-            days = page.locator("[data-plan-days]")
-            days.wait_for()
-            assert "Synthetic easy run" in days.inner_text()
+            # The former Week tab opens the calendar's week view (#424); as a list (Overview)
+            # each day holds its sessions with Move and Skip, and nothing of Events or the trend.
+            page.goto(f"{base}/#/planning?week={monday.isoformat()}")
+            page.wait_for_function(
+                f"() => location.hash.startsWith('#/schedule?view=week&date={monday.isoformat()}')"
+            )
+            page.goto(f"{base}/#/schedule?view=week&list=1&date={day.isoformat()}")
+            days = page.locator("[data-sched-list]")
+            days.get_by_text("Synthetic easy run").first.wait_for()
             assert days.locator(f"[data-move='{session}']").count() == 1
             assert days.locator(f"[data-skip='{session}']").count() == 1
+            assert page.locator("nav.home-tabs a[data-tab=schedule][aria-current]").count() == 1
+            assert not page.locator("nav.home-tabs a[data-tab=planning]").count()
             assert not page.locator("[data-race-events]").count()
             assert not page.locator(".planning-trend").count()
-            assert "Fasen die nog komen" not in page.locator("#view").inner_text()
             _clean(page, width)
 
             # Events (the former Season address leads there): the races and events as an
@@ -143,7 +150,9 @@ def test_the_plan_home_by_keyboard(runtime):
             page.keyboard.press("Enter")
             assert not card.locator("form[data-race-form]").count()
 
-            # Calendar: the week on a phone, the month on a laptop; no day measurements.
+            # Calendar: the week on a phone, the month on a laptop when no view was kept;
+            # no day measurements.
+            page.evaluate("localStorage.removeItem('vibesynergy-calendar-view')")
             page.goto(f"{base}/#/schedule")
             page.locator(".sched-panel").wait_for()
             is_week = page.locator(".sched-grid[role=group].is-week").count() == 1
@@ -153,11 +162,11 @@ def test_the_plan_home_by_keyboard(runtime):
             assert not errors, errors
             context.close()
 
-        # Move from Week: the session goes to another day.
+        # Move from the calendar's week list: the session goes to another day.
         context = browser.new_context(viewport={"width": 1280, "height": 900})
         page = context.new_page()
-        page.goto(f"{base}/#/planning")
-        box = page.locator("[data-plan-days] .sched-edit").first
+        page.goto(f"{base}/#/schedule?view=week&list=1&date={day.isoformat()}")
+        box = page.locator("[data-sched-list] .sched-edit").first
         box.wait_for()
         box.locator("summary").focus()
         page.keyboard.press("Enter")

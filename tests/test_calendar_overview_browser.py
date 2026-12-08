@@ -1,11 +1,12 @@
 """Calendar → Overview and the mini calendar (#247, interface rules 5 and 41), on a phone
 (375 px), with synthetic data only.
 
-Overview: one row per week of the year, this week open and in view, every closed week with a
-one-line summary (the season list's line where the plan has one), one week open at a time,
-and an open week shows the week view's days. The mini calendar: a month jump in Month view, a
-week jump in Week view, a year in Overview, and Escape closes it with the focus back on its
-button. Nothing scrolls sideways; axe finds nothing."""
+Overview is a list mode of the view (#424): Month + Overview lists the month by day, today
+marked and in view, Today scrolls back to it; Week + Overview lists the week, with the week's
+text from the plan on top; the calendar remembers the last view, and the former year overview
+address opens the month as a list. The mini calendar: a month jump in Month view, a week jump
+in Week view, and Escape closes it with the focus back on its button. Nothing scrolls
+sideways; axe finds nothing."""
 
 from __future__ import annotations
 
@@ -92,57 +93,69 @@ def test_overview_and_mini_calendar_on_a_phone(runtime) -> None:
         if page.locator("[data-release-news-close]").count():
             page.locator("[data-release-news-close]").tap()
 
-        # Overview: the weeks of this year, this week open, its days loaded, in view.
-        page.evaluate("location.hash = '#/schedule?view=overview'")
-        weeks = page.locator("#view details.sched-ov-week")
-        weeks.first.wait_for(timeout=20000)
-        assert weeks.count() >= 52
-        assert page.locator("#view details.sched-ov-week[open]").count() == 1
-        current = page.locator(f'#view details.sched-ov-week[data-week="{this_week}"]')
-        assert current.get_attribute("open") is not None
-        assert current.get_attribute("aria-current") == "date"
-        current.locator(".sched-grid.is-week .sched-cell").first.wait_for(timeout=20000)
-        assert current.locator(".sched-grid.is-week .sched-cell").count() == 7
-        assert current.locator(".sched-summary").count() == 1  # the week's totals
-        box = current.locator("summary").bounding_box()
-        assert box is not None and 0 <= box["y"] < PHONE["height"], box
-        # The closed state says what the season list says: here phase, kind and hours.
-        line = current.locator("summary [data-summary]").inner_text()
-        assert "Base" in line and "Load week" in line, line
-        # Every closed week has a one-line summary.
-        bare = page.evaluate(
-            """() => [...document.querySelectorAll('details.sched-ov-week:not([open])')]
-              .filter((d) => !d.querySelector('summary [data-summary]')?.textContent.trim())
-              .length"""
+        # Month + Overview: the month as one list by day, today marked and in view.
+        page.locator("#view .sched-nav a", has_text="Overview").tap()
+        page.wait_for_function(
+            "() => location.hash.includes('view=month') && location.hash.includes('list=1')"
         )
-        assert bare == 0
-        _fits(page, "overview")
-        _clean(page, "overview")
+        days = page.locator("#view .sched-day-list > .sched-list-day")
+        days.first.wait_for(timeout=20000)
+        next_month = date(today.year + today.month // 12, today.month % 12 + 1, 1)
+        month_days = (next_month - timedelta(days=1)).day
+        assert days.count() == month_days
+        assert not page.locator("#view details.sched-ov-week, #view .sched-grid").count()
+        current = page.locator(f'#view .sched-list-day[data-day="{today.isoformat()}"]')
+        assert current.get_attribute("aria-current") == "date"
+        assert "Today" in current.locator(".sched-list-date").inner_text()
+        box = current.bounding_box()
+        assert box is not None and 0 <= box["y"] < PHONE["height"], box
+        chosen = page.locator("#view .sched-nav a[aria-current=true]", has_text="Overview")
+        assert chosen.count() == 1
+        _fits(page, "month list")
+        _clean(page, "month list")
 
-        # Opening another week closes this one; its days come, the closed one lets go.
-        other = page.locator("#view details.sched-ov-week").nth(2)
-        other.locator("summary").tap()
-        other.locator(".sched-grid.is-week .sched-cell").first.wait_for(timeout=20000)
-        assert page.locator("#view details.sched-ov-week[open]").count() == 1
-        assert current.get_attribute("open") is None
-        assert current.locator(".sched-cell").count() == 0
-        assert page.locator("#view #sched-week-title").count() == 1
+        # Today scrolls back to today, also when the address already says today.
+        page.evaluate("window.scrollTo(0, 0)")
+        page.locator("[data-sched-today]").tap()
+        page.wait_for_function(
+            """(day) => { const r = document.querySelector(`.sched-list-day[data-day="${day}"]`)
+              .getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 40; }""",
+            arg=today.isoformat(),
+        )
 
-        # Overview's mini calendar picks a year.
-        page.locator(PICKER).tap()
-        page.locator(POPUP).wait_for()
-        assert page.locator(PICKER).get_attribute("aria-expanded") == "true"
-        _fits(page, "year picker")
-        last_year = today.year - 1
-        page.locator(f'{POPUP} [data-year="{last_year}"]').tap()
-        page.wait_for_function(f"() => location.hash.includes('date={last_year}-01-01')")
-        page.locator(
-            f'#view details.sched-ov-week[open][data-week="{_monday(date(last_year, 1, 1))}"]'
-        ).wait_for(timeout=20000)
+        # Week + Overview: that week as a list, with the week's text from the plan on top.
+        page.locator("#view .sched-nav a", has_text="Week").first.tap()
+        page.wait_for_function(
+            "() => location.hash.includes('view=week') && location.hash.includes('list=1')"
+        )
+        page.wait_for_function(
+            "() => document.querySelectorAll('#view .sched-list-day').length === 7"
+            " && document.querySelector('#view [data-week-text]')",
+            timeout=20000,
+        )
+        text = page.locator("#view [data-week-text]")
+        assert "Base" in text.inner_text() and "Load week" in text.inner_text(), text.inner_text()
+        _fits(page, "week list")
+        _clean(page, "week list")
+
+        # The calendar remembers the last view: without a view in the address, the week list.
+        page.goto(f"{base}/#/schedule")
+        page.locator("#view .sched-day-list > .sched-list-day").nth(6).wait_for(timeout=20000)
+        assert page.locator("#view .sched-day-list > .sched-list-day").count() == 7
+        # Back to the grid: the week grid keeps the week's text on top.
+        page.locator("#view .sched-nav a", has_text="Grid").tap()
+        page.locator("#view .sched-grid.is-week .sched-cell").nth(6).wait_for(timeout=20000)
+        assert page.locator("#view [data-week-text]").count() == 1
+        assert "list=1" not in _hash(page)
+        # The former Overview address (a year of weeks) opens the month as a list.
+        page.goto(f"{base}/#/schedule?view=overview&date={this_week}")
+        page.locator("#view .sched-day-list > .sched-list-day").first.wait_for(timeout=20000)
+        assert page.locator("#view .sched-day-list > .sched-list-day").count() >= 28
 
         # Month view: a month jump, then Escape closes with the focus back on the button.
         page.goto(f"{base}/#/schedule?view=month&date={today.isoformat()}")
         page.locator(f"{PICKER}[data-date-pick=month]").wait_for(timeout=20000)
+        page.locator("#view .sched-grid[role=group]:not(.is-week)").wait_for(timeout=20000)
         page.locator(PICKER).tap()
         page.locator(POPUP).wait_for()
         _fits(page, "month picker")

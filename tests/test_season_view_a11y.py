@@ -1,8 +1,9 @@
 """The plan revisions at the bottom of Build a plan and the calendar's "gepland, kan nog
 wijzigen" (#229 phase 4, #247): below the form closed rows with a one-line summary, one open
-at a time (revisions, plan against done, download); a revision opened from its link (also
-the former Season address) with the per-week diff, commented on and undone by keyboard
-only, axe clean, no sideways scroll on a phone. A throwaway portal with synthetic data."""
+at a time (revisions, download; plan against done is Training → Plan against done, #424); a
+revision opened from its link (also the former Season address) with the per-week diff,
+commented on and undone by keyboard only, axe clean, no sideways scroll on a phone. A
+throwaway portal with synthetic data."""
 
 import json
 from datetime import timedelta
@@ -113,7 +114,11 @@ def test_the_season_view_by_keyboard(runtime):
         download = page.locator("[data-plan-download]")
         download.wait_for(timeout=20000)
         page.locator("[data-plan-revisions]").wait_for(timeout=20000)
-        assert not page.locator("[data-builder-more] details[name='builder-more'][open]").count()
+        # (The rows come in before the form now; let the page settle first.)
+        page.wait_for_function(
+            "() => !document.querySelector("
+            "\"[data-builder-more] details[name='builder-more'][open]\")"
+        )
         assert not download.get_by_role("link", name="Excel").is_visible()
         download.locator(":scope > summary").focus()
         page.keyboard.press("Enter")
@@ -123,14 +128,15 @@ def test_the_season_view_by_keyboard(runtime):
         page.keyboard.press("Enter")
         page.wait_for_function("() => !document.querySelector('[data-plan-download]').open")
         assert revisions.get_attribute("open") is not None
-        # Plan against done draws its chart when its row opens (a closed row has no width).
-        trend = page.locator("[data-plan-trend-row]")
-        if trend.count():
-            trend.locator(":scope > summary").focus()
-            page.keyboard.press("Enter")
-            trend.locator(".planning-trend :is(canvas, svg)").first.wait_for()
-            assert revisions.get_attribute("open") is None
+        # Plan against done is no longer below the form: it is Training → Plan against done.
+        assert not page.locator("[data-plan-trend-row], .planning-trend").count()
         assert not run_axe(page)
+        page.goto(f"{base}/#/zones/plan")
+        page.locator("[data-plan-done], #view .empty-state").first.wait_for()
+        if page.locator("[data-plan-done]").count():
+            page.locator("[data-plan-done] .planning-trend :is(canvas, svg)").first.wait_for()
+        violations = run_axe(page)
+        assert not violations, json.dumps(violations, indent=2)
         # The calendar a few weeks on: the sessions there are planned, but can still change.
         later = (_next_monday(today) + timedelta(weeks=4, days=1)).isoformat()
         page.goto(f"{base}/#/schedule?view=week&date={later}")
