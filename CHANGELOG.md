@@ -13,6 +13,12 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Events: saving a change to an event (its kind, say) no longer makes it repeat every week
+  by itself. Changing or deleting one date of a repeating event now asks, like a phone
+  calendar, "This event only" or "All future events", and each saves at once with Undo;
+  deleting only one date works again in Dutch. A day in the Calendar shows its events, and
+  one opens on Events as that date. In Calendar → Overview, **Today** brings this week back
+  into view.
 - Settings → System has a Localisation heading: pick your region (Netherlands, United
   States, United Kingdom or Germany/Europe) and dates, times, the first day of the week,
   numbers, distances, pace, elevation, weather, weight and height follow it. Each part can be

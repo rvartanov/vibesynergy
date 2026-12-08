@@ -4821,7 +4821,6 @@
  "{n} changes made": "{n} wijzigingen gedaan",
  "Comment": "Reageren",
  "Undo everything from this answer": "Alles uit dit antwoord ongedaan maken",
- "All dates": "Alle datums",
  "Ask the AI coach": "Vraag de AI-coach",
  "Ask the AI coach for the workout of {date}": "Vraag de AI-coach om de training van {date}",
  "Change {date}": "{date} wijzigen",
@@ -4848,13 +4847,10 @@
  "Next dates": "Volgende datums",
  "On a date": "Op een datum",
  "On which days": "Op welke dagen",
- "Only this date": "Alleen deze datum",
  "Pick at least one day.": "Kies minstens één dag.",
  "Repeat": "Herhalen",
  "Takes {n} min": "Duurt {n} min",
  "The repeat ends before the first date.": "Het herhalen stopt voor de eerste datum.",
- "This and later dates": "Deze en latere datums",
- "Which dates": "Welke datums",
  "Workout made: {name}. It goes to your watch with the plan.": "Training gemaakt: {name}. Hij gaat met het schema naar je horloge.",
  "made": "gemaakt",
  "next {date}": "volgende {date}",
@@ -4965,5 +4961,10 @@
  "The region sets how dates, times, numbers and units look; values are kept in metric. The language sets the portal's texts and the Dashboard's advice; alert emails use it too (English when it follows the browser).": "De regio bepaalt hoe datums, tijden, getallen en eenheden eruitzien; waarden blijven metrisch bewaard. De taal bepaalt de teksten van het portaal en het advies op het Dashboard; ook meldingsmails gebruiken haar (Engels als ze de browser volgt).",
  "Theme": "Thema",
  "Events": "Evenementen",
- "Your races and the other events your plan takes into account.": "Je wedstrijden en de andere evenementen waar je plan rekening mee houdt."
+ "Your races and the other events your plan takes into account.": "Je wedstrijden en de andere evenementen waar je plan rekening mee houdt.",
+ "This event only": "Alleen deze",
+ "All future events": "Deze en alle volgende",
+ "This event repeats. Delete only this date, or this date and all future ones?": "Dit evenement herhaalt zich. Alleen deze datum verwijderen, of deze en alle volgende?",
+ "This event repeats. Save the change for this date only, or for this date and all future ones?": "Dit evenement herhaalt zich. De wijziging alleen voor deze datum opslaan, of voor deze en alle volgende?",
+ "Open {name} in Events": "{name} openen in Evenementen"
 }
