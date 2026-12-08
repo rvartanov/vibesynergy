@@ -1588,19 +1588,20 @@ def _workout(ctx: Context, case: Any, s: dict[str, Any]) -> list[Failure]:
     text = "\n".join([parsed.intro, *self_contained.cues(parsed.steps)])
     if self_contained.references(text):
         out.append(_fail("workout.self_contained", case, where, self_contained.references(text)[0]))
-    if s["sport"] in ("strength", "core", "mobility"):
+    # One check with the plan writes' refusal and the delivery (#445).
+    gap = garmin_strength.watch_gap(s["sport"], s.get("description"))
+    if s["sport"] in garmin_strength.BLOCK_FAMILIES:
         try:
             garmin_strength.check_description(s.get("description"))
-            block = garmin_strength.parse_block(s.get("description"))
-            if block is None:
-                out.append(_fail("workout.watch", case, where, "no [garmin] exercise block"))
+            if gap:
+                out.append(_fail("workout.watch", case, where, gap[:200]))
         except ValueError as exc:
             out.append(_fail("workout.watch", case, where, str(exc)[:200]))
         return out
     if s.get("fixed") or s["sport"] not in ENDURANCE:
         return out
     sport = s["sport"]
-    if parsed.unparsed or not parsed.steps:
+    if parsed.unparsed or gap:
         out.append(
             _fail(
                 "workout.parses",

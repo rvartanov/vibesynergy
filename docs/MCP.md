@@ -1358,6 +1358,14 @@ Create or change one session.
   (`workout.template`); `name` and `sport` default to the template's. A session whose text
   is exactly a template's workout under the template's name is recognised and recorded too.
   Only such sessions are rebuilt by `vibesynergy_workout_rerender`.
+- Refused (#445), before anything is stored or proposed, when the session would not reach
+  the watch: a strength, core or mobility session (`WeightTraining`, `Yoga`, ...) without a
+  valid `[garmin]` block (exercise lines, or one group-class line such as
+  `pilates "Pilatesles"`), or a run, ride or swim (also `TrailRun`, `MountainBikeRide`,
+  `GravelRide`) without steps the plan can read. The error names what is missing and what to
+  add (or a `template_id`), and points at the KB article `intervals-icu-workout-authoring`;
+  write it again with the block or steps. The same refusal holds for every plan write (portal
+  edit, chat change, revision, replan).
 - Returns: `session_id`, `version`, `findings` (the plan checks on the week it touched, see
   `vibesynergy_plan_check`; information, never a refusal).
 

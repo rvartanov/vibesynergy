@@ -469,7 +469,7 @@ def test_a_mobility_yoga_or_pilates_activity_does_a_planned_mobility_session(
         day=day,
         name="Kracht",
         sport="WeightTraining",
-        description="- 40m",
+        description='[garmin]\nSQUAT/GOBLET_SQUAT sets=2 reps=15 rest=75s "Goblet squat"\n\n- 40m',
         reason="r",
         author="athlete",
     )

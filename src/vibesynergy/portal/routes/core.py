@@ -648,14 +648,30 @@ def register(kit: PortalKit) -> None:
     @router.post("/garmin/deliver_now")
     def garmin_deliver_now():
         """ "Try again" on the horizon card (#232): copy the plan to intervals.icu and deliver
-        to Garmin now instead of at the next run. Both jobs are queued, once."""
+        to Garmin now instead of at the next run. Both jobs are queued, once. ``sessions``
+        says per session of the horizon what that does (#445): unchanged, sending, or not
+        sent and why."""
+        from vibesynergy.portal import prefs
         from vibesynergy.query import garmin_strength, plan_model
 
         mirror = plan_model.mirror_soon(rt.jobs)
         garmin = rt.jobs.enqueue(
             garmin_strength.JOB, {}, dedupe_key=garmin_strength.JOB, priority=5
         )
-        return envelope({"queued": True, "jobs": {"mirror": mirror, "garmin": garmin}})
+        stored = prefs.load(settings.data_dir)
+        try:
+            sessions = garmin_strength.send_report(
+                engine,
+                today(),
+                tuple(stored.get("garmin_delivery") or ()),
+                prefs.horizon_days(settings.data_dir) - 1,
+                garmin_strength.marks_from(stored),
+            )
+        except Exception:  # the jobs are queued; the report is extra
+            sessions = None
+        return envelope(
+            {"queued": True, "jobs": {"mirror": mirror, "garmin": garmin}, "sessions": sessions}
+        )
 
     @router.get("/releases/news")
     def release_news_route(request: Request) -> dict[str, Any]:

@@ -796,10 +796,14 @@ def register(kit: ToolKit) -> None:
             raise ToolError("description (intervals.icu text) or template_id is required")
         if not name.strip():
             raise ToolError("name is required")
-        from vibesynergy.query import self_contained
+        from vibesynergy.query import garmin_strength, plan_model, self_contained
 
         try:  # before the gate, so an incomplete session is never stored as a proposal
             self_contained.refuse(description)
+            # A session of a delivered sport without its block or steps (#445).
+            garmin_strength.refuse_off_watch(
+                sport or plan_model.stored_sport(engine, session_id), description
+            )
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
         return _plan_write(
