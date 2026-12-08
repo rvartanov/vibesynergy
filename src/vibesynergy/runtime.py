@@ -40,6 +40,10 @@ class Runtime:
     def open(
         cls, settings: Settings, *, source_classes: Mapping[str, type[Source]] | None = None
     ) -> Runtime:
+        from vibesynergy.core import localisation
+
+        # Dates and units in mail, push and texts follow this install's choice (#436).
+        localisation.activate(settings)
         engine = db.create_db_engine(settings.db_path)
         raw = RawStore(engine, BlobStore(settings.blob_dir))
         registry = SourceRegistry(settings, source_classes, raw=raw)

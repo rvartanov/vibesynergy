@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Settings → System has a Localisation heading: pick your region (Netherlands, United
+  States, United Kingdom or Germany/Europe) and dates, times, the first day of the week,
+  numbers, distances, pace, elevation, weather, weight and height follow it. Each part can be
+  set on its own under Custom choices; language and time zone moved there too. Wind can now
+  also be shown in mph.
 - Calendar has a third view, Overview: the weeks of a year, each with its plan in one line;
   open a week to see its days, totals and the day you pick. One week is open at a time and
   this week opens first. Tap the month and year in the calendar's header to jump with a small

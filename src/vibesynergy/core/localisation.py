@@ -1,0 +1,252 @@
+"""Localisation (#436): one region choice that sets every display format and unit.
+
+A region (Netherlands, United States, United Kingdom, Germany/Europe) fills all parts:
+the date order, 12- or 24-hour time, the first day of the week, the decimal separator,
+distance (with pace and speed), elevation, temperature, wind, weight and height. Each part
+can then be set on its own ("custom"). Storage stays metric, ISO and UTC; these parts only
+change what is shown and entered.
+
+The choice is a portal preference (``localisation`` in ``portal-prefs.json``), so it applies
+at once on every device: ``{"region": "us", "custom": {"temperature": "c"}}``. Without one,
+the older ``[user]`` config keys still count: ``units = "imperial"`` means the United States,
+and a ``temperature`` or ``wind`` that differs from the region's default is a custom part.
+
+``core/user_datetime.py``, ``core/weather_units.py`` and the formatters below read the parts
+of the active install (:func:`activate`); the portal's twin is ``static/js/format.js``.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any
+
+REGIONS = ("nl", "us", "uk", "de")
+DEFAULT_REGION = "nl"
+PREF_KEY = "localisation"
+PREFS_FILE = "portal-prefs.json"  # portal/prefs.py FILE; read here so core needs no portal import
+
+# Every part with its allowed values.
+PARTS: dict[str, tuple[str, ...]] = {
+    "date_order": ("dmy", "mdy"),
+    "clock": ("24", "12"),
+    "week_start": ("mon", "sun"),
+    "decimal": ("comma", "point"),
+    "distance": ("km", "mi"),
+    "elevation": ("m", "ft"),
+    "temperature": ("c", "f"),
+    "wind": ("kmh", "ms", "kn", "bft", "mph"),
+    "weight": ("kg", "lb"),
+    "height": ("cm", "in"),
+}
+
+M_PER_MILE = 1609.344
+M_PER_FOOT = 0.3048
+KG_PER_LB = 0.45359237
+CM_PER_INCH = 2.54
+
+
+@dataclass(frozen=True)
+class Localisation:
+    region: str = DEFAULT_REGION
+    date_order: str = "dmy"
+    clock: str = "24"
+    week_start: str = "mon"
+    decimal: str = "comma"
+    distance: str = "km"
+    elevation: str = "m"
+    temperature: str = "c"
+    wind: str = "kmh"
+    weight: str = "kg"
+    height: str = "cm"
+
+    def parts(self) -> dict[str, str]:
+        return {k: v for k, v in asdict(self).items() if k != "region"}
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+# The parts each region fills. The UK keeps kg/cm (metric body measures are the norm there)
+# and the Celsius scale, with miles on the road.
+REGION_DEFAULTS: dict[str, Localisation] = {
+    "nl": Localisation(region="nl"),
+    "de": Localisation(region="de"),
+    "uk": Localisation(region="uk", decimal="point", distance="mi", wind="mph"),
+    "us": Localisation(
+        region="us",
+        date_order="mdy",
+        clock="12",
+        week_start="sun",
+        decimal="point",
+        distance="mi",
+        elevation="ft",
+        temperature="f",
+        wind="mph",
+        weight="lb",
+        height="in",
+    ),
+}
+
+
+def region_defaults(region: str) -> Localisation:
+    return REGION_DEFAULTS.get(region, REGION_DEFAULTS[DEFAULT_REGION])
+
+
+def validate(value: Any) -> dict[str, Any]:
+    """The stored preference: a known region and only known custom parts and values."""
+    if not isinstance(value, dict):
+        raise ValueError("localisation: an object with region and custom")
+    region = value.get("region", DEFAULT_REGION)
+    if region not in REGIONS:
+        raise ValueError(f"localisation: region must be one of {REGIONS}")
+    custom = value.get("custom") or {}
+    if not isinstance(custom, dict):
+        raise ValueError("localisation: custom must be an object")
+    clean: dict[str, str] = {}
+    for part, choice in custom.items():
+        if part not in PARTS or choice not in PARTS[part]:
+            raise ValueError(f"localisation: unknown part or value {part}={choice!r}")
+        if getattr(region_defaults(region), part) != choice:
+            clean[part] = choice
+    return {"region": region, "custom": clean}
+
+
+def legacy(units: str = "metric", temperature: str = "c", wind: str = "kmh") -> dict[str, Any]:
+    """The preference the older ``[user]`` keys stand for, when none is stored yet."""
+    region = "us" if units == "imperial" else DEFAULT_REGION
+    base = region_defaults(region)
+    custom = {}
+    if temperature in PARTS["temperature"] and temperature != base.temperature:
+        custom["temperature"] = temperature
+    if wind in PARTS["wind"] and wind != base.wind:
+        custom["wind"] = wind
+    return {"region": region, "custom": custom}
+
+
+def resolve(stored: Any = None, *, units="metric", temperature="c", wind="kmh") -> Localisation:
+    """All parts: the region's defaults with the custom parts over them."""
+    try:
+        chosen = validate(stored) if stored is not None else legacy(units, temperature, wind)
+    except ValueError:
+        chosen = legacy(units, temperature, wind)
+    return replace(region_defaults(chosen["region"]), **chosen["custom"])
+
+
+def for_settings(settings: Any) -> Localisation:
+    """The install's localisation: the stored preference, else the ``[user]`` config keys."""
+    return resolve(
+        _stored(Path(settings.data_dir)),
+        units=getattr(settings, "units", "metric"),
+        temperature=getattr(settings, "temperature", "c"),
+        wind=getattr(settings, "wind", "kmh"),
+    )
+
+
+def for_portal(settings: Any) -> dict[str, Any]:
+    """All parts for the portal, and whether a region was ever chosen: until then the
+    decimal separator follows the language, as before #436."""
+    return {
+        **for_settings(settings).to_dict(),
+        "chosen": _stored(Path(settings.data_dir)) is not None,
+    }
+
+
+def _stored(data_dir: Path) -> Any:
+    try:
+        prefs = json.loads((data_dir / PREFS_FILE).read_text())
+    except (OSError, ValueError):
+        return None
+    return prefs.get(PREF_KEY) if isinstance(prefs, dict) else None
+
+
+# The install whose parts the formatters use when no explicit one is passed. One install
+# serves one athlete; the portal, the worker and the MCP server each activate it on start.
+_active: Any = None
+_cache: tuple[float, Localisation] | None = None
+
+
+def activate(settings: Any) -> None:
+    global _active, _cache
+    _active, _cache = settings, None
+
+
+def active() -> Localisation:
+    """The active install's parts (re-read when the preference file changes); NL without one."""
+    global _cache
+    if _active is None:
+        return REGION_DEFAULTS[DEFAULT_REGION]
+    try:
+        stamp = (Path(_active.data_dir) / PREFS_FILE).stat().st_mtime
+    except OSError:
+        stamp = 0.0
+    if _cache is None or _cache[0] != stamp:
+        _cache = (stamp, for_settings(_active))
+    return _cache[1]
+
+
+def _loc(loc: Localisation | None) -> Localisation:
+    return loc if loc is not None else active()
+
+
+# Numbers and units ------------------------------------------------------------------------
+
+
+def number(value: float, digits: int = 0, loc: Localisation | None = None) -> str:
+    """'1.234,5' (comma decimal) or '1,234.5' (point decimal)."""
+    text = f"{value:,.{digits}f}"
+    if _loc(loc).decimal == "comma":
+        text = text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+    return text
+
+
+def distance(metres: float, loc: Localisation | None = None, digits: int | None = None) -> str:
+    """'12,30 km' or '7.64 mi'."""
+    loc = _loc(loc)
+    amount = metres / M_PER_MILE if loc.distance == "mi" else metres / 1000
+    if digits is None:
+        digits = 2 if amount < 100 else 1
+    return f"{number(amount, digits, loc)} {loc.distance}"
+
+
+def pace(metres_per_second: float, loc: Localisation | None = None) -> str:
+    """Running pace: '5:12/km' or '8:22/mi'."""
+    loc = _loc(loc)
+    if metres_per_second <= 0:
+        return "-"
+    per = M_PER_MILE if loc.distance == "mi" else 1000
+    total = round(per / metres_per_second)
+    return f"{total // 60}:{total % 60:02d}/{loc.distance}"
+
+
+def speed(metres_per_second: float, loc: Localisation | None = None) -> str:
+    """'25,2 km/h' or '15.7 mph'."""
+    loc = _loc(loc)
+    if loc.distance == "mi":
+        return f"{number(metres_per_second * 3600 / M_PER_MILE, 1, loc)} mph"
+    return f"{number(metres_per_second * 3.6, 1, loc)} km/h"
+
+
+def elevation(metres: float, loc: Localisation | None = None) -> str:
+    """'120 m' or '394 ft'."""
+    loc = _loc(loc)
+    if loc.elevation == "ft":
+        return f"{number(metres / M_PER_FOOT, 0, loc)} ft"
+    return f"{number(metres, 0, loc)} m"
+
+
+def weight(kg: float, loc: Localisation | None = None) -> str:
+    """'72,4 kg' or '159.6 lb'."""
+    loc = _loc(loc)
+    if loc.weight == "lb":
+        return f"{number(kg / KG_PER_LB, 1, loc)} lb"
+    return f"{number(kg, 1, loc)} kg"
+
+
+def height(cm: float, loc: Localisation | None = None) -> str:
+    """'180 cm' or '71 in'."""
+    loc = _loc(loc)
+    if loc.height == "in":
+        return f"{number(cm / CM_PER_INCH, 0, loc)} in"
+    return f"{number(cm, 0, loc)} cm"
