@@ -48,8 +48,8 @@ def test_an_exercise_shows_its_pictures_on_a_phone(runtime, monkeypatch, scheme)
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/schedule?view=week&date={DAY.isoformat()}")
-        workouts = page.locator("details.sched-details")
+        page.goto(f"{base}/#/schedule?view=week&list=1&date={DAY.isoformat()}")
+        workouts = page.locator("details.wv-workout")
         workouts.first.wait_for(timeout=15000)
         strength = workouts.filter(has=page.locator('[data-exercise-code="SQUAT/GOBLET_SQUAT"]'))
         _tap(strength.locator(":scope > summary"))
@@ -78,7 +78,7 @@ def test_an_exercise_shows_its_pictures_on_a_phone(runtime, monkeypatch, scheme)
         # The cue stays first; the pictures come before the steps.
         assert row.locator("[data-exercise-body]").inner_text().startswith("Let op:")
         assert page.evaluate(WIDTH) == PHONE["width"]
-        violations = page.evaluate(AXE, [".sched-details[open]", AXE_TAGS])
+        violations = page.evaluate(AXE, [".wv-workout[open]", AXE_TAGS])
         assert violations == [], violations
 
         # A row of an exercise this set has no picture for shows no empty box.
@@ -174,8 +174,8 @@ def test_a_shipped_picture_shows_on_a_phone(runtime, scheme) -> None:
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/schedule?view=week&date={DAY.isoformat()}")
-        workouts = page.locator("details.sched-details")
+        page.goto(f"{base}/#/schedule?view=week&list=1&date={DAY.isoformat()}")
+        workouts = page.locator("details.wv-workout")
         workouts.first.wait_for(timeout=15000)
         strength = workouts.filter(has=page.locator('[data-exercise-code="SQUAT/GOBLET_SQUAT"]'))
         _tap(strength.locator(":scope > summary"))
@@ -203,7 +203,7 @@ def test_a_shipped_picture_shows_on_a_phone(runtime, scheme) -> None:
         link = figure.locator("figcaption a")
         assert link.get_attribute("href") == "https://creativecommons.org/licenses/by-sa/4.0/"
         assert page.evaluate(WIDTH) == PHONE["width"]
-        violations = page.evaluate(AXE, [".sched-details[open]", AXE_TAGS])
+        violations = page.evaluate(AXE, [".wv-workout[open]", AXE_TAGS])
         assert violations == [], violations
         assert errors == []
         browser.close()

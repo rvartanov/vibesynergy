@@ -144,8 +144,8 @@ def test_a_weights_source_is_only_in_the_open_row(runtime) -> None:
         context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
         context.add_init_script(axe_script())
         page = context.new_page()
-        page.goto(f"{base}/#/schedule?view=week&date={DAY.isoformat()}")
-        workout = page.locator("details.sched-details")
+        page.goto(f"{base}/#/schedule?view=week&list=1&date={DAY.isoformat()}")
+        workout = page.locator("details.wv-workout")
         workout.first.wait_for(timeout=15000)
         workout.first.locator(":scope > summary").evaluate(
             "(el) => el.scrollIntoView({block: 'center'})"
@@ -167,6 +167,6 @@ def test_a_weights_source_is_only_in_the_open_row(runtime) -> None:
         rows.nth(0).locator(":scope > summary").tap()
         assert rows.nth(0).locator(".exercise-source").is_visible()
         assert page.evaluate(WIDTH) == PHONE["width"]
-        violations = page.evaluate(AXE, [".sched-details[open]", AXE_TAGS])
+        violations = page.evaluate(AXE, [".wv-workout[open]", AXE_TAGS])
         assert violations == [], violations
         browser.close()
