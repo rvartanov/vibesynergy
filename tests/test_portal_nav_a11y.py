@@ -117,18 +117,22 @@ def test_homes_tabs_and_more(runtime) -> None:
             assert _current_tab(page) == "Evenementen", where
 
             # Training → Form took in the former Training analysis: its old address
-            # redirects, and Form has no second row. Performance and Complaints carry the
-            # menu name as their title.
+            # redirects. Form has a second row with Plan against done (#424). Performance and
+            # Complaints carry the menu name as their title.
             _open(page, base, "#/planning/analysis?sport=run")
             page.wait_for_function("() => location.hash === '#/zones/form?sport=run'")
             _wait_h1(page, "Vorm")
             assert _current_home(page) == "Training" and _current_tab(page) == "Vorm", where
-            assert not page.locator("nav.home-tabs .home-subtabs").count(), where
-            # Plan against done is a Training tab now (#424).
+            subtabs = page.locator("nav.home-tabs .home-subtabs a")
+            assert subtabs.all_inner_texts() == ["Vorm", "Plan tegenover gedaan"], where
+            # Plan against done is a page of Training → Form now (#424).
             _open(page, base, "#/zones/plan")
             _wait_h1(page, "Plan tegenover gedaan")
-            assert _current_home(page) == "Training", where
-            assert _current_tab(page) == "Plan tegenover gedaan", where
+            assert _current_home(page) == "Training" and _current_tab(page) == "Vorm", where
+            assert (
+                page.locator("nav.home-tabs .home-subtabs a[aria-current=page]").inner_text()
+                == "Plan tegenover gedaan"
+            ), where
             _open(page, base, "#/zones/bests")
             assert _h1(page) == "Prestaties" and _current_tab(page) == "Prestaties", where
             _open(page, base, "#/injuries")

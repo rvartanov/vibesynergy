@@ -1,5 +1,5 @@
-// Plan against done (#424, phase a): Training → Plan against done. How the weeks went
-// against the plan: one sentence first, then the planned and done hours per week as a chart
+// Plan against done (#424, phase a): Training → Form → Plan against done. How the weeks
+// went against the plan: one sentence first, then the planned and done hours per week as a chart
 // (done per sport in its own colour, the plan as a dashed outline, the share of the plan as
 // a line), and the numbers per week and phase under Details. It was a closed row below
 // Build a plan; a week in the table opens that week in the calendar. Data: the `trend` of

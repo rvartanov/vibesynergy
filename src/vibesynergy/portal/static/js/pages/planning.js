@@ -5,7 +5,7 @@
 // the form: the open drafts, closed rows for the latest plan revisions with Undo and Comment,
 // and the downloads. The former Week tab (#/planning) is gone (#424): its address opens the
 // calendar's week view, where the week's text now sits on top; plan against done is
-// Training → Plan against done (#/zones/plan). The former Season page (#/planning/season) is
+// Training → Form → Plan against done (#/zones/plan). The former Season page (#/planning/season) is
 // gone too: its address leads to Events, or with ?revision= to that revision on Build a plan.
 // The former Training analysis (#/planning/analysis) is part of Training → Form (#247);
 // the shell redirects its address there.

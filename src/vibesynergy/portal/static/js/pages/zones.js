@@ -14,8 +14,8 @@
 //
 // Performance: best efforts, the race predictions, the fitness markers and the power curve.
 //
-// Plan against done (#/zones/plan, #424): how the weeks went against the plan (plan_done.js);
-// it was a closed row below Plan → Build a plan.
+// Plan against done (#/zones/plan, #424), Form's second page: how the weeks went against the
+// plan (plan_done.js); it was a closed row below Plan → Build a plan.
 import { mountBests } from "../bests_block.js";
 import { formHtml, mountForm } from "../form_block.js";
 import { mountPredictions } from "../race_predictions.js";
@@ -222,7 +222,7 @@ async function renderForm(view, { query, meta, stale }) {
   bindZoneKind(body, choices.sport, data.zone_kinds || { hr: data.zones });
 }
 
-// Training → Plan against done (#424) ---------------------------------------------------------
+// Training → Form → Plan against done (#424) --------------------------------------------------
 
 async function renderPlanDone(view, { stale }) {
   document.title = `${t("Plan against done")} · ${t("Training")} · VibeSynergy`;

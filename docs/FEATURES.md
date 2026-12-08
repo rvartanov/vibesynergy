@@ -340,8 +340,8 @@ Details: [SOURCES.md](SOURCES.md).
   fitness markers (VO2max running and cycling, fitness age, `/api/fitness-markers`) and the
   power curve, closed until you open it because it reads every power file. One period
   choice sets the period of the best efforts, the markers and the power curve (#296).
-- **Training → Plan against done** (`#/zones/plan`, #424; it was a row below Plan → Build a
-  plan): how the weeks went against the plan in one sentence first, then a chart of the
+- **Training → Form → Plan against done** (`#/zones/plan`, #424; the second page of Form; it
+  was a row below Plan → Build a plan): how the weeks went against the plan in one sentence first, then a chart of the
   planned and done hours per week (done per sport in its colour, the plan as a dashed
   outline, the share of the plan as a line) and, under "Per week and phase", the numbers per
   week and per phase; a week opens that week in the calendar. A share link that shares the

@@ -256,7 +256,7 @@ function shareAllows(name, args = []) {
   if (page === "knowledge") return sharedPages.has("knowledge") || sharedPages.has("coach");
   if (page === "coach") return sharedPages.has("coach") && !["memory", "settings"].includes(args[0]);
   if (page === "planning") return PLANNING_SHARES.some((id) => sharedPages.has(id));
-  // Training → Plan against done is the plan's (#424).
+  // Training → Form → Plan against done is the plan's (#424).
   if (page === "zones" && args[0] === "plan") return PLANNING_SHARES.some((id) => sharedPages.has(id));
   // Training → Form took in the plan's former Training analysis (#247).
   if (page === "zones" && args[0] === "form") return sharedPages.has("zones") || PLANNING_SHARES.some((id) => sharedPages.has(id));

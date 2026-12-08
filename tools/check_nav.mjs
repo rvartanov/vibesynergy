@@ -14,7 +14,7 @@ const { HOMES, INSIGHT, REDIRECTS, START_PAGES, formQuery, layout, limitTo, loca
 assert.deepEqual(HOMES.map((h) => h.id), ["today", "plan", "training", "health", "coach"]);
 const tabs = (id) => HOMES.find((h) => h.id === id).tabs.map((x) => x.label);
 assert.deepEqual(tabs("today"), ["Today", "Diary"]);
-assert.deepEqual(tabs("plan"), ["Week", "Calendar", "Events", "Build a plan"]);
+assert.deepEqual(tabs("plan"), ["Calendar", "Events", "Build a plan"]); // Week went (#424)
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
 assert.deepEqual(tabs("health"), ["Recovery", "Sleep", "Body", "Complaints"]);
 assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Working method", "Log"]);
@@ -31,7 +31,7 @@ const spot = (name, args = []) => {
 };
 assert.equal(spot("dashboard"), "today/dashboard");
 assert.equal(spot("dashboard", ["2026-10-30"]), "today/dashboard");
-assert.equal(spot("planning"), "plan/planning");
+assert.equal(spot("planning"), "plan/schedule"); // the former Week tab opens the calendar (#424)
 assert.equal(spot("schedule"), "plan/schedule");
 assert.equal(spot("planning", ["events"]), "plan/events");
 assert.equal(spot("planning", ["season"]), "plan/events"); // the former Season page redirects (#247)
@@ -39,7 +39,8 @@ assert.equal(spot("planning", ["builder"]), "plan/builder");
 assert.equal(spot("planning", ["analysis"]), "training/form"); // redirected to Form (#247)
 assert.equal(spot("activity", ["123"]), "training/activities");
 assert.equal(spot("zones"), "training/zones");
-assert.equal(spot("zones", ["form"]), "training/form");
+assert.equal(spot("zones", ["form"]), "training/form/zones/form");
+assert.equal(spot("zones", ["plan"]), "training/form/zones/plan"); // Plan against done (#424)
 assert.equal(spot("zones", ["bests"]), "training/bests");
 assert.equal(spot("gear"), "training/gear");
 assert.equal(spot("diary"), "today/diary");
@@ -56,7 +57,8 @@ assert.equal(spot("sql"), "insight/sql");
 assert.equal(spot("settings", ["system"]), null);
 assert.equal(spot("inbox"), null);
 assert.ok(settingsRoute("coach", ["tasks"]) && settingsRoute("settings") && !settingsRoute("coach"));
-assert.equal(titleFor("planning"), "Week");
+assert.equal(titleFor("planning"), "Calendar");
+assert.equal(titleFor("zones", ["plan"]), "Plan against done");
 assert.equal(titleFor("zones", ["bests"]), "Performance");
 assert.equal(titleFor("zones", ["form"]), "Form");
 assert.equal(titleFor("coach", ["knowledge"]), "Knowledge");
