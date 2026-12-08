@@ -415,8 +415,12 @@ Details: [SOURCES.md](SOURCES.md).
   intervals.icu refuses its copy or is not set up; a session's sport is one of intervals.icu's
   types (`running` is stored as `Run`, an unknown sport is refused); the Planning page's
   "Are your workouts on your watch?" says per missing workout why (intervals.icu or Garmin did
-  not accept it, not sent yet), shows one changed minutes ago as on its way, and has **Try
-  again**; Settings → Sources → intervals.icu lists the sessions it did not accept, with
+  not accept it, not sent yet, or the session has no steps, with **Let the AI coach make the
+  steps**), shows one changed minutes ago as on its way, and has **Try again**, which says in
+  one line what it sent, what was already on the watch and what it could not send (the
+  reasons under Details); a plan write that would leave a session without its Garmin block or
+  steps is refused with what to add, and a session that lost them anyway keeps its earlier
+  workout on the watch instead of disappearing from it (#445); Settings → Sources → intervals.icu lists the sessions it did not accept, with
   the reason;
   a pool swim reaches the watch like one made in Garmin's own swim editor (#244): each step's
   intensity as Garmin's swim intensity (Easy, Moderate, Hard; which word is which comes from

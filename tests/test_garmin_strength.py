@@ -270,12 +270,30 @@ def test_delivers_once_and_replaces_only_its_own_workout(runtime) -> None:
     assert api.calls[:2] == [("unschedule", 10501), ("delete", 501)]
     assert api.calls[2] == ("upload", "⚡ Kracht AA 40'")
 
-    # The block removed: ours comes off the calendar.
+    # The block removed while the session stays (#445): ours stays on the watch until the
+    # session has valid content again, and the ledger says why. Never withdrawn silently.
     _event(runtime, {**EVENT, "description": "Anatomische adaptatie.\n\n- 40m free"})
     api.calls.clear()
     result = gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert (result["withdrawn"], result["kept"]) == (0, 1)
+    assert api.calls == []
+    row = _delivery(runtime)
+    assert (row["state"], row["scheduled_id"]) == ("no_steps", 10502)
+    assert row["last_error"] == gs.NO_BLOCK
+
+    # Valid again: the kept copy is replaced by the new one.
+    _event(runtime, {**EVENT, "description": BLOCK})
+    api.calls.clear()
+    gs.reconcile(runtime.engine, lambda: api, TODAY)
+    assert api.calls[:2] == [("unschedule", 10502), ("delete", 502)]
+    assert _delivery(runtime)["state"] == "delivered"
+
+    # The session leaves the plan (no longer a strength session): ours comes off.
+    _event(runtime, {**EVENT, "type": "Walk", "description": "Wandelen.\n\n- 40m free"})
+    api.calls.clear()
+    result = gs.reconcile(runtime.engine, lambda: api, TODAY)
     assert result["withdrawn"] == 1
-    assert api.calls == [("unschedule", 10502), ("delete", 502)]
+    assert api.calls == [("unschedule", 10503), ("delete", 503)]
     assert _delivery(runtime)["state"] == "withdrawn"
 
 
@@ -327,7 +345,7 @@ def test_an_athletes_own_workout_with_the_same_name_is_never_touched(runtime) ->
     assert touched_theirs() == []
 
     # The session leaves the plan: ours is withdrawn, theirs stays.
-    _event(runtime, {**EVENT, "description": "Anatomische adaptatie.\n\n- 40m free"})
+    _event(runtime, {**EVENT, "type": "Walk", "description": "Wandelen.\n\n- 40m free"})
     api.calls.clear()
     result = gs.reconcile(runtime.engine, lambda: api, TODAY)
     assert result["withdrawn"] == 1

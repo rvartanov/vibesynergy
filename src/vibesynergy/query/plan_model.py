@@ -695,6 +695,16 @@ def set_session(
     }
 
 
+def stored_sport(engine: Engine, session_id: str | None) -> str | None:
+    """The stored sport of a session, for a write that does not name it again."""
+    if not session_id:
+        return None
+    with engine.connect() as conn:
+        return conn.execute(
+            select(plan_session.c.sport).where(plan_session.c.id == session_id)
+        ).scalar()
+
+
 def session_row(
     engine: Engine,
     *,
@@ -721,6 +731,9 @@ def session_row(
     from vibesynergy.query import garmin_strength, gear_line, self_contained
 
     garmin_strength.check_description(description)  # a BlockError is a ValueError
+    # A session of a delivered sport without its block or steps never reaches the watch:
+    # refused with what to add, so a delivered workout is never lost silently (#445).
+    garmin_strength.refuse_off_watch(sport or stored_sport(engine, session_id), description)
     # A reference to another session with nameless steps: nothing on the watch (#192).
     self_contained.refuse(description)
     ident = session_id or f"{plan_id}:{day.isoformat()}:{slot or (sport or 'session').lower()}"

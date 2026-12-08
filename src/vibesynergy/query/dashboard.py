@@ -360,6 +360,8 @@ def _attention_block(
         message = tr(
             "Not on your Garmin yet: {title} ({day}).", title=item["title"], day=item["date"]
         )
+        if item.get("cause") == "no_steps":  # the Planning page asks the AI coach (#445)
+            message = tr("{title} ({day}):", title=item["title"], day=item["date"])
         attention.append(
             {
                 "level": "warning",

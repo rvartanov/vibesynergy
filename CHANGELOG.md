@@ -18,6 +18,11 @@ The short "What changed" the portal shows after an update is in
   repeat) is now a recovery step on the watch, not a running interval. Warm-up and
   cool-down stay one Press lap step. Which words mean easy is in the workout method
   article (`[group_training]`); adopted sessions are rebuilt on the next run.
+- Planned sessions no longer silently miss your watch: a plan change that would leave a
+  strength, mobility or core session without its exercises, or a run, ride or swim without
+  steps, is refused with what to add; a session that lost them anyway keeps its earlier
+  workout on your watch. "Are your workouts on your watch?" names such a session with a button
+  to let the AI coach make the steps, and **Try again** says what it sent (#445).
 - Events: saving a change to an event (its kind, say) no longer makes it repeat every week
   by itself. Changing or deleting one date of a repeating event now asks, like a phone
   calendar, "This event only" or "All future events", and each saves at once with Undo;
