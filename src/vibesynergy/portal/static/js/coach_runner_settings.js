@@ -34,6 +34,8 @@ const STATUS = {
   budget: N("Stopped: monthly limit reached"),
   skipped: N("Skipped"),
 };
+// The chip colour of a run's status on its task card.
+const TONE = { done: "good", running: "", failed: "warning", budget: "warning", skipped: "" };
 const REPORTS = ["morning", "evening", "weekly", "monthly", "block", "race", "thresholds", "kb"]; // on a clock
 const WITH_REPORT = [...REPORTS, "test", "injury", "checkin"]; // write a mailed report: rules, Test now, Send again
 const DAYS = [

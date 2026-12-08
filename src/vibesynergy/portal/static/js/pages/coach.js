@@ -1,7 +1,7 @@
 // The Coach page: Advice (coach notes, the active profile, daily and weekly reviews)
 // and the tabs Knowledge, Methods & rules, Memory, Change log and Settings.
 import { summarySpan } from "../accordion.js";
-import { get, post } from "../api.js";
+import { ApiError, get, post } from "../api.js";
 import { captureViewState, restoreViewState } from "../refresh_state.js";
 import { dayDateTime, esc, longDate, shortDay, sportName, userDateTime } from "../format.js";
 import { coachMemory, coachSettings } from "../coach_settings.js";
@@ -77,14 +77,18 @@ async function fillSettings(el, stale) {
     <section class="card" data-coach-runner aria-labelledby="coach-runner-title"><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>`;
   const settingsEl = el.querySelector("[data-coach-settings]");
   const runnerEl = el.querySelector("[data-coach-runner]");
-  const failed = (target) => {
+  // A part that fails says so in its own place and logs the cause; a server message is shown
+  // instead of the generic text, so a failure is never silent.
+  const failed = (target, error) => {
+    console.error("Coach settings part failed to load", error);
     if (!stale() && target.isConnected) {
-      target.innerHTML = `<div class="notice error" role="alert"><p>${esc(t("This part could not load right now."))}</p></div>`;
+      const text = error instanceof ApiError && error.message ? error.message : t("This part could not load right now.");
+      target.innerHTML = `<div class="notice error" role="alert"><p>${esc(text)}</p></div>`;
     }
   };
   await Promise.all([
-    coachSettings(settingsEl, stale).catch(() => failed(settingsEl)),
-    coachRunnerSettings(runnerEl, stale).catch(() => failed(runnerEl)),
+    coachSettings(settingsEl, stale).catch((error) => failed(settingsEl, error)),
+    coachRunnerSettings(runnerEl, stale).catch((error) => failed(runnerEl, error)),
   ]);
 }
 
