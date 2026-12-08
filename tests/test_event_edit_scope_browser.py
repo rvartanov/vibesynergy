@@ -1,7 +1,7 @@
 """Editing an event never adds a repeat, and a date of a repeating event is changed or
 deleted like in a phone calendar (#424): "Alleen deze" or "Deze en alle volgende", each with
 Undo. A date in the Calendar opens on Events as that date, and Vandaag in Calendar → Overview
-brings this week back into view. Axe clean, no sideways scroll at 375 px. A throwaway portal
+brings today back into view. Axe clean, no sideways scroll at 375 px. A throwaway portal
 with synthetic data."""
 
 import json
@@ -167,19 +167,18 @@ def test_a_date_of_a_repeating_event_and_the_calendar(runtime):
         assert new["date"] == third and new["start_time"] == "20:00"
         assert new["repeat"]["byday"] == [code]
 
-        # Calendar → Overview: Vandaag brings this week back, also when the address says today.
-        page.goto(f"{base}/#/schedule?view=overview&date={today.isoformat()}")
-        this_week = page.locator(".sched-ov-week[aria-current='date']")
-        this_week.wait_for()
-        page.locator(".sched-ov-week").last.locator("summary").click()
+        # Calendar → Overview (the month as a list, #424): Vandaag brings today back into
+        # view, also when the address already says today.
+        page.goto(f"{base}/#/schedule?view=month&list=1&date={today.isoformat()}")
+        today_row = page.locator(".sched-list-day[aria-current='date']")
+        today_row.wait_for()
         page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-        assert not this_week.evaluate("d => d.open")
         page.locator("[data-sched-today]").click()
         page.wait_for_function(
-            "() => document.querySelector(\".sched-ov-week[aria-current='date']\").open"
+            "() => { const r = document.querySelector(\".sched-list-day[aria-current='date']\")"
+            ".getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight - 40; }"
         )
-        top = this_week.evaluate("d => d.getBoundingClientRect().top")
-        assert 0 <= top < 400, top
+        assert page.evaluate("document.activeElement.matches('.sched-list-date')")
         assert not errors, errors
         context.close()
         browser.close()

@@ -1,7 +1,10 @@
-// Are the coming days on the watch? One place for the words the Planning page and the
-// inbox use (#232), the "no steps" line with its request to the AI coach (#445), and the
-// summary of "Try again" (#445).
+// Are the coming days on the watch? One place for the words the calendar's week view and
+// the inbox use (#232), the "no steps" line with its request to the AI coach (#445), the
+// summary of "Try again" (#445), and the card itself (watchCheckHtml, on the calendar's
+// current week since the Week tab went, #424).
 
+import { post } from "./api.js";
+import { shortText, summarySpan } from "./accordion.js";
 import { esc, longDate } from "./format.js";
 import { N, t } from "./i18n.js";
 
@@ -72,4 +75,61 @@ export function sendReportHtml(sessions) {
       .join("")}</ul></details>`
     : "";
   return `${esc(line)}${details}`;
+}
+
+// The card. Null without a plan or without a connected Garmin (the server leaves it out):
+// then there is nothing to check. Each missing session says why (#232), with the service's
+// own words under Details, and "Try again" sends the plan to intervals.icu and Garmin now and
+// says per session what it did (#445). A session without steps asks the AI coach for them
+// (#445). A session changed minutes ago is on its way: a quiet line, not something to check.
+function missingHtml(item) {
+  const details = item.error
+    ? `<details name="plan-missing"><summary>${esc(t("Details"))} ${summarySpan(shortText(item.error))}</summary><p class="sub">${esc(item.error)}</p></details>`
+    : "";
+  return `<li>${esc(missingText(item))}${askStepsHtml(item)}${details}</li>`;
+}
+
+/** "Are your workouts on your watch?": one line when all is well, else what to check. */
+export function watchCheckHtml(h, share) {
+  if (!h || h.has_plan === false) return "";
+  const rows = [
+    ...(h.missing || []).map(missingHtml),
+    ...(h.duplicates || []).map((i) => `<li>${esc(t("Twice on your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) }))}</li>`),
+    ...(h.outdated || []).map((i) => `<li>${esc(t("Old version on your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) }))}</li>`),
+    ...(h.fill?.behind
+      ? [`<li>${esc(h.fill.planned_through
+        ? t("Your plan runs only to {day}. Ask your AI coach to fill it up to {end}.", { day: longDate(h.fill.planned_through), end: longDate(h.through) })
+        : t("Nothing is planned for the coming days. Ask your AI coach to fill your plan up to {end}.", { end: longDate(h.through) }))}</li>`]
+      : []),
+  ];
+  const pending = (h.pending || []).map((i) => `<li>${esc(t("On its way to your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) }))}</li>`);
+  const ok = !rows.length;
+  const retry = !share && ((h.missing || []).length || (h.outdated || []).length)
+    ? `<p><button class="btn" type="button" data-garmin-retry>${esc(t("Try again"))}</button></p>
+      <div class="sub" role="status" data-garmin-retry-status></div>`
+    : "";
+  return `<section class="card plan-garmin" aria-labelledby="plan-garmin-title">
+    <h2 id="plan-garmin-title">${esc(t("Are your workouts on your watch?"))} <span class="chip ${ok ? "success" : "warning"}">${esc(ok ? t("Yes") : t("{n} to check", { n: rows.length }))}</span></h2>
+    ${ok ? `<p class="sub">${esc(t("Everything planned up to {day} is on your Garmin.", { day: longDate(h.through) }))}</p>` : `<p class="sub">${esc(t("VibeSynergy puts your planned workouts on your Garmin. This shows whether that worked for the coming days."))}</p><ul class="plain">${rows.join("")}</ul>`}
+    ${pending.length ? `<ul class="plain sub">${pending.join("")}</ul>` : ""}
+    ${retry}
+  </section>`;
+}
+
+/** "Try again": queue the copy to intervals.icu and the delivery to Garmin now. */
+export function bindWatchRetry(view) {
+  const button = view.querySelector("[data-garmin-retry]");
+  const status = view.querySelector("[data-garmin-retry-status]");
+  if (!button || !status) return;
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    status.textContent = t("Sending…");
+    try {
+      const done = await post("garmin/deliver_now", {});
+      status.innerHTML = sendReportHtml(done?.data?.sessions);
+    } catch {
+      status.textContent = t("Something went wrong. Try again.");
+    }
+    button.disabled = false;
+  });
 }

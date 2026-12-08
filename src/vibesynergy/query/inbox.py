@@ -135,7 +135,7 @@ def _group_trainings(engine: Engine, today: date, now: Any = None) -> list[dict[
             "minutes": p["minutes"],
             "past": p["past"],
             "same_day": p["same_day"],
-            "link": "#/planning",
+            "link": "#/schedule?view=week",
         }
         for p in group_training.waiting(engine, today, now)
         if p["state"] == "proposed"
@@ -172,7 +172,7 @@ def _plan_conflicts(rt: Any) -> list[dict[str, Any]]:
     from vibesynergy.query import plan_conflict
 
     return [
-        {"kind": "plan_conflict", **item, "link": "#/planning"}
+        {"kind": "plan_conflict", **item, "link": "#/schedule?view=week"}
         for item in plan_conflict.status(rt.engine, plan_conflict.limits(rt.settings))
     ]
 
@@ -249,7 +249,7 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
                         "title": item["title"],
                         "date": item["date"],
                         "cause": item.get("cause"),
-                        "link": "#/planning",
+                        "link": "#/schedule?view=week",
                     }
                 )
         if (guard.get("fill") or {}).get("behind"):
@@ -258,7 +258,7 @@ def _notices(rt: Any, today: date) -> list[dict[str, Any]]:
                     "kind": "horizon_behind",
                     "date": guard["fill"].get("planned_through") or guard["from"],
                     "end": guard["through"],
-                    "link": "#/planning",
+                    "link": "#/schedule?view=week",
                 }
             )
     except Exception:

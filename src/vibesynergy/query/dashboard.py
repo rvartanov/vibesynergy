@@ -303,7 +303,7 @@ def _plan_checks(engine: Engine, today: date, tr: Translator) -> list[dict[str, 
         log.warning("plan checks failed", exc_info=True)
         return []
     return [
-        {"level": "warning", "area": "plan", "message": text, "link": "#/planning"}
+        {"level": "warning", "area": "plan", "message": text, "link": "#/schedule?view=week"}
         for item in found
         if (text := _plan_check_text(item, tr))
     ]
@@ -383,7 +383,7 @@ def _attention_block(
                 "level": "warning",
                 "area": "plan",
                 "message": f"{message} {why}".strip(),
-                "link": "#/planning",
+                "link": "#/schedule?view=week",
             }
         )
     for item in guard["duplicates"]:
@@ -394,7 +394,7 @@ def _attention_block(
                 "message": tr(
                     "Twice on your Garmin: {title} ({day}).", title=item["title"], day=item["date"]
                 ),
-                "link": "#/planning",
+                "link": "#/schedule?view=week",
             }
         )
     for item in guard.get("outdated") or []:
@@ -407,7 +407,7 @@ def _attention_block(
                     title=item["title"],
                     day=item["date"],
                 ),
-                "link": "#/planning",
+                "link": "#/schedule?view=week",
             }
         )
     fill = guard.get("fill") or {}
@@ -427,7 +427,7 @@ def _attention_block(
                     day=through or guard["from"],
                     end=guard["through"],
                 ),
-                "link": "#/planning",
+                "link": "#/schedule?view=week",
             }
         )
     for g in gear or []:  # maintenance that is due

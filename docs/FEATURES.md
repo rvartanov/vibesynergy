@@ -199,7 +199,8 @@ Details: [SOURCES.md](SOURCES.md).
   shows HRV, sleep and resting heart rate against your usual and last night; Form shows form,
   fitness and fatigue against a week ago, the last six weeks with the projection to the races,
   the ramp rate and this week's load per sport, and the way to Training → Form (#230); This
-  week shows a bar per sport, the day strip, a new best of the last 12 months and Plan → Week;
+  week shows a bar per sport, the day strip, a new best of the last 12 months and the way to
+  this week in the calendar;
   Coming up shows seven days; The day in numbers shows the key numbers with 14-day sparklines,
   the timeline, other measurements, what you noted and what was
   measured today. A group training waiting for a decision is one line to Waiting for you.
@@ -339,6 +340,12 @@ Details: [SOURCES.md](SOURCES.md).
   fitness markers (VO2max running and cycling, fitness age, `/api/fitness-markers`) and the
   power curve, closed until you open it because it reads every power file. One period
   choice sets the period of the best efforts, the markers and the power curve (#296).
+- **Training → Form → Plan against done** (`#/zones/plan`, #424; the second page of Form; it
+  was a row below Plan → Build a plan): how the weeks went against the plan in one sentence first, then a chart of the
+  planned and done hours per week (done per sport in its colour, the plan as a dashed
+  outline, the share of the plan as a line) and, under "Per week and phase", the numbers per
+  week and per phase; a week opens that week in the calendar. A share link that shares the
+  plan shows it too.
 - **One period picker** (#296): every page with charts (Training → Form and Performance,
   Health → Recovery, Sleep, Body and Diary, Training → Activities, Insight → Metrics and
   Correlations) chooses its period with the same picker: 7 days, this week, 2 weeks, a
@@ -364,22 +371,29 @@ Details: [SOURCES.md](SOURCES.md).
   value, in the proposal and in the history; you can type it when you change a value.
   Running power differs between devices, so a run whose power comes from another source
   than your threshold says your power zones may not fit it.
-- **Calendar** (Plan → Calendar, `#/schedule`): month or week grid, sessions in their sport's
-  colour with their title (week: also time and distance; on a phone the week is a list of
-  days); without a view in the address a phone opens on the week and a laptop on the month
-  (#247). The day you pick shows the weather (°C/°F, wind in km/h, m/s, knots or Beaufort,
-  and where), what was done and what is planned, with Move and Skip, and what was skipped,
-  with Put back (#330: back exactly as it was; a past day, or a session changed or replaced
-  since, says why not); its measurements are on Today ("Open the day"). Every planned session of the season shows; one after the plan
-  horizon is marked "planned, can still change" (#229). A third view, **Overview**
-  (`#/schedule?view=overview`, #247), lists the weeks of one year: a closed week shows the
-  season's line for it (phase, kind, hours per sport, races and events; "no plan" when the
-  plan says nothing about it), an open week shows what the week view shows (its days, the
-  week's totals and the day you pick). One week is open at a time; this week opens and
-  scrolls into view. **Jump with the mini calendar**: the month and year in the calendar's
-  header open a small calendar with a month and a year choice and the month's grid. In
-  Month view "Go to …" jumps to the chosen month, in Week view a tap on a week row jumps to
-  that week, in Overview it picks the year. Escape or a tap outside closes it.
+- **Calendar** (Plan → Calendar, `#/schedule`): a month or a week, each as a grid or as a
+  list (#424). The grid shows sessions in their sport's colour with their title (week: also
+  time and distance; on a phone the week is a list of days). The calendar remembers the last
+  view (month or week, grid or list) on this device; without one a phone opens on the week
+  and a laptop on the month (#247). The day you pick shows the weather (°C/°F, wind in km/h,
+  m/s, knots or Beaufort, and where), what was done and what is planned, with Move and Skip,
+  and what was skipped, with Put back (#330: back exactly as it was; a past day, or a session
+  changed or replaced since, says why not); its measurements are on Today ("Open the day").
+  Every planned session of the season shows; one after the plan horizon is marked "planned,
+  can still change" (#229). **Overview** (`#/schedule?view=month&list=1`, #424) shows the
+  same span as one list by day: Month + Overview is the whole month, Week + Overview that
+  week, each day with its races and events, what was done and what is planned (with Move and
+  Skip). **Today** opens the span with today and scrolls to today, also when it is already
+  shown. The former Overview address (`view=overview`, a year of weeks) opens the month as a
+  list. **The week view** opens with the week's text from the plan (#424, it was the Week
+  tab): the week's number and title, its phase and kind, the focus (the first paragraph of the
+  week note), the targets per sport and the rest of the note folded. On this week it also
+  says whether your workouts are on your watch (one line when they are, the sessions to check
+  and Try again when not), and a line to Waiting for you when a group training waits.
+  **Jump with the mini calendar**: the month and year in the calendar's header open a small
+  calendar with a month and a year choice and the month's grid. In Month view "Go to …" jumps
+  to the chosen month, in Week view a tap on a week row jumps to that week. Escape or a tap
+  outside closes it.
 - **Events** (Plan → Events, `#/planning/events`, #247): your races and other events as an
   accordion, with their own drafts (see Races and "Races and events, added, changed and
   deleted"). Read-only on a share link.
@@ -387,21 +401,18 @@ Details: [SOURCES.md](SOURCES.md).
   with "Carry out all drafts together"; a race or event draft is edited on Events), then
   closed rows with a one-line summary, one open at a time: the latest plan revisions with
   cause, flags, the per-week before and after, "Herstellen" and "Commentaar geven" and the
-  AI coach's answers; plan against done over the weeks and phases (chart, and a table per
-  week and per phase; its line says how the weeks went against the plan); and the downloads
+  AI coach's answers; and the downloads
   (Excel, PDF, CSV, the coach booklet, and a link to the calendar subscription). A revision's
   notice and feed entry link to it (`#/planning/builder?revision=<id>`), which opens its row.
   Read-only on a share link. API: `GET /api/plan/season`.
-- **The former Season tab** (#247) is gone; its weeks are in Plan → Calendar → Overview. Its old
-  address keeps working: `#/planning/season?revision=<id>` opens that revision on Build a
-  plan, and `#/planning/season` without it opens Events (the links that pointed there, such
-  as the AI coach's and Undo links, were about races and events).
-- **Week** (Plan → Week, `#/planning`, #247): a week picker, the week against the plan per
-  sport and per workout, whether your workouts are on your watch (one line when they are, the
-  sessions to check and Try again when not), a line to Waiting for you when a group training
-  waits, and the coming days of the plan horizon: each planned session with its workout
-  details and Move or Skip, a skipped one with Put back (#330), and a "Waiting for you" mark
-  on a session a group training is waiting for.
+- **The former Season tab** (#247) is gone. Its old address keeps working:
+  `#/planning/season?revision=<id>` opens that revision on Build a plan, and
+  `#/planning/season` without it opens Events (the links that pointed there, such as the AI
+  coach's and Undo links, were about races and events).
+- **The former Week tab** (#424) is gone; Plan has the tabs Calendar · Events · Build a plan.
+  Its week is the calendar's week view, with the week's text on top. Its old address
+  (`#/planning`, also with `?week=<date>`) opens that week in the calendar; the alerts and
+  notices about the watch link there too. A share link without the calendar opens Events.
 - **Training plan**: the plan lives in VibeSynergy (weeks, phases, targets, sessions with
   steps) and every page, the advice and the AI coach read it there and only there; started in
   VibeSynergy (`vibesynergy plan create`) or copied once from intervals.icu
@@ -413,8 +424,8 @@ Details: [SOURCES.md](SOURCES.md).
   sport, with a mark in front of the name: one for all, ⚡ by default, one per workout type with multisport joining its sports' marks, or none) and to intervals.icu;
   Garmin delivery reads the plan itself, so a workout reaches the watch also when
   intervals.icu refuses its copy or is not set up; a session's sport is one of intervals.icu's
-  types (`running` is stored as `Run`, an unknown sport is refused); the Planning page's
-  "Are your workouts on your watch?" says per missing workout why (intervals.icu or Garmin did
+  types (`running` is stored as `Run`, an unknown sport is refused); the calendar's
+  "Are your workouts on your watch?" (on this week) says per missing workout why (intervals.icu or Garmin did
   not accept it, not sent yet, or the session has no steps, with **Let the AI coach make the
   steps**), shows one changed minutes ago as on its way, and has **Try again**, which says in
   one line what it sent, what was already on the watch and what it could not send (the

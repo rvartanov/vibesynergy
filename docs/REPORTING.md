@@ -14,9 +14,9 @@ Something doesn't work as it should. It's picked up when these are in it (the fo
 
 | Needed | Why | Example |
 |---|---|---|
-| What happened | To know what to look for | "Plan → Week shows an empty week" |
+| What happened | To know what to look for | "The calendar's week view shows an empty week" |
 | What you expected | Sometimes it works as designed | "My sessions for next week" |
-| Steps to make it happen again | Without them it can't be checked or fixed | "Open Plan → Week, go to next week" |
+| Steps to make it happen again | Without them it can't be checked or fixed | "Open Plan → Calendar, Week, go to next week" |
 | Version | Fixed already, or new? | `0.1.0-beta.0.44 · 1a2b3c4` (footer, or `vibesynergy version`) |
 | How it's installed | Container, uv or source behave differently | "Container on Docker Desktop" |
 | Computer and browser | Some bugs only show in one | "macOS 15, Safari 18" |

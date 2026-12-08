@@ -860,11 +860,11 @@ function weekLine(week, progress) {
 }
 
 // This week open (#247): the sentence and a bar per sport, the day strip, the sessions, a new
-// record and the way to Plan → Week.
+// record and the way to the week in Plan → Calendar (#424).
 function weekHtml(week, today, progress, shared) {
   if (failed(week)) return errorHtml();
   const records = `<div class="dash-week-records" data-week-records hidden></div>`;
-  const link = !shared || shared.has("planning") ? `<p class="sub"><a href="#/planning">${t("Plan → Week")}</a></p>` : "";
+  const link = !shared || shared.has("schedule") ? `<p class="sub"><a href="#/schedule?view=week">${t("This week in the calendar")}</a></p>` : "";
   // With a plan this week: per sport, goal against done and what is still planned.
   if (progress && !failed(progress) && progress.has_plan) {
     return `${weekProgressHtml(progress, { linkActivities: !shared || shared.has("activities") })}

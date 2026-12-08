@@ -380,7 +380,7 @@ def test_phone_dashboard_open_planned_row_stays_inside_card(tmp_path, monkeypatc
             # The same rows on the plan page and on the day page (they share the rendering):
             # each route must really hold an open-able workout row, open it, and stay inside.
             for route, selector in (
-                ("planning", "#view details.collapsible[name='plan-workouts']"),
+                ("planning", "#view details.collapsible[name='sched-workouts']"),
                 (f"day/{tomorrow.isoformat()}", "#view details.dash-workout"),
             ):
                 page.goto(f"{base}/#/{route}", wait_until="domcontentloaded")

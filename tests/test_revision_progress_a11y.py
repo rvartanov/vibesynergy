@@ -104,7 +104,7 @@ def test_a_running_revision_by_keyboard(rt):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
 
-        page.goto(f"{base}/#/planning")
+        page.goto(f"{base}/#/planning/events")
         header = page.locator("[data-revision-header]")
         header.get_by_text("Schema wordt herzien… (stap 1 van 3").wait_for(timeout=15000)
         assert header.get_attribute("role") == "status"

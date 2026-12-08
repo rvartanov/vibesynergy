@@ -17,6 +17,11 @@ The short "What changed" the portal shows after an update is in
   give) now counts as kept when its day has a planned session of its sport at about its
   length, also one the AI coach wrote for it. It is read from your events even without plan
   builder settings, and a day where you removed the event is not asked for. (#450)
+- Calendar (#424, phase a): Overview is now a list of the month or week you are looking at,
+  day by day, instead of a year of collapsible weeks; Today scrolls to today, and the
+  calendar remembers your last view. Plan → Week is gone: its week text (focus, targets,
+  note) and the watch check are on top of the calendar's week view, and old Week links open
+  that week. Plan against done moved to Training → Form → Plan against done.
 - Strength working weights in the portal (#448, part 4): Training → Performance has a form to
   enter a weight you know per exercise (kg or bodyweight, reps, how hard it felt, date) with
   the earlier entries below and what each exercise now starts from. In a strength session,
