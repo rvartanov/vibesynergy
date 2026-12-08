@@ -26,6 +26,7 @@ from vibesynergy.portal.api import (
     RaceForm,
     RacePriorityRequest,
     RaceRevert,
+    RaceWorkout,
     ResyncRequest,
     SqlRequest,
     UploadStart,
@@ -368,9 +369,12 @@ def register(kit: PortalKit) -> None:
 
         return envelope(
             {
-                "items": race_events.listing(engine, since=None if past else today()),
+                "items": race_events.listing(
+                    engine, since=None if past else today(), today=today()
+                ),
                 "kinds": list(race_events.KINDS),
                 "sports": list(race_events.SPORTS),
+                "session_sports": list(race_events.SESSION_SPORTS),
                 "today": today().isoformat(),
             }
         )
@@ -380,10 +384,9 @@ def register(kit: PortalKit) -> None:
         """Add a race or event."""
         from vibesynergy.query import race_events
 
+        values = request.model_dump(exclude={"scope"})
         return _race_write(
-            lambda: race_events.add(
-                engine, request.model_dump(), reason="added in the portal", author="portal"
-            )
+            lambda: race_events.add(engine, values, reason="added in the portal", author="portal")
         )
 
     @router.post("/races/revert")
@@ -402,22 +405,63 @@ def register(kit: PortalKit) -> None:
         """Change a race or event: every field as the form sends it."""
         from vibesynergy.query import race_events
 
-        values = request.model_dump()
-        values = {k: ("" if v is None else v) for k, v in values.items()}
+        values = request.model_dump(exclude={"scope"})
+        # A field the form leaves out keeps its value only for the repeat, the length and
+        # the workout (#424, not on every form); every other field is the form's.
+        keep = ("repeat", "duration_min", "session")
+        values = {k: ("" if v is None and k not in keep else v) for k, v in values.items()}
         return _race_write(
             lambda: race_events.change(
-                engine, race_id, values, reason="changed in the portal", author="portal"
+                engine,
+                race_id,
+                values,
+                reason="changed in the portal",
+                author="portal",
+                scope=request.scope,
+            )
+        )
+
+    @router.get("/races/{race_id}")
+    def races_one(race_id: str) -> Any:
+        """One race or event, or one date of a repeating event (``<series>@<date>``), with
+        all its values for the form (#424)."""
+        from vibesynergy.query import race_events
+
+        found = race_events.get(engine, race_id)
+        if found is None or found.get("deleted_at") is not None:
+            return JSONResponse(status_code=404, content={"error": "not found"})
+        item = race_events.public(found)
+        states = race_events.session_states(engine, [found])
+        if race_id in states:
+            item["session"] = states[race_id]
+        return envelope(item)
+
+    @router.post("/races/{race_id}/workout")
+    def races_workout(race_id: str, request: RaceWorkout) -> Any:
+        """Make the empty workout of an event by hand: a planned session on its day (#424)."""
+        from vibesynergy.query import race_events
+
+        return _race_write(
+            lambda: race_events.make_workout(
+                engine,
+                race_id,
+                name=request.name,
+                description=request.description,
+                author="portal",
+                sport=request.sport,
+                minutes=request.duration_min,
             )
         )
 
     @router.post("/races/{race_id}/delete")
-    def races_delete(race_id: str) -> Any:
-        """Delete a race or event; the answer's audit_id undoes it."""
+    def races_delete(race_id: str, scope: str | None = None) -> Any:
+        """Delete a race or event; the answer's audit_id undoes it. For one date of a
+        repeating event ``scope`` is one, following or all (#424)."""
         from vibesynergy.query import race_events
 
         return _race_write(
             lambda: race_events.delete(
-                engine, race_id, reason="deleted in the portal", author="portal"
+                engine, race_id, reason="deleted in the portal", author="portal", scope=scope
             )
         )
 

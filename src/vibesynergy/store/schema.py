@@ -1585,6 +1585,16 @@ race = Table(
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
     Column("deleted_at", UTCDateTime),
+    # A repeating event (#424, migration 0098, ``race_series``): ``repeat`` is its rule
+    # (RFC 5545 shaped), its dates are worked out when read. A date changed on its own is a
+    # row with ``series_id`` and ``occurrence`` (the date it replaces). ``duration_min``: how
+    # long it takes; ``session``: the workout that goes with it (sport and minutes until it
+    # is filled in).
+    Column("repeat", JSON),
+    Column("series_id", String, index=True),
+    Column("occurrence", Date),
+    Column("duration_min", Integer),
+    Column("session", JSON),
 )
 
 # Own settings per gear item, keyed by the gear ref ("strava:g123"): status

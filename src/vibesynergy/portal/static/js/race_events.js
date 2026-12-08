@@ -1,11 +1,15 @@
 // Races and events on Plan → Season (#91, #247): the races with a countdown and the
-// projected race-day form, the other events that matter to the plan (group training, camp,
-// holiday, not available), and one form to add, change or delete either. The server checks
-// it with the same function as the MCP (query/race_events.py), refuses a second copy of
-// one that is already there, and copies it to intervals.icu. A change that reshapes the
-// season plan (a new race or event, a delete, another date, priority, distance, sport or
-// kind) first shows a preview (#245, plan_preview.js): carry it out, keep it as a draft or
-// cancel. A change of the name, place, link, notes or times saves at once.
+// projected race-day form, the other events that matter to the plan (a training camp, a
+// challenge, a group training, a training you give, not available with its reason such as
+// a holiday, other), and one form to add, change or delete either. The kind picker says in
+// one line what the chosen kind does to the plan. The server checks it with the same
+// function as the MCP (query/race_events.py), refuses a second copy of one that is already
+// there, and copies it to intervals.icu. A race change that reshapes the season plan (a new
+// race, a delete, another date, priority, distance, sport or kind) first shows a preview
+// (#245, plan_preview.js): carry it out, keep it as a draft or cancel. An event that is no
+// race saves at once with undo and never changes the plan; after a camp, a challenge, a
+// group training or a time not available a quiet line offers to let the AI coach fit the
+// weeks around it (the chat opens with the request written out, not sent).
 // The list is an accordion (#247): each race or event is one closed row with its name and a
 // short summary; opening a row shows its details and its form, and only one is open at a
 // time. A new one opens with focus in its first field (the name). Opening another row while
@@ -14,8 +18,16 @@
 // kept in this tab (#266, dirty_forms.js): after a reload the card offers it back, until you
 // save, carry it out, keep it as a draft or cancel. Open drafts of races and events are
 // listed with the season's other drafts (season_view.js), which open them here.
+// An event can repeat and carry a workout (#424, event_repeat.js): the form asks name, kind,
+// date, time and duration first; Repeat and Workout are closed rows that open when asked
+// for. A repeating event is one row; opening it lists its next dates, each with Change (that
+// date's own form, with "Only this date", "This and later dates" or "All dates") and, for
+// an empty workout, Make one and Ask the AI coach. Deleting a repeating event from its own
+// row deletes all its dates, after the preview.
 import { get, post } from "./api.js";
 import { dropUnsaved, isDirty, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
+import { toggleChip } from "./chips.js";
+import { ADJUST_KINDS, SESSION_SPORT_LABELS, adjustLine, adjustText, askCoachText, readRepeat, readSession, repeatHtml, repeatText, scopeHtml, sessionHtml, sessionText, syncRepeat, syncSession } from "./event_repeat.js";
 import { esc, isNum, longDate, number, shortDay } from "./format.js";
 import { N, t } from "./i18n.js";
 import { zoneText } from "./form_block.js";
@@ -23,11 +35,23 @@ import { bindDrafts, changeProblem, draftsHtml, loadDrafts, outcomeText, preview
 
 const KIND_LABELS = {
   race: N("Race"),
-  group_training: N("Group training"),
   camp: N("Training camp"),
-  holiday: N("Holiday"),
+  tocht: N("Challenge"),
+  group_training: N("Group training"),
+  coaching_session: N("Coaching a session"),
   unavailable: N("Not available"),
   other: N("Other event"),
+};
+// What each kind does to the plan, in one line under the kind picker (the owner's words of
+// 07-12-2026). The numbers behind it are in the KB article event-kinds.
+const KIND_HINTS = {
+  race: N("Race: your plan builds up to it, with a taper and recovery."),
+  camp: N("Training camp: a lot of training in a few days; your weeks around it are adjusted to it."),
+  tocht: N("Challenge: no race, but a real effort; your week is adjusted to it."),
+  group_training: N("Group training: you train along in a group; it counts as a session of your week."),
+  coaching_session: N("Coaching a session: you are the coach; nothing moves, it counts as light load."),
+  unavailable: N("Not available: you are not planned on these days."),
+  other: N("Other event: a note in your calendar; your plan stays as it is."),
 };
 const SPORT_LABELS = {
   run: N("Running"),
@@ -38,7 +62,10 @@ const SPORT_LABELS = {
   duathlon: N("Duathlon"),
   other: N("Other sport"),
 };
-const FIELDS = ["kind", "name", "date", "end_date", "sport", "distance_km", "priority", "start_time", "goal_time", "location", "url", "notes"];
+const FIELDS = ["kind", "name", "date", "end_date", "sport", "distance_km", "priority", "start_time", "duration_min", "goal_time", "location", "url", "notes"];
+// One date of a repeating event: its id is the series' id, "@" and the date it stands for.
+const isOccurrence = (id) => /@\d{4}-\d{2}-\d{2}$/.test(id || "");
+const NEXT_DATES = 4; // the next dates an open repeating event lists
 
 function countdown(days) {
   if (days === 0) return t("Today");
@@ -60,8 +87,12 @@ export function raceSummary(item) {
   if (item.kind === "race") {
     return [shortDay(item.date), item.sport ? t(SPORT_LABELS[item.sport] || item.sport) : "", distanceText(item)].filter(Boolean).join(" · ");
   }
+  if (item.repeat) {
+    const next = item.next ? t("next {date}", { date: shortDay(item.next) }) : "";
+    return [repeatText(item.repeat), item.start_time, next].filter(Boolean).join(" · ");
+  }
   const when = item.end_date && item.end_date !== item.date ? `${shortDay(item.date)} – ${shortDay(item.end_date)}` : shortDay(item.date);
-  return `${t(KIND_LABELS[item.kind] || KIND_LABELS.other)} · ${when}`;
+  return [t(KIND_LABELS[item.kind] || KIND_LABELS.other), when, item.start_time].filter(Boolean).join(" · ");
 }
 
 // A closed row: the toggle (countdown for a race, name, priority, summary) and its empty
@@ -79,7 +110,7 @@ function rowHtml(item, today) {
 
 // What an open row shows above its form (or alone, in a shared view): the full date, the
 // projected race-day form, and the goal, place, link and notes.
-function detailsHtml(item, projected) {
+function detailsHtml(item, projected, readOnly = false) {
   const lines = [];
   if (item.end_date && item.end_date !== item.date) lines.push(t("{from} to {to}", { from: longDate(item.date), to: longDate(item.end_date) }));
   else lines.push([longDate(item.date), item.start_time].filter(Boolean).join(", "));
@@ -87,51 +118,93 @@ function detailsHtml(item, projected) {
   if (item.kind === "race" && p && isNum(p.tsb)) {
     lines.push(t("Projected race-day form: {zone} (fitness {ctl}, form {tsb})", { zone: zoneText(p.form_zone), ctl: number(p.ctl), tsb: `${p.tsb > 0 ? "+" : ""}${number(p.tsb)}` }));
   }
+  if (item.repeat) lines[0] = [repeatText(item.repeat), item.start_time].filter(Boolean).join(", ");
+  if (isNum(item.duration_min)) lines.push(t("Takes {n} min", { n: item.duration_min }));
   if (item.goal_time) lines.push(`${t("Goal time")}: ${item.goal_time}`);
   if (item.location) lines.push(`${t("Location")}: ${item.location}`);
   if (item.notes) lines.push(item.notes);
   const link = item.url && /^https?:\/\//.test(item.url) ? `<p class="sub"><a href="${esc(item.url)}" target="_blank" rel="noopener">${esc(t("Link"))}</a></p>` : "";
-  return `<div class="race-details">${lines.map((l) => `<p class="sub">${esc(l)}</p>`).join("")}${link}</div>`;
+  const dates = item.repeat ? datesHtml(item, readOnly) : "";
+  const workout = !item.repeat && item.session ? `<div class="event-workout"><p class="sub">${esc(t("Workout"))}: ${esc(sessionText(item.session))}</p>${readOnly ? "" : workoutActions(item)}</div>` : "";
+  return `<div class="race-details">${lines.map((l) => `<p class="sub">${esc(l)}</p>`).join("")}${link}${workout}${dates}</div>`;
+}
+
+// Make one and Ask the AI coach, on an empty workout of an event or of one date (#424).
+function workoutActions(item) {
+  if (item.session?.state !== "empty") return "";
+  const id = esc(item.id);
+  return `<p class="actions"><button class="btn small" type="button" data-workout-make="${id}" aria-label="${esc(t("Make the workout for {date}", { date: shortDay(item.date) }))}">${esc(t("Make one"))}</button>
+    <button class="btn small" type="button" data-workout-ask="${id}" aria-label="${esc(t("Ask the AI coach for the workout of {date}", { date: shortDay(item.date) }))}">${esc(t("Ask the AI coach"))}</button></p>
+    <div data-workout-slot="${id}"></div>`;
+}
+
+// The next dates of a repeating event: each with Change, and its workout when it has one.
+function datesHtml(item, readOnly) {
+  const next = (item.occurrences || []).filter((o) => o.date >= (item.next || o.date)).slice(0, NEXT_DATES);
+  if (!next.length) return "";
+  const rows = next.map((o) => {
+    const one = { ...item, ...o, repeat: null, session: o.session };
+    const facts = [o.start_time, o.changed ? t("changed") : "", o.session ? `${t("Workout")}: ${sessionText(o.session)}` : ""].filter(Boolean).join(" · ");
+    const change = readOnly ? "" : `<button class="btn small" type="button" data-occurrence-edit="${esc(o.id)}" aria-label="${esc(t("Change {date}", { date: shortDay(o.date) }))}">${esc(t("Change"))}</button>`;
+    return `<li><div><b>${esc(shortDay(o.date))}</b>${facts ? `<div class="sub">${esc(facts)}</div>` : ""}</div>
+      <div class="event-date-actions">${change}${readOnly ? "" : workoutActions(one)}</div></li>`;
+  }).join("");
+  return `<h4 class="event-dates-title">${esc(t("Next dates"))}</h4><ul class="plain event-dates">${rows}</ul>`;
 }
 
 function options(pairs, current) {
   return pairs.map(([value, label]) => `<option value="${esc(value)}"${value === (current ?? "") ? " selected" : ""}>${esc(label)}</option>`).join("");
 }
 
-function formHtml(item, kinds, sports, draftId = null) {
+function formHtml(item, kinds, sports, draftId = null, { sessionSports = [], scope = null } = {}) {
   const v = item || { kind: "race" };
+  const occurrence = isOccurrence(v.id);
   const km = isNum(v.distance_m) ? String(Math.round(v.distance_m / 10) / 100) : "";
-  const field = (name, label, input, { race = false, hint = "" } = {}) => `<div class="field"${race ? " data-race-only" : ""}>
+  const field = (name, label, input, { race = false, event = false, hint = "", attr = "" } = {}) => `<div class="field"${race ? " data-race-only" : ""}${event ? " data-event-only" : ""}${attr ? ` ${attr}` : ""}>
       <label for="race-${name}">${esc(label)}</label>${input}${hint ? `<p class="sub" id="race-${name}-hint">${esc(hint)}</p>` : ""}</div>`;
   const kindOptions = options(kinds.map((k) => [k, t(KIND_LABELS[k] || k)]), v.kind);
   const sportOptions = options([["", t("No sport")], ...sports.map((s) => [s, t(SPORT_LABELS[s] || s)])], v.sport || "");
   const priorityOptions = options([["", t("Not set")], ["A", "A"], ["B", "B"], ["C", "C"]], v.priority || "");
-  const heading = draftId ? t("Edit draft: {name}", { name: v.name || "" }) : item?.id ? t("Edit {name}", { name: item.name }) : t("Add a race or event");
-  return `<form class="race-form" data-dirty-key="race-event" data-hold-refresh data-race-form="${esc(v.id || "")}"${draftId ? ` data-draft-id="${esc(String(draftId))}"` : ""} novalidate aria-labelledby="race-form-title">
-    <h3 id="race-form-title"${item?.id ? ' class="visually-hidden"' : ""}>${esc(heading)}</h3>
+  const heading = draftId
+    ? t("Edit draft: {name}", { name: v.name || "" })
+    : occurrence
+      ? t("Edit {name} on {date}", { name: v.name || "", date: shortDay(v.date) })
+      : item?.id ? t("Edit {name}", { name: item.name }) : t("Add a race or event");
+  const repeating = Boolean(v.repeat?.byday?.length);
+  const deleteLabel = repeating ? t("Delete all dates") : t("Delete");
+  return `<form class="race-form" data-dirty-key="race-event" data-hold-refresh data-race-form="${esc(v.id || "")}"${draftId ? ` data-draft-id="${esc(String(draftId))}"` : ""}${occurrence ? " data-occurrence" : ""} novalidate aria-labelledby="race-form-title">
+    <h3 id="race-form-title"${item?.id && !occurrence ? ' class="visually-hidden"' : ""}>${esc(heading)}</h3>
     <div class="notice" data-race-leave role="group" aria-labelledby="race-leave-text" hidden>
       <p id="race-leave-text">${esc(t("You have unsaved changes here. Close without saving?"))}</p>
       <p class="actions"><button class="btn primary" type="button" data-race-leave-yes>${esc(t("Close without saving"))}</button>
       <button class="btn" type="button" data-race-leave-no>${esc(t("Keep editing"))}</button></p></div>
     <div class="race-form-grid">
-      ${field("name", t("Name"), `<input id="race-name" name="name" required maxlength="200" autocomplete="off" value="${esc(v.name || "")}">`)}
-      ${field("kind", t("What"), `<select id="race-kind" name="kind">${kindOptions}</select>`)}
+      ${field("name", t("Name"), `<input id="race-name" name="name" required maxlength="200" autocomplete="off" value="${esc(v.name || "")}">`, { attr: "data-name-field" })}
+      ${field("kind", t("What"), `<select id="race-kind" name="kind" aria-describedby="race-kind-hint">${kindOptions}</select>`, { hint: t(KIND_HINTS[v.kind] || KIND_HINTS.other) })}
       ${field("date", t("Date"), `<input id="race-date" name="date" type="date" required value="${esc(v.date || "")}">`)}
-      ${field("end_date", t("Last day (if more than one day)"), `<input id="race-end_date" name="end_date" type="date" value="${esc(v.end_date || "")}">`)}
+      ${field("start_time", t("Start time"), `<input id="race-start_time" name="start_time" type="time" value="${esc(v.start_time || "")}">`)}
+      ${field("duration_min", t("Duration (min)"), `<input id="race-duration_min" name="duration_min" type="number" inputmode="numeric" min="1" max="1440" step="5" value="${esc(isNum(v.duration_min) ? String(v.duration_min) : "")}">`, { event: true })}
+      ${field("end_date", t("Last day (if more than one day)"), `<input id="race-end_date" name="end_date" type="date" value="${esc(v.end_date || "")}">`, { attr: `data-end-date${repeating || occurrence ? " hidden" : ""}` })}
       ${field("sport", t("Sport"), `<select id="race-sport" name="sport">${sportOptions}</select>`)}
       ${field("distance_km", t("Distance (km)"), `<input id="race-distance_km" name="distance_km" type="number" inputmode="decimal" min="0.1" max="1000" step="0.01" value="${esc(km)}">`, { race: true })}
       ${field("priority", t("Priority"), `<select id="race-priority" name="priority" aria-describedby="race-priority-hint">${priorityOptions}</select>`, { race: true, hint: t("Your next A race is your main goal.") })}
-      ${field("start_time", t("Start time"), `<input id="race-start_time" name="start_time" type="time" value="${esc(v.start_time || "")}">`)}
       ${field("goal_time", t("Goal time"), `<input id="race-goal_time" name="goal_time" inputmode="numeric" placeholder="3:30:00" aria-describedby="race-goal_time-hint" value="${esc(v.goal_time || "")}">`, { race: true, hint: t("Hours, minutes and seconds, for example 3:30:00.") })}
+    </div>
+    <div class="event-rows" data-event-only>
+      ${occurrence ? "" : repeatHtml(v.repeat, v.date)}
+      ${sessionHtml(v.session, sessionSports)}
+    </div>
+    <div class="race-form-grid">
       ${field("location", t("Location"), `<input id="race-location" name="location" maxlength="200" value="${esc(v.location || "")}">`)}
       ${field("url", t("Link"), `<input id="race-url" name="url" type="url" maxlength="500" placeholder="https://" value="${esc(v.url || "")}">`)}
       ${field("notes", t("Notes"), `<textarea id="race-notes" name="notes" rows="2" maxlength="2000">${esc(v.notes || "")}</textarea>`)}
     </div>
+    ${occurrence ? scopeHtml(scope || "one") : ""}
     <p class="notice warning" data-race-error role="alert" hidden></p>
     <p class="actions">
       <button class="btn primary" type="submit">${esc(t("Save"))}</button>
       <button class="btn" type="button" data-race-cancel>${esc(t("Cancel"))}</button>
-      ${item?.id ? `<button class="btn" type="button" data-race-delete="${esc(item.id)}">${esc(t("Delete"))}</button>` : ""}
+      ${item?.id ? `<button class="btn" type="button" data-race-delete="${esc(item.id)}">${esc(deleteLabel)}</button>` : ""}
     </p>
   </form>`;
 }
@@ -150,7 +223,7 @@ function cardHtml(data, projected, readOnly, drafts = []) {
     ? `<p class="sub">${esc(t("Race-day form is a projection from the plan as it stands now."))}</p>`
     : "";
   return `<h2 id="plan-races-title">${esc(t("Races and events"))}</h2>
-    <p class="sub">${esc(readOnly ? t("Open one to see its details.") : t("Open one to see or change it. A change that reshapes your plan shows what it does first."))}</p>
+    <p class="sub">${esc(readOnly ? t("Open one to see its details.") : t("Open one to see or change it. A race change shows what it does to your plan first. An event saves at once, with undo; your AI coach can then fit your weeks around it."))}</p>
     ${raceList}${note}${eventList}
     ${readOnly ? "" : draftsHtml(drafts.filter((d) => d.kind === "race"))}
     <div data-race-form-slot></div>
@@ -159,8 +232,20 @@ function cardHtml(data, projected, readOnly, drafts = []) {
 }
 
 function showRaceFields(form) {
-  const isRace = form.elements.kind.value === "race";
+  const kind = form.elements.kind.value;
+  const isRace = kind === "race";
   for (const el of form.querySelectorAll("[data-race-only]")) el.hidden = !isRace;
+  for (const el of form.querySelectorAll("[data-event-only]")) el.hidden = isRace;
+  // What the chosen kind does to the plan, while it is chosen.
+  form.querySelector("#race-kind-hint").textContent = t(KIND_HINTS[kind] || KIND_HINTS.other);
+  // Not available (#424): the name is its reason, and you do not train during it.
+  const away = kind === "unavailable";
+  const name = form.querySelector("[data-name-field]");
+  name.querySelector("label").textContent = away ? t("Reason (optional)") : t("Name");
+  form.elements.name.placeholder = away ? t("Holiday, work, …") : "";
+  form.elements.name.required = !away;
+  const session = form.querySelector("[data-session-box]");
+  if (session) session.hidden = away;
 }
 
 function formValues(form) {
@@ -169,9 +254,16 @@ function formValues(form) {
   if (out.kind !== "race") {
     out.priority = "";
     out.goal_time = "";
+    if (form.querySelector("[data-repeat-box]")) out.repeat = readRepeat(form);
+    out.session = out.kind === "unavailable" ? {} : readSession(form);
+    if (out.kind === "unavailable" && !out.name) out.name = t("Not available");
+  } else {
+    delete out.duration_min;
   }
   return out;
 }
+
+const scopeOf = (form) => form.querySelector('input[name="scope"]:checked')?.value || null;
 
 // The browser's own check first (required, dates), in the page's language.
 function localProblem(values) {
@@ -179,6 +271,9 @@ function localProblem(values) {
   if (!values.date) return t("Choose a date.");
   if (values.kind === "race" && !values.sport) return t("Choose the sport of the race.");
   if (values.end_date && values.end_date < values.date) return t("The last day is before the first day.");
+  if (values.repeat?.byday && !values.repeat.byday.length) return t("Pick at least one day.");
+  if (values.repeat?.until && values.repeat.until < values.date) return t("The repeat ends before the first date.");
+  if (values.session?.sport && !(Number(values.session.duration_min) >= 5)) return t("Give the workout its minutes.");
   if (values.goal_time && !/^\d{1,3}:[0-5]\d:[0-5]\d$/.test(values.goal_time)) return t("Hours, minutes and seconds, for example 3:30:00.");
   return "";
 }
@@ -269,13 +364,13 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     closeOpen();
     if (id === "new" || !rowButton(id)) {
       const slot = el.querySelector("[data-race-form-slot]");
-      slot.innerHTML = `<div class="race-item race-new">${formHtml(item, data.kinds, data.sports, draftId)}</div>`;
+      slot.innerHTML = `<div class="race-item race-new">${formHtml(item, data.kinds, data.sports, draftId, formOptions(item))}</div>`;
       el.querySelector("[data-race-add]")?.setAttribute("aria-expanded", "true");
       openId = "new";
     } else {
       const button = rowButton(id);
       const panel = button.parentElement.querySelector("[data-race-panel]");
-      panel.innerHTML = `${detailsHtml(item, projected)}${readOnly ? "" : formHtml(item, data.kinds, data.sports, draftId)}`;
+      panel.innerHTML = `${detailsHtml(item, projected, readOnly)}${readOnly ? "" : formHtml(item, data.kinds, data.sports, draftId, formOptions(item))}`;
       panel.hidden = false;
       button.setAttribute("aria-expanded", "true");
       openId = id;
@@ -285,6 +380,72 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       showRaceFields(form);
       form.elements.name.focus();
     }
+  }
+
+  const formOptions = (item, scope = null) => ({ sessionSports: data.session_sports || [], scope: scope || item?.scope || null });
+
+  // One date of the open repeating event (#424): its own form replaces the series' form in
+  // the same panel, with which dates the change is for. Focus goes to its name.
+  async function openOccurrence(id, opener) {
+    let item;
+    try {
+      item = (await get(`races/${encodeURIComponent(id)}`)).data;
+    } catch (error) {
+      status(esc(serverProblem(error)));
+      return;
+    }
+    if (stale()) return;
+    const form = openForm();
+    if (!form) return;
+    dropUnsaved(UNSAVED);
+    form.outerHTML = formHtml(item, data.kinds, data.sports, null, formOptions(item));
+    lastFocus = opener;
+    const next = openForm();
+    showRaceFields(next);
+    next.scrollIntoView({ block: "nearest" });
+    next.elements.name.focus();
+  }
+
+  // Make one (#424): a small form under the date: sport, minutes and one line on what it is.
+  function openWorkoutForm(id, opener) {
+    const slot = el.querySelector(`[data-workout-slot="${CSS.escape(id)}"]`);
+    if (!slot) return;
+    const series = itemById(id.replace(/@\d{4}-\d{2}-\d{2}$/, ""));
+    const one = series?.occurrences?.find((o) => o.id === id);
+    const item = one ? { ...series, ...one } : itemById(id) || { id, name: "" };
+    const key = `workout-${id.replace(/[^a-z0-9]/gi, "-")}`;
+    const session = item.session || {};
+    const sports = (data.session_sports || []).map((s) => `<option value="${esc(s)}"${s === (session.sport || "run") ? " selected" : ""}>${esc(t(SESSION_SPORT_LABELS[s] || s))}</option>`).join("");
+    slot.innerHTML = `<form class="race-form event-workout-form" data-workout-form="${esc(id)}" novalidate aria-labelledby="${key}-title">
+      <h4 id="${key}-title">${esc(t("Make the workout for {date}", { date: shortDay(item.date) }))}</h4>
+      <div class="race-form-grid">
+        <div class="field"><label for="${key}-sport">${esc(t("Sport"))}</label><select id="${key}-sport" name="sport">${sports}</select></div>
+        <div class="field"><label for="${key}-minutes">${esc(t("Minutes"))}</label><input id="${key}-minutes" name="duration_min" type="number" inputmode="numeric" min="5" max="1440" step="5" value="${esc(String(session.duration_min ?? 60))}"></div>
+      </div>
+      <div class="field"><label for="${key}-what">${esc(t("What it is"))}</label><input id="${key}-what" name="description" maxlength="200" autocomplete="off" aria-describedby="${key}-hint">
+        <p class="sub" id="${key}-hint">${esc(t("One line, such as: easy run with the group."))}</p></div>
+      <p class="notice warning" data-workout-error role="alert" hidden></p>
+      <p class="actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button>
+        <button class="btn" type="button" data-workout-cancel>${esc(t("Cancel"))}</button></p></form>`;
+    slot.dataset.opener = opener?.dataset?.workoutMake || "";
+    slot.querySelector("select").focus();
+  }
+
+  // Ask the AI coach (#424): the chat opens with the request written out, not sent: the
+  // workout of a date, or (``textOf``) fitting the weeks around an event.
+  async function askCoach(id, opener, textOf = askCoachText) {
+    const series = itemById(id.replace(/@\d{4}-\d{2}-\d{2}$/, ""));
+    const one = series?.occurrences?.find((o) => o.id === id);
+    const item = one ? { ...series, ...one } : itemById(id);
+    if (!item) return;
+    const { openChat } = await import("./chat.js");
+    await openChat(opener);
+    const input = document.getElementById("chat-input");
+    if (!input || input.closest("[hidden]")) return; // no AI coach yet: the chat says how to set one up
+    input.value = textOf(item);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
   }
 
   // Run `next` now, or, while the open form holds unsaved input, after you allow it to close.
@@ -318,10 +479,44 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
 
   const itemById = (id) => data.items.find((i) => i.id === id);
 
+  // After saving a camp, a challenge, a group training or a time not available: one quiet
+  // line that the weeks around it can absorb it better, with a button to let the AI coach
+  // adjust them. Saving changed nothing in the plan.
+  function offerAdjust(saved, said) {
+    const series = saved?.series_id ? itemById(saved.series_id) : null;
+    const own = series ? series.occurrences?.find((o) => o.id === saved.id) : null;
+    const item = own ? { ...series, ...own, repeat: null } : series || itemById(saved?.id);
+    if (!item || !ADJUST_KINDS.includes(item.kind)) return;
+    const id = esc(item.id);
+    status(`${said}<span class="race-adjust" data-race-adjust-line>${esc(adjustLine(item))} <button class="btn small" type="button" data-race-adjust="${id}">${esc(t("Let the AI coach adjust it"))}</button></span>`);
+  }
+
   el.addEventListener("click", async (event) => {
+    if (event.target.closest?.("form[data-race-form] [data-chips]")) {
+      if (toggleChip(event, (text) => status(esc(text)))) {
+        const form = event.target.closest("form[data-race-form]");
+        syncRepeat(form); // the summary follows the days
+        remember({ target: form });
+        return;
+      }
+    }
     const target = event.target.closest("button");
     if (!target || !el.contains(target)) return;
-    if (target.matches("[data-race-add]")) {
+    if (target.dataset.occurrenceEdit) {
+      const id = target.dataset.occurrenceEdit;
+      whenFree(() => openOccurrence(id, target));
+    } else if (target.dataset.workoutMake) {
+      openWorkoutForm(target.dataset.workoutMake, target);
+    } else if (target.dataset.workoutAsk) {
+      await askCoach(target.dataset.workoutAsk, target);
+    } else if (target.dataset.raceAdjust) {
+      await askCoach(target.dataset.raceAdjust, target, (item) => adjustText(item, t(KIND_LABELS[item.kind] || KIND_LABELS.other)));
+    } else if (target.matches("[data-workout-cancel]")) {
+      const slot = target.closest("[data-workout-slot]");
+      const back = el.querySelector(`[data-workout-make="${CSS.escape(slot.dataset.workoutSlot)}"]`);
+      slot.innerHTML = "";
+      back?.focus();
+    } else if (target.matches("[data-race-add]")) {
       lastFocus = target;
       if (openId === "new") openForm()?.elements.name.focus();
       else whenFree(() => openItem("new", null));
@@ -345,8 +540,12 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       cancelForm();
     } else if (target.dataset.raceDelete) {
       // A delete reshapes the plan: the preview first (#245).
+      // A repeating event deleted from its own row goes with all its dates; from one date,
+      // the chosen dates go (#424). The preview is the one confirmation.
       const form = target.closest("form[data-race-form]");
       const edit = { subject: "race", action: "delete", id: target.dataset.raceDelete };
+      const scope = form ? scopeOf(form) : null;
+      if (scope) edit.scope = scope;
       await previewAndChoose(form, edit, target);
     } else if (target.dataset.raceUndo) {
       const done = await send("races/revert", { audit_id: Number(target.dataset.raceUndo) });
@@ -380,6 +579,8 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
   el.addEventListener("change", (event) => {
     const form = event.target.closest("form[data-race-form]");
     if (form && event.target.name === "kind") showRaceFields(form);
+    if (form && (event.target.closest("[data-repeat-box]") || event.target.name === "date")) syncRepeat(form);
+    if (form && event.target.closest("[data-session-box]")) syncSession(form);
     remember(event);
   });
 
@@ -405,8 +606,15 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     }
     if (stale()) return;
     if (result.action === "direct") {
+      // No change to the plan (a name, a note, or an event that is no race, #424): saved
+      // at once, with Undo.
       const id = edit.id;
-      const done = await send(id ? `races/${encodeURIComponent(id)}` : "races", edit.values);
+      const deleting = edit.action === "delete";
+      const scoped = edit.scope ? `?scope=${encodeURIComponent(edit.scope)}` : "";
+      const body = edit.scope ? { ...edit.values, scope: edit.scope } : edit.values;
+      const done = deleting
+        ? await send(`races/${encodeURIComponent(id)}/delete${scoped}`, {})
+        : await send(id ? `races/${encodeURIComponent(id)}` : "races", body);
       if (stale()) return;
       if (!done.ok) {
         status("");
@@ -414,7 +622,11 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
         return;
       }
       const saved = done.reply.data.race;
-      await reloadAndSay(esc(t("Saved: {name}.", { name: saved?.name || "" })), saved?.id);
+      const said = deleting ? t("Deleted: {name}.", { name: saved?.name || "" }) : t("Saved: {name}.", { name: saved?.name || "" });
+      const undo = done.reply.data.audit_id ? ` <button class="btn small" type="button" data-race-undo="${esc(String(done.reply.data.audit_id))}">${esc(t("Undo"))}</button>` : "";
+      const focusId = deleting ? null : saved?.series_id || saved?.id;
+      await reloadAndSay(`${esc(said)}${undo}`, focusId);
+      if (!deleting && !stale()) offerAdjust(saved, `${esc(said)}${undo}`);
       return;
     }
     if (result.action === "cancel") {
@@ -426,7 +638,7 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     if (saved?.action === "delete" && saved.audit_id) {
       line = `${esc(t("Deleted: {name}.", { name: saved.race?.name || "" }))} ${line} <button class="btn small" type="button" data-race-undo="${esc(String(saved.audit_id))}">${esc(t("Undo"))}</button>`;
     }
-    await reloadAndSay(line, saved?.action === "delete" ? null : saved?.race?.id || edit.id);
+    await reloadAndSay(line, saved?.action === "delete" ? null : saved?.race?.series_id || saved?.race?.id || edit.id);
   }
 
   // A draft opens in its own row (an edit) or as a new one (an addition).
@@ -449,6 +661,32 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
   }
 
   el.addEventListener("submit", async (event) => {
+    const made = event.target.closest("form[data-workout-form]");
+    if (made) {
+      event.preventDefault();
+      const box = made.querySelector("[data-workout-error]");
+      const minutes = Number(made.elements.duration_min.value);
+      const body = { sport: made.elements.sport.value, duration_min: minutes, description: made.elements.description.value.trim() };
+      if (!(minutes >= 5)) {
+        box.textContent = t("Give the workout its minutes.");
+        box.hidden = false;
+        return;
+      }
+      if (!body.description) {
+        box.textContent = t("Say in one line what the workout is.");
+        box.hidden = false;
+        return;
+      }
+      const done = await send(`races/${encodeURIComponent(made.dataset.workoutForm)}/workout`, body);
+      if (stale()) return;
+      if (!done.ok) {
+        box.textContent = serverProblem(done.error);
+        box.hidden = false;
+        return;
+      }
+      await reloadAndSay(esc(t("Workout made: {name}. It goes to your watch with the plan.", { name: body.description })));
+      return;
+    }
     const form = event.target.closest("form[data-race-form]");
     if (!form) return;
     event.preventDefault();
@@ -463,6 +701,8 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     box.hidden = true;
     const id = form.dataset.raceForm;
     const edit = id ? { subject: "race", action: "change", id, values } : { subject: "race", action: "add", values };
+    const scope = scopeOf(form);
+    if (scope) edit.scope = scope;
     await previewAndChoose(form, edit, form.querySelector('button[type="submit"]'));
   });
 

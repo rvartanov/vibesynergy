@@ -53,7 +53,7 @@ task switched off in Coach → Settings. Its notice waits for the contact window
 1. The cause and the first affected week from the pending changes (``cause_of``,
    ``first_affected``): a race or event added, changed or removed (with its name and
    priority), a settings change, an injury start, a missed week, a comment.
-2. When the builder's own inputs changed (races, events, settings), ``plan_builder.apply``
+2. When the builder's own inputs changed (races, settings), ``plan_builder.apply``
    from that week: the one engine rebuilds the season layer from there and merges it with
    past days, agreements and hand edits, as one plan revision with the cause and its feed
    entry. That revision stands whatever the AI coach does next.
@@ -102,6 +102,9 @@ KINDS = (
 OFF = "replan.triggers_off"  # the KB triggers that are off changed (named, #259)
 # The race fields a revision depends on (#229); notes, links and the like are not.
 RACE_FIELDS = ("date", "end_date", "priority", "distance_m", "sport", "kind")
+# A repeating event's fields (#424): in the hash only when one is set, so the hash of every
+# other race and event stays as it was.
+SERIES_FIELDS = ("repeat", "series_id", "occurrence", "duration_min", "session")
 DEBOUNCE = timedelta(minutes=5)
 MAX_WAIT = timedelta(minutes=30)
 DEFAULT_PER_DAY = 4
@@ -147,19 +150,35 @@ def _race_rows(rt, today: date) -> list[dict[str, Any]]:
         return [
             dict(r)
             for r in conn.execute(
-                select(race.c.id, race.c.name, race.c.deleted_at, *[race.c[k] for k in RACE_FIELDS])
-                .where(func.coalesce(race.c.end_date, race.c.date) >= today)
+                select(
+                    race.c.id,
+                    race.c.name,
+                    race.c.deleted_at,
+                    *[race.c[k] for k in (*RACE_FIELDS, *SERIES_FIELDS)],
+                )
+                .where(
+                    (func.coalesce(race.c.end_date, race.c.date) >= today)
+                    | race.c.repeat.isnot(None)
+                    | (race.c.occurrence >= today)
+                )
+                # Only races rebuild the season (#424): an event that is no race changes
+                # nothing in the plan; the AI coach adjusts it when asked.
+                .where(race.c.kind == "race")
                 .order_by(race.c.date, race.c.id)
             ).mappings()
         ]
 
 
 def _races(rows: list[dict[str, Any]]) -> dict[str, str]:
-    """One hash per race or event that is not over yet (a deleted one included)."""
-    return {
-        row["id"]: _digest([*(row[k] for k in RACE_FIELDS), row["deleted_at"] is not None])
-        for row in rows
-    }
+    """One hash per race that is not over yet (a deleted one included)."""
+    out = {}
+    for row in rows:
+        values = [*(row[k] for k in RACE_FIELDS), row["deleted_at"] is not None]
+        series = [row.get(k) for k in SERIES_FIELDS]
+        if any(v is not None for v in series):
+            values.append(series)
+        out[row["id"]] = _digest(values)
+    return out
 
 
 def _race_info(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

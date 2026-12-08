@@ -136,7 +136,9 @@ html { scroll-padding-top: 8rem; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field label, .cal-list legend { font-size: 14px; color: var(--ink); }
 .field input, .field select { width: 100%; min-width: 0; }
-.field .check input { width: auto; }
+/* A checkbox or radio sits at the start, right before its own label, in every form (#424). */
+.field input:is([type="checkbox"], [type="radio"]), .field .check input { width: auto; flex: none; }
+.field label:has(> input:is([type="checkbox"], [type="radio"])) { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--space-2); min-height: var(--control); text-align: start; }
 .password-row { display: flex; gap: 8px; align-items: stretch; }
 .password-row input { flex: 1; }
 .cal-list { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin: 12px 0; }
@@ -423,6 +425,7 @@ a.week-day:hover { background: var(--wash); }
    priority, one-line summary) that opens to its details and form; one open at a time. */
 .plan-races { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .race-item { background: var(--wash); border-radius: 8px; }
+.race-adjust { display: block; margin-top: var(--space-2); }
 .race-row { display: flex; gap: var(--space-3); align-items: center; width: 100%; min-height: var(--control); padding: var(--space-2) var(--space-3); border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .race-row::after { content: "\25BE"; content: "\25BE" / ""; margin-left: auto; padding-left: var(--space-2); color: var(--focus); transition: transform 150ms ease; }
 .race-row[aria-expanded="true"]::after { transform: rotate(180deg); }
@@ -440,6 +443,18 @@ a.week-day:hover { background: var(--wash); }
 .race-form-grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .race-form .field[hidden] { display: none; }
 .race-form textarea { width: 100%; }
+/* Repeating events and their workout (#424): Repeat and Workout are closed rows in the form;
+   an open repeating event lists its next dates, each with its own actions. */
+.race-form .event-rows { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.race-form .event-rows[hidden], .race-form [data-repeat-more][hidden], .race-form [data-session-more][hidden] { display: none; }
+.race-form .event-ends, .race-form .event-scope { display: grid; gap: var(--space-2); margin-top: var(--space-3); border: 0; padding: 0; }
+.event-dates { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; }
+.event-dates li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; padding: var(--space-2) 0; border-top: 1px solid var(--subtle); }
+.event-date-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.event-date-actions .actions { margin: 0; }
+.event-dates-title { margin: var(--space-3) 0 0; }
+.event-workout-form { flex-basis: 100%; }
+.event-date-actions:has([data-workout-slot]:not(:empty)) { flex-basis: 100%; }
 
 /* Settings → Alerts: a hint under a checkbox label. */
 .alert-group-hint { display: block; margin-top: 2px; }

@@ -22,9 +22,10 @@ const KINDS = {
 };
 const PRIORITY = { A: N("A race"), B: N("B race"), C: N("C race") };
 const EVENT_KINDS = {
-  group_training: N("Group training"),
   camp: N("Training camp"),
-  holiday: N("Holiday"),
+  tocht: N("Challenge"),
+  group_training: N("Group training"),
+  coaching_session: N("Coaching a session"),
   unavailable: N("Not available"),
   other: N("Other event"),
 };

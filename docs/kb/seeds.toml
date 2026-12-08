@@ -361,6 +361,13 @@ topic = "season-method"
 grade = "C"
 
 [[article]]
+slug = "event-kinds"
+file = "kb/event-kinds.md"
+title = "Soorten evenementen: wat elk evenement met je schema doet"
+topic = "season-method"
+grade = "C"
+
+[[article]]
 slug = "ultra-method"
 file = "kb/ultra-method.md"
 title = "Ultramethode: trail- en ultralopen"

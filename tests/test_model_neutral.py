@@ -193,7 +193,11 @@ PROVIDER_SETTINGS_TEXTS = {
     "This does not look like a key for this provider (it should start with xai-).",
 }
 # "Your coach" as a person: the calendar's own appointments and who a share link is for.
-HUMAN_COACH_TEXTS = {"Sessions with your coach"}
+HUMAN_COACH_TEXTS = {
+    "Sessions with your coach",
+    # The athlete is the (human) coach of the session he gives (the owner's words).
+    "Coaching a session: you are the coach; nothing moves, it counts as light load.",
+}
 
 
 def _catalogue(lang: str) -> dict[str, str]:

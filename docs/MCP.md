@@ -449,19 +449,40 @@ favicon of the connector's site instead, is up to the app.
   `not_checked`, or null when there is nothing to compare) and `rpe`; `vibesynergy_today`
   and `vibesynergy_week` give `planned` and `done` as one line each per session.
 - Races and events (#91): VibeSynergy is the only source of races and of the other events
-  that matter to the plan (kind `group_training`, `camp`, `holiday`, `unavailable`, `other`).
+  that matter to the plan (kind `camp`, `tocht` (a challenge), `group_training` (the athlete
+  trains along), `coaching_session` (he gives the training), `unavailable` (not planned on
+  its days; the name says why) or `other`; what each does to the load is in the KB article
+  `event-kinds`). Saving an event never changes the plan.
   - `vibesynergy_races(start?, end?, kind?)` (`read`): every race and event from today on (or
     the window) with all fields, its `id`, the Garmin and intervals.icu `copies` it is
-    linked to, and `changes`: the latest writes with their `audit_id`.
+    linked to, and `changes`: the latest writes with their `audit_id`. A repeating event
+    (#424) is one item with `repeat`, `rrule` (RFC 5545 text) and `occurrences`: its dates in
+    the window (a year ahead without `end`), each with its own id `<series id>@<date>`,
+    `date`, `occurrence` (the date it stands for), `start_time` and `changed`; `next` is the
+    first. Every event has `effect` (`blocks_day`, `counts_as_load`, `load`, `hard_day`,
+    `day_after`, `duration_min`, from the KB article `event-kinds`; `rule_missing` names a
+    rule it lacks) and, with a
+    workout, `session` (`sport`, `duration_min`, `state` `empty` or `filled` with
+    `session_id`).
   - `vibesynergy_race_add(reason, name, date, sport, distance_m?, priority?, start_time?,
     location?, url?, goal_time?, notes?, end_date?)` adds a race; `vibesynergy_event_add(reason,
-    kind, name, date, end_date?, sport?, start_time?, location?, url?, notes?)` adds an
-    event. One tool with a `kind` for every non-race event, so a new kind is no new tool.
+    kind, name, date, end_date?, sport?, start_time?, location?, url?, notes?, duration_min?,
+    repeat?, session?)` adds an event. One tool with a `kind` for every non-race event, so a
+    new kind is no new tool. `repeat` (#424) makes it one repeating event: `{"byday": ["TU"],
+    "interval": 1, "until": <date>, "exdates": [<dates>]}` (weekly only; `byday` MO to SU,
+    default the date's weekday; no `until` is no end); a race never repeats and a repeating
+    event lasts one day. `session` `{"sport", "duration_min"}` is the workout that goes with
+    it, empty until a planned session of that sport on that day fills it.
   - `vibesynergy_race_update(reason, race_id, …)` changes a race or an event: only the fields
-    passed change, `""` clears a text field or the priority. `vibesynergy_race_delete(reason,
-    race_id)` deletes one (the row stays). `vibesynergy_race_revert(reason, audit_id)` undoes
-    one write: an add is deleted, a delete comes back, a change gets its earlier values; it is
-    refused when the race changed after it.
+    passed change, `""` clears a text field or the priority, `{}` clears `repeat` or
+    `session`. `vibesynergy_race_delete(reason, race_id)` deletes one (the row stays).
+    For one date of a repeating event (`<series id>@<date>`) both need `scope`: `one` (only
+    this date: a change becomes a row of its own, a delete skips the date), `following` (the
+    series ends the day before; a change starts a new series from that date, with
+    `audit_ids` of both writes) or `all` (the series; moving every date goes through
+    `repeat`). `vibesynergy_race_revert(reason, audit_id)` undoes one write: an add is
+    deleted, a delete comes back, a change gets its earlier values; it is refused when the
+    race changed after it.
   - All five writes are `plan.write` plan tools (`plan.propose` makes a proposal): the
     athlete's own agent writes at once (his request is approved); the primary AI coach needs
     `approval_id`, else its change is stored as a proposal (`summary.action` `race_add`,

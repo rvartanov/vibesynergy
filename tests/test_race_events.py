@@ -232,12 +232,12 @@ def test_an_event_is_added_with_a_kind_and_shown_in_the_calendar(rt) -> None:
         rt,
         "vibesynergy_event_add",
         reason="Zomervakantie",
-        kind="holiday",
+        kind="unavailable",
         name="Vakantie Frankrijk",
         date=first.isoformat(),
         end_date=(first + timedelta(days=13)).isoformat(),
     )["data"]
-    assert out["race"]["kind"] == "holiday" and out["race"]["priority"] is None
+    assert out["race"]["kind"] == "unavailable" and out["race"]["priority"] is None
     with pytest.raises(ValueError, match="group_training"):
         call(rt, "vibesynergy_event_add", reason="x", kind="race", name="R", date=first.isoformat())
     state = call(rt, "vibesynergy_coach_state")["data"]

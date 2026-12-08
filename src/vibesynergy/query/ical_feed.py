@@ -185,8 +185,10 @@ SPORTS = {
     "core": "Core & stability",
 }
 EVENT_KINDS = {
-    "group_training": "Group training",
     "camp": "Training camp",
+    "tocht": "Challenge",
+    "group_training": "Group training",
+    "coaching_session": "Coaching a session",
     "holiday": "Holiday",
     "unavailable": "Not available",
     "other": "Other event",
@@ -309,7 +311,7 @@ def render(
             stamp=stamp,
             categories=tr("Race"),
         )
-    for e in races.event_rows(engine, start):
+    for e in races.event_rows(engine, start, today=today):
         end = date.fromisoformat(e["extra"]["end"])
         kind = e.get("event_kind") or "other"
         lines += _event(

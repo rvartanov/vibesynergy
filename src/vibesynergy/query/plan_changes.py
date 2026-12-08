@@ -51,7 +51,18 @@ RACE = "race"
 ACTIONS = ("add", "change", "delete")
 # The race fields the season engine reads; a change to another field (the name, a note,
 # the start time) does not reshape the plan, so it needs no preview (#245).
-PLAN_FIELDS = ("date", "end_date", "priority", "distance_m", "distance_km", "sport", "kind")
+PLAN_FIELDS = (
+    "date",
+    "end_date",
+    "priority",
+    "distance_m",
+    "distance_km",
+    "sport",
+    "kind",
+    "repeat",
+    "duration_min",
+    "session",
+)
 # How many weeks with session changes list them one by one in the preview (presentation).
 LIST_WEEKS = 4
 # The weeks shown around a race for its taper and recovery: before the race week and after.
@@ -137,13 +148,21 @@ def check(engine: Engine, edit: Any) -> dict[str, Any]:
     current = race_events.get(engine, ident) if ident else None
     if current is None or current.get("deleted_at") is not None:
         raise ChangeError(f"there is no race or event {ident!r}")
+    # One date of a repeating event (#424): which dates the edit is for.
+    scope = edit.get("scope") if current.get("series_id") else None
+    if current.get("series_id") and scope not in race_events.SCOPES:
+        raise ChangeError("this is one date of a repeating event: scope is one, following or all")
+    extra = {"scope": scope} if scope else {}
     if action == "delete":
-        return {"subject": RACE, "action": "delete", "id": ident}
+        return {"subject": RACE, "action": "delete", "id": ident, **extra}
     try:
-        race_events.validate(values, current)
+        if scope:
+            race_events.pending_rows(engine, ident, values, scope)
+        else:
+            race_events.validate(values, current)
     except race_events.RaceError as exc:
         raise _race_error(exc) from exc
-    return {"subject": RACE, "action": "change", "id": ident, "values": values}
+    return {"subject": RACE, "action": "change", "id": ident, "values": values, **extra}
 
 
 def check_all(engine: Engine, edits: Any) -> list[dict[str, Any]]:
@@ -159,14 +178,40 @@ def check_all(engine: Engine, edits: Any) -> list[dict[str, Any]]:
     return sorted(out, key=lambda e: e["subject"] != SETTINGS)
 
 
-def reshapes(engine: Engine, edit: dict[str, Any]) -> bool:
-    """Whether an edit can change the season plan (else it saves without a preview)."""
+def _kinds(engine: Engine, edit: dict[str, Any]) -> tuple[str | None, str | None]:
+    """A race edit's kind before (None for an addition) and after (None for a delete)."""
     from vibesynergy.query import race_events
 
+    current = race_events.get(engine, edit["id"]) if edit.get("id") else None
+    before = ((current or {}).get("kind") or RACE) if current else None
+    if edit["action"] == "delete":
+        return before, None
+    return before, (edit.get("values") or {}).get("kind") or before or RACE
+
+
+def event_edit(engine: Engine, edit: dict[str, Any]) -> bool:
+    """An edit of an event that is no race, before and after (#424): it never changes the
+    plan. It saves directly with undo; the AI coach adjusts the weeks around it when the
+    athlete asks (the owner's rule of 07-12-2026)."""
+    if edit["subject"] != RACE:
+        return False
+    return RACE not in _kinds(engine, edit)
+
+
+def reshapes(engine: Engine, edit: dict[str, Any]) -> bool:
+    """Whether an edit can change the season plan (else it saves without a preview). An
+    event that is no race never does (#424)."""
+    from vibesynergy.query import race_events
+
+    if event_edit(engine, edit):
+        return False
     if edit["subject"] == SETTINGS or edit["action"] in ("add", "delete"):
         return True
+    if edit.get("scope") in ("following", "all"):
+        return True  # more dates of a repeating event
     current = race_events.get(engine, edit["id"]) or {}
-    row = race_events.validate(edit["values"], current)
+    values = {**edit["values"], "repeat": None} if edit.get("scope") else edit["values"]
+    row = race_events.validate(values, current)
     return any(row.get(k) != current.get(k) for k in PLAN_FIELDS if k in row)
 
 
@@ -197,6 +242,10 @@ def _pending(engine: Engine, data_dir: Any, edits: list[dict[str, Any]]):
             chosen = plan_builder.merge_settings(
                 chosen or plan_builder.chosen_settings(data_dir), edit["settings"]
             )
+            continue
+        if edit.get("scope"):  # a date of a repeating event (#424)
+            values = None if edit["action"] == "delete" else edit["values"]
+            rows += race_events.pending_rows(engine, edit["id"], values, edit["scope"])
             continue
         if edit["action"] == "delete":
             rows.append({"id": edit["id"], "row": None})
@@ -563,6 +612,20 @@ def _new_sports(engine: Engine, season: dict[str, Any], current: dict[str, Any])
     return out
 
 
+def _summarise(out: dict[str, Any], done: dict[str, Any]) -> None:
+    """The counts and the per-week lines of a dry run, into the preview ``out``."""
+    from vibesynergy.query import plan_revision
+
+    out["counts"] = done["counts"]
+    listed = 0
+    for item in map(_pair_moves, plan_revision.week_summary(done["changes"])):
+        has = any(item[k] for k in ("added", "moved", "changed", "removed"))
+        out["weeks"].append(_week_line(item, sessions=has and listed < LIST_WEEKS))
+        listed += 1 if has else 0
+        for k in out["sessions"]:
+            out["sessions"][k] += len(item[k])
+
+
 def preview(
     engine: Engine,
     data_dir: Any,
@@ -573,7 +636,7 @@ def preview(
 ) -> dict[str, Any]:
     """What ``edits`` would change in the season plan, by a dry run of the one engine with
     the edits applied in memory. Nothing is written."""
-    from vibesynergy.query import horizon, plan_builder, plan_model, plan_revision, races
+    from vibesynergy.query import horizon, plan_builder, plan_model, races
 
     checked = check_all(engine, edits)
     check_choices(engine, data_dir, today, checked)
@@ -601,6 +664,8 @@ def preview(
         "new_sports": [],
         "horizon_end": horizon_end.isoformat(),
     }
+    if all(event_edit(engine, e) for e in checked):
+        return out  # events only (#424): the plan stays as it is
     before = plan_builder.chosen_settings(data_dir)
     out["warnings"] = _unused_preferences(before, chosen)
     before_races = races.rows(engine, today, since=today)
@@ -633,16 +698,8 @@ def preview(
             return out
         now = plan_builder.chosen_settings(data_dir)
     changes = done["changes"]
-    out["counts"] = done["counts"]
     out["start_point"] = (done.get("season") or {}).get("start_point")
-    summary = plan_revision.week_summary(changes)
-    listed = 0
-    for item in map(_pair_moves, summary):
-        has = any(item[k] for k in ("added", "moved", "changed", "removed"))
-        out["weeks"].append(_week_line(item, sessions=has and listed < LIST_WEEKS))
-        listed += 1 if has else 0
-        for k in out["sessions"]:
-            out["sessions"][k] += len(item[k])
+    _summarise(out, done)
     out["races"] = _race_windows(engine, changes, before_races, after_races)
     out["warnings"] = _unused_preferences(before, chosen) + _warnings(done["flags"])
     _choice_edits(out["warnings"], now, rows)
@@ -711,10 +768,17 @@ def _save(
                 done = race_events.add(engine, edit["values"], reason=reason, author=author)
             elif edit["action"] == "change":
                 done = race_events.change(
-                    engine, edit["id"], edit["values"], reason=reason, author=author
+                    engine,
+                    edit["id"],
+                    edit["values"],
+                    reason=reason,
+                    author=author,
+                    scope=edit.get("scope"),
                 )
             else:
-                done = race_events.delete(engine, edit["id"], reason=reason, author=author)
+                done = race_events.delete(
+                    engine, edit["id"], reason=reason, author=author, scope=edit.get("scope")
+                )
         except race_events.RaceError as exc:
             raise _race_error(exc) from exc
         out.append(
@@ -823,6 +887,15 @@ def limit_sessions(
     return out
 
 
+def _no_race(engine: Engine, ident: str, before: dict[str, Any] | None) -> bool:
+    """A saved change of an event that was no race before and is none now (#424)."""
+    from vibesynergy.query import race_events
+
+    now = race_events.get(engine, ident)
+    kinds = {(s or {}).get("kind") or RACE for s in (before, now) if s is not None}
+    return bool(kinds) and RACE not in kinds
+
+
 def follow(
     rt: Any,
     *,
@@ -885,6 +958,10 @@ def follow(
         cause["request"] = request
     run = harness_contract.current_run() or {}
     in_replan = run.get("task") == replan.TASK
+    events = [ident for ident, before in races or [] if _no_race(engine, ident, before)]
+    if events and len(events) == len(races or []) and not settings and not limits:
+        # Events only (#424): the plan stays; no replan is queued.
+        return out
     behind = None if in_replan else replan.running(rt)
     if behind is not None:
         out["behind"] = replan.hold(

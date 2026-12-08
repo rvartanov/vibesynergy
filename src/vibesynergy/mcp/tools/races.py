@@ -23,7 +23,8 @@ from vibesynergy.mcp.identity import current_author, current_label, current_scop
 from vibesynergy.mcp.server import READ, WRITE, ToolKit, _date
 
 Sport = Literal["run", "ride", "swim", "triathlon", "duathlon", "trail", "other"]
-EventKind = Literal["group_training", "camp", "holiday", "unavailable", "other"]
+EventKind = Literal["camp", "tocht", "group_training", "coaching_session", "unavailable", "other"]
+Scope = Literal["one", "following", "all"]
 
 
 def register(kit: ToolKit) -> None:
@@ -352,18 +353,25 @@ def register(kit: ToolKit) -> None:
         end: str | None = None,
         kind: Literal["race", "event"] | None = None,
     ) -> dict[str, Any]:
-        """VibeSynergy's races and events (group training, camp, holiday, unavailable,
-        other) with every field and their id (for vibesynergy_race_update and _delete), the
+        """VibeSynergy's races and events (kinds in vibesynergy_event_add) with
+        every field and their id (for vibesynergy_race_update and _delete), the
         copies in Garmin or intervals.icu they are linked to, and the latest changes with
         the audit_id that vibesynergy_race_revert undoes. Default: today and on (start and
-        end as 2027-04-11). kind narrows to races or events."""
+        end as 2027-04-11). kind narrows to races or events. A repeating event is one item
+        with its rule (repeat, rrule) and occurrences: its dates in the period (a year
+        ahead without end), each with its own id (series@date) to change or delete that
+        date with a scope. Each event has effect (blocks_day, counts_as_load, load,
+        hard_day, day_after, duration_min; from the KB article event-kinds) and, with a
+        workout, session (sport, duration_min, state empty or filled with its session_id)."""
         first = _date(start) if start else today()
         last = _date(end) if end else None
         from vibesynergy.query import race_events
 
         return envelope(
             {
-                "items": race_events.listing(engine, since=first, until=last, kind=kind),
+                "items": race_events.listing(
+                    engine, since=first, until=last, kind=kind, today=today()
+                ),
                 "changes": race_events.history(engine),
             },
             span=Window(first, last or first + timedelta(days=365)),
@@ -433,15 +441,28 @@ def register(kit: ToolKit) -> None:
         location: str | None = None,
         url: str | None = None,
         notes: str | None = None,
+        duration_min: int | None = None,
+        repeat: dict[str, Any] | None = None,
+        session: dict[str, Any] | None = None,
         approval_id: str | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
     ) -> dict[str, Any]:
-        """Add an event that matters to the plan but is no race: kind group_training, camp,
-        holiday, unavailable (a time you cannot train) or other. date and end_date (its last
-        day, for more days) as 2027-04-11; sport optional. Same checks, dedupe, copy to
-        intervals.icu (as a NOTE) and approval as vibesynergy_race_add. Change or delete it
-        with vibesynergy_race_update / _delete. A reason is required."""
+        """Add an event that is no race. kind: camp, tocht (a challenge: no race, but a real
+        effort), group_training (he trains in a group), coaching_session (he gives the
+        training), unavailable (not planned on its days; the name says why) or other. What
+        each kind does to the load is in the KB article event-kinds. Saving never changes
+        the plan; to fit the weeks around it, revise only those weeks in a plan concept.
+        date and end_date (its last day, for more days) as 2027-04-11; start_time 18:30;
+        duration_min how long it takes; sport optional. Something that comes back every
+        week is ONE event with repeat, never a row per date: {"byday": ["TU"]} (weekdays MO
+        to SU), "interval": 2 for every other week, "until": "2027-06-30" or none for no
+        end, "exdates": dates to skip; date is the first date. session: the workout that goes
+        with it, {"sport": "run", "duration_min": 60}; it starts empty and is made later as
+        a plan session on that day (vibesynergy_plan_session_set with description), and an
+        empty one is never sent to the watch. Same checks, dedupe, copy to intervals.icu (as
+        a NOTE; a repeating one for the coming weeks) and approval as vibesynergy_race_add.
+        Change or delete it with vibesynergy_race_update / _delete. A reason is required."""
         return _write(
             "vibesynergy_event_add",
             {
@@ -454,6 +475,9 @@ def register(kit: ToolKit) -> None:
                 "location": location,
                 "url": url,
                 "notes": notes,
+                "duration_min": duration_min,
+                "repeat": repeat,
+                "session": session,
             },
             reason,
             approval_id,
@@ -476,17 +500,27 @@ def register(kit: ToolKit) -> None:
         goal_time: str | None = None,
         notes: str | None = None,
         end_date: str | None = None,
-        kind: Literal["race", "group_training", "camp", "holiday", "unavailable", "other"]
+        kind: Literal[
+            "race", "camp", "tocht", "group_training", "coaching_session", "unavailable", "other"
+        ]
         | None = None,
+        duration_min: int | None = None,
+        repeat: dict[str, Any] | None = None,
+        session: dict[str, Any] | None = None,
+        scope: Scope | None = None,
         approval_id: str | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
     ) -> dict[str, Any]:
         """Change one race or event by its id (vibesynergy_races, vibesynergy_coach_state).
-        Only what you pass changes; an empty string clears a text field or the priority.
-        Same checks, dedupe and approval as vibesynergy_race_add; the intervals.icu copy
-        follows within minutes. A change made in intervals.icu or Garmin never changes it.
-        A reason is required; vibesynergy_race_revert undoes it."""
+        Only what you pass changes; an empty string clears a text field or the priority, {}
+        clears repeat or session. For one date of a repeating event (its id series@date)
+        scope is required: one (only this date), following (this date and later: the
+        series ends the day before and a new one starts with the change) or all (the
+        series; to move every date change repeat's days). Same checks, dedupe and approval
+        as vibesynergy_race_add; the intervals.icu copy follows within minutes. A change
+        made in intervals.icu or Garmin never changes it. A reason is required;
+        vibesynergy_race_revert undoes it."""
         return _write(
             "vibesynergy_race_update",
             {
@@ -503,6 +537,10 @@ def register(kit: ToolKit) -> None:
                 "notes": notes,
                 "end_date": end_date,
                 "kind": kind,
+                "duration_min": duration_min,
+                "repeat": repeat,
+                "session": session,
+                "scope": scope,
             },
             reason,
             approval_id,
@@ -514,17 +552,20 @@ def register(kit: ToolKit) -> None:
     def vibesynergy_race_delete(
         reason: str,
         race_id: str,
+        scope: Scope | None = None,
         approval_id: str | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
     ) -> dict[str, Any]:
         """Delete one race or event by its id. A reason is required. It stays in the history:
         vibesynergy_race_revert with the audit_id brings it back. Its intervals.icu copy is
-        removed within minutes; Garmin is never touched. approval_id as for
-        vibesynergy_race_add, and so are requested_by_athlete and request_ref."""
+        removed within minutes; Garmin is never touched. For one date of a repeating event
+        (series@date) scope is required: one skips that date, following ends the series the
+        day before, all deletes the series. approval_id as for vibesynergy_race_add, and so
+        are requested_by_athlete and request_ref."""
         return _write(
             "vibesynergy_race_delete",
-            {"race_id": race_id},
+            {"race_id": race_id, "scope": scope},
             reason,
             approval_id,
             requested_by_athlete,
