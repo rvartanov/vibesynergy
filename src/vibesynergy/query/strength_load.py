@@ -673,3 +673,63 @@ def loads(
         "method": {"article": SLUG, "source": method.source, "version": method.version},
         "problems": method.problems,
     }
+
+
+def baselines(engine: Engine, lang: str = "en", on: date | None = None) -> dict[str, Any]:
+    """What the portal's working-weight form shows: every library exercise (the loaded ones
+    first) with the stored baselines newest first and the current suggestion where there is
+    one (a loaded exercise, or any with history), and the method's text for no history."""
+    from vibesynergy.store.schema import strength_baseline as sb
+
+    method = load(engine)
+    library = exercise_library.load(engine)
+    day = on or date.today()
+    known = history(engine, day, library, method)
+    ids = list(library.entries)
+    ids.sort(key=lambda k: (not library.entries[k].get("loaded"), _name(library, k, lang).lower()))
+    with engine.connect() as conn:
+        rows = conn.execute(select(sb).order_by(sb.c.lifted_on.desc(), sb.c.id.desc())).mappings()
+        stored: dict[str, list[dict[str, Any]]] = {}
+        for r in rows:
+            stored.setdefault(r["exercise"], []).append(
+                {
+                    "id": r["id"],
+                    "weight_kg": r["weight_kg"],
+                    "reps": r["reps"],
+                    "rir": r["rir"],
+                    "basis": r["basis"],
+                    "lifted_on": r["lifted_on"].isoformat(),
+                    "note": r["note"],
+                }
+            )
+    out = []
+    for key in ids:
+        entry = library.entries[key]
+        loaded = bool(entry.get("loaded"))
+        sug = None
+        if loaded or known.newest(key) is not None:
+            full = suggest(method, library, known, key, None, None, lang)
+            sug = {
+                k: full.get(k)
+                for k in ("source", "step", "weight_kg", "weight", "reps", "estimate", "ask")
+            }
+            sug["from_date"] = (full.get("from") or {}).get("date")
+        out.append(
+            {
+                "id": key,
+                "name": _name(library, key, lang),
+                "loaded": loaded,
+                "suggestion": sug,
+                "entries": stored.get(key, []),
+            }
+        )
+    for key in stored.keys() - set(ids):  # an exercise the library no longer lists
+        out.append(
+            {"id": key, "name": key, "loaded": True, "suggestion": None, "entries": stored[key]}
+        )
+    return {
+        "date": day.isoformat(),
+        "basic": method.text("basic", lang),
+        "exercises": out,
+        "problems": method.problems,
+    }

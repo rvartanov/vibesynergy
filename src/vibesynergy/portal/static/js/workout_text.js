@@ -8,6 +8,7 @@
 import { bindExerciseInfo } from "./exercise_info.js";
 import { esc } from "./format.js";
 import { t } from "./i18n.js";
+import { sourceText } from "./strength_source.js";
 import { zoneBadge } from "./zone_presentation.js";
 
 const REPEAT = /^(\d+)\s*x$/i;
@@ -73,7 +74,9 @@ function exerciseHtml(line, group) {
   if (NOT_EXERCISE.has(name.toLowerCase())) return `<li>${esc(label)}${sub}</li>`;
   // Closed: the name and its sets, reps and rest; open: the explanation, filled on opening.
   const data = `data-exercise-code="${esc(name)}" data-exercise-label="${esc(label)}"`;
-  return `<li class="exercise-row"><details class="collapsible exercise-info" name="${group}" ${data}><summary><span class="exercise-name">${esc(label)}</span>${sub}</summary><div class="exercise-explain" data-exercise-body></div></details></li>`;
+  // Where the weight comes from (#448): only inside the open row, never in the main line.
+  const from = options.weight && sourceText(options.src) ? `<p class="sub exercise-source">${esc(t("Weight"))}: ${esc(sourceText(options.src))}</p>` : "";
+  return `<li class="exercise-row"><details class="collapsible exercise-info" name="${group}" ${data}><summary><span class="exercise-name">${esc(label)}</span>${sub}</summary>${from}<div class="exercise-explain" data-exercise-body></div></details></li>`;
 }
 
 // Each workout's exercises are their own group: one open at a time within it.
