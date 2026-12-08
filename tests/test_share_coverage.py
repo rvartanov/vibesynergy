@@ -52,6 +52,9 @@ OWNER_ONLY = {
     # Calendar → Overview's plan line per week (#247): a calendar-only link shows the weeks
     # without it, so the plan's revisions stay with the plan links.
     ("GET", "/plan/season"),
+    # The calendar's week text (#424 phase a): the week note of the plan, shown only when
+    # the plan itself is shared; a calendar-only link shows the week without it.
+    ("GET", "/planning"),
     ("GET", "/weather"),  # a coming day's forecast on the day page: never in a shared view
     ("POST", "/prefs"),
     ("POST", "/activity-effort"),  # the owner's own RPE

@@ -6,6 +6,7 @@
 // GET /planning (query/planning.py).
 import { mount, series, token, tooltipBase } from "./charts.js";
 import { esc, hoursMinutes, isNum, number, shortDate, sportName } from "./format.js";
+import { summarySpan } from "./accordion.js";
 import { t } from "./i18n.js";
 import { sportKey } from "./symbols.js";
 
@@ -64,7 +65,7 @@ export function planDoneHtml(trend) {
   return `<section class="card" aria-labelledby="plan-done-title" data-plan-done>
     <h2 id="plan-done-title">${esc(trendSummary(trend))}</h2>
     <div class="chart planning-trend" role="img" aria-label="${esc(t("Planned and done training time per week"))}"></div>
-    <details class="collapsible" name="plan-done-weeks"><summary>${esc(t("Per week and phase"))}</summary>
+    <details class="collapsible" name="plan-done-weeks"><summary>${esc(t("Per week and phase"))} ${summarySpan(t("{n} weeks", { n: weeks.length }))}</summary>
       <div class="table-wrap"><table>${head(t("Week"))}<tbody>${rows}</tbody></table></div>
       ${phaseRows ? `<h3>${esc(t("Per phase"))}</h3><div class="table-wrap"><table>${head(t("Phase"))}<tbody>${phaseRows}</tbody></table></div>` : ""}
       <p class="sub">${esc(t("Workouts as planned: of the planned workouts whose day has passed, the share done as planned. Time as planned: the time you trained against the time planned, for the workouts you did."))}</p>
