@@ -3582,7 +3582,6 @@
  "Your plan → calendar": "Je schema → agenda",
  "Copy the sessions, races and events of your plan onto your own calendar, such as iCloud. Your appointments stay untouched.": "Zet de trainingen, wedstrijden en evenementen van je schema in je eigen agenda, zoals iCloud. Je afspraken blijven zoals ze zijn.",
  "Calendar subscription": "Agenda-abonnement",
- "A link to your whole plan for any calendar app (Apple Calendar, Google Calendar, Outlook): every session with its workout, your races and events and the week notes. The app checks it every few hours.": "Een link naar je hele schema voor elke agenda-app (Apple Agenda, Google Agenda, Outlook): elke training met de uitwerking, je wedstrijden en evenementen en de weeknotities. De app kijkt elke paar uur of er iets veranderd is.",
  "Subscribe to your plan in any calendar app: Settings, Publishing and sync has a calendar link with every session of your season and its workout, your races and events. Copying to your own calendar now copies your plan instead of the Garmin schedule.": "Abonneer je op je schema in elke agenda-app: Instellingen, Publiceren en sync heeft een agendalink met elke training van je seizoen en de uitwerking, je wedstrijden en evenementen. Kopiëren naar je eigen agenda kopieert nu je schema in plaats van het Garmin-schema.",
  "Mobility": "Mobiliteit",
  "Short sessions for hips, ankles, back and shoulders. They count as light training: never on a hard day and never in place of another session.": "Korte sessies voor heupen, enkels, rug en schouders. Ze tellen als lichte training: nooit op een zware dag en nooit in plaats van een andere training.",
@@ -4948,5 +4947,9 @@
  "Saved. No training comes in as an event.": "Opgeslagen. Er komt geen training binnen als evenement.",
  "From RunSynergy": "Uit RunSynergy",
  "From RunSynergy: a change or cancellation there follows here. What you change here stays yours.": "Uit RunSynergy: een wijziging of afgelasting daar volgt hier. Wat je hier wijzigt, blijft van jou.",
- "RunSynergy trainings now appear as events by themselves, with their workout. Tick whether you are a coach, an athlete or both under Settings → Sources → RunSynergy. A change or cancellation in RunSynergy follows; what you change yourself stays.": "Trainingen uit RunSynergy verschijnen nu vanzelf als evenement, met hun training erbij. Vink onder Instellingen → Bronnen → RunSynergy aan of jij coach, atleet of allebei bent. Een wijziging of afgelasting in RunSynergy volgt; wat je zelf wijzigt, blijft."
+ "RunSynergy trainings now appear as events by themselves, with their workout. Tick whether you are a coach, an athlete or both under Settings → Sources → RunSynergy. A change or cancellation in RunSynergy follows; what you change yourself stays.": "Trainingen uit RunSynergy verschijnen nu vanzelf als evenement, met hun training erbij. Vink onder Instellingen → Bronnen → RunSynergy aan of jij coach, atleet of allebei bent. Een wijziging of afgelasting in RunSynergy volgt; wat je zelf wijzigt, blijft.",
+ "A link to your whole plan for any calendar app.": "Een link naar je hele schema voor elke agenda-app.",
+ "What is in the link": "Wat er in de link zit",
+ "Works in Apple Calendar, Google Calendar and Outlook: every session with its workout, your races and events and the week notes. The app checks it every few hours.": "Werkt in Apple Agenda, Google Agenda en Outlook: elke training met de workout, je wedstrijden en evenementen en de weeknotities. De app controleert de link om de paar uur.",
+ "How publishing works": "Hoe publiceren werkt"
 }

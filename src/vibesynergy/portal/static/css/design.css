@@ -1111,3 +1111,5 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
 .runsynergy-roles label.check input { width: auto; flex: none; margin: 0.2em 0 0; min-width: 24px; min-height: 24px; }
 .runsynergy-roles label.check .sub { display: block; }
 .chip.from-runsynergy { white-space: nowrap; }
+/* A long help text behind a one-line summary (settings pages stay short). */
+.sub-more > summary { font-weight: 400; color: var(--muted, inherit); min-height: var(--control); display: flex; align-items: center; }
