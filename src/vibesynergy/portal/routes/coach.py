@@ -20,6 +20,7 @@ from vibesynergy.portal.api import (
     KnowledgeRuleEdit,
     PortalKit,
     PublicationRequest,
+    StrengthBaselineRequest,
 )
 from vibesynergy.query import (
     analysis,
@@ -168,6 +169,36 @@ def register(kit: PortalKit) -> None:
         from vibesynergy.query import exercise_library
 
         return envelope(exercise_library.portal(engine, lang, rt.settings.data_dir))
+
+    @router.get("/strength/baselines")
+    def strength_baselines_route(lang: str = "en") -> dict[str, Any]:
+        """Per exercise: the working weights the athlete gave (newest first) and the weight
+        the method suggests now with its source (#448)."""
+        from vibesynergy.query import strength_load
+
+        return envelope(strength_load.baselines(engine, lang, today()))
+
+    @router.post("/strength/baselines")
+    def strength_baseline_save(request: StrengthBaselineRequest, lang: str = "en") -> Any:
+        """Store a working weight (author ``portal``) and answer with the list again."""
+        from vibesynergy.query import strength_load
+
+        try:
+            strength_load.set_baseline(
+                engine,
+                request.exercise,
+                weight_kg=request.weight_kg,
+                reps=request.reps,
+                rpe=request.rpe,
+                rir=request.rir,
+                lifted_on=request.lifted_on or today(),
+                note=request.note,
+                author="portal",
+                today=today(),
+            )
+        except strength_load.LoadError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+        return envelope(strength_load.baselines(engine, lang, today()))
 
     @router.get("/exercises/picture-sets")
     def exercise_picture_sets() -> dict[str, Any]:

@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Strength working weights in the portal (#448, part 4): Training → Performance has a form to
+  enter a weight you know per exercise (kg or bodyweight, reps, how hard it felt, date) with
+  the earlier entries below and what each exercise now starts from. In a strength session,
+  open an exercise to see where its weight comes from.
 - Strength loads follow a decision order in the knowledge base (#448, part 1): the AI coach
   takes each weight from your recent sets of that exercise, older sets (reduced), a related
   exercise (on the low side) or, with no history, asks you for a working weight you know or
