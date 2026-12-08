@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Group trainings from the running club schedule: the easy part between blocks (a jog,
+  dribble, walk or DL1 between pyramid blocks, in a repeat or after the effort on a clock
+  repeat) is now a recovery step on the watch, not a running interval. Warm-up and
+  cool-down stay one Press lap step. Which words mean easy is in the workout method
+  article (`[group_training]`); adopted sessions are rebuilt on the next run.
 - Events: saving a change to an event (its kind, say) no longer makes it repeat every week
   by itself. Changing or deleting one date of a repeating event now asks, like a phone
   calendar, "This event only" or "All future events", and each saves at once with Undo;

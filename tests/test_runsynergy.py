@@ -336,7 +336,7 @@ def test_the_garmin_workout_from_it_has_no_heart_rate_target() -> None:
         (
             "6x op de 5-minutenklok (30 min): 4 min DL3, rest wandelen",
             30,
-            [(6, [(5, "4 min DL3, rest wandelen")])],
+            [(6, [(4, "DL3"), (1, "Rest wandelen")])],
         ),
         (
             "Piramide (7 min): 1-2-1 min DL3, na elk blok 1 min DL1",
@@ -350,6 +350,102 @@ def test_core_forms(tekst: str, minutes: int, expected: list) -> None:
     data = TUESDAY | {"onderdelen": [{"deel": "kern", "min": minutes, "tekst": tekst}]}
     steps, how = group_training.core_steps(data)
     assert how == "text" and _shape(steps) == expected
+
+
+def _kinds(steps: list[dict]) -> list:
+    return [
+        (s["times"], [x["kind"] for x in s["steps"]]) if s["kind"] == "repeat" else s["kind"]
+        for s in steps
+    ]
+
+
+def _core(tekst: str, minutes: int) -> list[dict]:
+    data = TUESDAY | {"onderdelen": [{"deel": "kern", "min": minutes, "tekst": tekst}]}
+    steps, how = group_training.core_steps(data)
+    assert how == "text"
+    return steps
+
+
+def test_the_easy_part_of_a_repeat_is_a_recovery_step() -> None:
+    steps = _core("7x (3 min DL3 + 1 min DL1-dribbel)", 28)
+    assert _kinds(steps) == [(7, ["work", "recovery"])]
+    # The pair's work part named nothing easy: both stay as RunSynergy gave them.
+    assert _kinds(_core("7x 4' DL2 / 2' DL3", 42)) == [(7, ["work", "work"])]
+
+
+def test_a_pyramid_has_a_recovery_step_after_each_block() -> None:
+    steps = _core("1-2-3-2-1 min DL3, na elk blok 1 min DL1", 14)
+    assert _kinds(steps) == ["work", "recovery"] * 5
+    assert [s["duration_s"] // 60 for s in steps if s["kind"] == "work"] == [1, 2, 3, 2, 1]
+
+
+def test_a_clock_repeat_rests_for_what_is_left_of_the_clock() -> None:
+    steps = _core("6x op de 5-minutenklok (30 min): 4 min DL3, rest wandelen", 30)
+    assert _kinds(steps) == [(6, ["work", "recovery"])]
+    assert workout_model.total_seconds(steps) == 30 * 60
+
+
+def test_an_easy_block_between_two_blocks_is_recovery_but_the_last_one_is_not() -> None:
+    tekst = (
+        "Opbouw (8 min): 4 min DL3, daarna 4 min DL1; Rust (3 min): 3 min wandelen; "
+        "Slot (4 min): 4 min DL3; Doorlopen (6 min): 6 min DL1."
+    )
+    assert _kinds(_core(tekst, 21)) == ["work", "recovery", "recovery", "work", "work"]
+
+
+def test_what_counts_as_easy_comes_from_the_method_article() -> None:
+    steps = _core("7x (3 min DL3 + 1 min DL1-dribbel)", 28)
+    assert _kinds(steps) == [(7, ["work", "recovery"])]
+    data = TUESDAY | {
+        "onderdelen": [{"deel": "kern", "min": 28, "tekst": "7x (3 min DL3 + 1 min fietsen)"}]
+    }
+    plain, _ = group_training.core_steps(data)
+    assert _kinds(plain) == [(7, ["work", "work"])]
+    custom, _ = group_training.core_steps(data, lambda text: "fietsen" in text.casefold())
+    assert _kinds(custom) == [(7, ["work", "recovery"])]
+
+
+def test_structured_core_marks_the_easy_step_of_a_repeat() -> None:
+    data = TUESDAY | {
+        "kern_stappen": [
+            {"herhaal": 5, "stappen": [{"min": 4, "zone": "DL3"}, {"min": 2, "zone": "DL1"}]}
+        ]
+    }
+    steps, how = group_training.core_steps(data)
+    assert how == "structured" and _kinds(steps) == [(5, ["work", "recovery"])]
+
+
+def test_the_text_and_the_garmin_workout_have_recovery_steps() -> None:
+    text, _ = group_training.build(THURSDAY)
+    assert text.count("intensity=recovery") == 1
+    # Warm-up and cool-down stay one Press lap step each, typed by their section.
+    assert "\nWarmup\n- Press lap" in text and "\nCooldown\n- Press lap" in text
+    parsed = workout_model.parse_intervals(text)
+    assert parsed.unparsed == []
+    workout = garmin_endurance.build_run("Training geven Run group 58'", parsed, {"lthr": 170.0})
+    steps = workout["workoutSegments"][0]["workoutSteps"]
+    keys = [s["stepType"]["stepTypeKey"] for s in steps[1]["workoutSteps"]]
+    assert keys == ["interval", "recovery"] and steps[1]["numberOfIterations"] == 7
+    assert [s["stepType"]["stepTypeKey"] for s in (steps[0], steps[2], steps[3])] == [
+        "warmup",
+        "interval",
+        "cooldown",
+    ]
+    pyramid = TUESDAY | {
+        "onderdelen": [
+            {"deel": "kern", "min": 14, "tekst": "1-2-3-2-1 min DL3, na elk blok 1 min DL1"}
+        ]
+    }
+    flat = garmin_endurance.build_run(
+        "x", workout_model.parse_intervals(group_training.build(pyramid)[0]), {}
+    )["workoutSegments"][0]["workoutSteps"]
+    assert [s["stepType"]["stepTypeKey"] for s in flat].count("recovery") == 4  # last one trimmed
+
+
+def test_a_group_training_text_that_changes_is_rewritten_on_the_next_run() -> None:
+    old = group_training.build(THURSDAY, lambda _t: False)[0]
+    new = group_training.build(THURSDAY)[0]
+    assert not group_training.same_text(old, new)
 
 
 def test_a_block_that_does_not_add_up_is_one_step_with_its_text() -> None:
