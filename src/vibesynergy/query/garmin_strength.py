@@ -35,9 +35,11 @@ guard shows it for the athlete to remove by hand. The planned load stays on the
 intervals.icu event, which still matches the activity.
 Delivery reads VibeSynergy's plan itself (#232): ``garmin_strength_delivery`` remembers what
 was delivered by plan session id, so a session reaches Garmin whether or not intervals.icu
-took its copy. A change to the session replaces ours, a removed block or session (or one
-that left the horizon) takes ours off the calendar. Running, cycling and swimming stay with
-intervals.icu until they are switched on (``garmin_endurance``).
+took its copy. A change to the session replaces ours, a removed session (or one that left the
+horizon) takes ours off the calendar. A session that is still planned but lost its block or
+steps keeps ours, with state ``no_steps`` and why, until it has valid content again (#445).
+Running, cycling and swimming stay with intervals.icu until they are switched on
+(``garmin_endurance``).
 """
 
 from __future__ import annotations
@@ -364,6 +366,57 @@ def check_description(description: str | None) -> None:
             )
 
 
+# What reaches the watch -----------------------------------------------------------------------
+
+# Sport families whose sessions reach the watch only with a ``[garmin]`` block (VibeSynergy
+# delivers them itself), and those that need steps (intervals.icu step lines).
+BLOCK_FAMILIES = ("strength", "core", "mobility")
+STEP_FAMILIES = ("run", "ride", "swim")
+NO_STEPS = "no_steps"  # the delivery ledger's state, and the plan horizon's cause
+NO_BLOCK = "no [garmin] exercise block"
+NO_STEP_LINES = "no steps"
+_WHAT_TO_ADD = {
+    NO_BLOCK: "add a [garmin] block with one exercise line per step (or, for a group class, "
+    'the one line `pilates "Pilatesles"`)',
+    NO_STEP_LINES: "add intervals.icu step lines, each with a length and a target (such as "
+    "`- 60m Z2 HR`)",
+}
+
+
+def watch_gap(sport: str | None, description: str | None) -> str | None:
+    """Why a session of this sport (intervals.icu's type or a sport family) cannot reach
+    the watch as planned, or None when it can: ``NO_BLOCK``, ``NO_STEP_LINES`` or the block's
+    error. The one check behind the plan writes' refusal (#445), the delivery that keeps a
+    workout instead of withdrawing it, the plan horizon's ``no_steps`` and the plan checks
+    (``workout.watch``, ``workout.parses``). Other sports (a walk, "Other") need nothing."""
+    from vibesynergy.query import workout_model
+    from vibesynergy.query.plan import family
+
+    kind = family(sport)
+    if kind in BLOCK_FAMILIES:
+        try:
+            block = parse_block(description)
+        except BlockError as exc:
+            return str(exc)
+        return NO_BLOCK if block is None else None
+    if kind in STEP_FAMILIES and not workout_model.parse_intervals(description).steps:
+        return NO_STEP_LINES
+    return None
+
+
+def refuse_off_watch(sport: str | None, description: str | None) -> None:
+    """For the plan writes: refuse a session of a delivered sport that would not reach the
+    watch (#445), saying what to add and where the writing rules are."""
+    gap = watch_gap(sport, description)
+    if gap:
+        todo = _WHAT_TO_ADD.get(gap, "correct the [garmin] block")
+        raise BlockError(
+            f"This {sport or 'session'} would not reach the watch ({gap}): {todo}, or pass a "
+            "template_id from vibesynergy_workout_library. The writing rules are in the "
+            "knowledge base article intervals-icu-workout-authoring (vibesynergy_kb_get)."
+        )
+
+
 # Building -----------------------------------------------------------------------------------
 
 
@@ -623,7 +676,7 @@ def desired(
         try:
             block = parse_block(row.description)
         except BlockError as exc:
-            log.info("Garmin strength: session %s has an invalid block (%s)", row.id, exc)
+            log.warning("Garmin strength: session %s has an invalid block (%s)", row.id, exc)
             continue
         if block is None:
             continue
@@ -637,6 +690,18 @@ def desired(
             "workout": build_workout(name, row.description, block),
             "fingerprint": fingerprint(name, row.date, block, row.description),
         }
+    return out
+
+
+def off_watch(engine, today: date, lookahead: int = LOOKAHEAD_DAYS) -> dict[str, str]:
+    """Upcoming sessions of a delivered sport that cannot reach the watch, by session id,
+    with why (``watch_gap``): a strength, mobility or core session without a valid block,
+    a run, ride or swim without steps (#445)."""
+    out: dict[str, str] = {}
+    for row in _window_rows(engine, today, lookahead):
+        gap = watch_gap(row.type, row.description)
+        if gap:
+            out[str(row.id)] = gap
     return out
 
 
@@ -911,7 +976,7 @@ def reconcile(
                 log.info("Garmin: session %s is no longer on Garmin, redelivering", key)
                 row = {**row, "state": "missing"}
             if row.get("fingerprint") != want["fingerprint"] or row.get("state") != "delivered":
-                if row.get("state") in ("delivered", "uploaded", "missing"):
+                if row.get("state") in ("delivered", "uploaded", "missing", NO_STEPS):
                     _withdraw(api, row)
                     _save(engine, key, state="withdrawn", scheduled_id=None, workout_id=None)
                 created = api.upload_workout(want["workout"])
@@ -947,11 +1012,20 @@ def reconcile(
             result["possible_copies"] = copies
     except Exception as exc:
         log.warning("Garmin strength: possible copies not checked (%s)", exc)
+    kept = off_watch(engine, today, lookahead)
     for key, row in known.items():
-        if key in wanted or row.get("state") not in ("delivered", "uploaded"):
+        if key in wanted or row.get("state") not in ("delivered", "uploaded", NO_STEPS):
             continue
         if row.get("event_date") and row["event_date"] < today:
             continue  # a past session stays as it was
+        if key in kept:
+            # Still planned, but without its block or steps (#445): the workout on the watch
+            # stays until the session has valid content again, and the ledger says why.
+            if row.get("state") != NO_STEPS or row.get("last_error") != kept[key]:
+                log.warning("Garmin: session %s kept on Garmin, it has %s", key, kept[key])
+                _save(engine, key, state=NO_STEPS, last_error=kept[key])
+            result["kept"] = result.get("kept", 0) + 1
+            continue
         try:
             _withdraw(api, row)
             _save(engine, key, state="withdrawn", scheduled_id=None, workout_id=None)
@@ -961,6 +1035,51 @@ def reconcile(
             _save(engine, key, last_error=str(exc)[:500])
             result["errors"] += 1
     return result
+
+
+def send_report(
+    engine,
+    today: date,
+    sports: tuple[str, ...] = (),
+    lookahead: int = LOOKAHEAD_DAYS,
+    mark: Marks = MARK,
+) -> list[dict[str, Any]]:
+    """What "send now" does per session of the window (#445): ``unchanged`` (already on
+    Garmin as planned), ``sending`` (new or changed: the delivery queued now sends it) or
+    ``not_sent`` with ``reason`` (no block or steps, or Garmin's last refusal)."""
+    from vibesynergy.query import garmin_endurance
+
+    wanted = desired(engine, today, lookahead, mark)
+    wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark))
+    known = _deliveries(engine)
+    out: list[dict[str, Any]] = []
+    for key, want in wanted.items():
+        row = known.get(key) or {}
+        same = row.get("state") == "delivered" and row.get("fingerprint") == want["fingerprint"]
+        entry = {"session_id": key, "date": want["date"].isoformat(), "title": want["name"]}
+        if same:
+            out.append({**entry, "status": "unchanged"})
+        else:
+            out.append({**entry, "status": "sending", "reason": row.get("last_error")})
+    rows = {str(r.id): r for r in _window_rows(engine, today, lookahead)}
+    for key, gap in off_watch(engine, today, lookahead).items():
+        r = rows.get(key)
+        out.append(
+            {
+                "session_id": key,
+                "date": r.date.isoformat() if r else None,
+                "title": (r.name if r else None) or key,
+                "status": "not_sent",
+                "reason": gap,
+            }
+        )
+    return sorted(out, key=lambda e: (e["date"] or "", e["title"] or ""))
+
+
+def _window_rows(engine, today: date, lookahead: int) -> list[Any]:
+    from vibesynergy.query import plan_model
+
+    return plan_model.delivery_rows(engine, today, today + timedelta(days=lookahead))
 
 
 def run(rt) -> dict[str, Any]:

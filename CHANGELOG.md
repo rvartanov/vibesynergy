@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Planned sessions no longer silently miss your watch: a plan change that would leave a
+  strength, mobility or core session without its exercises, or a run, ride or swim without
+  steps, is refused with what to add; a session that lost them anyway keeps its earlier
+  workout on your watch. "Are your workouts on your watch?" names such a session with a button
+  to let the AI coach make the steps, and **Try again** says what it sent (#445).
 - Settings → System has a Localisation heading: pick your region (Netherlands, United
   States, United Kingdom or Germany/Europe) and dates, times, the first day of the week,
   numbers, distances, pace, elevation, weather, weight and height follow it. Each part can be

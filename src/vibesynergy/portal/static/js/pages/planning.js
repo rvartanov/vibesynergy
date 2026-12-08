@@ -24,6 +24,7 @@ import { sportIcon, sportKey } from "../symbols.js";
 import { weekProgressHtml } from "../week_progress.js";
 import { groupWaitingHtml } from "../group_training.js";
 import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.js";
+import { askStepsHtml, bindAskSteps, missingText, sendReportHtml } from "../garmin_watch.js";
 
 const KINDS = {
   load: N("Load week"),
@@ -90,6 +91,7 @@ export async function render(view, ctx) {
   };
   view.querySelector("#plan-week-picker")?.addEventListener("change", (event) => go({ week: event.target.value }));
   bindGarminRetry(view);
+  bindAskSteps(view);
   const days = view.querySelector("[data-plan-days]");
   if (days) bindSessionEdits(days, { skipped: () => go({ changed: String(Date.now()) }) });
   mountRevisionSlot(view);
@@ -213,22 +215,14 @@ function noPlanHtml() {
 // On your Garmin: the dashboard's horizon warnings point here. Null without a plan or
 // without a connected Garmin (the server leaves it out): then there is nothing to check.
 // Each missing session says why (#232), with the service's own words under Details, and
-// "Try again" sends the plan to intervals.icu and Garmin now. A session changed minutes
-// ago is on its way: a quiet line, not something to check.
-const GARMIN_CAUSES = {
-  mirror_refused: N("intervals.icu did not accept it, so it cannot pass it on."),
-  garmin_refused: N("Garmin did not accept it."),
-  sent: N("It was sent; it shows here after the next Garmin sync."),
-  not_sent: N("It has not been sent yet."),
-};
-
+// "Try again" sends the plan to intervals.icu and Garmin now and says per session what it
+// did (#445). A session without steps asks the AI coach for them (#445). A session changed
+// minutes ago is on its way: a quiet line, not something to check.
 function missingHtml(item) {
-  const line = t("Not on your Garmin yet: {title} ({day}).", { title: item.title, day: longDate(item.date) });
-  const why = GARMIN_CAUSES[item.cause] ? ` ${t(GARMIN_CAUSES[item.cause])}` : "";
   const details = item.error
     ? `<details name="plan-missing"><summary>${esc(t("Details"))} ${summarySpan(shortText(item.error))}</summary><p class="sub">${esc(item.error)}</p></details>`
     : "";
-  return `<li>${esc(line + why)}${details}</li>`;
+  return `<li>${esc(missingText(item))}${askStepsHtml(item)}${details}</li>`;
 }
 
 function garminHtml(h, share) {
@@ -247,7 +241,7 @@ function garminHtml(h, share) {
   const ok = !rows.length;
   const retry = !share && ((h.missing || []).length || (h.outdated || []).length)
     ? `<p><button class="btn" type="button" data-garmin-retry>${esc(t("Try again"))}</button></p>
-      <p class="sub" role="status" data-garmin-retry-status></p>`
+      <div class="sub" role="status" data-garmin-retry-status></div>`
     : "";
   // All well: one line. Something to check: what, why, and Try again.
   return `<section class="card plan-garmin" aria-labelledby="plan-garmin-title">
@@ -267,8 +261,9 @@ function bindGarminRetry(view) {
     button.disabled = true;
     status.textContent = t("Sending…");
     try {
-      await post("garmin/deliver_now", {});
-      status.textContent = t("Sent again. It reaches your watch within a few minutes.");
+      const done = await post("garmin/deliver_now", {});
+      status.innerHTML = sendReportHtml(done?.data?.sessions);
+      button.disabled = false;
     } catch {
       status.textContent = t("Something went wrong. Try again.");
       button.disabled = false;

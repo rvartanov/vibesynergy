@@ -136,10 +136,10 @@ def test_edge_days_of_a_change_check_the_day_beyond_them(runtime) -> None:
     ride_before = "Rustige rit, de dag vóór de groepstraining.\n\nMain set\n- 60m Z2 HR"
     # Change on 25-11: 24-11 and 26-11 are the edge days, 23-11 and 27-11 only get loaded.
     _set(runtime, date(2026, 11, 23), "Looptest 30'", "Run", RUN_TEST, "run-test")
-    _set(runtime, date(2026, 11, 27), "Training geven", "Run", "Groep.", "group")
+    _set(runtime, date(2026, 11, 27), "Training geven", "Run", "Groep.\n\n- 60m Z1 HR", "group")
     _set(runtime, date(2026, 11, 24), "Rustige rit Z2 1u", "Ride", ride_after, "ride")
     _set(runtime, date(2026, 11, 26), "Rustige rit Z2 1u", "Ride", ride_before, "ride")
-    out = _set(runtime, date(2026, 11, 25), "Duurloop 40'", "Run", "Duur.", "run")
+    out = _set(runtime, date(2026, 11, 25), "Duurloop 40'", "Run", "Duur.\n\n- 40m Z2 HR", "run")
     assert [c for c in out["checks"] if c["code"] == "stale_reference"] == []
 
     # The referenced sessions are really gone: the edge days now report it.
@@ -154,7 +154,7 @@ def test_edge_days_of_a_change_check_the_day_beyond_them(runtime) -> None:
         if r["name"] in ("Looptest 30'", "Training geven")
     ]:
         plan_model.skip_session(runtime.engine, session_id=sid, reason="ziek", author="Claude")
-    out = _set(runtime, date(2026, 11, 25), "Duurloop 40'", "Run", "Duur.", "run")
+    out = _set(runtime, date(2026, 11, 25), "Duurloop 40'", "Run", "Duur.\n\n- 40m Z2 HR", "run")
     assert sum(1 for c in out["checks"] if c["code"] == "stale_reference") == 2
 
 

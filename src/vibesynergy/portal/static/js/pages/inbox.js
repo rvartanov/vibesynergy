@@ -11,16 +11,9 @@ import { historyHtml } from "../release_news.js";
 import { fixKinds } from "../kb_lint.js";
 import { screenAlerts } from "../screen_alerts.js";
 import { sportLabel } from "../symbols.js";
+import { missingText } from "../garmin_watch.js";
 
 const KB_KINDS = { article: N("article"), rule: N("rule"), source: N("source") };
-// Why a session is not on Garmin (#232); the Planning page has "Try again".
-const GARMIN_CAUSES = {
-  mirror_refused: N("intervals.icu did not accept it, so it cannot pass it on."),
-  garmin_refused: N("Garmin did not accept it."),
-  sent: N("It was sent; it shows here after the next Garmin sync."),
-  not_sent: N("It has not been sent yet."),
-};
-
 const sport = (change) => (change.sport ? ` (${sportLabel(change.sport)})` : "");
 
 /** What an AI coach proposes to change in the plan (#118), in one line. */
@@ -160,7 +153,7 @@ function noticeText(item) {
     case "coach_missed":
       return t("Your AI coach skipped the {task} ({day}).", { task: t(item.task).toLowerCase(), day });
     case "horizon_missing":
-      return [t("Not on your Garmin yet: {title} ({day}).", { title: item.title, day }), GARMIN_CAUSES[item.cause] ? t(GARMIN_CAUSES[item.cause]) : ""].join(" ").trim();
+      return missingText(item, day);
     case "horizon_duplicates":
       return t("Twice on your Garmin: {title} ({day}).", { title: item.title, day });
     case "horizon_outdated":

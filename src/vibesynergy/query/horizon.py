@@ -23,7 +23,9 @@ Two more checks:
   no warning; else ``garmin_refused`` (VibeSynergy delivers it and Garmin refused, with
   Garmin's error), ``mirror_refused`` (intervals.icu delivers it and refused the copy, with
   its error), ``sent`` (delivered, but the last Garmin calendar sync did not list it yet) or
-  ``not_sent`` (nothing went wrong that VibeSynergy knows of: not sent yet).
+  ``not_sent`` (nothing went wrong that VibeSynergy knows of: not sent yet). ``no_steps``
+  (#445): the session has no ``[garmin]`` block or no steps, so it cannot reach the watch
+  (an earlier copy may still be there); ``error`` says what is missing.
 - fill: the coach keeps the plan filled up to the last day of the window. Single rest
   days are normal, so the plan is ``behind`` when the last planned workout is two or more
   days before the window's end. Without a plan (nothing planned in the last four weeks or
@@ -55,6 +57,7 @@ CAUSES = {
     "garmin_refused": "Garmin did not accept it.",
     "sent": "It was sent; it shows here after the next Garmin sync.",
     "not_sent": "It has not been sent yet.",
+    "no_steps": "Not on your watch: this session has no steps.",
 }
 
 
@@ -89,6 +92,8 @@ def status(
     absent: list[tuple[dict[str, Any], dict[str, Any], bool]] = []
     checked = 0
     ours, settling = _ledger(engine)
+    gaps = _off_watch(engine, today, days)
+    no_steps: list[dict[str, Any]] = []
     for item in calendar["items"]:
         if (
             item.get("source") not in plan_q.PLAN_SOURCES
@@ -104,6 +109,13 @@ def status(
         checked += 1
         copies = item.get("garmin_copies") or []
         entry = {"date": day.isoformat(), "title": item.get("title")}
+        gap = gaps.get(str(item.get("session_id") or ""))
+        if gap and not optional(item.get("title")):
+            # No block or steps (#445): it cannot reach the watch, whatever copy is there.
+            no_steps.append(
+                {**entry, "session_id": item["session_id"], "cause": "no_steps", "error": gap}
+            )
+            continue
         if not copies:
             if not optional(item.get("title")):
                 absent.append((item, entry, own))
@@ -115,6 +127,7 @@ def status(
             duplicates.append(entry)
     now = now or utc_now()
     missing, pending = _causes(engine, absent, now)
+    missing = sorted(no_steps + missing, key=lambda e: e["date"])
     outdated = _outdated(engine, today, end, vibesynergy_sports, now, mark)
     has_plan = bool(checked) or _has_plan(engine, today)
     fill = _fill(engine, today, end) if has_plan else {"planned_through": None, "behind": False}
@@ -191,6 +204,18 @@ def _causes(
         else:
             missing.append({**found, "cause": "not_sent", "error": None})
     return missing, pending
+
+
+def _off_watch(engine: Any, today: date, days: int) -> dict[str, str]:
+    """The window's sessions that cannot reach the watch, with why (#445)."""
+    if engine is None:
+        return {}
+    from vibesynergy.query import garmin_strength
+
+    try:
+        return garmin_strength.off_watch(engine, today, days - 1)
+    except Exception:  # the guard must still answer
+        return {}
 
 
 def _ledger(engine: Any) -> tuple[set[str], set[date]]:
