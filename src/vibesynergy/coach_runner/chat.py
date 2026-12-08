@@ -151,6 +151,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_distribution",
         "vibesynergy_events",
         "vibesynergy_exercises",
+        "vibesynergy_strength_loads",
         "vibesynergy_explain",
         "vibesynergy_fitness",
         "vibesynergy_gear",
@@ -217,6 +218,7 @@ WRITE_TOOLS = frozenset(
         "vibesynergy_coach_memory_write",
         "vibesynergy_add_note",
         "vibesynergy_log_injury",
+        "vibesynergy_strength_baseline_set",
     }
 )
 CHAT_TOOLS = READ_TOOLS | WRITE_TOOLS
