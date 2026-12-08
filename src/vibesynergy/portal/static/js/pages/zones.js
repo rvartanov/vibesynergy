@@ -17,6 +17,7 @@
 // Plan against done (#/zones/plan, #424), Form's second page: how the weeks went against the
 // plan (plan_done.js); it was a closed row below Plan → Build a plan.
 import { mountBests } from "../bests_block.js";
+import { mountStrengthBaseline } from "../strength_baseline.js";
 import { formHtml, mountForm } from "../form_block.js";
 import { mountPredictions } from "../race_predictions.js";
 import {
@@ -269,8 +270,12 @@ async function renderBests(view, { query, meta, stale }) {
           <label>${esc(t("Sport"))} ${selectHtml("curve_sport", CURVE_SPORTS, "cycl", "curve-sport")}</label>
         </div>
         <div class="curve" data-curve-host></div>
-      </details></section>`;
+      </details></section>
+    ${share ? "" : `<section class="card" aria-labelledby="strength-title"><h2 id="strength-title">${esc(t("Strength working weights"))}</h2>
+      <p class="sub">${esc(t("Enter a weight you know for an exercise. The AI coach starts from it, and without any history it begins at the basics."))}</p>
+      <div data-strength-baseline><p class="sub" role="status">${esc(t("Loading…"))}</p></div></section>`}`;
   period.bind(view);
+  if (!share) mountStrengthBaseline(view.querySelector("[data-strength-baseline]"), { today, stale });
   mountBests(view.querySelector("[data-bests]"), {
     periodParams,
     sport: prefs.best_sport,

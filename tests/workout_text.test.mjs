@@ -71,3 +71,20 @@ test("a free step reads as a duration, and a known section name goes through t()
   assert.match(html, /<b>Main set<\/b>/);
   assert.match(html, /<li>15 min free<\/li>/);
 });
+
+test("a weight's source (#448) sits inside the exercise row, never in its main line", () => {
+  const sources = ["recent", "older", "related", "baseline", "test", "basic"];
+  for (const src of sources) {
+    const html = workoutHtml(`[garmin]\nSQUAT/BARBELL_BACK_SQUAT sets=3 reps=8 weight=60kg src=${src} "Back squat"`);
+    const row = /<details[^>]*>(.*)<\/details>/s.exec(html)[1];
+    const summary = /<summary>(.*?)<\/summary>/s.exec(row)[1];
+    assert.match(row, /<p class="sub exercise-source">Weight: [^<]+<\/p>/, src);
+    assert.doesNotMatch(summary, /exercise-source|src=/, src);
+  }
+  const text = (src) => /exercise-source">([^<]*)</.exec(workoutHtml(`[garmin]\nSQUAT/GOBLET_SQUAT sets=3 reps=8 weight=20kg src=${src} "Goblet"`))[1];
+  assert.equal(new Set(sources.map(text)).size, 6); // six different plain sentences
+  // no source (an older plan), an unknown one, or no weight: no source line
+  for (const line of ['SQUAT/GOBLET_SQUAT sets=3 reps=8 weight=20kg "Goblet"', 'SQUAT/GOBLET_SQUAT sets=3 reps=8 weight=20kg src=x "Goblet"', 'SQUAT/GOBLET_SQUAT sets=3 reps=8 src=recent "Goblet"']) {
+    assert.doesNotMatch(workoutHtml(`[garmin]\n${line}`), /exercise-source/);
+  }
+});

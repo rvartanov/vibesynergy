@@ -18,6 +18,10 @@ The short "What changed" the portal shows after an update is in
   calendar remembers your last view. Plan → Week is gone: its week text (focus, targets,
   note) and the watch check are on top of the calendar's week view, and old Week links open
   that week. Plan against done moved to Training → Form → Plan against done.
+- Strength working weights in the portal (#448, part 4): Training → Performance has a form to
+  enter a weight you know per exercise (kg or bodyweight, reps, how hard it felt, date) with
+  the earlier entries below and what each exercise now starts from. In a strength session,
+  open an exercise to see where its weight comes from.
 - Strength loads follow a decision order in the knowledge base (#448, part 1): the AI coach
   takes each weight from your recent sets of that exercise, older sets (reduced), a related
   exercise (on the low side) or, with no history, asks you for a working weight you know or

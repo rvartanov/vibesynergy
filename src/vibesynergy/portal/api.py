@@ -472,6 +472,19 @@ class InjuryRequest(BaseModel):
     course: str | None = None
 
 
+class StrengthBaselineRequest(BaseModel):
+    """A working weight the athlete gives for one exercise (#448): the weight in kg, or none
+    for bodyweight, the reps and how hard it felt (RPE or reps in reserve)."""
+
+    exercise: str
+    weight_kg: float | None = None
+    reps: int
+    rpe: float | None = None
+    rir: float | None = None
+    lifted_on: date | None = None
+    note: str | None = None
+
+
 class LimitRequest(BaseModel):
     """A limit in the athlete's own words (#332): add one, change its wording, or end it."""
 

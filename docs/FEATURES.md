@@ -640,6 +640,15 @@ Details: [SOURCES.md](SOURCES.md).
   The AI coach reads the suggestion with `vibesynergy_strength_loads` and stores your baseline
   with `vibesynergy_strength_baseline_set`. Older sessions get their loads after `vibesynergy
   normalise garmin --dataset activities`.
+  In the portal, **Training → Performance → Strength working weights** is the form for a
+  working weight: pick an exercise (the loaded ones first), a weight in kg or bodyweight,
+  the reps, how hard it felt (RPE or reps in reserve, optional) and a date, then Save (never
+  saved while typing). The entries you gave list below per exercise, newest first, and each
+  exercise shows what it now starts from and why (`/api/strength/baselines`, author
+  `portal`); with no history it says to begin at the basics. In a strength session an
+  exercise row names where its weight comes from (last session, older session, a related
+  exercise, your working weight, your initial test, or the basics) once you open the row,
+  never in its main line. Not part of a share link.
 - **Fixed moments** (#249) are repeating events since #424: an event with a workout is a
   fixed moment of its date for the plan builder. The first time Build a plan or Races and
   events opens after the update, each stored fixed moment becomes a repeating "Group
