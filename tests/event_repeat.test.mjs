@@ -40,5 +40,17 @@ test("the line and the request to fit the weeks around an event", () => {
     occurrences: ["2027-01-05", "2027-01-12", "2027-01-19", "2027-01-26", "2027-02-02", "2027-02-09"].map((date) => ({ id: `g1@${date}`, date })),
   };
   assert.match(adjustText(weekly, "Group training"), /on Tue 12-01-2027, Tue 19-01-2027, Tue 26-01-2027, Tue 02-02-2027\. Please revise only week 2–5 /);
-  assert.deepEqual(ADJUST_KINDS, ["camp", "tocht", "group_training", "unavailable"]);
+  assert.deepEqual(ADJUST_KINDS, ["race", "camp", "tocht", "group_training", "unavailable"]);
+});
+
+// #424 part 2: a race saves at once too; the line names the weeks of its taper and recovery
+// (``weeks``, from the KB on the server), and the request its date and priority.
+test("the line and the request after a race", () => {
+  const race = { id: "r1", kind: "race", name: "Spring 10K", date: "2027-04-11", priority: "B", weeks: { first: "2027-03-29", last: "2027-04-18" } };
+  assert.equal(adjustLine(race), "Your plan for week 13–15 can absorb this better.");
+  assert.equal(
+    adjustText(race, "Race"),
+    "Race \"Spring 10K\" on Sun 11-04-2027, priority B. Please revise only week 13–15 of my plan for it: the taper before it and the recovery after it, as the method gives them, through a plan concept with a preview.",
+  );
+  assert.match(adjustText({ ...race, priority: null, weeks: null }, "Race"), /priority not set\. Please revise only week 14 /);
 });

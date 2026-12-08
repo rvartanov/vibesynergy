@@ -566,7 +566,11 @@ Details: [SOURCES.md](SOURCES.md).
   with the request written out, not sent, naming the event, its dates and the weeks, to
   revise only those weeks through a plan concept with a preview and spread the load as
   evenly as the method allows. A change of "this and later dates" is undone with one Undo.
-  A race change keeps its preview of the whole season.
+  A race works the same way since #424 part 2: adding, changing or deleting it saves at
+  once with Undo and no longer rebuilds the plan with the generator (the replan task does
+  not either); the line after it names the weeks of its taper and recovery from the KB, and
+  **Let the AI coach adjust it** asks to revise only those weeks, naming the race, its date
+  and priority. **Make my plan** still builds a whole plan when you ask for one.
 - **Workout library from the method**: run, ride, swim and strength templates whose every
   coaching value (cadence band, cues, % FTP and zones, warm-up and cool-down minutes,
   distances, exercises, names) is the knowledge-base article `workout-method` (Coach →
@@ -588,8 +592,17 @@ Details: [SOURCES.md](SOURCES.md).
   `checks` when the steps are written out; the start page lists it with the other plan
   checks. The plan builder writes every drill out, also in a recovery week.
 - **Strength and Pilates library** with Garmin exercise mapping.
-- **Fixed moments** (#249): sessions that are always in your week, in the plan builder and
-  through `vibesynergy_plan_settings_set`. Every kind the plan knows (road run, trail run,
+- **Fixed moments** (#249) are repeating events since #424: an event with a workout is a
+  fixed moment of its date for the plan builder. The first time Build a plan or Races and
+  events opens after the update, each stored fixed moment becomes a repeating "Group
+  training" (or "Coaching a session" for giving a training) event with its workout, once,
+  with one Undo; an event already there on that weekday with that kind is linked instead of
+  made twice, and what an event has no field for (the kind of class, load, time of day,
+  counting toward the hours, race week, "sometimes") stays with it. The plan settings show
+  one line linking to Races and events. The builder also keeps a key or hard session and a
+  test off an event's hard day and the day after it when the KB article `event-kinds` says
+  `day_after = "easy"` (no session at all after `"rest"`). What follows is how a moment is
+  placed. Every kind the plan knows (road run, trail run,
   giving a training, road ride, mountain bike, indoor ride, pool swim, open water, strength,
   pilates, core and stability, yoga, group class, mobility, walk, hike, another workout),
   each with day, time of day, name, minutes, load (easy, moderate, hard), how often (every
@@ -1063,8 +1076,9 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   unchanged leaves the settings as they were). The refresh never redraws a field, so what you typed and the focus stay. The
   plan settings are part of the same form (#433), as more groups after Method in the same
   accordion, each prefilled and with a summary: Tests and starting point (test weeks, build
-  on your recent training), Rhythm and taper, Fixed moments, Preferences (day preferences)
-  and Other races (B and C priorities and race blocks of another sport). They go with the
+  on your recent training), Rhythm and taper, Preferences (day preferences)
+  and Other races (B and C priorities and race blocks of another sport), then one line that
+  fixed moments are repeating events now, linking to Races and events (#424). They go with the
   one button and are saved with your choices when you apply the plan (race priorities
   through the races, like the builder); there is no separate settings page any more
   (`#/planning/builder/settings` opens the form). Without an AI coach it is the same form:

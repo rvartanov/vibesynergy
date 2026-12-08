@@ -1,6 +1,7 @@
 """The plan form at 390 px (#417, #433): ONE form on Plan bouwen. The choices (goal, sports,
 days and time, method) and the plan settings (tests and starting point, rhythm and taper,
-fixed moments, preferences, other races) are one accordion, one group open at a time, each
+preferences, other races; then a line linking to the events) are one accordion, one group
+open at a time, each
 prefilled from the saved settings with a one-line summary; then the free text and ONE primary
 button. Opening the form announces nothing: a saved choice that no longer fits only shows
 greyed with its reason on the option. After the athlete's own change one plain line by the
@@ -133,7 +134,6 @@ def test_one_form_prefilled_from_the_saved_settings(runtime, monkeypatch) -> Non
             "method",
             "tests",
             "rhythm",
-            "fixed",
             "prefs",
             "races",
         ]
@@ -142,12 +142,15 @@ def test_one_form_prefilled_from_the_saved_settings(runtime, monkeypatch) -> Non
         assert found["method"].startswith("Friel")
         assert "2:1" in found["rhythm"] and "afbouw 3 weken" in found["rhythm"]
         assert "Kracht" in found["sports"]
-        assert "1 vaste momenten" in found["fixed"] or "1 vast moment" in found["fixed"]
+        # Fixed moments are repeating events since #424: one line links to them.
+        line = page.locator("[data-plan-details] [data-builder-events]")
+        assert "herhalende evenementen" in line.inner_text()
+        assert line.locator('a[href="#/planning/season"]').count() == 1
         assert not any("AI-coach zoekt het uit" in v for v in found.values())
         assert page.locator(f"{GROUPS}[open]").count() == 1
-        page.locator('details[data-plan-detail="fixed"] > summary').click()
+        page.locator('details[data-plan-detail="prefs"] > summary').click()
         assert page.locator(f"{GROUPS}[open]").count() == 1  # one open at a time
-        assert page.locator('details[data-plan-detail="fixed"]').get_attribute("open") is not None
+        assert page.locator('details[data-plan-detail="prefs"]').get_attribute("open") is not None
         # The free text comes after every group, then the one button.
         order = page.evaluate(
             """() => {

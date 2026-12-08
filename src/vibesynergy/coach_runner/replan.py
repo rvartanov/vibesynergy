@@ -53,7 +53,8 @@ task switched off in Coach → Settings. Its notice waits for the contact window
 1. The cause and the first affected week from the pending changes (``cause_of``,
    ``first_affected``): a race or event added, changed or removed (with its name and
    priority), a settings change, an injury start, a missed week, a comment.
-2. When the builder's own inputs changed (races, settings), ``plan_builder.apply``
+2. When the builder's own inputs changed (its settings; a race no longer, #424),
+   ``plan_builder.apply``
    from that week: the one engine rebuilds the season layer from there and merges it with
    past days, agreements and hand edits, as one plan revision with the cause and its feed
    entry. That revision stands whatever the AI coach does next.
@@ -110,8 +111,10 @@ MAX_WAIT = timedelta(minutes=30)
 DEFAULT_PER_DAY = 4
 MAX_PER_DAY = 24
 # The builder's own inputs: only these make it run again. An injury, a missed week or a
-# comment is for the AI coach (the builder does not read them).
-BUILDER_KINDS = frozenset({"races", "settings"})
+# comment is for the AI coach (the builder does not read them). A race added, changed or
+# removed is for the AI coach too since #424 part 2: it revises only the weeks around the
+# race, and the generator never rebuilds an AI-built plan for it.
+BUILDER_KINDS = frozenset({"settings"})
 
 
 def _digest(value: Any) -> str:

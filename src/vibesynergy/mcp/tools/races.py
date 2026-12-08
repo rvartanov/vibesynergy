@@ -5,8 +5,10 @@ reason, goes through one validation and dedupe (``query.race_events``) and the p
 (``query.plan_proposals``): the athlete's own agent writes at once, and so does the primary
 AI coach when the athlete asked for the change (``requested_by_athlete`` with
 ``request_ref``, #245); an AI coach's own race change becomes a proposal unless it carries
-the athlete's approval_id. A change that is written reshapes the season plan at once, with a
-notice that quotes the athlete's request (``plan_changes.follow``); no preview, no draft.
+the athlete's approval_id. A race or event that is written never changes the plan (#424):
+the AI coach revises only the weeks around it when the athlete asks. A change of the builder
+settings reshapes the season plan at once, with a notice that quotes the athlete's request
+(``plan_changes.follow``); no preview, no draft.
 intervals.icu gets a copy within minutes; Garmin is never written.
 
 ``vibesynergy_plan_preview`` shows what a change of the builder settings or races would do
@@ -54,7 +56,8 @@ def register(kit: ToolKit) -> None:
     ) -> dict[str, Any]:
         """Through the plan gate, as the plan tools: written when approved for this
         connection's role (or asked for by the athlete), else stored as a proposal the
-        athlete approves. Written, the season plan follows at once (#245)."""
+        athlete approves. Written, the plan stays as it is (#424): the AI coach revises
+        only the weeks around it when the athlete asks."""
         from mcp.server.mcpserver.exceptions import ToolError
 
         from vibesynergy.mcp.scopes import scope_denied
@@ -173,7 +176,6 @@ def register(kit: ToolKit) -> None:
         reason: str,
         training_days: list[int] | None = None,
         rest_days: list[int] | None = None,
-        fixed: list[dict[str, Any]] | None = None,
         mobility: dict[str, Any] | None = None,
         core: dict[str, Any] | None = None,
         strength: bool | None = None,
@@ -197,20 +199,8 @@ def register(kit: ToolKit) -> None:
         """Change the plan builder settings the season plan is built with: training_days
         (the weekdays he trains, 0 = Monday to 6, at least two; the other days are rest days;
         rest_days, the days he never trains, is still read and becomes training_days, #339),
-        fixed moments (the whole list, at most 10: [{"day" 0-6,
-        "kind", "name", "minutes" 10-300, "time" morning|afternoon|evening, "load"
-        easy|moderate|hard, "frequency" weekly|biweekly|optional, "start" yyyy-mm-dd (for
-        biweekly), "counts_toward_hours", "in_race_week"}]; kind is run, trail_run, coaching
-        (giving a training: the trainer workout, filled from RunSynergy when it has it), ride,
-        mountain_bike, virtual_ride, swim, open_water, strength, pilates, core, yoga,
-        group_class, mobility, walk, hike or workout; what you leave out gets the kind's
-        default; an optional moment is not planned and holds nothing (when it happens, the
-        AI coach adjusts that week, #275); a sport moment
-        replaces that day's easy session of its sport, a class replaces nothing, and the
-        workout method's [fixed_kinds] says which kinds count as mobility, core or
-        strength; an easy or fortnightly moment does not take its day from a session of
-        its sport where the method allows two sessions a day, a moderate one moves it to a
-        day with room or else keeps it as the day's second session, a hard one as before),
+        (fixed moments are repeating events since #424: add them with
+        vibesynergy_event_add, kind group_training or coaching_session with a session),
         mobility
         ({"on": true|false}: how often, how long and when come from the workout method's
         [mobility], #339), core (core and stability, {"on"}, from its [core]; a fixed core or
@@ -268,7 +258,6 @@ def register(kit: ToolKit) -> None:
             for k, v in {
                 "training_days": training_days,
                 "rest_days": rest_days,
-                "fixed": fixed,
                 "strength": strength,
                 "strength_place": strength_place,
                 "hours_min": hours_min,
@@ -405,9 +394,9 @@ def register(kit: ToolKit) -> None:
         approval (vibesynergy_coach_handbook, connection); without it an AI coach's own race
         change is stored as a proposal (written: false). requested_by_athlete with
         request_ref (the athlete's words, or comment:<id>): he asked for it, so the primary
-        AI coach writes it at once. A written change rebuilds the season plan from the first
-        affected week at once (revision, notice quoting his request; the replan task
-        fine-tunes it)."""
+        AI coach writes it at once. A written race never rebuilds the plan (#424): revise
+        only its weeks (the taper before it and the recovery after it, from the KB season
+        method) through a plan concept with a preview when the athlete asks."""
         return _write(
             "vibesynergy_race_add",
             {

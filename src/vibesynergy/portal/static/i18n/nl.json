@@ -4953,5 +4953,12 @@
  "Works in Apple Calendar, Google Calendar and Outlook: every session with its workout, your races and events and the week notes. The app checks it every few hours.": "Werkt in Apple Agenda, Google Agenda en Outlook: elke training met de workout, je wedstrijden en evenementen en de weeknotities. De app controleert de link om de paar uur.",
  "How publishing works": "Hoe publiceren werkt",
  "When, where and what": "Wanneer, waar en wat",
- "Every session, race and note": "Elke training, wedstrijd en notitie"
+ "Every session, race and note": "Elke training, wedstrijd en notitie",
+ "Race \"{name}\" on {date}, priority {priority}. Please revise only week {weeks} of my plan for it: the taper before it and the recovery after it, as the method gives them, through a plan concept with a preview.": "Wedstrijd \"{name}\" op {date}, prioriteit {priority}. Pas alleen week {weeks} van mijn schema erop aan: de taper ervoor en het herstel erna, zoals de methode ze geeft, via een schemaconcept met voorbeeld.",
+ "not set": "niet ingesteld",
+ "Your fixed moments are now repeating events: {names}.": "Je vaste momenten zijn nu herhalende evenementen: {names}.",
+ "Undone: the events made from your fixed moments are gone.": "Ongedaan gemaakt: de evenementen van je vaste momenten zijn weg.",
+ "Fixed moments, like a group training, are repeating events now.": "Vaste momenten, zoals een groepstraining, zijn nu herhalende evenementen.",
+ "Your fixed moments are now repeating events under Races and events, each with its workout; one Undo takes that back. A race you add, change or delete saves at once and no longer rebuilds your plan: let the AI coach adjust only the weeks around it.": "Je vaste momenten zijn nu herhalende evenementen onder Wedstrijden en evenementen, elk met zijn training; één keer Ongedaan maken draait dat terug. Een wedstrijd toevoegen, wijzigen of verwijderen wordt meteen bewaard en bouwt je schema niet meer opnieuw op: laat de AI-coach alleen de weken eromheen aanpassen.",
+ "A race add, change or delete no longer rebuilds the plan: revise only its taper and recovery weeks through a plan concept when the athlete asks. Fixed moments are repeating events; vibesynergy_plan_settings_set no longer takes fixed.": "Een wedstrijd toevoegen, wijzigen of verwijderen bouwt het schema niet meer opnieuw op: pas alleen de taper- en herstelweken aan via een schemaconcept als de atleet erom vraagt. Vaste momenten zijn herhalende evenementen; vibesynergy_plan_settings_set neemt geen fixed meer aan."
 }

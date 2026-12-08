@@ -9,10 +9,8 @@
 // follow from each other (#339, plan_choices.js): the main race decides the sport, the sport
 // the methods; "No race" offers only a method that works without one (stay fit, #287). Strength,
 // mobility (#126) and core & stability (#250) are three ticks next to the test weeks: the
-// method places them (how often and when). Fixed moments (#249) are every kind of session that is
-// always in your week, with load, time of day and how often.
-// They are an accordion: one closed row each with a summary ("Thu · evening — Pilates 60' ·
-// easy · every week"), one open at a time; a new one opens with focus in its first field.
+// method places them (how often and when). Fixed moments (#249) are repeating events since
+// #424: one line links to Races and events, where they are made.
 // Your edits stay on the page until you choose Save (#245): then a preview shows what they
 // would change in your season plan, and you carry them out, keep them as a draft or cancel
 // (plan_preview.js). Open drafts of these settings are listed above the form.
@@ -31,8 +29,8 @@
 // builder offers it back, until you carry it out or save it as a draft. While the form has
 // unsaved input the page never refreshes by itself.
 import { firstOpen, oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
-import { get } from "./api.js";
-import { DAYS, chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
+import { get, post } from "./api.js";
+import { chipsHtml, chipValues, shortWeekday, toggleChip } from "./chips.js";
 import { dropUnsaved, keepUnsaved, markDirty, offerRestore, storedUnsaved } from "./dirty_forms.js";
 import { esc, hoursMinutes, shortDate, weekday } from "./format.js";
 import { N, locale, t } from "./i18n.js";
@@ -80,72 +78,26 @@ const LABELS = {
   block: N("Blocks (one hard week, then lighter weeks)"),
 };
 const label = (key) => t(LABELS[key] || key);
-// Fixed moments (#249): every kind the plan knows, grouped, with load, time of day, how
-// often, whether it counts toward the week's hours and whether it stays in race week. The
-// defaults per kind (load, counting) come from the server (choices.fixed.kinds).
-const FIXED_GROUPS = [
-  [N("Running"), [["run", N("Road run")], ["trail_run", N("Trail run")], ["coaching", N("Giving a training")]]],
-  [N("Cycling"), [["ride", N("Road ride")], ["mountain_bike", N("Mountain bike")], ["virtual_ride", N("Indoor ride")]]],
-  [N("Swimming"), [["swim", N("Pool swim")], ["open_water", N("Open water swim")]]],
-  [N("Strength & classes"), [["strength", N("Strength")], ["pilates", N("Pilates")], ["core", N("Core & stability")], ["yoga", N("Yoga")], ["group_class", N("Group class")], ["mobility", N("Mobility")]]],
-  [N("Other"), [["walk", N("Walk")], ["hike", N("Hike")], ["workout", N("Other workout")]]],
-];
+// The times of day a session is placed at next to another one (#268, #339).
 const FIXED_TIMES = { morning: N("Morning"), afternoon: N("Afternoon"), evening: N("Evening") };
-const FIXED_LOADS = { easy: N("Easy"), moderate: N("Moderate"), hard: N("Hard") };
-const FIXED_FREQUENCIES = { weekly: N("Every week"), biweekly: N("Every other week"), optional: N("Sometimes (optional)") };
-const pick = (values, current) => Object.entries(values).map(([v, l]) => `<option value="${v}"${v === current ? " selected" : ""}>${esc(t(l))}</option>`).join("");
-
-// A new moment, or one whose kind changed, starts from that kind's defaults.
-function kindDefaults(kind, c) {
-  const found = c.fixed?.kinds?.[kind] || {};
-  return { load: found.load || "moderate", counts_toward_hours: Boolean(found.counts_toward_hours) };
+// Fixed moments are repeating events since #424: the plan settings show one line that links
+// to Races and events, where they are made and changed.
+// `converted`: what this read turned into events (#424), said once with one Undo.
+function eventsLineHtml(converted = null) {
+  const names = converted ? [...(converted.made || []), ...(converted.linked || [])].map((e) => e.name).join(", ") : "";
+  const said = names ? ` ${esc(t("Your fixed moments are now repeating events: {names}.", { names }))} <button class="btn small" type="button" data-fixed-undo>${esc(t("Undo"))}</button>` : "";
+  return `<p class="sub builder-events-line" data-builder-events>${esc(t("Fixed moments, like a group training, are repeating events now."))} <a href="#/planning/season">${esc(t("Races and events"))}</a>${said}</p>`;
 }
 
-// The one-line summary of a closed moment (#266 follow-up): "Mon · evening — Pilates 60' ·
-// easy · every week".
-const FIXED_OFTEN = { weekly: N("every week"), biweekly: N("every other week"), optional: N("sometimes") };
-const KIND_NAMES = Object.fromEntries(FIXED_GROUPS.flatMap(([, items]) => items));
-
-export function fixedSummary(m) {
-  const lower = (key, values) => (values[key] ? t(values[key]).toLowerCase() : "");
-  const what = (m.name || "").trim() || t(KIND_NAMES[m.kind] || "Fixed moment");
-  const when = [shortWeekday(Number(m.day) || 0), lower(m.time || "evening", FIXED_TIMES)].filter(Boolean).join(" · ");
-  const rest = [`${what} ${Math.round(Number(m.minutes) || 60)}'`, lower(m.load || "moderate", FIXED_LOADS), lower(m.frequency || "weekly", FIXED_OFTEN)].filter(Boolean).join(" · ");
-  return `${when} — ${rest}`;
-}
-
-// A closed row per moment; one is open at a time (a named <details> group, and the toggle
-// handler in mountBuilder for browsers without it). `open` is the index shown open.
-function fixedHtml(m, i, open) {
-  const id = `fixed-${i}`;
-  const kinds = FIXED_GROUPS.map(([group, items]) => `<optgroup label="${esc(t(group))}">${items.map(([k, l]) => `<option value="${k}"${k === m.kind ? " selected" : ""}>${esc(t(l))}</option>`).join("")}</optgroup>`).join("");
-  const biweekly = m.frequency === "biweekly";
-  const title = t("Fixed moment {n}", { n: i + 1 });
-  return `<details class="fixed-moment collapsible" name="fixed-moments" data-fixed="${i}"${i === open ? " open" : ""}>
-    <summary><b>${esc(title)}</b> <span class="sub" data-fixed-summary>${esc(fixedSummary(m))}</span></summary>
-    <fieldset class="settings-field"><legend class="visually-hidden">${esc(title)}</legend>
-      <label>${esc(t("Kind"))} <select class="btn" name="fixed_kind">${kinds}</select></label>
-      <label>${esc(t("Name"))} <input class="btn" name="fixed_name" maxlength="80" value="${esc(m.name)}"></label>
-      <label>${esc(t("Day"))} <select class="btn" name="fixed_day">${DAYS.map((d, j) => `<option value="${j}"${j === m.day ? " selected" : ""}>${esc(t(d))}</option>`).join("")}</select></label>
-      <label>${esc(t("Time of day"))} <select class="btn" name="fixed_time">${pick(FIXED_TIMES, m.time || "evening")}</select></label>
-      <label>${esc(t("Minutes"))} <input class="btn" type="number" min="10" max="300" step="5" name="fixed_minutes" value="${esc(m.minutes)}"></label>
-      <label>${esc(t("Load"))} <select class="btn" name="fixed_load">${pick(FIXED_LOADS, m.load || "moderate")}</select></label>
-      <label>${esc(t("How often"))} <select class="btn" name="fixed_frequency" aria-describedby="${id}-often">${pick(FIXED_FREQUENCIES, m.frequency || "weekly")}</select></label>
-      ${biweekly ? `<label>${esc(t("Every other week from"))} <input class="btn" type="date" name="fixed_start" required value="${esc(m.start || "")}"></label>` : ""}
-      <label class="check"><input type="checkbox" name="fixed_counts"${m.counts_toward_hours ? " checked" : ""}> <span>${esc(t("Counts toward the week's hours"))}</span></label>
-      <label class="check"><input type="checkbox" name="fixed_race_week"${m.in_race_week ? " checked" : ""}> <span>${esc(t("Also in race week"))}</span></label>
-      <p class="sub" id="${id}-often">${esc(t("Sometimes: not planned. If you do it, the AI coach adjusts that week."))}</p>
-      <button class="btn" type="button" data-fixed-remove="${i}">${esc(t("Remove"))}</button>
-    </fieldset></details>`;
-}
-
-// Fixed moments (#249): sessions that are always in your week, such as a group training.
-function fixedSectionHtml(s, c, open = null) {
-  const rows = (s.fixed || []).map((m, i) => fixedHtml(m, i, open)).join("");
-  const max = c.fixed?.max || 10;
-  return `<p class="sub">${esc(t("Sessions that are always there, like a group training. A fixed moment takes the place of a session of the same kind that day; a class comes on top. Every moment gets a complete workout."))}</p>
-    <div class="fixed-moments" data-fixed-list>${rows}</div>
-    ${(s.fixed || []).length < max ? `<button class="btn" type="button" data-fixed-add>${esc(t("Add a fixed moment"))}</button>` : ""}`;
+// Undo of the conversion (#424): the events it made go; the line says so.
+async function undoConversion(line) {
+  try {
+    await post("races/fixed-moments/undo", {});
+  } catch (error) {
+    line.querySelector("[data-fixed-undo]")?.replaceWith(document.createTextNode(` ${t(error.message)}`));
+    return;
+  }
+  line.textContent = t("Undone: the events made from your fixed moments are gone.");
 }
 
 // Weekday choices as compact toggle chips (#270): chips.js, shared with the chat's forms.
@@ -459,7 +411,7 @@ function collectPreferences(form, before) {
 // The builder in sections (#270): each a closed row with a one-line summary, the first open.
 const SECTIONS = [
   ["goal", N("Goal and sport")], ["method", N("Method")], ["hours", N("Hours and training days")],
-  ["fixed", N("Fixed moments")], ["prefs", N("Preferences")], ["races", N("Races")],
+  ["prefs", N("Preferences")], ["races", N("Races")],
 ];
 // The training days (#339): the days not chosen are rest days. Without a choice: every day.
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -469,7 +421,7 @@ const FIRST_OPEN = new Set(["section-goal"]);
 // The plan settings beyond the plan form's choices (#417, #433): one form with them. These
 // keys are what the plan form sends with its answers; the race, sport, method, hours and days
 // are the form's own choices.
-const DETAIL_KEYS = ["tests", "recent", "rhythm", "taper_weeks", "preferences", "fixed", "block_sports", "sport_methods"];
+const DETAIL_KEYS = ["tests", "recent", "rhythm", "taper_weeks", "preferences", "block_sports", "sport_methods"];
 const SECTION_KEYS = SECTIONS.map(([key]) => `section-${key}`);
 
 const numberText = (x) => (Number.isFinite(Number(x)) ? Number(x).toLocaleString(locale()) : "–");
@@ -489,21 +441,19 @@ function sectionSummaries(s, data) {
   const train = trainingDays(s);
   const rhythm = { none: t("no fixed rhythm"), block: t("blocks") }[s.rhythm] || s.rhythm;
   const ticks = [s.tests && t("Test weeks"), s.strength && t("Strength training"), s.mobility?.on && t("Mobility"), s.core?.on && t("Core & stability")].filter(Boolean).map(lower);
-  const fixed = (s.fixed || []).length;
   const races = (data.season_races || []).length;
   return {
     goal: `${goal} · ${label(s.sport)}, ${lower(label(s.distance))}`,
     method: [s.method ? methodName(c, s.method) : t("No method"), ...ticks].join(" · "),
     hours: [t("{min}–{max} h a week", { min: numberText(s.hours_min), max: numberText(s.hours_max) }), rhythm,
       train.length === 7 ? t("every day") : t("training days: {days}", { days: train.map((d) => lower(shortWeekday(d))).join(", ") })].join(" · "),
-    fixed: fixed ? t("{n} fixed moments", { n: fixed }) : t("None"),
     prefs: prefsSummary(s),
     races: races ? t("{n} races", { n: races }) : t("No other races"),
   };
 }
 
 // The sections are one accordion (#334): opening one closes the others. Nested groups (the
-// fixed moments, the preference rows) have names of their own, so they stay independent.
+// preference rows) have names of their own, so they stay independent.
 function sectionHtml(key, title, summary, body, open, hidden = false) {
   return `<details class="collapsible builder-section" name="builder-sections" data-section="${key}" data-open-key="section-${key}"${open.has(`section-${key}`) ? " open" : ""}${hidden ? " hidden" : ""}>
     <summary><span class="builder-section-title">${esc(t(title))}</span> <span class="sub" data-section-summary="${key}">${esc(summary)}</span></summary>
@@ -574,7 +524,6 @@ function formHtml(data) {
       ${rhythmTaperHtml(s, c)}
     </div>
     ${chipsHtml("training_days", trainingDays(s), { legend: t("On which days do you train?"), none: null, min: c.min_training_days || 2, hint: t("The days you do not pick are rest days. Your method places the sessions, two on one day only when it allows that and no other day has room. You can change this at any time, also while the plan runs.") })}`,
-    fixed: fixedSectionHtml(s, c, data.openFixed ?? null),
     prefs: prefsHtml(s, c, open),
     races: `${seasonRacesHtml(data) || `<p class="sub">${esc(t("No other races in your season."))}</p>`}${blockSportsHtml(s, c)}`,
   };
@@ -582,6 +531,7 @@ function formHtml(data) {
   return `<form class="card settings-section builder-form" data-builder data-dirty-key="plan-builder" novalidate>
     <h2 class="visually-hidden">${esc(t("Plan builder settings"))}</h2>
     ${SECTIONS.map(([key, title]) => sectionHtml(key, title, summary[key], body[key], new Set(section ? [section] : []))).join("")}
+    ${eventsLineHtml()}
     <div class="builder-actions">
       <p class="actions"><button class="btn primary" type="button" data-builder-save>${esc(t("Save…"))}</button>
         <span class="sub">${esc(t("You first see what it changes in your plan."))}</span></p>
@@ -595,26 +545,6 @@ function formHtml(data) {
     <p class="sub" role="status" data-draft-status></p>
     <div data-draft></div>
   </section>`;
-}
-
-// The fixed moments as filled in under `root` (#249).
-function fixedOf(root) {
-  return [...root.querySelectorAll("[data-fixed]")].map((row) => {
-    const field = (name) => row.querySelector(`[name="${name}"]`);
-    const moment = {
-      day: Number(field("fixed_day").value),
-      kind: field("fixed_kind").value,
-      name: field("fixed_name").value.trim() || t("Fixed moment"),
-      minutes: Math.round(Number(field("fixed_minutes").value) || 60),
-      time: field("fixed_time").value,
-      load: field("fixed_load").value,
-      frequency: field("fixed_frequency").value,
-      counts_toward_hours: field("fixed_counts").checked,
-      in_race_week: field("fixed_race_week").checked,
-    };
-    if (moment.frequency === "biweekly") moment.start = field("fixed_start")?.value || "";
-    return moment;
-  });
 }
 
 // Race blocks (#254): per sport whether to train it, and its sport method.
@@ -663,7 +593,6 @@ function collect(form, sports, current) {
   out.training_days = chipDays(form, "training_days");
   const preferences = collectPreferences(form, current?.settings?.preferences);
   if (preferences) out.preferences = preferences;
-  out.fixed = fixedOf(form);
   Object.assign(out, blocksOf(form, current));
   const custom = {};
   for (const key of ["swim_km", "bike_km", "run_km"]) if (f(key)?.value) custom[key] = Number(f(key).value);
@@ -798,26 +727,17 @@ export async function mountBuilder(host, stale) {
     const line = host.querySelector("[data-builder-status]");
     if (line) line.textContent = text;
   };
-  // `openFixed` on `shown` picks the fixed moment shown open; else the one open now stays open.
   // The sections and preference rows open now stay open when the form is drawn again.
-  const draw = ({ openFixed, ...shown }) => {
-    const was = host.querySelector("details[data-fixed][open]")?.dataset.fixed;
-    const open = openFixed !== undefined ? openFixed : was === undefined ? null : Number(was);
+  const draw = (shown) => {
     const sections = host.querySelector("[data-builder]")
       ? new Set([...host.querySelectorAll("details[data-open-key][open]")].map((d) => d.dataset.openKey))
       : FIRST_OPEN;
     current = shown;
-    host.innerHTML = draftsCardHtml(drafts) + formHtml({ ...shown, openFixed: open, open: sections });
+    host.innerHTML = draftsCardHtml(drafts) + formHtml({ ...shown, open: sections });
     const form = host.querySelector("[data-builder]");
     form.addEventListener("change", (event) => {
       const settings = collect(form, shown.choices.sports, shown);
       const name = event.target?.name;
-      // A fixed moment's kind brings its defaults; every other week asks for its start.
-      const row = event.target?.closest?.("[data-fixed]");
-      const before = row ? (shown.settings.fixed || [])[Number(row.dataset.fixed)] : null;
-      const moment = row ? settings.fixed[Number(row.dataset.fixed)] : null;
-      const kindChanged = Boolean(moment && name === "fixed_kind" && before?.kind !== moment.kind);
-      if (kindChanged) Object.assign(moment, kindDefaults(moment.kind, shown.choices));
       // A new method brings its defaults and its own options (#253).
       if (name === "method" && settings.method !== shown.settings.method) Object.assign(settings, withMethodDefaults(settings, shown.choices));
       // A later choice that no longer fits an earlier one changes with it, said in one line
@@ -842,13 +762,12 @@ export async function mountBuilder(host, stale) {
         || settings.mobility.on !== Boolean(shown.settings.mobility?.on)
         || settings.core.on !== Boolean(shown.settings.core?.on)
         || settings.strength !== Boolean(shown.settings.strength)
-        || settings.tests !== Boolean(shown.settings.tests)
-        || kindChanged || Boolean(moment && name === "fixed_frequency" && (before?.frequency === "biweekly") !== (moment.frequency === "biweekly"));
+        || settings.tests !== Boolean(shown.settings.tests);
       if (redraw) {
         // Keep the race priorities picked so far (#254).
         draw({ ...shown, settings, season_races: withPicks(shown.season_races, picksOf(form)) });
         // Keep the place you were: the redrawn form has the same field (WCAG 2.4.3).
-        if (name) (row ? host.querySelector(`[data-fixed="${row.dataset.fixed}"] [name="${name}"]`) : host.querySelector(`[name="${name}"]`))?.focus();
+        if (name) host.querySelector(`[name="${name}"]`)?.focus();
       } else {
         current = { ...shown, settings };
         summarise(event.target);
@@ -868,7 +787,7 @@ export async function mountBuilder(host, stale) {
     }
     host.querySelector(`[data-unsaved-restore="${UNSAVED}"]`)?.remove(); // you started anew
   };
-  // A closed moment's, preference's and section's summary follows what you change.
+  // A closed preference's and section's summary follows what you change.
   const summarise = (target) => {
     const form = host.querySelector("[data-builder]");
     if (!form) return;
@@ -878,10 +797,6 @@ export async function mountBuilder(host, stale) {
     } catch {
       return; // a form between two draws
     }
-    const row = target?.closest?.("[data-fixed]");
-    const moment = row ? settings.fixed[Number(row.dataset.fixed)] : null;
-    const line = row?.querySelector("[data-fixed-summary]");
-    if (moment && line) line.textContent = fixedSummary(moment);
     const lines = sectionSummaries(settings, current);
     for (const el of form.querySelectorAll("[data-section-summary]")) el.textContent = lines[el.dataset.sectionSummary] ?? "";
     for (const el of form.querySelectorAll("[data-pref-summary]")) el.textContent = prefChoice(el.dataset.prefSummary, settings.preferences?.[el.dataset.prefSummary]);
@@ -889,7 +804,7 @@ export async function mountBuilder(host, stale) {
     const html = conflictsHtml(settings);
     if (warn && warn.innerHTML !== html) warn.innerHTML = html;
   };
-  // One section, one fixed moment and one preference row open at a time, also where
+  // One section and one preference row open at a time, also where
   // <details name> is not supported (accordion.js); a section you open scrolls into view.
   oneOpenPerGroup(host);
   scrollOnOpen(host, "details.builder-section");
@@ -955,21 +870,6 @@ export async function mountBuilder(host, stale) {
     // A weekday chip (#270): on or off; "No preference" clears the others (chips.js). It
     // fires "change": the same path as any other field (unsaved input, summaries, kept).
     if (toggleChip(event, say)) return;
-    const add = event.target.closest("[data-fixed-add]");
-    const remove = event.target.closest("[data-fixed-remove]");
-    if (add || remove) {
-      const form = host.querySelector("[data-builder]");
-      const settings = collect(form, current.choices.sports, current);
-      if (add) settings.fixed.push({ day: 1, kind: "run", name: t("Group training"), minutes: 60, time: "evening", frequency: "weekly", in_race_week: false, ...kindDefaults("run", current.choices) });
-      else settings.fixed.splice(Number(remove.dataset.fixedRemove), 1);
-      // A new moment opens with focus in its first field; after a remove all are closed.
-      draw({ ...current, settings, openFixed: add ? settings.fixed.length - 1 : null });
-      markDirty(UNSAVED);
-      remember();
-      host.querySelector(add ? "[data-fixed]:last-of-type [name=fixed_kind]" : "[data-fixed-add]")?.focus();
-      say(t("Not saved yet. Choose Save to see what it changes in your plan."));
-      return;
-    }
     const saveButton = event.target.closest("[data-builder-save]");
     if (saveButton) {
       const form = host.querySelector("[data-builder]");
@@ -1031,7 +931,6 @@ export async function mountBuilder(host, stale) {
 const DETAILS = [
   ["tests", N("Tests and starting point")],
   ["rhythm", N("Rhythm and taper")],
-  ["fixed", N("Fixed moments")],
   ["prefs", N("Preferences")],
   ["races", N("Other races")],
 ];
@@ -1042,18 +941,16 @@ function detailSummaries(s, data) {
   return {
     tests: [s.tests ? t("Test weeks") : t("No test weeks"), s.recent !== false ? t("builds on your recent training") : t("starts from zero")].join(" · "),
     rhythm: [rhythm, t("taper {n} weeks", { n: numberText(s.taper_weeks) })].join(" · "),
-    fixed: all.fixed,
     prefs: all.prefs,
     races: all.races,
   };
 }
 
-function detailBodies(s, data, openFixed) {
+function detailBodies(s, data) {
   const c = data.choices;
   return {
     tests: `<div class="settings-grid">${addonCheck(s, c, "tests", "tests", t("Test weeks (FTP, CSS, run test)"))}${recentHtml(s)}</div>`,
     rhythm: `<div class="settings-grid">${rhythmTaperHtml(s, c)}</div>`,
-    fixed: fixedSectionHtml(s, c, openFixed),
     prefs: prefsHtml(s, c, null),
     races: `${seasonRacesHtml(data) || `<p class="sub">${esc(t("No other races in your season."))}</p>`}${blockSportsHtml(s, c)}`,
   };
@@ -1069,7 +966,6 @@ function detailsOf(root, data, goal) {
     recent: Boolean(field("recent")?.checked),
     rhythm: field("rhythm")?.value || s.rhythm,
     taper_weeks: Number(field("taper_weeks")?.value || s.taper_weeks),
-    fixed: fixedOf(root),
     ...blocksOf(root, data),
   };
   const preferences = collectPreferences(root, s.preferences);
@@ -1096,23 +992,19 @@ export async function mountDetails(root, after, name) {
     return null;
   }
   if (!root.isConnected) return null;
-  let s = { ...data.settings, fixed: data.settings.fixed || [] };
+  let s = { ...data.settings };
   const holder = document.createElement("div");
   holder.className = "fn-details";
   holder.dataset.planDetails = "";
-  const bodies = detailBodies(s, data, null);
+  const bodies = detailBodies(s, data);
   const lines = detailSummaries(s, data);
   holder.innerHTML = DETAILS.map(([key, title]) => `<details class="collapsible fn-group" name="${esc(name)}" data-plan-detail="${key}" data-open-key="fn-${key}">
     <summary><span>${esc(t(title))}</span> <span class="sub" data-summary data-detail-summary="${key}">${esc(lines[key])}</span></summary>
-    <div class="fn-group-body" data-detail-body="${key}">${bodies[key]}</div></details>`).join("");
+    <div class="fn-group-body" data-detail-body="${key}">${bodies[key]}</div></details>`).join("") + eventsLineHtml(data.converted);
   after.after(holder);
   const now = () => ({ ...s, ...detailsOf(holder, { ...data, settings: s }, null).settings });
   const summarise = (target) => {
     const shown = now();
-    // A closed moment's own summary follows what you change in it.
-    const row = target?.closest?.("[data-fixed]");
-    const line = row?.querySelector("[data-fixed-summary]");
-    if (line && shown.fixed[Number(row.dataset.fixed)]) line.textContent = fixedSummary(shown.fixed[Number(row.dataset.fixed)]);
     const fresh = detailSummaries(shown, { ...data, settings: shown });
     for (const el of holder.querySelectorAll("[data-detail-summary]")) el.textContent = fresh[el.dataset.detailSummary] ?? "";
     for (const el of holder.querySelectorAll("[data-pref-summary]")) el.textContent = prefChoice(el.dataset.prefSummary, shown.preferences?.[el.dataset.prefSummary]);
@@ -1120,38 +1012,12 @@ export async function mountDetails(root, after, name) {
     const html = conflictsHtml(shown);
     if (warn && warn.innerHTML !== html) warn.innerHTML = html;
   };
-  // Only the fixed moments are drawn again (a moment added or removed, a kind with its
-  // defaults, every other week with its start); the rest of the form stays as it is.
-  const redrawFixed = (fixed, open) => {
-    s = { ...now(), fixed };
-    holder.querySelector('[data-detail-body="fixed"]').innerHTML = fixedSectionHtml(s, data.choices, open);
-    summarise();
-  };
   holder.addEventListener("input", (event) => summarise(event.target));
-  holder.addEventListener("change", (event) => {
-    const row = event.target?.closest?.("[data-fixed]");
-    const name = event.target?.name;
-    if (row && (name === "fixed_kind" || name === "fixed_frequency")) {
-      const i = Number(row.dataset.fixed);
-      const fixed = fixedOf(holder);
-      if (name === "fixed_kind") Object.assign(fixed[i], kindDefaults(fixed[i].kind, data.choices));
-      redrawFixed(fixed, i);
-      holder.querySelector(`[data-fixed="${i}"] [name="${name}"]`)?.focus();
-      return;
-    }
-    summarise(event.target);
-  });
+  holder.addEventListener("change", (event) => summarise(event.target));
   holder.addEventListener("click", (event) => {
     if (toggleChip(event)) return;
-    const add = event.target.closest?.("[data-fixed-add]");
-    const remove = event.target.closest?.("[data-fixed-remove]");
-    if (!add && !remove) return;
-    const fixed = fixedOf(holder);
-    if (add) fixed.push({ day: 1, kind: "run", name: t("Group training"), minutes: 60, time: "evening", frequency: "weekly", in_race_week: false, ...kindDefaults("run", data.choices) });
-    else fixed.splice(Number(remove.dataset.fixedRemove), 1);
-    // A new moment opens with focus in its first field; after a remove all are closed.
-    redrawFixed(fixed, add ? fixed.length - 1 : null);
-    holder.querySelector(add ? "[data-fixed]:last-of-type [name=fixed_kind]" : "[data-fixed-add]")?.focus();
+    const undo = event.target.closest?.("[data-fixed-undo]");
+    if (undo) undoConversion(undo.closest("[data-builder-events]"));
   });
   // What this part of the form holds, for after a reload (#340): the settings it sends, the
   // method they were filled in for and the race priorities picked.
@@ -1161,7 +1027,7 @@ export async function mountDetails(root, after, name) {
     const body = holder.querySelector(`[data-detail-body="${key}"]`);
     // A field you are in is never drawn again under you.
     if (!body || body.contains(document.activeElement)) return;
-    body.innerHTML = detailBodies(s, { ...data, season_races: withPicks(data.season_races, picked) }, null)[key];
+    body.innerHTML = detailBodies(s, { ...data, season_races: withPicks(data.season_races, picked) })[key];
   };
   return {
     read: (goal) => detailsOf(holder, { ...data, settings: s }, goal),

@@ -366,6 +366,7 @@ def stored(
     from sqlalchemy import select
 
     from vibesynergy.query import (
+        fixed_events,
         plan_builder,
         plan_invariants,
         plan_model,
@@ -432,7 +433,8 @@ def stored(
         rhythm=chosen.get("rhythm") if isinstance(chosen.get("rhythm"), str) else None,
         taper=chosen.get("taper_weeks") if isinstance(chosen.get("taper_weeks"), int) else None,
         rest_days=tuple(plan_builder.rest_days(chosen)) if has_settings else (),
-        fixed=tuple(plan_builder.fixed_moments(chosen)) if has_settings else (),
+        # Fixed moments are events since #424 (``fixed_events.moments``).
+        fixed=tuple(fixed_events.moments(engine, start, last)) if has_settings else (),
         chosen=chosen,
         season_races=tuple({**r, "date": r["date"]} for r in races if r["priority"] in ("B", "C")),
         start=start,

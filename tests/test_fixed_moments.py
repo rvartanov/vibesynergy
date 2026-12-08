@@ -8,10 +8,11 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
+    fixed_events,
     garmin_strength,
     group_training,
     knowledge,
@@ -22,7 +23,7 @@ from vibesynergy.query import (
     workout_model,
     workout_rerender,
 )
-from vibesynergy.store.schema import plan_session
+from vibesynergy.store.schema import plan_session, race
 
 TODAY = date(2026, 11, 9)  # a Monday; the season starts 16-11
 RACE = date(2027, 3, 7)
@@ -48,6 +49,12 @@ def _settings(rt, fixed: list[dict[str, Any]], **extra: Any) -> None:
             }
         },
     )
+    # Since #424 the builder reads events: the stored moments become events, as the first
+    # read of the plan builder or the events page does (again for each test's moments).
+    with rt.engine.begin() as conn:
+        conn.execute(delete(race).where(race.c.origin == fixed_events.ORIGIN))
+    prefs.save(rt.settings.data_dir, {fixed_events.PREF: None})
+    fixed_events.convert(rt.engine, rt.settings.data_dir, TODAY)
 
 
 def _weeks(rt) -> list[dict[str, Any]]:

@@ -1,22 +1,12 @@
-"""Fixed moments in the one plan form (#249, #433), by keyboard only: every kind is added and
-chosen with the keyboard, its defaults follow the kind, every other week asks for its start
-date, and a moment is removed again. The moments are an accordion: each is one closed row
-with a summary ("Do · avond — Training geven 60' · ..."), a new one opens with focus in its
-first field, and only one is open at a time. Axe clean with moments in the form, at desktop
-and phone width. (Save and its preview belonged to the former settings form; the moments
-are sent with the form's one button.) A throwaway portal with synthetic data."""
+"""Fixed moments are repeating events since #424: the one plan form has no fixed-moment
+group any more, only one line that links to Races and events; the events page says once
+that the stored moments became events, with one Undo. Axe clean at phone width. A throwaway
+portal with synthetic data."""
 
-import json
+import os
 
 import pytest
-from browser_helpers import (
-    axe_script,
-    open_plan_group,
-    portal_server,
-    require_browser,
-    run_axe,
-    tab_until,
-)
+from browser_helpers import axe_script, portal_server, require_browser, run_axe
 from test_replan_task import _season
 
 from vibesynergy.portal import prefs
@@ -25,114 +15,45 @@ from vibesynergy.query import plan_builder
 
 pytestmark = pytest.mark.integration
 
-FOCUS_KIND = (
-    "() => document.activeElement?.name === 'fixed_kind'"
-    " && document.activeElement.closest('[data-fixed]')"
-)
+SHOTS = os.environ.get("VS_SHOTS")  # a folder outside the repo, to keep screenshots
 
 
-def _choose(page, kind: str) -> None:
-    """Arrow through the focused kind list until ``kind`` is chosen (each change redraws
-    the form and puts focus back on the same list)."""
-    for _ in range(40):
-        page.wait_for_function(FOCUS_KIND, timeout=5000)
-        if page.evaluate("document.activeElement.value") == kind:
-            return
-        page.keyboard.press("ArrowDown")
-    raise AssertionError(f"{kind} is not reached with the arrow keys")
-
-
-def test_every_kind_by_keyboard(runtime):
+def test_the_plan_form_links_to_events_and_the_events_page_says_what_became_of_them(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
     _season(runtime)
-    prefs.save(runtime.settings.data_dir, {"language": "nl"})
-    defaults = plan_builder.FIXED_KINDS
+    stored = plan_builder.chosen_settings(runtime.settings.data_dir)
+    moment = {"day": 3, "kind": "coaching", "name": "Run group", "minutes": 75}
+    prefs.save(
+        runtime.settings.data_dir,
+        {"language": "nl", "plan_builder": {**stored, "fixed": [moment]}},
+    )
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
-        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        context = browser.new_context(viewport={"width": 390, "height": 844})
         context.add_init_script(axe_script())
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/planning/builder")
         page.locator("[data-plan-details]").wait_for(timeout=20000)
-        # The form's groups are closed rows (#270): Vaste momenten opens by keyboard.
-        open_plan_group(page, "fixed")
+        assert page.locator("[data-fixed], [data-fixed-add]").count() == 0
+        line = page.locator("[data-plan-details] [data-builder-events]")
+        assert "herhalende evenementen" in line.inner_text()
+        # This read did the conversion: said once, with one Undo.
+        assert "Run group" in line.inner_text()
+        assert line.locator("[data-fixed-undo]").count() == 1
+        assert run_axe(page) == []
+        if SHOTS:
+            page.screenshot(path=f"{SHOTS}/plan-form-events-line.png", full_page=True)
 
-        for kind in defaults:
-            assert tab_until(
-                page, "() => document.activeElement?.hasAttribute('data-fixed-add')", steps=200
-            ), "Add a fixed moment is not reached by Tab"
-            page.keyboard.press("Enter")
-            page.wait_for_function(FOCUS_KIND, timeout=5000)
-            _choose(page, kind)
-            row = page.locator("[data-fixed]").last
-            load = row.locator("[name=fixed_load]").input_value()
-            assert load == defaults[kind]["load"], (kind, load)
-            counts = row.locator("[name=fixed_counts]").is_checked()
-            assert counts == defaults[kind]["counts"], kind
-            assert tab_until(
-                page,
-                "() => document.activeElement?.hasAttribute('data-fixed-remove')",
-                steps=20,
-            ), "Remove is not reached by Tab"
-            page.keyboard.press("Enter")
-            page.wait_for_function(
-                "() => document.activeElement?.hasAttribute('data-fixed-add')", timeout=5000
-            )
-            assert not page.locator("[data-fixed]").count()
-
-        # Two moments to keep: giving a training on Thursday, pilates every other week.
-        for kind in ("coaching", "pilates"):
-            assert tab_until(
-                page, "() => document.activeElement?.hasAttribute('data-fixed-add')", steps=200
-            )
-            page.keyboard.press("Enter")
-            _choose(page, kind)
-        # The accordion: the new moment is the open one; the first is a closed summary row.
-        first, second = page.locator("[data-fixed]").all()
-        assert page.locator("details[data-fixed][open]").count() == 1
-        assert second.evaluate("d => d.open") and not first.evaluate("d => d.open")
-        summary = first.locator("[data-fixed-summary]")
-        assert summary.inner_text().startswith("Di · avond — "), summary.inner_text()
-        assert "elke week" in summary.inner_text()
-        # Open the first by keyboard: the second closes.
-        first.locator("summary").focus()
-        page.keyboard.press("Enter")
-        page.wait_for_function(
-            "() => document.querySelector(\"[data-fixed='0']\").open"
-            " && !document.querySelector(\"[data-fixed='1']\").open"
-        )
-        first.locator("[name=fixed_day]").focus()
-        page.keyboard.press("ArrowDown")
-        page.keyboard.press("ArrowDown")  # Tuesday → Thursday
-        page.wait_for_function(
-            "() => document.querySelector(\"[data-fixed='0'] [data-fixed-summary]\")"
-            ".textContent.startsWith('Do ')"
-        )
-        assert page.locator("details[data-fixed][open]").count() == 1
-        second.locator("summary").focus()
-        page.keyboard.press("Enter")
-        page.wait_for_function("() => document.querySelector(\"[data-fixed='1']\").open")
-        assert not first.evaluate("d => d.open")
-        second.locator("[name=fixed_frequency]").focus()
-        page.keyboard.press("ArrowDown")  # every week → every other week
-        page.wait_for_function(
-            "() => document.activeElement?.name === 'fixed_frequency'", timeout=5000
-        )
-        start = page.locator("[data-fixed='1'] [name=fixed_start]")
-        start.wait_for()
-        start.focus()
-        page.keyboard.type("16112026")
-        assert "om de week" in page.locator("[data-fixed='1'] [data-fixed-summary]").inner_text()
-        for width in (1280, 390):
-            page.set_viewport_size({"width": width, "height": 900})
-            violations = run_axe(page)
-            assert not violations, json.dumps(violations, indent=2)
-            wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
-            assert wide <= 1, f"the page scrolls sideways at {width}px"
+        # The plan form's read did the conversion; the events page lists the new event.
+        page.goto(f"{base}/#/planning/season")
+        row = page.locator(".race-row", has_text="Run group")
+        row.wait_for(timeout=20000)
+        assert run_axe(page) == []
+        if SHOTS:
+            page.screenshot(path=f"{SHOTS}/events-converted.png", full_page=True)
         assert not errors, errors
-        context.close()
         browser.close()

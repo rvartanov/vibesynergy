@@ -130,19 +130,11 @@ def test_a_rest_day_preview_lists_the_moved_sessions_and_changes_nothing(rt) -> 
     assert _snapshot(rt) == before
 
 
-def test_a_race_priority_change_shows_the_taper_difference(rt) -> None:
+def test_a_race_priority_change_previews_nothing_and_leaves_the_plan(rt) -> None:
+    """#424 part 2: a race edit no longer rebuilds the plan; the AI coach revises its weeks."""
     race_day = _season(rt)
-    # A C race after the goal ends the season; as an A race it gets the chosen taper.
     later = race_day + timedelta(weeks=8)
     ident = add_race(rt.engine, "Hometown 10K", later, "C", kind="race", sport="run")
-    plan_builder.apply(
-        rt.engine,
-        rt.settings.data_dir,
-        _today(rt),
-        reason="C race",
-        author="athlete",
-        horizon_end=_today(rt) + timedelta(days=8),
-    )
     before = _snapshot(rt)
     found = plan_changes.preview(
         rt.engine,
@@ -151,14 +143,7 @@ def test_a_race_priority_change_shows_the_taper_difference(rt) -> None:
         [{"subject": "race", "action": "change", "id": ident, "values": {"priority": "A"}}],
     )
     assert _snapshot(rt) == before
-    race = next(r for r in found["races"] if r["title"] == "Hometown 10K")
-    assert (race["priority_before"], race["priority"]) == ("C", "A")
-    assert race["changed"] is True
-    # As an A race it gets the chosen taper: the weeks before it are taper weeks now.
-    assert any(w["kind"] == "kb_rule_missing" for w in found["warnings"])
-    kinds = [(w["before"] or {}).get("kind") for w in race["weeks"]]
-    after = [(w["after"] or {}).get("kind") for w in race["weeks"]]
-    assert "taper" in after and kinds != after
+    assert found["weeks"] == [] and found["from_day"] is None and found["races"] == []
 
 
 def test_a_name_change_does_not_reshape_the_plan(rt) -> None:
@@ -175,7 +160,8 @@ def test_a_name_change_does_not_reshape_the_plan(rt) -> None:
         rt.engine,
         {"subject": "race", "action": "change", "id": ident, "values": {"priority": "C"}},
     )
-    assert plan_changes.reshapes(rt.engine, edit) is True
+    # A race change no longer reshapes the plan either (#424 part 2).
+    assert plan_changes.reshapes(rt.engine, edit) is False
 
 
 def test_bad_edits_are_refused_with_what_to_fix(rt) -> None:
@@ -512,38 +498,3 @@ def test_drafts_table_is_not_read_by_the_fingerprint(rt) -> None:
             )
         )
     assert replan.fingerprint(rt, _today(rt)) == before
-
-
-def test_the_ai_coach_sets_fixed_moments_with_the_new_fields(rt) -> None:
-    """#249: every kind, load, time of day and frequency through the MCP tool."""
-    from vibesynergy.mcp import roles
-
-    _season(rt)
-    roles.set_role(rt.engine, "oa-coach", roles.PRIMARY)
-    moments = [
-        {"day": 3, "kind": "coaching", "name": "Run group", "minutes": 75},
-        {
-            "day": 0,
-            "kind": "pilates",
-            "name": "Pilates",
-            "minutes": 60,
-            "time": "morning",
-            "frequency": "biweekly",
-            "start": "2026-11-16",
-        },
-        {"day": 1, "kind": "run", "name": "Stand-in", "minutes": 60, "frequency": "optional"},
-    ]
-    out = _mcp(
-        rt,
-        "oa-coach",
-        "vibesynergy_plan_settings_set",
-        reason="Vaste momenten",
-        fixed=moments,
-        requested_by_athlete=True,
-        request_ref="Zet mijn vaste momenten erin",
-    )
-    assert out["data"]["written"] is True, out
-    stored = prefs.load(rt.settings.data_dir)["plan_builder"]["fixed"]
-    assert [m["kind"] for m in stored] == ["coaching", "pilates", "run"]
-    assert stored[0]["load"] == "easy" and stored[1]["start"] == "2026-11-16"
-    assert stored[2]["frequency"] == "optional"

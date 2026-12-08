@@ -13,6 +13,17 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Fixed moments are now repeating events (#424). The first time you open Build a plan or
+  Races and events after this update, each fixed moment becomes a repeating "Group training"
+  or "Coaching a session" event with its workout; an event you already had for that day and
+  kind is used instead of a second one, and one Undo takes it all back. The plan settings
+  show one line linking to Races and events. The plan builder reads the events, and keeps a
+  hard session off an event's hard day and the easy day after it, as the knowledge base says
+  for each kind.
+- Adding, changing or deleting a race no longer rebuilds your plan (#424). The race saves at
+  once with Undo, and one line offers "Let the AI coach adjust it": the chat opens with a
+  request for only the weeks of its taper and recovery. "Make my plan" still builds a whole
+  plan when you ask for one.
 - RunSynergy trainings now appear as events by themselves (#425). Under Settings → Sources →
   RunSynergy, tick "I am a coach", "I am an athlete" or both. A training you give becomes a
   "Coaching a session" event with the trainer workout; one you join becomes a "Group

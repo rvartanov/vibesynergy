@@ -153,7 +153,9 @@ export function askCoachText(item) {
 
 // After saving one of these kinds, a quiet line offers to let the AI coach fit the weeks
 // around it (the owner's rule of 07-12-2026); saving itself never changes the plan.
-export const ADJUST_KINDS = ["camp", "tocht", "group_training", "unavailable"];
+// A race too (#424 part 2): saving it no longer rebuilds the plan; the AI coach revises the
+// taper before it and the recovery after it (``weeks``, from the KB) when you ask.
+export const ADJUST_KINDS = ["race", "camp", "tocht", "group_training", "unavailable"];
 const ADJUST_DATES = 4; // the dates of a repeating event the request names
 
 /** The ISO week number of a date (2027-01-05 → 1). */
@@ -168,6 +170,9 @@ export function isoWeek(iso) {
 // The dates an event covers, as words, and its first and last day: one date, a span, or
 // the next dates of a repeating event.
 function eventSpan(item) {
+  if (item.kind === "race" && item.weeks?.first && item.weeks?.last) {
+    return { first: item.weeks.first, last: item.weeks.last, words: shortDay(item.date) };
+  }
   const occurrence = /@\d{4}-\d{2}-\d{2}$/.test(item.id || "");
   if (item.repeat && !occurrence && item.occurrences?.length) {
     const next = item.occurrences.filter((o) => o.date >= (item.next || o.date)).slice(0, ADJUST_DATES);
@@ -194,6 +199,14 @@ export function adjustLine(item) {
  * dates and the weeks, revised only there through a plan concept. */
 export function adjustText(item, kindLabel) {
   const span = eventSpan(item);
+  if (item.kind === "race") {
+    return t("Race \"{name}\" on {date}, priority {priority}. Please revise only week {weeks} of my plan for it: the taper before it and the recovery after it, as the method gives them, through a plan concept with a preview.", {
+      name: item.name,
+      date: span.words,
+      priority: item.priority || t("not set"),
+      weeks: weeksOf(span),
+    });
+  }
   return t("{kind} \"{name}\" on {dates}. Please revise only week {weeks} of my plan for it, through a plan concept with a preview, and spread the load as evenly as possible within the method's rules.", {
     kind: kindLabel,
     name: item.name,
