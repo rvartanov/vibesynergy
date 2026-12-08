@@ -251,6 +251,12 @@ class RaceForm(BaseModel):
     repeat: dict[str, Any] | str | None = None
     duration_min: int | str | None = None
     session: dict[str, Any] | str | None = None
+    # The sport addendum (#424): a multisport race's format and legs, the climb of a trail
+    # or ride race, the water of a swim race.
+    format: str | None = Field(default=None, max_length=20)
+    legs: list[dict[str, Any]] | str | None = None
+    elevation_m: str | float | None = None
+    water: str | None = Field(default=None, max_length=20)
     scope: str | None = Field(default=None, max_length=20)
 
 

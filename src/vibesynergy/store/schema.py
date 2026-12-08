@@ -1628,6 +1628,14 @@ race = Table(
     Column("occurrence", Date),
     Column("duration_min", Integer),
     Column("session", JSON),
+    # The sport addendum (#424, migration 0102): a multisport race's ``format`` and its
+    # ``legs`` (a brick's legs on an event), each ``{"sport", "distance_m", "goal_time"}``;
+    # ``elevation_m`` the climb of a trail or ride race; ``water`` of a swim race (pool or
+    # open_water).
+    Column("format", String),
+    Column("legs", JSON),
+    Column("elevation_m", Float),
+    Column("water", String),
 )
 
 # Own settings per gear item, keyed by the gear ref ("strava:g123"): status

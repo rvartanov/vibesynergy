@@ -24,7 +24,30 @@ from vibesynergy.core.timeutil import Window
 from vibesynergy.mcp.identity import current_author, current_label, current_scopes
 from vibesynergy.mcp.server import READ, WRITE, ToolKit, _date
 
-Sport = Literal["run", "ride", "swim", "triathlon", "duathlon", "trail", "other"]
+# The sport of an item or race (#424, ``item_sports.SPORTS``); triathlon and duathlon are
+# still understood (a multisport race with that format).
+Sport = Literal[
+    "run",
+    "trail",
+    "ride",
+    "swim",
+    "strength",
+    "multisport",
+    "treadmill",
+    "mtb",
+    "gravel",
+    "virtual_ride",
+    "open_water",
+    "walk",
+    "hike",
+    "yoga",
+    "rowing",
+    "nordic_ski",
+    "other",
+    "triathlon",
+    "duathlon",
+]
+Format = Literal["triathlon", "duathlon", "aquathlon", "swimrun", "other"]
 EventKind = Literal[
     "workout", "camp", "tocht", "group_training", "coaching_session", "unavailable", "other"
 ]
@@ -382,15 +405,24 @@ def register(kit: ToolKit) -> None:
         goal_time: str | None = None,
         notes: str | None = None,
         end_date: str | None = None,
+        format: Format | None = None,
+        legs: list[dict[str, Any]] | None = None,
+        elevation_m: float | None = None,
+        water: Literal["pool", "open_water"] | None = None,
         approval_id: str | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
     ) -> dict[str, Any]:
         """Add a race to VibeSynergy, the only source of races. date as 2027-04-11, distance
         in metres, start_time 09:30, goal_time 3:30:00 (H:MM:SS), url https://...; end_date
-        only for a race over more days. A race already there on that date with that name
-        and sport is refused (change that one); a Garmin or intervals.icu event that is the
-        same race becomes its linked copy, never a second race. The next A race is the
+        only for a race over more days. sport multisport: format and legs in order, each
+        {"sport": swim|ride|run|rowing|transition|other, "distance_m", "goal_time"} (a
+        transition has no distance; the distance is their sum; the standard legs of each
+        format are in the KB article race-formats). elevation_m: the climb of a trail or
+        ride race; water: pool or open_water for a swim race. A race already there on that
+        date with that name and sport is refused (change that one); a Garmin or
+        intervals.icu event that is the same race becomes its linked copy, never a second
+        race. The next A race is the
         primary race. intervals.icu gets a copy within minutes (RACE_A/B/C, NOTE without a
         priority); Garmin is never written. A reason is required. approval_id: the athlete's
         approval (vibesynergy_coach_handbook, connection); without it an AI coach's own race
@@ -413,6 +445,10 @@ def register(kit: ToolKit) -> None:
                 "goal_time": goal_time,
                 "notes": notes,
                 "end_date": end_date,
+                "format": format,
+                "legs": legs,
+                "elevation_m": elevation_m,
+                "water": water,
             },
             reason,
             approval_id,
@@ -435,6 +471,7 @@ def register(kit: ToolKit) -> None:
         duration_min: int | None = None,
         repeat: dict[str, Any] | None = None,
         session: dict[str, Any] | None = None,
+        legs: list[dict[str, Any]] | None = None,
         approval_id: str | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
@@ -446,7 +483,10 @@ def register(kit: ToolKit) -> None:
         each kind does to the load is in the KB article event-kinds. Saving never changes
         the plan; to fit the weeks around it, revise only those weeks in a plan concept.
         date and end_date (its last day, for more days) as 2027-04-11; start_time 18:30;
-        duration_min how long it takes; sport optional. Something that comes back every
+        duration_min how long it takes. Only workout, group_training and coaching_session
+        have a sport (the others none); without one it is the workout's. The workout's
+        sport is always the event's: another is refused (sport_mismatch). legs: the legs of
+        a multisport brick, as for vibesynergy_race_add. Something that comes back every
         week is ONE event with repeat, never a row per date: {"byday": ["TU"]} (weekdays MO
         to SU), "interval": 2 for every other week, "until": "2027-06-30" or none for no
         end, "exdates": dates to skip; date is the first date. session: the workout that goes
@@ -470,6 +510,7 @@ def register(kit: ToolKit) -> None:
                 "duration_min": duration_min,
                 "repeat": repeat,
                 "session": session,
+                "legs": legs,
             },
             reason,
             approval_id,
@@ -506,6 +547,10 @@ def register(kit: ToolKit) -> None:
         duration_min: int | None = None,
         repeat: dict[str, Any] | None = None,
         session: dict[str, Any] | None = None,
+        format: Format | None = None,
+        legs: list[dict[str, Any]] | None = None,
+        elevation_m: float | None = None,
+        water: Literal["pool", "open_water", ""] | None = None,
         scope: Scope | None = None,
         approval_id: str | None = None,
         requested_by_athlete: bool = False,
@@ -519,7 +564,9 @@ def register(kit: ToolKit) -> None:
         scope is required: one (only this date), following (this date and later: the
         series ends the day before and a new one starts with the change) or all (the
         series; to move every date change repeat's days). Same checks, dedupe and approval
-        as vibesynergy_race_add; the intervals.icu copy follows within minutes. A change
+        as vibesynergy_race_add; the intervals.icu copy follows within minutes. A new sport
+        with a workout of another sport is refused (sport_mismatch): pass the new session
+        with it, or {} to remove the workout; a sport other than multisport drops the legs. A change
         made in intervals.icu or Garmin never changes it. A reason is required;
         vibesynergy_race_revert undoes it."""
         return _write(
@@ -541,6 +588,10 @@ def register(kit: ToolKit) -> None:
                 "duration_min": duration_min,
                 "repeat": repeat,
                 "session": session,
+                "format": format,
+                "legs": legs,
+                "elevation_m": elevation_m,
+                "water": water,
                 "scope": scope,
             },
             reason,

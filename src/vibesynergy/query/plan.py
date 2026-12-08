@@ -877,6 +877,7 @@ def _event_row(e: dict[str, Any], today: date) -> dict[str, Any]:
         "location": (e["extra"] or {}).get("location"),
         "target": (e["extra"] or {}).get("completionTarget"),
         "sport": e.get("sport"),
+        "item_sport": e.get("item_sport"),  # its own sport (#424), for the calendar icon
         "race_id": e.get("race_id"),
         # The id of the race's copy in intervals.icu, for a link; never read back.
         "intervals_id": (e["extra"] or {}).get("icu_id"),
