@@ -4,17 +4,17 @@ A throwaway portal; nothing calls the model or sends mail.
 """
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from browser_helpers import axe_script, portal_server, require_browser, run_axe, tab_until
-from sqlalchemy import select
+from sqlalchemy import insert, select
 
 from vibesynergy.coach_runner import settings as runner_settings
 from vibesynergy.coach_runner import signin
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import coach_workouts
-from vibesynergy.store.schema import coach_reply
+from vibesynergy.store.schema import coach_reply, coach_run
 
 pytestmark = pytest.mark.integration
 
@@ -212,3 +212,46 @@ def test_sign_in_card_at_phone_width(runtime):
             assert not violations, json.dumps(violations, indent=2)
             assert not errors
             browser.close()
+
+
+def test_settings_load_with_a_finished_run(runtime):
+    """A task with a last run shows its status chip; the page does not fall back to
+    "This part could not load right now." (the chip colour map was missing)."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    started = datetime(2026, 11, 1, 6, 0, tzinfo=UTC)
+    with runtime.engine.begin() as conn:
+        for job, status in [("morning", "done"), ("evening", "failed")]:
+            conn.execute(
+                insert(coach_run).values(
+                    job=job,
+                    run_key=f"{job}-2026-11-01",
+                    for_date=date(2026, 11, 1),
+                    trigger="schedule",
+                    status=status,
+                    attempts=1,
+                    model="made-up-model",
+                    started_at=started,
+                    updated_at=started,
+                    finished_at=started,
+                    turns=1,
+                    input_tokens=0,
+                    output_tokens=0,
+                    cache_write_tokens=0,
+                    cache_read_tokens=0,
+                    cost_usd=0.01,
+                )
+            )
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        page = browser.new_context(locale="en-GB").new_page()
+        errors = []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(base + "/#/coach/settings")
+        page.locator("[data-coach-runner] .chip.good").first.wait_for(state="attached")
+        assert page.locator("[data-coach-runner] .chip.warning").count() >= 1
+        assert page.locator(".notice.error").count() == 0
+        assert not [e for e in errors if "TONE" in e or "failed to load" in e], errors
+        browser.close()
