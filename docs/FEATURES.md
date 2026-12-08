@@ -367,7 +367,15 @@ Details: [SOURCES.md](SOURCES.md).
   and where), what was done and what is planned, with Move and Skip, and what was skipped,
   with Put back (#330: back exactly as it was; a past day, or a session changed or replaced
   since, says why not); its measurements are on Today ("Open the day"). Every planned session of the season shows; one after the plan
-  horizon is marked "planned, can still change" (#229).
+  horizon is marked "planned, can still change" (#229). A third view, **Overview**
+  (`#/schedule?view=overview`, #247), lists the weeks of one year: a closed week shows the
+  season's line for it (phase, kind, hours per sport, races and events; "no plan" when the
+  plan says nothing about it), an open week shows what the week view shows (its days, the
+  week's totals and the day you pick). One week is open at a time; this week opens and
+  scrolls into view. **Jump with the mini calendar**: the month and year in the calendar's
+  header open a small calendar with a month and a year choice and the month's grid. In
+  Month view "Go to …" jumps to the chosen month, in Week view a tap on a week row jumps to
+  that week, in Overview it picks the year. Escape or a tap outside closes it.
 - **Season** (Plan → Season, `#/planning/season`, #229, #247): every week up to the A race,
   or the last race when that is later: phase, kind, hours per sport (from the season layer,
   else summed from the sessions), the races and events on it, this week marked and the weeks

@@ -8,6 +8,7 @@ intervals.icu is an in-memory fake; nothing leaves the test. All names are synth
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from typing import Any
 
 import pytest
@@ -349,6 +350,30 @@ def test_the_season_overview_has_every_week_races_events_and_the_latest_revision
     assert reply.status_code == 200
     data = reply.json()["data"]
     assert len(data["weeks"]) == len(weeks) and data["revisions"][0]["id"] == latest["id"]
+
+
+def test_the_season_of_one_calendar_year_has_all_its_weeks(rt) -> None:
+    """Calendar → Overview (#247) asks for the weeks of a year: every Monday whose week
+    touches it, past weeks too, with this week still the current one."""
+    _season(rt)
+    today = _today(rt)
+    horizon_end = today + timedelta(days=8)
+    out = season_view.overview(
+        rt.engine, today, horizon_end, data_dir=rt.settings.data_dir, year=today.year
+    )
+    mondays = [date.fromisoformat(w["monday"]) for w in out["weeks"]]
+    first = date(today.year, 1, 1)
+    assert mondays[0] == first - timedelta(days=first.weekday())
+    assert mondays[-1] == date(today.year, 12, 31) - timedelta(
+        days=date(today.year, 12, 31).weekday()
+    )
+    assert all(b - a == timedelta(weeks=1) for a, b in pairwise(mondays))
+    (current,) = [w for w in out["weeks"] if w["current"]]
+    assert current["monday"] == (today - timedelta(days=today.weekday())).isoformat()
+    client = TestClient(create_portal_app(rt), base_url="http://localhost")
+    reply = client.get("/api/plan/season", params={"year": today.year}, headers=HEADERS)
+    assert reply.status_code == 200 and len(reply.json()["data"]["weeks"]) == len(mondays)
+    assert client.get("/api/plan/season", params={"year": 1}, headers=HEADERS).status_code == 422
 
 
 def test_the_calendar_marks_sessions_beyond_the_horizon(rt) -> None:

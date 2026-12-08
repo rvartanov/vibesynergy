@@ -918,6 +918,33 @@ a.foot-link { display: inline-flex; align-items: center; }
    pushed sideways on a phone. */
 .sched-entry { min-width: 0; }
 .sched-entry > div { flex: 1 1 auto; min-width: 0; }
+/* Calendar → Overview (#247): the weeks of a year, one open at a time. */
+.sched-overview { display: grid; gap: var(--space-2); }
+.sched-ov-week { padding: 0 var(--space-3); }
+.sched-ov-week[aria-current="date"] { border-left: 4px solid var(--focus); }
+.sched-ov-week > summary { min-width: 0; }
+.sched-ov-name { flex: none; }
+.sched-ov-body { padding-bottom: var(--space-3); }
+/* The mini calendar of a calendar's header (#247, rule 41): a small popup under its button. */
+.date-pick { position: relative; display: inline-block; }
+.date-pick-open { text-transform: capitalize; }
+/* In the calendar's header the popup hangs under the whole header, so it fits a phone. */
+.sched-nav { position: relative; }
+.sched-nav .date-pick { position: static; }
+.date-pick-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: min(20rem, calc(100vw - 2 * var(--space-3))); box-sizing: border-box; padding: var(--space-2); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / 12%); }
+.date-pick-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--space-1); align-items: center; }
+.date-pick-bar select { min-height: var(--control); min-width: 0; font: inherit; text-transform: capitalize; }
+.date-pick-step { min-width: var(--control); padding: 0; }
+.date-pick-grid { display: grid; gap: 2px; }
+.date-pick-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; font: inherit; font-size: 14px; color: inherit; background: none; border: 1px solid transparent; border-radius: 6px; padding: 0; min-height: 32px; align-items: center; }
+.date-pick-head { font-size: 12px; color: var(--muted); text-transform: capitalize; min-height: 24px; }
+button.date-pick-week { cursor: pointer; min-height: var(--control); }
+button.date-pick-week:hover { border-color: var(--line); background: var(--wash); }
+button.date-pick-week[aria-pressed="true"] { border: 2px solid var(--focus); }
+.date-pick-day.is-outside { color: var(--muted); }
+.date-pick-day.is-today { color: var(--focus); font-weight: 700; text-decoration: underline; }
+.date-pick-years { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); }
+.date-pick-year[aria-pressed="true"] { border: 2px solid var(--focus); font-weight: 700; }
 .sched-entry.is-planned { border-left-style: dashed; }
 /* A skipped session (#330): a dotted edge and a muted, struck title; Put back below it. */
 .sched-entry.is-skipped, .plan-session.is-skipped[data-sport] { border-left-style: dotted; }

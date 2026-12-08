@@ -13,6 +13,10 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Calendar has a third view, Overview: the weeks of a year, each with its plan in one line;
+  open a week to see its days, totals and the day you pick. One week is open at a time and
+  this week opens first. Tap the month and year in the calendar's header to jump with a small
+  calendar: to a month in Month view, to a week in Week view, to a year in Overview.
 - Fixed moments are now repeating events (#424). The first time you open Build a plan or
   Races and events after this update, each fixed moment becomes a repeating "Group training"
   or "Coaching a session" event with its workout; an event you already had for that day and
