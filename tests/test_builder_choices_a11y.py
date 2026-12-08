@@ -114,6 +114,13 @@ def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         context = browser.new_context(viewport={"width": 390, "height": 700})
+        # The release news card is put above the page when its request returns, which can be
+        # after the scroll below and pushes the page down by its height. This test is about
+        # the form coming back, so it gets no news.
+        context.route(
+            "**/api/releases/news*",
+            lambda route: route.fulfill(json={"ok": True, "data": None}),
+        )
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
