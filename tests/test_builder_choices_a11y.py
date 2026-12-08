@@ -133,6 +133,9 @@ def test_coming_back_keeps_the_open_group_the_scroll_and_the_input(runtime):
         ticked = page.locator(TESTS).is_checked()
         page.locator(TEXT).fill("No pool on Fridays")
         open_plan_group(page, "time")
+        # Everything the page loads is in (the release news above it and the rows below the
+        # form come a moment later), so nothing moves the page after the scroll below.
+        page.wait_for_load_state("networkidle")
         page.wait_for_function(
             "() => { window.scrollTo(0, 300); return Math.abs(window.scrollY - 300) < 2; }"
         )

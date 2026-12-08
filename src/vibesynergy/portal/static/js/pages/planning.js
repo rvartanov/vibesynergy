@@ -112,7 +112,7 @@ async function renderBuilder(view, ctx) {
   view.innerHTML = `<div class="page-head"><h1 id="plan-builder-title">${t("Build a plan")}</h1></div>
     ${revisionSlot(ctx)}
     ${share ? "<div data-plan-builder>" : '<section class="card fn-request" aria-labelledby="plan-builder-title" data-plan-request>'}<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>${share ? "</div>" : "</section>"}
-    <div class="plan-builder-more" data-builder-more><div data-plan-changes></div><div data-plan-trend></div>${downloadsHtml(share)}</div>`;
+    <div class="plan-builder-more" data-builder-more><div data-plan-changes></div></div>`;
   mountRevisionSlot(view);
   // Below the form (#247, the former Season page): drafts, revisions, plan against done.
   const more = mountMore(view, { stale: ctx.stale, share, focus });
@@ -125,30 +125,34 @@ async function renderBuilder(view, ctx) {
     if (ctx.stale()) return;
     await mountRequest(view.querySelector("[data-plan-request]"));
   }
-  const changes = await more;
-  if (!ctx.stale()) changes?.focusRevision();
+  // The page counts as drawn once the form is (a kept scroll place is put back then); the
+  // rows below may come a moment later, and a revision the address names gets the focus.
+  more.then((changes) => {
+    if (!ctx.stale()) changes?.focusRevision();
+  }, () => {});
 }
 
+// The rows below the form come in top to bottom, each after the one above it has its
+// content: what is added then lies below what you see, so a kept scroll place stays put.
 async function mountMore(view, { stale, share, focus }) {
   const [{ mountPlanChanges }, d] = await Promise.all([
     import("../season_view.js"),
     get("planning").then((r) => r.data, () => null),
   ]);
   if (stale()) return null;
-  const trendHost = view.querySelector("[data-plan-trend]");
-  if (d?.trend && trendHost) {
-    trendHost.innerHTML = trendHtml(d.trend);
-    // The chart is drawn when its row first opens: a closed row has no width to draw in.
-    const row = trendHost.querySelector("details");
-    const draw = () => {
-      if (!row.open || row.dataset.drawn) return;
-      row.dataset.drawn = "1";
-      const el = row.querySelector(".planning-trend");
-      if (el) trendChart(el, d.trend.weeks);
-    };
-    row?.addEventListener("toggle", draw);
-  }
-  return mountPlanChanges(view.querySelector("[data-plan-changes]"), { stale, readOnly: share, focus });
+  const host = view.querySelector("[data-builder-more]");
+  const changes = await mountPlanChanges(host.querySelector("[data-plan-changes]"), { stale, readOnly: share, focus });
+  if (stale()) return null;
+  host.insertAdjacentHTML("beforeend", `${d?.trend ? trendHtml(d.trend) : ""}${downloadsHtml(share)}`);
+  // The chart is drawn when its row first opens: a closed row has no width to draw in.
+  const row = host.querySelector("[data-plan-trend-row]");
+  row?.addEventListener("toggle", () => {
+    if (!row.open || row.dataset.drawn) return;
+    row.dataset.drawn = "1";
+    const el = row.querySelector(".planning-trend");
+    if (el) trendChart(el, d.trend.weeks);
+  });
+  return changes;
 }
 
 // Events (#247): the races and events, each one closed row with its summary, one open at a
