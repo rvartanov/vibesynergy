@@ -63,7 +63,9 @@ def test_the_season_view_by_keyboard(runtime):
                 page.locator("[data-builder-more] details[name='builder-more'][open]").count() == 1
             )
             for row in rows.all():
-                assert row.locator("summary .sub").inner_text().strip(), "a row without summary"
+                assert row.locator(":scope > summary > .sub").inner_text().strip(), (
+                    "a row without summary"
+                )
             assert "Synthetische" not in article.inner_text()  # the diff, not the note
             assert "Na:" in article.inner_text()
             # The revision the link names has the focus.
@@ -111,20 +113,20 @@ def test_the_season_view_by_keyboard(runtime):
         download = page.locator("[data-plan-download]")
         download.wait_for(timeout=20000)
         page.locator("[data-plan-revisions]").wait_for(timeout=20000)
-        assert not page.locator("[data-builder-more] details[open]").count()
+        assert not page.locator("[data-builder-more] details[name='builder-more'][open]").count()
         assert not download.get_by_role("link", name="Excel").is_visible()
-        download.locator("summary").focus()
+        download.locator(":scope > summary").focus()
         page.keyboard.press("Enter")
         download.get_by_role("link", name="Excel").wait_for()
         revisions = page.locator("[data-plan-revisions]")
-        revisions.locator("summary").focus()
+        revisions.locator(":scope > summary").focus()
         page.keyboard.press("Enter")
         page.wait_for_function("() => !document.querySelector('[data-plan-download]').open")
         assert revisions.get_attribute("open") is not None
         # Plan against done draws its chart when its row opens (a closed row has no width).
         trend = page.locator("[data-plan-trend-row]")
         if trend.count():
-            trend.locator("summary").focus()
+            trend.locator(":scope > summary").focus()
             page.keyboard.press("Enter")
             trend.locator(".planning-trend :is(canvas, svg)").first.wait_for()
             assert revisions.get_attribute("open") is None
