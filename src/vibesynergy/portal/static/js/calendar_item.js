@@ -36,6 +36,13 @@ export const KIND_LABELS = {
   unavailable: N("Not available"),
   other: N("Note"),
 };
+/** A kind's name as shown. Kind names have their own keys ("kind: Workout"): "Workout" alone
+ * is the workout row below the kind, which reads differently in Dutch. */
+export function kindLabel(kind) {
+  const name = KIND_LABELS[kind] || KIND_LABELS.other;
+  const translated = t(`kind: ${name}`);
+  return translated === `kind: ${name}` ? t(name) : translated;
+}
 // What each kind does to the plan, in one line under the kind (the numbers behind it are in
 // the KB article event-kinds).
 const KIND_HINTS = {
@@ -64,6 +71,9 @@ const toMinutes = (hhmm) => {
   const [h, m] = String(hhmm || "").split(":").map(Number);
   return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
 };
+document.addEventListener("focusin", (e) => console.log("DBG focus", e.target.outerHTML.slice(0, 70)));
+document.addEventListener("keydown", (e) => console.log("DBG key", e.key, e.target.outerHTML.slice(0, 50)), true);
+document.addEventListener("click", (e) => console.log("DBG click", e.target.outerHTML.slice(0, 60), e.isTrusted, e.detail), true);
 // Kept unsaved input of the open sheet, for after a reload (#266, interface rule 4).
 const UNSAVED = "item-sheet";
 const clockOf = (minutes) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -214,9 +224,9 @@ function sheetHtml(v, { isNew, race, fromSource, sessionSports }) {
     ? `<div class="item-row"><span class="item-ttl">${esc(v.name)}</span> <span class="chip from-runsynergy">${esc(t("From RunSynergy"))}</span></div>`
     : `<div class="item-row"><input class="item-ttl" name="name" maxlength="200" autocomplete="off" placeholder="${esc(t("Title"))}" aria-label="${esc(t("Title"))}" value="${esc(v.name || "")}"></div>`;
   const kindRow = fromSource
-    ? `<div class="item-row"><span class="item-k">${esc(t("Kind"))}</span><span class="item-v"><span class="item-dot" data-kind="${esc(kind)}"></span>${esc(t(KIND_LABELS[kind] || KIND_LABELS.other))}</span></div>${sportSlotHtml(v)}`
+    ? `<div class="item-row"><span class="item-k">${esc(t("Kind"))}</span><span class="item-v"><span class="item-dot" data-kind="${esc(kind)}"></span>${esc(kindLabel(kind))}</span></div>${sportSlotHtml(v)}`
     : `<div class="item-block item-kind" data-event-only><div class="item-row item-big"><label class="item-k" for="item-kind">${esc(t("Kind"))}</label>
-        <span class="item-v"><span class="item-dot" data-kind-dot data-kind="${esc(v.kind || "other")}"></span><select class="item-select" id="item-kind" name="kind" aria-describedby="item-kind-hint">${options(ITEM_KINDS.map((k) => [k, t(KIND_LABELS[k])]), v.kind || "other")}</select></span>
+        <span class="item-v"><span class="item-dot" data-kind-dot data-kind="${esc(v.kind || "other")}"></span><select class="item-select" id="item-kind" name="kind" aria-describedby="item-kind-hint">${options(ITEM_KINDS.map((k) => [k, kindLabel(k)]), v.kind || "other")}</select></span>
         <p class="item-eff" id="item-kind-hint">${esc(t(KIND_HINTS[v.kind || "other"]))}</p></div></div>
       <div class="item-block item-kind" data-race-only><div class="item-row item-big"><span class="item-k">${esc(t("Kind"))}</span>
         <span class="item-v"><span class="item-dot" data-kind="race"></span>${esc(t("Race"))}</span><p class="item-eff">${esc(t(KIND_HINTS.race))}</p></div></div>
@@ -384,6 +394,7 @@ function read(form, item) {
  * saving it removes the draft). `opener` gets the focus back. `done()` runs after a save or
  * delete, when the page should draw itself again and show the notice (`mountNotice`). */
 export async function openItemSheet({ id = null, date = null, race = false, fixedType = false, draft = null, opener = null, done = () => {}, restore = null } = {}) {
+  console.log("DBG open", JSON.stringify({id, race, fixedType, h: location.hash, open: !!document.querySelector("dialog.item-sheet[open]")}), new Error().stack.split("\n").slice(1,5).join(" | "));
   // One sheet at a time: an open one closes first, or asks when it holds unsaved input.
   const already = document.querySelector("dialog.item-sheet[open]");
   if (already && !already.leave?.()) return;
@@ -463,11 +474,15 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     dialog.leave();
   });
   dialog.addEventListener("close", () => {
+    console.log("DBG close", item.id || "new", document.activeElement?.outerHTML?.slice(0,60));
     dialog.remove();
     document.body.classList.remove("item-panel-open");
     if (opener?.isConnected) opener.focus();
   });
   if (panel) {
+    // Below the sticky header, whose buttons stay usable beside the panel.
+    const head = document.querySelector("header.top");
+    document.documentElement.style.setProperty("--item-panel-top", `${head ? head.offsetHeight : 0}px`);
     dialog.show();
     document.body.classList.add("item-panel-open");
   } else dialog.showModal();
@@ -703,7 +718,7 @@ export function mountNotice(el, { reload }) {
       await reload();
     } else if (button.dataset.itemAdjust) {
       const item = adjustItems.get(button.dataset.itemAdjust);
-      if (item) await askCoach(item, button, (x) => adjustText(x, t(KIND_LABELS[x.kind] || KIND_LABELS.other)));
+      if (item) await askCoach(item, button, (x) => adjustText(x, kindLabel(x.kind)));
     }
   });
 }

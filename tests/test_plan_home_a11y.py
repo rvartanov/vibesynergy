@@ -71,6 +71,7 @@ def test_the_plan_home_by_keyboard(runtime):
             page = context.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
+            page.on("console", lambda m: print("console", width, m.text[:300]))  # DBG
 
             # The former Week tab opens the calendar's week view (#424); as a list (Overview)
             # each day holds its sessions with Move and Skip, and nothing of Events or the trend.

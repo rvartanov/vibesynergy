@@ -1159,9 +1159,11 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
   .item-sheet { width: 360px; height: 100dvh; margin: 0 0 0 auto; border-radius: 0; border-left: 1px solid var(--line); }
   .item-sheet::backdrop { background: rgb(0 0 0 / 15%); }
   /* Board 7: a side panel, not modal; the calendar beside it stays usable. */
-  .item-sheet.item-panel { position: fixed; inset: 0 0 0 auto; z-index: 40; box-shadow: -4px 0 16px rgb(0 0 0 / 8%); }
+  /* It starts below the header, so the header's buttons (chat, More) stay in view and tappable. */
+  .item-sheet.item-panel { position: fixed; inset: var(--item-panel-top, 0) 0 0 auto; height: auto; z-index: 40; box-shadow: -4px 0 16px rgb(0 0 0 / 8%); }
   body.item-panel-open #view { padding-right: 376px; }
   body.item-panel-open .item-fab { right: calc(360px + var(--space-4)); }
+  body.item-panel-open .top { z-index: 41; } /* its More menu opens over the panel */
 }
 .item-workout-main { box-shadow: 0 0 0 2px var(--action); }
 .item-workout-main #item-workout-label { font-weight: 600; }

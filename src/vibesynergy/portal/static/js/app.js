@@ -310,6 +310,7 @@ function autoRefreshPage() {
 }
 
 async function render() {
+  console.log("DBG render", location.hash, document.activeElement?.outerHTML?.slice(0, 50));
   // Who is looking comes first: a share link changes where an old address leads.
   if (!sharedPages) {
     try {
@@ -387,7 +388,7 @@ async function render() {
     // The page is drawn anew: no form in it has input yet (#266). An item sheet still open
     // closes; its unsaved input stays in this tab and the page offers it back.
     markClean();
-    for (const sheet of document.querySelectorAll("dialog.item-sheet[open]")) sheet.close();
+    for (const sheet of document.querySelectorAll("dialog.item-sheet[open]")) { console.log("DBG render closes a sheet"); sheet.close(); }
     // A newer navigation started while this one was loading: drop this one.
     if (name === "settings" && args[0] === "sources") {
       await page.render(view, { args: ["data", "sources"], query, meta: m, stale: () => id !== renderId });
