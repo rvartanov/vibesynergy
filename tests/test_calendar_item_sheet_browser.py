@@ -27,9 +27,12 @@ SHEET = "dialog.item-sheet[open]"
 SHOTS = os.environ.get("VS_SHOTS")  # a folder outside the repo, to keep screenshots
 
 
-def _shot(page, name: str) -> None:
+def _shot(page, name: str, at: str | None = None) -> None:
+    """A screenshot of the screen (not the whole page), with ``at`` scrolled into view."""
     if SHOTS:
-        page.screenshot(path=f"{SHOTS}/v2-{name}.png", full_page=True)
+        if at:
+            page.locator(at).first.scroll_into_view_if_needed()
+        page.screenshot(path=f"{SHOTS}/v2-{name}.png")
 
 
 def _rows(runtime) -> dict[str, dict]:
@@ -316,10 +319,11 @@ def test_new_item_defaults_clock_kept_input_and_week_bars(runtime):
         bar = page.locator("#view details[name=sched-week][data-week-text]")
         bar.wait_for()
         assert bar.count() == 1 and bar.get_attribute("open") is None
-        assert bar.locator("summary [data-summary]").inner_text().strip()
+        summary = bar.locator("summary [data-summary]").inner_text()
+        assert summary.startswith("Base") and "4" in summary and "gepland" in summary, summary
         assert not page.locator(".plan-garmin").count()  # the watch card is on Today now
         _clean(page)
-        _shot(page, "calendar-week-phone")
+        _shot(page, "calendar-week-phone", "#view details[name=sched-week]")
 
         page.locator("[data-item-fab]").click()
         sheet = page.locator(SHEET)
@@ -373,7 +377,7 @@ def test_new_item_defaults_clock_kept_input_and_week_bars(runtime):
         assert page.locator("#view details[name=sched-week][open]").count() == 1
         assert bars.nth(1).get_attribute("open") is not None
         _clean(page)
-        _shot(page, "calendar-overview-phone")
+        _shot(page, "calendar-overview-phone", "#view details[name=sched-week][open]")
         assert not errors, errors
         browser.close()
 
@@ -391,7 +395,7 @@ def test_wide_panel_leaves_the_calendar_usable(runtime):
         browser, page, errors = _open(playwright, chrome, base, width=1280, height=900)
         page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
         page.locator("#view details[name=sched-week]").wait_for()
-        _shot(page, "calendar-week-desktop")
+        _shot(page, "calendar-week-desktop", "#view .sched-nav")
         page.locator("[data-item-fab]").click()
         sheet = page.locator(SHEET)
         sheet.wait_for()
@@ -400,7 +404,7 @@ def test_wide_panel_leaves_the_calendar_usable(runtime):
         grid = page.locator("#view .sched-grid[role=group]").bounding_box()
         assert panel and grid and grid["x"] + grid["width"] <= panel["x"] + 1, (grid, panel)
         _clean(page, 1280)
-        _shot(page, "sheet-desktop")
+        _shot(page, "sheet-desktop", "#view .sched-nav")
         other = (day + timedelta(days=1)) if day.weekday() < 6 else (day - timedelta(days=1))
         cell = page.locator(f"#view .sched-cell[data-day='{other.isoformat()}']")
         cell.click()

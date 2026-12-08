@@ -421,9 +421,11 @@ function weekBarHtml(start, data, planWeek, { always = false } = {}) {
   const title = (planWeek ? name : week?.title) || t("Week of {date}", { date: longDate(start) });
   const meta = [planWeek?.phase, planWeek?.kind && WEEK_KINDS[planWeek.kind] ? t(WEEK_KINDS[planWeek.kind]) : ""].filter(Boolean).join(" · ");
   const planned = Object.values(data.week_planned?.[start] || {});
-  const time = targets.reduce((sum, x) => sum + x.time_s, 0) || planned.reduce((sum, p) => sum + (isNum(p.target_s) ? p.target_s : isNum(p.time_s) ? p.time_s : 0), 0);
+  // The hours planned: the week's targets, else its sessions, else the plan's own label.
+  const time = targets.reduce((sum, x) => sum + x.time_s, 0)
+    || planned.reduce((sum, p) => sum + (isNum(p.target_s) ? p.target_s : isNum(p.time_s) ? p.time_s : 0), 0);
   const distance = planned.reduce((sum, p) => sum + (isNum(p.distance_m) ? p.distance_m : 0), 0);
-  const amount = [time ? hoursMinutes(time) : "", km(distance)].filter(Boolean).join(" · ");
+  const amount = [time ? hoursMinutes(time) : planWeek?.hours_label || "", km(distance)].filter(Boolean).join(" · ");
   const lead = meta || (focus ? workoutLine(focus) : "");
   const line = [lead, amount ? t("{amount} planned", { amount }) : ""].filter(Boolean).join(" · ");
   const rest = more.join("\n\n").trim();

@@ -85,9 +85,11 @@ def test_a_session_without_steps_asks_the_ai_coach(runtime, monkeypatch):
         card.wait_for(timeout=20000)
         assert page.locator("#view .plan-garmin").count() == 1
         if SHOTS:
-            page.screenshot(path=f"{SHOTS}/v2-today-watch-phone.png", full_page=True)
+            card.scroll_into_view_if_needed()
+            page.screenshot(path=f"{SHOTS}/v2-today-watch-phone.png")
             page.set_viewport_size({"width": 1280, "height": 900})
-            page.screenshot(path=f"{SHOTS}/v2-today-watch-desktop.png", full_page=True)
+            card.scroll_into_view_if_needed()
+            page.screenshot(path=f"{SHOTS}/v2-today-watch-desktop.png")
             page.set_viewport_size(PHONE)
         assert "Kracht A" in card.inner_text()
         assert "Niet op je horloge: deze training heeft geen stappen." in card.inner_text()
