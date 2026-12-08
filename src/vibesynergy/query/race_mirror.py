@@ -33,6 +33,7 @@ from sqlalchemy import Engine, delete, insert, select, update
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.i18n import ENGLISH, Translator
+from vibesynergy.query import item_sports
 from vibesynergy.store.schema import icu_event, plan_link, race
 
 log = logging.getLogger(__name__)
@@ -85,7 +86,7 @@ def desired(r: dict[str, Any], tr: Translator = ENGLISH) -> dict[str, Any]:
         "date": r["date"],
         "end": (r["end_date"] + timedelta(days=1)) if r.get("end_date") else None,
         # intervals.icu reads a NOTE back without its type (#427): only a race carries one.
-        "type": _ICU_SPORT.get(r.get("sport") or "") if category != "NOTE" else None,
+        "type": _ICU_SPORT.get(item_sports.plan_family(r) or "") if category != "NOTE" else None,
         "description": description(r, tr),
     }
     return out

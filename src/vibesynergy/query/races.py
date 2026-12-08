@@ -26,6 +26,7 @@ from typing import Any
 from sqlalchemy import Engine, insert, select
 
 from vibesynergy.core.timeutil import utc_now
+from vibesynergy.query import item_sports
 from vibesynergy.store.schema import icu_event, planned_item, race, race_priority
 
 SOURCE = "vibesynergy"
@@ -159,7 +160,10 @@ def _row(r: dict[str, Any], primary_id: str | None) -> dict[str, Any]:
         "date": r["date"],
         "kind": "event",
         "title": r["name"],
-        "sport": r.get("sport"),
+        # The plan reads the race sport of before the sport addendum (#424): a multisport
+        # race is its format (triathlon, duathlon) or other.
+        "sport": item_sports.plan_family(r),
+        "item_sport": r.get("sport"),
         "plan_id": None,
         "is_race": True,
         "primary": r["id"] == primary_id,

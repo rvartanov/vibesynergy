@@ -368,6 +368,13 @@ topic = "season-method"
 grade = "C"
 
 [[article]]
+slug = "race-formats"
+file = "kb/race-formats.md"
+title = "Wedstrijdformaten: afstanden per sport en onderdelen van een multisportwedstrijd"
+topic = "season-method"
+grade = "C"
+
+[[article]]
 slug = "ultra-method"
 file = "kb/ultra-method.md"
 title = "Ultramethode: trail- en ultralopen"

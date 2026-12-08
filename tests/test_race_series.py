@@ -408,7 +408,7 @@ def test_a_hand_made_session_on_the_day_fills_the_empty_workout(rt) -> None:
         rt,
         start=tuesday,
         rule={"byday": TUESDAY},
-        kind="other",
+        kind="group_training",  # a note has no workout (#424 sport addendum)
         session={"sport": "ride", "duration_min": 60},
     )
     (row,) = races.event_rows(rt.engine, tuesday, tuesday, today=today)

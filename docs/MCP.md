@@ -470,9 +470,21 @@ favicon of the connector's site instead, is up to the app.
     linked to it), else null: RunSynergy keeps it in line (a change or cancellation there
     follows; a field changed here stays), so change it only when the athlete asks.
   - `vibesynergy_race_add(reason, name, date, sport, distance_m?, priority?, start_time?,
-    location?, url?, goal_time?, notes?, end_date?)` adds a race; `vibesynergy_event_add(reason,
-    kind, name, date, end_date?, sport?, start_time?, location?, url?, notes?, duration_min?,
-    repeat?, session?)` adds an event. One tool with a `kind` for every non-race event, so a
+    location?, url?, goal_time?, notes?, end_date?, format?, legs?, elevation_m?, water?)` adds
+    a race; `vibesynergy_event_add(reason, kind, name, date, end_date?, sport?, start_time?,
+    location?, url?, notes?, duration_min?, repeat?, session?, legs?)` adds an event. The sport
+    (#424 sport addendum) is one of run, trail, ride, swim, strength, multisport, treadmill,
+    mtb, gravel, virtual_ride, open_water, walk, hike, yoga, rowing, nordic_ski, other (a race:
+    not strength or yoga; triathlon and duathlon still mean multisport with that format). Only
+    a workout, group_training, coaching_session and race have a sport; another kind drops it
+    and its workout. The workout's sport is always the item's: without an item sport the
+    workout's is taken, another is refused (`sport_mismatch`). A multisport race has `format`
+    (triathlon, duathlon, aquathlon, swimrun, other) and `legs`, 2 to 20 of `{"sport": swim |
+    ride | run | rowing | transition | other, "distance_m", "goal_time"}` (a transition has no
+    distance; the race's distance is their sum); an event's legs are a brick. `elevation_m` is
+    the climb of a race, `water` (`pool`, `open_water`) that of a swim race. The standard
+    distances of each format and the distance chips per sport are in the KB article
+    `race-formats`. `vibesynergy_races` returns these fields. One tool with a `kind` for every non-race event, so a
     new kind is no new tool. `repeat` (#424) makes it one repeating event: `{"byday": ["TU"],
     "interval": 1, "until": <date>, "exdates": [<dates>]}` (weekly only; `byday` MO to SU,
     default the date's weekday; no `until` is no end); a race never repeats and a repeating

@@ -376,7 +376,7 @@ def register(kit: PortalKit) -> None:
         """Your races and events from today on (past=true: all). The first read after the
         update turns the plan builder's fixed moments into repeating events (#424,
         ``converted``: what it made, with one undo)."""
-        from vibesynergy.query import fixed_events, race_events
+        from vibesynergy.query import fixed_events, item_sports, race_events, race_formats
 
         converted = fixed_events.convert(engine, settings.data_dir, today())
         items = race_events.listing(engine, since=None if past else today(), today=today())
@@ -390,6 +390,12 @@ def register(kit: PortalKit) -> None:
                 "kinds": list(race_events.KINDS),
                 "sports": list(race_events.SPORTS),
                 "session_sports": list(race_events.SESSION_SPORTS),
+                # The sport addendum (#424): the six chips, the race sports, the kinds with
+                # a sport and the distances and formats from the KB article race-formats.
+                "sport_chips": list(item_sports.CHIPS),
+                "race_sports": list(item_sports.RACE_SPORTS),
+                "sport_kinds": list(item_sports.SPORT_KINDS),
+                "race_formats": race_formats.load(engine),
                 "today": today().isoformat(),
             }
         )
@@ -458,7 +464,7 @@ def register(kit: PortalKit) -> None:
             )
         # A field the form leaves out keeps its value only for the repeat, the length and
         # the workout (#424, not on every form); every other field is the form's.
-        keep = ("repeat", "duration_min", "session")
+        keep = ("repeat", "duration_min", "session", "format", "legs", "elevation_m", "water")
         values = {k: ("" if v is None and k not in keep else v) for k, v in values.items()}
         return _race_write(
             lambda: race_events.change(
@@ -508,6 +514,8 @@ def register(kit: PortalKit) -> None:
             except ValueError as exc:
                 return JSONResponse(status_code=400, content={"error": str(exc)})
             name, description, minutes = ready["name"], ready["text"], None
+            # Its sport is the item's: a ready workout of another sport is refused
+            # (``sport_mismatch``), the item sport always equals its workout's.
             sport = ready["sport"] if ready["sport"] in race_events.SESSION_SPORTS else sport
         return _race_write(
             lambda: race_events.make_workout(

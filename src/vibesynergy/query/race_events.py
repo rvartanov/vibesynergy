@@ -26,7 +26,7 @@ from typing import Any
 from sqlalchemy import Engine, insert, select, update
 
 from vibesynergy.core.timeutil import utc_now
-from vibesynergy.query import race_series, races
+from vibesynergy.query import item_sports, race_series, races
 from vibesynergy.store.schema import audit_log, coach_decision_log, icu_event, planned_item, race
 
 RACE = races.RACE
@@ -49,7 +49,8 @@ EVENT_KINDS = (
 # (the owner's rule of 07-12-2026, migration 0099).
 OLD_KINDS = {"holiday": "unavailable"}
 KINDS = (RACE, *EVENT_KINDS)
-SPORTS = races.SPORTS
+# The sport of an item or race (#424 sport addendum, ``item_sports``).
+SPORTS = item_sports.SPORTS
 PRIORITIES = races.PRIORITIES
 FIELDS = (
     "name",
@@ -67,20 +68,27 @@ FIELDS = (
     "repeat",
     "duration_min",
     "session",
+    "format",
+    "legs",
+    "elevation_m",
+    "water",
 )
 ACTOR = "race"  # audit_log.actor of the revertable snapshots
 ICU_CATEGORIES = ("RACE_A", "RACE_B", "RACE_C", "NOTE")  # what an intervals.icu copy can be
 # Which dates of a repeating event a change or delete is for (#424): only this date, this
 # date and the ones after it, or every date.
 SCOPES = ("one", "following", "all")
-# The sports of a workout that goes with an event (#424): the race sports and strength.
-SESSION_SPORTS = (*races.SPORTS, "strength")
+# The sports of a workout that goes with an event (#424): every item sport, and it is always
+# the item's own sport (``validate``).
+SESSION_SPORTS = item_sports.SPORTS
 
 # Input limits: field sizes, not coaching values.
 _TEXT_MAX = {"name": 200, "location": 200, "url": 500, "notes": 2000}
 _MAX_SPAN_DAYS = 366
 _MAX_DISTANCE_M = 1_000_000.0
 _MAX_MINUTES = 24 * 60
+_MAX_ELEVATION_M = 20_000.0
+_MAX_LEGS = 20
 _TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 _DURATION = re.compile(r"^(\d{1,3}):([0-5]\d):([0-5]\d)$")
 _URL = re.compile(r"^https?://\S+$", re.IGNORECASE)
@@ -188,8 +196,13 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
     row["end_date"] = end
     sport = merged.get("sport")
     sport = str(sport).strip().lower() if sport not in (None, "") else None
+    old_format = item_sports.OLD_SPORTS.get(sport or "")
+    if old_format is not None:
+        sport = "multisport"  # a triathlon or duathlon is a multisport format (#424)
     if sport is not None and sport not in SPORTS:
         raise RaceError(f"sport must be one of {', '.join(SPORTS)}")
+    if kind == RACE and sport is not None and sport not in item_sports.RACE_SPORTS:
+        raise RaceError(f"a race is one of {', '.join(item_sports.RACE_SPORTS)}")
     # A race needs a sport. An older race stored without one (adopted from a calendar) can
     # still be changed otherwise, its priority say, without choosing a sport first (#229).
     legacy = current is not None and (current.get("kind") or RACE) == RACE and "sport" not in given
@@ -232,6 +245,7 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
     row["session"] = _session(merged.get("session"))
     if kind == RACE and row["session"]:
         raise RaceError("a race is its own session: only an event carries a workout")
+    _sport_fields(row, merged, given, kind, old_format)
     try:
         row["repeat"] = race_series.check(merged.get("repeat"), day)
     except race_series.RepeatError as exc:
@@ -242,6 +256,109 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
         if end is not None:
             raise RaceError("a repeating event lasts one day: leave the last day empty")
     return row
+
+
+def _sport_fields(
+    row: dict[str, Any],
+    merged: dict[str, Any],
+    given: dict[str, Any],
+    kind: str,
+    old_format: str | None,
+) -> None:
+    """The sport and what depends on it (#424 sport addendum), on ``row``:
+
+    - only a workout, group training, training given or race has a sport; any other kind
+      keeps neither sport nor workout (a hidden field is dropped on save);
+    - the item's sport is its workout's sport: a workout without an item sport sets it, a
+      different one is refused (``sport_mismatch``) when either is changed;
+    - a multisport race has a ``format`` and ``legs`` (an event only legs, a brick); its
+      distance is the sum of its legs; another sport has neither;
+    - ``elevation_m`` only on a race, ``water`` only on a swim race."""
+    sport, session = row["sport"], row["session"]
+    if not item_sports.has_sport(kind):
+        row.update(sport=None, session=None, format=None, legs=None, elevation_m=None, water=None)
+        return
+    if session and sport is None:
+        sport = row["sport"] = session["sport"]
+    if session and session["sport"] != sport and ("sport" in given or "session" in given):
+        raise RaceError(
+            f"the workout is a {session['sport']} workout and the item is {sport}: an item and "
+            "its workout always have the same sport. Change the workout with it, or remove it "
+            "({} as session)",
+            "sport_mismatch",
+            sport=sport,
+            workout_sport=session["sport"],
+        )
+    race_ = kind == RACE
+    fmt = merged.get("format")
+    fmt = str(fmt).strip().lower() if fmt not in (None, "") else None
+    if old_format is not None and "format" not in given:
+        fmt = old_format
+    legs = _legs(merged.get("legs"))
+    if sport == "multisport":
+        if race_:
+            fmt = fmt or "other"
+            if fmt not in item_sports.FORMATS:
+                raise RaceError(f"format must be one of {', '.join(item_sports.FORMATS)}")
+        else:
+            fmt = None
+        if legs is not None and race_:
+            total = sum(leg["distance_m"] or 0 for leg in legs)
+            row["distance_m"] = round(total, 1) if total else None
+    else:
+        fmt, legs = None, None
+    row["format"], row["legs"] = fmt, legs
+    elevation = merged.get("elevation_m")
+    if elevation in (None, "") or not race_:
+        row["elevation_m"] = None
+    else:
+        try:
+            metres = float(str(elevation).replace(",", "."))
+        except ValueError as exc:
+            raise RaceError(f"elevation_m must be a number, got {elevation!r}") from exc
+        if not 0 <= metres <= _MAX_ELEVATION_M:
+            raise RaceError("elevation_m is 0 to 20000 metres")
+        row["elevation_m"] = round(metres)
+    water = merged.get("water")
+    water = str(water).strip().lower() if water not in (None, "") else None
+    if water is not None and water not in item_sports.WATERS:
+        raise RaceError(f"water must be one of {', '.join(item_sports.WATERS)}")
+    row["water"] = water if race_ and sport == "swim" else None
+
+
+def _legs(value: Any) -> list[dict[str, Any]] | None:
+    """The legs of a multisport race or brick, as stored: at least two, each ``sport`` (a
+    leg sport), ``distance_m`` (none for a transition) and an optional ``goal_time``."""
+    if value in (None, "", [], {}):
+        return None
+    if not isinstance(value, list):
+        raise RaceError("legs is a list like [{'sport': 'swim', 'distance_m': 1500}, ...]")
+    if not 2 <= len(value) <= _MAX_LEGS:
+        raise RaceError(f"a multisport race has 2 to {_MAX_LEGS} legs")
+    out = []
+    for n, leg in enumerate(value, 1):
+        if not isinstance(leg, dict):
+            raise RaceError(f"leg {n} is an object with sport and distance_m")
+        sport = str(leg.get("sport") or "").strip().lower()
+        if sport not in item_sports.LEG_SPORTS:
+            raise RaceError(f"leg {n}: sport is one of {', '.join(item_sports.LEG_SPORTS)}")
+        metres = None
+        if sport != "transition" and leg.get("distance_m") not in (None, ""):
+            try:
+                metres = float(str(leg["distance_m"]).replace(",", "."))
+            except ValueError as exc:
+                raise RaceError(f"leg {n}: distance_m must be a number") from exc
+            if not 0 < metres <= _MAX_DISTANCE_M:
+                raise RaceError(f"leg {n}: the distance is more than 0 and at most 1000 km")
+            metres = round(metres, 1)
+        goal = str(leg.get("goal_time") or "").strip() or None
+        if goal:
+            m = _DURATION.match(goal)
+            if not m:
+                raise RaceError(f"leg {n}: the goal time looks like 0:30:00")
+            goal = f"{int(m.group(1))}:{m.group(2)}:{m.group(3)}"
+        out.append({"sport": sport, "distance_m": metres, "goal_time": goal})
+    return out
 
 
 def _minutes(value: Any, key: str, low: int = 1) -> int | None:
@@ -344,7 +461,7 @@ def copies(conn: Any, row: dict[str, Any], exclude: str | None = None) -> dict[s
         if (
             ("garmin", str(g.source_id)) not in taken
             and _key(g.title) == _key(row["name"])
-            and _same_sport(row["sport"], races.guess_sport(g.title, g.sport))
+            and _same_sport(item_sports.plan_family(row), races.guess_sport(g.title, g.sport))
         ):
             found["garmin"] = str(g.source_id)
             break
@@ -356,7 +473,9 @@ def copies(conn: Any, row: dict[str, Any], exclude: str | None = None) -> dict[s
         if (
             ("intervals", str(e.id)) not in taken
             and _key(e.name) == _key(row["name"])
-            and _same_sport(row["sport"], races.guess_sport(e.name, e.type, e.description))
+            and _same_sport(
+                item_sports.plan_family(row), races.guess_sport(e.name, e.type, e.description)
+            )
         ):
             found["intervals"] = str(e.id)
             break
@@ -390,6 +509,10 @@ def public(r: dict[str, Any]) -> dict[str, Any]:
         "goal_time": r.get("goal_time"),
         "notes": r.get("notes"),
         "session": dict(r["session"]) if r.get("session") else None,
+        "format": r.get("format"),
+        "legs": [dict(leg) for leg in r.get("legs") or []] or None,
+        "elevation_m": r.get("elevation_m"),
+        "water": r.get("water"),
         "repeat": r.get("repeat") or None,
         "rrule": race_series.text(r.get("repeat")),
         "copies": {k: v for k, v in links.items() if k in ("garmin", "intervals") and v},
@@ -554,6 +677,7 @@ def listing(
     states = session_states(engine, [r for r in expanded if (r.get("kind") or RACE) != RACE])
     method: dict[str, Any] | None = None
     kinds: dict[str, Any] = {}
+    formats: dict[str, Any] = {}
     out: list[tuple[date, dict[str, Any]]] = []
     for r in found:
         if r.get("series_id"):
@@ -591,6 +715,12 @@ def listing(
             item = public(r)
             if str(r["id"]) in states:
                 item["session"] = states[str(r["id"])]
+            if is_race and r.get("legs"):
+                # The standard distance its legs are (KB race-formats), or None: custom.
+                from vibesynergy.query import race_formats
+
+                formats = formats or race_formats.load(engine)
+                item["standard"] = race_formats.standard_of(formats, r.get("format"), r["legs"])
             first = r["date"]
         if not is_race:
             if method is None:
@@ -1320,15 +1450,6 @@ def upcoming_events(engine: Engine, today: date) -> list[dict[str, Any]]:
 
 # Making the workout of an event (#424) -------------------------------------------------
 
-# The plan's sport (intervals.icu type) for the workout of an event, by its sport.
-_SESSION_TYPE = {
-    "run": "Run",
-    "trail": "TrailRun",
-    "ride": "Ride",
-    "swim": "Swim",
-    "strength": "WeightTraining",
-}
-
 
 def make_workout(
     engine: Engine,
@@ -1395,7 +1516,7 @@ def make_workout(
             session_id=None,
             day=day,
             name=name.strip()[:200],
-            sport=_SESSION_TYPE.get(session["sport"], "Other"),
+            sport=item_sports.plan_type(session["sport"]),
             description=description,
             reason=f"Workout for {current['name']}",
             author=author,
