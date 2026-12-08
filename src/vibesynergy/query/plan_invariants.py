@@ -1259,6 +1259,30 @@ def _race_days(ctx, case, season, plan, kb) -> list[Failure]:
     return out
 
 
+_MOMENT_FAMILIES = {"strength": ("strength", "core"), "core": ("strength", "core")}
+
+
+def _event_session(
+    sessions: list[dict[str, Any]], m: dict[str, Any], day: date, stamped: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The planned session that stands for an event's moment on ``day``: a stamped fixed
+    one, else one of the event's sport (any session when the event's sport is not a known
+    family). With several, the one nearest the moment's length; None when there is none."""
+    from vibesynergy.query import fixed_events, plan
+
+    sport = plan.family(fixed_events.SESSION_SPORT.get(m["kind"], "other"))
+    families = _MOMENT_FAMILIES.get(sport or "", (sport,))
+    mine = [
+        s
+        for s in sessions
+        if s["date"] == day.isoformat()
+        and ((s.get("fixed") and s in stamped) or sport is None or s["sport"] in families)
+    ]
+    if not mine:
+        return None
+    return min(mine, key=lambda s: abs(s["minutes"] - m["minutes"]))
+
+
 def _fixed(ctx, case, season, plan, kb) -> list[Failure]:
     from vibesynergy.query import plan_builder
 
@@ -1292,7 +1316,18 @@ def _fixed(ctx, case, season, plan, kb) -> list[Failure]:
                 first -= timedelta(days=first.weekday())
                 if ((monday - first).days // 7) % 2:
                     continue
-            if not present or present[0]["date"] != day.isoformat():
+            if m.get("event_id"):
+                # A moment that lives as an event (#450): the event has its occurrence on
+                # this day, so any planned session of its sport that day is the moment (the
+                # one made for it, or a stamped one), at about its length.
+                found = _event_session(w["sessions"], m, day, present)
+                if found is None:
+                    out.append(
+                        _fail("fixed.honoured", case, w["start"], f"{m['name']} not on its day")
+                    )
+                    break
+                present = [found]
+            elif not present or present[0]["date"] != day.isoformat():
                 out.append(_fail("fixed.honoured", case, w["start"], f"{m['name']} not on its day"))
                 break
             if abs(present[0]["minutes"] - m["minutes"]) > ROUND_MIN:
