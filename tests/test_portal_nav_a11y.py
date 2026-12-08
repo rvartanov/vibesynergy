@@ -104,12 +104,12 @@ def test_homes_tabs_and_more(runtime) -> None:
                 "() => [...document.querySelectorAll('nav.home-tabs .home-tabs-row a')]"
                 ".map(a => a.textContent)"
             )
-            assert tabs == ["Week", "Kalender", "Seizoen", "Plan bouwen"], (where, tabs)
+            assert tabs == ["Week", "Kalender", "Evenementen", "Plan bouwen"], (where, tabs)
             assert page.get_by_role("navigation", name="Plan").is_visible(), where
             assert _current_tab(page) == "Week" and _current_home(page) == "Plan", where
-            page.locator("nav.home-tabs a[data-tab=season]").click()
-            _wait_h1(page, "Seizoen")
-            assert _current_tab(page) == "Seizoen", where
+            page.locator("nav.home-tabs a[data-tab=events]").click()
+            _wait_h1(page, "Evenementen")
+            assert _current_tab(page) == "Evenementen", where
 
             # Training → Form took in the former Training analysis: its old address
             # redirects, and Form has no second row. Performance and Complaints carry the
@@ -139,7 +139,7 @@ def test_homes_tabs_and_more(runtime) -> None:
             # Each home opens on the tab you were last on.
             _open(page, base, "#/dashboard")
             assert page.locator("nav.homes [data-home=plan]").get_attribute("href") == (
-                "#/planning/season"
+                "#/planning/events"
             ), where
             assert page.locator("nav.homes [data-home=training]").get_attribute("href") == (
                 "#/zones/bests"

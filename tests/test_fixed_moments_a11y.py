@@ -49,7 +49,7 @@ def test_the_plan_form_links_to_events_and_the_events_page_says_what_became_of_t
             page.screenshot(path=f"{SHOTS}/plan-form-events-line.png", full_page=True)
 
         # The plan form's read did the conversion; the events page lists the new event.
-        page.goto(f"{base}/#/planning/season")
+        page.goto(f"{base}/#/planning/events")
         row = page.locator(".race-row", has_text="Run group")
         row.wait_for(timeout=20000)
         assert run_axe(page) == []

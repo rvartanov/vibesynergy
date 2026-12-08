@@ -70,7 +70,7 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/form",
         )
     },
-    # The races moved to Plan → Season (#247): these older links keep seeing them there.
+    # The races moved to Plan → Events (#247): these older links keep seeing them there.
     "training": {
         "read": ("/planning", "/training", "/power_curve", "/pace_curve", "/races", "/plan/season")
     },

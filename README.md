@@ -174,7 +174,7 @@ switching it on is recommended, because the daily advice, the reviews and the pl
 adjustments come from it. You choose the models yourself, from your provider's own list
 (the screen suggests one); VibeSynergy names none by default. Each task (morning advice,
 week review, race brief, and more) has its own switch, schedule, model and thinking level. A revision of your season plan, and a change you ask for yourself, apply at once
-and can be undone in one go (Plan → Season). New thresholds, and changes without a basis,
+and can be undone in one go (Plan → Build a plan, below the form). New thresholds, and changes without a basis,
 wait for your approval. The button with the speech bubble at the top of every page opens a
 chat with the AI coach. See [docs/AI_HARNESS.md](docs/AI_HARNESS.md).
 

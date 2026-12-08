@@ -145,7 +145,7 @@ def test_one_form_prefilled_from_the_saved_settings(runtime, monkeypatch) -> Non
         # Fixed moments are repeating events since #424: one line links to them.
         line = page.locator("[data-plan-details] [data-builder-events]")
         assert "herhalende evenementen" in line.inner_text()
-        assert line.locator('a[href="#/planning/season"]').count() == 1
+        assert line.locator('a[href="#/planning/events"]').count() == 1
         assert not any("AI-coach zoekt het uit" in v for v in found.values())
         assert page.locator(f"{GROUPS}[open]").count() == 1
         page.locator('details[data-plan-detail="prefs"] > summary').click()

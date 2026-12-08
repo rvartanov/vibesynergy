@@ -13,6 +13,11 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The Season tab under Plan is gone; nothing on it is lost. Your weeks are in Calendar →
+  Overview. Your races and events have their own tab, Plan → Events. Your drafts are at the
+  bottom of Build a plan, and below them, each in a closed row with a one-line summary, the
+  latest plan changes with Undo and Comment, plan against done and the downloads. Old links to Season still
+  work: they open Events, or the plan change they name on Build a plan.
 - Calendar has a third view, Overview: the weeks of a year, each with its plan in one line;
   open a week to see its days, totals and the day you pick. One week is open at a time and
   this week opens first. Tap the month and year in the calendar's header to jump with a small
