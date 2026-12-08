@@ -391,7 +391,7 @@ function weekTextHtml(week, planWeek, start) {
     ${meta ? `<p class="sub">${esc(meta)}</p>` : ""}
     ${focus ? `<p class="wp-focus">${esc(t("Focus: {text}", { text: focus.trim() }))}</p>` : ""}
     ${targets.length ? `<p class="sub">${esc(t("Targets this week"))}</p><ul class="plain sched-sports">${targets.map((x) => `<li data-sport="${esc(sportKey(x.family))}"><span class="sport-icon">${sportIcon(sportKey(x.family))}</span>${esc(sportLabel(x.family))} ${esc(hoursMinutes(x.time_s))}</li>`).join("")}</ul>` : ""}
-    ${rest ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))} ${summarySpan(workoutLine(rest))}</summary><div class="plan-note">${esc(rest).replaceAll("\n", "<br>")}</div></details>` : ""}
+    ${rest ? `<details class="collapsible sched-note" name="sched-week-note"><summary>${esc(t("Week note"))} ${summarySpan(workoutLine(rest))}</summary><div class="plan-note">${esc(rest).replaceAll("\n", "<br>")}</div></details>` : ""}
   </section>`;
 }
 

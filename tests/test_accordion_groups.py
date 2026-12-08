@@ -31,7 +31,6 @@ UNGROUPED = {
     "pages/coach.js": 2,  # coach note per message; the archive of earlier messages
     "pages/dashboard.js": 2,  # "Other measurements"; the parts of one multisport activity
     "pages/metrics.js": 1,
-    "pages/planning.js": 1,
     "pages/sql.js": 1,
     "pages/zones.js": 3,  # counting choice in a form, power curve, history inside a sport
     "plan_builder.js": 1,  # the method card under the method choice
