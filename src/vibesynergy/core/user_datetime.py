@@ -4,10 +4,12 @@ Mail, push, notices, exports for reading and MCP texts meant for people use thes
 machine formats (ISO in APIs, files, logs, MCP data fields) stay ISO. The portal's twin is
 ``portal/static/js/format.js`` and gives the same output.
 
-* Dates are day-month-year, two digits for day and month, in Dutch and English alike:
-  ``12-11-2026``, ``09-12-2026``.
-* Clock times are ``19:30`` (24 h, no seconds; durations, laps and splits keep theirs and
-  are formatted elsewhere).
+* The order and the clock follow the localisation (``core/localisation.py``, #436). The
+  default (Netherlands, also Germany/Europe and the United Kingdom) is day-month-year, two
+  digits for day and month, in Dutch and English alike: ``12-11-2026``; the United States
+  have ``11/12/2026``.
+* Clock times are ``19:30`` (24 h, no seconds), or ``7:30 PM`` with the 12-hour clock;
+  durations, laps and splits keep their seconds and are formatted elsewhere.
 * Where the day matters to the reader (a training, a planned session, a message, an alert)
   the weekday goes in front: short in lists, subjects and tight rows (``do 12-11-2026 19:30``,
   English ``Thu 12-11-2026 19:30``), in full where there is room (``donderdag 12-11-2026``).
@@ -21,6 +23,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
+
+from vibesynergy.core.localisation import Localisation, active
 
 DISPLAY_TZ = "Europe/Amsterdam"
 
@@ -70,19 +74,26 @@ def _lang(language: str) -> str:
     return "nl" if language.startswith("nl") else "en"
 
 
-def format_user_date(value: date) -> str:
+def format_user_date(value: date, loc: Localisation | None = None) -> str:
+    if (loc or active()).date_order == "mdy":
+        return f"{value.month:02d}/{value.day:02d}/{value.year}"
     return f"{value.day:02d}-{value.month:02d}-{value.year}"
 
 
-def format_user_time(local: datetime) -> str:
-    return local.strftime("%H:%M")
+def format_user_time(local: datetime, loc: Localisation | None = None) -> str:
+    if (loc or active()).clock == "12":
+        hour = local.hour % 12 or 12
+        return f"{hour}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"
+    return f"{local.hour:02d}:{local.minute:02d}"
 
 
-def format_user_datetime(value: datetime, timezone: str = DISPLAY_TZ) -> str:
+def format_user_datetime(
+    value: datetime, timezone: str = DISPLAY_TZ, loc: Localisation | None = None
+) -> str:
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC)
     local = value.astimezone(ZoneInfo(timezone))
-    return f"{format_user_date(local.date())} {format_user_time(local)}"
+    return f"{format_user_date(local.date(), loc)} {format_user_time(local, loc)}"
 
 
 def format_user_month_year(value: date, language: str = "en") -> str:
@@ -96,25 +107,32 @@ def format_user_weekday(value: date, language: str = "en", *, long: bool = False
     return names[_lang(language)][value.weekday()]
 
 
-def format_user_short_day(value: date, language: str = "en") -> str:
+def format_user_short_day(
+    value: date, language: str = "en", loc: Localisation | None = None
+) -> str:
     """Short weekday and the date: "zo 01-11-2026" or "Sun 01-11-2026" (lists, subjects)."""
-    return f"{format_user_weekday(value, language)} {format_user_date(value)}"
+    return f"{format_user_weekday(value, language)} {format_user_date(value, loc)}"
 
 
-def format_user_long_day(value: date, language: str = "en") -> str:
+def format_user_long_day(value: date, language: str = "en", loc: Localisation | None = None) -> str:
     """Full weekday and the date: "zondag 01-11-2026" or "Sunday 01-11-2026"."""
-    return f"{format_user_weekday(value, language, long=True)} {format_user_date(value)}"
+    return f"{format_user_weekday(value, language, long=True)} {format_user_date(value, loc)}"
 
 
 def format_user_day_time(
-    value: datetime, language: str = "en", timezone: str = DISPLAY_TZ, *, long: bool = False
+    value: datetime,
+    language: str = "en",
+    timezone: str = DISPLAY_TZ,
+    *,
+    long: bool = False,
+    loc: Localisation | None = None,
 ) -> str:
     """A moment with its weekday: "do 12-11-2026 19:30" (or "donderdag ..." with ``long``)."""
     if value.tzinfo is None:
         value = value.replace(tzinfo=UTC)
     local = value.astimezone(ZoneInfo(timezone))
     day = format_user_long_day if long else format_user_short_day
-    return f"{day(local.date(), language)} {format_user_time(local)}"
+    return f"{day(local.date(), language, loc)} {format_user_time(local, loc)}"
 
 
 def format_user_local_time_hhmm(local: datetime) -> str:

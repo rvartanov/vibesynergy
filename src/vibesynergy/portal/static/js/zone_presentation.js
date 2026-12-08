@@ -51,7 +51,7 @@ export function zoneAt(scale, value) {
 export function zoneTitle(kind, sport) {
   if (kind === "hr") return t("Time in heart rate zones");
   if (kind === "power") return t("Time in power zones");
-  if (kind === "pace") return t(speedUnit(sport) === "km/h" ? "Time in speed zones" : "Time in pace zones");
+  if (kind === "pace") return t(["km/h", "mph"].includes(speedUnit(sport)) ? "Time in speed zones" : "Time in pace zones");
   return t("Time in zones ({kind})", {kind});
 }
 

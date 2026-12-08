@@ -11,12 +11,11 @@
 // and a forecast for the coming days.
 import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
-import { addDays, esc, hoursMinutes, isNum, isoDay, longDate, monthYear, number, parseDay, shortDate, weekday } from "../format.js";
+import { addDays, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, monthYear, number, parseDay, shortDate, weekday, weekStartOf } from "../format.js";
 import { N, t } from "../i18n.js";
 import { sportIcon, sportKey, sportLabel } from "../symbols.js";
 import { complianceChip } from "../compliance.js";
 import { workoutHtml } from "../workout_text.js";
-import { setWeatherUnits } from "../weather_units.js";
 import { weatherHtml } from "../weather_day.js";
 import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.js";
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
@@ -36,6 +35,8 @@ const VIEWS = [
 ];
 const MAX_BARS = 4;
 
+// Training weeks (the summary, the season overview) run Monday to Sunday, as the server
+// counts them; the calendar grid starts on the localisation's first weekday (#436).
 function monday(day) {
   const back = (parseDay(day).getUTCDay() + 6) % 7;
   return addDays(day, -back);
@@ -43,17 +44,17 @@ function monday(day) {
 
 function rangeFor(view, anchor) {
   if (view === "week") {
-    const start = monday(anchor);
+    const start = weekStartOf(anchor);
     return { start, end: addDays(start, 6) };
   }
   const first = `${anchor.slice(0, 7)}-01`;
   const d = parseDay(first);
   const last = isoDay(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
-  return { start: monday(first), end: addDays(monday(last), 6) };
+  return { start: weekStartOf(first), end: addDays(weekStartOf(last), 6) };
 }
 
 function km(m) {
-  return isNum(m) && m > 0 ? `${number(m / 1000, 1)} km` : "";
+  return isNum(m) && m > 0 ? `${number(m / metresPerUnit(), 1)} ${distanceUnit()}` : "";
 }
 
 // One entry per session: planned sessions that were done count as done. Each has what the
@@ -304,7 +305,6 @@ function pickedDay(day, today, span) {
 
 export async function render(view, { query, meta, stale }) {
   const today = meta?.data?.today || isoDay(new Date());
-  setWeatherUnits(meta?.data?.weather_units);
   const phone = window.matchMedia("(max-width: 599px)").matches;
   const mode = VIEWS.some(([id]) => id === query.get("view")) ? query.get("view") : phone ? "week" : "month";
   const anchor = /^\d{4}-\d{2}-\d{2}$/.test(query.get("date") || "") ? query.get("date") : today;

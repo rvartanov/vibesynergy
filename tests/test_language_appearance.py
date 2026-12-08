@@ -1,4 +1,4 @@
-"""Language lives on Settings → System (display), persists like theme, works without prefs."""
+"""Language lives on Settings → System (Localisation), persists like theme, works without prefs."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def test_language_picker_on_appearance_persists_and_works_without_prefs(portal) 
         # Display moved into System; the old address redirects there.
         page.goto(f"{base}/#/settings/appearance", wait_until="domcontentloaded")
         assert _settled(page, "System")
-        language = page.locator('[data-section="appearance"] [name=language]')
+        language = page.locator("[data-localisation] [name=language]")
         theme = page.locator('[data-section="appearance"] [name=theme]')
         assert language.count() == 1
         assert theme.count() == 1
@@ -94,7 +94,7 @@ def test_language_picker_on_appearance_persists_and_works_without_prefs(portal) 
         page.route("**/api/prefs", _prefs)
         page.goto(f"{base}/#/settings/system", wait_until="domcontentloaded")
         assert _settled(page, "Systeem")
-        page.locator('[data-section="appearance"] [name=language]').select_option("en")
+        page.locator("[data-localisation] [name=language]").select_option("en")
         assert _poll(page, "() => document.documentElement.lang === 'en'")
         assert _settled(page, "System")
         assert page.evaluate("() => localStorage.getItem('vibesynergy-language')") == "en"

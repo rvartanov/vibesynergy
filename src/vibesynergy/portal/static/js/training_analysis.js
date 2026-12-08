@@ -5,7 +5,7 @@
 // valid that day).
 import { get } from "./api.js";
 import { alpha, mount, series, token, tooltipBase } from "./charts.js";
-import { esc, hoursMinutes, isNum, km, monthYear, number, shortDate, sportName } from "./format.js";
+import { elevation, esc, hoursMinutes, isNum, km, monthYear, number, shortDate, sportName } from "./format.js";
 import { N, t } from "./i18n.js";
 import { speedUnit } from "./sport_units.js";
 import { zoneBadge, zoneLabel, zoneRows, zoneTable, zoneTitle, zoneToken } from "./zone_presentation.js";
@@ -111,7 +111,7 @@ function volumeTable(totals) {
   return `<div class="table-wrap"><table><caption class="visually-hidden">${esc(t("Totals per sport"))}</caption><thead><tr><th scope="col">${t("Sport")}</th><th scope="col">${t("Activities")}</th><th scope="col">${t("Time")}</th><th scope="col">${t("Distance")}</th><th scope="col">${t("Climb")}</th></tr></thead><tbody>${sorted
     .map(
       ([name, r]) =>
-        `<tr><th scope="row">${esc(t(name))}</th><td>${number(r.count)}</td><td>${esc(hoursMinutes(r.moving_s))}</td><td>${r.distance_m ? esc(km(r.distance_m)) : "–"}</td><td>${r.ascent_m ? `${number(r.ascent_m)} m` : "–"}</td></tr>`,
+        `<tr><th scope="row">${esc(t(name))}</th><td>${number(r.count)}</td><td>${esc(hoursMinutes(r.moving_s))}</td><td>${r.distance_m ? esc(km(r.distance_m)) : "–"}</td><td>${r.ascent_m ? esc(elevation(r.ascent_m)) : "–"}</td></tr>`,
     )
     .join("")}</tbody></table></div>`;
 }
@@ -121,7 +121,7 @@ function volumeTable(totals) {
 const ZONE_KINDS = ["hr", "pace", "power"];
 
 function zoneKindLabel(kind, sport) {
-  if (kind === "pace") return t(speedUnit(sport) === "km/h" ? "Speed" : "Pace");
+  if (kind === "pace") return t(["km/h", "mph"].includes(speedUnit(sport)) ? "Speed" : "Pace");
   if (kind === "power") return t("Power");
   return t("Heart rate");
 }

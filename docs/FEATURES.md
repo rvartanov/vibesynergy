@@ -1463,10 +1463,21 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
 ## Settings
 
 - **Sources**, **Sync**, **Alerts**, **Sharing**, **Account**, **AI coach** (its settings and
-  tasks) and **System** (time zone, units,
-  daily advice (AI, rules only or off), temperature scale, wind unit, weather place, appearance and colour palette, language,
-  the exercise picture set (with more than one installed), the menu, schedules, best source per measurement, drop folder, about this version).
+  tasks) and **System** (Localisation, daily advice (AI, rules only or off), weather place,
+  colour theme and light or dark, the exercise picture set (with more than one installed), the menu, schedules, best source per measurement, drop folder, about this version).
   Edits save directly; settings the service reads at start say so with a restart banner.
+- **Localisation** (#436, Settings → System): one region choice (Netherlands, the default;
+  United States; United Kingdom; Germany/Europe) sets how dates, times, numbers and units
+  look everywhere: date order (dd-mm-yyyy, or mm/dd/yyyy in the United States), 24- or
+  12-hour clock, the first day of the week in the calendar and its mini calendar (Sunday in
+  the United States), decimal comma or point, distance with pace and speed (km or miles),
+  elevation (m or ft), temperature (°C or °F), wind (km/h, m/s, knots, Beaufort or mph),
+  weight and height (kg and cm, or lb and in in the United States). Under **Custom choices**
+  each part can be set on its own; picking a region sets them all again. Language and time
+  zone sit under the same heading. Region and parts save at once and apply on every device;
+  values stay stored in metric, ISO and UTC. An older `[user] units = "imperial"` counts as
+  the United States, and a `[user] temperature` or `wind` that differs from the region is
+  kept as a custom part. The AI coach's context names the parts, so it writes in them.
 
 ## Feedback
 

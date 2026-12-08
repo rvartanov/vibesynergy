@@ -19,6 +19,11 @@ The short "What changed" the portal shows after an update is in
   deleting only one date works again in Dutch. A day in the Calendar shows its events, and
   one opens on Events as that date. In Calendar → Overview, **Today** brings this week back
   into view.
+- Settings → System has a Localisation heading: pick your region (Netherlands, United
+  States, United Kingdom or Germany/Europe) and dates, times, the first day of the week,
+  numbers, distances, pace, elevation, weather, weight and height follow it. Each part can be
+  set on its own under Custom choices; language and time zone moved there too. Wind can now
+  also be shown in mph.
 - The Season tab under Plan is gone; nothing on it is lost. Your weeks are in Calendar →
   Overview. Your races and events have their own tab, Plan → Events. Your drafts are at the
   bottom of Build a plan, and below them, each in a closed row with a one-line summary, the

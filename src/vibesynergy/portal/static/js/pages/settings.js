@@ -14,7 +14,7 @@ import { THEMES, settingsTabsHtml } from "../settings_tabs.js";
 import { bindAutosave, reportSaveError } from "../settings_autosave.js";
 import { field, saveRow, select } from "../settings_pieces.js";
 import { syncTabHtml } from "../settings_sync.js";
-import { appearanceHtml, bindAddresses, bindPortalHosts, configurationHtml, dailyAdviceHtml, mountExercisePictures, regionHtml } from "../settings_system.js";
+import { appearanceHtml, bindAddresses, bindLocalisation, bindPortalHosts, configurationHtml, dailyAdviceHtml, mountExercisePictures, regionHtml } from "../settings_system.js";
 import { icuNotesCheck, scheduleHtml, sourcesTabHtml } from "../settings_sources.js";
 import { alertGroupsHtml, alertsHtml, bindAlertGroups, bindRoutes, mailHtml, routesHtml, syncEmailState } from "../settings_alerts.js";
 import { mountPush, pushHtml } from "../push_settings.js";
@@ -204,7 +204,7 @@ function draw(view, ctx, flash = "") {
         <p class="sub">${t("Opens the bug report form on GitHub in a new tab, with this version and the page you are on filled in. Nothing is sent from this server.")}</p>
         <p><button class="btn" type="button" data-bug-report>${t("Report a bug")}</button></p>
       </section>
-      ${regionHtml(s)}
+      ${regionHtml(s, prefs)}
       ${dailyAdviceHtml(prefs)}
       <section class="card settings-section" data-weather-location aria-labelledby="weather-location-title"><h2 id="weather-location-title">${t("Weather on the calendar")}</h2><p class="sub" role="status" aria-busy="true">${t("Loading…")}</p></section>
       ${appearanceHtml(prefs)}
@@ -309,12 +309,13 @@ function draw(view, ctx, flash = "") {
       reportSaveError(status, () => event.target.dispatchEvent(new Event("change")));
     }
   });
-  const languageSelect = view.querySelector('[data-section="appearance"] [name=language]');
+  bindLocalisation(view);
+  const languageSelect = view.querySelector("[data-localisation] [name=language]");
   languageSelect?.addEventListener("change", async (event) => {
     const choice = event.target.value;
     persistLanguage(choice);
     window.dispatchEvent(new CustomEvent("vibesynergy-language", { detail: choice }));
-    const status = view.querySelector("[data-appearance-status]");
+    const status = view.querySelector("[data-localisation-status]");
     try {
       await post("prefs", { changes: { language: choice } });
       if (status) status.textContent = t("Saved.");
@@ -394,9 +395,6 @@ function changesFor(section) {
     return {
       user: {
         timezone: field("timezone").value.trim(),
-        units: field("units").value,
-        temperature: field("temperature").value,
-        wind: field("wind").value,
       },
     };
   }

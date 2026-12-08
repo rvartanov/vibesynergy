@@ -36,7 +36,7 @@ def test_conversions() -> None:
 def test_config_defaults_and_validation(env, settings) -> None:
     assert (settings.temperature, settings.wind) == ("c", "kmh")
     original = env.read_text()
-    for line, word in (('temperature = "k"', "temperature"), ('wind = "mph"', "wind")):
+    for line, word in (('temperature = "k"', "temperature"), ('wind = "furlongs"', "wind")):
         env.write_text(original.replace("[user]\n", f"[user]\n{line}\n", 1))
         with pytest.raises(ConfigError, match=word):
             load_settings(env)
@@ -73,7 +73,7 @@ def test_saved_choice_reaches_meta_and_settings(runtime) -> None:
     user = client.get("/api/settings").json()["data"]["user"]
     assert (user["temperature"], user["wind"]) == ("f", "bft")
     refused = client.post(
-        "/api/settings", json={"changes": {"user": {"wind": "mph"}}}, headers=WRITE
+        "/api/settings", json={"changes": {"user": {"wind": "furlongs"}}}, headers=WRITE
     )
     assert refused.status_code == 400
     running = replace(runtime.settings, temperature="f", wind="bft")

@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Engine, select
 from sqlalchemy.dialects.sqlite import insert
 
+from vibesynergy.core import localisation
 from vibesynergy.core.timeutil import today_in, utc_now
 from vibesynergy.store.schema import coach_event, coach_head, coach_revision
 
@@ -492,6 +493,8 @@ def athlete_for_coach(engine: Engine, settings: Any, *, subject_id: int = 1) -> 
         "profile": {
             "timezone": settings.timezone,
             "units": settings.units,
+            # How the athlete reads dates and units (#436): write to them in these.
+            "localisation": localisation.for_settings(settings).to_dict(),
             "sex": settings.athlete.get("sex"),
             "max_hr": settings.athlete.get("max_hr"),
             "resting_hr": settings.athlete.get("resting_hr"),

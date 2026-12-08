@@ -26,7 +26,6 @@ import { arrangedBlocks } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
 import { groupWaitingHtml } from "../group_training.js";
 import { weatherHtml } from "../weather_day.js";
-import { setWeatherUnits } from "../weather_units.js";
 import { workoutHtml } from "../workout_text.js";
 
 const PHASES = { build: N("Build"), peak: N("Peak"), taper: N("Taper"), race_week: N("Race week"), recovery: N("Recovery") };
@@ -288,7 +287,6 @@ export async function render(view, { args, query, meta, stale }) {
       get("weather").then((reply) => {
         if (stale() || !weatherHost.isConnected) return;
         const forecast = (reply.data?.days || []).find((w) => w.date === date);
-        setWeatherUnits(meta?.data?.weather_units);
         weatherHost.innerHTML = weatherHtml(forecast, reply.data?.location);
       }, () => {}),
     );
