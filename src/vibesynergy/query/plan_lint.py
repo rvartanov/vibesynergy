@@ -10,6 +10,10 @@ it do not. Found on 17-11-2026:
 * ``incomplete_reference`` (#192): the text says "zelfde drills als vorige week": a session
   is complete on its own (query.self_contained). With nameless steps the write is refused;
   a finding on the plan is then "error", else "warning".
+* ``strength_load`` (#448, SLOAD-1): a loaded exercise without ``weight=`` and ``src=``, or
+  with a source VibeSynergy has no history for. The finding carries the suggested tokens from
+  the knowledge base's decision order (``query.strength_load``); without history it says to
+  ask the athlete for a baseline or plan the initial test.
 * ``review_context``: after a session moves, is skipped or is added, the sessions around it
   whose text mentions it are to be looked at again.
 
@@ -20,6 +24,7 @@ check has proven itself on the live plan (#62 may turn some into refusals).
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date, timedelta
 from typing import Any
@@ -27,6 +32,8 @@ from typing import Any
 from sqlalchemy import Engine, select
 
 from vibesynergy.store.schema import plan_session
+
+log = logging.getLogger(__name__)
 
 WARNING = "warning"
 DAYS = 14
@@ -167,6 +174,35 @@ def check_strength_warmup(row: dict[str, Any]) -> list[dict]:
     ]
 
 
+def check_strength_load(row: dict[str, Any], checker: Any) -> list[dict]:
+    """A loaded exercise whose weight is not a decision VibeSynergy can back (#448)."""
+    from vibesynergy.query import strength_load
+
+    block_text = (row.get("workout") or {}).get("garmin_block") or ""
+    if not block_text or checker is None:
+        return []
+    try:
+        found = checker.check_block(block_text, row["date"])
+    except Exception:  # this check must not take the other findings with it
+        log.warning("strength load check failed for %s", row["id"], exc_info=True)
+        return []
+    return [
+        _finding(
+            strength_load.CODE,
+            row,
+            strength_load.message(item),
+            "SLOAD-1",
+            exercise=item["label"],
+            problem=item["problem"],
+            step=item["suggestion"]["step"],
+            source=item["suggestion"]["source"],
+            suggested=item["suggestion"]["tokens"],
+            ask=item["suggestion"]["ask"],
+        )
+        for item in found
+    ]
+
+
 def _kg(weight: tuple[float, str]) -> float:
     value, unit = weight
     return value * 0.4536 if unit == "lb" else value
@@ -249,7 +285,12 @@ def _rows(engine: Engine, plan_id: str, start: date, end: date) -> list[dict[str
         ]
 
 
-def _check(rows: list[dict[str, Any]], only: set[str] | None = None) -> list[dict]:
+def _check(
+    rows: list[dict[str, Any]], only: set[str] | None = None, engine: Engine | None = None
+) -> list[dict]:
+    from vibesynergy.query import strength_load
+
+    checker = strength_load.Checker(engine) if engine is not None else None
     by_day: dict[date, list[dict[str, Any]]] = {}
     for row in rows:
         by_day.setdefault(row["date"], []).append(row)
@@ -261,6 +302,7 @@ def _check(rows: list[dict[str, Any]], only: set[str] | None = None) -> list[dic
         out += check_strength_warmup(row)
         out += check_references(row, by_day)
         out += check_self_contained(row)
+        out += check_strength_load(row, checker)
     return out
 
 
@@ -273,7 +315,7 @@ def lint(engine: Engine, start: date, end: date, plan_id: str | None = None) -> 
         return []
     # A day on each side, so "de dag na de looptest" on the first day can be checked.
     rows = _rows(engine, plan_id, start - timedelta(days=1), end + timedelta(days=1))
-    return _check(rows, only={r["id"] for r in rows if start <= r["date"] <= end})
+    return _check(rows, only={r["id"] for r in rows if start <= r["date"] <= end}, engine=engine)
 
 
 def upcoming(engine: Engine, today: date, days: int = DAYS) -> list[dict]:
@@ -300,7 +342,7 @@ def after_change(
     # an edge day points at it (#82).
     rows = _rows(engine, plan_id, start - timedelta(days=1), end + timedelta(days=1))
     near_rows = [r for r in rows if start <= r["date"] <= end]
-    out = _check(rows, only={r["id"] for r in near_rows})
+    out = _check(rows, only={r["id"] for r in near_rows}, engine=engine)
     keys = _keywords(changed_name)
     for row in near_rows:
         if row["id"] == session_id or not keys:

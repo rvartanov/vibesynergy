@@ -835,6 +835,24 @@ def map_activity(raw: RawRecord) -> Iterable[Record]:
                         exercises.append({"category": pair[0], "name": pair[1]})
             if exercises:
                 extra["exercises"] = exercises
+            # The load per work set (#448): the starting point of the next strength session
+            # (query/strength_load.py). Garmin gives the weight in grams; a set without a
+            # weight or reps says nothing about the load and is left out.
+            loads = []
+            for item in work_sets:
+                first = next((ex for ex in _as_list(item.get("exercises")) if ex.get("name")), None)
+                grams, reps = num(item.get("weight")), num(item.get("repetitionCount"))
+                if first and grams and grams > 0 and reps and reps > 0:
+                    loads.append(
+                        {
+                            "category": str(first["category"]),
+                            "name": str(first["name"]),
+                            "reps": int(reps),
+                            "weight_kg": round(grams / 1000, 2),
+                        }
+                    )
+            if loads:
+                extra["exercise_loads"] = loads
     # Gear used for this activity (same gear-service endpoint as the profile gear list,
     # filtered by activityId instead of userProfilePk, so items share that identity: uuid).
     gear_ids = sorted({str(g["uuid"]) for g in _as_list(data.get("gear")) if g.get("uuid")})

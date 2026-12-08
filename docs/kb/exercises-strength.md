@@ -30,6 +30,11 @@ heeft een Nederlandse (`nl`) en een Engelse (`en`) tekst:
 - `lighter` en `harder`: een lichtere en een zwaardere variant;
 - `careful`: wanneer je voorzichtig bent, als signaal;
 - `kb` (optioneel): artikelen of regels die een bewering onderbouwen;
+- `loaded` (optioneel): `true` als de oefening met een extern gewicht gaat; een workoutregel
+  krijgt dan `weight=` en `src=` (`strength-load-method`);
+- `reference` en `factor` (optioneel, samen): een verwante oefening waarvan het gewicht, maal
+  de factor, een schatting voor deze oefening geeft (stap 3 van `strength-load-method`). Een
+  schatting uit de praktijk, bewust aan de lage kant;
 
 Elke oefening die een sjabloon in `workout-method` noemt, staat hier; een test bewaakt dat.
 Afbeeldingen staan niet in deze artikelen: ze komen uit een afbeeldingenset die met de app
@@ -42,6 +47,9 @@ name.nl = "Goblet squat"
 name.en = "Goblet squat"
 aliases = ["diepe squat met gewicht voor de borst", "deep goblet squat"]
 garmin = ["SQUAT/GOBLET_SQUAT"]
+loaded = true
+reference = "back_squat"
+factor = 0.35
 area.nl = "bovenbenen, bilspieren, romp"
 area.en = "thighs, glutes, trunk"
 equipment.nl = "dumbbell of kettlebell"
@@ -78,6 +86,7 @@ name.nl = "Back squat"
 name.en = "Back squat"
 aliases = ["squat met stang", "barbell back squat"]
 garmin = ["SQUAT/BARBELL_BACK_SQUAT"]
+loaded = true
 area.nl = "bovenbenen, bilspieren, onderrug, romp"
 area.en = "thighs, glutes, lower back, trunk"
 equipment.nl = "stang in een rek, met veiligheidssteunen"
@@ -114,6 +123,7 @@ name.nl = "Roemeense deadlift"
 name.en = "Romanian deadlift"
 aliases = ["rdl", "roemeense deadlift met stang"]
 garmin = ["DEADLIFT/ROMANIAN_DEADLIFT"]
+loaded = true
 area.nl = "hamstrings, bilspieren, rugstrekkers"
 area.en = "hamstrings, glutes, back extensors"
 equipment.nl = "stang of twee dumbbells"
@@ -185,6 +195,9 @@ name.nl = "Bulgaarse split squat"
 name.en = "Bulgarian split squat"
 aliases = ["bulgaarse split squat met stang", "rear-foot elevated split squat"]
 garmin = ["LUNGE/BARBELL_BULGARIAN_SPLIT_SQUAT"]
+loaded = true
+reference = "back_squat"
+factor = 0.4
 area.nl = "bovenbenen, bilspieren, heupbuiger van het achterste been"
 area.en = "thighs, glutes, hip flexor of the back leg"
 equipment.nl = "bank, stang of dumbbells"
@@ -256,6 +269,9 @@ name.nl = "Hip thrust"
 name.en = "Hip thrust"
 aliases = ["hip thrust tegen bank", "barbell hip thrust"]
 garmin = ["HIP_RAISE/BARBELL_HIP_THRUST_WITH_BENCH"]
+loaded = true
+reference = "romanian_deadlift"
+factor = 0.9
 area.nl = "bilspieren, hamstrings"
 area.en = "glutes, hamstrings"
 equipment.nl = "bank, stang met een kussen of een dumbbell"
@@ -291,6 +307,7 @@ name.nl = "Lat pulldown"
 name.en = "Lat pulldown"
 aliases = ["latpulldown", "pulldown"]
 garmin = ["PULL_UP/LAT_PULLDOWN"]
+loaded = true
 area.nl = "brede rugspier (lat), biceps, schouderbladen"
 area.en = "lats, biceps, shoulder blades"
 equipment.nl = "kabelapparaat met stang, of een elastische band boven je"
@@ -430,6 +447,7 @@ name.nl = "Kuitheffing zittend"
 name.en = "Seated calf raise"
 aliases = ["kuitheffing met gebogen knie", "bent-knee calf raise"]
 garmin = ["CALF_RAISE/WEIGHTED_SEATED_CALF_RAISE"]
+loaded = true
 area.nl = "diepe kuitspier (soleus), achillespees"
 area.en = "deep calf muscle (soleus), Achilles tendon"
 equipment.nl = "bank en een gewicht op de knieën, of een kuitapparaat"

@@ -119,6 +119,8 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_limit_change": PLAN,
     "vibesynergy_limit_end": PLAN,
     "vibesynergy_activity_set_effort": OPEN,
+    # A working weight or test result the athlete gave (#448): his own numbers.
+    "vibesynergy_strength_baseline_set": OPEN,
     "vibesynergy_activity_set_coaching": OPEN,
     "vibesynergy_activity_set_purpose": OPEN,
     "vibesynergy_activity_set_texts": OPEN,

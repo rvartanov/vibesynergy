@@ -13,6 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Strength loads follow a decision order in the knowledge base (#448, part 1): the AI coach
+  takes each weight from your recent sets of that exercise, older sets (reduced), a related
+  exercise (on the low side) or, with no history, asks you for a working weight you know or
+  plans an initial test. A weight without its source is named in the plan checks with the
+  suggested value. New knowledge-base article `strength-load-method`; new AI coach tools
+  `vibesynergy_strength_loads` and `vibesynergy_strength_baseline_set`. Run
+  `vibesynergy normalise garmin --dataset activities` once to read the loads of older sessions.
 - Group trainings from the running club schedule: the easy part between blocks (a jog,
   dribble, walk or DL1 between pyramid blocks, in a repeat or after the effort on a clock
   repeat) is now a recovery step on the watch, not a running interval. Warm-up and

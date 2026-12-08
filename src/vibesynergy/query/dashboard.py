@@ -268,6 +268,22 @@ def _plan_check_text(item: dict[str, Any], tr: Translator) -> str | None:
             name=name,
             session=params.get("session"),
         )
+    if item["code"] == "strength_load":
+        if params.get("ask"):
+            return tr(
+                "{day}, {name}: no history for {exercise}: enter a weight you know or plan the "
+                "initial test.",
+                day=day,
+                name=name,
+                exercise=params.get("exercise"),
+            )
+        return tr(
+            "{day}, {name}: {exercise} has no weight from your history yet; suggested {suggested}.",
+            day=day,
+            name=name,
+            exercise=params.get("exercise"),
+            suggested=params.get("suggested"),
+        )
     if item["code"] == "incomplete_reference":
         return tr(
             "{day}, {name}: the text refers to another session; write the drills out in full.",

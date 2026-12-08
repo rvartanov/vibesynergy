@@ -125,6 +125,10 @@ class Step:
     rest: int = 0
     sides: tuple[str, ...] = field(default_factory=tuple)
     weight: tuple[float, str] | None = None  # (value, "kg" or "lb"); None = empty field
+    # Where the weight came from (``src=``, #448): one of LOAD_SOURCES, or None when the
+    # line does not say. It stays in VibeSynergy; the watch never sees it.
+    source: str | None = None
+    bodyweight: bool = False  # weight=bw: own body weight, said on purpose (#448)
 
 
 @dataclass
@@ -190,6 +194,19 @@ def _weight(value: str, line: str) -> tuple[float, str] | None:
     if not match or float(match.group(1).replace(",", ".")) <= 0:
         raise BlockError(f"{line!r}: {value!r} is not a weight such as 16kg, 27.5kg, 35lb or bw.")
     return float(match.group(1).replace(",", ".")), match.group(2)
+
+
+# Where a strength line's weight came from (``src=``, #448): the steps of the knowledge-base
+# article ``strength-load-method`` (recent, older, related), the athlete's baseline or test,
+# or the basic level without history.
+LOAD_SOURCES = ("recent", "older", "related", "baseline", "test", "basic")
+
+
+def _source(value: str, line: str) -> str:
+    text = value.strip().lower()
+    if text not in LOAD_SOURCES:
+        raise BlockError(f"{line!r}: src is one of {', '.join(LOAD_SOURCES)}.")
+    return text
 
 
 def _count(value: str, key: str, line: str) -> int:
@@ -301,7 +318,7 @@ def parse_block(description: str | None) -> Block | None:
                 raise BlockError(f"{line!r}: give the {word} a time, such as time=5m.")
             steps.append(Step(word, label, seconds=_seconds(options["time"], line)))
             continue
-        _known(options, {"sets", "reps", "time", "rest", "side", "weight"}, line)
+        _known(options, {"sets", "reps", "time", "rest", "side", "weight", "src"}, line)
         category, name = _exercise(head, line)
         if ("reps" in options) == ("time" in options):
             raise BlockError(f"{line!r}: give either reps=… or time=…, not both or neither.")
@@ -320,6 +337,8 @@ def parse_block(description: str | None) -> Block | None:
                 rest=_seconds(options["rest"], line) if "rest" in options else 0,
                 sides=_SIDES[side],
                 weight=_weight(options["weight"], line) if "weight" in options else None,
+                source=_source(options["src"], line) if "src" in options else None,
+                bodyweight=options.get("weight", "").strip().lower() == "bw",
             )
         )
     if any(step.kind == "class" for step in steps):
@@ -562,9 +581,15 @@ def fingerprint(name: str, day: date, block: Block, description: str | None) -> 
             "date": day.isoformat(),
             "intro": intro(description),
             "sport": block.sport,
-            # Without a weight a step hashes as before weight= existed (no redelivery).
+            # Without a weight a step hashes as before weight= existed (no redelivery); the
+            # weight's source (src=, #448) and weight=bw never reach the watch beyond an empty
+            # weight field, so they never redeliver.
             "steps": [
-                {k: v for k, v in asdict(step).items() if k != "weight" or v is not None}
+                {
+                    k: v
+                    for k, v in asdict(step).items()
+                    if k not in ("source", "bodyweight") and (k != "weight" or v is not None)
+                }
                 for step in block.steps
             ],
             # Lap-button recovery between stations (5 Nov 2026): redeliver once.

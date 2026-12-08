@@ -39,8 +39,11 @@ TEXT_FIELDS = ("name", "area", "equipment", "summary", "cue", "lighter", "harder
 LIST_FIELDS = {"steps": (3, 5), "mistakes": (1, 3)}
 REQUIRED = ("category", *TEXT_FIELDS, *LIST_FIELDS)
 # Optional: other names (either language), Garmin exercise codes (``CATEGORY/NAME``) and the
-# knowledge-base articles or rules behind a claim.
-OPTIONAL = ("aliases", "garmin", "kb")
+# knowledge-base articles or rules behind a claim. For strength loads (#448): ``loaded``
+# (the exercise takes an external weight, so a workout line needs ``weight=`` and ``src=``),
+# and ``reference`` with ``factor``: a related exercise whose load, times the factor, is an
+# estimate for this one (``strength-load-method`` step 3).
+OPTIONAL = ("aliases", "garmin", "kb", "loaded", "reference", "factor")
 # Lines Garmin has no exercise for: matched by their label only.
 NO_CODE = frozenset({"timed", "warmup", "cooldown", "rest"})
 
@@ -122,6 +125,19 @@ def check_entry(entry_id: str, entry: Any) -> list[str]:
         _strings(entry["garmin"]) and all(_CODE.match(c) for c in entry["garmin"])
     ):
         out.append(f"{entry_id}.garmin must be a list of CATEGORY/NAME codes")
+    if "loaded" in entry and not isinstance(entry["loaded"], bool):
+        out.append(f"{entry_id}.loaded must be true or false")
+    if ("reference" in entry) != ("factor" in entry):
+        out.append(f"{entry_id}.reference and factor go together")
+    if "reference" in entry and not (
+        isinstance(entry["reference"], str) and _ID.match(entry["reference"])
+    ):
+        out.append(f"{entry_id}.reference must be an exercise id")
+    factor = entry.get("factor")
+    if "factor" in entry and not (
+        isinstance(factor, (int, float)) and not isinstance(factor, bool) and 0 < factor <= 3
+    ):
+        out.append(f"{entry_id}.factor must be a number above 0 and at most 3")
     return out
 
 
@@ -200,6 +216,9 @@ def load(engine: Engine | None) -> Library:
 
 def _index(library: Library) -> None:
     for entry_id, entry in library.entries.items():
+        reference = entry.get("reference")
+        if reference and (reference == entry_id or reference not in library.entries):
+            library.problems.append(f"{entry_id}.reference names no other exercise")
         for code in entry.get("garmin") or []:
             if library.codes.setdefault(code, entry_id) != entry_id:
                 library.problems.append(f"{code} names two exercises")
@@ -259,6 +278,9 @@ def view(
         "aliases": list(entry.get("aliases") or []),
         "garmin": list(entry.get("garmin") or []),
         "kb": list(entry.get("kb") or []),
+        "loaded": bool(entry.get("loaded")),
+        "reference": entry.get("reference"),
+        "factor": entry.get("factor"),
         "pictures": exercise_pictures.pictures(picture_sets or [], entry["id"], lang),
     }
     for key in (*TEXT_FIELDS, *LIST_FIELDS):

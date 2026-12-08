@@ -12,6 +12,7 @@ from vibesynergy.core.timeutil import Window
 from vibesynergy.mcp.server import (
     OPEN,
     READ,
+    WRITE,
     ToolKit,
     _date,
 )
@@ -225,8 +226,9 @@ def register(kit: ToolKit) -> None:
         params: dict[str, float] | None = None,
     ) -> dict[str, Any]:
         """The workout library: ready workouts for run, ride, swim and strength
-        (AA, MT-A, MT-B, MS, SM as a [garmin] block without weights: add weight= per
-        exercise from the athlete's history), relative targets only (% FTP, % LTHR, zones),
+        (AA, MT-A, MT-B, MS, SM as a [garmin] block without weights: add weight= and src=
+        per loaded exercise from vibesynergy_strength_loads), relative targets only (% FTP,
+        % LTHR, zones),
         and mobility (mobility_hips, _ankle, _thoracic, _general; type Yoga, a [garmin]
         block on Garmin's mobility type, load easy) and core and stability (core_anti_rotation,
         _hip_stability, _runner, _swimmer; type WeightTraining, a [garmin] block starting
@@ -293,6 +295,81 @@ def register(kit: ToolKit) -> None:
             except LookupError as exc:
                 raise ToolError(str(exc)) from exc
         return envelope(workouts.exercises(engine))
+
+    @tool(READ, "read")
+    def vibesynergy_strength_loads(
+        exercise: str | None = None,
+        reps: int | None = None,
+        rir: float | None = None,
+        block: str | None = None,
+        date: str | None = None,
+        lang: str = "en",
+    ) -> dict[str, Any]:
+        """The weight to write per strength exercise, with where it comes from (#448). A
+        weight is a decision from the knowledge-base article strength-load-method, never a
+        guess; this tool follows its order and stops at the first step with data: (1) the
+        same exercise recently (source recent, or baseline/test when the athlete gave it),
+        its heaviest set converted to reps with rir in reserve; (2) longer ago (older,
+        reduced per period); (3) a related exercise from the library's reference and factor
+        (related, estimate true, on the low side); (4) nothing usable: weight null, source
+        basic, ask baseline_or_test, with basic (the basic level) and test (the initial
+        test and its tokens). Write the returned tokens (weight=… src=…) on the exercise
+        line of the [garmin] block; for step 4 ask the athlete for a working weight he
+        knows (vibesynergy_strength_baseline_set) or plan the test, never invent one.
+        exercise: an id, name or Garmin code, with reps and rir (default: the method's).
+        block: a description with a [garmin] block: one load per loaded exercise line, at
+        that line's reps. Neither: every loaded library exercise and every exercise with
+        history. date: the session's day (default today); history counts before it. Each
+        load has from (the lift it is based on) and why."""
+        from vibesynergy.query import strength_load
+
+        on = _date(date) if date else today()
+        try:
+            data = strength_load.loads(
+                engine, on, exercise=exercise, reps=reps, rir=rir, block=block, lang=lang
+            )
+        except strength_load.LoadError as exc:
+            raise ToolError(str(exc)) from exc
+        return envelope(data)
+
+    @tool(WRITE, "diary.write")
+    def vibesynergy_strength_baseline_set(
+        exercise: str,
+        reps: int,
+        weight_kg: float | None = None,
+        rpe: float | None = None,
+        rir: float | None = None,
+        date: str | None = None,
+        basis: str = "baseline",
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        """Store a working weight the athlete told you for one exercise (basis baseline),
+        or his initial test result (basis test), so the next load starts from it (#448).
+        Only his own numbers: exercise (id, name or Garmin code), weight_kg (null for
+        bodyweight), reps, and how hard it felt as rpe 1-10 or rir (reps in reserve; one
+        of them, else the method's assumption), date (the day he lifted it, default
+        today). Returns stored and the suggestion it now gives at those reps. Older
+        entries stay as the record; the newest counts."""
+        from vibesynergy.mcp.identity import note_source
+        from vibesynergy.query import strength_load
+
+        try:
+            saved = strength_load.set_baseline(
+                engine,
+                exercise,
+                weight_kg=weight_kg,
+                reps=reps,
+                rpe=rpe,
+                rir=rir,
+                lifted_on=_date(date) if date else today(),
+                basis=basis,
+                note=note,
+                author=note_source(),
+                today=today(),
+            )
+        except strength_load.LoadError as exc:
+            raise ToolError(str(exc)) from exc
+        return kit.diary_changed(saved)
 
     @tool(READ, "read")
     def vibesynergy_today(date: str | None = None) -> dict[str, Any]:

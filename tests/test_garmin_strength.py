@@ -452,7 +452,13 @@ def test_a_block_without_weight_keeps_its_fingerprint() -> None:
             "intro": gs.intro(BLOCK),
             "sport": block.sport,
             "steps": [
-                {k: v for k, v in gs.asdict(step).items() if k != "weight"} for step in block.steps
+                # weight, and src= / weight=bw (#448), did not exist before
+                {
+                    k: v
+                    for k, v in gs.asdict(step).items()
+                    if k not in ("weight", "source", "bodyweight")
+                }
+                for step in block.steps
             ],
             "transitions": 4,  # bumped on purpose: Garmin skipLastRestStep (#57)
         }

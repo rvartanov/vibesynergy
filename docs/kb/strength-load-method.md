@@ -1,0 +1,122 @@
+# Krachtbelasting: hoe de coach een gewicht kiest
+
+## Wat dit is
+Een gewicht in een krachtsessie is een onderbouwde keuze, nooit een gok. De AI-coach volgt
+de volgorde hieronder en stopt bij de eerste stap waarvoor er gegevens zijn. VibeSynergy
+rekent hem voor (`vibesynergy_strength_loads`) en de plancheck meldt een belaste oefening
+zonder gewicht of herkomst, met het voorgestelde gewicht erbij. De getallen staan in het
+`toml`-blok onderaan; de code leest ze daar, dus een wijziging hier geldt meteen.
+
+Elke belaste oefening in een `[garmin]`-blok krijgt `weight=` (`22.5kg` of `bw`) en
+`src=` (waar het gewicht vandaan komt): `recent`, `older`, `related`, `baseline`, `test` of
+`basic`. `src=` gaat niet naar het horloge.
+
+## De volgorde
+1. **Dezelfde oefening, kort geleden** (`recent_weeks`): neem het zwaarste set van de laatste
+   keer (gewicht, herhalingen en hoe zwaar het voelde) en reken het om naar het doel van deze
+   sessie (herhalingen en reserve) met de tabel *herhalingen tot falen → % 1RM*. Hoe zwaar het
+   voelde komt uit de RPE die de atleet gaf (RPE 8 = nog 2 herhalingen over). Zonder RPE gaat
+   de coach uit van `unknown_rir`. Nooit meer dan `max_increase_percent` boven het vorige
+   gewicht.
+2. **Dezelfde oefening, langer geleden** (tot `history_weeks`): hetzelfde, min
+   `percent_per_period` per begonnen `period_weeks` buiten het recente venster, samen
+   hooguit `max_percent`.
+3. **Een verwante oefening**: de oefeningenbibliotheek noemt per oefening soms een
+   `reference` met een `factor`. Het gewicht komt dan uit die oefening, maal de factor, min
+   nog `margin_percent`: aan de lage kant en altijd een schatting.
+4. **Geen bruikbare geschiedenis**: geen gewicht. De coach begint bij de basis: hij vraagt de
+   atleet om een werkgewicht dat hij kent (met herhalingen en hoe zwaar het voelde) of plant
+   de begintest hieronder. Tot er een baseline is, staat de oefening op het basisniveau
+   (`[basic]`: eigen gewicht of het lichtste gewicht, techniek eerst).
+
+Een baseline van de atleet of een testuitslag telt als geschiedenis van dezelfde oefening,
+met haar eigen datum. Na elke gedane sessie worden gewicht en gevoel van die sessie het
+nieuwe startpunt (stap 1): zo groeit de belasting mee met hoe het ging.
+
+## Begintest
+Opbouwende sets van `target_reps` herhalingen, met `rest_s` rust. Begin licht (het
+basisniveau) en maak elke set iets zwaarder (ongeveer 10–20 %) zolang hij makkelijk voelt (4
+of meer herhalingen over). Stop bij de set die voelt als `target_rir` herhalingen over, of na
+`max_sets` sets. Dat gewicht, met die herhalingen en dat gevoel, is de baseline. Techniek gaat
+voor: een set die slordig wordt, telt niet.
+
+## Waarom zo
+- De reserve-gebaseerde RPE-schaal (RPE 10 = geen herhaling over, RPE 9 = één, enzovoort) is
+  een bruikbare maat voor de zwaarte van een set en voor het bijstellen van de belasting per
+  dag (Zourdos 2016; Helms 2016). Hij is minder precies bij lichte sets met veel herhalingen
+  over; daarom kapt de coach af op `max_rir`.
+- Een maximum schatten uit een submaximale set werkt goed tot ongeveer 10 herhalingen tot
+  falen en wordt daarboven onzekerder (Reynolds 2006). De tabel volgt de gangbare
+  %1RM-tabel (NSCA, Haff & Triplett 2016) en stopt bij 15.
+- Kracht zakt langzaam weg zonder training: na een paar weken weinig, daarna geleidelijk meer
+  (Mujika & Padilla 2000; Bosquet 2013). De percentages per periode zijn een voorzichtige
+  vertaling daarvan, geen getallen uit die studies.
+- De factoren tussen verwante oefeningen zijn schattingen uit de praktijk (graad D) en staan
+  bewust aan de lage kant; de eerste sessie stelt ze bij.
+
+## Graad: C
+De schaal en de omrekening zijn goed onderbouwd (B); de vensters, percentages en factoren zijn
+voorzichtige praktijkkeuzes (C–D).
+
+## Waarden
+```toml
+[windows]
+recent_weeks = 6
+history_weeks = 52
+
+[older]
+period_weeks = 4
+percent_per_period = 5
+max_percent = 20
+
+[related]
+margin_percent = 10
+
+[effort]
+default_reps = 8
+target_rir = 2
+unknown_rir = 2
+max_rir = 5
+
+[effort.rpe_to_rir]
+"10" = 0
+"9.5" = 0.5
+"9" = 1
+"8.5" = 1.5
+"8" = 2
+"7.5" = 2.5
+"7" = 3
+"6" = 4
+"5" = 5
+
+[percent_1rm]
+"1" = 100
+"2" = 95
+"3" = 93
+"4" = 90
+"5" = 87
+"6" = 85
+"7" = 83
+"8" = 80
+"9" = 77
+"10" = 75
+"12" = 70
+"15" = 65
+
+[progression]
+max_increase_percent = 10
+round_kg = 2.5
+
+[basic]
+weight = "bw"
+text.nl = "Eigen gewicht of het lichtste gewicht, techniek eerst; plan de begintest of vraag de atleet om een werkgewicht dat hij kent."
+text.en = "Bodyweight or the lightest weight, technique first; plan the initial test or ask the athlete for a working weight he knows."
+
+[test]
+target_reps = 8
+target_rir = 2
+max_sets = 5
+rest_s = 120
+text.nl = "Begintest: opbouwende sets van 8, elke set iets zwaarder zolang hij makkelijk voelt; stop bij de set met nog 2 herhalingen over (RPE 8)."
+text.en = "Initial test: ramping sets of 8, each set a little heavier while it feels easy; stop at the set with 2 reps left (RPE 8)."
+```

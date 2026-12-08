@@ -564,7 +564,10 @@ def render(
             "seconds": int(timedelta(minutes=values["minutes"]).total_seconds()),
         }
         if found.sport == "strength":
-            out["note"] = "No weights: add weight= per exercise from the athlete's history."
+            out["note"] = (
+                "No weights: add weight= and src= per loaded exercise from "
+                "vibesynergy_strength_loads (pass this text as block)."
+            )
         if changed:
             out["limits"] = changed
         return out
