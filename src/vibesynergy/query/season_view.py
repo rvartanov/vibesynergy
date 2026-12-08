@@ -86,13 +86,17 @@ def overview(
     revisions: int = REVISIONS,
     include: int | None = None,
     data_dir: Any = None,
+    year: int | None = None,
 ) -> dict[str, Any]:
     """The season from this week on: ``weeks`` (one per Monday up to the season's end),
     ``goal`` (the next A race), ``last_race``, ``horizon_end`` and ``revisions`` (the
     latest plan revisions, newest first, in the shared entry shape; ``include`` adds an
-    older one, the one a notice links to)."""
+    older one, the one a notice links to). With ``year`` the weeks are those of that
+    calendar year instead (Calendar → Overview, #247): every Monday whose week touches it,
+    past weeks included."""
     plan_id = plan_model.current_plan_id(engine)
-    start = _monday(today)
+    this_week = _monday(today)
+    start = _monday(date(year, 1, 1)) if year else this_week
     out: dict[str, Any] = {
         "today": today.isoformat(),
         "horizon_end": horizon_end.isoformat(),
@@ -102,9 +106,9 @@ def overview(
         "weeks": [],
         "revisions": [],
     }
-    upcoming = [r for r in races.rows(engine, today) if r["date"] >= start]
+    upcoming = [r for r in races.rows(engine, today) if r["date"] >= this_week]
     goal = next((r for r in upcoming if r.get("primary")), None)
-    out["goal"] = _race(goal) if goal else _builder_goal(data_dir, upcoming, start)
+    out["goal"] = _race(goal) if goal else _builder_goal(data_dir, upcoming, this_week)
     out["last_race"] = _race(upcoming[-1]) if upcoming else None
     if not plan_id:
         return out
@@ -149,6 +153,8 @@ def overview(
     ends = [*weeks, *planned]
     if out["last_race"]:
         ends.append(_monday(date.fromisoformat(out["last_race"]["date"])))
+    if year:
+        ends = [_monday(date(year, 12, 31))]
     if not ends:
         return out
     last = min(max(ends), start + timedelta(weeks=MAX_WEEKS - 1))
@@ -179,7 +185,7 @@ def overview(
                     for e in event_rows
                     if e["date"] <= sunday and date.fromisoformat(e["extra"]["end"]) > monday
                 ],
-                "current": monday == start,
+                "current": monday == this_week,
                 # Within the horizon the AI coach adapts the sessions daily; beyond it they
                 # are planned but can still change ("gepland, kan nog wijzigen").
                 "horizon": "beyond"

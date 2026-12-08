@@ -26,6 +26,7 @@ ROUTES = (
     "dashboard",
     "planning",
     "schedule",
+    "schedule?view=overview",
     "planning/season",
     "planning/builder",
     "planning/builder/settings",

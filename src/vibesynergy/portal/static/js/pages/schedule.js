@@ -3,13 +3,15 @@
 // (the week view: title, time and distance; the month view from 900px wide: a short title),
 // and below it the day you pick: the weather, what you did and what is planned, with Move
 // and Skip, and what was skipped, with Put back (session_edit.js). The day's measurements live on Today ("Open the day"). Without
-// a view in the address a phone opens on the week, a wider screen on the month. Arrow keys move the selected day
+// a view in the address a phone opens on the week, a wider screen on the month. A third view,
+// Overview, lists the weeks of a year (renderOverview). The month and year in the header open
+// a mini calendar to jump (date_picker.js). Arrow keys move the selected day
 // (← → a day, ↑ ↓ a week); the day stays in the address so a reload keeps it. Weather comes
 // from Garmin or Open-Meteo, not intervals.icu: per outdoor session at its start and hour,
 // and a forecast for the coming days.
 import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
-import { addDays, esc, hoursMinutes, isNum, isoDay, longDate, monthYear, number, parseDay, weekday } from "../format.js";
+import { addDays, esc, hoursMinutes, isNum, isoDay, longDate, monthYear, number, parseDay, shortDate, weekday } from "../format.js";
 import { N, t } from "../i18n.js";
 import { sportIcon, sportKey, sportLabel } from "../symbols.js";
 import { complianceChip } from "../compliance.js";
@@ -17,6 +19,8 @@ import { workoutHtml } from "../workout_text.js";
 import { setWeatherUnits } from "../weather_units.js";
 import { weatherHtml } from "../weather_day.js";
 import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.js";
+import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
+import { weekLine, weekName } from "../season_view.js";
 
 const STATUS = {
   done: ["success", N("Done")],
@@ -28,6 +32,7 @@ const STATUS = {
 const VIEWS = [
   ["month", N("Month")],
   ["week", N("Week")],
+  ["overview", N("Overview")],
 ];
 const MAX_BARS = 4;
 
@@ -217,42 +222,23 @@ async function fillActivityWeather(view, date) {
   }
 }
 
-export async function render(view, { query, meta, stale }) {
-  const today = meta?.data?.today || isoDay(new Date());
-  setWeatherUnits(meta?.data?.weather_units);
-  const phone = window.matchMedia("(max-width: 599px)").matches;
-  const mode = VIEWS.some(([id]) => id === query.get("view")) ? query.get("view") : phone ? "week" : "month";
-  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(query.get("date") || "") ? query.get("date") : today;
-  const { start, end } = rangeFor(mode, anchor);
-  document.title = `${t("Calendar")} · ${t("Plan")} · VibeSynergy`;
-  const [{ data }, weather] = await Promise.all([
-    get("schedule", { start, end }),
-    get("weather").then((r) => r.data, () => null),
-  ]);
-  if (stale()) return;
-  let selected = anchor;
-  const month = mode === "month" ? anchor.slice(0, 7) : null;
-  const a = parseDay(anchor);
-  const prev = mode === "week" ? addDays(anchor, -7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() - 1, 1)));
-  const next = mode === "week" ? addDays(anchor, 7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1)));
-  const href = (date, v = mode) => `#/schedule?view=${v}&date=${date}`;
-  const title = mode === "month" ? monthYear(anchor, "long") : t("Week of {date}", { date: longDate(start) });
+// The grid of days (a month, or one week) with its weekday head and legend.
+function gridHtml(data, { mode, month, today, selected, title }) {
+  const week = mode === "month" ? "" : " is-week";
   const cells = data.days.map((d) => cellHtml(d, { today, month, selected, races: data.races })).join("");
-  view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Calendar"))}</h1><p class="sub">${esc(title)}</p></div></div>
-    <nav class="sched-nav" aria-label="${esc(t("Calendar"))}">
-      <a class="btn" href="${href(prev)}" aria-label="${esc(t("Previous"))}">‹</a>
-      <a class="btn" href="${href(today)}">${esc(t("Today"))}</a>
-      <a class="btn" href="${href(next)}" aria-label="${esc(t("Next"))}">›</a>
-      <span class="sched-views">${VIEWS.map(([id, label]) => `<a class="btn" href="${href(anchor, id)}"${id === mode ? ' aria-current="page"' : ""}>${esc(t(label))}</a>`).join("")}</span>
-    </nav>
-    <div class="sched-grid-wrap">
-      <div class="sched-grid sched-head${mode === "week" ? " is-week" : ""}" aria-hidden="true">${data.days.slice(0, 7).map((d) => `<span>${esc(weekday(d.date))}</span>`).join("")}</div>
-      <div class="sched-grid${mode === "week" ? " is-week" : ""}" role="group" aria-label="${esc(title)}">${cells}</div>
+  return `<div class="sched-grid-wrap">
+      <div class="sched-grid sched-head${week}" aria-hidden="true">${data.days.slice(0, 7).map((d) => `<span>${esc(weekday(d.date))}</span>`).join("")}</div>
+      <div class="sched-grid${week}" role="group" aria-label="${esc(title)}">${cells}</div>
       <p class="sub sched-legend"><span class="sched-bar" data-state="done" data-sport="run"></span> ${esc(t("done"))} <span class="sched-bar" data-state="planned" data-sport="run"></span> ${esc(t("planned"))} <span class="sched-bar" data-state="missed" data-sport="run"></span> ${esc(t("missed"))}${data.days.some((d) => d.planned.some((p) => p.tentative)) ? ` <span class="sched-bar" data-state="planned" data-sport="run" data-tentative></span> ${esc(t(TENTATIVE))}` : ""}</p>
     </div>
     <div data-sched-week></div>
     <div data-sched-day></div>`;
-  const buttons = [...view.querySelectorAll(".sched-cell")];
+}
+
+// The days of `root`'s grid: tap or arrow to a day, and the week's totals and the day's panel
+// show below it. The day goes into the address (`href(day)`) so a reload keeps it.
+function bindDays(root, { data, weather, meta, mode, selected, href }) {
+  const buttons = [...root.querySelectorAll(".sched-cell")];
   const show = (date, { focus = false } = {}) => {
     selected = date;
     for (const b of buttons) {
@@ -261,25 +247,26 @@ export async function render(view, { query, meta, stale }) {
       b.tabIndex = on ? 0 : -1;
       if (on && focus) b.focus();
     }
-    view.querySelector("[data-sched-week]").innerHTML = weekSummaryHtml(monday(date), data);
-    view.querySelector("[data-sched-day]").innerHTML = dayPanelHtml(data.days.find((d) => d.date === date), { data, weather, canEdit: !meta?.data?.share });
+    root.querySelector("[data-sched-week]").innerHTML = weekSummaryHtml(monday(date), data);
+    root.querySelector("[data-sched-day]").innerHTML = dayPanelHtml(data.days.find((d) => d.date === date), { data, weather, canEdit: !meta?.data?.share });
     history.replaceState(null, "", href(date));
-    fillActivityWeather(view, date);
+    fillActivityWeather(root, date);
   };
   if (!buttons.some((b) => b.dataset.day === selected)) selected = buttons[0]?.dataset.day;
   show(selected);
-  view.querySelector(".sched-grid[role=group]").addEventListener("click", (event) => {
+  const grid = root.querySelector(".sched-grid[role=group]");
+  grid.addEventListener("click", (event) => {
     const button = event.target.closest(".sched-cell");
     if (button) show(button.dataset.day);
   });
-  bindSessionEdits(view.querySelector("[data-sched-day]"), {
+  bindSessionEdits(root.querySelector("[data-sched-day]"), {
     skipped: () => {
       location.hash = `${href(selected)}&changed=${Date.now()}`;
     },
   });
-  view.querySelector(".sched-grid[role=group]").addEventListener("keydown", (event) => {
+  grid.addEventListener("keydown", (event) => {
     // The week is a list of days on a narrow screen: up and down then move one day.
-    const column = mode === "week" && window.matchMedia("(max-width: 899px)").matches;
+    const column = mode !== "month" && window.matchMedia("(max-width: 899px)").matches;
     const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: column ? 1 : 7, ArrowUp: column ? -1 : -7 }[event.key];
     if (!move) return;
     const i = buttons.findIndex((b) => b.dataset.day === selected);
@@ -289,4 +276,133 @@ export async function render(view, { query, meta, stale }) {
       show(target.dataset.day, { focus: true });
     }
   });
+}
+
+// The header of every view: back, the mini calendar (rule 41), forward, Today and the views.
+function navHtml({ mode, anchor, prev, next, today, href, label }) {
+  return `<nav class="sched-nav" aria-label="${esc(t("Calendar"))}">
+      <a class="btn" href="${href(prev)}" aria-label="${esc(t(mode === "overview" ? "Previous year" : "Previous"))}">‹</a>
+      ${datePickerButtonHtml(label, { mode: mode === "overview" ? "year" : mode })}
+      <a class="btn" href="${href(next)}" aria-label="${esc(t(mode === "overview" ? "Next year" : "Next"))}">›</a>
+      <a class="btn" href="${href(today)}">${esc(t("Today"))}</a>
+      <span class="sched-views">${VIEWS.map(([id, name]) => `<a class="btn" href="${href(anchor, id)}"${id === mode ? ' aria-current="page"' : ""}>${esc(t(name))}</a>`).join("")}</span>
+    </nav>`;
+}
+
+// The day a pick in the mini calendar opens: today when it falls in the chosen month (or
+// year), else the first day of it.
+function pickedDay(day, today, span) {
+  return today.slice(0, span) === day.slice(0, span) ? today : day;
+}
+
+export async function render(view, { query, meta, stale }) {
+  const today = meta?.data?.today || isoDay(new Date());
+  setWeatherUnits(meta?.data?.weather_units);
+  const phone = window.matchMedia("(max-width: 599px)").matches;
+  const mode = VIEWS.some(([id]) => id === query.get("view")) ? query.get("view") : phone ? "week" : "month";
+  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(query.get("date") || "") ? query.get("date") : today;
+  const href = (date, v = mode) => `#/schedule?view=${v}&date=${date}`;
+  document.title = `${t("Calendar")} · ${t("Plan")} · VibeSynergy`;
+  if (mode === "overview") return renderOverview(view, { meta, stale, today, anchor, href });
+  const { start, end } = rangeFor(mode, anchor);
+  const [{ data }, weather] = await Promise.all([
+    get("schedule", { start, end }),
+    get("weather").then((r) => r.data, () => null),
+  ]);
+  if (stale()) return;
+  const month = mode === "month" ? anchor.slice(0, 7) : null;
+  const a = parseDay(anchor);
+  const prev = mode === "week" ? addDays(anchor, -7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() - 1, 1)));
+  const next = mode === "week" ? addDays(anchor, 7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1)));
+  const title = mode === "month" ? monthYear(anchor, "long") : t("Week of {date}", { date: longDate(start) });
+  view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Calendar"))}</h1><p class="sub">${esc(title)}</p></div></div>
+    ${navHtml({ mode, anchor, prev, next, today, href, label: monthYear(anchor, "long") })}
+    ${gridHtml(data, { mode, month, today, selected: anchor, title })}`;
+  bindDatePicker(view.querySelector("[data-date-pick]"), {
+    mode,
+    value: anchor,
+    today,
+    onPick: (day) => {
+      location.hash = href(mode === "month" ? pickedDay(day, today, 7) : day);
+    },
+  });
+  bindDays(view, { data, weather, meta, mode, selected: anchor, href });
+}
+
+// Calendar → Overview (#247): the weeks of one year, each a row that opens like an accordion.
+// A closed week says what the season list says of it (season_view.js: phase, kind, hours per
+// sport, races and events); an open week shows what the week view shows: its days, the
+// week's totals and the chosen day. One week open at a time; this week (or the week in the
+// address) opens on arrival and scrolls into view. The mini calendar picks the year.
+async function renderOverview(view, { meta, stale, today, anchor, href }) {
+  const year = Number(anchor.slice(0, 4));
+  const [season, weather] = await Promise.all([
+    // A share link without the plan still shows the weeks, without their plan line.
+    get("plan/season", { year, revisions: 1 }).then((r) => r.data, () => null),
+    get("weather").then((r) => r.data, () => null),
+  ]);
+  if (stale()) return;
+  const known = new Map((season?.weeks || []).map((w) => [w.monday, w]));
+  const thisWeek = monday(today);
+  const mondays = [];
+  for (let m = monday(`${year}-01-01`); m <= `${year}-12-31`; m = addDays(m, 7)) mondays.push(m);
+  const wanted = monday(anchor);
+  const openWeek = mondays.includes(wanted) ? wanted : mondays.includes(thisWeek) ? thisWeek : mondays[0];
+  const rows = mondays.map((m) => {
+    const week = known.get(m) || { monday: m };
+    const line = weekLine(week) || t("No plan for this week");
+    const summary = [week.n != null ? shortDate(m) : "", m === thisWeek ? t("this week") : "", line].filter(Boolean).join(" · ");
+    return `<details class="collapsible card sched-ov-week" name="sched-overview" data-week="${m}"${m === thisWeek ? ' aria-current="date"' : ""}${m === openWeek ? " open" : ""}>
+      <summary><span class="sched-ov-name">${esc(weekName(week))}</span> ${summarySpan(summary)}</summary>
+      <div class="sched-ov-body" data-week-body></div></details>`;
+  }).join("");
+  const label = String(year);
+  view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Calendar"))}</h1><p class="sub">${esc(t("Overview of {year}", { year }))}</p></div></div>
+    ${navHtml({ mode: "overview", anchor, prev: pickedDay(`${year - 1}-01-01`, today, 4), next: pickedDay(`${year + 1}-01-01`, today, 4), today, href, label })}
+    <div class="sched-overview">${rows}</div>`;
+  bindDatePicker(view.querySelector("[data-date-pick]"), {
+    mode: "year",
+    value: anchor,
+    today,
+    onPick: (day) => {
+      location.hash = href(pickedDay(day, today, 4));
+    },
+  });
+  // An open week loads its days; a closed one lets them go, so the page holds one week's
+  // panels (and their ids) at a time.
+  const fill = async (details) => {
+    if (details.dataset.loaded) return; // the toggle of a week drawn open comes later too
+    details.dataset.loaded = "1";
+    const body = details.querySelector("[data-week-body]");
+    const start = details.dataset.week;
+    body.innerHTML = `<p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p>`;
+    let data;
+    try {
+      ({ data } = await get("schedule", { start, end: addDays(start, 6) }));
+    } catch {
+      body.innerHTML = `<p class="sub">${esc(t("This week could not be loaded."))}</p>`;
+      delete details.dataset.loaded;
+      return;
+    }
+    if (stale() || !details.open) return;
+    const pick = [anchor, today].find((d) => d >= start && d <= addDays(start, 6)) || start;
+    body.innerHTML = gridHtml(data, { mode: "week", month: null, today, selected: pick, title: weekName(known.get(start) || { monday: start }) });
+    bindDays(body, { data, weather, meta, mode: "week", selected: pick, href });
+  };
+  // (app.js keeps one open and scrolls a week opened by hand into view.)
+  view.querySelector(".sched-overview").addEventListener("toggle", (event) => {
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement) || !details.matches(".sched-ov-week")) return;
+    if (details.open) fill(details);
+    else {
+      delete details.dataset.loaded;
+      details.querySelector("[data-week-body]").innerHTML = "";
+    }
+  }, true);
+  const opened = view.querySelector(".sched-ov-week[open]");
+  if (opened) {
+    fill(opened);
+    // At once, not smooth (rule 5); the html's scroll-padding keeps it clear of the header.
+    opened.scrollIntoView({ block: "start", behavior: "instant" });
+  }
 }

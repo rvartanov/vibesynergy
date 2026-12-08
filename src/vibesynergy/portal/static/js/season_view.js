@@ -61,10 +61,28 @@ function eventText(event) {
   return `${kind}${event.name} (${when})`;
 }
 
+// A week's name: its number in the plan, else the date of its Monday.
+export function weekName(week) {
+  return week.n != null ? t("Week {n}", { n: week.n }) : t("Week of {date}", { date: shortDate(week.monday) });
+}
+
+// A week of the season in one line, as its row in the table says it: phase, kind, hours per
+// sport, races and events. Calendar → Overview shows it on a closed week (#247). Empty when
+// the plan says nothing about the week.
+export function weekLine(week) {
+  return [
+    week.phase,
+    week.kind ? t(KINDS[week.kind] || week.kind) : "",
+    hoursText(week.hours) || plannedText(week.planned),
+    ...(week.races || []).map(raceText),
+    ...(week.events || []).map(eventText),
+  ].filter(Boolean).join(" · ");
+}
+
 // The first week beyond the horizon carries the mark; the weeks after it say it to a screen
 // reader only, so the table does not repeat it on every row.
 function weekRowHtml(week, index, weeks) {
-  const name = week.n != null ? t("Week {n}", { n: week.n }) : t("Week of {date}", { date: shortDate(week.monday) });
+  const name = weekName(week);
   const firstBeyond = week.horizon === "beyond" && weeks[index - 1]?.horizon !== "beyond";
   let tentative = "";
   if (firstBeyond) tentative = `<span class="chip">${esc(t(TENTATIVE))}</span>`;

@@ -4934,5 +4934,18 @@
  "Undone: the events made from your fixed moments are gone.": "Ongedaan gemaakt: de evenementen van je vaste momenten zijn weg.",
  "Fixed moments, like a group training, are repeating events now.": "Vaste momenten, zoals een groepstraining, zijn nu herhalende evenementen.",
  "Your fixed moments are now repeating events under Races and events, each with its workout; one Undo takes that back. A race you add, change or delete saves at once and no longer rebuilds your plan: let the AI coach adjust only the weeks around it.": "Je vaste momenten zijn nu herhalende evenementen onder Wedstrijden en evenementen, elk met zijn training; één keer Ongedaan maken draait dat terug. Een wedstrijd toevoegen, wijzigen of verwijderen wordt meteen bewaard en bouwt je schema niet meer opnieuw op: laat de AI-coach alleen de weken eromheen aanpassen.",
- "A race add, change or delete no longer rebuilds the plan: revise only its taper and recovery weeks through a plan concept when the athlete asks. Fixed moments are repeating events; vibesynergy_plan_settings_set no longer takes fixed.": "Een wedstrijd toevoegen, wijzigen of verwijderen bouwt het schema niet meer opnieuw op: pas alleen de taper- en herstelweken aan via een schemaconcept als de atleet erom vraagt. Vaste momenten zijn herhalende evenementen; vibesynergy_plan_settings_set neemt geen fixed meer aan."
+ "A race add, change or delete no longer rebuilds the plan: revise only its taper and recovery weeks through a plan concept when the athlete asks. Fixed moments are repeating events; vibesynergy_plan_settings_set no longer takes fixed.": "Een wedstrijd toevoegen, wijzigen of verwijderen bouwt het schema niet meer opnieuw op: pas alleen de taper- en herstelweken aan via een schemaconcept als de atleet erom vraagt. Vaste momenten zijn herhalende evenementen; vibesynergy_plan_settings_set neemt geen fixed meer aan.",
+ "Overview": "Overzicht",
+ "Overview of {year}": "Overzicht van {year}",
+ "No plan for this week": "Geen schema voor deze week",
+ "This week could not be loaded.": "Deze week kon niet worden geladen.",
+ "Previous year": "Vorig jaar",
+ "Next year": "Volgend jaar",
+ "Previous month": "Vorige maand",
+ "Next month": "Volgende maand",
+ "Weeks of {month}": "Weken van {month}",
+ "Go to {month}": "Naar {month}",
+ "Choose a month": "Kies een maand",
+ "Choose a week": "Kies een week",
+ "Choose a year": "Kies een jaar"
 }

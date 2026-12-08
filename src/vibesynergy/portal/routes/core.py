@@ -5,11 +5,11 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import unquote
 from zoneinfo import ZoneInfo
 
-from fastapi import Request
+from fastapi import Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 
@@ -401,10 +401,15 @@ def register(kit: PortalKit) -> None:
         return envelope({"revisions": plan_revision.latest(engine, limit)})
 
     @router.get("/plan/season")
-    def plan_season_route(revisions: int = 3, revision: int | None = None) -> dict[str, Any]:
+    def plan_season_route(
+        revisions: int = 3,
+        revision: int | None = None,
+        year: Annotated[int | None, Query(ge=2000, le=2100)] = None,
+    ) -> dict[str, Any]:
         """The season overview (#229 phase 4): every week up to the A race or the last race
         (phase, kind, hours per sport, races and events, this week marked, the weeks beyond
-        the horizon marked), and the latest revisions with their per-week diff."""
+        the horizon marked), and the latest revisions with their per-week diff. With
+        ``year`` the weeks of that calendar year (Calendar → Overview, #247)."""
         from vibesynergy.query import horizon, season_view
 
         day = today()
@@ -417,6 +422,7 @@ def register(kit: PortalKit) -> None:
                 revisions=min(max(revisions, 1), 10),
                 include=revision,
                 data_dir=rt.settings.data_dir,
+                year=year,
             )
         )
 

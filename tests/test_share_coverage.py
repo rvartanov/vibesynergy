@@ -49,6 +49,9 @@ OWNER_ONLY = {
     ("POST", "/races/fixed-moments/undo"),
     # A running plan revision's progress (#267): the owner's; a shared view shows no line.
     ("GET", "/plan/revision-status"),
+    # Calendar → Overview's plan line per week (#247): a calendar-only link shows the weeks
+    # without it, so the plan's revisions stay with the plan links.
+    ("GET", "/plan/season"),
     ("GET", "/weather"),  # a coming day's forecast on the day page: never in a shared view
     ("POST", "/prefs"),
     ("POST", "/activity-effort"),  # the owner's own RPE
