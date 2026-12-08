@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { gradeChip, messageIcon, sportChip, sportKey, sportLabel, tagChip, withSportIcon } from "../src/vibesynergy/portal/static/js/symbols.js";
-import { weekProgressHtml } from "../src/vibesynergy/portal/static/js/week_progress.js";
 
 test("VibeSynergy's sport names map onto the design system's sports", () => {
   const cases = {
@@ -27,19 +26,6 @@ test("the sport icon carries the sport's colour through data-sport", () => {
   assert.match(withSportIcon("cycling", "Ride"), /^<span data-sport="bike"><span class="sport-icon"><svg/);
   assert.match(messageIcon("race"), /aria-hidden="true"/);
   assert.equal(messageIcon("nope"), messageIcon("info"));
-});
-
-test("the week card shows each sport's icon and a toned status chip", () => {
-  const html = weekProgressHtml({
-    days_left: 2,
-    counts: { done: 1 },
-    sports: [{ family: "ride", done_s: 3600, goal_s: 7200, remaining: [], remaining_s: 0, planned_count: 1 }],
-    sessions: [{ family: "ride", date: "2026-11-02", title: "Ride", status: "done", actual: { id: "a1", duration_s: 3600 } }],
-    totals: {},
-  });
-  assert.match(html, /class="wp-sport" data-family="ride" data-sport="bike"/);
-  assert.match(html, /<span class="wp-name"><span class="sport-icon"><svg class="ds-i"/);
-  assert.match(html, /<span class="chip success">done<\/span>/);
 });
 
 test("diary tags and evidence grades are tone chips with their word, escaped", () => {

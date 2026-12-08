@@ -43,7 +43,6 @@ UNGROUPED = {
     "setup_guide.js": 1,
     "sync_error.js": 1,
     "training_analysis.js": 1,
-    "week_progress.js": 1,  # "Details" of the week
     "workout_gear.js": 1,  # the gear picker
     # Exceptions with a reason.
     "pages/schedule.js": 3,  # the week note; two reading views of a multisport's parts, open

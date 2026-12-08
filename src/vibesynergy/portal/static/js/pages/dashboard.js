@@ -10,22 +10,23 @@ import { get, post, prefs as loadAllPrefs } from "../api.js";
 import { recoverySummaryText } from "../recovery_summary.js";
 import { dashboardCoachingHtml, dashboardCoachingPlan, dayCoachingHtml } from "../daily_review.js";
 import { adviceHtml, adviceLevel, bindAdviceRefresh, tomorrowAdviceHtml } from "../daily_advice.js";
-import { addDays, esc, hoursMinutes, isNum, km, longDate, number, sourceName, sportName, weekday } from "../format.js";
+import { addDays, esc, hoursMinutes, isNum, longDate, number, sourceName, sportName } from "../format.js";
 import { bindEffort, effortHtml } from "../effort.js";
 import { N, t } from "../i18n.js";
 import { weekRecords } from "../bests_block.js";
 import { formTileEmpty, formTileHtml, formTileLine, mountFormTileChart } from "../form_block.js";
 import { deviationText, planLinesHtml, statusWord } from "../plan_lines.js";
 import { checkinComplete, checkinLine, mountQuickLog } from "../quicklog.js";
-import { sportIcon, sportKey, withSportIcon } from "../symbols.js";
-import { weekProgressHtml, weekSummary } from "../week_progress.js";
+import { sportKey, withSportIcon } from "../symbols.js";
+import { bindWeekView, conclusionText, loadWeek } from "../week_view.js";
+import { openItemSheet } from "../calendar_item.js";
 import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails } from "./day.js";
 import { mountArrange, mountUpcoming } from "../start_blocks.js";
 import { bindTiles, currentTile, openTileId, setTileLine, tileHtml } from "../dash_tile.js";
 import { arrangedBlocks } from "../start_layout.js";
 import { bindSetupGuide, setupGuideHtml } from "../setup_guide.js";
 import { groupWaitingHtml } from "../group_training.js";
-import { bindAskSteps, bindWatchRetry, watchCheckHtml } from "../garmin_watch.js";
+import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
 import { weatherHtml } from "../weather_day.js";
 import { workoutHtml } from "../workout_text.js";
 
@@ -39,7 +40,6 @@ const CHIP = {
   upcoming: ["planned", N("upcoming")],
   rest: ["", N("Rest")],
 };
-const CHIP_MARK = { done: "✓", missed: "✗" };
 const TRAINING = new Set(["workout", "plan_workout"]);
 const RECOVERY_ROWS = [
   ["hrv.night_avg", N("HRV"), "ms"],
@@ -67,11 +67,6 @@ async function fetchDailyCoaching(date) {
 }
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-// Training weeks run Monday to Sunday (the plan's weeks).
-function weekStartMonday(day) {
-  return addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
-}
 
 function dayHref(date, today) {
   return date === today ? "#/dashboard" : `#/dashboard/${date}`;
@@ -151,7 +146,6 @@ export async function render(view, { args, query, meta, stale }) {
             ${completedHtml(d.completed?.activities, d.completed, share, { editable: true })}
           </div>
           ${share || failed(d.group_trainings) ? "" : groupWaitingHtml(d.group_trainings)}
-          ${share ? "" : `<div data-dash-watch></div>`}
           ${!can("coach") || d.advice?.mode === "rules" || d.advice?.mode === "off" ? "" : `<div class="dash-coach" data-dash-coaching><p class="sub" role="status">${esc(t("Loading…"))}</p></div>`}`,
     });
   } else if (dayReply) {
@@ -194,7 +188,18 @@ export async function render(view, { args, query, meta, stale }) {
     html.form = failed(d.load) || formTileEmpty(d.load)
       ? ""
       : tileHtml({ id: "form", title: t("Form"), titleId: "dash-form-title", className: "dash-form", lineHtml: formTileLine(d.load), body: formTileHtml(d.load, { linkForm: can("zones", "training") }) });
-    html.week = tileHtml({ id: "week", title: t("This week"), titleId: "dash-week-title", className: "dash-week", line: weekLine(d.week, d.week_progress), body: weekHtml(d.week, today, d.week_progress, share) });
+    // This week (#424 phase c): the calendar's week view, compact, with the way to the
+    // full calendar and a new record of this week.
+    html.week = tileHtml({
+      id: "week",
+      title: t("This week"),
+      titleId: "dash-week-title",
+      className: "dash-week",
+      line: t("Loading…"),
+      body: `${can("schedule") ? `<p class="wv-cal-link"><a href="#/schedule?view=week">${esc(t("Calendar"))} <span aria-hidden="true">›</span></a></p>` : ""}
+        <div data-week-host><p class="sub" role="status">${esc(t("Loading…"))}</p></div>
+        <div class="dash-week-records" data-week-records hidden></div>`,
+    });
     // What is coming: closed, the next day with something planned; open, the week. The
     // calendar is Plan → Calendar.
     html.upcoming = tileHtml({
@@ -286,17 +291,30 @@ export async function render(view, { args, query, meta, stale }) {
     });
   }
   const work = [];
-  // "Are your workouts on your watch?" (#232): on Today since #424 phase b, for the coming
-  // days of the plan; nothing without a plan.
-  const watchHost = view.querySelector("[data-dash-watch]");
-  if (watchHost) {
+  // This week: the week view (#424 phase c), with the watch check and a group training
+  // waiting for you in it.
+  const weekHost = view.querySelector("[data-week-host]");
+  if (weekHost) {
     work.push(
-      get("planning", { week: weekStartMonday(today) }).then((reply) => {
-        if (stale() || !watchHost.isConnected) return;
-        watchHost.innerHTML = watchCheckHtml(reply.data?.horizon, false);
-        bindWatchRetry(watchHost);
-        bindAskSteps(watchHost);
-      }, () => {}),
+      loadWeek(today).then((week) => {
+        if (stale() || !weekHost.isConnected) return;
+        bindWeekView(weekHost, week, { today, compact: true, canEdit: !share }, {
+          onDraw: () => {
+            bindAskSteps(weekHost);
+            bindWatchRetry(weekHost);
+          },
+        });
+        setTileLine(view, "week", { text: conclusionText(week.progress) || doneLine(week.data) });
+        if (!share) {
+          weekHost.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-item-open]");
+            if (button) openItemSheet({ id: button.dataset.itemOpen, opener: button, done: () => !stale() && render(view, { args, query, meta, stale }) });
+          });
+        }
+      }, () => {
+        if (!stale() && weekHost.isConnected) weekHost.innerHTML = errorHtml();
+        setTileLine(view, "week", { text: t("This part could not load") });
+      }),
     );
   }
   const weatherHost = view.querySelector("[data-day-weather]");
@@ -870,73 +888,9 @@ function recoveryMeaning(metric, block) {
   return { tone: "", text: t("normal") };
 }
 
-// This week closed (#247): with a plan, the one sentence on how the week goes; without one,
-// the time and distance so far.
-function weekLine(week, progress) {
-  if (failed(week)) return t("This part could not load");
-  if (progress && !failed(progress) && progress.has_plan) return weekSummary(progress);
-  const actual = week?.actual || week?.this || {};
-  return `${hoursMinutes(actual.moving_s || 0)} · ${km(actual.distance_m || 0)}`;
-}
-
-// This week open (#247): the sentence and a bar per sport, the day strip, the sessions, a new
-// record and the way to the week in Plan → Calendar (#424).
-function weekHtml(week, today, progress, shared) {
-  if (failed(week)) return errorHtml();
-  const records = `<div class="dash-week-records" data-week-records hidden></div>`;
-  const link = !shared || shared.has("schedule") ? `<p class="sub"><a href="#/schedule?view=week">${t("This week in the calendar")}</a></p>` : "";
-  // With a plan this week: per sport, goal against done and what is still planned.
-  if (progress && !failed(progress) && progress.has_plan) {
-    return `${weekProgressHtml(progress, { linkActivities: !shared || shared.has("activities") })}
-      ${weekStripHtml(week, today)}
-      ${records}${link}`;
-  }
-  const actual = week?.actual || week?.this || {};
-  const target = week?.target || week?.usual_week || {};
-  // Without a target (a plan with no distance, a first week) there is nothing to fill:
-  // show what was done, not a bar against zero.
-  // A sport's bar takes the sport's colour and icon; the name is always written.
-  const bar = (label, now, goal, fmt, sport = null) => {
-    const key = sport === null ? "" : sportKey(sport);
-    const attrs = key ? ` data-sport="${key}"` : "";
-    const name = key ? `<span class="sport-icon">${sportIcon(key)}</span>${esc(label)}` : esc(label);
-    if (!goal) {
-      return `<div class="zone"${attrs}><span class="zlabel">${name}</span><span></span>
-      <span class="zvalue">${esc(fmt(now))}</span></div>`;
-    }
-    const pct = Math.min(100, (now / goal) * 100);
-    const fill = key ? "" : ";background:var(--s1)";
-    return `<div class="zone"${attrs}><span class="zlabel">${name}</span>
-      <span class="ztrack"><span style="width:${pct}%${fill}"></span></span>
-      <span class="zvalue">${esc(fmt(now))} <span class="muted">${esc(t("of {total}", { total: fmt(goal) }))}</span></span></div>`;
-  };
-  // The plan's weekly time per sport, when it has one, says more than one total.
-  const targets = week?.targets || [];
-  const rows = targets.length
-    ? targets.map((goal) => bar(sportName(goal.sport), goal.done_s || 0, goal.planned_s || 0, (value) => hoursMinutes(value), goal.sport || "")).join("")
-    : `${bar(t("Distance"), actual.distance_m || 0, target.distance_m || 0, (value) => km(value))}
-      ${bar(t("Time"), actual.moving_s || 0, target.moving_s || 0, (value) => hoursMinutes(value))}
-      ${bar(t("Climb"), actual.ascent_m || 0, target.ascent_m || 0, (value) => `${number(value)} m`)}`;
-  const against = week?.compare === "plan" ? t("Against your plan.") : t("Against your usual week.");
-  const note = week?.note?.title ? ` ${esc(week.note.title)}` : "";
-  return `<p class="sub">${esc(against)}${note}</p>
-    <div class="zones">${rows}</div>
-    ${weekStripHtml(week, today)}
-    ${records}${link}`;
-}
-
-// Monday to Sunday as links to each day, with what the plan says about it.
-function weekStripHtml(week, today) {
-  if (!week?.start) return "";
-  const chips = Object.fromEntries((week.chips || []).map((chip) => [chip.date, chip]));
-  const days = Array.from({ length: 7 }, (_, offset) => addDays(week.start, offset)).map((date) => {
-    const chip = chips[date];
-    const [tone, label] = chip ? CHIP[chip.status] || ["", ""] : ["", ""];
-    const mark = chip ? CHIP_MARK[chip.status] || "" : "";
-    const word = label ? t(label) : "";
-    const name = [longDate(date), chip?.title, word].filter(Boolean).join(", ");
-    const current = date === today ? ' aria-current="date"' : "";
-    return `<li><a class="week-day ${tone}" href="${dayHref(date, today)}"${current} aria-label="${esc(name)}" title="${esc(name)}"><span aria-hidden="true">${esc(weekday(date))}</span><span class="week-day-mark" aria-hidden="true">${esc(mark || (chip ? "•" : ""))}</span></a></li>`;
-  }).join("");
-  return `<nav aria-label="${esc(t("Days this week"))}"><ul class="week-strip">${days}</ul></nav>`;
+// This week closed without a plan: the time done so far.
+function doneLine(data) {
+  const seconds = (data?.days || []).flatMap((day) => [...day.done, ...day.planned.flatMap((p) => p.done || [])])
+    .reduce((sum, a) => sum + (isNum(a.moving_s) ? a.moving_s : 0), 0);
+  return t("{time} done this week", { time: hoursMinutes(seconds) });
 }

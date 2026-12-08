@@ -353,6 +353,18 @@ def register(kit: PortalKit) -> None:
             units={m: catalog.KNOWN[m].unit for m in metrics if m in catalog.KNOWN},
         )
 
+    @router.get("/schedule/progress")
+    def schedule_progress(week: str) -> dict[str, Any]:
+        """The week view (#424 phase c): the week of ``week`` against the plan per sport,
+        with where the plan expected you to be by now and whether that is on track."""
+        from vibesynergy.query import week_progress
+
+        return envelope(
+            week_progress.week_progress(
+                engine, date.fromisoformat(week), today(), raw=getattr(rt, "raw", None)
+            )
+        )
+
     @router.get("/schedule")
     def schedule_page(start: str, end: str) -> dict[str, Any]:
         """Training → Calendar: per day planned and done, per week against targets."""

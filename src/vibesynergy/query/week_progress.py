@@ -106,6 +106,7 @@ def week_progress(
     this_week = weeks.get(lo)
     targets = {t["family"]: t for t in (this_week or {}).get("targets") or []}
     sports = _sports(sessions, activities, used, containers, targets)
+    overall = _judge(engine, sports)
     counts = {
         status: sum(1 for s in sessions if s["status"] == status)
         for status in (
@@ -139,6 +140,8 @@ def week_progress(
             "planned_s": _sum(s["planned_s"] for s in sports),
             "done_s": _sum(s["done_s"] for s in sports),
             "remaining_s": _sum(s["remaining_s"] for s in sports),
+            "expected_s": _sum(s["expected_s"] for s in sports),
+            **overall,
         },
         "next_week": _next_week(nxt),
     }
@@ -412,6 +415,11 @@ def _sports(sessions, activities, used, containers, targets) -> list[dict[str, A
                 "done_load": _sum(_load(a) for a in done) or None,
                 "done_count": len(done),
                 "remaining_s": _sum((s["planned"] or {}).get("duration_s") for s in remaining),
+                # Where the plan says you should be by now (#424 phase c): the required
+                # workouts of the days before today, and today's that are done already.
+                "expected_s": _sum(
+                    (s["planned"] or {}).get("duration_s") for s in required if not s["remaining"]
+                ),
                 "remaining": [
                     {
                         "date": s["date"],
@@ -428,6 +436,23 @@ def _sports(sessions, activities, used, containers, targets) -> list[dict[str, A
             }
         )
     return out
+
+
+def _judge(engine: Engine, sports: list[dict[str, Any]]) -> dict[str, Any]:
+    """Each sport's ``state`` against the plan so far, with the KB's threshold for that
+    sport and the plan's method (``week_on_track``); returns the whole week's."""
+    from vibesynergy.query import plan_model, week_on_track
+
+    kb = week_on_track.load(engine)
+    method = (plan_model.summary(engine) or {}).get("method")
+    for sport in sports:
+        rule = week_on_track.threshold(kb, sport["family"], method)
+        sport.update(week_on_track.judge(sport["done_s"], sport["expected_s"], rule))
+    return week_on_track.judge(
+        _sum(s["done_s"] for s in sports),
+        _sum(s["expected_s"] for s in sports),
+        week_on_track.threshold(kb, None, method),
+    )
 
 
 # Context -------------------------------------------------------------------------------

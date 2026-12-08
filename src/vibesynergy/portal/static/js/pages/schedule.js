@@ -1,22 +1,20 @@
 // Plan → Calendar (#247, #424): a month or a week, each as a grid or as a list (Overview).
-// The grid: each session a bar in its sport's colour (solid when done, dashed when still
-// planned) with its title where there is room (the week view: title, time and distance; the
-// month view from 900px wide: a short title), and below it the day you pick: the weather,
-// what you did and what is planned, with Move and Skip, and what was skipped, with Put back
-// (session_edit.js). The day's measurements live on Today ("Open the day"). Overview is the
-// same span as a list (#424): Month + Overview is the month day by day, Week + Overview the
-// week day by day, each day with what was done and planned; Today scrolls to today. The week
-// view opens with the week's text from the plan (its title, focus, targets and note; it was
-// the Week tab, #424) and, for this week, whether the workouts are on your watch. The
-// calendar remembers the last view on this device; without one a phone opens on the week, a
-// wider screen on the month. The month and year in the header open a mini calendar to jump
-// (date_picker.js). Arrow keys move the selected day (← → a day, ↑ ↓ a week); the day stays
-// in the address so a reload keeps it. Weather comes from Garmin or Open-Meteo, not
-// intervals.icu: per outdoor session at its start and hour, and a forecast for the coming days.
-// Calendar items and races (#424 phase b) show as bars in their kind's colour (a note is an
-// outlined bar with a note icon); "+" (bottom right), "+ Add" in a day, or a tap on the
-// chosen day again opens a new item sheet on that day (calendar_item.js); a tap on an item
-// in the day opens its sheet.
+// The week is the week view (week_view.js, #424 phase c), the same as the "This week" tile on
+// Today: the week's text, the conclusion, plan against done per sport, the watch check, a
+// group training waiting for you, then the days (Grid: today open; Overview: every coming
+// day open; a wide screen: seven columns, all open). The month grid: each session a bar in
+// its sport's colour (solid when done, dashed when still planned) with a short title from
+// 900px wide, and below it the day you pick: the weather, what you did and what is planned,
+// with Move and Skip, and what was skipped, with Put back (session_edit.js). Month + Overview
+// is the month day by day, with the week's bar where each week starts; Today scrolls to
+// today. The calendar remembers the last view on this device; without one a phone opens on
+// the week, a wider screen on the month. The month and year in the header open a mini
+// calendar to jump (date_picker.js). Arrow keys move the selected day of the month (← → a
+// day, ↑ ↓ a week); the day stays in the address so a reload keeps it. Weather comes from
+// Garmin or Open-Meteo: per outdoor session at its start and hour, and a forecast for the
+// coming days. Calendar items and races (#424 phase b) show in their kind's colour; "+"
+// (bottom right), "+ Add" in a day, or a tap on the chosen day again opens a new item sheet
+// on that day (calendar_item.js); a tap on an item opens its sheet.
 import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
 import { addDays, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, monthYear, number, parseDay, weekday, weekStartOf } from "../format.js";
@@ -27,8 +25,8 @@ import { workoutHtml } from "../workout_text.js";
 import { weatherHtml } from "../weather_day.js";
 import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.js";
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
-import { bindAskSteps } from "../garmin_watch.js";
-import { groupWaitingHtml } from "../group_training.js";
+import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
+import { bindWeekView, loadWeek, weekBarHtml } from "../week_view.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
 import { sportIconHtml } from "../calendar_sport.js";
 
@@ -59,12 +57,6 @@ const LAYOUTS = [
   ["grid", N("Grid")],
   ["list", N("Overview")],
 ];
-const WEEK_KINDS = {
-  load: N("Load week"),
-  recovery: N("Recovery week"),
-  race: N("Race week"),
-  taper: N("Taper week"),
-};
 // The last view (span and layout), kept on this device (#424).
 const KEEP = "vibesynergy-calendar-view";
 const MAX_BARS = 4;
@@ -151,8 +143,8 @@ function cellHtml(day, { today, month, selected, races, events }) {
     <span class="sched-bars">${shown}${more}</span></button>`;
 }
 
-// The week's totals below the grid. The week view has the week note on top already.
-function weekSummaryHtml(start, data, { note = true } = {}) {
+// The week's totals below the month grid, with the week's note.
+function weekSummaryHtml(start, data) {
   const s = data.week_summary?.[start];
   const week = data.weeks.find((w) => w.start === start);
   const days = data.days.filter((d) => d.date >= start && d.date <= addDays(start, 6));
@@ -182,7 +174,7 @@ function weekSummaryHtml(start, data, { note = true } = {}) {
     <h2 id="sched-week-title">${esc(week?.title || t("Week of {date}", { date: longDate(start) }))}</h2>
     <dl class="sched-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
     ${sports ? `<ul class="plain sched-sports">${sports}</ul>` : ""}
-    ${note && week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${esc(week.note).replaceAll("\n", "<br>")}</div></details>` : ""}</section>`;
+    ${week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${esc(week.note).replaceAll("\n", "<br>")}</div></details>` : ""}</section>`;
 }
 
 function statsLine(x) {
@@ -303,13 +295,12 @@ async function fillActivityWeather(view, date) {
   }
 }
 
-// The grid of days (a month, or one week) with its weekday head and legend.
-function gridHtml(data, { mode, month, today, selected, title }) {
-  const week = mode === "month" ? "" : " is-week";
+// The month's grid of days with its weekday head and legend.
+function gridHtml(data, { month, today, selected, title }) {
   const cells = data.days.map((d) => cellHtml(d, { today, month, selected, races: data.races, events: data.events })).join("");
   return `<div class="sched-grid-wrap">
-      <div class="sched-grid sched-head${week}" aria-hidden="true">${data.days.slice(0, 7).map((d) => `<span>${esc(weekday(d.date))}</span>`).join("")}</div>
-      <div class="sched-grid${week}" role="group" aria-label="${esc(title)}">${cells}</div>
+      <div class="sched-grid sched-head" aria-hidden="true">${data.days.slice(0, 7).map((d) => `<span>${esc(weekday(d.date))}</span>`).join("")}</div>
+      <div class="sched-grid" role="group" aria-label="${esc(title)}">${cells}</div>
       <p class="sub sched-legend"><span class="sched-bar" data-state="done" data-sport="run"></span> ${esc(t("done"))} <span class="sched-bar" data-state="planned" data-sport="run"></span> ${esc(t("planned"))} <span class="sched-bar" data-state="missed" data-sport="run"></span> ${esc(t("missed"))}${data.days.some((d) => d.planned.some((p) => p.tentative)) ? ` <span class="sched-bar" data-state="planned" data-sport="run" data-tentative></span> ${esc(t(TENTATIVE))}` : ""}</p>
     </div>
     <div data-sched-week></div>
@@ -318,7 +309,7 @@ function gridHtml(data, { mode, month, today, selected, title }) {
 
 // The days of `root`'s grid: tap or arrow to a day, and the week's totals and the day's panel
 // show below it. The day goes into the address (`href(day)`) so a reload keeps it.
-function bindDays(root, { data, weather, meta, mode, selected, href }) {
+function bindDays(root, { data, weather, meta, selected, href }) {
   const buttons = [...root.querySelectorAll(".sched-cell")];
   const show = (date, { focus = false } = {}) => {
     selected = date;
@@ -328,7 +319,7 @@ function bindDays(root, { data, weather, meta, mode, selected, href }) {
       b.tabIndex = on ? 0 : -1;
       if (on && focus) b.focus();
     }
-    root.querySelector("[data-sched-week]").innerHTML = weekSummaryHtml(monday(date), data, { note: mode === "month" });
+    root.querySelector("[data-sched-week]").innerHTML = weekSummaryHtml(monday(date), data);
     root.querySelector("[data-sched-day]").innerHTML = dayPanelHtml(data.days.find((d) => d.date === date), { data, weather, canEdit: !meta?.data?.share });
     history.replaceState(null, "", href(date));
     fillActivityWeather(root, date);
@@ -349,9 +340,7 @@ function bindDays(root, { data, weather, meta, mode, selected, href }) {
     },
   });
   grid.addEventListener("keydown", (event) => {
-    // The week is a list of days on a narrow screen: up and down then move one day.
-    const column = mode !== "month" && window.matchMedia("(max-width: 899px)").matches;
-    const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: column ? 1 : 7, ArrowUp: column ? -1 : -7 }[event.key];
+    const move = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 7, ArrowUp: -7 }[event.key];
     if (!move) return;
     const i = buttons.findIndex((b) => b.dataset.day === selected);
     const target = buttons[i + move];
@@ -406,41 +395,6 @@ function pickedDay(day, today, span) {
   return today.slice(0, span) === day.slice(0, span) ? today : day;
 }
 
-// The week's text from the plan (#424; it was the Week tab), as one closed bar: on top of
-// the week view, and at the start of every week in the month's Overview. The summary says it
-// first in a few words: the phase and kind (or the focus), and the hours and distance
-// planned. Inside: the week's name, the focus, the targets per sport and the full note. Every
-// bar is in one group (`name`), so one is open at a time. On the week view nothing when the
-// plan says nothing about the week; in the Overview every week has its bar (`always`).
-function weekBarHtml(start, data, planWeek, { always = false } = {}) {
-  const week = data.weeks.find((w) => w.start === start);
-  const note = (week?.note || "").trim();
-  const [focus, ...more] = note ? note.split(/\n\s*\n/) : [];
-  const targets = (week?.targets || []).filter((x) => isNum(x.time_s) && x.time_s > 0);
-  if (!always && !week?.title && !note && !targets.length && !planWeek) return "";
-  // The plan's week title holds its number, phase and kind; read, they are said in words.
-  const name = isNum(planWeek?.number) ? t("Week {n}", { n: number(planWeek.number) }) : "";
-  const title = (planWeek ? name : week?.title) || t("Week of {date}", { date: longDate(start) });
-  const meta = [planWeek?.phase, planWeek?.kind && WEEK_KINDS[planWeek.kind] ? t(WEEK_KINDS[planWeek.kind]) : ""].filter(Boolean).join(" · ");
-  const planned = Object.values(data.week_planned?.[start] || {});
-  // The hours planned: the week's targets, else its sessions, else the plan's own label.
-  const time = targets.reduce((sum, x) => sum + x.time_s, 0)
-    || planned.reduce((sum, p) => sum + (isNum(p.target_s) ? p.target_s : isNum(p.time_s) ? p.time_s : 0), 0);
-  const distance = planned.reduce((sum, p) => sum + (isNum(p.distance_m) ? p.distance_m : 0), 0);
-  const amount = [time ? hoursMinutes(time) : planWeek?.hours_label || "", km(distance)].filter(Boolean).join(" · ");
-  const lead = meta || (focus ? workoutLine(focus) : "");
-  const line = [lead, amount ? t("{amount} planned", { amount }) : ""].filter(Boolean).join(" · ");
-  const rest = more.join("\n\n").trim();
-  return `<details class="collapsible card sched-week-text" name="sched-week" data-week-text data-week="${esc(start)}">
-    <summary><h2>${esc(title)}</h2> ${summarySpan(line || t("Nothing planned yet"))}</summary>
-    ${meta ? `<p class="sub">${esc(meta)}</p>` : ""}
-    ${focus ? `<p class="wp-focus">${esc(t("Focus: {text}", { text: focus.trim() }))}</p>` : ""}
-    ${targets.length ? `<p class="sub">${esc(t("Targets this week"))}</p><ul class="plain sched-sports">${targets.map((x) => `<li data-sport="${esc(sportKey(x.family))}"><span class="sport-icon">${sportIcon(sportKey(x.family))}</span>${esc(sportLabel(x.family))} ${esc(hoursMinutes(x.time_s))}</li>`).join("")}</ul>` : ""}
-    ${rest ? `<div class="plan-note">${esc(rest).replaceAll("\n", "<br>")}</div>` : ""}
-    ${meta || focus || targets.length || rest ? "" : `<p class="sub">${esc(t("The plan says nothing about this week yet."))}</p>`}
-  </details>`;
-}
-
 // The list (Overview, #424): every day of the span below each other, each with what it holds.
 function listHtml(data, { start, end, today, canEdit, title, planWeeks = null }) {
   const days = data.days.filter((d) => d.date >= start && d.date <= end).map((day) => {
@@ -477,13 +431,13 @@ export async function render(view, { query, meta, stale }) {
   // The list shows the month itself; the grid fills its first and last week.
   const span = list && mode === "month" ? monthOf(anchor) : grid;
   const week = mode === "week";
-  const thisWeek = week && grid.start <= today && today <= grid.end;
-  const [{ data }, weather, planning] = await Promise.all([
-    get("schedule", span),
-    get("weather").then((r) => r.data, () => null),
-    // The week view's plan facts: the week's number, phase and kind, and for this week the
-    // watch check and the group trainings waiting for you. A link without the plan: none.
-    week || list ? get("planning", { week: monday(anchor) }).then((r) => r.data, () => null) : Promise.resolve(null),
+  // The week is the week view (#424 phase c), the same as the "This week" tile on Today.
+  const [weekData, monthData, weather, planning] = await Promise.all([
+    week ? loadWeek(anchor) : null,
+    week ? null : get("schedule", span).then((r) => r.data),
+    week ? null : get("weather").then((r) => r.data, () => null),
+    // The month's Overview: the plan's week number, phase and kind per week.
+    !week && list ? get("planning", { week: monday(anchor) }).then((r) => r.data, () => null) : null,
   ]);
   if (stale()) return;
   const month = mode === "month" ? anchor.slice(0, 7) : null;
@@ -491,17 +445,15 @@ export async function render(view, { query, meta, stale }) {
   const prev = week ? addDays(anchor, -7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() - 1, 1)));
   const next = week ? addDays(anchor, 7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1)));
   const title = mode === "month" ? monthYear(anchor, "long") : t("Week of {date}", { date: longDate(grid.start) });
-  const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === monday(anchor));
-  const waiting = share || !thisWeek ? [] : (planning?.group_trainings || []).filter((g) => g.state === "proposed");
-  const top = week
-    ? `${weekBarHtml(monday(anchor), data, planWeek)}
-      ${waiting.length ? groupWaitingHtml(waiting) : ""}`
-    : "";
+  const body = week
+    ? `<div data-week-host></div>`
+    : list
+      ? listHtml(monthData, { ...span, today, canEdit: !share, title, planWeeks: planning?.plan?.weeks || [] })
+      : gridHtml(monthData, { month, today, selected: anchor, title });
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Calendar"))}</h1><p class="sub">${esc(title)}${list ? ` · ${esc(t("Overview"))}` : ""}</p></div></div>
     ${navHtml({ mode, list, anchor, prev, next, today, href, label: monthYear(anchor, "long") })}
-    ${top}
     <p class="sub" data-item-notice role="status" aria-live="polite"></p>
-    ${list ? listHtml(data, { ...span, today, canEdit: !share, title, planWeeks: mode === "month" ? planning?.plan?.weeks || [] : null }) : gridHtml(data, { mode, month, today, selected: anchor, title })}
+    ${body}
     ${share ? "" : `<button class="item-fab" type="button" data-item-fab aria-label="${esc(t("New calendar item"))}"><span aria-hidden="true">+</span></button>`}`;
   mountNotice(view.querySelector("[data-item-notice]"), { reload: reloadCalendar });
   if (!share) offerKeptItem(view, { done: reloadCalendar, before: view.querySelector("[data-item-notice]") });
@@ -525,9 +477,25 @@ export async function render(view, { query, meta, stale }) {
       location.hash = href(mode === "month" ? pickedDay(day, today, 7) : day);
     },
   });
-  bindAskSteps(view);
+  if (week) {
+    const wide = window.matchMedia("(min-width: 900px)").matches;
+    const host = view.querySelector("[data-week-host]");
+    bindWeekView(host, weekData, { today, list, wide, canEdit: !share }, {
+      onDraw: () => {
+        bindAskSteps(host);
+        bindWatchRetry(host);
+      },
+    });
+    bindSessionEdits(host, {
+      skipped: () => {
+        location.hash = `${href(anchor)}&changed=${Date.now()}`;
+      },
+    });
+    bindWeekToday(view, { today, href, anchor });
+    return;
+  }
   if (!list) {
-    bindDays(view, { data, weather, meta, mode, selected: anchor, href });
+    bindDays(view, { data: monthData, weather, meta, selected: anchor, href });
     return;
   }
   bindSessionEdits(view.querySelector("[data-sched-list]"), {
@@ -547,4 +515,20 @@ export async function render(view, { query, meta, stale }) {
   // On arrival the day in the address (today by default) is in view, unless it is the first
   // day anyway: then the header stays in view.
   if (anchor !== span.start) showListDay(view, anchor);
+}
+
+// Today in the week view: this week's today scrolls into view and opens.
+function bindWeekToday(view, { today, href, anchor }) {
+  view.querySelector("[data-sched-today]")?.addEventListener("click", (event) => {
+    const row = view.querySelector(`.wv-day[data-day="${today}"]`);
+    if (!row) return;
+    event.preventDefault();
+    if (location.hash !== href(today)) history.replaceState(history.state, "", href(today));
+    const details = row.querySelector("details");
+    if (details) details.open = true;
+    row.scrollIntoView({ block: "start", behavior: "instant" });
+    row.querySelector("summary")?.focus({ preventScroll: true });
+  });
+  const row = anchor !== today ? view.querySelector(`.wv-day[data-day="${anchor}"] details`) : null;
+  if (row) row.open = true;
 }
