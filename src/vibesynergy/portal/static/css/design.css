@@ -919,7 +919,7 @@ a.foot-link { display: inline-flex; align-items: center; }
 .sched-list-day.is-rest > * { margin: 0; }
 .sched-week-text, .sched-nav + .plan-garmin { margin-bottom: var(--space-3); }
 .sched-week-text h2 { margin: 0 0 var(--space-1); font-size: 1rem; }
-.sched-week-text > summary h2 { margin: 0; flex: none; }
+.sched-week-text > summary h2 { margin: 0; flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .sched-list-week { list-style: none; min-width: 0; }
 .sched-list-week .sched-week-text { margin: var(--space-2) 0 var(--space-1); }
 .sched-week-text p { margin: 0 0 var(--space-1); }
