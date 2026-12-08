@@ -25,9 +25,9 @@ let failures = 0;
 let loading = null;
 const lines = new Set();
 
-/** The season view with this revision's weeks (``plan_revision.season_link``). */
+/** Build a plan with this revision open (``plan_revision.revision_link``). */
 export function revisionHref(n) {
-  return `#/planning/season?revision=${encodeURIComponent(String(n))}`;
+  return `#/planning/builder?revision=${encodeURIComponent(String(n))}`;
 }
 
 /** The line for a progress (``replan.progress``): ``{text, link}``, or null when idle. */

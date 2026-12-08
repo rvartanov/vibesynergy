@@ -150,7 +150,7 @@ Details: [SOURCES.md](SOURCES.md).
 ## Finding your way
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
-  Calendar, Season and Build a plan; Training has Activities, Form,
+  Calendar, Events and Build a plan; Training has Activities, Form,
   Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery, Sleep, Body and
   Complaints; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
   in the menu is the page's title.
@@ -376,16 +376,22 @@ Details: [SOURCES.md](SOURCES.md).
   header open a small calendar with a month and a year choice and the month's grid. In
   Month view "Go to …" jumps to the chosen month, in Week view a tap on a week row jumps to
   that week, in Overview it picks the year. Escape or a tap outside closes it.
-- **Season** (Plan → Season, `#/planning/season`, #229, #247): every week up to the A race,
-  or the last race when that is later: phase, kind, hours per sport (from the season layer,
-  else summed from the sessions), the races and events on it, this week marked and the weeks
-  beyond the plan horizon marked. Then the races and events (see Races), plan against done
-  over the weeks and phases (chart, and a table per week and per phase), your open drafts,
-  the latest plan revisions with cause, flags, the per-week before and after, "Herstellen"
-  and "Commentaar geven" and the AI coach's answers, and the downloads (Excel, PDF, CSV, the
-  coach booklet, and a link to the calendar subscription). A revision's notice and feed
-  entry link to it (`#/planning/season?revision=<id>`). Read-only on a share link. API:
-  `GET /api/plan/season`.
+- **Events** (Plan → Events, `#/planning/events`, #247): your races and other events as an
+  accordion, with their own drafts (see Races and "Races and events, added, changed and
+  deleted"). Read-only on a share link.
+- **Below Build a plan** (`#/planning/builder`, #229, #247): your open drafts (all of them,
+  with "Carry out all drafts together"; a race or event draft is edited on Events), then
+  closed rows with a one-line summary, one open at a time: the latest plan revisions with
+  cause, flags, the per-week before and after, "Herstellen" and "Commentaar geven" and the
+  AI coach's answers; plan against done over the weeks and phases (chart, and a table per
+  week and per phase; its line says how the weeks went against the plan); and the downloads
+  (Excel, PDF, CSV, the coach booklet, and a link to the calendar subscription). A revision's
+  notice and feed entry link to it (`#/planning/builder?revision=<id>`), which opens its row.
+  Read-only on a share link. API: `GET /api/plan/season`.
+- **The former Season tab** (#247) is gone; its weeks are in Plan → Calendar → Overview. Its old
+  address keeps working: `#/planning/season?revision=<id>` opens that revision on Build a
+  plan, and `#/planning/season` without it opens Events (the links that pointed there, such
+  as the AI coach's and Undo links, were about races and events).
 - **Week** (Plan → Week, `#/planning`, #247): a week picker, the week against the plan per
   sport and per workout, whether your workouts are on your watch (one line when they are, the
   sessions to check and Try again when not), a line to Waiting for you when a group training
@@ -431,8 +437,8 @@ Details: [SOURCES.md](SOURCES.md).
   workout at all, or Garmin cannot be read, nothing is put back and the sessions wait for
   the next calendar read. VibeSynergy replacing its own workout (new thresholds, a replan,
   a moved day) is never a put-back.
-- **Races**: VibeSynergy's own race list with an A/B/C priority per race (Plan → Season,
-  `vibesynergy_race_set_priority`). On Season the races and events are an accordion (#247):
+- **Races**: VibeSynergy's own race list with an A/B/C priority per race (Plan → Events,
+  `vibesynergy_race_set_priority`). On Events the races and events are an accordion (#247):
   each a closed row with its countdown, name, priority and a one-line summary; opening one
   shows its details (projected race-day form, goal, place, link, notes) and its form, one at
   a time, and a new one opens with focus in its name. Opening another row while the form
@@ -451,7 +457,7 @@ Details: [SOURCES.md](SOURCES.md).
   edits (a session not from a template). Season sessions beyond the plan horizon are not
   copied to intervals.icu or delivered to Garmin until the horizon reaches them. Portal API:
   `GET /api/plan/revisions`, `GET /api/plan/revisions/{id}`, `POST …/{id}/revert`,
-  `POST …/{id}/comments`; the season view (Plan → Season) shows them with
+  `POST …/{id}/comments`; Build a plan shows them below its form with
   undo and comment buttons. The intervals.icu mirror copies the week notes and weekly targets
   of the whole season and waits while a replan run writes its revision, which queues one
   mirror when it ends. A week note or target another app changed there is put back and
@@ -526,7 +532,7 @@ Details: [SOURCES.md](SOURCES.md).
   occurrence gives at most one revision, through the usual debounce and daily limit, and
   the audit row and the revision entry name the trigger and its data. A trigger without its
   rule stays off and is named (`replan.triggers_off`).
-- **Races and events, added, changed and deleted** (#91): Plan → Season → "Races and
+- **Races and events, added, changed and deleted** (#91): Plan → Events → "Races and
   events" lists your races (countdown, priority, projected race-day form) and your other
   events (training camp, challenge, group training, coaching a session, not available with
   its reason such as a holiday or work, other, over one or more days), with an "Add race or event" form and Edit and Delete per row; a delete can be undone
@@ -558,7 +564,7 @@ Details: [SOURCES.md](SOURCES.md).
   day), **Not available** (you are not planned on its days) and **Other event** (a note).
   The kind picker says this in one line while the kind is chosen. An event with a workout
   counts as load too. The AI coach turns "every Tuesday I give a training" into one
-  repeating event. In the races and events card (Plan → Season) a new event starts with
+  repeating event. In the races and events card (Plan → Events) a new event starts with
   name, kind, date, start time and minutes; **Repeat** is one closed row that shows the
   pattern ("Every Tuesday") and opens how often, the days and the end only when you open
   it, and **Workout** is a second row for its sport and minutes. An open repeating event
@@ -1232,7 +1238,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   `vibesynergy_coach_retract`.
 - **Coach page**: Messages (advice and the active profile), Memory, Working method (with
   Knowledge) and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
-  revision, and a change you ask for yourself, apply at once with an undo (Plan → Season).
+  revision, and a change you ask for yourself, apply at once with an undo (Plan → Build a plan, below the form).
   New thresholds, an AI coach's own change to planned sessions outside a revision, and
   knowledge-base changes without a basis wait for your approval; a newer knowledge-base proposal from the same AI coach replaces its waiting one. A
   routine instruction or COACH rule that names a model or provider gives a warning, and

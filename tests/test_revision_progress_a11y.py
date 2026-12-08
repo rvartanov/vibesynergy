@@ -57,8 +57,8 @@ def _make_draft(page, base: str) -> None:
 
 
 def _open_preview(page, base: str) -> None:
-    page.goto(f"{base}/#/planning/season")
-    page.locator("[data-season-drafts]").wait_for()
+    page.goto(f"{base}/#/planning/builder")
+    page.locator("[data-season-drafts]").wait_for(timeout=20000)
     page.locator("[data-draft-apply]").first.focus()
     page.keyboard.press("Enter")
     page.wait_for_function(

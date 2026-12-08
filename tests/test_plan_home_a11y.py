@@ -1,8 +1,8 @@
 """The Plan home (#247, phase 3), by keyboard: Week shows the week, the watch line and the
-coming days with Move and Skip, and no longer the races, the trend or the phases; Season
+coming days with Move and Skip, and no longer the races, the trend or the phases; Events
 holds the races and events as an accordion (one row open at a time, a new one opens with
-focus in its name, unsaved input asks before another row opens), plan against done and the
-downloads; Calendar opens on the week on a phone and on the month on a laptop, without the
+focus in its name, unsaved input asks before another row opens), and the former Season
+address leads there; Calendar opens on the week on a phone and on the month on a laptop, without the
 day's measurements. Axe clean and no sideways scroll at 1280 and 390 px. A throwaway portal
 with synthetic data."""
 
@@ -68,7 +68,7 @@ def test_the_plan_home_by_keyboard(runtime):
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
 
-            # Week: the week, the coming days with Move and Skip; the rest moved to Season.
+            # Week: the week, the coming days with Move and Skip; the rest moved elsewhere.
             page.goto(f"{base}/#/planning")
             days = page.locator("[data-plan-days]")
             days.wait_for()
@@ -80,14 +80,16 @@ def test_the_plan_home_by_keyboard(runtime):
             assert "Fasen die nog komen" not in page.locator("#view").inner_text()
             _clean(page, width)
 
-            # Season: the weeks, the races and events as an accordion, the downloads.
+            # Events (the former Season address leads there): the races and events as an
+            # accordion; the weeks are in Calendar → Overview, the downloads on Build a plan.
             page.goto(f"{base}/#/planning/season")
-            page.locator(".season-weeks").wait_for()
+            page.wait_for_function("() => location.hash === '#/planning/events'")
             card = page.locator("[data-race-events]")
             card.locator(".race-row").first.wait_for()
+            assert page.locator("nav.home-tabs a[data-tab=events][aria-current]").count() == 1
             assert card.locator(".race-row").count() == 2
             assert not card.locator("form[data-race-form]").count()  # all rows closed
-            assert page.get_by_role("heading", name="Downloaden").count() == 1
+            assert not page.locator(".season-weeks, [data-plan-download]").count()
             _clean(page, width)
 
             _open_row(page, race)

@@ -1,7 +1,8 @@
-"""The season overview and the calendar's "gepland, kan nog wijzigen" (#229 phase 4): every
-week with this week marked, a revision opened from its link with the per-week diff,
-commented on and undone by keyboard only, axe clean, no sideways scroll on a phone.
-A throwaway portal with synthetic data."""
+"""The plan revisions at the bottom of Build a plan and the calendar's "gepland, kan nog
+wijzigen" (#229 phase 4, #247): below the form closed rows with a one-line summary, one open
+at a time (revisions, plan against done, download); a revision opened from its link (also
+the former Season address) with the per-week diff, commented on and undone by keyboard
+only, axe clean, no sideways scroll on a phone. A throwaway portal with synthetic data."""
 
 import json
 from datetime import timedelta
@@ -44,13 +45,25 @@ def test_the_season_view_by_keyboard(runtime):
             page = context.new_page()
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
+            # The link the revision gives itself, and the former Season address, open it.
+            assert plan_revision.revision_link(revision) == (
+                f"#/planning/builder?revision={revision}"
+            )
             page.goto(f"{base}/#/planning/season?revision={revision}")
-            page.locator(".season-weeks").wait_for()
+            page.wait_for_function(
+                f"() => location.hash === '#/planning/builder?revision={revision}'"
+            )
             article = page.locator(f"#season-revision-{revision}")
-            article.wait_for()
-            assert page.locator(".season-weeks tr[aria-current='true']").count() == 1
-            assert page.get_by_text("gepland, kan nog wijzigen").first.is_visible()
-            assert "Synthetic 10K" in page.locator(".season-weeks").inner_text()
+            article.wait_for(timeout=20000)
+            rows = page.locator("[data-builder-more] details[name='builder-more']")
+            # The revisions, plan against done (when there is a plan to compare), download.
+            assert rows.count() >= 2
+            assert page.locator("[data-plan-revisions]").get_attribute("open") is not None
+            assert (
+                page.locator("[data-builder-more] details[name='builder-more'][open]").count() == 1
+            )
+            for row in rows.all():
+                assert row.locator("summary .sub").inner_text().strip(), "a row without summary"
             assert "Synthetische" not in article.inner_text()  # the diff, not the note
             assert "Na:" in article.inner_text()
             # The revision the link names has the focus.
@@ -66,10 +79,10 @@ def test_the_season_view_by_keyboard(runtime):
         context = browser.new_context(viewport={"width": 1280, "height": 900})
         context.add_init_script(axe_script())
         page = context.new_page()
-        page.goto(f"{base}/#/planning/season?revision={revision}")
-        page.locator(f"#season-revision-{revision}").wait_for()
+        page.goto(f"{base}/#/planning/builder?revision={revision}")
+        page.locator(f"#season-revision-{revision}").wait_for(timeout=20000)
         # The page is complete once the revision the link names has the focus: that focus
-        # comes after the race card is drawn, so tabbing before it would be undone.
+        # comes after the plan form is drawn, so tabbing before it would be undone.
         page.wait_for_function(f"() => document.activeElement?.id === 'season-revision-{revision}'")
         assert tab_until(
             page,
@@ -92,6 +105,29 @@ def test_the_season_view_by_keyboard(runtime):
         page.locator(f"#season-revision-{revision}").get_by_text(
             "Ongedaan gemaakt"
         ).first.wait_for()
+        assert not run_axe(page)
+        # Without a revision in the address all rows are closed; opening one closes another.
+        page.goto(f"{base}/#/planning/builder")
+        download = page.locator("[data-plan-download]")
+        download.wait_for(timeout=20000)
+        page.locator("[data-plan-revisions]").wait_for(timeout=20000)
+        assert not page.locator("[data-builder-more] details[open]").count()
+        assert not download.get_by_role("link", name="Excel").is_visible()
+        download.locator("summary").focus()
+        page.keyboard.press("Enter")
+        download.get_by_role("link", name="Excel").wait_for()
+        revisions = page.locator("[data-plan-revisions]")
+        revisions.locator("summary").focus()
+        page.keyboard.press("Enter")
+        page.wait_for_function("() => !document.querySelector('[data-plan-download]').open")
+        assert revisions.get_attribute("open") is not None
+        # Plan against done draws its chart when its row opens (a closed row has no width).
+        trend = page.locator("[data-plan-trend-row]")
+        if trend.count():
+            trend.locator("summary").focus()
+            page.keyboard.press("Enter")
+            trend.locator(".planning-trend :is(canvas, svg)").first.wait_for()
+            assert revisions.get_attribute("open") is None
         assert not run_axe(page)
         # The calendar a few weeks on: the sessions there are planned, but can still change.
         later = (_next_monday(today) + timedelta(weeks=4, days=1)).isoformat()

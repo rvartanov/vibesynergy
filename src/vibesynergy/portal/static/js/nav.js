@@ -29,7 +29,7 @@ export const HOMES = [
     tabs: [
       tab("planning", N("Week"), "planning", PLANNING_SHARES),
       tab("schedule", N("Calendar"), "schedule"),
-      tab("season", N("Season"), "planning/season", PLANNING_SHARES),
+      tab("events", N("Events"), "planning/events", PLANNING_SHARES),
       tab("builder", N("Build a plan"), "planning/builder", PLANNING_SHARES),
     ],
   },
@@ -145,7 +145,7 @@ export function locate(name, args = []) {
     case "dashboard":
       return at("today", "dashboard");
     case "planning":
-      if (first === "season") return at("plan", "season");
+      if (first === "events" || first === "season") return at("plan", "events"); // Season moved (#247)
       if (first === "builder") return at("plan", "builder");
       if (first === "analysis") return at("training", "form"); // redirected to zones/form
       return at("plan", "planning");

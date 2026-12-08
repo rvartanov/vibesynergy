@@ -120,7 +120,7 @@ def test_role_choice_by_keyboard_brings_the_runner_trainings_in_as_events(runtim
         assert runsynergy.roles(runtime.engine) == {"athlete"}
         choice.scroll_into_view_if_needed()
         _clean(page, 375)
-        page.goto(f"{base}/#/planning/season")
+        page.goto(f"{base}/#/planning/events")
         card = page.locator("[data-race-events]")
         chip = card.locator(".from-runsynergy").first
         chip.wait_for()

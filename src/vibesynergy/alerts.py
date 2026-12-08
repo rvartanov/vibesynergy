@@ -618,7 +618,7 @@ def _plan_revisions(rt: Any, since: datetime | None) -> list[Alert]:
                 key,
                 "info",
                 plan_revision_text(r, tr),
-                plan_revision.season_link(r["id"]),
+                plan_revision.revision_link(r["id"]),
                 event=True,
                 kind="plan_revision",
                 dedupe=key,
