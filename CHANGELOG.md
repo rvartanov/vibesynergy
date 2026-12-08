@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Every workout, group training, training you give and race in the Calendar has a sport, right under its kind, with its icon in the calendar. The item and its workout always share the sport; changing it with a workout linked asks first, with Undo. A race's sport decides its distances (from the knowledge base); a multisport race has a format (triathlon, duathlon, aquathlon, swimrun or other), a standard or custom distance and legs you can edit and reorder. Triathlon and duathlon races become multisport races by themselves, and items without a sport take their workout's sport, else running (#424).
 - Calendar items and races open in one item sheet, like a phone calendar: ✕ closes, ✓ saves with Undo. Tap + or the chosen day to add one; a workout can be built on the spot, picked from the library or made by the AI coach. Plan → Events is now Races (races only, with + Race); other events live in the Calendar. "Other" is now a Note, with its own quiet look. Items from RunSynergy stay read only, also for the AI coach, but your notes and workout on them are yours. A new item is a Workout; times follow your region's clock; what you type survives a reload. The week's text in the Calendar is one closed bar (also at the start of every week in Overview), and "Are your workouts on your watch?" moved to Today (#424).
 
 - Plan check: a fixed moment that is a repeating event (a weekly group run, a training you

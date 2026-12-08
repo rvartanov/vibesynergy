@@ -421,8 +421,27 @@ Details: [SOURCES.md](SOURCES.md).
   watch), **Pick from the library** (a ready workout of the workout method) or **Let the AI
   coach make it** (the chat opens with the request written out, not sent); on a repeating
   item **Repeat the workout too** decides whether every date carries it or only the first. A
-  race has its distance (5, 10, 21.1, 42.2 km or another), priority **A/B/C** with one line
-  each and a goal time (may stay empty). Saving or deleting one date of a repeating item asks
+  race has its distance, priority **A/B/C** with one line each and a goal time (may stay
+  empty). **Sport** (#424 sport addendum) sits right under the kind for a Workout, Coaching a
+  session, Group training and a race (the other kinds have none; switching to one hides the
+  sport and workout, keeps them while the sheet is open and drops them on save): six chips
+  (Running, Trail, Cycling, Swimming, Strength, Multisport) and **More…** for the full list; a
+  sport picked there is the seventh chip from then on. A new item starts with the sport you
+  used last, marked "suggested". The item and its workout always have the same sport: the
+  library shows only that sport's workouts, and changing the sport with a workout linked asks
+  first (**Change nothing**, **Unlink the workout**, or **Let the AI coach make one** in the new
+  sport), with Undo. A race's sport decides its distance: the chips come from the KB article
+  `race-formats` (running 5, 10, 21.1 and 42.2 km; trail with the elevation gain; swimming
+  1500 or 3800 m in a pool or open water; cycling with an optional elevation gain), always
+  with **Other**. A **multisport** race has a **format** (Triathlon, Duathlon, Aquathlon,
+  Swimrun, Other), a **standard distance** (Sprint, Olympic, Middle, Full, or **Custom
+  distance** where you give each leg its distance) and its **legs**: edit their distances,
+  add and remove legs (at least two, Undo after a remove) and move them with **Up**/**Down**
+  (on a wide screen also Alt+↑/↓). The total goal time leads; a goal time per leg is under
+  Details and only a hint. Switching a race between multisport and one sport asks first when
+  it has legs. An item from RunSynergy keeps its sport read only. The calendar shows the
+  sport's icon before the title (its name for a screen reader); an item without a sport has
+  none. Saving or deleting one date of a repeating item asks
   **Only this one** or **This and all following**; a single item is deleted at once, with
   Undo. **An item from RunSynergy** keeps its source: title, time, kind and repeat are read
   only (changed in RunSynergy) and it cannot be deleted in VibeSynergy, also not through the

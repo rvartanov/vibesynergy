@@ -1219,6 +1219,38 @@ fieldset.item-row { border-left: 0; border-right: 0; border-bottom: 0; }
 .item-scope { position: sticky; bottom: 0; display: grid; gap: var(--space-1); padding: var(--space-3); border-radius: 14px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / 30%); }
 .item-scope p { margin: 0 0 var(--space-1); color: var(--secondary); text-align: center; }
 .btn.danger { color: var(--error); border-color: var(--error); }
+/* The sport and what it decides (#424 sport addendum): radio groups of 44 px chips; the
+   chosen one is filled and has a tick, so the choice never hangs on colour alone. */
+.item-radios { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.item-radios-wrap { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.item-radio { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; min-width: 44px; padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-m); background: var(--subtle); color: var(--ink); font: inherit; cursor: pointer; }
+.item-radio[aria-checked="true"] { background: var(--action); color: var(--on-action); font-weight: 600; }
+.item-radio-tick { display: none; }
+.item-radio[aria-checked="true"] .item-radio-tick { display: inline; }
+.item-radio:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.item-more-btn { background: var(--surface); border-color: var(--line); }
+.item-tag { display: inline-block; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; font-size: var(--type-secondary); font-weight: 400; }
+.item-all { display: grid; gap: var(--space-1); padding-top: var(--space-1); }
+.item-all-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5em, 1fr)); gap: var(--space-1); }
+.item-all-pick { min-height: 44px; justify-content: flex-start; text-align: left; }
+.sport-ic .ds-i { vertical-align: -2px; margin-right: 3px; }
+.item-said:empty { display: none; }
+.item-legs-head { display: flex; align-items: center; gap: var(--space-2); }
+.item-legs-head .btn { margin-left: auto; }
+.item-legs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.item-leg { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-height: 44px; padding: var(--space-1) 0; border-top: 1px solid var(--subtle); }
+.item-leg:first-child { border-top: 0; }
+.item-leg:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+.item-leg-name { flex: 1; min-width: 7em; }
+.item-leg-dist input { width: 6em; }
+.item-leg-tools { display: flex; flex-wrap: wrap; gap: var(--space-1); width: 100%; }
+.item-leg-tools .btn, .item-leg-add .btn, .item-ask .btn { min-height: 44px; }
+.item-leg-add { display: flex; flex-wrap: wrap; gap: var(--space-1); width: 100%; }
+.item-leg-goals summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.item-ask { position: sticky; bottom: 0; z-index: 1; display: grid; gap: var(--space-1); padding: var(--space-3); border-radius: 14px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / 30%); }
+.item-ask p { margin: 0 0 var(--space-1); }
+.item-ask [data-ask-choices] { display: grid; gap: var(--space-1); }
+@media (prefers-reduced-motion: no-preference) { .item-sport-fields, [data-sport-block] { transition: opacity 150ms; } }
 /* The "+" of the calendar: bottom right, above the phone's bottom bar. */
 .item-fab { position: fixed; right: var(--space-4); bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); z-index: 9; width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--action); color: var(--on-action); font-size: 1.9rem; line-height: 1; cursor: pointer; box-shadow: 0 4px 16px rgb(0 0 0 / 25%); }
 @media (max-width: 600px) { .item-fab { bottom: calc(57px + var(--space-3) + env(safe-area-inset-bottom, 0px)); } }

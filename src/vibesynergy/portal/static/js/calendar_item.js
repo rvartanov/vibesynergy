@@ -15,12 +15,19 @@
 // An item from RunSynergy keeps its source: its title, time, kind and repeat are read only
 // here and it cannot be deleted here; its notes and its workout are yours, never sent back
 // and never overwritten by a sync (the server keeps to the same rule).
+// The sport (#424 sport addendum, calendar_sport.js): a workout, group training, training you
+// give and a race have one, right under the kind; the item and its workout always have the
+// same sport, so changing it with a workout linked asks first (keep, unlink, or let the AI
+// coach make one in the new sport, with Undo). A race's sport decides its distances (from the
+// KB article race-formats) and, for multisport, its format and legs. A field a kind or sport
+// hides keeps its value while the sheet is open and is dropped on save.
 // Storage stays the race table and its API (races/…): phase d unifies it.
 import { get, post } from "./api.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
-import { ADJUST_KINDS, CODES, SESSION_SPORT_LABELS, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
+import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
 import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf, storedUnsaved } from "./dirty_forms.js";
 import { addDays, clockOfMinutes, esc, isNum, number, parseClock, shortDay } from "./format.js";
+import { hasSport, legGoalsHtml, legName, legsForSave, legsOf, pickRadio, raceSportHtml, readLegs, redrawSportChips, rememberSport, sportName, sportRowHtml, standardOf, suggestedSport, syncGroups } from "./calendar_sport.js";
 import { N, language, t } from "./i18n.js";
 
 /** The kinds of a calendar item in the order the picker shows them, and their names. The
@@ -55,7 +62,6 @@ const KIND_HINTS = {
   unavailable: N("Not available: you are not planned on these days."),
   other: N("Note: only in your calendar; it does nothing to your load or plan."),
 };
-const DISTANCES = [5, 10, 21.1, 42.2];
 const PRIORITY_HINTS = {
   A: N("A: your whole plan works towards it, with a taper before it."),
   B: N("B: an important race; your plan makes room for it."),
@@ -84,7 +90,7 @@ export function raceLine(item) {
 // The lists the form needs (kinds, sports, the workout sports), read once.
 let lists = null;
 function loadLists() {
-  lists ||= get("races").then((r) => r.data, () => ({ session_sports: Object.keys(SESSION_SPORT_LABELS) }));
+  lists ||= get("races").then((r) => r.data, () => ({}));
   return lists;
 }
 let library = null;
@@ -136,47 +142,21 @@ function repeatRowHtml(v, occurrence) {
     </div>`;
 }
 
-// The distance of a race: chips for the usual ones and Other. One small piece on its own:
-// the sport will decide the distances (and the legs of a multisport race), so this is the
-// part that gets replaced.
-function distanceFieldHtml(v) {
-  const km = isNum(v.distance_m) ? Math.round(v.distance_m / 10) / 100 : null;
-  const preset = DISTANCES.find((d) => km !== null && Math.abs(d - km) < 0.05);
-  const other = km !== null && preset === undefined;
-  const chips = DISTANCES.map((d) => `<label class="item-pick"><input type="radio" name="distance_pick" value="${d}"${preset === d ? " checked" : ""}><span>${esc(number(d, d % 1 ? 1 : 0))} km</span></label>`).join("");
-  return `<fieldset class="item-row item-big" data-distance-field><legend class="item-k">${esc(t("Distance"))}</legend>
-      <div class="item-picks">${chips}<label class="item-pick"><input type="radio" name="distance_pick" value="other"${other ? " checked" : ""}><span>${esc(t("Other distance"))}</span></label></div>
-      <label class="item-other" data-distance-other${other ? "" : " hidden"}><span>${esc(t("Distance (km)"))}</span> <input class="item-chip" name="distance_km" type="number" inputmode="decimal" min="0.1" max="1000" step="0.01" value="${esc(other ? String(km) : "")}"></label>
-    </fieldset>`;
-}
-
-function readDistance(form) {
-  const pick = form.querySelector('input[name="distance_pick"]:checked')?.value;
-  return pick === "other" ? form.elements.distance_km.value : pick || "";
-}
-
-// The Sport row's place, directly under the kind (#424: every item gets a sport; its own
-// design follows). Until then a race keeps its stored sport, running for a new one.
-function sportSlotHtml(v) {
-  return `<div data-sport-slot><input type="hidden" name="sport" value="${esc(v.sport || "run")}"></div>`;
-}
-
 function raceBlockHtml(v) {
   const priority = ["A", "B", "C"].map((p) => `<label class="item-pick item-priority"><input type="radio" name="priority" value="${p}"${v.priority === p ? " checked" : ""}><span>${p}</span></label>`).join("");
   return `<div class="item-block" data-race-only>
-      ${distanceFieldHtml(v)}
       <fieldset class="item-row item-big"><legend class="item-k">${esc(t("Priority"))}</legend>
         <div class="item-picks item-priorities">${priority}</div>
         <p class="item-eff" data-priority-hint>${esc(v.priority ? t(PRIORITY_HINTS[v.priority]) : t("Choose A, B or C."))}</p>
       </fieldset>
       <div class="item-row"><label class="item-k" for="item-goal">${esc(t("Goal time"))}</label><input class="item-chip" id="item-goal" name="goal_time" inputmode="numeric" placeholder="0:45:00" aria-describedby="item-goal-hint" value="${esc(v.goal_time || "")}"></div>
       <p class="item-eff item-pad" id="item-goal-hint">${esc(t("Hours, minutes and seconds, may stay empty."))}</p>
+      <div data-leg-goals-slot></div>
     </div>`;
 }
 
-function workoutBlockHtml(v, sports, { fromSource = false } = {}) {
+function workoutBlockHtml(v, { fromSource = false } = {}) {
   const session = v.session;
-  const sportOptions = options(sports.map((s) => [s, t(SESSION_SPORT_LABELS[s] || s)]), session?.sport || "run");
   const remove = session ? `<button class="btn small danger" type="button" data-workout-remove>${esc(fromSource ? t("Delete workout") : t("Remove workout"))}</button>` : "";
   return `<div class="item-block" data-event-only data-workout-box>
       <div class="item-row"><span class="item-k" id="item-workout-label">${esc(t("Workout"))}</span>
@@ -191,7 +171,7 @@ function workoutBlockHtml(v, sports, { fromSource = false } = {}) {
         <button class="btn" type="button" data-workout-mode="coach">${esc(t("Let the AI coach make it"))}</button>
       </div>
       <div class="item-more" data-workout-more hidden>
-        <div class="item-row"><label class="item-k" for="item-wsport">${esc(t("Sport"))}</label><select class="item-select" id="item-wsport" name="session_sport">${sportOptions}</select></div>
+        <p class="item-eff item-pad" data-workout-sport></p>
         <div class="item-row"><label class="item-k" for="item-wmin">${esc(t("Minutes"))}</label><input class="item-chip" id="item-wmin" name="session_minutes" type="number" inputmode="numeric" min="5" max="1440" step="5" value="${esc(String(session?.duration_min ?? 60))}"></div>
         <div class="item-row" data-mode-only="build"><label class="item-k" for="item-what">${esc(t("What it is"))}</label><input id="item-what" name="workout_what" maxlength="200" autocomplete="off" placeholder="${esc(t("easy run with the group"))}"></div>
         <div class="item-row" data-mode-only="library"><label class="item-k" for="item-template">${esc(t("Ready workout"))}</label><select class="item-select" id="item-template" name="template_id"><option value="">${esc(t("Loading…"))}</option></select></div>
@@ -201,7 +181,7 @@ function workoutBlockHtml(v, sports, { fromSource = false } = {}) {
     </div>`;
 }
 
-function sheetHtml(v, { isNew, race, fromSource, sessionSports }) {
+function sheetHtml(v, { isNew, race, fromSource, suggested }) {
   const occurrence = isOccurrence(v.id);
   const kind = race ? "race" : v.kind || "other";
   const allDay = !isNew && !v.start_time;
@@ -221,13 +201,14 @@ function sheetHtml(v, { isNew, race, fromSource, sessionSports }) {
     ? `<div class="item-row"><span class="item-ttl">${esc(v.name)}</span> <span class="chip from-runsynergy">${esc(t("From RunSynergy"))}</span></div>`
     : `<div class="item-row"><input class="item-ttl" name="name" maxlength="200" autocomplete="off" placeholder="${esc(t("Title"))}" aria-label="${esc(t("Title"))}" value="${esc(v.name || "")}"></div>`;
   const kindRow = fromSource
-    ? `<div class="item-row"><span class="item-k">${esc(t("Kind"))}</span><span class="item-v"><span class="item-dot" data-kind="${esc(kind)}"></span>${esc(kindLabel(kind))}</span></div>${sportSlotHtml(v)}`
+    ? `<div class="item-row"><span class="item-k">${esc(t("Kind"))}</span><span class="item-v"><span class="item-dot" data-kind="${esc(kind)}"></span>${esc(kindLabel(kind))}</span></div>`
     : `<div class="item-block item-kind" data-event-only><div class="item-row item-big"><label class="item-k" for="item-kind">${esc(t("Kind"))}</label>
         <span class="item-v"><span class="item-dot" data-kind-dot data-kind="${esc(v.kind || "other")}"></span><select class="item-select" id="item-kind" name="kind" aria-describedby="item-kind-hint">${options(ITEM_KINDS.map((k) => [k, kindLabel(k)]), v.kind || "other")}</select></span>
         <p class="item-eff" id="item-kind-hint">${esc(t(KIND_HINTS[v.kind || "other"]))}</p></div></div>
       <div class="item-block item-kind" data-race-only><div class="item-row item-big"><span class="item-k">${esc(t("Kind"))}</span>
         <span class="item-v"><span class="item-dot" data-kind="race"></span>${esc(t("Race"))}</span><p class="item-eff">${esc(t(KIND_HINTS.race))}</p></div></div>
-      ${sportSlotHtml(v)}`;
+`;
+  const sportRow = sportRowHtml(v, { race, fromSource, suggested });
   return `<form class="item-sheet-form" novalidate data-dirty-key="${UNSAVED}" data-hold-refresh data-item-form="${esc(v.id || "")}"${occurrence ? " data-occurrence" : ""}${fromSource ? " data-from-source" : ""} aria-labelledby="item-sheet-title">
     <div class="item-head">
       <button class="item-round" type="button" data-item-close aria-label="${esc(t("Close without saving"))}">✕</button>
@@ -247,11 +228,15 @@ function sheetHtml(v, { isNew, race, fromSource, sessionSports }) {
       <label class="item-row"><span class="item-k">${esc(t("All day"))}</span><input class="item-switch" type="checkbox" role="switch" name="all_day"${allDay ? " checked" : ""}></label>
       ${fromSource ? (v.repeat || v.series_repeat ? repeatRowHtml(v, true) : "") : repeatRowHtml(v, occurrence)}
     </div>
-    ${fromSource ? `<p class="item-eff item-pad">${esc(t("These come from RunSynergy and are changed there. This item cannot be deleted here."))}</p>` : ""}
-    ${race || isNew ? raceBlockHtml(v) : ""}
+    ${fromSource ? `<p class="item-eff item-pad">${esc(t("These come from RunSynergy and are changed there, its sport too. This item cannot be deleted here."))}</p>` : ""}
     <div class="item-block"><div class="item-row"><label class="item-k" for="item-location">${esc(t("Location"))}</label><input id="item-location" name="location" maxlength="200" placeholder="${esc(t("Add"))}" value="${esc(v.location || "")}"${lock}></div></div>
     ${fromSource ? "" : kindRow}
-    ${race && !isNew ? "" : workoutBlockHtml(v, sessionSports, { fromSource })}
+    <p class="item-eff item-pad item-said" data-kind-said aria-live="polite"></p>
+    ${sportRow}
+    <div class="item-block item-sport-fields" data-sport-fields></div>
+    <div class="item-ask" data-sport-ask role="group" aria-labelledby="item-ask-text" hidden><p id="item-ask-text" data-ask-text></p><div data-ask-choices></div></div>
+    ${race || isNew ? raceBlockHtml(v) : ""}
+    ${race && !isNew ? "" : workoutBlockHtml(v, { fromSource })}
     <div class="item-block">
       <div class="item-row item-big"><label class="item-k" for="item-notes">${esc(t("Notes"))}</label><textarea id="item-notes" name="notes" rows="2" maxlength="2000">${esc(v.notes || "")}</textarea></div>
       <div class="item-row"><label class="item-k" for="item-url">${esc(t("Link"))}</label><input id="item-url" name="url" type="url" maxlength="500" placeholder="https://" value="${esc(v.url || "")}"${lock}></div>
@@ -292,14 +277,16 @@ function sync(form) {
     more.hidden = !every.value;
     form.querySelector("[data-repeat-until]").hidden = form.querySelector('input[name="repeat_ends"]:checked')?.value !== "on";
   }
-  const pick = form.querySelector('input[name="distance_pick"]:checked')?.value;
-  const other = form.querySelector("[data-distance-other]");
-  if (other) other.hidden = pick !== "other";
+  // Only a workout, group training, training given and race have a sport and a workout
+  // (board 6): the whole block goes, its values stay until the sheet is saved.
+  const sporty = hasSport(kind);
+  for (const el of form.querySelectorAll("[data-sport-block], [data-sport-fields]")) el.hidden = !sporty || (el.matches("[data-sport-fields]") && !el.childElementCount);
+  syncGroups(form);
   const priority = form.querySelector('input[name="priority"]:checked')?.value;
   const priorityHint = form.querySelector("[data-priority-hint]");
   if (priorityHint) priorityHint.textContent = priority ? t(PRIORITY_HINTS[priority]) : t("Choose A, B or C.");
   const box = form.querySelector("[data-workout-box]");
-  if (box && !race) box.hidden = kind === "unavailable" || kind === "other";
+  if (box && !race) box.hidden = !sporty;
   // A Workout item is about its workout: the row stands out, and without one yet it says so
   // and shows the three ways to add it at once.
   if (box) {
@@ -326,6 +313,42 @@ function readRepeat(form) {
   const days = chipValues(form, "repeat_days").map((i) => CODES[Number(i)]);
   const until = form.querySelector('input[name="repeat_ends"]:checked')?.value === "on" ? form.elements.repeat_until.value || null : null;
   return { freq: "WEEKLY", interval: Number(every), byday: days, until };
+}
+
+// The values of the sport's fields while the sheet is open, per form (they stay when the
+// sport or kind changes and back; board 6).
+const STATE = new WeakMap();
+
+// What the sport fields hold, from the form into the sheet's state.
+function readSportInputs(form, st) {
+  const el = form.elements;
+  if (el.distance_pick) st.distancePick = el.distance_pick.value;
+  if (el.distance_km) st.otherKm = el.distance_km.value;
+  if (el.elevation_m) st.elevation_m = el.elevation_m.value;
+  if (el.water) st.water = el.water.value;
+  if (el.goal_time) st.goal_time = el.goal_time.value;
+  readLegs(form, st);
+}
+
+// The sport's fields in the race API's shape: a race's distance, climb and water, or its
+// format and legs; a brick's legs. Fields the sport has not are sent empty (dropped).
+function sportValues(form, race) {
+  const st = STATE.get(form);
+  const sport = form.elements.sport?.value || "";
+  if (!st) return { values: {} };
+  readSportInputs(form, st);
+  if (sport === "multisport") {
+    const { legs, problem } = legsForSave(st);
+    if (problem) return { problem };
+    const values = { legs: legs.length ? legs : "" };
+    return { values: race ? { ...values, format: st.format || "other", distance_km: "", elevation_m: "", water: "" } : values };
+  }
+  if (!race) return { values: { legs: "" } };
+  const rules = st.kb?.sports?.[sport] || {};
+  const pick = st.distancePick || "";
+  const distance = pick === "other" ? st.otherKm || "" : pick ? String(Number(pick) / 1000) : st.distance_m != null && !rules.presets_m?.length ? String(st.distance_m / 1000) : "";
+  if (distance && !(Number(String(distance).replace(",", ".")) > 0)) return { problem: t("Give the distance in km, for example 10.") };
+  return { values: { distance_km: distance, elevation_m: rules.elevation ? st.elevation_m ?? "" : "", water: rules.water ? st.water || "pool" : "", format: "", legs: "" } };
 }
 
 // The form's values in the race API's shape, or a problem to show.
@@ -359,9 +382,13 @@ function read(form, item) {
       v.duration_min = minutes;
     } else v.duration_min = "";
   }
+  const sport = form.elements.sport?.value || "";
+  const fields = sportValues(form, race);
+  if (fields.problem) return { problem: fields.problem };
   if (race) {
-    v.distance_km = readDistance(form);
-    v.sport = form.elements.sport.value;
+    Object.assign(v, fields.values);
+    v.sport = sport;
+    if (!v.sport) return { problem: t("Choose a sport.") };
     v.priority = form.querySelector('input[name="priority"]:checked')?.value || "";
     v.goal_time = form.elements.goal_time.value.trim();
     if (v.goal_time && !/^\d{1,3}:[0-5]\d:[0-5]\d$/.test(v.goal_time)) return { problem: t("Hours, minutes and seconds, for example 3:30:00.") };
@@ -379,9 +406,17 @@ function read(form, item) {
     if (!(minutes >= 5)) return { problem: t("Give the workout its minutes.") };
     if (mode === "build" && !form.elements.workout_what.value.trim()) return { problem: t("Say in one line what the workout is.") };
     if (mode === "library" && !form.elements.template_id.value) return { problem: t("Pick a ready workout.") };
-    v.session = { sport: form.elements.session_sport.value, duration_min: minutes };
+    v.session = { sport, duration_min: minutes };
   }
-  if (v.kind === "unavailable" || v.kind === "other") v.session = {};
+  if (hasSport(v.kind)) {
+    v.sport = sport;
+    v.legs = fields.values.legs ?? "";
+  } else {
+    // A kind without a sport: what the sport row held is dropped on save (board 6).
+    v.sport = "";
+    v.legs = "";
+    v.session = {};
+  }
   return { values: v };
 }
 
@@ -418,6 +453,10 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     item.duration_min = 60;
   }
   const fromSource = Boolean(item.runsynergy);
+  // A new one starts with the sport used last, "suggested" until one is picked (board 1).
+  const suggested = isNew && !item.sport;
+  if (suggested) item.sport = suggestedSport(isRace);
+  const kb = listsNow.race_formats || {};
   // Two quick opens: the first one stays, never two sheets at once.
   if (document.querySelector("dialog.item-sheet[open]")) return;
   // On a wide screen the sheet is a side panel that leaves the calendar usable (board 7); on
@@ -426,24 +465,62 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
   const dialog = document.createElement("dialog");
   dialog.className = panel ? "item-sheet item-panel" : "item-sheet";
   dialog.setAttribute("aria-labelledby", "item-sheet-title");
-  dialog.innerHTML = sheetHtml(item, { isNew, race: isRace, fromSource, sessionSports: listsNow.session_sports || Object.keys(SESSION_SPORT_LABELS) });
+  dialog.innerHTML = sheetHtml(item, { isNew, race: isRace, fromSource, suggested });
   document.body.append(dialog);
   const form = dialog.querySelector("form");
   form.dataset.race = isRace ? "1" : "";
   if (item.session) form.dataset.hasSession = "1";
+  const st = {
+    kb,
+    sport: item.sport || "",
+    suggested,
+    distance_m: isNum(item.distance_m) ? item.distance_m : null,
+    elevation_m: item.elevation_m ?? "",
+    water: item.water || "",
+    format: item.format || "",
+    legs: (item.legs || []).map((l) => ({ ...l })),
+    goal_time: item.goal_time || "",
+  };
+  st.standard = st.legs.length ? standardOf(kb, st.format, st.legs) || "custom" : "";
+  if (restore?.sport) Object.assign(st, restore.sport, { kb });
+  STATE.set(form, st);
   let dirty = false;
   if (restore?.snapshot) {
     fillForm(form, restore.snapshot);
     if (restore.repeatTouched) form.dataset.repeatTouched = "1";
     dirty = true;
   }
-  sync(form);
+  let kindNow = isRace ? "race" : item.kind || "other";
+  // The fields the sport decides, drawn again when the sport, format or legs change.
+  const drawSport = () => {
+    const race = form.dataset.race === "1";
+    readSportInputs(form, st);
+    st.sport = form.elements.sport?.value || "";
+    const box = form.querySelector("[data-sport-fields]");
+    box.innerHTML = fromSource ? "" : raceSportHtml(st, kb, { race });
+    const slot = form.querySelector("[data-leg-goals-slot]");
+    if (slot) slot.innerHTML = race && st.sport === "multisport" ? legGoalsHtml(st) : "";
+    workoutSportLine();
+    sync(form);
+  };
+  // The workout's sport is the item's (board 2): one line says so; the library shows only it.
+  const workoutSportLine = () => {
+    const line = form.querySelector("[data-workout-sport]");
+    if (!line) return;
+    const name = sportName(form.elements.sport?.value || "run");
+    line.textContent = form.dataset.workoutMode === "library"
+      ? t("You only see workouts for {sport}. For another sport, change the item's sport first.", { sport: name })
+      : t("The workout's sport is the item's: {sport}.", { sport: name });
+  };
+  drawSport();
   // What you type stays in this tab until you save or close, and comes back after a reload.
   const opened = { id: item.id || null, date: item.date, race: isRace, fixedType: Boolean(fixedType), draft };
   const remember = () => {
     dirty = true;
     markDirty(UNSAVED);
-    keepUnsaved(UNSAVED, { opened, snapshot: snapshotOf(form), repeatTouched: Boolean(form.dataset.repeatTouched), workoutMode: form.dataset.workoutMode || "" });
+    readSportInputs(form, st);
+    const { kb: _kb, ...sport } = st;
+    keepUnsaved(UNSAVED, { opened, snapshot: snapshotOf(form), repeatTouched: Boolean(form.dataset.repeatTouched), workoutMode: form.dataset.workoutMode || "", sport });
   };
   // Gone at once, not in the dialog's close event: that event comes in a later task, at
   // times after the next sheet has opened, and its focus move would pull focus out of it.
@@ -507,7 +584,34 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     remember();
   });
   form.addEventListener("change", (event) => {
-    if (event.target.closest("[data-repeat-more]") || event.target.name === "repeat_every") form.dataset.repeatTouched = "1";
+    const name = event.target.name;
+    if (name === "sport" && !fromSource) return onSport(event.target.value);
+    if (name === "kind") onKind(event.target.value);
+    if (name === "item_type") onType();
+    if (name === "race_format") onFormat(event.target.value);
+    if (name === "race_standard") onStandard(event.target.value);
+    if (name === "distance_pick" || name === "water") {
+      readSportInputs(form, st);
+      const other = form.querySelector("[data-distance-other]");
+      if (other) other.hidden = form.elements.distance_pick?.value !== "other";
+      if (!other?.hidden && name === "distance_pick") form.elements.distance_km?.focus();
+    }
+    if (event.target.matches("[data-leg-distance]")) {
+      readLegs(form, st);
+      if (st.standard !== "custom") st.standard = standardOf(kb, st.format, st.legs) || "";
+      drawSport();
+      form.querySelector(`[data-leg-distance="${event.target.dataset.legDistance}"]`)?.focus();
+    }
+    if (event.target.matches("[data-leg-goal]") || name === "goal_time") {
+      readSportInputs(form, st);
+      const hint = form.querySelector("[data-leg-goal-hint]");
+      if (hint) {
+        const fresh = document.createElement("div");
+        fresh.innerHTML = legGoalsHtml(st);
+        hint.textContent = fresh.querySelector("[data-leg-goal-hint]")?.textContent || "";
+      }
+    }
+    if (event.target.closest("[data-repeat-more]") || name === "repeat_every") form.dataset.repeatTouched = "1";
     if (event.target.name === "date" && form.elements.end_day.value < form.elements.date.value) form.elements.end_day.value = form.elements.date.value;
     changedSome();
     sync(form);
@@ -525,10 +629,205 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     remember();
     if (mode === "library") {
       const select = form.elements.template_id;
-      const found = await loadLibrary();
-      select.innerHTML = options([["", found.length ? t("Choose…") : t("No ready workouts")], ...found.map((w) => [w.id, w.name])], "");
+      await fillLibrary();
       select.focus();
-    } else form.elements.session_sport.focus();
+    } else form.elements.session_minutes.focus();
+  }
+
+  // The ready workouts of the item's sport only (board 2).
+  async function fillLibrary() {
+    const select = form.elements.template_id;
+    const sport = form.elements.sport?.value || "run";
+    const found = (await loadLibrary()).filter((w) => w.sport === sport);
+    select.innerHTML = options([["", found.length ? t("Choose…") : t("No ready workouts for {sport}", { sport: sportName(sport) })], ...found.map((w) => [w.id, w.name])], "");
+    workoutSportLine();
+  }
+
+  // One short question in the sheet, its safe choice first (boards 2 and 6).
+  const askBox = form.querySelector("[data-sport-ask]");
+  let answers = {};
+  function ask(text, choices) {
+    askBox.querySelector("[data-ask-text]").textContent = text;
+    answers = Object.fromEntries(choices.map((c, i) => [String(i), c.then]));
+    askBox.querySelector("[data-ask-choices]").innerHTML = choices.map((c, i) => `<button class="btn${i ? "" : " primary"}" type="button" data-ask="${i}">${esc(c.label)}</button>`).join("");
+    askBox.hidden = false;
+    askBox.querySelector("button").focus();
+  }
+  function answer(key) {
+    askBox.hidden = true;
+    const then = answers[key];
+    answers = {};
+    then?.();
+  }
+  // A line with Undo after a change of sport (board 2).
+  let undoSport = null;
+  function said(text) {
+    const box = form.querySelector("[data-kind-said]");
+    box.innerHTML = `${esc(text)}${undoSport ? ` <button class="btn small" type="button" data-sport-undo>${esc(t("Undo"))}</button>` : ""}`;
+  }
+  const linkedWorkout = () => (form.dataset.hasSession && !form.dataset.workoutRemoved) || form.dataset.workoutMode;
+  const workoutName = () => (form.dataset.workoutMode ? form.querySelector("[data-workout-shown]").textContent : sessionText(item.session));
+
+  function setSport(next, { dropLegs = false } = {}) {
+    readSportInputs(form, st);
+    form.elements.sport.value = next;
+    st.sport = next;
+    if (st.suggested) {
+      st.suggested = false;
+      form.querySelector("[data-sport-hint]")?.setAttribute("hidden", "");
+    }
+    if (dropLegs) Object.assign(st, { legs: [], format: "", standard: "" });
+    if (next === "multisport" && !st.legs.length && form.dataset.race !== "1") st.legs = [{ sport: "ride", distance_m: null }, { sport: "run", distance_m: null }];
+    redrawSportChips(form, { race: form.dataset.race === "1", seventh: next });
+    drawSport();
+    if (form.dataset.workoutMode === "library") fillLibrary();
+    form.querySelector(`[data-group="sport"] [data-radio="${next}"]`)?.focus();
+    changedSome();
+    remember();
+  }
+
+  function onSport(next) {
+    const prev = st.sport;
+    if (next === prev) return;
+    form.elements.sport.value = prev; // nothing changes before the question is answered
+    syncGroups(form);
+    const race = form.dataset.race === "1";
+    const keep = { label: t("Change nothing, keep {sport}", { sport: sportName(prev) }), then: () => form.querySelector(`[data-group="sport"] [data-radio="${prev}"]`)?.focus() };
+    const before = { sport: prev, st: structuredClone({ ...st, kb: null }), removed: form.dataset.workoutRemoved || "", mode: form.dataset.workoutMode || "", shown: form.querySelector("[data-workout-shown]")?.textContent };
+    const done = (text) => {
+      undoSport = before;
+      said(text);
+    };
+    if (race && prev === "multisport" && st.legs.length) {
+      return ask(t("Switch to {sport}? The legs of this race are dropped.", { sport: sportName(next) }), [
+        keep,
+        { label: t("Switch to {sport} and drop the legs", { sport: sportName(next) }), then: () => (setSport(next, { dropLegs: true }), done(t("Sport changed to {sport}.", { sport: sportName(next) }))) },
+      ]);
+    }
+    if (!race && linkedWorkout()) {
+      return ask(t('The workout "{workout}" belongs to {old}. What do you want to do with the sport {sport}?', { workout: workoutName(), old: sportName(prev), sport: sportName(next) }), [
+        keep,
+        {
+          label: t("Unlink the workout and choose {sport}", { sport: sportName(next) }),
+          then: () => {
+            unlinkWorkout();
+            setSport(next);
+            done(t("Sport changed to {sport}; the workout is unlinked and stays in the library.", { sport: sportName(next) }));
+          },
+        },
+        {
+          label: t("Let the AI coach make a workout for {sport}", { sport: sportName(next) }),
+          then: async () => {
+            setSport(next);
+            await chooseMode("coach");
+            done(t("Sport changed to {sport}. The AI coach keeps the length and the aim; you can still change the result.", { sport: sportName(next) }));
+          },
+        },
+      ]);
+    }
+    setSport(next);
+  }
+
+  function unlinkWorkout() {
+    form.dataset.workoutRemoved = "1";
+    delete form.dataset.workoutMode;
+    form.querySelector("[data-workout-shown]").textContent = t("None");
+    form.querySelector("[data-workout-remove]")?.closest(".item-row").remove();
+    form.querySelector("[data-workout-more]").hidden = true;
+  }
+
+  function undoSportChange() {
+    const b = undoSport;
+    if (!b) return;
+    undoSport = null;
+    Object.assign(st, b.st, { kb });
+    form.elements.sport.value = b.sport;
+    if (b.removed) form.dataset.workoutRemoved = b.removed;
+    else delete form.dataset.workoutRemoved;
+    if (b.mode) form.dataset.workoutMode = b.mode;
+    else delete form.dataset.workoutMode;
+    form.querySelector("[data-workout-shown]").textContent = b.shown;
+    form.querySelector("[data-workout-more]").hidden = !b.mode;
+    redrawSportChips(form, { race: form.dataset.race === "1" });
+    drawSport();
+    said(t("Sport is {sport} again.", { sport: sportName(b.sport) }));
+    form.querySelector(`[data-group="sport"] [data-radio="${b.sport}"]`)?.focus();
+  }
+
+  // A kind without a sport hides the sport and the workout (board 6); with a workout
+  // linked, one question first.
+  function onKind(next) {
+    const prev = kindNow;
+    if (hasSport(prev) && !hasSport(next) && linkedWorkout()) {
+      form.elements.kind.value = prev;
+      sync(form);
+      ask(t('"{kind}" has no workout. What do we do with "{workout}"?', { kind: kindLabel(next), workout: workoutName() }), [
+        { label: t("Change nothing, keep {kind}", { kind: kindLabel(prev) }), then: () => form.elements.kind.focus() },
+        {
+          label: t("Unlink the workout and change the kind"),
+          then: () => {
+            unlinkWorkout();
+            form.elements.kind.value = next;
+            onKind(next);
+            sync(form);
+            form.elements.kind.focus();
+          },
+        },
+      ]);
+      return;
+    }
+    kindNow = next;
+    const box = form.querySelector("[data-kind-said]");
+    undoSport = null;
+    if (hasSport(prev) && !hasSport(next)) box.textContent = t("Sport and Workout are hidden for this kind. Switch back and they are there again.");
+    else box.textContent = "";
+  }
+
+  // A new one switched between item and race: a race has no strength or yoga.
+  function onType() {
+    const race = form.elements.item_type?.value === "race";
+    form.dataset.race = race ? "1" : "";
+    if (race && ["strength", "yoga"].includes(form.elements.sport.value)) form.elements.sport.value = suggestedSport(true);
+    redrawSportChips(form, { race, suggested: st.suggested });
+    drawSport();
+  }
+
+  function onFormat(format) {
+    readSportInputs(form, st);
+    st.format = format;
+    const standards = Object.keys(kb.formats?.[format]?.standards || {});
+    st.standard = standards.includes("olympic") ? "olympic" : standards[0] || "";
+    st.legs = legsOf(kb, format, st.standard) || st.legs;
+    st.editLegs = false;
+    drawSport();
+    form.querySelector('[data-group="race_format"] [aria-checked="true"]')?.focus();
+  }
+
+  function onStandard(standard) {
+    readSportInputs(form, st);
+    st.standard = standard;
+    st.legs = legsOf(kb, st.format, standard) || st.legs;
+    if (standard === "custom") st.editLegs = true;
+    drawSport();
+    form.querySelector('[data-group="race_standard"] [aria-checked="true"]')?.focus();
+  }
+
+  // The legs: move, remove (with Undo), add; Alt+↑/↓ on a wide screen moves the leg in focus.
+  let removedLeg = null;
+  function legsChanged(focus) {
+    st.standard = st.standard === "custom" ? "custom" : standardOf(kb, st.format, st.legs) || "";
+    drawSport();
+    changedSome();
+    remember();
+    if (focus) form.querySelector(focus)?.focus();
+  }
+  function moveLeg(i, by) {
+    readSportInputs(form, st);
+    const j = i + by;
+    if (j < 0 || j >= st.legs.length) return;
+    [st.legs[i], st.legs[j]] = [st.legs[j], st.legs[i]];
+    legsChanged(`[data-leg="${j}"] [data-leg-${by < 0 ? "up" : "down"}="${j}"]:not(:disabled), [data-leg="${j}"]`);
+    said(t("{leg} is now number {n}.", { leg: legName(st.legs, j), n: j + 1 }));
   }
 
   function askScope(deleting) {
@@ -571,6 +870,7 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
       return fail(problem || serverProblem(error));
     }
     const saved = reply.data.race || {};
+    rememberSport(saved.kind === "race", saved.sport);
     let said = t("Saved: {name}.", { name: saved.name || values.name });
     if (mode && saved.id) said = await addWorkout(saved, values, { mode, workoutOnce, said });
     await finish(said, saved, reply.data.audit_id);
@@ -616,8 +916,10 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
       changedSome();
       return;
     }
+    if (pickRadio(event)) return;
     const button = event.target.closest("button");
     if (!button) return;
+    if (await sportClick(button)) return;
     if (button.matches("[data-item-close]")) dialog.leave();
     else if (button.matches("[data-item-leave-yes]")) close();
     else if (button.matches("[data-item-leave-no]")) {
@@ -633,11 +935,7 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
       if (!box.hidden) box.querySelector("button").focus();
     } else if (button.dataset.workoutMode) await chooseMode(button.dataset.workoutMode);
     else if (button.matches("[data-workout-remove]")) {
-      form.dataset.workoutRemoved = "1";
-      delete form.dataset.workoutMode;
-      form.querySelector("[data-workout-shown]").textContent = t("None");
-      button.closest(".item-row").remove();
-      form.querySelector("[data-workout-more]").hidden = true;
+      unlinkWorkout();
       changedSome();
       form.querySelector("[data-workout-add]").focus();
     } else if (button.dataset.scopePick !== undefined) {
@@ -651,6 +949,68 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
       }
       if (deleting) await remove(scope);
       else await save(scope);
+    }
+  });
+  // The sport's own buttons: More…, a sport from the full list, the question's answers,
+  // Undo, and the legs. True when the click was one of them.
+  async function sportClick(button) {
+    const d = button.dataset;
+    if (d.sportMore !== undefined) {
+      const all = form.querySelector("[data-sport-all]");
+      all.hidden = !all.hidden;
+      button.setAttribute("aria-expanded", String(!all.hidden));
+      if (!all.hidden) all.querySelector("button:not([hidden])")?.focus();
+    } else if (d.sportPick) {
+      form.querySelector("[data-sport-all]").hidden = true;
+      form.elements.sport.value = st.sport;
+      onSport(d.sportPick);
+    } else if (d.ask !== undefined) answer(d.ask);
+    else if (button.matches("[data-sport-undo]")) undoSportChange();
+    else if (d.legUp || d.legDown) moveLeg(Number(d.legUp ?? d.legDown), d.legUp ? -1 : 1);
+    else if (d.legRemove) {
+      readSportInputs(form, st);
+      const i = Number(d.legRemove);
+      const name = legName(st.legs, i);
+      removedLeg = { at: i, leg: st.legs[i], standard: st.standard };
+      st.legs.splice(i, 1);
+      legsChanged(`[data-leg="${Math.min(i, st.legs.length - 1)}"]`);
+      const box = form.querySelector("[data-kind-said]");
+      box.innerHTML = `${esc(t("Removed: {leg}.", { leg: name }))} <button class="btn small" type="button" data-leg-undo>${esc(t("Undo"))}</button>`;
+    } else if (button.matches("[data-leg-undo]")) {
+      if (removedLeg) {
+        readSportInputs(form, st);
+        st.legs.splice(removedLeg.at, 0, removedLeg.leg);
+        st.standard = removedLeg.standard;
+        const at = removedLeg.at;
+        removedLeg = null;
+        legsChanged(`[data-leg="${at}"]`);
+        form.querySelector("[data-kind-said]").textContent = "";
+      }
+    } else if (button.matches("[data-leg-add]")) {
+      const box = form.querySelector("[data-leg-choices]");
+      box.hidden = !box.hidden;
+      button.setAttribute("aria-expanded", String(!box.hidden));
+      if (!box.hidden) box.querySelector("button")?.focus();
+    } else if (d.legNew) {
+      readSportInputs(form, st);
+      st.legs.push({ sport: d.legNew, distance_m: null, goal_time: null });
+      st.editLegs = true;
+      legsChanged(`[data-leg="${st.legs.length - 1}"] input, [data-leg="${st.legs.length - 1}"]`);
+    } else if (button.matches("[data-legs-edit]")) {
+      readSportInputs(form, st);
+      st.editLegs = !(st.editLegs || false);
+      drawSport();
+      form.querySelector("[data-legs-edit]")?.focus();
+    } else return false;
+    return true;
+  }
+  dialog.addEventListener("keydown", (event) => {
+    if (pickRadio(event)) return;
+    // Alt+↑/↓ with the focus in a leg moves it (board 5).
+    const leg = event.target.closest?.("[data-leg]");
+    if (leg && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      moveLeg(Number(leg.dataset.leg), event.key === "ArrowUp" ? -1 : 1);
     }
   });
   form.addEventListener("submit", async (event) => {

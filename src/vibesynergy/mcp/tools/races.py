@@ -376,7 +376,9 @@ def register(kit: ToolKit) -> None:
         ahead without end), each with its own id (series@date) to change or delete that
         date with a scope. Each event has effect (blocks_day, counts_as_load, load,
         hard_day, day_after, duration_min; from the KB article event-kinds) and, with a
-        workout, session (sport, duration_min, state empty or filled with its session_id)."""
+        workout, session (sport, duration_min, state empty or filled with its session_id).
+        A multisport race has format, legs and standard (the KB race-formats distance its
+        legs are, None when custom)."""
         first = _date(start) if start else today()
         last = _date(end) if end else None
         from vibesynergy.query import race_events

@@ -157,7 +157,7 @@ def test_race_from_races_tab_and_wide_panel(runtime):
         assert sheet.locator("select[name=repeat_every]").is_hidden()
         sheet.locator("input[name=name]").fill("Oudejaarsrun")
         sheet.locator("input[name=date]").fill((_today(runtime) + timedelta(days=20)).isoformat())
-        sheet.locator(".item-pick", has_text="10 km").click()
+        sheet.get_by_role("radio", name="10 km", exact=True).click()
         sheet.locator(".item-priority", has_text="B").click()
         assert "B:" in sheet.locator("[data-priority-hint]").inner_text()
         sheet.locator("input[name=goal_time]").fill("0:45:00")

@@ -30,6 +30,7 @@ import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
 import { bindAskSteps } from "../garmin_watch.js";
 import { groupWaitingHtml } from "../group_training.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
+import { sportIconHtml } from "../calendar_sport.js";
 
 // The item sheet (#424 phase b): after a save or delete the calendar draws itself again.
 function reloadCalendar() {
@@ -98,10 +99,11 @@ function km(m) {
 // One entry per session: planned sessions that were done count as done. Each has what the
 // cell can write next to its bar: a title, the time and the distance.
 function bars(day, races, events = []) {
-  const out = races.filter((r) => r.date === day.date).map((r) => ({ state: "race", sport: "other", title: r.title || t("Race") }));
+  // A race or item with a sport shows its icon before the title (#424 sport addendum).
+  const out = races.filter((r) => r.date === day.date).map((r) => ({ state: "race", sport: "other", icon: r.sport, title: r.title || t("Race") }));
   // Calendar items (#424 phase b): a bar in their kind's colour; a note is quieter (outlined,
   // with a note icon) because it does nothing to load or plan.
-  for (const e of eventsOn(day, { events })) out.push({ state: "event", kind: e.kind || "other", sport: "other", title: e.title });
+  for (const e of eventsOn(day, { events })) out.push({ state: "event", kind: e.kind || "other", sport: "other", icon: e.sport, title: e.title });
   for (const p of day.planned) {
     const state = p.status === "done" || p.status === "changed" ? "done" : p.status === "missed" ? "missed" : "planned";
     const did = (p.done || [])[0];
@@ -124,7 +126,7 @@ function itemHtml(b) {
   const tip = [b.title, time, dist, t(b.tentative ? TENTATIVE : STATE_WORD[b.state])].filter(Boolean).join(" · ");
   const mark = b.tentative ? " data-tentative" : "";
   const kind = b.kind ? ` data-kind="${esc(b.kind)}"` : "";
-  const icon = b.kind === "other" ? NOTE_ICON : "";
+  const icon = b.kind === "other" ? NOTE_ICON : sportIconHtml(b.icon);
   return `<span class="sched-item" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind} title="${esc(tip)}"><span class="sched-bar" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind}${mark}></span><span class="sched-title">${icon}${esc(b.title)}</span>${time || dist ? `<span class="sched-meta">${esc(time)}${time && dist ? `<span class="sched-dist"> · ${esc(dist)}</span>` : esc(dist)}</span>` : ""}</span>`;
 }
 
@@ -231,8 +233,8 @@ function isRest(day, data) {
 function dayBodyHtml(day, { data, canEdit = false }) {
   // A race or calendar item opens its sheet (#424 phase b), a date of a repeating one as
   // that date; a note looks quieter, an item from RunSynergy says so.
-  const eventLink = (id, cls, text, { kind = "", from = false } = {}) => {
-    const icon = kind === "other" ? NOTE_ICON : "";
+  const eventLink = (id, cls, text, { kind = "", from = false, sport = "" } = {}) => {
+    const icon = kind === "other" ? NOTE_ICON : sportIconHtml(sport);
     const source = from ? ` <span class="sub">${esc(t("From RunSynergy"))}</span>` : "";
     const data = kind ? ` data-kind="${esc(kind)}"` : "";
     return id && canEdit
@@ -240,8 +242,8 @@ function dayBodyHtml(day, { data, canEdit = false }) {
       : `<p><span class="${cls}"${data}>${icon}${esc(text)}</span>${source}</p>`;
   };
   const races = [
-    ...racesOn(day, data).map((r) => eventLink(r.id, "chip race", r.priority ? `${r.priority} · ${r.title}` : r.title)),
-    ...eventsOn(day, data).map((e) => eventLink(e.id, "chip cal-item", [e.start_time, e.title].filter(Boolean).join(" "), { kind: e.kind || "other", from: e.runsynergy })),
+    ...racesOn(day, data).map((r) => eventLink(r.id, "chip race", r.priority ? `${r.priority} · ${r.title}` : r.title, { sport: r.sport })),
+    ...eventsOn(day, data).map((e) => eventLink(e.id, "chip cal-item", [e.start_time, e.title].filter(Boolean).join(" "), { kind: e.kind || "other", from: e.runsynergy, sport: e.sport })),
   ].join("");
   // A planned session that was done shows once: the activity, with what was planned.
   // A multisport is one holder with its parts inside; a part keeps what was planned.

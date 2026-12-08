@@ -10,8 +10,9 @@ The KB article ``race-formats`` holds one fenced ``toml`` block (like ``event-ki
 - ``[legs] add``: the legs "Add a leg" offers.
 
 The names of sports, formats and legs are the vocabulary of ``item_sports``; a value the
-article has in another shape or for an unknown name is left out, never guessed. There is no
-seed in code: without the article every list is empty and the sheet shows a free distance.
+article has in another shape or for an unknown name is left out, never guessed. An install
+without the article reads the product seed (``docs/kb``); without either every list is empty
+and the sheet shows a free distance.
 """
 
 from __future__ import annotations
@@ -62,18 +63,33 @@ def parse(body_md: str) -> dict[str, Any]:
     return {"sports": sports, "formats": formats, "leg_sports": add}
 
 
+def _seed_body() -> str | None:
+    from vibesynergy.query import kb_seeds
+
+    try:
+        return next((s.body_md for s in kb_seeds.load() if s.slug == SLUG), None)
+    except kb_seeds.SeedError:
+        return None
+
+
 def load(engine: Engine | None) -> dict[str, Any]:
-    """The article's values plus ``_version`` (None and empty lists without the article)."""
+    """The article's values plus ``_version``: the install's article when it is there, else
+    its product seed (``_version`` "seed"; an install that has not synced the KB yet), else
+    empty lists."""
     from vibesynergy.store.schema import kb_article
 
-    empty = {"sports": {}, "formats": {}, "leg_sports": [], "_version": None}
-    if engine is None:
-        return empty
-    with engine.connect() as conn:
-        row = conn.execute(select(kb_article).where(kb_article.c.slug == SLUG)).mappings().first()
-    if row is None or row["status"] != "active":
-        return empty
-    return {**parse(row["body_md"]), "_version": row["version"]}
+    row = None
+    if engine is not None:
+        with engine.connect() as conn:
+            row = (
+                conn.execute(select(kb_article).where(kb_article.c.slug == SLUG)).mappings().first()
+            )
+    if row is not None and row["status"] == "active":
+        return {**parse(row["body_md"]), "_version": row["version"]}
+    body = _seed_body()
+    if body is None:
+        return {"sports": {}, "formats": {}, "leg_sports": [], "_version": None}
+    return {**parse(body), "_version": "seed"}
 
 
 def standard_legs(formats: dict[str, Any], fmt: str, name: str) -> list[dict[str, Any]] | None:

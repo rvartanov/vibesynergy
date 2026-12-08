@@ -72,7 +72,7 @@ legs = ["run", "run"]
     assert kb["formats"] == {
         "triathlon": {"legs": ["swim", "run"], "standards": {"short": [100, 200]}}
     }
-    assert race_formats.load(None)["formats"] == {}
+    assert race_formats.load(None)["_version"] == "seed"  # no install article: the seed
 
 
 def test_the_migration_holds_the_seed_standards() -> None:
@@ -241,3 +241,20 @@ def test_the_plan_reads_the_race_family() -> None:
         None,
     )
     assert row["sport"] == "duathlon"
+
+
+def test_the_listing_names_the_standard_distance(runtime) -> None:
+    legs = [
+        {"sport": "swim", "distance_m": 1500},
+        {"sport": "transition"},
+        {"sport": "ride", "distance_m": 40000},
+        {"sport": "transition"},
+        {"sport": "run", "distance_m": 10000},
+    ]
+    values = _race(sport="multisport", format="triathlon", legs=legs, date="2099-06-12")
+    race_events.add(runtime.engine, values, reason="test", author="test")
+    custom = {**values, "name": "Example custom", "legs": [*legs[:4], {"sport": "run"}]}
+    race_events.add(runtime.engine, custom, reason="test", author="test")
+    found = {r["name"]: r for r in race_events.listing(runtime.engine, since=date(2099, 1, 1))}
+    assert found["Example race"]["standard"] == "olympic"
+    assert found["Example custom"]["standard"] is None

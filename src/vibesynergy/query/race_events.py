@@ -677,6 +677,7 @@ def listing(
     states = session_states(engine, [r for r in expanded if (r.get("kind") or RACE) != RACE])
     method: dict[str, Any] | None = None
     kinds: dict[str, Any] = {}
+    formats: dict[str, Any] = {}
     out: list[tuple[date, dict[str, Any]]] = []
     for r in found:
         if r.get("series_id"):
@@ -714,6 +715,12 @@ def listing(
             item = public(r)
             if str(r["id"]) in states:
                 item["session"] = states[str(r["id"])]
+            if is_race and r.get("legs"):
+                # The standard distance its legs are (KB race-formats), or None: custom.
+                from vibesynergy.query import race_formats
+
+                formats = formats or race_formats.load(engine)
+                item["standard"] = race_formats.standard_of(formats, r.get("format"), r["legs"])
             first = r["date"]
         if not is_race:
             if method is None:
