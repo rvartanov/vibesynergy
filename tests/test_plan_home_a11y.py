@@ -148,6 +148,7 @@ def test_the_plan_home_by_keyboard(runtime):
             assert sheet.locator("input[name=name]").input_value() == ""
             assert not sheet.locator(".item-seg").count()
             _clean(page, width)
+            sheet.locator("input[name=name]").focus()
             page.keyboard.press("Escape")
             page.wait_for_selector(SHEET, state="detached")
 

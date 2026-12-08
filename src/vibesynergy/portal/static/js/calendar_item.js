@@ -411,6 +411,8 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
     item.duration_min = 60;
   }
   const fromSource = Boolean(item.runsynergy);
+  // Two quick opens: the first one stays, never two sheets at once.
+  if (document.querySelector("dialog.item-sheet[open]")) return;
   // On a wide screen the sheet is a side panel that leaves the calendar usable (board 7); on
   // a phone a full-screen modal sheet.
   const panel = globalThis.matchMedia?.("(min-width: 900px)").matches;
