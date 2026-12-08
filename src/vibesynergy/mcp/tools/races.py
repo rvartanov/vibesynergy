@@ -503,7 +503,9 @@ def register(kit: ToolKit) -> None:
     ) -> dict[str, Any]:
         """Change one race or event by its id (vibesynergy_races, vibesynergy_coach_state).
         Only what you pass changes; an empty string clears a text field or the priority, {}
-        clears repeat or session. For one date of a repeating event (its id series@date)
+        clears repeat or session. A repeat with some parts (until, interval) changes only
+        those parts of the rule; a single event starts to repeat only when repeat names its
+        days (byday). For one date of a repeating event (its id series@date)
         scope is required: one (only this date), following (this date and later: the
         series ends the day before and a new one starts with the change) or all (the
         series; to move every date change repeat's days). Same checks, dedupe and approval

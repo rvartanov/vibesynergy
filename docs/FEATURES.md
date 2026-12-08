@@ -572,8 +572,11 @@ Details: [SOURCES.md](SOURCES.md).
   name, kind, date, start time and minutes; **Repeat** is one closed row that shows the
   pattern ("Every Tuesday") and opens how often, the days and the end only when you open
   it, and **Workout** is a second row for its sport and minutes. An open repeating event
-  lists its next dates: **Change** opens that date with the choice of only this date, this
-  and later dates, or all dates; while its workout is empty, **Make one** opens a small form
+  lists its next dates: **Change** opens that date, and its Save or Delete asks, like a phone
+  calendar, **This event only** or **All future events** (the event's own row changes or
+  deletes all dates). Saving an event changes its repeat only when you changed the Repeat
+  row, so an edit never makes it repeat by itself. In the Calendar a day shows its events;
+  one opens on Events as that date. While its workout is empty, **Make one** opens a small form
   with its sport, minutes and one line on what it is (planned on that day, so it goes to your
   watch with the plan) and **Ask the AI coach** opens the chat with the request written out,
   not sent. An event that is no race never changes your plan: adding, changing, repeating

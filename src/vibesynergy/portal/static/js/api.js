@@ -45,8 +45,9 @@ export function url(path, params = {}) {
     for (const v of Array.isArray(value) ? value : [value]) query.append(key, v);
   }
   const qs = query.toString();
-  // Relative, so the portal also works below a path prefix (shared links).
-  return `api/${path}${qs ? `?${qs}` : ""}`;
+  // Relative, so the portal also works below a path prefix (shared links). A path that has
+  // its own query (races/<id>/delete?scope=one) gets the rest after "&".
+  return `api/${path}${qs ? `${path.includes("?") ? "&" : "?"}${qs}` : ""}`;
 }
 
 async function parse(response) {

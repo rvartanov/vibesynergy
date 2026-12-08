@@ -629,7 +629,10 @@ def _strength_same_day(runtime) -> str:
         day=date(2026, 11, 17),
         name="Kracht 30'",
         sport="WeightTraining",
-        description="Kracht\n\nMain set\n- 30m Z1 HR",
+        description=(
+            'Kracht\n\n[garmin]\nSQUAT/GOBLET_SQUAT sets=2 reps=15 rest=75s "Goblet squat"'
+            "\n\nMain set\n- 30m Z1 HR"
+        ),
         reason="r",
         author="athlete",
         slot="morning",

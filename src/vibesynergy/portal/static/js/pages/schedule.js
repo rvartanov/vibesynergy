@@ -170,7 +170,14 @@ function plannedCard(p, edit = null) {
 
 function dayPanelHtml(day, { data, weather, canEdit = false }) {
   if (!day) return "";
-  const races = data.races.filter((r) => r.date === day.date).map((r) => `<p><span class="chip race">${esc(r.priority ? `${r.priority} · ${r.title}` : r.title)}</span></p>`).join("");
+  // A race or event opens on Events, a date of a repeating event as that date (#424).
+  const eventLink = (id, cls, text) => (id
+    ? `<p><a class="${cls}" href="#/planning/events?edit=${encodeURIComponent(id)}" aria-label="${esc(t("Open {name} in Events", { name: text }))}">${esc(text)}</a></p>`
+    : `<p><span class="${cls}">${esc(text)}</span></p>`);
+  const races = [
+    ...data.races.filter((r) => r.date === day.date).map((r) => eventLink(r.id, "chip race", r.priority ? `${r.priority} · ${r.title}` : r.title)),
+    ...(data.events || []).filter((e) => e.date <= day.date && day.date < (e.end || addDays(e.date, 1))).map((e) => eventLink(e.id, "chip", e.title)),
+  ].join("");
   // A planned session that was done shows once: the activity, with what was planned.
   // A multisport is one holder with its parts inside; a part keeps what was planned.
   const entries = [...day.planned.flatMap((p) => (p.done || []).map((d) => ({ d: { ...d, sport: d.sport || p.sport }, p }))), ...day.done.map((d) => ({ d, p: null }))];
@@ -285,7 +292,7 @@ function navHtml({ mode, anchor, prev, next, today, href, label }) {
       <a class="btn" href="${href(prev)}" aria-label="${esc(t(mode === "overview" ? "Previous year" : "Previous"))}">‹</a>
       ${datePickerButtonHtml(label, { mode: mode === "overview" ? "year" : mode })}
       <a class="btn" href="${href(next)}" aria-label="${esc(t(mode === "overview" ? "Next year" : "Next"))}">›</a>
-      <a class="btn" href="${href(today)}">${esc(t("Today"))}</a>
+      <a class="btn" href="${href(today)}" data-sched-today>${esc(t("Today"))}</a>
       <span class="sched-views">${VIEWS.map(([id, name]) => `<a class="btn" href="${href(anchor, id)}"${id === mode ? ' aria-current="page"' : ""}>${esc(t(name))}</a>`).join("")}</span>
     </nav>`;
 }
@@ -399,6 +406,18 @@ async function renderOverview(view, { meta, stale, today, anchor, href }) {
       details.querySelector("[data-week-body]").innerHTML = "";
     }
   }, true);
+  // Today: in this year this week opens and scrolls into view at once, also when the address
+  // already says today (the link alone would change nothing then); the address follows
+  // without drawing the page again. In another year the link goes to this year.
+  view.querySelector("[data-sched-today]")?.addEventListener("click", (event) => {
+    const week = view.querySelector(`.sched-ov-week[data-week="${thisWeek}"]`);
+    if (!week) return;
+    event.preventDefault();
+    if (location.hash !== href(today)) history.replaceState(history.state, "", href(today));
+    week.open = true;
+    week.scrollIntoView({ block: "start", behavior: "instant" });
+    week.querySelector("summary")?.focus({ preventScroll: true });
+  });
   const opened = view.querySelector(".sched-ov-week[open]");
   if (opened) {
     fill(opened);

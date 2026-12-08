@@ -4821,7 +4821,6 @@
  "{n} changes made": "{n} wijzigingen gedaan",
  "Comment": "Reageren",
  "Undo everything from this answer": "Alles uit dit antwoord ongedaan maken",
- "All dates": "Alle datums",
  "Ask the AI coach": "Vraag de AI-coach",
  "Ask the AI coach for the workout of {date}": "Vraag de AI-coach om de training van {date}",
  "Change {date}": "{date} wijzigen",
@@ -4848,13 +4847,10 @@
  "Next dates": "Volgende datums",
  "On a date": "Op een datum",
  "On which days": "Op welke dagen",
- "Only this date": "Alleen deze datum",
  "Pick at least one day.": "Kies minstens één dag.",
  "Repeat": "Herhalen",
  "Takes {n} min": "Duurt {n} min",
  "The repeat ends before the first date.": "Het herhalen stopt voor de eerste datum.",
- "This and later dates": "Deze en latere datums",
- "Which dates": "Welke datums",
  "Workout made: {name}. It goes to your watch with the plan.": "Training gemaakt: {name}. Hij gaat met het schema naar je horloge.",
  "made": "gemaakt",
  "next {date}": "volgende {date}",
@@ -4973,5 +4969,10 @@
  "already on your watch": "al op je horloge",
  "on its way": "onderweg",
  "not sent": "niet verstuurd",
- "Nothing to send in the coming days.": "Niets te versturen in de komende dagen."
+ "Nothing to send in the coming days.": "Niets te versturen in de komende dagen.",
+ "This event only": "Alleen deze",
+ "All future events": "Deze en alle volgende",
+ "This event repeats. Delete only this date, or this date and all future ones?": "Dit evenement herhaalt zich. Alleen deze datum verwijderen, of deze en alle volgende?",
+ "This event repeats. Save the change for this date only, or for this date and all future ones?": "Dit evenement herhaalt zich. De wijziging alleen voor deze datum opslaan, of voor deze en alle volgende?",
+ "Open {name} in Events": "{name} openen in Evenementen"
 }
