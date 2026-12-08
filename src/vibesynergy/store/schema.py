@@ -1264,6 +1264,27 @@ activity_effort = Table(
     Column("icu_sent", JSON),
 )
 
+# A strength baseline per exercise (#448): a working weight the athlete gave (``baseline``)
+# or the result of the initial test (``test``), with its reps, reps in reserve and the day it
+# was lifted. The newest row of an exercise counts as its history (``strength_load``); older
+# rows stay as the record. ``exercise`` is the exercise library's id; ``weight_kg`` null is
+# bodyweight. ``author``: portal, client:<id>, cli.
+strength_baseline = Table(
+    "strength_baseline",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("exercise", String, nullable=False),
+    Column("weight_kg", Float),
+    Column("reps", Integer, nullable=False),
+    Column("rir", Float, nullable=False),
+    Column("basis", String, nullable=False),  # baseline | test
+    Column("lifted_on", Date, nullable=False),
+    Column("note", Text),
+    Column("author", String, nullable=False),
+    Column("created_at", UTCDateTime, nullable=False),
+    Index("ix_strength_baseline_exercise", "exercise", "lifted_on"),
+)
+
 # One row per check-in date pushed to intervals.icu wellness. A newer check-in, or a
 # last_error, is retried on the next intervals.icu sync. sent is only the check-in fields.
 icu_checkin_push = Table(

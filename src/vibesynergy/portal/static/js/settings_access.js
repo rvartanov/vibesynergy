@@ -61,6 +61,8 @@ const ACTIVITY_VERBS = {
   vibesynergy_edit_note: N("changed a note"),
   vibesynergy_checkin: N("logged a check-in"),
   vibesynergy_sleep_check_set: N("marked a night's sleep"),
+  vibesynergy_strength_baseline_set: N("saved a strength baseline"),
+  vibesynergy_strength_loads: N("looked up strength loads"),
   vibesynergy_log_injury: N("logged pain"),
   vibesynergy_icu_create_event: N("added a plan session"),
   vibesynergy_icu_update_event: N("changed a plan session"),

@@ -528,6 +528,7 @@ WRITES = {
     "vibesynergy_coach_memory_write",
     "vibesynergy_add_note",
     "vibesynergy_log_injury",
+    "vibesynergy_strength_baseline_set",
 }
 NEVER_IN_CHAT = (
     "vibesynergy_icu_create_event",

@@ -462,6 +462,54 @@ title = "Mobiliteitsmethode: wat, hoeveel, wanneer en hoe verder"
 topic = "mobility"
 grade = "C"
 
+# How the AI coach chooses a strength load (#448): the decision order and its values.
+
+[[article]]
+slug = "strength-load-method"
+file = "kb/strength-load-method.md"
+title = "Krachtbelasting: hoe de coach een gewicht kiest"
+topic = "concurrent-strength"
+grade = "C"
+
+[[article.rules]]
+id = "SLOAD-1"
+grade = "C"
+text = "Een gewicht is een onderbouwde keuze, nooit een gok. Volg de volgorde en stop bij de eerste stap met gegevens: (1) dezelfde oefening kort geleden, omgerekend met de RIR-tabel; (2) dezelfde oefening langer geleden, min het percentage per periode; (3) een verwante oefening uit de bibliotheek (reference en factor), aan de lage kant en als schatting; (4) geen geschiedenis: geen gewicht, vraag de atleet om een werkgewicht dat hij kent of plan de begintest, en plan tot dan op het basisniveau. Elke belaste oefening krijgt weight= en src= (vibesynergy_strength_loads rekent het voor)."
+
+[[article.sources]]
+id = "kbsrc_01M9AT0CA9AH5S9P66PF9FJB9F"
+citation = "Zourdos MC et al. Novel resistance training-specific rating of perceived exertion scale measuring repetitions in reserve. J Strength Cond Res 2016;30:267–275. doi:10.1519/JSC.0000000000001049"
+doi = "10.1519/JSC.0000000000001049"
+verified_at = "2026-12-08"
+
+[[article.sources]]
+id = "kbsrc_01M9AT0CA9BPPMJK0PPEDYVEQT"
+citation = "Helms ER et al. Application of the repetitions in reserve-based rating of perceived exertion scale for resistance training. Strength Cond J 2016;38(4):42–49. doi:10.1519/SSC.0000000000000218"
+doi = "10.1519/SSC.0000000000000218"
+verified_at = "2026-12-08"
+
+[[article.sources]]
+id = "kbsrc_01M9AT0CA9N0BXNBCMCTKX27QR"
+citation = "Reynolds JM et al. Prediction of one repetition maximum strength from multiple repetition maximum testing and anthropometry. J Strength Cond Res 2006;20:584–592. doi:10.1519/R-15304.1"
+doi = "10.1519/R-15304.1"
+verified_at = "2026-12-08"
+
+[[article.sources]]
+id = "kbsrc_01M9AT0CA9J9PRW2JGJRSGKNCZ"
+citation = "Mujika I, Padilla S. Detraining: loss of training-induced physiological and performance adaptations. Part I and II. Sports Med 2000;30:79–87 and 145–154. doi:10.2165/00007256-200030020-00002"
+doi = "10.2165/00007256-200030020-00002"
+verified_at = "2026-12-08"
+
+[[article.sources]]
+id = "kbsrc_01M9AT0CA9N0FBPKTGTYCXQ3QE"
+citation = "Bosquet L et al. Effect of training cessation on muscular performance: a meta-analysis. Scand J Med Sci Sports 2013;23:e140–e149. doi:10.1111/sms.12047"
+doi = "10.1111/sms.12047"
+verified_at = "2026-12-08"
+
+[[article.sources]]
+id = "kbsrc_01M9AT0CA98BVJV58PMEPSDT0M"
+citation = "Haff GG, Triplett NT (eds). Essentials of Strength Training and Conditioning, 4th ed. Human Kinetics 2016: the %1RM–repetitions table."
+
 # The exercise library (#300): every exercise a workout can name, explained once (nl + en).
 
 [[article]]

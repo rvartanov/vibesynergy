@@ -617,6 +617,18 @@ Details: [SOURCES.md](SOURCES.md).
   `checks` when the steps are written out; the start page lists it with the other plan
   checks. The plan builder writes every drill out, also in a recovery week.
 - **Strength and Pilates library** with Garmin exercise mapping.
+- **Strength loads from a decision order** (#448): every weight in a strength session is a
+  decision from the knowledge-base article `strength-load-method`, never a guess: the same
+  exercise recently (its heaviest set converted with a reps-in-reserve table), longer ago
+  (reduced per period without it), a related exercise (the library's `reference` and
+  `factor`, on the low side), or with no usable history no weight: the AI coach asks you for
+  a working weight you know or plans an initial test, and plans the basic level until then.
+  Your done Garmin sessions (weight and reps per set, with the session's RPE) are the next
+  starting point. Each loaded exercise line carries `weight=` and `src=` (where it came from;
+  not shown on the watch); the plan checks name a line without them, with the suggested value.
+  The AI coach reads the suggestion with `vibesynergy_strength_loads` and stores your baseline
+  with `vibesynergy_strength_baseline_set`. Older sessions get their loads after `vibesynergy
+  normalise garmin --dataset activities`.
 - **Fixed moments** (#249) are repeating events since #424: an event with a workout is a
   fixed moment of its date for the plan builder. The first time Build a plan or Races and
   events opens after the update, each stored fixed moment becomes a repeating "Group
@@ -1304,7 +1316,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 136 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 138 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an

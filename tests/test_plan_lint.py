@@ -80,7 +80,12 @@ def _set(runtime, day: date, name: str, sport: str, text: str, slot: str) -> dic
 
 
 def _codes(found: list[dict]) -> list[tuple[str, str]]:
-    return sorted((f["code"], f["name"]) for f in found)
+    # The strength load check (#448) has its own tests (test_strength_load.py).
+    return sorted((f["code"], f["name"]) for f in _other(found))
+
+
+def _other(found: list[dict]) -> list[dict]:
+    return [f for f in found if f["code"] != "strength_load"]
 
 
 def test_the_17_11_gaps_are_found_and_the_fix_is_clean(runtime) -> None:
@@ -115,8 +120,8 @@ def test_the_17_11_gaps_are_found_and_the_fix_is_clean(runtime) -> None:
     fixed = _set(runtime, day, "Kracht MS-instap 45' (squat)", "WeightTraining", NEW_STRENGTH, "s")
     assert _codes(fixed["checks"]) == [("name_duration", "Kracht MS-instap 45' (squat)")]
     named = _set(runtime, day, "Kracht MS-instap 50' (squat)", "WeightTraining", NEW_STRENGTH, "s")
-    assert named["checks"] == []
-    assert plan_lint.lint(runtime.engine, date(2026, 11, 16), date(2026, 11, 30)) == []
+    assert _other(named["checks"]) == []
+    assert _other(plan_lint.lint(runtime.engine, date(2026, 11, 16), date(2026, 11, 30))) == []
 
 
 def test_the_day_after_points_at_the_day_before(runtime) -> None:

@@ -1904,14 +1904,49 @@ Open-Meteo at its start and hour).
   buoy, a wetsuit) has `source: "vs"`, a `vs:` ref, a `kind` (`swim`, `bike`, `shoes`,
   `other`) and no km total; `activities_seen` counts the workouts it was linked to.
 
+#### `vibesynergy_strength_loads`
+The weight to write per strength exercise, with where it comes from (#448). A weight is a
+decision from the knowledge-base article `strength-load-method` (rule SLOAD-1), never a guess.
+The tool follows its order and stops at the first step with data:
+1. the same exercise recently: its heaviest set (weight, reps, the session's RPE as reps in
+   reserve) converted to the target with the article's %1RM table (`source` `recent`, or
+   `baseline` / `test` when the athlete gave it);
+2. the same exercise longer ago: the same, minus a percentage per period (`older`,
+   `reduced_percent`);
+3. a related exercise: the library's `reference` × `factor`, minus a margin (`related`,
+   `estimate: true`);
+4. nothing usable: `weight_kg` null, `source` `basic`, `ask: "baseline_or_test"`, with `basic`
+   (the basic level) and `test` (the initial test: reps, reserve, sets, rest, text and the
+   line `tokens`).
+- Params: `exercise` (an id, name or Garmin code) with `reps` and `rir` (default: the
+  article's); or `block` (a description with a `[garmin]` block: one load per loaded line, at
+  its reps); neither: every loaded library exercise and every exercise with history. `date`
+  (the session's day, default today: history counts before it), `lang`.
+- Returns: `loads[]` with `exercise`, `name`, `reps`, `target_rir`, `step`, `source`,
+  `weight_kg`, `weight`, `tokens` (`weight=22.5kg src=recent`: write them on the exercise
+  line), `from` (the lift it is based on: date, weight, reps, reserve, basis, `effort_known`),
+  `why`, `estimate`, `ask`; `method` (the article and whether the install's own version or the
+  seed was read) and `problems`.
+
+#### `vibesynergy_strength_baseline_set` *(scope `diary.write`)*
+Store a working weight the athlete told you (`basis` `baseline`) or his initial test result
+(`test`), so the next load starts from it (#448).
+- Params: `exercise` (id, name or Garmin code), `reps`, `weight_kg` (null for bodyweight),
+  `rpe` 1-10 or `rir` (one of them; without, the article's assumption), `date` (the day he
+  lifted it, default today), `basis`, `note`.
+- Returns: `stored` and the `suggestion` it now gives at those reps. Older entries stay as
+  the record; the newest counts. Only his own numbers. Role policy: open (the athlete's own
+  numbers).
+
 #### `vibesynergy_exercises`
 - Parameters: `exercise` (optional): an id (`romanian_deadlift`), a name or other name in
   Dutch or English, or a Garmin code (`SQUAT/GOBLET_SQUAT`).
 - With `exercise`: that exercise's entry in the exercise library (#300) as `entry`, in Dutch
   and English: `category` (strength, core, mobility, activation), `name`, `aliases`,
   `garmin` codes, `area`, `equipment`, `summary`, `steps`, `cue`, `mistakes`, `lighter`,
-  `harder`, `careful` (a coaching signal, not a ban), `kb` (rules or articles behind it) and
-  `pictures`: from the active picture set or, when it lacks the exercise and gaps are
+  `harder`, `careful` (a coaching signal, not a ban), `kb` (rules or articles behind it),
+  `loaded` (takes an external weight), `reference` and `factor` (a related exercise for a
+  load estimate, #448, or null) and `pictures`: from the active picture set or, when it lacks the exercise and gaps are
   filled, the next installed set that has it; each with `src` (a portal path below `api/`),
   `alt` in Dutch and English, `credit`, `set`, `licence` and `licence_url`; empty when no
   set has it. `picture_set` names the active set (id, name, licence, licence address, credit, source, version,
@@ -1987,7 +2022,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 136 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 138 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
