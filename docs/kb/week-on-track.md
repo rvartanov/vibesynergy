@@ -19,7 +19,7 @@ het driehoekje en een vet cijfer. Vóór op schema geeft geen waarschuwing.
   ruimer is; gaat vóór de algemene waarden.
 
 ## Waarden
-Eigenaar, 08-12-2026: tot ongeveer 15 minuten of 10% achter telt als op schema. Geen
+Keuze van de eigenaar: tot ongeveer 15 minuten of 10% achter telt als op schema. Geen
 onderzoeksdrempel; een leesbaarheidskeuze voor de weekweergave.
 
 ```toml

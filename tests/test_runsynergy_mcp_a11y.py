@@ -136,10 +136,11 @@ def test_role_choice_by_keyboard_brings_the_runner_trainings_in_as_events(runtim
         assert rows
         first = min(rows, key=lambda r: r["date"])
         page.goto(f"{base}/#/schedule?view=week&list=1&date={first['date'].isoformat()}")
-        item = page.locator(f"#view [data-item-open^='{first['id']}']").first
+        # The week view (#424 phase c): the origin is a named icon on the item.
+        item = page.locator(f"#view .wv-items [data-item-open^='{first['id']}']").first
         item.wait_for()
-        mark = item.locator("xpath=..").locator(".sub")
-        assert mark.inner_text() == "Uit RunSynergy"
+        mark = item.locator(".cal-ic[data-icon='runsynergy']")
+        assert mark.get_attribute("aria-label") == "Uit RunSynergy"
         item.focus()
         page.keyboard.press("Enter")
         sheet = page.locator("dialog.item-sheet[open]")
