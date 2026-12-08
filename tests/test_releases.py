@@ -102,8 +102,10 @@ def test_the_changelog_has_a_section_per_version() -> None:
     text = (ROOT / "CHANGELOG.md").read_text()
     assert "## Unreleased\n" in text
     for release in releases.RELEASES:
-        day = f"{release.day.day}-{release.day.month}-{release.day.year}"
-        assert f"## {release.version} {releases.DASH} {day}\n" in text
+        # Older headings have no leading zeros; since #373 the release writes dd-mm-yyyy.
+        days = {f"{release.day.day}-{release.day.month}-{release.day.year}"}
+        days.add(releases.format_user_date(release.day))
+        assert any(f"## {release.version} {releases.DASH} {d}\n" in text for d in days)
 
 
 def test_version_everywhere(runtime) -> None:
