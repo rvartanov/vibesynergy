@@ -415,6 +415,7 @@ def map_trainings(raw):
             extra={
                 **{key: item.data[key] for key in KEEP if key in item.data},
                 "start": item.start,
+                "minutes": item.minutes,
                 "sequence": item.sequence,
                 "cancelled": item.cancelled,
             },

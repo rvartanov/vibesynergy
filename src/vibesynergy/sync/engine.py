@@ -139,6 +139,14 @@ class SyncEngine:
             except Exception:
                 log.exception("Garmin removal check failed")
         self.changed(results)
+        if source_id == "runsynergy":
+            try:
+                from vibesynergy.core.timeutil import today_in
+                from vibesynergy.query import runsynergy_events
+
+                runsynergy_events.reconcile(self._engine, today_in(self._settings.timezone))
+            except Exception:
+                log.exception("RunSynergy events not brought in line")
         if self.on_score is not None:
             try:
                 self.on_score()

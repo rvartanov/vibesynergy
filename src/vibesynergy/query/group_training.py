@@ -357,6 +357,66 @@ def build(data: dict[str, Any]) -> tuple[str, str]:
     return text, how
 
 
+def has_content(data: dict[str, Any]) -> bool:
+    """Whether RunSynergy gives the training's content yet (#425): parts with text, the
+    structured core, or the runner's core and steps. Before that the event's workout is the
+    placeholder (kind and minutes) and nothing goes to the watch."""
+    parts = [p for p in _main_parts(data) if str(p.get("tekst") or "").strip()]
+    return bool(parts or data.get("kern_stappen") or data.get("kern") or data.get("stappen"))
+
+
+def minutes_of(data: dict[str, Any]) -> int | None:
+    """How long the training takes: the minutes of its parts, else the calendar event's own
+    length; None when RunSynergy says neither."""
+    total = sum(m for p in _main_parts(data) if (m := _minutes(p.get("min"))))
+    if total:
+        return round(total)
+    length = _minutes(data.get("minutes"))
+    return round(length) if length else None
+
+
+def build_runner(data: dict[str, Any]) -> str:
+    """intervals.icu text for a group training he joins as a runner (#425): the group's own
+    training, warm-up and cool-down until the lap button, the core on time as the group
+    schedule gives it, no target on the watch (the group sets the pace)."""
+    parts = _main_parts(data)
+    if not parts and data.get("kern"):
+        # The runner's schedule (MCP) gives the core as one line and the steps as text.
+        parts = [{"deel": "kern", "tekst": str(data["kern"])}]
+    core, _how = core_steps({**data, "onderdelen": parts})
+    steps = [
+        _lap_step(parts, ("warming_up", "techniek"), "warmup", DEFAULT_WARMUP_MIN, "Inlopen"),
+        *core,
+        _lap_step(parts, ("cooling_down",), "cooldown", DEFAULT_COOLDOWN_MIN, "Uitlopen"),
+    ]
+    club = str(data.get("club") or "").strip()
+    title = str(data.get("titel") or "").strip()
+    head = ": ".join(x for x in (club, title) if x) or "Groepstraining"
+    lines = [
+        f"Groepstraining, {head}. Je loopt mee in de groep, volgens het groepsschema in "
+        "RunSynergy. Warming-up en cooling-down: druk op Lap als je klaar bent."
+    ]
+    for part in parts:
+        text = " ".join(str(part.get("tekst") or "").split())
+        if text:
+            lines.append(f"{PART_NAME[part['deel']]}: {text}")
+    if not _main_parts(data):
+        steps_text = "; ".join(" ".join(str(x).split()) for x in data.get("stappen") or [] if x)
+        if steps_text:
+            lines.append(f"Stappen: {steps_text}")
+    return workout_model.to_intervals(workout_model.Workout(steps=steps, intro="\n".join(lines)))
+
+
+def same_text(a: str | None, b: str | None) -> bool:
+    """Two workout texts that are the same but for trailing spaces."""
+    return _norm(a) == _norm(b)
+
+
+def session_text(session: dict[str, Any]) -> str:
+    """A plan session's workout as intervals.icu text, to compare with a built one."""
+    return _current_text(session)
+
+
 def step_cue(text: str, limit: int = CUE_MAX) -> str:
     """A step text the step syntax reads back as text only (``_cue``)."""
     return _cue(text, limit)
@@ -458,7 +518,7 @@ def _planned(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
         return [dict(r) for r in rows]
 
 
-def _coached(session: dict[str, Any]) -> bool:
+def is_coached(session: dict[str, Any]) -> bool:
     """A coached run session ("Training geven"): the one a group training can fill."""
     return (session["sport"] or "").casefold() in RUN_SPORTS and coaching.is_coached_title(
         session["name"], "running"
@@ -500,7 +560,14 @@ def proposals(
     ``state`` is ``proposed`` (the session differs), ``adopted`` (it already is this
     workout) or ``cancelled`` (RunSynergy cancelled the training). ``past`` says whether
     its moment has passed by ``now`` (local, naive); ``same_day`` lists the plan's other
-    planned sessions that day (#113)."""
+    planned sessions that day (#113).
+
+    Once the roles are chosen in the RunSynergy link settings (#425) the trainings come in as
+    events with their workout (``runsynergy_events``), so there is nothing to propose."""
+    from vibesynergy.query import runsynergy
+
+    if runsynergy.roles(engine) is not None:
+        return {}
     found = trainings(engine, start, end)
     if not found:
         return {}
@@ -510,7 +577,7 @@ def proposals(
     planned = _planned(engine, start, end)
     out: dict[str, dict[str, Any]] = {}
     coached_days = set()
-    for session in (s for s in planned if _coached(s)):
+    for session in (s for s in planned if is_coached(s)):
         coached_days.add(session["date"])
         training = _pick(session["name"] or "", by_day.get(session["date"], []))
         if training is None:

@@ -17,13 +17,59 @@ from typing import Any
 
 from sqlalchemy import Engine, select
 
+from vibesynergy.core.timeutil import utc_now
 from vibesynergy.sources.runsynergy import MESSAGE_DAYS
-from vibesynergy.store.schema import planned_item, runsynergy_item
+from vibesynergy.store.schema import planned_item, runsynergy_item, source_setting
 
 SOURCE = "runsynergy"
 COACH_ROLES = {"coach", "assistent", "assistent-coach", "assistant"}
 MESSAGE_NOTICE_DAYS = 7
 TEXT_MAX = 400
+# Which trainings come in as events (#425): the ones he gives ("coach") and the ones he joins
+# as a runner ("athlete"). Both, one or none may be ticked.
+ROLES = ("coach", "athlete")
+ROLES_SETTING = "roles"
+
+
+def roles(engine: Engine) -> set[str] | None:
+    """The roles ticked in the RunSynergy link settings; None when never chosen (then no
+    training becomes an event and the older workout proposals stay)."""
+    with engine.connect() as conn:
+        value = conn.execute(
+            select(source_setting.c.value).where(
+                source_setting.c.source == SOURCE, source_setting.c.name == ROLES_SETTING
+            )
+        ).scalar()
+    if not isinstance(value, list):
+        return None
+    return {r for r in value if r in ROLES}
+
+
+def save_roles(engine: Engine, chosen: list[str]) -> list[str]:
+    """Store the ticked roles (unknown ones are refused); returns them in a fixed order."""
+    unknown = [r for r in chosen if r not in ROLES]
+    if unknown:
+        raise ValueError(f"a role is one of {', '.join(ROLES)}")
+    value = [r for r in ROLES if r in chosen]
+    with engine.begin() as conn:
+        found = conn.execute(
+            select(source_setting.c.name).where(
+                source_setting.c.source == SOURCE, source_setting.c.name == ROLES_SETTING
+            )
+        ).first()
+        if found is None:
+            conn.execute(
+                source_setting.insert().values(
+                    source=SOURCE, name=ROLES_SETTING, value=value, updated_at=utc_now()
+                )
+            )
+        else:
+            conn.execute(
+                source_setting.update()
+                .where(source_setting.c.source == SOURCE, source_setting.c.name == ROLES_SETTING)
+                .values(value=value, updated_at=utc_now())
+            )
+    return value
 
 
 def role_of(extra: dict[str, Any]) -> str:

@@ -1617,6 +1617,13 @@ ITEMS: tuple[Item, ...] = (
         "restarts anyway, what your AI coach made is kept, the chat says so, and a plan you "
         "asked for goes on by itself.",
     ),
+    Item(
+        "425-runsynergy-events",
+        "you",
+        "RunSynergy trainings now appear as events by themselves, with their workout. Tick "
+        "whether you are a coach, an athlete or both under Settings → Sources → RunSynergy. A "
+        "change or cancellation in RunSynergy follows; what you change yourself stays.",
+    ),
 )
 
 VERSION = RELEASES[0].version

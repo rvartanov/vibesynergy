@@ -463,7 +463,10 @@ favicon of the connector's site instead, is up to the app.
     `day_after`, `duration_min`, from the KB article `event-kinds`; `rule_missing` names a
     rule it lacks) and, with a
     workout, `session` (`sport`, `duration_min`, `state` `empty` or `filled` with
-    `session_id`).
+    `session_id`). `runsynergy` (#425) is `{"role": "coach" | "runner"}` on an event that
+    stands for a training in RunSynergy (made by the RunSynergy link, or his own event
+    linked to it), else null: RunSynergy keeps it in line (a change or cancellation there
+    follows; a field changed here stays), so change it only when the athlete asks.
   - `vibesynergy_race_add(reason, name, date, sport, distance_m?, priority?, start_time?,
     location?, url?, goal_time?, notes?, end_date?)` adds a race; `vibesynergy_event_add(reason,
     kind, name, date, end_date?, sport?, start_time?, location?, url?, notes?, duration_min?,

@@ -47,6 +47,7 @@ class Training:
     cancelled: bool
     summary: str
     data: dict[str, Any]
+    minutes: int | None = None  # DTEND minus DTSTART, when the event has both (#425)
 
     @property
     def club(self) -> str:
@@ -126,6 +127,24 @@ def _start(event, zone: ZoneInfo) -> tuple[date, str | None]:
     raise FeedError("event without a start date")
 
 
+def _length(event) -> int | None:
+    """The event's length in whole minutes (``DTEND`` or ``DURATION``), or None."""
+    try:
+        begin = event.decoded("DTSTART")
+        if event.get("DTEND") is not None:
+            span = event.decoded("DTEND") - begin
+        elif event.get("DURATION") is not None:
+            span = event.decoded("DURATION")
+        else:
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not isinstance(begin, datetime):
+        return None  # a date-only event lasts whole days, not a training's minutes
+    minutes = round(span.total_seconds() / 60)
+    return minutes if 0 < minutes < 24 * 60 else None
+
+
 def parse(ics: str | bytes, timezone: str) -> list[Training]:
     """Every event with contract-1 data, in date order. Events without the data line or
     with another contract version are skipped (a calendar may hold other things)."""
@@ -163,6 +182,7 @@ def parse(ics: str | bytes, timezone: str) -> list[Training]:
                 cancelled=status_text == "CANCELLED" or data.get("afgelast") is True,
                 summary=str(event.get("SUMMARY") or ""),
                 data=data,
+                minutes=_length(event),
             )
         )
     out.sort(key=lambda t: (t.day, t.start or "", t.uid))

@@ -18,6 +18,11 @@ const OUTCOME = {
   network: N("RunSynergy could not be reached"),
   token_failed: N("RunSynergy did not hand out a token"),
 };
+// Which trainings come in as events (#425): a tick box per role, each with its one-line hint.
+const ROLE_CHOICES = [
+  ["coach", N("I am a coach"), N("Trainings you give become a Training geven event with the trainer workout. Nothing in your plan moves.")],
+  ["athlete", N("I am an athlete"), N("Trainings you join as a runner become a group training event with the group's workout.")],
+];
 const ROLE = { loper: N("runner"), coach: N("coach"), assistent: N("assistant"), beheerder: N("manager"), ledenadministratie: N("member admin") };
 
 function mcpHtml(mcp, server) {
@@ -33,6 +38,17 @@ function mcpHtml(mcp, server) {
     <p><button class="btn primary" type="button" data-connect-runsynergy>${t("Connect with RunSynergy")}</button></p>`;
 }
 
+/** The role choice: which trainings come in as events. Saved at once on every tick. */
+export function rolesHtml(roles) {
+  const chosen = new Set(roles || []);
+  const boxes = ROLE_CHOICES.map(([value, label, hint]) => `<label class="check"><input type="checkbox" name="runsynergy_role" value="${value}"${chosen.has(value) ? " checked" : ""} aria-describedby="runsynergy-role-${value}-hint"> <span>${esc(t(label))}<span class="sub" id="runsynergy-role-${value}-hint">${esc(t(hint))}</span></span></label>`).join("");
+  const none = roles ? "" : `<p class="sub">${esc(t("Tick your role to let the trainings appear as events by themselves."))}</p>`;
+  return `<fieldset class="runsynergy-roles" data-runsynergy-role-choice>
+    <legend>${esc(t("Which trainings come in"))}</legend>${none}${boxes}
+    <p class="sub">${esc(t("Each training becomes an event in Races and events, with its workout. A change or cancellation in RunSynergy follows; what you change here stays yours."))}</p>
+  </fieldset>`;
+}
+
 export function runsynergyConnectHtml(src) {
   const login = src.login || {};
   const connected = login.state === "logged in";
@@ -41,7 +57,8 @@ export function runsynergyConnectHtml(src) {
   const server = login.account && hasLink ? `https://${login.account}` : "";
   const summary = hasLink ? t("Change the RunSynergy calendar link") : t("Calendar link (fallback)");
   return `<div data-source-connect data-runsynergy-connect data-autosave-skip>
-    <p class="sub">${esc(t("The group trainings you give come from RunSynergy. Each one becomes a workout proposal for your Training geven session, with the times of the group schedule."))}</p>
+    <p class="sub">${esc(t("Your group trainings come from RunSynergy, read only. Nothing goes back."))}</p>
+    ${connected ? rolesHtml(login.roles) : ""}
     <div data-runsynergy-mcp>${mcpHtml(mcp, server)}</div>
     <details name="source-runsynergy"${hasLink || mcp.linked ? "" : " open"}><summary>${esc(summary)} ${summarySpan(hasLink || mcp.linked ? t("Connected") : t("Not connected"))}</summary>
     <label>${t("Calendar link")} <input class="btn" name="runsynergy_url" type="password" autocomplete="off" spellcheck="false" maxlength="600" placeholder="${esc(hasLink ? t("saved") : "https://…/agenda/….ics")}" aria-describedby="runsynergy-note"></label>
@@ -85,6 +102,22 @@ function bindMcp(box, status) {
   });
 }
 
+function bindRoles(box, status) {
+  const choice = box.querySelector("[data-runsynergy-role-choice]");
+  if (!choice) return;
+  choice.addEventListener("change", async () => {
+    const roles = [...choice.querySelectorAll("[name=runsynergy_role]:checked")].map((b) => b.value);
+    try {
+      await post("sources/runsynergy/roles", { roles });
+      status.textContent = roles.length
+        ? t("Saved. Your trainings appear under Races and events.")
+        : t("Saved. No training comes in as an event.");
+    } catch (error) {
+      status.textContent = t(error.message);
+    }
+  });
+}
+
 export function bindRunsynergyConnect(view) {
   const box = view.querySelector("[data-runsynergy-connect]");
   if (!box) return;
@@ -97,6 +130,7 @@ export function bindRunsynergyConnect(view) {
     history.replaceState(null, "", location.pathname + location.search + "#/settings/sources");
   }
   bindMcp(box, status);
+  bindRoles(box, status);
   button.addEventListener("click", async () => {
     field.removeAttribute("aria-invalid");
     if (!field.value.trim()) {

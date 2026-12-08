@@ -35,6 +35,10 @@ class Connect(BaseModel):
     server: str | None = Field(default=None, max_length=300)
 
 
+class Roles(BaseModel):
+    roles: list[str] = Field(default_factory=list, max_length=2)
+
+
 def redirect_uri(settings) -> str:
     """Where RunSynergy sends the browser back: this portal's own address (https), else
     localhost (RunSynergy accepts plain http only there)."""
@@ -103,6 +107,30 @@ def build_runsynergy_router(rt: Runtime) -> APIRouter:
             bool(error),
         )
         return RedirectResponse(f"{PAGE}?runsynergy={result}", status_code=303)
+
+    @router.get("/sources/runsynergy/roles")
+    def roles_status() -> dict[str, Any]:
+        from vibesynergy.query import runsynergy
+
+        chosen = runsynergy.roles(rt.engine)
+        return {
+            "data": {
+                "roles": None if chosen is None else sorted(chosen),
+                "chosen": chosen is not None,
+            }
+        }
+
+    @router.post("/sources/runsynergy/roles")
+    def roles_save(request: Roles) -> dict[str, Any]:
+        """Which trainings come in as events (#425): the ones he gives, the ones he joins as
+        a runner, both or none. Saved at once (a choice); the events follow right away."""
+        from vibesynergy.core.timeutil import today_in
+        from vibesynergy.query import runsynergy, runsynergy_events
+
+        saved = runsynergy.save_roles(rt.engine, list(request.roles))
+        audit("runsynergy.roles.saved", {"roles": saved})
+        done = runsynergy_events.reconcile(rt.engine, today_in(settings.timezone))
+        return {"data": {"roles": saved, "chosen": True, "done": done}}
 
     @router.post("/sources/runsynergy/mcp/disconnect")
     def disconnect() -> dict[str, Any]:

@@ -181,7 +181,7 @@ def test_thursday_training_geven_keeps_strength_and_gets_the_trainer_workout(run
     assert all(s.get("target", {}).get("type") in (None, "none") for s in steps)
     assert round(workout_model.total_seconds(steps) / 60) == 75
     # The RunSynergy adoption (#235) recognises it as a training you give.
-    assert group_training._coached({"sport": "Run", "name": given["name"]})
+    assert group_training.is_coached({"sport": "Run", "name": given["name"]})
 
 
 def test_a_monday_pilates_class_keeps_strength_and_mobility(runtime) -> None:
