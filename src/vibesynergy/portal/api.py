@@ -263,6 +263,9 @@ class RaceWorkout(BaseModel):
     description: str = Field(default="", max_length=8000)
     sport: str | None = Field(default=None, max_length=20)
     duration_min: int | None = None
+    # A ready workout from the library instead (#424 phase b), in the athlete's language.
+    template_id: str | None = Field(default=None, max_length=80)
+    lang: Literal["nl", "en"] = "nl"
 
 
 class RaceRevert(BaseModel):

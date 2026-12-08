@@ -13,6 +13,10 @@
 // (date_picker.js). Arrow keys move the selected day (← → a day, ↑ ↓ a week); the day stays
 // in the address so a reload keeps it. Weather comes from Garmin or Open-Meteo, not
 // intervals.icu: per outdoor session at its start and hour, and a forecast for the coming days.
+// Calendar items and races (#424 phase b) show as bars in their kind's colour (a note is an
+// outlined bar with a note icon); "+" (bottom right), "+ Add" in a day, or a tap on the
+// chosen day again opens a new item sheet on that day (calendar_item.js); a tap on an item
+// in the day opens its sheet.
 import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
 import { addDays, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, monthYear, number, parseDay, weekday, weekStartOf } from "../format.js";
@@ -25,6 +29,18 @@ import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
 import { bindAskSteps, bindWatchRetry, watchCheckHtml } from "../garmin_watch.js";
 import { groupWaitingHtml } from "../group_training.js";
+import { NOTE_ICON, mountNotice, openItemSheet } from "../calendar_item.js";
+
+// The item sheet (#424 phase b): after a save or delete the calendar draws itself again.
+function reloadCalendar() {
+  const next = new URLSearchParams(location.hash.split("?")[1] || "");
+  next.set("changed", String(Date.now()));
+  location.hash = `#/schedule?${next}`;
+}
+
+function openSheet(options) {
+  return openItemSheet({ ...options, done: reloadCalendar });
+}
 
 const STATUS = {
   done: ["success", N("Done")],
@@ -81,8 +97,11 @@ function km(m) {
 
 // One entry per session: planned sessions that were done count as done. Each has what the
 // cell can write next to its bar: a title, the time and the distance.
-function bars(day, races) {
+function bars(day, races, events = []) {
   const out = races.filter((r) => r.date === day.date).map((r) => ({ state: "race", sport: "other", title: r.title || t("Race") }));
+  // Calendar items (#424 phase b): a bar in their kind's colour; a note is quieter (outlined,
+  // with a note icon) because it does nothing to load or plan.
+  for (const e of eventsOn(day, { events })) out.push({ state: "event", kind: e.kind || "other", sport: "other", title: e.title });
   for (const p of day.planned) {
     const state = p.status === "done" || p.status === "changed" ? "done" : p.status === "missed" ? "missed" : "planned";
     const did = (p.done || [])[0];
@@ -92,7 +111,7 @@ function bars(day, races) {
   return out;
 }
 
-const STATE_WORD = { done: N("done"), planned: N("planned"), missed: N("missed"), race: N("race") };
+const STATE_WORD = { done: N("done"), planned: N("planned"), missed: N("missed"), race: N("race"), event: N("calendar item") };
 // Beyond the plan horizon a session is planned, but your AI coach can still change it (#229).
 const TENTATIVE = N("planned, can still change");
 
@@ -104,11 +123,13 @@ function itemHtml(b) {
   const dist = km(b.distance);
   const tip = [b.title, time, dist, t(b.tentative ? TENTATIVE : STATE_WORD[b.state])].filter(Boolean).join(" · ");
   const mark = b.tentative ? " data-tentative" : "";
-  return `<span class="sched-item" data-sport="${esc(b.sport)}" data-state="${b.state}" title="${esc(tip)}"><span class="sched-bar" data-sport="${esc(b.sport)}" data-state="${b.state}"${mark}></span><span class="sched-title">${esc(b.title)}</span>${time || dist ? `<span class="sched-meta">${esc(time)}${time && dist ? `<span class="sched-dist"> · ${esc(dist)}</span>` : esc(dist)}</span>` : ""}</span>`;
+  const kind = b.kind ? ` data-kind="${esc(b.kind)}"` : "";
+  const icon = b.kind === "other" ? NOTE_ICON : "";
+  return `<span class="sched-item" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind} title="${esc(tip)}"><span class="sched-bar" data-sport="${esc(b.sport)}" data-state="${b.state}"${kind}${mark}></span><span class="sched-title">${icon}${esc(b.title)}</span>${time || dist ? `<span class="sched-meta">${esc(time)}${time && dist ? `<span class="sched-dist"> · ${esc(dist)}</span>` : esc(dist)}</span>` : ""}</span>`;
 }
 
-function cellHtml(day, { today, month, selected, races }) {
-  const items = bars(day, races);
+function cellHtml(day, { today, month, selected, races, events }) {
+  const items = bars(day, races, events);
   const outside = month && day.date.slice(0, 7) !== month;
   const shown = items.slice(0, MAX_BARS).map(itemHtml).join("");
   const more = items.length > MAX_BARS ? `<span class="sched-more">+${items.length - MAX_BARS}</span>` : "";
@@ -208,13 +229,19 @@ function isRest(day, data) {
 }
 
 function dayBodyHtml(day, { data, canEdit = false }) {
-  // A race or event opens on Events, a date of a repeating event as that date (#424).
-  const eventLink = (id, cls, text) => (id
-    ? `<p><a class="${cls}" href="#/planning/events?edit=${encodeURIComponent(id)}" aria-label="${esc(t("Open {name} in Events", { name: text }))}">${esc(text)}</a></p>`
-    : `<p><span class="${cls}">${esc(text)}</span></p>`);
+  // A race or calendar item opens its sheet (#424 phase b), a date of a repeating one as
+  // that date; a note looks quieter, an item from RunSynergy says so.
+  const eventLink = (id, cls, text, { kind = "", from = false } = {}) => {
+    const icon = kind === "other" ? NOTE_ICON : "";
+    const source = from ? ` <span class="sub">${esc(t("From RunSynergy"))}</span>` : "";
+    const data = kind ? ` data-kind="${esc(kind)}"` : "";
+    return id && canEdit
+      ? `<p><button class="${cls} item-open" type="button" data-item-open="${esc(id)}"${data} aria-label="${esc(t("Open {name}", { name: text }))}">${icon}${esc(text)}</button>${source}</p>`
+      : `<p><span class="${cls}"${data}>${icon}${esc(text)}</span>${source}</p>`;
+  };
   const races = [
     ...racesOn(day, data).map((r) => eventLink(r.id, "chip race", r.priority ? `${r.priority} · ${r.title}` : r.title)),
-    ...eventsOn(day, data).map((e) => eventLink(e.id, "chip", e.title)),
+    ...eventsOn(day, data).map((e) => eventLink(e.id, "chip cal-item", [e.start_time, e.title].filter(Boolean).join(" "), { kind: e.kind || "other", from: e.runsynergy })),
   ].join("");
   // A planned session that was done shows once: the activity, with what was planned.
   // A multisport is one holder with its parts inside; a part keeps what was planned.
@@ -243,7 +270,8 @@ function dayBodyHtml(day, { data, canEdit = false }) {
     ${done.length ? `<h3>${esc(t("Done"))}</h3><ul class="plain sched-list">${done.join("")}</ul>` : ""}
     ${planned.length ? `<h3>${esc(t("Planned"))}</h3><ul class="plain sched-list">${planned.join("")}</ul>` : ""}
     ${!done.length && !planned.length && !races ? `<p class="sub">${esc(t("Rest"))}</p>` : ""}
-    ${skipped.length ? `<h3>${esc(t("Skipped"))}</h3><ul class="plain sched-list">${skipped.join("")}</ul>` : ""}`;
+    ${skipped.length ? `<h3>${esc(t("Skipped"))}</h3><ul class="plain sched-list">${skipped.join("")}</ul>` : ""}
+    ${canEdit ? `<p class="actions"><button class="btn small" type="button" data-item-new="${day.date}" aria-label="${esc(t("Add to {date}", { date: longDate(day.date) }))}">${esc(t("+ Add"))}</button></p>` : ""}`;
 }
 
 function dayPanelHtml(day, { data, weather, canEdit = false }) {
@@ -276,7 +304,7 @@ async function fillActivityWeather(view, date) {
 // The grid of days (a month, or one week) with its weekday head and legend.
 function gridHtml(data, { mode, month, today, selected, title }) {
   const week = mode === "month" ? "" : " is-week";
-  const cells = data.days.map((d) => cellHtml(d, { today, month, selected, races: data.races })).join("");
+  const cells = data.days.map((d) => cellHtml(d, { today, month, selected, races: data.races, events: data.events })).join("");
   return `<div class="sched-grid-wrap">
       <div class="sched-grid sched-head${week}" aria-hidden="true">${data.days.slice(0, 7).map((d) => `<span>${esc(weekday(d.date))}</span>`).join("")}</div>
       <div class="sched-grid${week}" role="group" aria-label="${esc(title)}">${cells}</div>
@@ -308,7 +336,10 @@ function bindDays(root, { data, weather, meta, mode, selected, href }) {
   const grid = root.querySelector(".sched-grid[role=group]");
   grid.addEventListener("click", (event) => {
     const button = event.target.closest(".sched-cell");
-    if (button) show(button.dataset.day);
+    if (!button) return;
+    // A tap on the chosen day again opens a new item on it (#424 phase b).
+    if (button.dataset.day === selected && !meta?.data?.share) openSheet({ date: selected, opener: button });
+    else show(button.dataset.day);
   });
   bindSessionEdits(root.querySelector("[data-sched-day]"), {
     skipped: () => {
@@ -452,7 +483,22 @@ export async function render(view, { query, meta, stale }) {
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Calendar"))}</h1><p class="sub">${esc(title)}${list ? ` · ${esc(t("Overview"))}` : ""}</p></div></div>
     ${navHtml({ mode, list, anchor, prev, next, today, href, label: monthYear(anchor, "long") })}
     ${top}
-    ${list ? listHtml(data, { ...span, today, canEdit: !share, title }) : gridHtml(data, { mode, month, today, selected: anchor, title })}`;
+    <p class="sub" data-item-notice role="status" aria-live="polite"></p>
+    ${list ? listHtml(data, { ...span, today, canEdit: !share, title }) : gridHtml(data, { mode, month, today, selected: anchor, title })}
+    ${share ? "" : `<button class="item-fab" type="button" data-item-fab aria-label="${esc(t("New calendar item"))}"><span aria-hidden="true">+</span></button>`}`;
+  mountNotice(view.querySelector("[data-item-notice]"), { reload: reloadCalendar });
+  view.dataset.itemDay = anchor;
+  if (!share && !view.dataset.itemBound) {
+    // The view stays between draws: bound once, the day from the latest draw or address.
+    view.dataset.itemBound = "1";
+    view.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-item-open], [data-item-new], [data-item-fab]");
+      if (!button || !location.hash.startsWith("#/schedule")) return;
+      const day = button.dataset.itemNew || new URLSearchParams(location.hash.split("?")[1] || "").get("date") || view.dataset.itemDay;
+      if (button.dataset.itemOpen) openSheet({ id: button.dataset.itemOpen, opener: button });
+      else openSheet({ date: day, opener: button });
+    });
+  }
   bindDatePicker(view.querySelector("[data-date-pick]"), {
     mode,
     value: anchor,

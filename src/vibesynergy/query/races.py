@@ -238,6 +238,11 @@ def event_rows(
         row["is_race"] = False
         row["priority"] = None
         row["event_kind"] = r["kind"]
+        # A calendar item from RunSynergy (#425) keeps its source: read only in the portal.
+        links = r.get("links") or {}
+        rs = links.get("runsynergy") if isinstance(links.get("runsynergy"), dict) else None
+        row["runsynergy"] = bool(rs and not rs.get("removed"))
+        row["event_start"] = r.get("start_time")
         row["effect"] = race_events.effect(r, method, kinds)
         row["extra"] = {
             **row["extra"],

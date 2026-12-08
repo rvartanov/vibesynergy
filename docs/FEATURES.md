@@ -394,11 +394,40 @@ Details: [SOURCES.md](SOURCES.md).
   calendar with a month and a year choice and the month's grid. In Month view "Go to …" jumps
   to the chosen month, in Week view a tap on a week row jumps to that week. Escape or a tap
   outside closes it.
-- **Events** (Plan → Events, `#/planning/events`, #247): your races and other events as an
-  accordion, with their own drafts (see Races and "Races and events, added, changed and
-  deleted"). Read-only on a share link.
+  **Calendar items** (#424 phase b): every event is a calendar item in the calendar, a bar in
+  its kind's colour; a **Note** is quieter (an outlined, dashed bar with a note icon) because
+  it does nothing to load or plan. The **+** at the bottom right, **+ Add** in the chosen day,
+  or a tap on the chosen day again opens a new **item sheet** on that day; a tap on an item in
+  the day opens its sheet. See "The item sheet" below.
+- **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
+  calendar's: **✕** closes without saving, **✓** saves at once with Undo; no Save button below
+  and no reason field. On a phone it fills the screen, on a wide screen it is a panel on the
+  right with the calendar still in view. A new one starts with **Calendar item | Race**; an
+  existing one keeps its type (an item never becomes a race or the other way round). A
+  calendar item has its title, start and end (or **All day**), **Repeat** (never, or every
+  week or few weeks on chosen days, until a date or not), location, **Kind** with one line on
+  what it does to the plan (Coaching a session, Group training, Training camp, Challenge, Not
+  available, Note), its **Workout** and notes and link. Under **Workout**, **Add** offers **Build it
+  now** (sport, minutes and one line on what it is: planned on that day, so it goes to your
+  watch), **Pick from the library** (a ready workout of the workout method) or **Let the AI
+  coach make it** (the chat opens with the request written out, not sent); on a repeating
+  item **Repeat the workout too** decides whether every date carries it or only the first. A
+  race has its distance (5, 10, 21.1, 42.2 km or another), priority **A/B/C** with one line
+  each and a goal time (may stay empty). Saving or deleting one date of a repeating item asks
+  **Only this one** or **This and all following**; a single item is deleted at once, with
+  Undo. **An item from RunSynergy** keeps its source: title, time, kind and repeat are read
+  only (changed in RunSynergy) and it cannot be deleted in VibeSynergy; its notes and its
+  workout are yours (change or delete the workout; deleted, it is not on your watch), never
+  sent to RunSynergy and never overwritten by a sync. There is no reminder field: reminders
+  come from your phone's calendar. API: the race API (`/api/races`), and
+  `GET /api/workout-library` for the ready workouts.
+- **Races** (Plan → Races, `#/planning/events`, #424 phase b; it was Events): your races
+  only, each a card with its priority, date, place or distance and goal time; done races
+  under **Earlier**, closed. **+ Race** and a tap on a card open the item sheet with Race
+  chosen. A race draft is listed here too; Edit opens it in the sheet. Read-only on a share
+  link.
 - **Below Build a plan** (`#/planning/builder`, #229, #247): your open drafts (all of them,
-  with "Carry out all drafts together"; a race or event draft is edited on Events), then
+  with "Carry out all drafts together"; a race draft is edited on Races), then
   closed rows with a one-line summary, one open at a time: the latest plan revisions with
   cause, flags, the per-week before and after, "Herstellen" and "Commentaar geven" and the
   AI coach's answers; and the downloads
@@ -407,12 +436,12 @@ Details: [SOURCES.md](SOURCES.md).
   Read-only on a share link. API: `GET /api/plan/season`.
 - **The former Season tab** (#247) is gone. Its old address keeps working:
   `#/planning/season?revision=<id>` opens that revision on Build a plan, and
-  `#/planning/season` without it opens Events (the links that pointed there, such as the AI
+  `#/planning/season` without it opens Races (the links that pointed there, such as the AI
   coach's and Undo links, were about races and events).
-- **The former Week tab** (#424) is gone; Plan has the tabs Calendar · Events · Build a plan.
+- **The former Week tab** (#424) is gone; Plan has the tabs Calendar · Races · Build a plan.
   Its week is the calendar's week view, with the week's text on top. Its old address
   (`#/planning`, also with `?week=<date>`) opens that week in the calendar; the alerts and
-  notices about the watch link there too. A share link without the calendar opens Events.
+  notices about the watch link there too. A share link without the calendar opens Races.
 - **Training plan**: the plan lives in VibeSynergy (weeks, phases, targets, sessions with
   steps) and every page, the advice and the AI coach read it there and only there; started in
   VibeSynergy (`vibesynergy plan create`) or copied once from intervals.icu
@@ -456,12 +485,9 @@ Details: [SOURCES.md](SOURCES.md).
   workout at all, or Garmin cannot be read, nothing is put back and the sessions wait for
   the next calendar read. VibeSynergy replacing its own workout (new thresholds, a replan,
   a moved day) is never a put-back.
-- **Races**: VibeSynergy's own race list with an A/B/C priority per race (Plan → Events,
-  `vibesynergy_race_set_priority`). On Events the races and events are an accordion (#247):
-  each a closed row with its countdown, name, priority and a one-line summary; opening one
-  shows its details (projected race-day form, goal, place, link, notes) and its form, one at
-  a time, and a new one opens with focus in its name. Opening another row while the form
-  holds unsaved input asks first (close without saving, or keep editing); Escape cancels; the next A race is the primary race. A priority change is
+- **Races**: VibeSynergy's own race list with an A/B/C priority per race (Plan → Races,
+  `vibesynergy_race_set_priority`), each opened in the item sheet; the next A race is the
+  primary race. A priority change is
   saved like every race change: with a reason, an undo and a plan change on the coach feed;
   an AI coach's own change waits for your yes (#229). The taper and the race week come from
   your plan's weeks; without a plan only the race week itself counts (#229).
@@ -551,11 +577,11 @@ Details: [SOURCES.md](SOURCES.md).
   occurrence gives at most one revision, through the usual debounce and daily limit, and
   the audit row and the revision entry name the trigger and its data. A trigger without its
   rule stays off and is named (`replan.triggers_off`).
-- **Races and events, added, changed and deleted** (#91): Plan → Events → "Races and
-  events" lists your races (countdown, priority, projected race-day form) and your other
-  events (training camp, challenge, group training, coaching a session, not available with
-  its reason such as a holiday or work, other, over one or more days), with an "Add race or event" form and Edit and Delete per row; a delete can be undone
-  at once. AI apps use `vibesynergy_race_add`, `vibesynergy_event_add`,
+- **Races and events, added, changed and deleted** (#91): Plan → Races lists your races and the
+  Calendar your other events as calendar items (training camp, challenge, group training,
+  coaching a session, not available with its reason such as a holiday or work, note, over one
+  or more days); each is added, changed and deleted in the item sheet, and a delete can be
+  undone at once. AI apps use `vibesynergy_race_add`, `vibesynergy_event_add`,
   `vibesynergy_race_update`, `vibesynergy_race_delete`, `vibesynergy_race_revert` and
   `vibesynergy_races`, each write with a reason and undoable. One check for both (name, date,
   sport, distance, priority, start time, place, link, goal time, notes), and no doubles: one
@@ -580,21 +606,14 @@ Details: [SOURCES.md](SOURCES.md).
   sessions; an easy day after), **Challenge** (no race, but a real effort: a hard day, no
   other session that day and no hard session the day after), **Group training** (you train
   along: moderate load), **Coaching a session** (you are the coach: light load, no hard
-  day), **Not available** (you are not planned on its days) and **Other event** (a note).
+  day), **Not available** (you are not planned on its days) and **Note** (only in your calendar, no
+  effect on load or plan).
   The kind picker says this in one line while the kind is chosen. An event with a workout
   counts as load too. The AI coach turns "every Tuesday I give a training" into one
-  repeating event. In the races and events card (Plan → Events) a new event starts with
-  name, kind, date, start time and minutes; **Repeat** is one closed row that shows the
-  pattern ("Every Tuesday") and opens how often, the days and the end only when you open
-  it, and **Workout** is a second row for its sport and minutes. An open repeating event
-  lists its next dates: **Change** opens that date, and its Save or Delete asks, like a phone
-  calendar, **This event only** or **All future events** (the event's own row changes or
-  deletes all dates). Saving an event changes its repeat only when you changed the Repeat
-  row, so an edit never makes it repeat by itself. In the Calendar a day shows its events;
-  one opens on Events as that date. While its workout is empty, **Make one** opens a small form
-  with its sport, minutes and one line on what it is (planned on that day, so it goes to your
-  watch with the plan) and **Ask the AI coach** opens the chat with the request written out,
-  not sent. An event that is no race never changes your plan: adding, changing, repeating
+  repeating event. It is made and changed in the item sheet (see
+  above): a date of a repeating event opens from the Calendar as that date, and its ✓ or
+  Delete asks **Only this one** or **This and all following**. Saving an event changes its
+  repeat only when you changed Repeat, so an edit never makes it repeat by itself. An event that is no race never changes your plan: adding, changing, repeating
   or deleting it, **Not available** included (the name is the reason, such as a holiday),
   saves at once, with Undo, and every planned session stays. After saving a training camp,
   a challenge, a group training or a time not available, one quiet line says your plan for

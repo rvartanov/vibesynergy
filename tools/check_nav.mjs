@@ -14,7 +14,7 @@ const { HOMES, INSIGHT, REDIRECTS, START_PAGES, formQuery, layout, limitTo, loca
 assert.deepEqual(HOMES.map((h) => h.id), ["today", "plan", "training", "health", "coach"]);
 const tabs = (id) => HOMES.find((h) => h.id === id).tabs.map((x) => x.label);
 assert.deepEqual(tabs("today"), ["Today", "Diary"]);
-assert.deepEqual(tabs("plan"), ["Calendar", "Events", "Build a plan"]); // Week went (#424)
+assert.deepEqual(tabs("plan"), ["Calendar", "Races", "Build a plan"]); // Week went (#424)
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
 assert.deepEqual(tabs("health"), ["Recovery", "Sleep", "Body", "Complaints"]);
 assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Working method", "Log"]);

@@ -1,5 +1,5 @@
-// Plan (#247, #424): three tabs. Calendar is pages/schedule.js. Events (#/planning/events):
-// the races and events as an accordion (race_events.js) with their own drafts. Build a plan
+// Plan (#247, #424): three tabs. Calendar is pages/schedule.js. Races (#/planning/events):
+// the races as cards; each opens the item sheet (calendar_item.js). Build a plan
 // (#/planning/builder) is the one plan form (chat_function.js, #417, #433) with the plan
 // settings in it; the former settings page (#/planning/builder/settings) goes there. Below
 // the form: the open drafts, closed rows for the latest plan revisions with Undo and Comment,
@@ -10,7 +10,7 @@
 // The former Training analysis (#/planning/analysis) is part of Training → Form (#247);
 // the shell redirects its address there.
 import { summarySpan } from "../accordion.js";
-import { get, url } from "../api.js";
+import { get, post, url } from "../api.js";
 import { esc } from "../format.js";
 import { language, t } from "../i18n.js";
 
@@ -36,7 +36,7 @@ export async function render(view, ctx) {
 
 // The former Week tab (#424): its week is the calendar's week view now, with the week's text
 // on top. Old links (bookmarks, mail, push, the inbox, `?week=`) open that week there; a
-// share link without the calendar opens Events.
+// share link without the calendar opens Races.
 function weekMoved(ctx) {
   const week = ctx.query?.get("week") || "";
   const day = /^\d{4}-\d{2}-\d{2}$/.test(week) ? `&date=${week}` : "";
@@ -95,25 +95,80 @@ async function mountMore(view, { stale, share, focus }) {
   return changes;
 }
 
-// Events (#247): the races and events, each one closed row with its summary, one open at a
-// time, and their own drafts. It was part of the former Season page. ?edit=<id> (a link from
-// the Calendar) opens that event, or that date of a repeating one (#424).
+// Races (#424 phase b, formerly Events): your races only, each one card with its priority,
+// date, place or distance and goal time; done races under "Earlier", closed. "+ Race" and a
+// tap on a card open the item sheet (calendar_item.js) with Race chosen. Every other event is
+// a calendar item in the Calendar. A race draft is listed here too; Edit opens it in the
+// sheet. The first read after the update may have turned the fixed moments into repeating
+// items: said once, with Undo. ?edit=<id> (an old link) opens that item's sheet.
 async function renderEvents(view, ctx) {
   const { stale } = ctx;
   const share = Boolean(ctx.meta?.data?.share);
-  document.title = `${t("Events")} · ${t("Plan")} · VibeSynergy`;
-  view.innerHTML = `<div class="page-head"><div><h1>${t("Events")}</h1>
-      <p class="sub">${esc(t("Your races and the other events your plan takes into account."))}</p></div></div>
+  document.title = `${t("Races")} · ${t("Plan")} · VibeSynergy`;
+  view.innerHTML = `<div class="page-head"><div><h1>${t("Races")}</h1>
+      <p class="sub">${esc(t("Your races. Your plan builds up to them."))}</p></div></div>
     ${revisionSlot(ctx)}
-    <section class="card plan-race-events" aria-labelledby="plan-races-title" data-race-events>
-      <h2 id="plan-races-title">${t("Races and events")}</h2><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>`;
+    <section class="plan-races-list" aria-label="${esc(t("Races"))}" data-races-tab><p class="sub" role="status" aria-busy="true">${esc(t("Loading…"))}</p></section>`;
   mountRevisionSlot(view);
-  const [{ mountRaceEvents }, d] = await Promise.all([
-    import("../race_events.js"),
-    get("planning").then((r) => r.data, () => null),
+  const host = view.querySelector("[data-races-tab]");
+  const sheet = await import("../calendar_item.js");
+  const reload = () => {
+    location.hash = `#/planning/events?changed=${Date.now()}`;
+  };
+  const [reply, drafts] = await Promise.all([
+    get("races", { past: true }),
+    share ? [] : import("../plan_preview.js").then((m) => m.loadDrafts()).catch(() => []),
   ]);
   if (stale()) return;
-  await mountRaceEvents(view.querySelector("[data-race-events]"), { projection: d?.projection, stale, readOnly: share, edit: ctx.query?.get("edit") || null });
+  const data = reply.data;
+  const races = data.items.filter((i) => i.kind === "race");
+  const coming = races.filter((r) => r.date >= data.today);
+  const earlier = races.filter((r) => r.date < data.today).reverse();
+  const raceDrafts = drafts.filter((d) => d.kind === "race");
+  const card = (r) => `<li><button class="card race-card" type="button" data-race-open="${esc(r.id)}"${share ? " disabled" : ""}>
+      <span class="race-letter" data-priority="${esc(r.priority || "")}" aria-hidden="true">${esc(r.priority || "–")}</span>
+      <span class="race-what"><b>${esc(r.name)}</b><span class="sub">${esc(sheet.raceLine(r))}</span>
+      <span class="visually-hidden">${esc(r.priority ? t("{letter} race", { letter: r.priority }) : t("No priority"))}</span></span>
+      <span class="race-chev" aria-hidden="true">›</span></button></li>`;
+  const { draftsHtml, bindDrafts } = await import("../plan_preview.js");
+  host.innerHTML = `${share ? "" : `<p class="actions"><button class="btn primary race-add" type="button" data-race-new>${esc(t("+ Race"))}</button></p>`}
+    <p class="sub" data-item-notice role="status" aria-live="polite"></p>
+    ${coming.length ? `<ul class="plain race-cards">${coming.map(card).join("")}</ul>` : `<p class="empty">${esc(t("No races yet. Add one; your plan then builds up to it."))}</p>`}
+    ${earlier.length ? `<details class="collapsible card" name="races-more"><summary><h2>${esc(t("Earlier"))}</h2> ${summarySpan(t("{n} races", { n: earlier.length }))}</summary><ul class="plain race-cards">${earlier.map(card).join("")}</ul></details>` : ""}
+    ${share ? "" : `<div data-race-drafts>${draftsHtml(raceDrafts)}</div>`}`;
+  const notice = host.querySelector("[data-item-notice]");
+  if (data.converted && !share) {
+    const names = [...(data.converted.made || []), ...(data.converted.linked || [])].map((e) => e.name).join(", ");
+    sheet.setNotice(`${esc(t("Your fixed moments are now repeating items in your calendar: {names}.", { names }))} <button class="btn small" type="button" data-fixed-undo>${esc(t("Undo"))}</button>`);
+  }
+  sheet.mountNotice(notice, { reload });
+  if (share) return;
+  const open = (options) => sheet.openItemSheet({ ...options, done: reload });
+  host.addEventListener("click", async (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.matches("[data-race-new]")) await open({ race: true, fixedType: true, opener: button });
+    else if (button.dataset.raceOpen) await open({ id: button.dataset.raceOpen, opener: button });
+    else if (button.matches("[data-fixed-undo]")) {
+      try {
+        await post("races/fixed-moments/undo", {});
+        sheet.setNotice(esc(t("Undone: the events made from your fixed moments are gone.")));
+      } catch {
+        sheet.setNotice(esc(t("Could not save.")));
+      }
+      reload();
+    }
+  });
+  bindDrafts(host, {
+    drafts: () => raceDrafts,
+    onEdit: (draft, button) => open({ id: draft.edit?.id || null, race: true, fixedType: true, draft: { id: draft.id, raceId: draft.edit?.id, values: draft.edit?.values || {} }, opener: button }),
+    after: async (text) => {
+      sheet.setNotice(esc(text));
+      reload();
+    },
+  });
+  const edit = ctx.query?.get("edit");
+  if (edit) await open({ id: edit, opener: null });
 }
 
 // The former Season page (#247): its weeks are in Calendar → Overview, its races and events

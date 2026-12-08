@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Calendar items and races open in one item sheet, like a phone calendar: ✕ closes, ✓ saves with Undo. Tap + or the chosen day to add one; a workout can be built on the spot, picked from the library or made by the AI coach. Plan → Events is now Races (races only, with + Race); other events live in the Calendar. "Other" is now a Note, with its own quiet look. Items from RunSynergy stay read only, but your notes and workout on them are yours (#424).
+
 - Plan check: a fixed moment that is a repeating event (a weekly group run, a training you
   give) now counts as kept when its day has a planned session of its sport at about its
   length, also one the AI coach wrote for it. It is read from your events even without plan

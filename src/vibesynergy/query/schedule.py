@@ -304,8 +304,9 @@ def calendar(
         for r in view.get("races") or []
         if start.isoformat() <= str(r.get("date"))[:10] <= end.isoformat()
     ]
-    # The other events of these days (#424), each with the id that opens it on Events: one
-    # date of a repeating event carries its occurrence id (``<series>@<date>``).
+    # The other events of these days (#424), each with the id that opens its item sheet, its
+    # kind (a note looks quieter), start time and whether it comes from RunSynergy: one date
+    # of a repeating event carries its occurrence id (``<series>@<date>``).
     from vibesynergy.query import races as races_q
 
     events = [
@@ -314,6 +315,9 @@ def calendar(
             "end": (e.get("extra") or {}).get("end"),
             "title": e.get("title"),
             "id": e.get("source_id"),
+            "kind": e.get("event_kind"),
+            "start_time": e.get("event_start"),
+            "runsynergy": e.get("runsynergy", False),
         }
         for e in races_q.event_rows(engine, start, end, today)
     ]

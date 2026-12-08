@@ -17,7 +17,8 @@ De soorten:
 - **Groepstraining** (`group_training`): je traint als deelnemer mee in een groep.
 - **Training geven** (`coaching_session`): jij bent de trainer; je beweegt rustig mee.
 - **Niet beschikbaar** (`unavailable`): je wordt op die dagen niet ingepland.
-- **Ander evenement** (`other`): alleen een notitie in je agenda.
+- **Notitie** (`other`): alleen een notitie in je agenda; telt niet mee voor de belasting
+  en verandert niets aan het plan.
 
 Wedstrijden (A, B, C) staan in `season-method` (`[races]`).
 

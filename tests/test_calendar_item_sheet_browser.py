@@ -1,0 +1,289 @@
+"""The item sheet (#424 phase b): one form for a calendar item and a race, opened from the
+Calendar ("+" or a tap on the chosen day) and from Plan → Races ("+ Race"). ✕ closes, ✓ saves
+with Undo; a date of a repeating item asks "Alleen deze" or "Deze en alle volgende" on save
+and delete; an item from RunSynergy is read only apart from its notes and workout; a note
+looks quieter in the calendar. Axe clean, no sideways scroll at 375 px, a side panel on a wide
+screen. A throwaway portal with synthetic data."""
+
+import json
+from datetime import timedelta
+
+import pytest
+from browser_helpers import axe_script, layout_settled, portal_server, require_browser, run_axe
+from sqlalchemy import select, update
+from test_replan_task import _season, _today
+
+from vibesynergy.portal import prefs
+from vibesynergy.portal.app import create_portal_app
+from vibesynergy.query import race_events
+from vibesynergy.store.schema import race
+
+pytestmark = pytest.mark.integration
+
+SHEET = "dialog.item-sheet[open]"
+
+
+def _rows(runtime) -> dict[str, dict]:
+    with runtime.engine.connect() as conn:
+        return {r["id"]: dict(r) for r in conn.execute(select(race)).mappings()}
+
+
+def _clean(page, width: int = 375) -> None:
+    layout_settled(page, width)
+    violations = run_axe(page)
+    assert not violations, json.dumps(violations, indent=2)
+    wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    assert wide <= 1, f"the page scrolls sideways at {width}px"
+
+
+def _open(playwright, chrome, base, width=375, height=800):
+    browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+    context = browser.new_context(viewport={"width": width, "height": height})
+    context.add_init_script(axe_script())
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    return browser, page, errors
+
+
+def _saved(page, text: str) -> None:
+    """Wait for the notice (``text``) with Undo after a save or delete; say the sheet's
+    problem when there is one."""
+    try:
+        page.locator("[data-item-notice]", has_text=text).locator("[data-item-undo]").wait_for(
+            timeout=10000
+        )
+    except Exception:
+        problem = page.locator(f"{SHEET} [data-item-error]")
+        raise AssertionError(problem.inner_text() if problem.count() else "no notice") from None
+
+
+def _add(runtime, **values):
+    return race_events.add(runtime.engine, values, reason="test", author="test")["race"]["id"]
+
+
+def test_new_item_and_note_look_from_the_calendar(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _season(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    day = _today(runtime) + timedelta(days=2)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, base)
+        page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
+        fab = page.locator("[data-item-fab]")
+        fab.wait_for()
+        # The "+" sits above the fixed bottom bar, inside the screen.
+        box = fab.bounding_box()
+        assert box and box["x"] + box["width"] <= 375 and box["y"] + box["height"] <= 800 - 57
+        fab.click()
+        sheet = page.locator(SHEET)
+        sheet.wait_for()
+        assert page.evaluate("document.activeElement?.name") == "name"
+        assert sheet.locator("input[name=date]").input_value() == day.isoformat()
+        _clean(page)
+        # ✕ closes without saving.
+        sheet.get_by_role("button", name="Sluiten zonder opslaan").click()
+        page.wait_for_selector(SHEET, state="detached")
+        assert not [r for r in _rows(runtime).values() if r["kind"] != "race"]
+
+        # A Note: no workout, quiet in the calendar.
+        fab.click()
+        sheet.wait_for()
+        sheet.locator("input[name=name]").fill("Fysio")
+        sheet.locator("select[name=kind]").select_option("other")
+        assert sheet.locator("[data-workout-box]").is_hidden()
+        assert "Notitie" in sheet.locator("#item-kind-hint").inner_text()
+        sheet.get_by_role("button", name="Opslaan", exact=True).click()
+        _saved(page, "Opgeslagen: Fysio")
+        (note,) = [r for r in _rows(runtime).values() if r["kind"] == "other"]
+        assert note["name"] == "Fysio" and note["date"] == day
+        bar = page.locator(
+            f".sched-cell[data-day='{day.isoformat()}'] .sched-bar[data-kind='other']"
+        )
+        bar.wait_for()
+        style = bar.evaluate("e => getComputedStyle(e).borderTopStyle")
+        assert style == "dashed"
+        assert page.locator(f".sched-cell[data-day='{day.isoformat()}'] .sched-title svg").count()
+
+        # A new calendar item with a repeat, by a second tap on the chosen day.
+        cell = page.locator(f".sched-cell[data-day='{day.isoformat()}']")
+        cell.click()
+        if not page.locator(SHEET).count():
+            cell.click()
+        sheet.wait_for()
+        sheet.locator("input[name=name]").fill("Run group")
+        sheet.locator("select[name=kind]").select_option("group_training")
+        sheet.locator("input[name=start_time]").fill("19:00")
+        sheet.locator("input[name=end_time]").fill("20:00")
+        sheet.locator("select[name=repeat_every]").select_option("1")
+        _clean(page)
+        sheet.get_by_role("button", name="Opslaan", exact=True).click()
+        _saved(page, "Opgeslagen: Run group")
+        (group,) = [r for r in _rows(runtime).values() if r["kind"] == "group_training"]
+        assert group["start_time"] == "19:00" and group["duration_min"] == 60
+        assert group["repeat"]["byday"]
+        assert not errors, errors
+        browser.close()
+
+
+def test_race_from_races_tab_and_wide_panel(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _season(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, base)
+        page.goto(f"{base}/#/planning/events")
+        page.get_by_role("heading", name="Wedstrijden", level=1).wait_for()
+        page.get_by_role("button", name="+ Wedstrijd").click()
+        sheet = page.locator(SHEET)
+        sheet.wait_for()
+        assert not sheet.locator(".item-seg").count()  # the type is fixed: a race
+        assert sheet.locator("select[name=repeat_every]").is_hidden()
+        sheet.locator("input[name=name]").fill("Oudejaarsrun")
+        sheet.locator("input[name=date]").fill((_today(runtime) + timedelta(days=20)).isoformat())
+        sheet.locator(".item-pick", has_text="10 km").click()
+        sheet.locator(".item-priority", has_text="B").click()
+        assert "B:" in sheet.locator("[data-priority-hint]").inner_text()
+        sheet.locator("input[name=goal_time]").fill("0:45:00")
+        _clean(page)
+        sheet.get_by_role("button", name="Opslaan", exact=True).click()
+        _saved(page, "Opgeslagen: Oudejaarsrun")
+        (made,) = [r for r in _rows(runtime).values() if r["name"] == "Oudejaarsrun"]
+        assert made["kind"] == "race" and made["priority"] == "B"
+        assert made["distance_m"] == 10000 and made["goal_time"] == "0:45:00"
+        page.locator(".race-card", has_text="Oudejaarsrun").wait_for()
+
+        # Delete it from its sheet: at once, with Undo.
+        page.locator(".race-card", has_text="Oudejaarsrun").click()
+        sheet.wait_for()
+        sheet.get_by_role("button", name="Verwijder wedstrijd").click()
+        _saved(page, "Verwijderd: Oudejaarsrun")
+        assert _rows(runtime)[made["id"]]["deleted_at"] is not None
+
+        # On a wide screen the sheet is a 360 px panel on the right.
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.get_by_role("button", name="+ Wedstrijd").click()
+        sheet.wait_for()
+        box = sheet.bounding_box()
+        assert box and abs(box["width"] - 360) <= 2 and box["x"] + box["width"] >= 1278
+        _clean(page, 1280)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(SHEET, state="detached")
+        assert not errors, errors
+        browser.close()
+
+
+def test_repeating_item_this_only_and_all_following(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _season(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    first = _today(runtime) + timedelta(days=1)
+    code = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"][first.weekday()]
+    series = _add(
+        runtime,
+        kind="coaching_session",
+        name="Training geven",
+        date=first,
+        start_time="19:00",
+        repeat={"byday": [code]},
+    )
+    second, third = first + timedelta(weeks=1), first + timedelta(weeks=2)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, base)
+        sheet = page.locator(SHEET)
+        # Delete, only this date: a skipped date, with Undo.
+        page.goto(f"{base}/#/schedule?view=week&date={second.isoformat()}")
+        page.locator(f"[data-item-open='{series}@{second.isoformat()}']").click()
+        sheet.wait_for()
+        assert sheet.locator("input[name=date]").input_value() == second.isoformat()
+        sheet.get_by_role("button", name="Verwijder item").click()
+        ask = sheet.locator("[data-item-scope]")
+        ask.wait_for()
+        assert page.evaluate("document.activeElement?.dataset.scopePick") == "one"
+        _clean(page)
+        ask.get_by_role("button", name="Alleen deze").click()
+        _saved(page, "Verwijderd")
+        assert _rows(runtime)[series]["repeat"]["exdates"] == [second.isoformat()]
+        page.locator("[data-item-notice] [data-item-undo]").click()
+        page.locator("[data-item-notice]").get_by_text("is terug").wait_for()
+        assert _rows(runtime)[series]["repeat"]["exdates"] == []
+
+        # Change, this and all following: the series ends the day before.
+        page.goto(f"{base}/#/schedule?view=week&date={third.isoformat()}")
+        page.locator(f"[data-item-open='{series}@{third.isoformat()}']").click()
+        sheet.wait_for()
+        sheet.locator("input[name=start_time]").fill("20:00")
+        sheet.get_by_role("button", name="Opslaan", exact=True).click()
+        sheet.locator("[data-item-scope]").get_by_role(
+            "button", name="Deze en alle volgende"
+        ).click()
+        _saved(page, "Opgeslagen")
+        rows = _rows(runtime)
+        assert rows[series]["repeat"]["until"] == (third - timedelta(days=1)).isoformat()
+        (new,) = [r for r in rows.values() if r["id"] != series and r["kind"] != "race"]
+        assert new["date"] == third and new["start_time"] == "20:00"
+        assert not errors, errors
+        browser.close()
+
+
+def test_runsynergy_item_is_read_only_but_notes_are_yours(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _season(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "nl"})
+    day = _today(runtime) + timedelta(days=3)
+    ident = _add(runtime, kind="group_training", name="Intervallen", date=day, start_time="09:00")
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            update(race)
+            .where(race.c.id == ident)
+            .values(links={"runsynergy": {"key": "rs:1234567", "role": "athlete", "seen": {}}})
+        )
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser, page, errors = _open(playwright, chrome, base)
+        page.goto(f"{base}/#/schedule?view=week&date={day.isoformat()}")
+        page.locator(f"[data-item-open='{ident}']").click()
+        sheet = page.locator(SHEET)
+        sheet.wait_for()
+        assert sheet.get_by_text("Uit RunSynergy").count()
+        assert not sheet.locator("input[name=name]").count()
+        assert not sheet.get_by_role("button", name="Verwijder item").count()
+        assert sheet.locator("input[name=location]").is_disabled()
+        ok = sheet.get_by_role("button", name="Opslaan", exact=True)
+        assert ok.is_disabled()
+        _clean(page)
+        sheet.locator("textarea[name=notes]").fill("Eigen notitie")
+        assert ok.is_enabled()
+        ok.click()
+        _saved(page, "Opgeslagen: Intervallen")
+        stored = _rows(runtime)[ident]
+        assert stored["notes"] == "Eigen notitie"
+        assert stored["name"] == "Intervallen" and stored["start_time"] == "09:00"
+        # The server keeps to the same rule: no delete, no change of its own data.
+        answers = page.evaluate(
+            """async (id) => {
+              const api = await import("./static/js/api.js");
+              const out = [];
+              const change = { name: "Anders", notes: "x" };
+              const calls = [[`races/${id}/delete`, {}], [`races/${id}`, change]];
+              for (const [path, body] of calls) {
+                try { await api.post(path, body); out.push("ok"); }
+                catch (e) { out.push(e.code || "error"); }
+              }
+              return out;
+            }""",
+            ident,
+        )
+        assert answers == ["from_source", "ok"], answers
+        stored = _rows(runtime)[ident]
+        assert stored["deleted_at"] is None and stored["notes"] == "x"
+        assert _rows(runtime)[ident]["name"] == "Intervallen"
+        assert not errors, errors
+        browser.close()
