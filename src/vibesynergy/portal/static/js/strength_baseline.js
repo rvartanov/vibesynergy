@@ -43,7 +43,7 @@ function listHtml(data) {
 function suggestionsHtml(data) {
   const rows = data.exercises.filter((e) => e.suggestion && e.suggestion.source !== "basic");
   if (!rows.length) return "";
-  return `<details class="collapsible" data-strength-suggestions><summary>${esc(t("What each exercise starts from"))}</summary>
+  return `<details class="collapsible" name="strength-baseline" data-strength-suggestions><summary>${esc(t("What each exercise starts from"))}</summary>
     <ul class="strength-baseline-entries">${rows.map((e) => `<li><strong>${esc(e.name)}</strong>: ${esc(loadText(e.suggestion.weight_kg))} × ${e.suggestion.reps} <span class="sub">${esc(sourceText(e.suggestion.source))}</span></li>`).join("")}</ul></details>`;
 }
 
