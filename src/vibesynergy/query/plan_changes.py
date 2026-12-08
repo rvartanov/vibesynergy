@@ -1,7 +1,7 @@
 """The athlete's own plan changes: preview, carry out or keep as a draft (#245).
 
-A change to the plan builder settings, or to a race or event, reshapes the season plan. In
-the portal the athlete first sees what it would change, then chooses:
+A change to the plan builder settings reshapes the season plan. In the portal the athlete
+first sees what it would change, then chooses:
 
 - **Doorvoeren** (``commit``): the change is saved and the season engine runs at once from
   the first affected week (``plan_builder.apply``): one plan revision with its notice,
@@ -23,6 +23,9 @@ A change the athlete asks the AI coach for (MCP, a comment on a revision, later 
 skips the preview: it goes through ``follow``, the same path as Doorvoeren, with his words
 quoted in the reason. Automatic triggers (an injury, a missed week, a comment) stay with
 the replan task as before.
+
+A race or event edit (#424) never reshapes the plan: it saves directly with undo, and the
+portal offers to let the AI coach revise only the weeks around it (``race_weeks``).
 
 An edit is one of:
 
@@ -178,29 +181,66 @@ def check_all(engine: Engine, edits: Any) -> list[dict[str, Any]]:
     return sorted(out, key=lambda e: e["subject"] != SETTINGS)
 
 
-def _kinds(engine: Engine, edit: dict[str, Any]) -> tuple[str | None, str | None]:
-    """A race edit's kind before (None for an addition) and after (None for a delete)."""
-    from vibesynergy.query import race_events
-
-    current = race_events.get(engine, edit["id"]) if edit.get("id") else None
-    before = ((current or {}).get("kind") or RACE) if current else None
-    if edit["action"] == "delete":
-        return before, None
-    return before, (edit.get("values") or {}).get("kind") or before or RACE
-
-
 def event_edit(engine: Engine, edit: dict[str, Any]) -> bool:
-    """An edit of an event that is no race, before and after (#424): it never changes the
-    plan. It saves directly with undo; the AI coach adjusts the weeks around it when the
-    athlete asks (the owner's rule of 07-12-2026)."""
-    if edit["subject"] != RACE:
-        return False
-    return RACE not in _kinds(engine, edit)
+    """An edit of a race or an event (#424): it never changes the plan. It saves directly
+    with undo; the AI coach adjusts the weeks around it when the athlete asks (the owner's
+    rule of 07-12-2026, for races too since #424 part 2: the generator no longer rebuilds
+    an AI-built plan from the first affected week). Only the plan builder ("Make my plan")
+    builds whole plans, when the athlete asks for one."""
+    return edit["subject"] == RACE
+
+
+def race_weeks(engine: Engine, data_dir: Any, row: dict[str, Any]) -> dict[str, Any] | None:
+    """The weeks a race touches (#424 part 2), for the AI coach's request after a race is
+    saved: the taper before it and the recovery after it, from the KB. ``first`` (a Monday)
+    to ``last`` (a Sunday), with ``taper_weeks`` and ``recovery_weeks`` before and after the
+    race week, and ``easy_days_before`` and ``recovery_days`` around a B or C race. An A
+    race tapers the weeks chosen in the plan builder (else the season method's), and
+    recovers ``[races.A] recovery_weeks``; a B or C race takes ``[races.<P>]``. A value the
+    KB lacks counts as none. None for an event."""
+    from vibesynergy.query import plan_builder, season_method
+
+    if (row.get("kind") or RACE) != RACE or not row.get("date"):
+        return None
+    day = row["date"] if isinstance(row["date"], date) else date.fromisoformat(str(row["date"]))
+    priority = row.get("priority")
+    kb = season_method.load(engine)
+
+    def number(*path: str) -> int:
+        found = season_method.number(kb, "races", *path)
+        return int(found) if found is not None and found >= 0 else 0
+
+    taper = recovery = before = after = 0
+    if priority == "A":
+        chosen = plan_builder.chosen_settings(data_dir).get("taper_weeks")
+        taper = int(chosen) if isinstance(chosen, int) else number("A", "taper_weeks")
+        recovery = number("A", "recovery_weeks")
+    elif priority in ("B", "C"):
+        taper = number(priority, "taper_weeks")
+        before = number(priority, "easy_days_before")
+        lacking: set[str] = set()
+        after = max(
+            number(priority, "easy_days_after"),
+            plan_builder.recovery_days({**row, "priority": priority}, kb, lacking) or 0,
+        )
+    monday = day - timedelta(days=day.weekday())
+    first = min(monday - timedelta(weeks=taper), day - timedelta(days=before))
+    last = max(monday + timedelta(days=6, weeks=recovery), day + timedelta(days=after))
+    first -= timedelta(days=first.weekday())
+    last += timedelta(days=6 - last.weekday())
+    return {
+        "first": first.isoformat(),
+        "last": last.isoformat(),
+        "taper_weeks": taper,
+        "recovery_weeks": recovery,
+        "easy_days_before": before,
+        "recovery_days": after,
+    }
 
 
 def reshapes(engine: Engine, edit: dict[str, Any]) -> bool:
-    """Whether an edit can change the season plan (else it saves without a preview). An
-    event that is no race never does (#424)."""
+    """Whether an edit can change the season plan (else it saves without a preview). A race
+    or an event never does (#424)."""
     from vibesynergy.query import race_events
 
     if event_edit(engine, edit):
@@ -887,15 +927,6 @@ def limit_sessions(
     return out
 
 
-def _no_race(engine: Engine, ident: str, before: dict[str, Any] | None) -> bool:
-    """A saved change of an event that was no race before and is none now (#424)."""
-    from vibesynergy.query import race_events
-
-    now = race_events.get(engine, ident)
-    kinds = {(s or {}).get("kind") or RACE for s in (before, now) if s is not None}
-    return bool(kinds) and RACE not in kinds
-
-
 def follow(
     rt: Any,
     *,
@@ -958,9 +989,9 @@ def follow(
         cause["request"] = request
     run = harness_contract.current_run() or {}
     in_replan = run.get("task") == replan.TASK
-    events = [ident for ident, before in races or [] if _no_race(engine, ident, before)]
-    if events and len(events) == len(races or []) and not settings and not limits:
-        # Events only (#424): the plan stays; no replan is queued.
+    if races and not settings and not limits:
+        # Races and events only (#424): the plan stays; no replan is queued. The AI coach
+        # revises the weeks around them when the athlete asks.
         return out
     behind = None if in_replan else replan.running(rt)
     if behind is not None:

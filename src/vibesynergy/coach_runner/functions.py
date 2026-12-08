@@ -307,7 +307,8 @@ def plan_form(rt, today: date) -> dict[str, Any]:
     overview = training_plan.overview(rt.engine, today)
     stored = plan_builder.chosen_settings(rt.settings.data_dir)
     settings = {**plan_builder.defaults(rt.engine, today, overview), **stored}
-    settings["fixed"] = plan_builder.fixed_moments(settings)
+    # Fixed moments are events since #424: the ones with a workout, per date.
+    settings["fixed"] = plan_builder.event_moments(rt.engine, today)
     # What the athlete stored with each race: the form shows it, he does not answer it again.
     stored_races = {r["source_id"]: r for r in own_races.rows(rt.engine, today, since=today)}
     races = [
@@ -782,7 +783,6 @@ DETAIL_KEYS = (
     "rhythm",
     "taper_weeks",
     "preferences",
-    "fixed",
     "block_sports",
     "sport_methods",
 )

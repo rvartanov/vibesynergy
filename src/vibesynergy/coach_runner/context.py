@@ -1012,11 +1012,11 @@ def _plan_settings(rt, day, cache):
         "mobility",
         "core",
         "tests",
-        "fixed",
         "preferences",
         "block_sports",
         "sport_methods",
     )
+    # Fixed moments are repeating events since #424: the AI coach reads them with the events.
     return {
         "chosen_by_athlete": sorted(chosen),
         **{k: current.get(k) for k in keys if k in current},

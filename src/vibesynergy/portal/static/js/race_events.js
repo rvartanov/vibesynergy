@@ -4,12 +4,11 @@
 // a holiday, other), and one form to add, change or delete either. The kind picker says in
 // one line what the chosen kind does to the plan. The server checks it with the same
 // function as the MCP (query/race_events.py), refuses a second copy of one that is already
-// there, and copies it to intervals.icu. A race change that reshapes the season plan (a new
-// race, a delete, another date, priority, distance, sport or kind) first shows a preview
-// (#245, plan_preview.js): carry it out, keep it as a draft or cancel. An event that is no
-// race saves at once with undo and never changes the plan; after a camp, a challenge, a
-// group training or a time not available a quiet line offers to let the AI coach fit the
-// weeks around it (the chat opens with the request written out, not sent).
+// there, and copies it to intervals.icu. A race or an event saves at once with undo and
+// never changes the plan (#424, part 2 for races); after a race (also a deleted one), a
+// camp, a challenge, a group training or a time not available a quiet line offers to let
+// the AI coach fit the weeks around it (the chat opens with the request written out, not
+// sent; for a race the taper before it and the recovery after it, from the KB).
 // The list is an accordion (#247): each race or event is one closed row with its name and a
 // short summary; opening a row shows its details and its form, and only one is open at a
 // time. A new one opens with focus in its first field (the name). Opening another row while
@@ -337,6 +336,13 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     openId = null;
     pending = null;
     el.innerHTML = cardHtml(data, projected, readOnly, drafts);
+    if (data.converted && !readOnly) {
+      // The first read after the update turned the fixed moments into events (#424): say
+      // so once, with one Undo.
+      const names = [...(data.converted.made || []), ...(data.converted.linked || [])].map((e) => e.name).join(", ");
+      status(`${esc(t("Your fixed moments are now repeating events: {names}.", { names }))} <button class="btn small" type="button" data-fixed-undo>${esc(t("Undo"))}</button>`);
+      data.converted = null;
+    }
     return true;
   }
 
@@ -483,7 +489,8 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     await changed();
   }
 
-  const itemById = (id) => data.items.find((i) => i.id === id);
+  const gone = new Map(); // a deleted race, for its AI coach request (#424 part 2)
+  const itemById = (id) => data.items.find((i) => i.id === id) || gone.get(id);
 
   // After saving a camp, a challenge, a group training or a time not available: one quiet
   // line that the weeks around it can absorb it better, with a button to let the AI coach
@@ -491,8 +498,10 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
   function offerAdjust(saved, said) {
     const series = saved?.series_id ? itemById(saved.series_id) : null;
     const own = series ? series.occurrences?.find((o) => o.id === saved.id) : null;
-    const item = own ? { ...series, ...own, repeat: null } : series || itemById(saved?.id);
+    // A deleted race is no longer in the list: the saved one stands for it (#424 part 2).
+    const item = own ? { ...series, ...own, repeat: null } : series || itemById(saved?.id) || (saved?.kind === "race" ? saved : null);
     if (!item || !ADJUST_KINDS.includes(item.kind)) return;
+    if (!itemById(item.id)) gone.set(item.id, item);
     const id = esc(item.id);
     status(`${said}<span class="race-adjust" data-race-adjust-line>${esc(adjustLine(item))} <button class="btn small" type="button" data-race-adjust="${id}">${esc(t("Let the AI coach adjust it"))}</button></span>`);
   }
@@ -545,7 +554,7 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
     } else if (target.matches("[data-race-cancel]")) {
       cancelForm();
     } else if (target.dataset.raceDelete) {
-      // A delete reshapes the plan: the preview first (#245).
+      // A race or event delete saves at once with Undo (#424); a draft of it is the other way.
       // A repeating event deleted from its own row goes with all its dates; from one date,
       // the chosen dates go (#424). The preview is the one confirmation.
       const form = target.closest("form[data-race-form]");
@@ -553,6 +562,14 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       const scope = form ? scopeOf(form) : null;
       if (scope) edit.scope = scope;
       await previewAndChoose(form, edit, target);
+    } else if (target.matches("[data-fixed-undo]")) {
+      const done = await send("races/fixed-moments/undo", {});
+      if (stale()) return;
+      if (!done.ok) {
+        status(esc(serverProblem(done.error)));
+        return;
+      }
+      await reloadAndSay(esc(t("Undone: the events made from your fixed moments are gone.")));
     } else if (target.dataset.raceUndo) {
       const done = await send("races/revert", { audit_id: Number(target.dataset.raceUndo) });
       if (stale()) return;
@@ -632,7 +649,8 @@ export async function mountRaceEvents(el, { projection = null, stale = () => fal
       const undo = done.reply.data.audit_id ? ` <button class="btn small" type="button" data-race-undo="${esc(String(done.reply.data.audit_id))}">${esc(t("Undo"))}</button>` : "";
       const focusId = deleting ? null : saved?.series_id || saved?.id;
       await reloadAndSay(`${esc(said)}${undo}`, focusId);
-      if (!deleting && !stale()) offerAdjust(saved, `${esc(said)}${undo}`);
+      // A race deleted asks the weeks around it too (#424 part 2); a deleted event does not.
+      if ((!deleting || saved?.kind === "race") && !stale()) offerAdjust(saved, `${esc(said)}${undo}`);
       return;
     }
     if (result.action === "cancel") {

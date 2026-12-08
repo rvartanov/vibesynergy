@@ -611,6 +611,11 @@ FIXED_KEYS = (
     "start",
     "counts_toward_hours",
     "in_race_week",
+    # A moment read from an event (#424, ``fixed_events.moments``): the one date it is for,
+    # and the event it comes from.
+    "from",
+    "until",
+    "event_id",
 )
 # The sports of fixed moments before #249, as kinds.
 _OLD_SPORTS = {"run": "run", "ride": "ride", "swim": "swim", "strength": "strength"}
@@ -675,7 +680,18 @@ def _fixed_row(row: Any) -> dict[str, Any]:
                 "plan_builder.fixed.start: every other week needs a start date (yyyy-mm-dd)"
             ) from None
         out["start"] = first.isoformat()
+    for key in ("from", "until"):
+        if row.get(key) is not None:
+            try:
+                out[key] = date.fromisoformat(str(row[key])).isoformat()
+            except ValueError:
+                raise ValueError(f"plan_builder.fixed.{key}: a date (yyyy-mm-dd)") from None
+    if row.get("event_id") is not None:
+        out["event_id"] = str(row["event_id"])
     return out
+
+
+fixed_row = _fixed_row
 
 
 def _fixed(item: Any) -> list[dict[str, Any]]:
@@ -699,13 +715,23 @@ def fixed_moments(current: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _active(moment: dict[str, Any], monday: date, week_kind: str) -> bool:
     """Is the moment there in the week of ``monday``? Not in race week unless chosen; every
-    other week from the week of its start date."""
+    other week from the week of its start date; a moment from an event (#424) only in the
+    week of its date."""
     if week_kind == "race" and not moment["in_race_week"]:
+        return False
+    if not in_week(moment, monday):
         return False
     if moment["frequency"] == "biweekly":
         first = _monday(date.fromisoformat(moment["start"]))
         return monday >= first and ((monday - first).days // 7) % 2 == 0
     return True
+
+
+def in_week(moment: dict[str, Any], monday: date) -> bool:
+    """Whether the moment's day in the week of ``monday`` lies within its ``from`` and
+    ``until`` (a moment read from an event, #424); always for one without them."""
+    day = (monday + timedelta(days=moment["day"])).isoformat()
+    return moment.get("from", day) <= day <= moment.get("until", day)
 
 
 def fixed_categories(method: Any) -> dict[str, str]:
@@ -1305,13 +1331,16 @@ def form_notes(
             out.append({"text": FORM_NOTES["weigh_race"]})
     if field == "days" and current is not None and answers.get("days"):
         days = {int(d) for d in answers["days"]}
+        seen: set[tuple[str, int]] = set()
         for moment in fixed_moments(current):
             day = moment.get("day")
-            if isinstance(day, int) and day not in days:
+            name = str(moment.get("name") or moment.get("kind") or "")
+            if isinstance(day, int) and day not in days and (name, day) not in seen:
+                seen.add((name, day))
                 out.append(
                     {
                         "text": FORM_NOTES["fixed_day"],
-                        "name": str(moment.get("name") or moment.get("kind") or ""),
+                        "name": name,
                         "weekday": day,
                     }
                 )
@@ -1352,6 +1381,18 @@ def method_choices(engine: Any, current: dict[str, Any], workout: Any) -> dict[s
     }
 
 
+# How far ahead the builder reads the events that stand for fixed moments (#424): the longest
+# season it builds (``_season``: two years at most), a bound, not a coaching value.
+MOMENT_DAYS = 2 * 366
+
+
+def event_moments(engine: Any, today: date) -> list[dict[str, Any]]:
+    """The moments the builder places (#249), read from the events (#424)."""
+    from vibesynergy.query import fixed_events
+
+    return fixed_events.moments(engine, today, today + timedelta(days=MOMENT_DAYS))
+
+
 def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     """The defaults from the current plan with what the athlete chose on top."""
     from vibesynergy.query import plan_preferences, training_plan, workout_method
@@ -1359,8 +1400,10 @@ def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     chosen = chosen_settings(data_dir)
     method = workout_method.load(engine)
     current = {**defaults(engine, today), **chosen}
-    # Fixed moments from before #249 read in the current shape.
-    current["fixed"] = fixed_moments(current)
+    # Fixed moments are events since #424: every event with a workout, per date
+    # (``fixed_events.moments``). The fixed moments stored before are only read to convert
+    # them (``fixed_events.convert``).
+    current["fixed"] = event_moments(engine, today)
     races = [
         {
             "id": r["source_id"],
@@ -3602,6 +3645,7 @@ WHY_TEXT = {
     "race": "de rustige dagen rond een wedstrijd",
     "recovery": "het herstel na een wedstrijd",
     "off": "een dag dat je niet kunt",
+    "event": "een evenement: een harde dag of de rustige dag erna",
     "rest": "een rustdag",
 }
 
@@ -4244,6 +4288,30 @@ def _block_days(
     return [used[d] for d in sorted(used)]
 
 
+def event_days(events: list[dict[str, Any]]) -> tuple[set[date], set[date]]:
+    """The days an event makes calm (no key or hard session, no test) and the days it makes
+    rest (no session), from each event's ``effect`` (``race_events.effect``: the KB article
+    ``event-kinds``): its own days when its kind is a hard day (``hard_day``), and the day
+    after its last day when ``day_after`` is ``easy`` (calm) or ``rest``. An event that
+    blocks its days has no sessions there anyway (its day after still counts); a value the
+    KB lacks does nothing."""
+    calm: set[date] = set()
+    rest: set[date] = set()
+    for event in events:
+        effect = event.get("effect") or {}
+        first = event["date"]
+        end = (event.get("extra") or {}).get("end")
+        last = date.fromisoformat(end) - timedelta(days=1) if end else first
+        if effect.get("hard_day") is True and not effect.get("blocks_day"):
+            calm |= {first + timedelta(days=i) for i in range((last - first).days + 1)}
+        after = last + timedelta(days=1)
+        if effect.get("day_after") == "easy":
+            calm.add(after)
+        elif effect.get("day_after") == "rest":
+            rest.add(after)
+    return calm, rest
+
+
 def _race_window(
     sessions: list[dict[str, Any]],
     days: set[date],
@@ -4258,9 +4326,10 @@ def _race_window(
     it on another free day of the week; where none fits a key or hard session stays as its
     easier template, and a long session, a brick or a test goes. A brick is not moved apart
     from its ride: it goes. ``why``: ``race``, ``recovery`` (the days after a race, #290
-    F32) or ``off`` for a day that is not available. ``stay`` (the week of a B race, #290
-    F30): nothing moves to another day, so the week loses volume instead of crowding its
-    other days. ``roles``: the roles that may not be on ``days`` (besides hard sessions)."""
+    F32), ``off`` for a day that is not available or ``event`` (``event_days``, #424).
+    ``stay`` (the week of a B race, #290 F30): nothing moves to another day, so the week
+    loses volume instead of crowding its other days. ``roles``: the roles that may not be
+    on ``days`` (besides hard sessions)."""
     out = []
     for s in sessions:
         if s.get("double_at") and date.fromisoformat(s["date"]) in days:
@@ -4555,6 +4624,10 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         first = event["date"]
         last = date.fromisoformat(event["extra"]["end"]) - timedelta(days=1)
         off |= {first + timedelta(days=i) for i in range((last - first).days + 1)}
+    # What each event kind does to the days around it (#424), from the KB article
+    # ``event-kinds``: no hard session on an event's hard day, an easy day or rest after it.
+    event_calm, event_rest = event_days(events)
+    off |= event_rest
     race_days = _race_days(upcoming) | {race}
     mobility, mobility_notes = _mobility_plan(current, method)
     notes += mobility_notes
@@ -4630,6 +4703,8 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
     for r in side:
         n = recovery_days(r, kb, race_lacking)
         recovering |= {r["date"] + timedelta(days=k) for k in range(1, (n or 0) + 1)}
+    # Where a hard session moved for an event may not land either (#424).
+    calm_days = recovering | event_calm
     weeks = []
     for w in frame:
         monday = w["monday"]
@@ -4707,7 +4782,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         avoid = frozenset(
             i
             for i in range(7)
-            if monday + timedelta(days=i) in blocked | recovering
+            if monday + timedelta(days=i) in blocked | calm_days
             or monday + timedelta(days=i + 1) in race_days
         )
         # The week of a B race loses volume (#290 F30): what cannot be on its day because of
@@ -4729,7 +4804,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
                     rest=set(rest_days(current)),
                     blocked=set(blocked),
                     keep=set(blocked & week_days) if b_week else set(),
-                    calm=recovering & week_days,
+                    calm=calm_days & week_days,
                     moments=[
                         (m["day"], FIXED_KINDS[m["kind"]].get("family"), m["load"])
                         for m in fixed_moments(current)
@@ -4799,6 +4874,11 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
         sessions = _race_window(
             sessions, recovering & week_days, method, "recovery", roles=(*KEY_ROLES, "test")
         )
+        # No key or hard session and no test on an event's hard day or the easy day after it
+        # (#424, ``event_days``).
+        sessions = _race_window(
+            sessions, event_calm & week_days, method, "event", roles=(*KEY_ROLES, "test")
+        )
         sessions, problems = _relocate(
             monday,
             sessions,
@@ -4809,7 +4889,7 @@ def _season(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:
             doubles,
             tests | TEST_TEMPLATES,
             week_races,
-            recovering & week_days,
+            calm_days & week_days,
         )
         problems = race_problems + problems
         # One endurance session of a sport a day (#290 F23).

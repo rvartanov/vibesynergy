@@ -253,6 +253,12 @@ def _exercise_pictures(value: Any) -> str:
     return value
 
 
+def _fixed_events(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict) or not isinstance(value.get("done"), str):
+        raise ValueError("fixed_events: an object with the date it was done")
+    return value
+
+
 def _athlete_name(value: Any) -> str:
     """How the coach names the athlete; one to forty characters."""
     if not isinstance(value, str) or not 1 <= len(value.strip()) <= 40:
@@ -298,6 +304,9 @@ VALIDATORS = {
     "plan_horizon_days": _horizon_days,
     # The plan builder's settings: goal, sport, method and options.
     "plan_builder": lambda value: _plan_builder(value),
+    # The fixed moments were turned into repeating events (#424, ``fixed_events``): when,
+    # what it made and linked, and whether it was undone. Written by VibeSynergy only.
+    "fixed_events": _fixed_events,
     # Daily advice (#89): ai (default: the AI coach decides colour, safety and words, the
     # rules are the fallback with a reason), rules (no AI) or off.
     "daily_advice": lambda value: _one_of(value, "daily_advice", ("ai", "rules", "off")),

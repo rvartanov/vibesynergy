@@ -162,3 +162,18 @@ def isolate(monkeypatch: MonkeyPatch) -> None:
     no_live_intervals_icu(monkeypatch)
     contact_window_off(monkeypatch)
     portal_login_off(monkeypatch)
+
+
+def fixed_moments_as_events(rt, today) -> None:
+    """The fixed moments a test stored in the plan builder preferences, as the repeating
+    events the builder reads since #424 part 2 (the conversion that runs on first read)."""
+    from sqlalchemy import delete
+
+    from vibesynergy.portal import prefs
+    from vibesynergy.query import fixed_events
+    from vibesynergy.store.schema import race
+
+    with rt.engine.begin() as conn:  # the events an earlier call made
+        conn.execute(delete(race).where(race.c.origin == fixed_events.ORIGIN))
+    prefs.save(rt.settings.data_dir, {fixed_events.PREF: None})
+    fixed_events.convert(rt.engine, rt.settings.data_dir, today)

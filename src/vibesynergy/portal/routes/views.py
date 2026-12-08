@@ -271,10 +271,13 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/plan/builder")
     def plan_builder_settings() -> dict[str, Any]:
-        """The plan builder's settings, the current plan as defaults."""
-        from vibesynergy.query import plan_builder
+        """The plan builder's settings, the current plan as defaults. The first read after
+        the update turns the fixed moments into repeating events (#424, ``converted``)."""
+        from vibesynergy.query import fixed_events, plan_builder
 
-        return envelope(plan_builder.settings(engine, settings.data_dir, today()))
+        converted = fixed_events.convert(engine, settings.data_dir, today())
+        found = plan_builder.settings(engine, settings.data_dir, today())
+        return envelope({**found, "converted": converted})
 
     @router.get("/plan/booklet")
     def plan_booklet(lang: str = "nl") -> Response:

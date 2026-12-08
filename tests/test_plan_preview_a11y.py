@@ -1,7 +1,7 @@
 """The preview before your own plan change (#245), by keyboard only: a draft of the plan
 settings (a rest day) is listed in the season view; Doorvoeren there previews it and carries
-it out (one revision) and focus comes back; a race priority change shows the preview and
-Annuleren (Escape) changes nothing. Axe clean with the dialog open, at desktop and phone
+it out (one revision) and focus comes back; a race priority change saves at once, with no
+preview and no plan revision. Axe clean with the dialog open, at desktop and phone
 width. (The plan builder's own Save with its preview belonged to the former settings form.)
 A throwaway portal with synthetic data."""
 
@@ -106,7 +106,7 @@ def test_the_preview_by_keyboard(runtime):
         ]
         assert not page.locator("[data-season-drafts]").count()
 
-        # A race priority: the preview names the race; Escape cancels and changes nothing.
+        # A race priority saves at once (events part 2): no preview, no plan revision.
         for width in (1280, 390):
             page.set_viewport_size({"width": width, "height": 900})
             page.goto(f"{base}/#/planning/season")
@@ -115,22 +115,17 @@ def test_the_preview_by_keyboard(runtime):
             edit.focus()
             page.keyboard.press("Enter")
             page.locator("#race-priority").focus()
-            page.keyboard.press("ArrowUp")  # C → B
+            page.keyboard.press("ArrowUp")
             page.locator("form[data-race-form] button[type=submit]").focus()
             page.keyboard.press("Enter")
             page.wait_for_function(
-                "() => document.activeElement?.id === 'plan-preview-title'", timeout=20000
+                "() => !document.querySelector('form[data-race-form]')", timeout=15000
             )
-            assert "Synthetic 10K" in dialog.inner_text()
+            assert not page.locator("dialog.plan-preview-dialog[open]").count()
             violations = run_axe(page)
             assert not violations, json.dumps(violations, indent=2)
             wide = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
             assert wide <= 1, f"the page scrolls sideways at {width}px"
-            page.keyboard.press("Escape")
-            page.wait_for_function(
-                "() => document.activeElement?.matches('form[data-race-form] button[type=submit]')",
-                timeout=10000,
-            )
         assert _revisions(runtime) == before + 1
         assert not errors, errors
         context.close()

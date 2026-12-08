@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from test_plan_methods import _method_kb, _workout_kb
+from tests_helpers import fixed_moments_as_events
 
 from vibesynergy.portal import prefs
 from vibesynergy.query import knowledge, plan_builder
@@ -88,6 +89,7 @@ def _settings(rt, **extra: Any) -> None:
             }
         },
     )
+    fixed_moments_as_events(rt, TODAY)
 
 
 @pytest.fixture
@@ -428,6 +430,7 @@ def _four_days(rt, method: str, fixed: list[dict[str, Any]]) -> None:
             }
         },
     )
+    fixed_moments_as_events(rt, TODAY)
 
 
 def _key_runs(season: dict[str, Any]) -> list[dict[str, Any]]:

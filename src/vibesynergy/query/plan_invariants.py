@@ -1260,11 +1260,15 @@ def _race_days(ctx, case, season, plan, kb) -> list[Failure]:
 
 
 def _fixed(ctx, case, season, plan, kb) -> list[Failure]:
+    from vibesynergy.query import plan_builder
+
     out = []
     for m in case.fixed:
         for w in season["weeks"]:
             monday = date.fromisoformat(w["start"])
             day = monday + timedelta(days=m["day"])
+            if not plan_builder.in_week(m, monday):
+                continue  # a moment from an event is for its own date only (#424)
             present = [s for s in w["sessions"] if s.get("fixed") and m["name"] in s["name"]]
             if m["frequency"] == "optional":
                 if present:

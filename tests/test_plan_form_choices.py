@@ -428,6 +428,10 @@ def test_a_race_of_sports_the_builder_has_no_plan_for_is_judged_by_the_methods_s
 
 def test_a_saved_fixed_moment_on_a_day_left_out_is_named_under_the_days(rt):
     _store(rt, {"fixed": [{"day": 3, "kind": "run", "name": "Club run", "minutes": 60}]})
+    # A fixed moment is a repeating event since #424: converted as the first page read does.
+    from vibesynergy.query import fixed_events
+
+    fixed_events.convert(rt.engine, rt.settings.data_dir, DAY)
     built = PLAN.form(rt, DAY)
     found = functions.fit(PLAN, built, {"goal": "none", "days": ["0", "2", "4"]}, DAY)
     assert found["notes"]["days"] == [

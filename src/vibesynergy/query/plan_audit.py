@@ -702,7 +702,8 @@ def copy_of(rt: Any) -> Iterator[Any]:
 
 @contextmanager
 def with_races(engine: Any, case: Case) -> Iterator[None]:
-    """The case's B and C races in the scratch database while it is built."""
+    """The case's B and C races and its fixed moments (as events, #424) in the scratch
+    database while it is built."""
     from vibesynergy.core.timeutil import utc_now
     from vibesynergy.store.schema import race
 
@@ -722,6 +723,32 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
                     distance_m=r.km * 1000 if r.km else None,
                     links={},
                     origin="vibesynergy",
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            ids.append(ident)
+        # The case's fixed moments as the repeating events they are since #424
+        # (``fixed_events``), each with its moment in ``links``.
+        from vibesynergy.query import fixed_events, plan_builder, race_series
+
+        for i, row in enumerate(case.fixed):
+            moment = plan_builder.fixed_row(dict(row))
+            values = fixed_events.values(moment, TODAY)
+            first = date.fromisoformat(values["date"])
+            ident = f"audit-fixed-{i}"
+            conn.execute(
+                race.insert().values(
+                    id=ident,
+                    subject_id=1,
+                    name=values["name"],
+                    kind=values["kind"],
+                    date=first,
+                    repeat=race_series.check(values["repeat"], first),
+                    duration_min=values["duration_min"],
+                    session=values["session"],
+                    links={fixed_events.LINK: moment},
+                    origin=fixed_events.ORIGIN,
                     created_at=now,
                     updated_at=now,
                 )

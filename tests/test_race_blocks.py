@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select
 from test_coach_runner import KEY
-from test_plan_preview import _next_monday, _revisions, _snapshot, _today
+from test_plan_preview import _next_monday, _snapshot, _today
 from tests_helpers import add_race
 
 from vibesynergy.coach_runner import settings as runner_settings
@@ -476,64 +476,11 @@ def _run_sessions(app) -> list[dict[str, Any]]:
         ]
 
 
-def test_adding_a_run_race_previews_the_block_and_carries_out_one_revision(rt) -> None:
+def test_adding_a_run_race_saves_directly_and_leaves_the_plan_alone(rt) -> None:
+    """Part 2 of #424: a race add, change or delete never previews a block or rebuilds the
+    plan; the AI coach revises the weeks around it when the athlete asks."""
     a_race = _ride_season(rt)
     assert not _run_sessions(rt)
-    day = a_race - timedelta(weeks=8)
-    edit = {
-        "subject": "race",
-        "action": "add",
-        "values": {
-            "kind": "race",
-            "name": "Canal Half",
-            "date": day.isoformat(),
-            "sport": "run",
-            "priority": "B",
-            "distance_km": 21.1,
-        },
-    }
-    before = _snapshot(rt)
-    found = plan_changes.preview(rt.engine, rt.settings.data_dir, _today(rt), [edit])
-    assert _snapshot(rt) == before
-    (block,) = found["blocks"]
-    assert block["sport"] == "run" and block["borrowed_hours"] > 0
-    # Running is new to this plan: the preview asks whether to add it, and with which method.
-    (question,) = found["new_sports"]
-    assert question["sport"] == "run" and question["suggested"] == "pyramidal"
-    assert found["sessions"]["added"] > 0
-    answer = {"subject": "settings", "settings": {"block_sports": {"run": True}}}
-    revisions = len(_revisions(rt))
-    done = plan_changes.commit(
-        rt,
-        [answer, edit],
-        author="portal",
-        builder_author="athlete",
-        today=_today(rt),
-        reason="test",
-    )
-    assert done["revision"] and len(_revisions(rt)) == revisions + 1
-    assert _run_sessions(rt)
-    again = plan_changes.preview(
-        rt.engine,
-        rt.settings.data_dir,
-        _today(rt),
-        [{"subject": "settings", "settings": {"rest_days": []}}],
-    )
-    assert not again["new_sports"]
-
-
-def test_a_choice_for_a_race_being_added_patches_that_race(rt) -> None:
-    a_race = _ride_season(rt)
-    prefs.save(
-        rt.settings.data_dir,
-        {
-            "plan_builder": {
-                **plan_builder.chosen_settings(rt.settings.data_dir),
-                "hours_min": 4,
-                "hours_max": 5,
-            }
-        },
-    )
     edit = {
         "subject": "race",
         "action": "add",
@@ -546,18 +493,8 @@ def test_a_choice_for_a_race_being_added_patches_that_race(rt) -> None:
             "distance_km": 21.1,
         },
     }
+    assert not plan_changes.reshapes(rt.engine, edit)
+    before = _snapshot(rt)
     found = plan_changes.preview(rt.engine, rt.settings.data_dir, _today(rt), [edit])
-    (warning,) = [w for w in found["warnings"] if w["kind"] == "block"]
-    choices = {c["choice"]: c["edit"] for c in warning["choices"]}
-    assert choices["C"] == {"pending": True, "values": {"priority": "C"}}
-    assert choices["hours"]["settings"]["hours_max"] > 5
-    key = race_blocks.race_key(
-        {"id": "~pending", "date": a_race - timedelta(weeks=8), "title": "Canal Half"}
-    )
-    assert choices["finish"]["settings"]["race_blocks"] == {key: "finish"}
-    # The finish choice applies to the race once it is saved under that id.
-    chosen = plan_changes.preview(
-        rt.engine, rt.settings.data_dir, _today(rt), [choices["finish"], edit]
-    )
-    (block,) = chosen["blocks"]
-    assert block["goal"] == "finish"
+    assert _snapshot(rt) == before
+    assert not found.get("blocks") and not found.get("new_sports")

@@ -360,18 +360,33 @@ def register(kit: PortalKit) -> None:
                 content={"error": str(exc), "code": exc.code, "values": exc.values},
             )
         plan_model.mirror_soon(rt.jobs)
+        found = (out.get("race") or {}) if isinstance(out, dict) else {}
+        if found.get("kind") == "race":
+            # The weeks around a race the AI coach may revise (#424 part 2).
+            found["weeks"] = _race_weeks(found)
         return envelope(out)
+
+    def _race_weeks(item: dict[str, Any]) -> dict[str, Any] | None:
+        from vibesynergy.query import plan_changes
+
+        return plan_changes.race_weeks(engine, settings.data_dir, item)
 
     @router.get("/races")
     def races_list(past: bool = False) -> dict[str, Any]:
-        """Your races and events from today on (past=true: all)."""
-        from vibesynergy.query import race_events
+        """Your races and events from today on (past=true: all). The first read after the
+        update turns the plan builder's fixed moments into repeating events (#424,
+        ``converted``: what it made, with one undo)."""
+        from vibesynergy.query import fixed_events, race_events
 
+        converted = fixed_events.convert(engine, settings.data_dir, today())
+        items = race_events.listing(engine, since=None if past else today(), today=today())
+        for item in items:
+            if item["kind"] == "race":
+                item["weeks"] = _race_weeks(item)
         return envelope(
             {
-                "items": race_events.listing(
-                    engine, since=None if past else today(), today=today()
-                ),
+                "items": items,
+                "converted": converted,
                 "kinds": list(race_events.KINDS),
                 "sports": list(race_events.SPORTS),
                 "session_sports": list(race_events.SESSION_SPORTS),
@@ -388,6 +403,18 @@ def register(kit: PortalKit) -> None:
         return _race_write(
             lambda: race_events.add(engine, values, reason="added in the portal", author="portal")
         )
+
+    @router.post("/races/fixed-moments/undo")
+    def races_fixed_undo() -> Any:
+        """Undo turning the fixed moments into events (#424): the events it made go."""
+        from vibesynergy.query import fixed_events, plan_model
+
+        try:
+            done = fixed_events.undo(engine, settings.data_dir, author="portal")
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "not_found"})
+        plan_model.mirror_soon(rt.jobs)
+        return envelope({"undone": done})
 
     @router.post("/races/revert")
     def races_revert(request: RaceRevert) -> Any:

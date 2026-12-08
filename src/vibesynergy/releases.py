@@ -1624,6 +1624,20 @@ ITEMS: tuple[Item, ...] = (
         "whether you are a coach, an athlete or both under Settings → Sources → RunSynergy. A "
         "change or cancellation in RunSynergy follows; what you change yourself stays.",
     ),
+    Item(
+        "424-events-part2",
+        "you",
+        "Your fixed moments are now repeating events under Races and events, each with its "
+        "workout; one Undo takes that back. A race you add, change or delete saves at once and "
+        "no longer rebuilds your plan: let the AI coach adjust only the weeks around it.",
+    ),
+    Item(
+        "424-ai-events-part2",
+        "ai",
+        "A race add, change or delete no longer rebuilds the plan: revise only its taper and "
+        "recovery weeks through a plan concept when the athlete asks. Fixed moments are "
+        "repeating events; vibesynergy_plan_settings_set no longer takes fixed.",
+    ),
 )
 
 VERSION = RELEASES[0].version

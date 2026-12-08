@@ -210,23 +210,12 @@ def test_the_first_affected_week(rt) -> None:
     b_day = start + timedelta(weeks=8, days=6)
     b_race = add_race(rt.engine, "Hometown 10K", b_day, "B")
     add_race(rt.engine, "Hometown Marathon", goal, "A")
+    # A race added or moved is the AI coach's, not the generator's (#424 part 2).
     found = {"races": {"added": [b_race]}}
-    assert replan.first_affected(rt, found, {}, today) == b_day - timedelta(days=6)
-    # A moved B race: from the earlier of its old and new week.
-    before = {
-        b_race: {
-            "date": (b_day - timedelta(weeks=2)).isoformat(),
-            "priority": "B",
-            "kind": "race",
-            "deleted": False,
-        }
-    }
-    assert replan.first_affected(rt, {"races": {"changed": [b_race]}}, before, today) == (
-        b_day - timedelta(weeks=2, days=6)
-    )
-    # An A race or a settings change moves the whole season; an injury is not the builder's.
+    assert replan.first_affected(rt, found, {}, today) is None
     a_race = add_race(rt.engine, "Hometown Half", start + timedelta(weeks=5, days=6), "A")
-    assert replan.first_affected(rt, {"races": {"added": [a_race]}}, {}, today) == start
+    assert replan.first_affected(rt, {"races": {"added": [a_race]}}, {}, today) is None
+    # A settings change moves the whole season; an injury is not the builder's.
     assert replan.first_affected(rt, {"settings": {"changed": ["hours_max"]}}, {}, today) == start
     assert replan.first_affected(rt, {"injury": {"started": ["x"]}}, {}, today) is None
 
@@ -269,9 +258,12 @@ def test_a_replan_run_rebuilds_tunes_in_the_same_revision_and_answers(rt) -> Non
     today = _today(rt)
     built = plan_revision.latest(rt.engine, 1)[0]["id"]
     comment = plan_revision.add_comment(rt.engine, built, "Graag rustiger.", author="user")
-    b_day = _next_monday(today) + timedelta(weeks=8, days=6)
-    b_race = add_race(rt.engine, "Hometown 10K", b_day, "B")
-    payload = {"changes": {"races": {"added": [b_race]}}, "race_before": {}}
+    # A builder settings change rebuilds; a race no longer does (#424 part 2).
+    prefs.save(
+        rt.settings.data_dir,
+        {"plan_builder": {**plan_builder.chosen_settings(rt.settings.data_dir), "hours_max": 9}},
+    )
+    payload = {"changes": {"settings": {"changed": ["hours_max"]}}}
     tune = _tune_first_session(rt, answer_to=comment["id"])
     model = FakeModel(tune, done("Klaar."))
     result = runner.run(
@@ -281,10 +273,10 @@ def test_a_replan_run_rebuilds_tunes_in_the_same_revision_and_answers(rt) -> Non
     revisions = plan_revision.latest(rt.engine, 5)
     assert len(revisions) == 2  # the build, and this run's one revision
     mine = plan_revision.get(rt.engine, revisions[0]["id"])
-    assert mine["cause"]["kind"] == "race"
-    assert mine["reason"] == "Wedstrijd toegevoegd: Hometown 10K (B)"
-    # Only from the race's week on: the first affected week.
-    assert min(w["monday"] for w in mine["weeks"]) >= (b_day - timedelta(days=6)).isoformat()
+    assert mine["cause"]["kind"] == "settings"
+    reason = mine["reason"]
+    # From the first affected week on: next Monday for a settings change.
+    assert min(w["monday"] for w in mine["weeks"]) >= _next_monday(today).isoformat()
     # The AI coach's change is inside the same revision, with its reason.
     assert len(mine["tuning"]) == 1 and mine["tuning"][0]["reason"].startswith("Rustige")
     tuned = next(i for i in mine["changes"]["sessions"] if i["id"] == tune.session)
@@ -297,7 +289,7 @@ def test_a_replan_run_rebuilds_tunes_in_the_same_revision_and_answers(rt) -> Non
             )
         ).one()
     assert row is not None and row.name == tuned["after"]["name"]
-    assert feed.text.startswith("Wedstrijd toegevoegd: Hometown 10K (B)")
+    assert feed.text.startswith(reason)
     assert "AI-coach: Rustige duurloop" in feed.text
     assert feed.meta["plan"]["tuning"][0]["version"] > mine["version"]
     # The comment was read by this run and answered.
@@ -307,7 +299,7 @@ def test_a_replan_run_rebuilds_tunes_in_the_same_revision_and_answers(rt) -> Non
     assert plan_revision.open_comments(rt.engine) == []
     # The run saw its revision, its cause and the comment before its first turn.
     first = model.requests[0]["messages"][0]["content"]
-    assert "Aanleiding: Wedstrijd toegevoegd: Hometown 10K (B)." in first
+    assert f"Aanleiding: {reason}." in first
     assert f"herziening #{mine['id']}" in first and "Graag rustiger." in first
     system = "".join(b["text"] for b in model.requests[0]["system"])
     assert "vibesynergy_revision_tune" in system
@@ -323,8 +315,8 @@ def test_a_replan_run_rebuilds_tunes_in_the_same_revision_and_answers(rt) -> Non
 def test_nothing_changed_means_no_model_call(rt) -> None:
     _season(rt)
     today = _today(rt)
-    ident = add_race(rt.engine, "Hometown 5K", today - timedelta(days=1), "C")
-    payload = {"changes": {"races": {"changed": [ident]}}, "race_before": {}}
+    # The builder runs for a settings change that leaves the plan as it is.
+    payload = {"changes": {"settings": {"changed": ["hours_max"]}}}
     model = FakeModel()  # any call would fail: the script is empty
     result = runner.run(
         rt, "replan", "replan-quiet", today, trigger="replan", payload=payload, client=model

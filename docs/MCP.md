@@ -1428,7 +1428,7 @@ plan (#245): a dry run of the same engine the change then runs; nothing is writt
 Change the plan builder settings (#245): `goal` (`{"race": id}`, `{"new": {name, date,
 distance}}` or, #339, `{"none": true}` for no main race), `training_days` (#339: the weekdays
 0-6 you train, at least two; the others are rest days; the old `rest_days` is still read and
-converted), `fixed`, `mobility` and `core` (#250, #339: `{"on": bool}`; how often, how long and
+converted), `mobility` and `core` (#250, #339: `{"on": bool}`; how often, how long and
 on which days come from the method's `[mobility]`/`[core]`; a fixed core or pilates moment,
 and when the method's `[core] strength_counts` says so a strength session, counts as one of
 the week's core sessions), `strength`, `hours_min`, `hours_max`, `rhythm` (`3:1`, `2:1`, and
@@ -1460,14 +1460,12 @@ with the stored old ones in `preferences_unused` (dotted for mobility and core, 
 `removed`). An older `longest` is read and moved to the long-session days (#290); the
 keys you pass replace those keys, the others stay; a preference not met is a `preference`
 flag with its text, and
-`preferences` says where they landed). Only what you pass changes. `fixed` is the whole list of fixed moments (#249, at most 10), each `{day, kind,
-name, minutes, time, load, frequency, start, counts_toward_hours, in_race_week}`: `kind` one
-of `run`, `trail_run`, `coaching` (giving a training), `ride`, `mountain_bike`,
-`virtual_ride`, `swim`, `open_water`, `strength`, `pilates`, `core`, `yoga`, `group_class`,
-`mobility`, `walk`, `hike`, `workout`; `time` `morning`, `afternoon` or `evening`; `load`
-`easy`, `moderate` or `hard`; `frequency` `weekly`, `biweekly` (with `start`, a date) or
-`optional` (not planned and holds nothing; when it happens, the AI coach adjusts that week, #275). Left out: the kind's default. A row in the
-older shape (`{day, sport, name, minutes}`) is read in the current one. A plan tool: the athlete's own agent writes at once, and so does the primary AI
+`preferences` says where they landed). Only what you pass changes. Fixed moments (#249) are repeating events since #424: add them
+with `vibesynergy_event_add` (kind `group_training` or `coaching_session`, with a
+`session`); the plan builder reads every event with a workout as a fixed moment of its date,
+and keeps a hard session off an event's hard day and the easy day after it (`hard_day`,
+`day_after` of the KB article `event-kinds`). The fixed moments stored before were turned into
+events once (their own details in `links.fixed_moment`). A plan tool: the athlete's own agent writes at once, and so does the primary AI
 coach with `requested_by_athlete=true` and `request_ref` (his words, or `comment:<id>`);
 otherwise it is a proposal. A written change rebuilds the season from the first affected
 week at once (a revision whose reason and notice quote the request) and queues the replan.
@@ -1478,8 +1476,12 @@ week at once (a revision whose reason and notice quote the request) and queues t
 
 The race and event writes (`vibesynergy_race_add`, `vibesynergy_event_add`,
 `vibesynergy_race_update`, `vibesynergy_race_delete`, `vibesynergy_race_set_priority`) take
-the same `requested_by_athlete` and `request_ref`, and a written change rebuilds the season
-the same way (#245).
+the same `requested_by_athlete` and `request_ref`. A written race or event never rebuilds the
+plan (#424): `revision` stays null and no replan is queued; when the athlete asks, revise
+only the weeks around it (for a race the taper before it and the recovery after it, from the
+KB season method) through a plan concept with a preview. The portal gives a race's weeks as
+`weeks` (`first`, `last`, `taper_weeks`, `recovery_weeks`, `easy_days_before`,
+`recovery_days`).
 
 #### `vibesynergy_plan_revisions`
 The plan's revisions (#229), newest first: `id`, `cause`, `reason`, `status` (`applied` or

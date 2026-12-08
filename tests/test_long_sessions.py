@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 from test_plan_methods import DOCS, METHODS, _method_kb, _workout_kb
+from tests_helpers import fixed_moments_as_events
 
 from vibesynergy.portal import prefs
 from vibesynergy.query import (
@@ -164,6 +165,7 @@ def _settings(rt, **extra: Any) -> None:
             }
         },
     )
+    fixed_moments_as_events(rt, TODAY)
 
 
 @pytest.fixture
