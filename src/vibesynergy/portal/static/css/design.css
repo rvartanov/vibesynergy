@@ -1116,6 +1116,8 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
   /* Slim on a phone, so today's advice still starts on the first screen under the tab row. */
   .home-tabs:not([hidden]) + main { padding-top: var(--space-1); }
   .dash-head { gap: var(--space-1) var(--space-4); margin-bottom: var(--space-2); }
+  /* The date title stays on one line on a phone, also "Wednesday" in a wide fallback font. */
+  .dash-head h1 { font-size: var(--type-h2); line-height: var(--leading-h2); }
 }
 @media (max-width: 340px) { .home-link { font-size: 11px; } }
 
