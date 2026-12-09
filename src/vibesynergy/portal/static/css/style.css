@@ -807,3 +807,5 @@ input.garmin-mark {
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
 }
+.kb-used-for { margin: 8px 0; }
+.kb-used-for > p { white-space: normal; }

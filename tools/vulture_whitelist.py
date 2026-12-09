@@ -113,3 +113,4 @@ _.ACTIONS  # query/workout_media.py
 _.TITLE  # query/workout_method.py
 _.LINT_CHECK  # query/workout_method.py
 _.PARTS  # sources/runsynergy/feed.py
+_.read_marker  # query/kb_seeds.py: read by tests/test_kb_used_for.py

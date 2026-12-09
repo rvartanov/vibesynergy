@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Every shipped knowledge-base article now says what it is used for: the article page shows a collapsed "Used for" near the top (which part of VibeSynergy reads the article and what it decides there), and a repository check keeps it from going stale.
 - `vibesynergy db upgrade` (so also `update` and the container start) now brings new and changed shipped knowledge-base articles to an existing install when you have not edited them; edited articles stay as they are until `vibesynergy kb sync`. The `event-kinds` article gives "Training geven" the load estimate moderate, like a group training (part of #451).
 - The week's planned hours now agree: the week bar and the total row of "plan against done" use one rule (week targets without optional sessions, else the required sessions), also in the month's Overview (#424).
 - Calendar items show their kind as a colour bar plus a small icon with a name (such as "Group training" or "Note") in the week, the day list and the legend, never as a word per item; a workout shows only its sport icon (#459).

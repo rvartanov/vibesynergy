@@ -244,6 +244,8 @@ def get_article(engine: Engine, slug: str) -> dict[str, Any]:
         # An archived or draft article is still read here, with every version (for an audit
         # or to bring it back), but nothing else uses it (#331).
         view["in_use"] = in_use(article["status"])
+        # What a shipped article is used for (#467); empty for the athlete's own.
+        view["used_for"] = kb_seeds.used_for(slug) if is_product(article["layer"]) else ""
     # What changed here without approval, with Restore and comments: a push about a change
     # opens this page (#262).
     view["changes"] = kb_change_entries(engine, days=CHANGE_DAYS, article=slug)

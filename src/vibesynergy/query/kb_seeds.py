@@ -82,6 +82,12 @@ class Seed:
     status: str = "active"
     rules: tuple[dict[str, Any], ...] = field(default_factory=tuple)
     sources: tuple[dict[str, Any], ...] = field(default_factory=tuple)
+    # What the article is used for (#467): shown on the article page and checked by a test. It
+    # lives in the manifest, never in ``content()``, so the sync does not compare it and an
+    # install that edited the article never gets a conflict over it.
+    used_for: str = ""
+    read_by: tuple[str, ...] = ()  # the code files (relative to the package) that read it
+    read_marker: str = ""  # the text those files hold; the slug when empty
 
     def content(self) -> dict[str, Any]:
         """What the sync compares and merges (no verification dates: those are the
@@ -176,6 +182,9 @@ def _load(root: str) -> tuple[Seed, ...]:
                 body_md=body,
                 rules=rules,
                 sources=sources,
+                used_for=str(item.get("used_for") or "").strip(),
+                read_by=tuple(str(x) for x in item.get("read_by") or ()),
+                read_marker=str(item.get("read_marker") or ""),
             )
         )
     return tuple(seeds)
@@ -187,6 +196,15 @@ def product_slugs() -> frozenset[str]:
         return frozenset(s.slug for s in load())
     except SeedError:
         return frozenset()
+
+
+def used_for(slug: str) -> str:
+    """The "used for" text of a product seed (#467); empty for an article that is not one
+    (the athlete's or the AI coach's own) or when the seeds are not found."""
+    try:
+        return next((s.used_for for s in load() if s.slug == slug), "")
+    except SeedError:
+        return ""
 
 
 def product_rule_ids() -> frozenset[str]:
