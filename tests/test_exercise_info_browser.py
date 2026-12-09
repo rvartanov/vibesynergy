@@ -81,8 +81,8 @@ def test_an_exercise_opens_to_its_explanation_on_a_phone(runtime) -> None:
         page = context.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.goto(f"{base}/#/schedule?view=week&date={DAY.isoformat()}")
-        workouts = page.locator("details.sched-details")
+        page.goto(f"{base}/#/schedule?view=week&list=1&date={DAY.isoformat()}")
+        workouts = page.locator("details.wv-workout")
         workouts.first.wait_for(timeout=15000)
         assert workouts.count() == 2
         assert page.evaluate(WIDTH) == PHONE["width"]
@@ -122,7 +122,7 @@ def test_an_exercise_opens_to_its_explanation_on_a_phone(runtime) -> None:
         assert page.evaluate(OPEN, group) == 1
 
         # axe on the open workout, with an explanation open.
-        violations = page.evaluate(AXE, [".sched-details[open]", AXE_TAGS])
+        violations = page.evaluate(AXE, [".wv-workout[open]", AXE_TAGS])
         assert violations == [], violations
 
         # The core session: a timed line without a Garmin exercise is found by its name.

@@ -1,12 +1,13 @@
 // Are the coming days on the watch? One place for the words the calendar's week view and
 // the inbox use (#232), the "no steps" line with its request to the AI coach (#445), the
-// summary of "Try again" (#445), and the card itself (watchCheckHtml, on Today since #424
-// phase b).
+// summary of "Try again" (#445), and the watch row of the week view (watchRowHtml, #424
+// phase c: on the calendar's week and the "This week" tile on Today).
 
 import { post } from "./api.js";
 import { shortText, summarySpan } from "./accordion.js";
 import { esc, longDate } from "./format.js";
 import { N, t } from "./i18n.js";
+import { calIcon } from "./calendar_icons.js";
 
 // Why a session is not on Garmin (horizon ``cause``).
 export const GARMIN_CAUSES = {
@@ -89,8 +90,9 @@ function missingHtml(item) {
   return `<li>${esc(missingText(item))}${askStepsHtml(item)}${details}</li>`;
 }
 
-/** "Are your workouts on your watch?": one line when all is well, else what to check. */
-export function watchCheckHtml(h, share) {
+/** The watch check in the week view (#424 phase c): nothing when all is well; else one
+ * closed line "Watch: n to check" that opens on what to check and how to fix it. */
+export function watchRowHtml(h) {
   if (!h || h.has_plan === false) return "";
   const rows = [
     ...(h.missing || []).map(missingHtml),
@@ -102,18 +104,17 @@ export function watchCheckHtml(h, share) {
         : t("Nothing is planned for the coming days. Ask your AI coach to fill your plan up to {end}.", { end: longDate(h.through) }))}</li>`]
       : []),
   ];
+  if (!rows.length) return "";
   const pending = (h.pending || []).map((i) => `<li>${esc(t("On its way to your Garmin: {title} ({day}).", { title: i.title, day: longDate(i.date) }))}</li>`);
-  const ok = !rows.length;
-  const retry = !share && ((h.missing || []).length || (h.outdated || []).length)
+  const retry = (h.missing || []).length || (h.outdated || []).length
     ? `<p><button class="btn" type="button" data-garmin-retry>${esc(t("Try again"))}</button></p>
       <div class="sub" role="status" data-garmin-retry-status></div>`
     : "";
-  return `<section class="card plan-garmin" aria-labelledby="plan-garmin-title">
-    <h2 id="plan-garmin-title">${esc(t("Are your workouts on your watch?"))} <span class="chip ${ok ? "success" : "warning"}">${esc(ok ? t("Yes") : t("{n} to check", { n: rows.length }))}</span></h2>
-    ${ok ? `<p class="sub">${esc(t("Everything planned up to {day} is on your Garmin.", { day: longDate(h.through) }))}</p>` : `<p class="sub">${esc(t("VibeSynergy puts your planned workouts on your Garmin. This shows whether that worked for the coming days."))}</p><ul class="plain">${rows.join("")}</ul>`}
+  return `<details class="wv-attn wv-watch" name="wv-attn" data-wv-watch><summary>${calIcon("no_watch", t("Not on your watch"))} ${esc(t("Watch: {n} to check", { n: rows.length }))}</summary>
+    <ul class="plain">${rows.join("")}</ul>
     ${pending.length ? `<ul class="plain sub">${pending.join("")}</ul>` : ""}
     ${retry}
-  </section>`;
+  </details>`;
 }
 
 /** "Try again": queue the copy to intervals.icu and the delivery to Garmin now. */

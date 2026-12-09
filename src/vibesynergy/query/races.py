@@ -226,7 +226,7 @@ def event_rows(
             ).mappings()
         ]
     found = [r for r in _with_pending(found) if (r.get("kind") or RACE) != RACE]
-    from vibesynergy.query import event_kinds, race_events, race_series, season_method
+    from vibesynergy.query import event_kinds, race_events, race_series, runsynergy, season_method
 
     # A repeating event is one row per date (#424), at most a year ahead without ``until``.
     expanded = race_series.expand(found, since, until, today or since or date.today())
@@ -246,6 +246,8 @@ def event_rows(
         links = r.get("links") or {}
         rs = links.get("runsynergy") if isinstance(links.get("runsynergy"), dict) else None
         row["runsynergy"] = bool(rs and not rs.get("removed"))
+        row["rs_role"] = runsynergy.calendar_role(links)
+        row["origin"] = r.get("origin")
         row["event_start"] = r.get("start_time")
         row["effect"] = race_events.effect(r, method, kinds)
         row["extra"] = {

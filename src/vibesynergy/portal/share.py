@@ -25,7 +25,18 @@ from vibesynergy.store.schema import share_link
 # Portal page -> the API routes it reads, and the ones it writes (only with can_write).
 PAGES: dict[str, dict[str, tuple[str, ...]]] = {
     # The Form tile draws its six weeks from /form (#247).
-    "dashboard": {"read": ("/dashboard", "/upcoming", "/best-runs", "/bests", "/form")},
+    # The "This week" tile is the calendar's week view (#424 phase c).
+    "dashboard": {
+        "read": (
+            "/dashboard",
+            "/upcoming",
+            "/best-runs",
+            "/bests",
+            "/form",
+            "/schedule",
+            "/schedule/progress",
+        )
+    },
     "calendar": {"read": ("/calendar",)},
     # One page since Today and Day merged; older links name either.
     "today": {"read": ("/today", "/day", "/body-summary")},
@@ -100,7 +111,7 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
         "read": ("/data", "/coverage", "/files", "/history"),
         "write": ("/resync", "/files/upload"),
     },
-    "schedule": {"read": ("/schedule", "/schedule/weather", "/weather")},
+    "schedule": {"read": ("/schedule", "/schedule/progress", "/schedule/weather", "/weather")},
     # Training → Zones & thresholds, Form and Performance (#247): Form took in the volume
     # and time in zones of the former Training analysis, Performance its power curve and
     # fitness markers.

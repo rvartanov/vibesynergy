@@ -139,7 +139,8 @@ def test_the_season_view_by_keyboard(runtime):
         assert not violations, json.dumps(violations, indent=2)
         # The calendar a few weeks on: the sessions there are planned, but can still change.
         later = (_next_monday(today) + timedelta(weeks=4, days=1)).isoformat()
-        page.goto(f"{base}/#/schedule?view=week&date={later}")
+        # The month grid keeps the legend and the day panel (the week view has no such chip).
+        page.goto(f"{base}/#/schedule?view=month&date={later}")
         page.locator(".sched-legend").get_by_text("gepland, kan nog wijzigen").wait_for()
         page.locator(".sched-panel .chip").get_by_text("gepland, kan nog wijzigen").first.wait_for()
         violations = run_axe(page)

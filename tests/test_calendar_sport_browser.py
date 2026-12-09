@@ -92,10 +92,12 @@ def test_sport_row_kind_switch_and_icon(runtime):
         (made,) = [r for r in _rows(runtime).values() if r["name"] == "Roeien met de club"]
         assert made["sport"] == "rowing" and made["kind"] == "group_training"
         # The calendar shows the sport icon before the title, with its name for a reader.
-        icon = page.locator(f".sched-cell[data-day='{day.isoformat()}'] [data-sport-icon=rowing]")
-        icon.first.wait_for()
-        assert "Roeien" in icon.first.locator(".visually-hidden").inner_text()
-        page.locator(f".sched-cell[data-day='{day.isoformat()}']").scroll_into_view_if_needed()
+        # The week view (#424 phase c): the day's row holds the item with its sport icon.
+        row = page.locator(f".wv-day[data-day='{day.isoformat()}']")
+        icon = row.locator(".wv-item [data-sport-icon=rowing]")
+        icon.first.wait_for(state="attached")
+        assert "Roeien" in (icon.first.locator(".visually-hidden").text_content() or "")
+        row.scroll_into_view_if_needed()
         _shot(page, "phone-week-icons")
         # A note saved from a sport kind drops the sport.
         sheet = _sheet_for(page, base, day)

@@ -31,6 +31,19 @@ WELLNESS = {
 }
 
 
+def item_origin(origin: str | None, *, runsynergy: bool = False) -> str:
+    """Where a calendar item came from, as the calendar shows it: ``runsynergy``, ``plan``
+    (made by the plan, such as a fixed moment) or ``own``. The AI coach's own items get
+    ``coach`` once phase d stores the origin on every item."""
+    from vibesynergy.query import fixed_events
+
+    if runsynergy or origin == "runsynergy":
+        return "runsynergy"
+    if origin == fixed_events.ORIGIN:
+        return "plan"
+    return "own"
+
+
 def calendar(
     engine: Any, start: date, end: date, today: date, horizon_end: date | None = None
 ) -> dict[str, Any]:
@@ -321,6 +334,10 @@ def calendar(
             "sport": e.get("item_sport"),
             "start_time": e.get("event_start"),
             "runsynergy": e.get("runsynergy", False),
+            # His RunSynergy role in it (athlete or trainer) and where it came from (#424
+            # phase c; an icon in the calendar). Phase d stores the origin on every item.
+            "rs_role": e.get("rs_role"),
+            "origin": item_origin(e.get("origin"), runsynergy=e.get("runsynergy", False)),
         }
         for e in races_q.event_rows(engine, start, end, today)
     ]

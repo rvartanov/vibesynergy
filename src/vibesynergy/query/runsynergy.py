@@ -77,6 +77,15 @@ def role_of(extra: dict[str, Any]) -> str:
     return "coach" if str(extra.get("rol") or "").casefold() in COACH_ROLES else "runner"
 
 
+def calendar_role(links: dict[str, Any] | None) -> str | None:
+    """His RunSynergy role in a calendar item (#424 phase c): ``trainer`` for a training he
+    gives, ``athlete`` for one he joins, None for an item that is not from RunSynergy."""
+    rs = (links or {}).get(SOURCE)
+    if not isinstance(rs, dict) or rs.get("removed"):
+        return None
+    return "trainer" if rs.get("role") == "coach" else "athlete"
+
+
 def group_trainings(engine: Engine, start: date, end: date) -> list[dict[str, Any]]:
     """Every RunSynergy training in the window, in date order, with his role in it."""
     with engine.connect() as conn:

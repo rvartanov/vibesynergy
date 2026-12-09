@@ -1,9 +1,8 @@
-"""A session without steps, on Today at phone width (#445; moved from the calendar's week in
-#424 phase b, never on both): "Are
-your workouts on your watch?" names it in plain words with "Let the AI coach make the steps",
-which opens the chat; Try again says in one line what it did, the sessions it could not send
-under Details. Axe clean and nothing sideways at 375 px. A throwaway portal with synthetic
-data."""
+"""A session without steps, at phone width (#445): the week view's watch line (#424 phase c,
+in the "This week" tile on Today and in the calendar's week) is one closed line "Watch: 1 to
+check" that opens on the session in plain words with "Let the AI coach make the steps", which
+opens the chat; Try again says in one line what it did, the sessions it could not send under
+Details. Axe clean and nothing sideways at 375 px. A throwaway portal with synthetic data."""
 
 from __future__ import annotations
 
@@ -76,14 +75,17 @@ def test_a_session_without_steps_asks_the_ai_coach(runtime, monkeypatch):
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
 
-        # Not on the calendar any more (#424 phase b): only on Today.
+        # The same week view on the calendar and in the tile on Today: one watch line each.
         page.goto(f"{base}/#/schedule?view=week")
-        page.locator("#view .sched-grid.is-week[role=group]").wait_for(timeout=20000)
-        assert not page.locator(".plan-garmin").count()
-        page.goto(f"{base}/#/dashboard")
-        card = page.locator("#view .plan-garmin")
+        page.locator("#view .week-view details.wv-watch").wait_for(timeout=20000)
+        assert page.locator("#view details.wv-watch").count() == 1
+        page.goto(f"{base}/#/dashboard?section=week")
+        card = page.locator("#view .dash-week details.wv-watch")
         card.wait_for(timeout=20000)
-        assert page.locator("#view .plan-garmin").count() == 1
+        assert page.locator("#view details.wv-watch").count() == 1
+        assert card.get_attribute("open") is None
+        assert "nakijken" in card.locator("> summary").inner_text()
+        card.locator("> summary").click()
         if SHOTS:
             card.scroll_into_view_if_needed()
             page.screenshot(path=f"{SHOTS}/v2-today-watch-phone.png")

@@ -1116,6 +1116,8 @@ fieldset.settings-field { border: 0; padding: 0; margin-left: 0; margin-right: 0
   /* Slim on a phone, so today's advice still starts on the first screen under the tab row. */
   .home-tabs:not([hidden]) + main { padding-top: var(--space-1); }
   .dash-head { gap: var(--space-1) var(--space-4); margin-bottom: var(--space-2); }
+  /* The date title stays on one line on a phone, also "Wednesday" in a wide fallback font. */
+  .dash-head h1 { font-size: var(--type-h2); line-height: var(--leading-h2); }
 }
 @media (max-width: 340px) { .home-link { font-size: 11px; } }
 
@@ -1271,3 +1273,60 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 .race-letter[data-priority="C"], .race-letter[data-priority=""] { border-style: dashed; }
 .race-chev { color: var(--secondary); }
 .race-add { width: 100%; }
+
+/* The week view (#424 phase c): Plan → Calendar · Week and the "This week" tile on Today. */
+.week-view { display: grid; gap: var(--space-3, 12px); min-width: 0; }
+.week-view ul, .week-view ol { list-style: none; padding: 0; }
+.wv-summary { display: grid; gap: var(--space-2, 8px); min-width: 0; }
+.wv-conclusion { margin: 0; font-weight: 600; }
+.wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }
+.wv-sports { display: grid; gap: 2px; margin: 0; }
+.wv-sport { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2, 8px);
+  width: 100%; min-height: 44px; padding: 0 var(--space-1, 4px); background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left; }
+button.wv-sport { cursor: pointer; }
+button.wv-sport:hover, button.wv-sport[aria-pressed="true"] { background: var(--subtle); }
+.wv-sport.is-total { font-weight: 700; }
+.wv-sigma { text-align: center; font-weight: 700; }
+.wv-track { position: relative; height: 10px; border-radius: 5px; background: var(--subtle); border: 1px solid var(--line); }
+.is-total .wv-track { height: 14px; }
+.wv-fill { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--sport-edge, var(--secondary)); }
+[data-state="behind"] .wv-fill { background: repeating-linear-gradient(135deg, var(--sport-edge, var(--secondary)) 0 4px, transparent 4px 7px); border: 1px solid var(--sport-edge, var(--secondary)); }
+.wv-tick { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); }
+.wv-num { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+[data-state="behind"] .wv-num { font-weight: 700; }
+.wv-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
+.wv-key-fill, .wv-key-hatch { display: inline-block; width: 16px; height: 8px; border-radius: 4px; background: var(--secondary); }
+.wv-key-hatch { background: repeating-linear-gradient(135deg, var(--secondary) 0 3px, transparent 3px 6px); border: 1px solid var(--secondary); }
+.wv-key-tick { display: inline-block; width: 2px; height: 14px; background: var(--ink); }
+.cal-ic { display: inline-flex; align-items: center; color: var(--secondary); }
+.cal-status.is-behind { color: var(--msg-warning, var(--ink)); }
+.cal-status.is-done, .cal-status.is-ok { color: var(--msg-success, var(--ink)); }
+.cal-status.is-no_watch, .cal-status.is-waiting { color: var(--msg-warning, var(--ink)); }
+.wv-attn { margin: 0; }
+.wv-attn > summary, .wv-group > li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; }
+.wv-legend > summary { display: inline-flex; min-width: 44px; min-height: 44px; align-items: center; gap: 6px; }
+.wv-legend-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; }
+.wv-filter { margin: 0; }
+.wv-days { display: grid; gap: var(--space-2, 8px); margin: 0; min-width: 0; }
+.wv-day > details > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; }
+.wv-day.is-today > details { outline: 2px solid var(--line); outline-offset: 2px; border-radius: 6px; }
+.wv-day.is-past { color: var(--secondary); }
+.wv-day-name { font-weight: 600; }
+.wv-day-icons { display: inline-flex; gap: 2px; }
+.wv-day-hours { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.wv-items { display: grid; gap: 2px; margin: 0; }
+.wv-open { display: grid; grid-template-columns: 4px 20px minmax(0, 1fr) auto; align-items: center; gap: 6px; width: 100%; min-height: 44px;
+  padding: 2px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; text-decoration: none; }
+button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
+.wv-bar { align-self: stretch; border-radius: 2px; background: var(--kind, var(--secondary)); }
+.wv-bar[data-kind="other"] { background: transparent; border-left: 2px dashed var(--kind); }
+.wv-title { min-width: 0; overflow-wrap: anywhere; }
+.wv-meta { display: block; }
+.wv-icons { display: inline-flex; gap: 4px; }
+.wv-item[data-status="waiting"] .wv-open { border-bottom: 1px dashed var(--line); }
+@media (min-width: 900px) {
+  .week-view.is-wide .wv-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .week-view.is-wide .wv-day.is-past > details { background: var(--subtle); border-radius: 6px; }
+  .week-view.is-wide .wv-open { grid-template-columns: 4px 20px minmax(0, 1fr); }
+  .week-view.is-wide .wv-icons { grid-column: 3; }
+}

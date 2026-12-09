@@ -375,6 +375,13 @@ topic = "season-method"
 grade = "C"
 
 [[article]]
+slug = "week-on-track"
+file = "kb/week-on-track.md"
+title = "Op schema deze week: wanneer telt achterstand"
+topic = "season-method"
+grade = "C"
+
+[[article]]
 slug = "ultra-method"
 file = "kb/ultra-method.md"
 title = "Ultramethode: trail- en ultralopen"

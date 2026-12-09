@@ -82,7 +82,7 @@ def test_the_plan_home_by_keyboard(runtime):
                 f"() => location.hash.startsWith('#/schedule?view=week&date={monday.isoformat()}')"
             )
             page.goto(f"{base}/#/schedule?view=week&list=1&date={day.isoformat()}")
-            days = page.locator("[data-sched-list]")
+            days = page.locator("#view [data-week-view]")
             days.get_by_text("Synthetic easy run").first.wait_for()
             assert days.locator(f"[data-move='{session}']").count() == 1
             assert days.locator(f"[data-skip='{session}']").count() == 1
@@ -172,8 +172,8 @@ def test_the_plan_home_by_keyboard(runtime):
             # no day measurements.
             page.evaluate("localStorage.removeItem('vibesynergy-calendar-view')")
             page.goto(f"{base}/#/schedule")
-            page.locator(".sched-panel").wait_for()
-            is_week = page.locator(".sched-grid[role=group].is-week").count() == 1
+            page.locator(".sched-panel, .week-view").first.wait_for()
+            is_week = page.locator("#view .week-view").count() == 1
             assert is_week == (width < 600)
             assert not page.locator(".sched-wellness").count()
             _clean(page, width)
@@ -184,7 +184,13 @@ def test_the_plan_home_by_keyboard(runtime):
         context = browser.new_context(viewport={"width": 1280, "height": 900})
         page = context.new_page()
         page.goto(f"{base}/#/schedule?view=week&list=1&date={day.isoformat()}")
-        box = page.locator("[data-sched-list] .sched-edit").first
+        # The week view (#424 phase c): the session's row opens on its text and Change.
+        workout = page.locator(
+            "#view [data-week-view] details.wv-workout",
+            has=page.locator(f"[data-move='{session}']"),
+        ).first
+        workout.locator("> summary").click()
+        box = workout.locator(".sched-edit")
         box.wait_for()
         box.locator("summary").focus()
         page.keyboard.press("Enter")

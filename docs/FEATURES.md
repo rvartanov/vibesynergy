@@ -386,8 +386,18 @@ Details: [SOURCES.md](SOURCES.md).
   week, each day with its races and events, what was done and what is planned (with Move and
   Skip). **Today** opens the span with today and scrolls to today, also when it is already
   shown. The former Overview address (`view=overview`, a year of weeks) opens the month as a
-  list. **The week view** opens with the week's text from the plan (#424, it was the Week
-  tab) as one closed bar: its summary says the phase and kind (or the focus) and the hours
+  list. **The week view** (#424 phase c) is the same view as the "This week" tile on Today
+  (there in compact form: the days before today fold into one line, with a link to the
+  calendar). In order: the week's text, one conclusion sentence, plan against done per sport
+  (fill: done; tick: where the plan says you should be now; behind is hatched, with a warning
+  icon and bold numbers; the "on schedule" threshold, about 15 minutes or 10% behind, comes
+  from the KB article `week-on-track` and may differ per sport or method; a tap on a sport
+  shows only its sessions), the watch check and a group training you join from RunSynergy
+  (only when there is one; passing attendance to RunSynergy is not possible yet), then the
+  days: today open, the others closed; Overview opens every coming day, a wide screen shows
+  seven columns. Each item shows its sport, kind (colour bar and icon), origin (plan, own,
+  RunSynergy, AI coach) and status as icons with an accessible name. The week's text is
+  the plan's (it was the Week tab) as one closed bar: its summary says the phase and kind (or the focus) and the hours
   and distance planned; opened, it shows the week's number and title, the focus (the first
   paragraph of the week note), the targets per sport and the full note. Month + Overview has
   the same bar at the start of every week, one open at a time. On this week a line leads to
