@@ -132,6 +132,7 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
                 time.sleep(0.1)
             else:
                 pytest.fail("dashboard stayed on Loading")
+            print("DBG", page.evaluate("""() => { const out=[]; const walk=(el,d)=>{ if(d>5) return; const r=el.getBoundingClientRect(); out.push(' '.repeat(d)+el.tagName+'.'+(el.className||'')+' y='+Math.round(r.top)+' h='+Math.round(r.height)+' '+(el.children.length?'':JSON.stringify((el.innerText||'').slice(0,60)))); for (const c of el.children) walk(c,d+1);}; walk(document.querySelector('.dash-today'),0); for (const c of document.querySelector('#view').querySelectorAll(':scope > *, :scope > * > *')) { const r=c.getBoundingClientRect(); if (r.top < 260) out.push('VIEW '+c.tagName+'.'+c.className+' y='+Math.round(r.top)+' h='+Math.round(r.height)+' '+JSON.stringify((c.innerText||'').slice(0,80))); } const v=document.querySelector('#view').getBoundingClientRect(); out.push('view y='+v.top); out.push('font='+getComputedStyle(document.body).fontFamily); return out.join('\\n'); }"""))
             checkin = page.locator(".dash-checkin").bounding_box()
             today = page.locator(".dash-today").bounding_box()
             assert checkin is not None and today is not None
