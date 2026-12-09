@@ -305,6 +305,29 @@ def test_an_own_edit_and_a_seed_update_in_other_parts_merge(runtime, tmp_path: P
     assert report["results"][0]["action"] == "kept"
 
 
+def test_the_upgrade_updates_unedited_articles_and_keeps_edited_ones(
+    runtime, tmp_path: Path
+) -> None:
+    """``unedited_only`` (what ``db upgrade`` runs, #451): a new seed reaches an unedited
+    article, an edited one stays as it is, also where a merge would have been possible."""
+    created = kb_seeds.sync(runtime.engine, root=_seed_dir(tmp_path), unedited_only=True)
+    assert created["results"][0]["action"] == "created"  # a new article still arrives
+    newer = BODY.replace("b = 2", "b = 5")
+    report = kb_seeds.sync(runtime.engine, root=_seed_dir(tmp_path, body=newer), unedited_only=True)
+    assert report["results"][0]["action"] == "updated"
+    assert "b = 5" in _body(runtime)
+
+    _edit(runtime, newer.replace("Een verzonnen artikel.", "Een verzonnen artikel, eigen zin."))
+    version = knowledge.get_article(runtime.engine, "example-article")["version"]
+    newest = newer.replace("a = 1", "a = 3")
+    report = kb_seeds.sync(
+        runtime.engine, root=_seed_dir(tmp_path, body=newest), unedited_only=True
+    )
+    assert report["results"][0]["action"] == "skipped_edited"
+    assert "a = 3" not in _body(runtime) and "eigen zin" in _body(runtime)
+    assert knowledge.get_article(runtime.engine, "example-article")["version"] == version
+
+
 def test_a_part_added_by_the_install_keeps_its_place(runtime, tmp_path: Path) -> None:
     kb_seeds.sync(runtime.engine, root=_seed_dir(tmp_path))
     _edit(runtime, BODY.replace("## Waarden", "## Eigen notitie\nAlleen hier.\n\n## Waarden"))

@@ -290,7 +290,9 @@ def test_init_demo_and_database_backups(env, tmp_path) -> None:
     assert "backed up" in run("db", "backup")
     assert list((tmp_path / "data" / "backups").glob("backup-*.sqlite"))
     # Nothing pending: no backup before the upgrade.
-    assert "backed up" not in run("db", "upgrade", "--backup")
+    upgraded = run("db", "upgrade", "--backup")
+    assert "backed up" not in upgraded
+    assert "not synced" not in upgraded  # the KB seeds follow an upgrade (#451)
     assert not list((tmp_path / "data" / "backups").glob("before-update-*.sqlite"))
 
 

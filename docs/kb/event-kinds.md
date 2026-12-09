@@ -19,6 +19,7 @@ De soorten:
   `season-method`).
 - **Groepstraining** (`group_training`): je traint als deelnemer mee in een groep.
 - **Training geven** (`coaching_session`): jij bent de trainer; je beweegt rustig mee.
+  Belasting: gemiddeld (`moderate`); vooraf: schatting, achteraf: gemeten.
 - **Niet beschikbaar** (`unavailable`): je wordt op die dagen niet ingepland.
 - **Notitie** (`other`): alleen een notitie in je agenda; telt niet mee voor de belasting
   en verandert niets aan het plan.
@@ -68,8 +69,8 @@ hard_day = false
 day_after = "normal"
 
 [kinds.coaching_session]
-# Training geven: wat lichte belasting, geen harde dag.
-load = "easy"
+# Training geven: vooraf een schatting (gemiddeld), achteraf de gemeten belasting.
+load = "moderate"
 hard_day = false
 day_after = "normal"
 
