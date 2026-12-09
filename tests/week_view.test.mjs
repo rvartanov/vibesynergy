@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { conclusionText, dayItems, weekViewHtml } from "../src/vibesynergy/portal/static/js/week_view.js";
+import { conclusionText, dayItems, weekBarHtml, weekViewHtml } from "../src/vibesynergy/portal/static/js/week_view.js";
 
 const progress = {
   has_plan: true,
@@ -84,4 +84,11 @@ test("filtering on a sport leaves only that sport's items", () => {
   assert.match(html, /Filter: /);
   assert.doesNotMatch(html, /Long run/);
   assert.match(html, /Strength A/);
+});
+
+test("the week bar's planned hours come from the query layer's week total", () => {
+  const data = { weeks: [{ start: "2026-12-07", targets: [{ family: "ride", time_s: 40000 }] }], week_goal_s: { "2026-12-07": 33420 }, week_planned: { "2026-12-07": { run: { time_s: 3600 } } } };
+  const html = weekBarHtml("2026-12-07", data, { number: 3, phase: "Build" });
+  assert.match(html, /9 h 17 min planned/);
+  assert.doesNotMatch(html, /11 h 07 min planned/);
 });

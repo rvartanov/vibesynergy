@@ -56,8 +56,9 @@ export function weekBarHtml(start, data, planWeek, { always = false } = {}) {
   const title = (planWeek ? name : week?.title) || t("Week of {date}", { date: longDate(start) });
   const meta = [planWeek?.phase, planWeek?.kind && WEEK_KINDS[planWeek.kind] ? t(WEEK_KINDS[planWeek.kind]) : ""].filter(Boolean).join(" · ");
   const planned = Object.values(data.week_planned?.[start] || {});
-  const time = targets.reduce((sum, x) => sum + x.time_s, 0)
-    || planned.reduce((sum, p) => sum + (isNum(p.target_s) ? p.target_s : isNum(p.time_s) ? p.time_s : 0), 0);
+  // The total comes from the query layer (`week_goal_s`), the same rule as the Σ row of
+  // "plan against done": the week targets without optional sessions, else the required ones.
+  const time = data.week_goal_s?.[start] || 0;
   const distance = planned.reduce((sum, p) => sum + (isNum(p.distance_m) ? p.distance_m : 0), 0);
   const amount = [time ? hoursMinutes(time) : planWeek?.hours_label || "", distance > 0 ? kmText(distance) : ""].filter(Boolean).join(" · ");
   const lead = meta || (focus ? workoutLine(focus) : "");

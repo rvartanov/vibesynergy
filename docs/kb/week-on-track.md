@@ -27,3 +27,10 @@ onderzoeksdrempel; een leesbaarheidskeuze voor de weekweergave.
 behind_min = 15
 behind_share = 0.10
 ```
+
+## Wat telt als gepland
+De weektotalen ("N u gepland" in de weekbalk en de Σ-rij van "plan tegenover gedaan") zijn
+één getal. Per sport telt het weekdoel (de tijd die het plan voor die sport noemt) min de
+optionele sessies ("optie", "(optioneel)"), want het doel rekent ze mee en de sporter mag ze
+overslaan. Heeft een sport geen doel, dan tellen de verplichte geplande sessies. Een
+vaste afspraak in de agenda (een training die je geeft) komt er niet nog eens bovenop.
