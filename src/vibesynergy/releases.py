@@ -53,6 +53,16 @@ class Release:
 RELEASES: tuple[Release, ...] = (
     # The next release goes below this line.
     Release(
+        "0.1.0-beta.0.48",
+        date(2026, 12, 9),
+        (
+            "425-runsynergy-events",
+            "424-events-part2",
+            "424-ai-events-part2",
+            "424-calendar-list",
+        ),
+    ),
+    Release(
         "0.1.0-beta.0.47",
         date(2026, 12, 8),
         (

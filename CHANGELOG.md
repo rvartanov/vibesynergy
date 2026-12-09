@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+## 0.1.0-beta.0.48 – 09-12-2026
+
 - One week view: Plan → Calendar · Week and the "This week" tile on Today are now the same view. It starts with how the week goes in one sentence, then plan against done per sport: a bar with a tick for where the plan says you should be now; behind is hatched with a warning sign and bold numbers. When the threshold for "on schedule" is passed comes from the knowledge base (`week-on-track`). Tap a sport to show only its sessions. The watch check and a group training you join show only when they need you; then the days, today open. Every item shows its sport, kind, origin and status as icons with a name; ⓘ explains them (#424).
 - Settings → AI coach loads again: once a task had run, the AI coach part showed "This part could not load right now." A part that fails to load now shows the server's own message where there is one.
 - Every workout, group training, training you give and race in the Calendar has a sport, right under its kind, with its icon in the calendar. The item and its workout always share the sport; changing it with a workout linked asks first, with Undo. A race's sport decides its distances (from the knowledge base); a multisport race has a format (triathlon, duathlon, aquathlon, swimrun or other), a standard or custom distance and legs you can edit and reorder. Triathlon and duathlon races become multisport races by themselves, and items without a sport take their workout's sport, else running (#424).
