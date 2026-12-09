@@ -328,6 +328,14 @@ def test_icons_have_names_and_the_watch_and_group_rows_wait_for_the_athlete(runt
         view = page.locator("#view .dash-week .week-view")
         view.wait_for(timeout=20000)
         _names_on_every_icon(page, "#view .dash-week")
+        # The kind is a colour bar plus an icon with a name, never a word chip (#459); a
+        # workout's sport icon says it already.
+        group_kind = '.wv-item[data-kind="group_training"] .cal-kind[data-icon="group_training"]'
+        kind = view.locator(group_kind).first
+        assert kind.get_attribute("role") == "img"
+        assert kind.get_attribute("aria-label") == "Group training"
+        assert view.locator('.wv-item[data-kind="workout"] .cal-kind').count() == 0
+        assert "Event" not in view.inner_text()
 
         # The watch check: one closed line that opens on what to fix.
         watch = view.locator("details.wv-watch")
