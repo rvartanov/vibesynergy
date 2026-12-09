@@ -193,7 +193,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
 export function itemHtml(item, { canEdit, data, style = "" }) {
   const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || `<span aria-hidden="true"></span>`;
   const meta = [item.time, isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
-  const icons = `<span class="wv-icons">${kindIcon(item.kind)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
+  const icons = `<span class="wv-icons">${item.kind === "workout" ? "" : kindIcon(item.kind)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
   const text = `<span class="wv-title">${esc(item.title)}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
   const head = `<span class="wv-bar" data-kind="${esc(item.kind)}" aria-hidden="true"></span>${sport}${text}${icons}`;
   const attrs = `class="wv-item" data-kind="${esc(item.kind)}" data-sport="${esc(sportKey(item.sport || "other"))}"${item.status ? ` data-status="${esc(item.status)}"` : ""}${style ? ` style="${esc(style)}"` : ""}`;

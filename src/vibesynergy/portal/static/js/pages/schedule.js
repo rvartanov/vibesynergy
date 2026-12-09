@@ -28,6 +28,7 @@ import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
 import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
 import { bindWeekView, loadWeek, weekBarHtml } from "../week_view.js";
 import { bindDaySwipe, dayViewHtml, loadDay, nowMinutes } from "../day_view.js";
+import { kindIcon } from "../calendar_icons.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
 import { sportIconHtml } from "../calendar_sport.js";
 
@@ -230,7 +231,8 @@ function dayBodyHtml(day, { data, canEdit = false }) {
   // A race or calendar item opens its sheet (#424 phase b), a date of a repeating one as
   // that date; a note looks quieter, an item from RunSynergy says so.
   const eventLink = (id, cls, text, { kind = "", from = false, sport = "" } = {}) => {
-    const icon = kind === "other" ? NOTE_ICON : sportIconHtml(sport);
+    // The kind is an icon with a name, never a word (#459); a workout's sport says it already.
+    const icon = kind ? `${kindIcon(kind)}${kind === "other" ? "" : sportIconHtml(sport)}` : sportIconHtml(sport);
     const source = from ? ` <span class="sub">${esc(t("From RunSynergy"))}</span>` : "";
     const data = kind ? ` data-kind="${esc(kind)}"` : "";
     return id && canEdit
