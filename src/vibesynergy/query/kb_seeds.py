@@ -390,9 +390,12 @@ def sync(
     adopt: Iterable[str] = (),
     author: str = SEED_AUTHOR,
     create_only: bool = False,
+    unedited_only: bool = False,
 ) -> dict[str, Any]:
     """Bring the product seeds to this install (see the module text). ``apply=False`` only
     says what would happen; ``create_only`` writes only the missing articles (``init``).
+    ``unedited_only`` (``db upgrade``, #451) writes missing articles and the ones the install
+    did not edit; an edited article is left as it is (``skipped_edited``), merge or not.
     ``take``: slugs that get the seed even over the install's own edits (a version with
     undo). ``adopt``: slugs whose differing text the install keeps, with the seed as the
     base of later merges."""
@@ -422,6 +425,7 @@ def sync(
                     take=seed.slug in take_set,
                     adopt=seed.slug in adopt_set,
                     author=author,
+                    unedited_only=unedited_only,
                 )
         except Exception as exc:  # one broken article never stops the others
             result = {
@@ -444,7 +448,14 @@ def sync(
 
 
 def _sync_one(
-    conn: Connection, seed: Seed, *, apply: bool, take: bool, adopt: bool, author: str
+    conn: Connection,
+    seed: Seed,
+    *,
+    apply: bool,
+    take: bool,
+    adopt: bool,
+    author: str,
+    unedited_only: bool = False,
 ) -> dict[str, Any]:
     target = seed.content()
     digest = content_hash(target)
@@ -495,6 +506,8 @@ def _sync_one(
             _write(conn, seed, local, target, author, stored, digest)
             _record(conn, seed.slug, target, digest, seed.file)
         return {**result, "action": "updated"}
+    if unedited_only:
+        return {**result, "action": "skipped_edited"}
     merged, conflicts = merge(base, local, target)
     if merged is None:
         return {**result, "action": "conflict", "parts": conflicts}

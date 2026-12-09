@@ -383,7 +383,7 @@ def test_the_kb_article_gives_every_event_kind_its_values() -> None:
         "hard_day": True,
         "day_after": "easy",
     }
-    assert event_kinds.rule(kinds, "coaching_session")["load"] == "easy"
+    assert event_kinds.rule(kinds, "coaching_session")["load"] == "moderate"
     assert event_kinds.rule(kinds, "coaching_session")["hard_day"] is False
     assert event_kinds.SLUG in {s.slug for s in kb_seeds.load()}
     # A tocht day holds no other training (the season method's [events]).

@@ -255,8 +255,9 @@ def init(
     # existing one this only adds what is missing; `vibesynergy kb sync` does the rest.
     counts = kb_seeds.sync(rt.engine, create_only=True)["counts"]
     console.print(
-        "Knowledge base (only missing articles are written here; `vibesynergy kb sync` "
-        "for the rest): " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
+        "Knowledge base (only missing articles are written here; `db upgrade` also "
+        "updates unedited ones, `vibesynergy kb sync` the rest): "
+        + ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
     )
     from vibesynergy.query import auth
 
@@ -1340,6 +1341,30 @@ def db_upgrade(
         console.print(f"[red]Migration failed:[/] {type(exc).__name__}: {exc}")
         raise typer.Exit(1) from exc
     console.print(f"schema at {db.current_revision(rt.engine)}")
+    _sync_unedited_seeds(rt)
+
+
+def _sync_unedited_seeds(rt) -> None:
+    """After an upgrade the shipped KB articles the install did not edit follow the new
+    seed (#451); an edited article is left alone (``vibesynergy kb sync`` merges or names
+    the conflict). A failure here never fails the upgrade."""
+    from vibesynergy.query import kb_seeds
+
+    try:
+        counts = kb_seeds.sync(rt.engine, unedited_only=True)["counts"]
+    except Exception as exc:  # the schema is what matters; the KB follows on the next sync
+        console.print(f"[yellow]Knowledge base not synced:[/] {type(exc).__name__}: {exc}")
+        return
+    changed = {k: v for k, v in counts.items() if k in ("created", "updated")}
+    if changed:
+        console.print(
+            "Knowledge base: " + ", ".join(f"{k} {v}" for k, v in sorted(changed.items()))
+        )
+    if counts.get("skipped_edited"):
+        console.print(
+            f"Knowledge base: {counts['skipped_edited']} edited article(s) kept; "
+            "`vibesynergy kb sync` shows what differs."
+        )
 
 
 @db_app.command("backup")
