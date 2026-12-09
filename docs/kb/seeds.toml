@@ -16,6 +16,9 @@ slug = "coach-prompt-morning"
 file = "coach-prompts/morning.md"
 title = "Routine-opdracht ochtend"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'morning' (coach_runner/registry.py): dit is de opdracht voor het dagelijkse ochtendadvies: wat de coach vandaag adviseert en hoe kort."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"morning\""
 grade = "C"
 
 [[article]]
@@ -23,6 +26,9 @@ slug = "coach-prompt-evening"
 file = "coach-prompts/evening.md"
 title = "Routine-opdracht avond"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'evening' (coach_runner/registry.py): dit is de opdracht voor de avondreview en het advies voor morgen."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"evening\""
 grade = "C"
 
 [[article]]
@@ -30,6 +36,9 @@ slug = "coach-prompt-weekly"
 file = "coach-prompts/weekly.md"
 title = "Routine-opdracht weekreview"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'weekly' (coach_runner/registry.py): dit is de opdracht voor de wekelijkse terugblik op de week en de planning van de volgende."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"weekly\""
 grade = "C"
 
 [[article]]
@@ -37,6 +46,9 @@ slug = "coach-prompt-monthly"
 file = "coach-prompts/monthly.md"
 title = "Routine-opdracht maandrapport"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'monthly' (coach_runner/registry.py): dit is de opdracht voor het maandrapport: trends en bijsturing over een maand."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"monthly\""
 grade = "C"
 
 [[article]]
@@ -44,6 +56,9 @@ slug = "coach-prompt-block"
 file = "coach-prompts/block.md"
 title = "Routine-opdracht blokreview"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'block' (coach_runner/registry.py): dit is de opdracht voor de review aan het eind van een trainingsblok."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"block\""
 grade = "C"
 
 [[article]]
@@ -51,6 +66,9 @@ slug = "coach-prompt-race"
 file = "coach-prompts/race.md"
 title = "Routine-opdracht race-brief"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'race' (coach_runner/registry.py): dit is de opdracht voor de race-brief vlak voor en na een wedstrijd."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"race\""
 grade = "C"
 
 [[article]]
@@ -58,6 +76,9 @@ slug = "coach-prompt-test"
 file = "coach-prompts/test.md"
 title = "Routine-opdracht testevaluatie"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'test' (coach_runner/registry.py): dit is de opdracht voor de beoordeling van een test (bijvoorbeeld een drempeltest)."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"test\""
 grade = "C"
 
 [[article]]
@@ -65,6 +86,9 @@ slug = "coach-prompt-thresholds"
 file = "coach-prompts/thresholds.md"
 title = "Routine-opdracht drempelcheck"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'thresholds' (coach_runner/registry.py): dit is de opdracht voor de controle of drempels en zones nog kloppen."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"thresholds\""
 grade = "C"
 
 [[article]]
@@ -72,6 +96,9 @@ slug = "coach-prompt-kb"
 file = "coach-prompts/kb.md"
 title = "Routine-opdracht onderhoud kennisbank"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'kb' (coach_runner/registry.py): dit is de opdracht voor het onderhoud van de kennisbank door de AI-coach zelf."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"kb\""
 grade = "C"
 
 [[article]]
@@ -79,6 +106,9 @@ slug = "coach-prompt-injury"
 file = "coach-prompts/injury.md"
 title = "Routine-opdracht blessurecheck"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'injury' (coach_runner/registry.py): dit is de opdracht voor de blessurecheck bij een open klacht."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"injury\""
 grade = "C"
 
 [[article]]
@@ -86,6 +116,9 @@ slug = "coach-prompt-checkin"
 file = "coach-prompts/checkin.md"
 title = "Routine-opdracht reactie op de check-in"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'checkin' (coach_runner/registry.py): dit is de opdracht voor de reactie van de coach op een check-in van de atleet."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"checkin\""
 grade = "C"
 
 [[article]]
@@ -93,6 +126,9 @@ slug = "coach-prompt-insight"
 file = "coach-prompts/insight.md"
 title = "Routine-opdracht inzicht na training"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'insight' (coach_runner/registry.py): dit is de opdracht voor het korte inzicht dat de coach na een training schrijft."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"insight\""
 grade = "C"
 
 [[article]]
@@ -100,6 +136,9 @@ slug = "coach-prompt-replan"
 file = "coach-prompts/replan.md"
 title = "Routine-opdracht schema herzien"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'replan' (coach_runner/registry.py): dit is de opdracht voor het herzien van het schema als een controle of trigger dat vraagt."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"replan\""
 grade = "C"
 
 [[article]]
@@ -107,6 +146,9 @@ slug = "coach-prompt-chat"
 file = "coach-prompts/chat.md"
 title = "Opdracht gesprek met de AI-coach"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-taak 'chat' (coach_runner/registry.py): dit is de opdracht voor het gesprek met de AI-coach."
+read_by = ["coach_runner/registry.py"]
+read_marker = "prompt=\"chat\""
 grade = "C"
 
 [[article]]
@@ -114,6 +156,9 @@ slug = "coach-prompt-chat-summary"
 file = "coach-prompts/chat-summary.md"
 title = "Opdracht samenvatting van het gesprek met de AI-coach"
 topic = "coach-prompts"
+used_for = "Gebruikt door het gesprek met de AI-coach (coach_runner/chat.py): bepaalt hoe een lang gesprek wordt samengevat zodat de coach de draad houdt."
+read_by = ["coach_runner/chat.py"]
+read_marker = "\"chat-summary\""
 grade = "C"
 
 [[article]]
@@ -121,6 +166,9 @@ slug = "coach-prompt-plan-chat"
 file = "coach-prompts/plan-chat.md"
 title = "Opdracht schema maken in het gesprek met de AI-coach"
 topic = "coach-prompts"
+used_for = "Gebruikt door de AI-coach-functie 'schema maken in het gesprek' (coach_runner/functions.py): de opdracht waarmee de coach samen met de atleet een schema opbouwt."
+read_by = ["coach_runner/functions.py"]
+read_marker = "prompt=\"plan-chat\""
 grade = "C"
 
 [[article]]
@@ -128,6 +176,8 @@ slug = "ai-coach-loop"
 file = "kb/ai-coach-loop.md"
 title = "Werkwijze AI-coach"
 topic = "coach-loop"
+used_for = "Gebruikt door de kennisbank zelf (query/knowledge.py): de vaste werkwijze van de AI-coach, die de coach bij elke taak als leidraad leest."
+read_by = ["query/knowledge.py"]
 grade = "C"
 
 [[article.rules]]
@@ -160,6 +210,7 @@ slug = "activity-insight-rules"
 file = "kb/activity-insight-rules.md"
 title = "AI-inzicht bij publicaties (Strava/Garmin)"
 topic = "coach-loop"
+used_for = "Leesstof voor de AI-coach bij het inzicht na een gepubliceerde activiteit (Strava of Garmin): lengte, toon en wat er wel en niet in staat."
 grade = "C"
 
 [[article.rules]]
@@ -182,6 +233,8 @@ slug = "intervals-icu-workout-authoring"
 file = "kb/intervals-icu-workout-authoring.md"
 title = "intervals.icu: workouts bouwen voor Garmin en trainingsapps"
 topic = "intervals-icu"
+used_for = "Leesstof voor de AI-coach als hij workouts voor intervals.icu en Garmin bouwt; de code verwijst ernaar in de uitleg bij sterkte-workouts (query/garmin_strength.py)."
+read_by = ["query/garmin_strength.py"]
 grade = "C"
 
 [[article.rules]]
@@ -246,6 +299,9 @@ slug = "method-8020"
 file = "plan-methods/method-8020.md"
 title = "Methode: 80/20 Endurance (Fitzgerald)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van 80/20 Endurance bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -253,6 +309,9 @@ slug = "method-block"
 file = "plan-methods/method-block.md"
 title = "Methode: Blokperiodisering"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van Blokperiodisering bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -260,6 +319,9 @@ slug = "method-coggan"
 file = "plan-methods/method-coggan.md"
 title = "Methode: Coggan (vermogen, sweetspot-basis)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van Coggan bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -267,6 +329,9 @@ slug = "method-css"
 file = "plan-methods/method-css.md"
 title = "Methode: CSS-zwemmen (Swim Smooth)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van CSS-zwemmen bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -274,6 +339,9 @@ slug = "method-daniels"
 file = "plan-methods/method-daniels.md"
 title = "Methode: Daniels (VDOT)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van Daniels (VDOT) bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -281,6 +349,9 @@ slug = "method-friel"
 file = "plan-methods/method-friel.md"
 title = "Methode: Friel (klassieke periodisering)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van Friel bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -288,6 +359,9 @@ slug = "method-hansons"
 file = "plan-methods/method-hansons.md"
 title = "Methode: Hansons (cumulatieve vermoeidheid)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van Hansons bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -295,6 +369,9 @@ slug = "method-lydiard"
 file = "plan-methods/method-lydiard.md"
 title = "Methode: Lydiard (eerst de basis)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van Lydiard bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -302,6 +379,9 @@ slug = "method-maf"
 file = "plan-methods/method-maf.md"
 title = "Methode: MAF / lage hartslag (Maffetone)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van MAF bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -309,6 +389,9 @@ slug = "method-norwegian"
 file = "plan-methods/method-norwegian.md"
 title = "Methode: Noorse methode (dubbele drempel, op lactaat)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van de Noorse methode bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -316,6 +399,9 @@ slug = "method-pfitzinger"
 file = "plan-methods/method-pfitzinger.md"
 title = "Methode: Pfitzinger (Advanced Marathoning)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van Pfitzinger bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -323,6 +409,9 @@ slug = "method-polarised"
 file = "plan-methods/method-polarised.md"
 title = "Methode: Gepolariseerd (Seiler, 80/20 in sessies)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van gepolariseerd trainen bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -330,6 +419,9 @@ slug = "method-pyramidal"
 file = "plan-methods/method-pyramidal.md"
 title = "Methode: Piramidaal"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van piramidaal trainen bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -337,6 +429,9 @@ slug = "method-reverse"
 file = "plan-methods/method-reverse.md"
 title = "Methode: Omgekeerde periodisering"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van omgekeerde periodisering bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -344,6 +439,9 @@ slug = "method-stayfit"
 file = "plan-methods/method-stayfit.md"
 title = "Methode: Fit blijven (zonder doelwedstrijd)"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer en de plancontrole (query/plan_methods.py, query/plan_gate.py): de regels van fit blijven zonder wedstrijd bepalen hoe het schema per fase en sport wordt opgebouwd en nagekeken."
+read_by = ["query/plan_methods.py", "query/plan_gate.py"]
+read_marker = "PREFIX = \"method-\""
 grade = "C"
 
 [[article]]
@@ -351,6 +449,8 @@ slug = "plan-builder-help"
 file = "plan-methods/plan-builder-help.md"
 title = "Uitleg bij de keuzes in de planbouwer"
 topic = "plan-methods"
+used_for = "Gebruikt door de planbouwer (query/plan_methods.py): de uitleg onder elke keuze in de planbouwer en de waarden die de controle erbij nodig heeft."
+read_by = ["query/plan_methods.py"]
 grade = "C"
 
 [[article]]
@@ -358,6 +458,8 @@ slug = "season-method"
 file = "kb/season-method.md"
 title = "Seizoensmethode: regels van de seizoenslaag"
 topic = "season-method"
+used_for = "Gebruikt door de seizoenslaag, de planbouwer en de plancontrole (query/season_method.py, query/plan_gate.py): bepaalt onder meer hoeveel uur per sport een week mag hebben en wanneer een schema moet worden herzien."
+read_by = ["query/season_method.py", "query/plan_gate.py"]
 grade = "C"
 
 [[article]]
@@ -365,6 +467,8 @@ slug = "event-kinds"
 file = "kb/event-kinds.md"
 title = "Soorten evenementen: wat elk evenement met je schema doet"
 topic = "season-method"
+used_for = "Gebruikt door de planbouwer en de belastingberekening (query/event_kinds.py): bepaalt wat een soort evenement, zoals een kampioenschap of trainingskamp, met de belasting van je schema doet."
+read_by = ["query/event_kinds.py"]
 grade = "C"
 
 [[article]]
@@ -372,6 +476,8 @@ slug = "race-formats"
 file = "kb/race-formats.md"
 title = "Wedstrijdformaten: afstanden per sport en onderdelen van een multisportwedstrijd"
 topic = "season-method"
+used_for = "Gebruikt door het toevoegen van wedstrijden (query/race_formats.py): de standaardafstanden per sport en de onderdelen van een multisportwedstrijd."
+read_by = ["query/race_formats.py"]
 grade = "C"
 
 [[article]]
@@ -379,6 +485,8 @@ slug = "week-on-track"
 file = "kb/week-on-track.md"
 title = "Op schema deze week: wanneer telt achterstand"
 topic = "season-method"
+used_for = "Gebruikt door de tegel 'Deze week' en de weekweergave (query/week_on_track.py): bepaalt wanneer een achterstand in een week meetelt."
+read_by = ["query/week_on_track.py"]
 grade = "C"
 
 [[article]]
@@ -386,6 +494,7 @@ slug = "ultra-method"
 file = "kb/ultra-method.md"
 title = "Ultramethode: trail- en ultralopen"
 topic = "ultra-running"
+used_for = "Leesstof voor de AI-coach bij het plannen voor trail en ultralopen: richtlijnen met hun reden, geen regels die de code afdwingt."
 grade = "C"
 
 [[article.sources]]
@@ -401,6 +510,7 @@ slug = "time-crunched-method"
 file = "kb/time-crunched-method.md"
 title = "Lange afstand met weinig tijd: methode met een vast urenbudget"
 topic = "time-efficient-training"
+used_for = "Leesstof voor de AI-coach bij atleten met weinig uren die een lange afstand willen doen: de methode met een vast urenbudget."
 grade = "C"
 
 [[article.sources]]
@@ -420,6 +530,7 @@ slug = "fuelling-method"
 file = "kb/fuelling-method.md"
 title = "Voedingsmethode: lange sessies en wedstrijden"
 topic = "fuelling"
+used_for = "Leesstof voor de AI-coach bij lange sessies en het wedstrijdplan: wat en hoeveel eten en drinken."
 grade = "B"
 
 # --- Workouts ---
@@ -429,6 +540,8 @@ slug = "workout-method"
 file = "workout-method.md"
 title = "Trainingsmethode: waarden van de workoutbibliotheek"
 topic = "workout-method"
+used_for = "Gebruikt door de workoutbibliotheek en de planbouwer (query/workout_method.py): de waarden van de trainingen, zoals cadans, aanwijzingen en intensiteit."
+read_by = ["query/workout_method.py"]
 grade = "C"
 
 [[article]]
@@ -436,6 +549,8 @@ slug = "swim-technique-drills"
 file = "kb/swim-technique-drills.md"
 title = "Zwemtechniek: drills per weekfocus, met eigen materiaal"
 topic = "swim"
+used_for = "Gebruikt door de wekelijkse techniekzwemsessie (query/swim_drills.py): welke drills per weekfocus, met welk materiaal."
+read_by = ["query/swim_drills.py"]
 grade = "C"
 
 [[article.rules]]
@@ -474,6 +589,7 @@ slug = "mobility-method"
 file = "kb/mobility-method.md"
 title = "Mobiliteitsmethode: wat, hoeveel, wanneer en hoe verder"
 topic = "mobility"
+used_for = "Leesstof voor de AI-coach bij het plannen van mobiliteit: wat, hoeveel en wanneer. De sessies zelf staan in de workoutmethode."
 grade = "C"
 
 # How the AI coach chooses a strength load (#448): the decision order and its values.
@@ -483,6 +599,8 @@ slug = "strength-load-method"
 file = "kb/strength-load-method.md"
 title = "Krachtbelasting: hoe de coach een gewicht kiest"
 topic = "concurrent-strength"
+used_for = "Gebruikt door de krachtbelasting (query/strength_load.py): de volgorde waarin de coach een gewicht kiest, nooit een gok."
+read_by = ["query/strength_load.py"]
 grade = "C"
 
 [[article.rules]]
@@ -531,6 +649,8 @@ slug = "exercises-strength"
 file = "kb/exercises-strength.md"
 title = "Oefeningenbibliotheek: kracht"
 topic = "exercises"
+used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij krachtoefeningen in een workout."
+read_by = ["query/exercise_library.py"]
 grade = "C"
 
 [[article]]
@@ -538,6 +658,8 @@ slug = "exercises-core"
 file = "kb/exercises-core.md"
 title = "Oefeningenbibliotheek: romp en heupstabiliteit"
 topic = "exercises"
+used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij rom- en heupstabiliteitsoefeningen in een workout."
+read_by = ["query/exercise_library.py"]
 grade = "C"
 
 [[article]]
@@ -545,6 +667,8 @@ slug = "exercises-mobility"
 file = "kb/exercises-mobility.md"
 title = "Oefeningenbibliotheek: mobiliteit"
 topic = "exercises"
+used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij rek- en mobiliteitsoefeningen in een workout."
+read_by = ["query/exercise_library.py"]
 grade = "C"
 
 [[article]]
@@ -552,6 +676,8 @@ slug = "exercises-activation"
 file = "kb/exercises-activation.md"
 title = "Oefeningenbibliotheek: activatie en dynamische warming-up"
 topic = "exercises"
+used_for = "Gebruikt door de oefeningenbibliotheek (query/exercise_library.py): de uitleg bij activatie en dynamische warming-up in een workout."
+read_by = ["query/exercise_library.py"]
 grade = "C"
 
 # --- Reference and safety ---
@@ -561,6 +687,8 @@ slug = "form-zones"
 file = "kb/form-zones.md"
 title = "Vorm: de vijf zones van vorm"
 topic = "training-load"
+used_for = "Gebruikt door het fitheidsmodel en de plancontrole (query/fitness_model.py): de vijf zones waarin vorm overal in VibeSynergy wordt genoemd."
+read_by = ["query/fitness_model.py"]
 grade = "B"
 
 [[article]]
@@ -568,6 +696,8 @@ slug = "injury-method"
 file = "kb/injury-method.md"
 title = "Blessuremethode: welke sporten een lichaamsdeel belasten"
 topic = "injury-method"
+used_for = "Gebruikt door de veiligheidsregels bij een klacht (query/injury_method.py): welke sporten een lichaamsdeel belasten."
+read_by = ["query/injury_method.py"]
 grade = "C"
 
 [[article]]
@@ -575,6 +705,8 @@ slug = "swim-data-quality"
 file = "kb/swim-data-quality.md"
 title = "Zwemdata: betrouwbaarheid en artefacten"
 topic = "swim"
+used_for = "Gebruikt door het vergelijken van zwemactiviteiten met het plan (query/plan_match.py): wanneer afstanden en tempo's uit het zwembad als gelijk gelden."
+read_by = ["query/plan_match.py"]
 grade = "C"
 
 [[article.rules]]
@@ -589,6 +721,7 @@ slug = "evidence-adult-onset-swimming"
 file = "kb/evidence-adult-onset-swimming.md"
 title = "Adult-onset swimmers in triathlon"
 topic = "adult-onset-swimming"
+used_for = "Reading material for the AI coach on swim technique for adults who learned to swim late; backs the swim parts of the methods."
 grade = "C"
 
 [[article.rules]]
@@ -662,6 +795,7 @@ slug = "evidence-alternative-swim-strokes"
 file = "kb/evidence-alternative-swim-strokes.md"
 title = "Alternatieve zwemslagen voor langeafstandstriatlon"
 topic = "swim"
+used_for = "Leesstof voor de AI-coach bij zwemsessies met andere slagen dan borstcrawl; vult method-css en swim-technique-drills aan."
 grade = "C"
 
 [[article]]
@@ -669,6 +803,7 @@ slug = "evidence-brick-training"
 file = "kb/evidence-brick-training.md"
 title = "Brick training"
 topic = "brick-training"
+used_for = "Reading material for the AI coach on bike-to-run (brick) sessions in triathlon plans."
 grade = "D"
 
 [[article.rules]]
@@ -720,6 +855,7 @@ slug = "evidence-concurrent-strength"
 file = "kb/evidence-concurrent-strength.md"
 title = "Concurrent strength training for endurance"
 topic = "concurrent-strength"
+used_for = "Reading material for the AI coach on combining strength and endurance training; the base for strength-load-method."
 grade = "B"
 
 [[article.rules]]
@@ -807,6 +943,7 @@ slug = "evidence-heat"
 file = "kb/evidence-heat.md"
 title = "Heat"
 topic = "heat"
+used_for = "Reading material for the AI coach on heat acclimation and training in warm weather."
 grade = "B"
 
 [[article.rules]]
@@ -872,6 +1009,7 @@ slug = "evidence-hrv-guided-training"
 file = "kb/evidence-hrv-guided-training.md"
 title = "HRV-guided training"
 topic = "hrv-guided-training"
+used_for = "Reading material for the AI coach on adjusting training to HRV, used when it weighs recovery data."
 grade = "B"
 
 [[article.rules]]
@@ -965,6 +1103,7 @@ slug = "evidence-intensity-distribution"
 file = "kb/evidence-intensity-distribution.md"
 title = "Training intensity distribution (polarised vs pyramidal)"
 topic = "intensity-distribution"
+used_for = "Reading material for the AI coach and the base for the plan methods on how much easy and hard training a plan should hold."
 grade = "B"
 
 [[article.rules]]
@@ -1054,6 +1193,7 @@ slug = "evidence-long-course-fuelling-pacing"
 file = "kb/evidence-long-course-fuelling-pacing.md"
 title = "Long-course triathlon fuelling and pacing"
 topic = "long-course-fuelling-pacing"
+used_for = "Leesstof voor de AI-coach (English text) over eten, drinken en tempo bij lange triatlons; de onderbouwing van fuelling-method."
 grade = "B"
 
 [[article.rules]]
@@ -1178,6 +1318,7 @@ slug = "evidence-masters-athletes"
 file = "kb/evidence-masters-athletes.md"
 title = "Masters athletes (40+): recovery and strength"
 topic = "masters-athletes"
+used_for = "Reading material for the AI coach on recovery and strength for athletes over 40."
 grade = "C"
 
 [[article.rules]]
@@ -1286,6 +1427,7 @@ slug = "evidence-mobility"
 file = "kb/evidence-mobility.md"
 title = "Mobiliteit: wat het onderzoek laat zien"
 topic = "mobility"
+used_for = "Leesstof voor de AI-coach: de onderbouwing van mobility-method."
 grade = "B"
 
 [[article.rules]]
@@ -1467,6 +1609,7 @@ slug = "evidence-stay-fit"
 file = "kb/evidence-stay-fit.md"
 title = "Fit blijven zonder wedstrijd: wat het onderzoek laat zien"
 topic = "stay-fit"
+used_for = "Leesstof voor de AI-coach: de onderbouwing van method-stayfit voor atleten zonder doelwedstrijd."
 grade = "B"
 
 [[article.rules]]
@@ -1651,6 +1794,7 @@ slug = "evidence-red-s"
 file = "kb/evidence-red-s.md"
 title = "Relative Energy Deficiency in Sport (RED-S)"
 topic = "red-s"
+used_for = "Reading material for the AI coach on low energy availability (RED-S) and when to refer to a doctor."
 grade = "C"
 
 [[article.rules]]
@@ -1703,6 +1847,7 @@ slug = "evidence-sleep"
 file = "kb/evidence-sleep.md"
 title = "Sleep"
 topic = "sleep"
+used_for = "Reading material for the AI coach on sleep and recovery, used when it weighs sleep data."
 grade = "B"
 
 [[article.rules]]
@@ -1762,6 +1907,7 @@ slug = "evidence-tapering"
 file = "kb/evidence-tapering.md"
 title = "Tapering"
 topic = "tapering"
+used_for = "Reading material for the AI coach on the taper before a race."
 grade = "A"
 
 [[article.rules]]
@@ -1817,6 +1963,7 @@ slug = "evidence-time-efficient-training"
 file = "kb/evidence-time-efficient-training.md"
 title = "Tijdzuinig trainen voor duursport: wat het onderzoek laat zien"
 topic = "time-efficient-training"
+used_for = "Leesstof voor de AI-coach: de onderbouwing van time-crunched-method."
 grade = "C"
 
 [[article.rules]]
@@ -1896,6 +2043,7 @@ slug = "evidence-training-load-injury"
 file = "kb/evidence-training-load-injury.md"
 title = "Training load, ACWR and injury"
 topic = "training-load-injury"
+used_for = "Reading material for the AI coach on load spikes and injury risk; the base for the load and safety checks."
 grade = "C"
 
 [[article.rules]]
@@ -1967,6 +2115,7 @@ slug = "evidence-ultra-recovery"
 file = "kb/evidence-ultra-recovery.md"
 title = "Recovery after ultras and marathons"
 topic = "ultra-recovery"
+used_for = "Reading material for the AI coach on recovery after ultras and marathons."
 grade = "C"
 
 [[article.rules]]
@@ -2024,6 +2173,7 @@ slug = "evidence-ultra-fuelling"
 file = "kb/evidence-ultra-fuelling.md"
 title = "Voeding en drinken bij ultra's en lange sessies: wat het onderzoek laat zien"
 topic = "fuelling"
+used_for = "Leesstof voor de AI-coach: de onderbouwing van fuelling-method voor ultra's en lange sessies."
 grade = "B"
 
 [[article.rules]]
@@ -2127,6 +2277,7 @@ slug = "evidence-ultra-trail"
 file = "kb/evidence-ultra-trail.md"
 title = "Ultra- en traillopen: wat het onderzoek laat zien"
 topic = "ultra-running"
+used_for = "Leesstof voor de AI-coach: de onderbouwing van ultra-method."
 grade = "C"
 
 [[article.rules]]

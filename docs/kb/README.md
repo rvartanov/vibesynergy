@@ -24,6 +24,13 @@ VibeSynergy's knowledge base has two layers.
 - `workout-method.md`: the workout library's values, with the shared templates of the methods;
 - `kb/<slug>.md`: the rest (working method, season method, reference tables, evidence).
 
+Each article also has `used_for` (what reads it and what it decides there, in the article's
+own language), and where code reads it `read_by` (files relative to `src/vibesynergy`) and
+optionally `read_marker` (the text those files hold; the slug when absent).
+`tests/test_kb_used_for.py` fails on a missing `used_for` or a file that no longer holds the
+slug. The portal shows `used_for` in a collapsed "Gebruikt voor" on the article page. These
+three fields are not part of what the sync compares, so they never cause a conflict.
+
 A leading `<!-- … -->` comment in a file is not part of the article. The wheel carries the
 seeds (`vibesynergy/_docs`).
 

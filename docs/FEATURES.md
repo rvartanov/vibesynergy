@@ -1377,6 +1377,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   additions go in a private article that names the product article it supplements; it never
   replaces a product article or rule, and the booklet and the export print its rules after
   the method's. `vibesynergy kb check-seeds` checks the product texts for your personal words.
+  **Used for (#467).** Every shipped article says what it is used for (`used_for` in
+  `docs/kb/seeds.toml`: which part of VibeSynergy reads it and what it decides there, or that
+  it is reading material for the AI coach). An article page shows it in a collapsed "Used
+  for" near the top; articles you or the AI coach add show nothing. A test fails when a
+  shipped article has no such text, or when the code file it names no longer holds its slug.
+  The field is not part of what the sync compares, so it never causes a conflict.
   **Long distance, ultra and fuelling (#286).** Three methods the AI coach applies when it
   plans and advises, each with the evidence behind it: `ultra-method` (trail and ultra
   running: reading the race, time on feet, back-to-backs, climbing and descending, the longest

@@ -457,6 +457,15 @@ def populate(rt: Runtime) -> dict:
         expected_version=1,
         body_md="Synthetic line one.\nSynthetic line 2, edited.",
     )
+    # A shipped article shows its collapsed "Used for" (#467).
+    knowledge.upsert_article(
+        rt.engine,
+        slug="event-kinds",
+        title="Synthetic shipped article",
+        body_md="Synthetic text.",
+        topic="season-method",
+        author="client:coach",
+    )
     knowledge.upsert_article(
         rt.engine,
         slug="synthetic-old-loop",
@@ -560,6 +569,7 @@ def _routes(activity: str) -> list[str]:
         "#/coach",
         "#/coach/knowledge",
         "#/coach/knowledge/evidence-synthetic-hrv",
+        "#/coach/knowledge/event-kinds",
         "#/coach/methods",
         "#/coach/memory",
         "#/inbox",

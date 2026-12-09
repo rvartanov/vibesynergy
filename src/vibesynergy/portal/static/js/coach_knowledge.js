@@ -345,6 +345,12 @@ function methodCard(article) {
 
 // One article, in place --------------------------------------------------------------------
 
+// What a shipped article is used for (#467); nothing for the athlete's or the coach's own.
+function usedForBlock(usedFor) {
+  if (!usedFor) return "";
+  return `<details class="collapsible kb-used-for" name="kb-article-used-for"><summary><span>${esc(t("Used for"))}</span> ${summarySpan(shortText(usedFor))}</summary><p class="kb-body">${esc(usedFor)}</p></details>`;
+}
+
 async function renderArticle(view, tab, slug, { stale, share }) {
   let reply;
   try {
@@ -378,6 +384,7 @@ async function renderArticle(view, tab, slug, { stale, share }) {
     <section class="card" data-article aria-labelledby="kb-article-text" data-version="${esc(String(article.version))}">
       <h2 id="kb-article-text">${esc(t("Article"))}</h2>
       <p class="sub">${esc([article.topic, statusLabel(article.status), gradeLabel(article.evidence_grade), t("Changed {when}", { when: userDateTime(article.updated_at) })].join(" · "))}</p>
+      ${usedForBlock(article.used_for)}
       ${text}
       ${readOnly ? "" : `<div class="kb-actions">
         <button class="btn" type="button" data-archive>${esc(archived ? t("Bring back") : t("Archive"))}</button>
