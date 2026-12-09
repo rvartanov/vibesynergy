@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Today → Coming up: an opened workout now stays inside its tile on a phone instead of running past the edge.
 - Plan → Calendar has a Day view next to Week and Month: the day as a time line, with every item at its time, all-day items on top and a line for now. Tap an empty hour to add an item at that time, tap an item to open it; ‹ › or a swipe go to the day before or after. Every day in the week view and in "This week" on Today has a "Day ›" link, and a day ahead now opens in the Day view (#466).
 
 ## 0.1.0-beta.0.48 – 09-12-2026

@@ -381,6 +381,18 @@ def test_phone_dashboard_open_planned_row_stays_inside_card(tmp_path, monkeypatc
                     (li) => getComputedStyle(li, '::before').content)"""
             )
             assert marks and all(m in ("none", "normal") for m in marks), marks
+            # Coming up lists tomorrow's long session: opened, it stays inside its tile.
+            upcoming = page.locator(".dash-upcoming-card")
+            upcoming.locator("summary").first.click()
+            page.locator(".dash-upcoming details.workout-ref").first.wait_for(timeout=20000)
+            page.locator(".dash-upcoming details.workout-ref > summary").first.click()
+            tile = upcoming.bounding_box()
+            assert tile is not None
+            right = upcoming.evaluate(
+                """el => Math.max(...[...el.querySelectorAll('*')].map(
+                    (n) => n.getBoundingClientRect().right))"""
+            )
+            assert right <= tile["x"] + tile["width"] + 1, (right, tile)
             # The same rows on the plan page and on the day page (they share the rendering):
             # each route must really hold an open-able workout row, open it, and stay inside.
             for route, selector in (
