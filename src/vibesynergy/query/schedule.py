@@ -302,21 +302,37 @@ def calendar(
     from vibesynergy.query import horizon
 
     planned_by_week: dict[str, dict[str, dict[str, float]]] = defaultdict(
-        lambda: defaultdict(lambda: {"time_s": 0.0, "distance_m": 0.0})
+        lambda: defaultdict(lambda: {"time_s": 0.0, "distance_m": 0.0, "optional_s": 0.0})
     )
     for day in days.values():
         d = date.fromisoformat(day["date"])
         week_key = (d - timedelta(days=d.weekday())).isoformat()
         for p in day["planned"]:
-            if horizon.optional(p.get("title")):
-                continue
             fam = plan_q.family(p.get("sport")) or "other"
+            if horizon.optional(p.get("title")):
+                planned_by_week[week_key][fam]["optional_s"] += p.get("planned_s") or 0.0
+                continue
             planned_by_week[week_key][fam]["time_s"] += p.get("planned_s") or 0.0
             planned_by_week[week_key][fam]["distance_m"] += p.get("distance_m") or 0.0
     week_targets = {
         str(w["start"]): {t["family"]: t["time_s"] for t in w["targets"] if t.get("time_s")}
         for w in weeks
     }
+    from vibesynergy.query import week_progress
+
+    week_goal: dict[str, int] = {}
+    for k in sorted(set(planned_by_week) | set(week_targets)):
+        fams = planned_by_week.get(k, {})
+        targets = week_targets.get(k, {})
+        zero = {"time_s": 0.0, "optional_s": 0.0}
+        week_goal[k] = round(
+            sum(
+                week_progress.goal_s_of(
+                    targets.get(f), fams.get(f, zero)["time_s"], fams.get(f, zero)["optional_s"]
+                )
+                for f in set(fams) | set(targets)
+            )
+        )
     races = [
         {
             "date": str(r.get("date"))[:10],
@@ -385,6 +401,9 @@ def calendar(
             }
             for k, fams in planned_by_week.items()
         },
+        # The week's planned total, by the one rule in week_progress.goal_s_of (#424 phase c):
+        # the same figure as the total row of "plan against done".
+        "week_goal_s": week_goal,
         "races": races,
         "events": events,
     }

@@ -366,6 +366,13 @@ def _load(act: dict[str, Any]) -> float | None:
     return act.get("own_load")
 
 
+def goal_s_of(target_s, required_s, optional_s) -> float:
+    """What the week is planned at, per sport: the week target without the optional
+    sessions (the target counts them in; the athlete may skip them), or else the required
+    sessions. The one rule behind the total row of "plan against done" and the week bar."""
+    return max(0.0, target_s - optional_s) if target_s else required_s
+
+
 def _sports(sessions, activities, used, containers, targets) -> list[dict[str, Any]]:
     families = {s["family"] for s in sessions} | set(targets)
     out = []
@@ -392,7 +399,7 @@ def _sports(sessions, activities, used, containers, targets) -> list[dict[str, A
         )
         required = [s for s in planned if not s.get("optional")]
         planned_s = _sum((s["planned"] or {}).get("duration_s") for s in required)
-        goal_s = max(0.0, target_s - optional_s) if target_s else planned_s
+        goal_s = goal_s_of(target_s, planned_s, optional_s)
         out.append(
             {
                 "family": fam,
