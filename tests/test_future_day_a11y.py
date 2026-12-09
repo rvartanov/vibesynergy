@@ -1,5 +1,6 @@
-"""A day in the future opens (#8): what is planned, no measurements, and the stepper and the
-date picker go on past today. Keyboard and axe. A throwaway portal."""
+"""A day in the future (#8) opens the calendar's Day view (#466, choice 4a): Today's page for
+a coming day sends you there, and the next day leads further into the future. Keyboard and
+axe. A throwaway portal."""
 
 import json
 import urllib.request
@@ -13,7 +14,15 @@ from vibesynergy.portal.app import create_portal_app
 pytestmark = pytest.mark.integration
 
 
-def test_a_future_day_opens_with_what_is_planned(runtime):
+def _wait_url(page, ending: str) -> None:
+    for _ in range(80):
+        if page.url.endswith(ending):
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError(f"{page.url} does not end with {ending}")
+
+
+def test_a_future_day_opens_the_day_view(runtime):
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -28,34 +37,24 @@ def test_a_future_day_opens_with_what_is_planned(runtime):
             today = json.loads(reply.read())["data"]["today"]
         coming = (date.fromisoformat(today) + timedelta(days=5)).isoformat()
         page.goto(f"{base}/#/dashboard/{coming}")
-        page.locator("#dash-plan-title").wait_for()
-        assert page.locator("#dash-plan-title").inner_text() == "Planned"
-        # A coming day has nothing measured: no key numbers, sleep or timeline.
+        _wait_url(page, f"#/schedule?view=day&date={coming}")
+        page.locator(f'[data-day-view][data-date="{coming}"]').wait_for(timeout=20000)
+        # A coming day has nothing measured and no line for now; it says what is planned.
         assert page.locator("[data-day-numbers]").count() == 0
-        assert page.locator("[data-timeline]").count() == 0
-        picker = page.locator("[data-day-picker]")
-        assert picker.input_value() == coming and picker.get_attribute("max") is None
+        assert page.locator("[data-dv-now]").count() == 0
+        assert page.locator(".dv-sentence").inner_text()
         # The next day is a link here too, and leads further into the future.
-        page.locator(".stepper a[aria-label='Next day']").focus()
+        page.locator("[data-sched-next]").focus()
         page.keyboard.press("Enter")
         later = (date.fromisoformat(coming) + timedelta(days=1)).isoformat()
-        for _ in range(50):
-            if page.url.endswith(later):
-                break
-            page.wait_for_timeout(100)
-        assert page.url.endswith(f"#/dashboard/{later}")
-        page.locator("#dash-plan-title").wait_for()
+        _wait_url(page, f"date={later}")
+        page.locator(f'[data-day-view][data-date="{later}"]').wait_for()
         violations = run_axe(page)
         assert not violations, json.dumps(violations, indent=2)
-        # Choosing a date after today in the picker opens that day, not today.
-        picker = page.locator("[data-day-picker]")
-        far = (date.fromisoformat(today) + timedelta(days=20)).isoformat()
-        picker.fill(far)
-        picker.dispatch_event("change")
-        for _ in range(50):
-            if page.url.endswith(far):
-                break
-            page.wait_for_timeout(100)
-        assert page.url.endswith(f"#/dashboard/{far}")
+        # Today itself stays the start page.
+        page.goto(f"{base}/#/dashboard/{today}")
+        page.locator("#view h1").first.wait_for(timeout=20000)
+        page.wait_for_timeout(500)
+        assert "/schedule" not in page.url
         assert not errors, errors
         browser.close()

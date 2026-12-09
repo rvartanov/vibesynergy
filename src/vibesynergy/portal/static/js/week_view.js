@@ -163,7 +163,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
   }
   for (const e of eventsOn(day.date, data)) {
     const waiting = e.runsynergy && e.rs_role === "athlete" && e.kind === "group_training" && e.date >= today;
-    out.push({ kind: e.kind || "other", sport: e.sport, title: e.title, time: e.start_time, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: waiting ? "waiting" : "" });
+    out.push({ kind: e.kind || "other", sport: e.sport, title: e.title, time: e.start_time, minutes: e.duration_min, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: waiting ? "waiting" : "" });
   }
   for (const p of day.planned) {
     const did = (p.done || [])[0];
@@ -174,6 +174,7 @@ export function dayItems(day, data, { today, missing = new Set() }) {
       plan: true,
       title: p.title || did?.name || sportLabel(p.sport),
       seconds: did?.moving_s ?? p.planned_s,
+      startUtc: did?.start_utc,
       origin: "plan",
       status: done ? "done" : missing.has(p.session_id) ? "no_watch" : "",
       session: p,
@@ -182,18 +183,20 @@ export function dayItems(day, data, { today, missing = new Set() }) {
     });
   }
   for (const d of day.done) {
-    out.push({ kind: "workout", sport: sportKey(d.sport), plan: true, title: d.name || sportLabel(d.sport), seconds: d.moving_s, origin: "own", status: "done", activity: d.id });
+    out.push({ kind: "workout", sport: sportKey(d.sport), plan: true, title: d.name || sportLabel(d.sport), seconds: d.moving_s, startUtc: d.start_utc, origin: "own", status: "done", activity: d.id });
   }
   return out;
 }
 
-function itemHtml(item, { canEdit, data }) {
+/** One item as a row: its sport, title, time and icons; a tap opens it. `style` places it (the
+ * Day view's time line, #466). */
+export function itemHtml(item, { canEdit, data, style = "" }) {
   const sport = item.plan ? `<span class="sport-icon" role="img" aria-label="${esc(sportLabel(item.sport))}" title="${esc(sportLabel(item.sport))}">${sportIcon(item.sport)}</span>` : sportIconHtml(item.sport) || `<span aria-hidden="true"></span>`;
   const meta = [item.time, isNum(item.seconds) && item.seconds > 0 ? hoursMinutes(item.seconds) : ""].filter(Boolean).join(" · ");
   const icons = `<span class="wv-icons">${kindIcon(item.kind)}${originIcon(item.origin)}${statusIcon(item.status)}</span>`;
   const text = `<span class="wv-title">${esc(item.title)}${meta ? `<span class="sub wv-meta">${esc(meta)}</span>` : ""}</span>`;
   const head = `<span class="wv-bar" data-kind="${esc(item.kind)}" aria-hidden="true"></span>${sport}${text}${icons}`;
-  const attrs = `class="wv-item" data-kind="${esc(item.kind)}" data-sport="${esc(sportKey(item.sport || "other"))}"${item.status ? ` data-status="${esc(item.status)}"` : ""}`;
+  const attrs = `class="wv-item" data-kind="${esc(item.kind)}" data-sport="${esc(sportKey(item.sport || "other"))}"${item.status ? ` data-status="${esc(item.status)}"` : ""}${style ? ` style="${esc(style)}"` : ""}`;
   if (item.id && canEdit) {
     return `<li ${attrs}><button type="button" class="wv-open" data-item-open="${esc(item.id)}" aria-label="${esc(t("Open {name}", { name: item.title }))}">${head}</button></li>`;
   }
@@ -209,6 +212,14 @@ function itemHtml(item, { canEdit, data }) {
   return `<li ${attrs}><span class="wv-open">${head}</span></li>`;
 }
 
+/** The address of the Day view of `date` in the calendar (#466). */
+export const dayViewHref = (date) => `#/schedule?view=day&date=${date}`;
+
+/** "Day ›": the Day view of `date` in the calendar (#466). */
+export function dayLinkHtml(date) {
+  return `<a href="${esc(dayViewHref(date))}" aria-label="${esc(t("Day view, {date}", { date: longDate(date) }))}">${esc(t("Day"))} <span aria-hidden="true">›</span></a>`;
+}
+
 function sumSeconds(items) {
   return items.reduce((sum, i) => sum + (isNum(i.seconds) ? i.seconds : 0), 0);
 }
@@ -219,7 +230,7 @@ function iconRow(items) {
 }
 
 function dayHtml(day, items, ctx) {
-  const { today, group, open, canEdit, data } = ctx;
+  const { today, group, open, canEdit, data, dayLinks } = ctx;
   const isToday = day.date === today;
   const seconds = sumSeconds(items);
   const allDone = items.length && day.date < today && items.every((i) => i.status === "done" || !i.plan);
@@ -228,8 +239,10 @@ function dayHtml(day, items, ctx) {
   const body = items.length
     ? `<ul class="plain wv-items">${items.map((i) => itemHtml(i, { canEdit, data })).join("")}</ul>`
     : `<p class="sub">${esc(ctx.filter ? t("Nothing in this sport") : t("Rest"))}</p>`;
+  // Every day leads to its Day view (#466).
+  const link = dayLinks ? `<p class="wv-day-link">${dayLinkHtml(day.date)}</p>` : "";
   return `<li class="wv-day${isToday ? " is-today" : ""}${day.date < today ? " is-past" : ""}" data-day="${day.date}"${isToday ? ' aria-current="date"' : ""}>
-    <details name="${esc(group)}"${open ? " open" : ""}><summary aria-label="${esc(longDate(day.date))}">${head}</summary>${body}</details></li>`;
+    <details name="${esc(group)}"${open ? " open" : ""}><summary aria-label="${esc(longDate(day.date))}">${head}</summary>${body}${link}</details></li>`;
 }
 
 function pastLineHtml(days, perDay, ctx) {
@@ -253,7 +266,7 @@ function pastLineHtml(days, perDay, ctx) {
  * `list`: Overview (every coming day open); `wide`: the full calendar on a wide screen (seven
  * columns, every day open).
  */
-export function weekViewHtml(week, { today, compact = false, list = false, wide = false, canEdit = false, filter = "" }) {
+export function weekViewHtml(week, { today, compact = false, list = false, wide = false, canEdit = false, filter = "", dayLinks = true }) {
   const { start, data, progress, planning } = week;
   const planWeek = (planning?.plan?.weeks || []).find((w) => w.start === start);
   const thisWeek = start <= today && today <= addDays(start, 6);
@@ -263,7 +276,7 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
   const group = thisWeek ? groupRowHtml(groupWaiting(data, today), canEdit) : "";
   const perDay = new Map(data.days.map((d) => [d.date, dayItems(d, data, { today, missing }).filter((i) => !filter || sportKey(i.sport || "other") === filter)]));
   const allOpen = list || wide;
-  const ctx = { today, canEdit, data, filter };
+  const ctx = { today, canEdit, data, filter, dayLinks };
   const days = data.days.filter((d) => d.date >= start && d.date <= addDays(start, 6));
   const past = compact && thisWeek ? days.filter((d) => d.date < today) : [];
   const rows = [

@@ -305,6 +305,15 @@ export function userTime(isoTimestamp, timeZone = USER_TZ_DEFAULT) {
   return clockTime(p.hour, p.minute);
 }
 
+/** A moment as minutes after midnight on the clock of `timeZone` (#466: its place on the Day
+ * view's time line); null when it is no moment. */
+export function localMinutes(isoTimestamp, timeZone = USER_TZ_DEFAULT) {
+  const instant = new Date(isoTimestamp || "");
+  if (Number.isNaN(instant.getTime())) return null;
+  const p = instantParts(instant, timeZone);
+  return Number(p.hour) * 60 + Number(p.minute);
+}
+
 export function userDateTime(isoTimestamp, timeZone = USER_TZ_DEFAULT) {
   if (!isoTimestamp) return "–";
   const p = instantParts(new Date(isoTimestamp), timeZone);

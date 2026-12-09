@@ -385,7 +385,8 @@ def test_phone_dashboard_open_planned_row_stays_inside_card(tmp_path, monkeypatc
             # each route must really hold an open-able workout row, open it, and stay inside.
             for route, selector in (
                 ("schedule?view=week&list=1", "#view details.wv-workout"),
-                (f"day/{tomorrow.isoformat()}", "#view details.dash-workout"),
+                # A coming day is the calendar's Day view (#466): untimed, in its all-day band.
+                (f"day/{tomorrow.isoformat()}", "#view .day-view details.wv-workout"),
             ):
                 page.goto(f"{base}/#/{route}", wait_until="domcontentloaded")
                 page.locator(selector).first.wait_for(timeout=20000)
@@ -395,7 +396,9 @@ def test_phone_dashboard_open_planned_row_stays_inside_card(tmp_path, monkeypatc
                     row = page.locator(selector).nth(index)
                     row.locator("> summary").click()
                     assert row.evaluate("el => el.open"), (route, index)
-                    card = row.evaluate_handle("el => el.closest('.card, .week-view')").as_element()
+                    card = row.evaluate_handle(
+                        "el => el.closest('.card, .week-view, .dv-allday')"
+                    ).as_element()
                     card_box = card.bounding_box()
                     assert card_box is not None
                     right = row.evaluate(

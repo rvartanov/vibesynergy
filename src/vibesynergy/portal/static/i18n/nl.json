@@ -5065,5 +5065,14 @@
  "{list}.": "{list}.",
  "{sport} is {time} behind": "{sport} loopt {time} achter",
  "{sport}: {done} of {total} h done, {expected} h expected by now": "{sport}: {done} van {total} uur gedaan, {expected} uur verwacht tot nu",
- "{time} done this week": "{time} gedaan deze week"
+ "{time} done this week": "{time} gedaan deze week",
+ "Day view, {date}": "Dag, {date}",
+ "Planned: {list}.": "Gepland: {list}.",
+ "Done: {list}.": "Gedaan: {list}.",
+ "Nothing done this day.": "Niets gedaan op deze dag.",
+ "Nothing planned.": "Niets gepland.",
+ "New item at {time}": "Nieuw item om {time}",
+ "Items of the day": "Items van de dag",
+ "Time line of the day": "Tijdlijn van de dag",
+ "Nothing in the calendar yet. Tap an hour to add an item.": "Nog niets in de kalender. Tik op een uur om een item toe te voegen."
 }

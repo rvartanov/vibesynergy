@@ -421,11 +421,11 @@ function read(form, item) {
 }
 
 /** Open the sheet. `id`: an existing race or item (one date of a repeating one as
- * `<series>@<date>`); else a new one on `date` (`race` true: a race to start with, and the
+ * `<series>@<date>`); else a new one on `date`, starting at `time` ("HH:MM") when given (`race` true: a race to start with, and the
  * type fixed when `fixedType`). `draft`: a plan draft of a race to open instead (its values;
  * saving it removes the draft). `opener` gets the focus back. `done()` runs after a save or
  * delete, when the page should draw itself again and show the notice (`mountNotice`). */
-export async function openItemSheet({ id = null, date = null, race = false, fixedType = false, draft = null, opener = null, done = () => {}, restore = null } = {}) {
+export async function openItemSheet({ id = null, date = null, time = null, race = false, fixedType = false, draft = null, opener = null, done = () => {}, restore = null } = {}) {
   // One sheet at a time: an open one closes first, or asks when it holds unsaved input.
   const already = document.querySelector("dialog.item-sheet[open]");
   if (already && !already.leave?.()) return;
@@ -448,8 +448,9 @@ export async function openItemSheet({ id = null, date = null, race = false, fixe
   const isNew = !item.id;
   const isRace = (item.kind || "other") === "race";
   if (isNew && !draft) {
+    // A tap on an empty hour of the Day view (#466) brings its time; else the next hour.
     const hour = Math.min(22, new Date().getHours() + 1);
-    item.start_time = clockOf(hour * 60);
+    item.start_time = time || clockOf(hour * 60);
     item.duration_min = 60;
   }
   const fromSource = Boolean(item.runsynergy);

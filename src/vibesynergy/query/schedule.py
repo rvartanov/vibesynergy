@@ -6,7 +6,7 @@ their status and matched activity) plus the activities that were not in the plan
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -29,6 +29,13 @@ WELLNESS = {
     "recovery.body_battery.drained": "bb_drained",
     "daily.steps": "steps",
 }
+
+
+def _utc_iso(value: Any) -> str | None:
+    """A start in UTC as ISO text with its offset, so a browser reads it as UTC."""
+    if isinstance(value, datetime):
+        return (value if value.tzinfo else value.replace(tzinfo=UTC)).isoformat()
+    return str(value) if value else None
 
 
 def item_origin(origin: str | None, *, runsynergy: bool = False) -> str:
@@ -131,6 +138,7 @@ def calendar(
             "distance_m": r.distance_m,
             "load": r.training_load,
             "avg_hr": r.avg_hr,
+            "start_utc": _utc_iso(r.start_utc),
         }
         for r in rows
     }
@@ -242,6 +250,8 @@ def calendar(
                 "distance_m": r.distance_m,
                 "load": r.training_load,
                 "avg_hr": r.avg_hr,
+                # Its start (#466): the Day view puts it on the time line.
+                "start_utc": _utc_iso(r.start_utc),
             }
         )
     # A brick done as a separate ride and run (no Garmin multisport) is one holder too, when
@@ -333,6 +343,8 @@ def calendar(
             "kind": e.get("event_kind"),
             "sport": e.get("item_sport"),
             "start_time": e.get("event_start"),
+            # How long it lasts (#466): its height on the Day view's time line.
+            "duration_min": (e.get("extra") or {}).get("duration_min"),
             "runsynergy": e.get("runsynergy", False),
             # His RunSynergy role in it (athlete or trainer) and where it came from (#424
             # phase c; an icon in the calendar). Phase d stores the origin on every item.

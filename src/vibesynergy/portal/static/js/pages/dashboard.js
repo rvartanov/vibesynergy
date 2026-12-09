@@ -18,7 +18,7 @@ import { formTileEmpty, formTileHtml, formTileLine, mountFormTileChart } from ".
 import { deviationText, planLinesHtml, statusWord } from "../plan_lines.js";
 import { checkinComplete, checkinLine, mountQuickLog } from "../quicklog.js";
 import { sportKey, withSportIcon } from "../symbols.js";
-import { bindWeekView, conclusionText, loadWeek } from "../week_view.js";
+import { bindWeekView, conclusionText, dayViewHref, loadWeek } from "../week_view.js";
 import { openItemSheet } from "../calendar_item.js";
 import { dayJournalHtml, dayLineText, emptyDayBlocks, measurementsHtml, mountDayDetails } from "./day.js";
 import { mountArrange, mountUpcoming } from "../start_blocks.js";
@@ -80,6 +80,12 @@ export async function render(view, { args, query, meta, stale }) {
   const isFuture = date > today;
   const share = meta.data.share ? new Set(meta.data.share.pages) : null;
   const can = (...pages) => !share || pages.some((page) => share.has(page));
+  // A coming day is the calendar's Day view (#466, choice 4a); today stays the start page. A
+  // shared view without the calendar keeps this page for it.
+  if (isFuture && can("schedule")) {
+    location.replace(dayViewHref(date));
+    return;
+  }
   const showBoard = isToday && can("dashboard");
   const showDay = can("today", "day");
   const showMeasured = showDay && !isFuture; // nothing measured yet on a coming day
@@ -298,7 +304,7 @@ export async function render(view, { args, query, meta, stale }) {
     work.push(
       loadWeek(today).then((week) => {
         if (stale() || !weekHost.isConnected) return;
-        bindWeekView(weekHost, week, { today, compact: true, canEdit: !share }, {
+        bindWeekView(weekHost, week, { today, compact: true, canEdit: !share, dayLinks: can("schedule") }, {
           onDraw: () => {
             bindAskSteps(weekHost);
             bindWatchRetry(weekHost);
