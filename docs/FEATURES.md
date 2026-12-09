@@ -249,8 +249,9 @@ Details: [SOURCES.md](SOURCES.md).
   missing rule. The AI coach can never keep a session in a resting sport, does not cancel an
   adapted session that spares the spot, and reconsiders sessions it skipped on an older
   reading by proposing them, never on its own.
-- **Any day** (`#/dashboard/<date>`): past days with what happened; days ahead with what is
-  planned and the weather forecast.
+- **Any day** (`#/dashboard/<date>`): past days with what happened. A day ahead opens the
+  calendar's Day view (#466); a shared view without the calendar keeps the old page with
+  what is planned and the weather forecast.
 - **Quick add** and **Search** (`/`) over activities, notes, coach messages, the knowledge
   base and gear.
 - **Waiting for you** (the bell): proposals only you decide on (**Your decision**), and **Notices** about what went wrong or needs attention,
@@ -372,8 +373,8 @@ Details: [SOURCES.md](SOURCES.md).
   value, in the proposal and in the history; you can type it when you change a value.
   Running power differs between devices, so a run whose power comes from another source
   than your threshold says your power zones may not fit it.
-- **Calendar** (Plan → Calendar, `#/schedule`): a month or a week, each as a grid or as a
-  list (#424). The grid shows sessions in their sport's colour with their title (week: also
+- **Calendar** (Plan → Calendar, `#/schedule`): a day, a week or a month (Day · Week ·
+  Month), each as a grid or as a list (#424, #466). The grid shows sessions in their sport's colour with their title (week: also
   time and distance; on a phone the week is a list of days). The calendar remembers the last
   view (month or week, grid or list) on this device; without one a phone opens on the week
   and a laptop on the month (#247). The day you pick shows the weather (°C/°F, wind in km/h,
@@ -403,6 +404,16 @@ Details: [SOURCES.md](SOURCES.md).
   the same bar at the start of every week, one open at a time. On this week a line leads to
   Waiting for you when a group training waits. Whether your workouts are on your watch is on
   **Today** (#424 phase b).
+  **The Day view** (`#/schedule?view=day&date=<date>`, #466) is a time line of 48 px per
+  hour: on top one sentence (what is planned, or what you did; today with a link to today's
+  advice), then the all-day items and sessions without a time in a band, then every timed
+  item at its time (calendar items at their start and length, done activities at their
+  start), at least 44 px high; items that overlap stand side by side. Today has a line for
+  the moment now. A tap on an empty hour opens the item sheet with that date and start time;
+  a tap on an item opens it. ‹ › and a swipe move a day; Today jumps to today and scrolls to
+  the line for now. Overview shows the day as a list. Every day of the week view and of the
+  "This week" tile has a "Day ›" link, and a day ahead on Today (`#/dashboard/<date>`, the
+  old `#/day/<date>`) opens here.
   **Jump with the mini calendar**: the month and year in the calendar's header open a small
   calendar with a month and a year choice and the month's grid. In Month view "Go to …" jumps
   to the chosen month, in Week view a tap on a week row jumps to that week. Escape or a tap

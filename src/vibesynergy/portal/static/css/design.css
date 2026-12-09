@@ -1324,6 +1324,34 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .wv-meta { display: block; }
 .wv-icons { display: inline-flex; gap: 4px; }
 .wv-item[data-status="waiting"] .wv-open { border-bottom: 1px dashed var(--line); }
+.wv-day-link { margin: 0; text-align: right; }
+.wv-day-link a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 var(--space-1, 4px); }
+/* The Day view (#466): a sentence, the all-day band, then a time line of 48 px per hour. */
+.day-view { display: grid; gap: var(--space-3, 12px); min-width: 0; }
+.day-view ul, .day-view ol { list-style: none; padding: 0; }
+.dv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2, 8px); }
+.dv-head a { display: inline-flex; align-items: center; min-height: 44px; }
+.dv-sentence { margin: 0; font-weight: 600; flex: 1 1 14em; min-width: 0; }
+.dv-allday { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 0 6px; align-items: start; padding: var(--space-2, 8px); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.dv-allday-label { padding-top: 12px; }
+.dv-line { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.dv-grid { position: relative; }
+.dv-hour { position: absolute; left: 0; right: 0; height: 48px; border-top: 1px solid var(--subtle); }
+.dv-hour:first-child { border-top: 0; }
+.dv-hour-label { position: absolute; left: 0; top: 2px; width: 44px; padding-right: 6px; text-align: right; font-size: 0.8rem; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.dv-slot { position: absolute; left: 48px; right: 0; background: none; border: 0; cursor: pointer; }
+.dv-slot:hover { background: var(--subtle); }
+.dv-items { position: absolute; inset: 0 0 0 52px; margin: 0; pointer-events: none; }
+.dv-items > .wv-item { position: absolute; left: calc((100% - 4px) * var(--col) / var(--cols)); width: calc((100% - 4px) / var(--cols) - 3px); z-index: 2; pointer-events: auto;
+  overflow: hidden; border-radius: 6px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.dv-items > .wv-item > .wv-open { height: 100%; padding: 2px 6px 2px 0; }
+.dv-items > .wv-item[data-status="done"] { background: var(--subtle); }
+.dv-now { position: absolute; z-index: 4; left: 0; right: 0; height: 2px; background: var(--error); pointer-events: none; }
+.dv-now span { position: absolute; right: 6px; top: -9px; padding: 0 5px; border-radius: 8px; font-size: 0.75rem; font-weight: 700; line-height: 16px; background: var(--surface); color: var(--error); box-shadow: 0 0 0 1px var(--error); }
+.dv-empty { margin: 0; }
+/* Two or more side by side on a narrow screen: the icons go under the title. */
+.dv-items > .wv-item:not([style*="--cols:1"]) .wv-open { grid-template-columns: 4px 20px minmax(0, 1fr); }
+.dv-items > .wv-item:not([style*="--cols:1"]) .wv-icons { grid-column: 3; }
 @media (min-width: 900px) {
   .week-view.is-wide .wv-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .week-view.is-wide .wv-day.is-past > details { background: var(--subtle); border-radius: 6px; }

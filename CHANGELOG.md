@@ -13,6 +13,8 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- Plan → Calendar has a Day view next to Week and Month: the day as a time line, with every item at its time, all-day items on top and a line for now. Tap an empty hour to add an item at that time, tap an item to open it; ‹ › or a swipe go to the day before or after. Every day in the week view and in "This week" on Today has a "Day ›" link, and a day ahead now opens in the Day view (#466).
+
 ## 0.1.0-beta.0.48 – 09-12-2026
 
 - One week view: Plan → Calendar · Week and the "This week" tile on Today are now the same view. It starts with how the week goes in one sentence, then plan against done per sport: a bar with a tick for where the plan says you should be now; behind is hatched with a warning sign and bold numbers. When the threshold for "on schedule" is passed comes from the knowledge base (`week-on-track`). Tap a sport to show only its sessions. The watch check and a group training you join show only when they need you; then the days, today open. Every item shows its sport, kind, origin and status as icons with a name; ⓘ explains them (#424).

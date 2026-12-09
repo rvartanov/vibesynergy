@@ -17,7 +17,7 @@
 // on that day (calendar_item.js); a tap on an item opens its sheet.
 import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
-import { addDays, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, monthYear, number, parseDay, weekday, weekStartOf } from "../format.js";
+import { addDays, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, monthYear, number, parseDay, userDate, weekday, weekStartOf } from "../format.js";
 import { N, t } from "../i18n.js";
 import { sportIcon, sportKey, sportLabel } from "../symbols.js";
 import { complianceChip } from "../compliance.js";
@@ -27,6 +27,7 @@ import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
 import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
 import { bindWeekView, loadWeek, weekBarHtml } from "../week_view.js";
+import { bindDaySwipe, dayViewHtml, loadDay, nowMinutes } from "../day_view.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
 import { sportIconHtml } from "../calendar_sport.js";
 
@@ -48,10 +49,12 @@ const STATUS = {
   today: ["planned", N("Today")],
   upcoming: ["planned", N("Planned")],
 };
-// Two choices: the span (a month or a week) and how it shows (a grid, or a list: Overview).
+// Two choices: the span (a month, a week or a day) and how it shows (a grid, or a list:
+// Overview). The day is the Day view (day_view.js, #466): a time line, or a list.
 const SPANS = [
-  ["month", N("Month")],
+  ["day", N("Day")],
   ["week", N("Week")],
+  ["month", N("Month")],
 ];
 const LAYOUTS = [
   ["grid", N("Grid")],
@@ -76,6 +79,7 @@ function monthOf(day) {
 }
 
 function rangeFor(view, anchor) {
+  if (view === "day") return { start: anchor, end: anchor };
   if (view === "week") {
     const start = weekStartOf(anchor);
     return { start, end: addDays(start, 6) };
@@ -380,9 +384,9 @@ function keepView(view) {
 function navHtml({ mode, list, anchor, prev, next, today, href, label }) {
   const choice = (items, current, link, name) => `<span class="sched-views" role="group" aria-label="${esc(t(name))}">${items.map(([id, text]) => `<a class="btn" href="${link(id)}"${id === current ? ' aria-current="true"' : ""}>${esc(t(text))}</a>`).join("")}</span>`;
   return `<nav class="sched-nav" aria-label="${esc(t("Calendar"))}">
-      <a class="btn" href="${href(prev)}" aria-label="${esc(t("Previous"))}">‹</a>
-      ${datePickerButtonHtml(label, { mode })}
-      <a class="btn" href="${href(next)}" aria-label="${esc(t("Next"))}">›</a>
+      <a class="btn" href="${href(prev)}" aria-label="${esc(t(mode === "day" ? "Previous day" : "Previous"))}" data-sched-prev>‹</a>
+      ${datePickerButtonHtml(label, { mode: mode === "day" ? "month" : mode })}
+      <a class="btn" href="${href(next)}" aria-label="${esc(t(mode === "day" ? "Next day" : "Next"))}" data-sched-next>›</a>
       <a class="btn" href="${href(today)}" data-sched-today>${esc(t("Today"))}</a>
       ${choice(SPANS, mode, (id) => href(anchor, id), N("Period"))}
       ${choice(LAYOUTS, list ? "list" : "grid", (id) => href(anchor, mode, id === "list"), N("Show as"))}
@@ -431,27 +435,34 @@ export async function render(view, { query, meta, stale }) {
   // The list shows the month itself; the grid fills its first and last week.
   const span = list && mode === "month" ? monthOf(anchor) : grid;
   const week = mode === "week";
+  const isDay = mode === "day";
+  const monthly = mode === "month";
   // The week is the week view (#424 phase c), the same as the "This week" tile on Today.
-  const [weekData, monthData, weather, planning] = await Promise.all([
+  const [weekData, monthData, weather, planning, dayData] = await Promise.all([
     week ? loadWeek(anchor) : null,
-    week ? null : get("schedule", span).then((r) => r.data),
-    week ? null : get("weather").then((r) => r.data, () => null),
+    monthly ? get("schedule", span).then((r) => r.data) : null,
+    monthly ? get("weather").then((r) => r.data, () => null) : null,
     // The month's Overview: the plan's week number, phase and kind per week.
-    !week && list ? get("planning", { week: monday(anchor) }).then((r) => r.data, () => null) : null,
+    monthly && list ? get("planning", { week: monday(anchor) }).then((r) => r.data, () => null) : null,
+    isDay ? loadDay(anchor) : null,
   ]);
   if (stale()) return;
-  const month = mode === "month" ? anchor.slice(0, 7) : null;
+  const month = monthly ? anchor.slice(0, 7) : null;
   const a = parseDay(anchor);
-  const prev = week ? addDays(anchor, -7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() - 1, 1)));
-  const next = week ? addDays(anchor, 7) : isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1)));
-  const title = mode === "month" ? monthYear(anchor, "long") : t("Week of {date}", { date: longDate(grid.start) });
-  const body = week
+  const step = week ? 7 : 1;
+  const prev = monthly ? isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() - 1, 1))) : addDays(anchor, -step);
+  const next = monthly ? isoDay(new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + 1, 1))) : addDays(anchor, step);
+  const title = monthly ? monthYear(anchor, "long") : isDay ? longDate(anchor) : t("Week of {date}", { date: longDate(grid.start) });
+  const now = isDay && anchor === today ? nowMinutes(dayData.timezone) : null;
+  const body = isDay
+    ? dayViewHtml(dayData, { today, list, canEdit: !share, now })
+    : week
     ? `<div data-week-host></div>`
     : list
       ? listHtml(monthData, { ...span, today, canEdit: !share, title, planWeeks: planning?.plan?.weeks || [] })
       : gridHtml(monthData, { month, today, selected: anchor, title });
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Calendar"))}</h1><p class="sub">${esc(title)}${list ? ` · ${esc(t("Overview"))}` : ""}</p></div></div>
-    ${navHtml({ mode, list, anchor, prev, next, today, href, label: monthYear(anchor, "long") })}
+    ${navHtml({ mode, list, anchor, prev, next, today, href, label: isDay ? `${weekday(anchor)} ${userDate(anchor)}` : monthYear(anchor, "long") })}
     <p class="sub" data-item-notice role="status" aria-live="polite"></p>
     ${body}
     ${share ? "" : `<button class="item-fab" type="button" data-item-fab aria-label="${esc(t("New calendar item"))}"><span aria-hidden="true">+</span></button>`}`;
@@ -466,7 +477,7 @@ export async function render(view, { query, meta, stale }) {
       if (!button || !location.hash.startsWith("#/schedule")) return;
       const day = button.dataset.itemNew || new URLSearchParams(location.hash.split("?")[1] || "").get("date") || view.dataset.itemDay;
       if (button.dataset.itemOpen) openSheet({ id: button.dataset.itemOpen, opener: button });
-      else openSheet({ date: day, opener: button });
+      else openSheet({ date: day, time: button.dataset.itemTime || null, opener: button });
     });
   }
   bindDatePicker(view.querySelector("[data-date-pick]"), {
@@ -474,9 +485,13 @@ export async function render(view, { query, meta, stale }) {
     value: anchor,
     today,
     onPick: (day) => {
-      location.hash = href(mode === "month" ? pickedDay(day, today, 7) : day);
+      location.hash = href(mode === "week" ? day : pickedDay(day, today, 7));
     },
   });
+  if (isDay) {
+    bindDay(view, { anchor, today, href, prev, next, query });
+    return;
+  }
   if (week) {
     const wide = window.matchMedia("(min-width: 900px)").matches;
     const host = view.querySelector("[data-week-host]");
@@ -515,6 +530,22 @@ export async function render(view, { query, meta, stale }) {
   // On arrival the day in the address (today by default) is in view, unless it is the first
   // day anyway: then the header stays in view.
   if (anchor !== span.start) showListDay(view, anchor);
+}
+
+// The Day view (#466): a swipe moves a day; Today on today, or arriving through it, brings the
+// line of the moment now into view.
+function bindDay(view, { anchor, today, href, prev, next, query }) {
+  const host = view.querySelector("[data-day-view]");
+  if (host) bindDaySwipe(host, (step) => {
+    location.hash = href(step > 0 ? next : prev);
+  });
+  const showNow = () => view.querySelector("[data-dv-now]")?.scrollIntoView({ block: "center", behavior: "instant" });
+  view.querySelector("[data-sched-today]")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (anchor === today) showNow();
+    else location.hash = `${href(today)}&now=1`;
+  });
+  if (query.get("now") === "1") showNow();
 }
 
 // Today in the week view: this week's today scrolls into view and opens.
