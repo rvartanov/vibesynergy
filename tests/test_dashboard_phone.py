@@ -140,7 +140,11 @@ def test_phone_dashboard_leads_with_today(tmp_path, monkeypatch) -> None:
             assert today_bottom <= first_screen, (today, first_screen)
             # The check-in follows the advice and starts in the first screen; it may scroll.
             assert checkin["y"] >= today_bottom, (checkin, today)
-            assert checkin["y"] + 48 <= first_screen, (checkin, first_screen)
+            assert checkin["y"] + 48 <= first_screen, (
+                checkin,
+                first_screen,
+                page.locator(".dash-today").inner_text(),
+            )
             # The tab row (Today / Diary) sits above the page, as on every page.
             tabs_box = page.locator("nav.home-tabs").bounding_box()
             view_box = page.locator("#view").bounding_box()
