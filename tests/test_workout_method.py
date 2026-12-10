@@ -11,6 +11,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import anyio
+import pytest
 from mcp import Client
 
 from vibesynergy.mcp.server import build_server
@@ -26,6 +27,7 @@ from vibesynergy.query import (
 
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / "src" / "vibesynergy" / "query" / "workout_library.py"
+SWIM_DRILLS = ROOT / "src" / "vibesynergy" / "query" / "swim_drills.py"
 Z2_CUE = "cadans 80-95 (eigen keuze binnen die band)"
 
 
@@ -77,6 +79,7 @@ def test_the_seed_covers_every_template_and_reads_without_warnings() -> None:
         workout_method.CORE,  # the builder's core and stability defaults (#250)
         workout_method.RUN_POWER,  # the running power zones (#327)
         workout_method.GROUP_TRAINING,  # the easy words of a group training (#447)
+        workout_method.SWIM_DRILLS,  # the swim technique drill rotation (#155)
     }
     assert workout_method.seed_method().missing == []
     assert workout_method.lint_body(workout_method.seed_body()) == []
@@ -254,11 +257,13 @@ def _literal(node: ast.expr) -> bool:
     return isinstance(node, ast.Constant)
 
 
-def test_no_coaching_value_is_hard_coded_in_the_templates() -> None:
-    """The library's code is structure only: no numbers but 0 and 1, no rpm, %, zone or
-    minutes in a string, and no text the method holds. Put a new value in the workout method
-    (docs/workout-method.md for the seed, the knowledge base for the live value) instead."""
-    tree = ast.parse(LIBRARY.read_text(encoding="utf-8"))
+@pytest.mark.parametrize("source", [LIBRARY, SWIM_DRILLS], ids=lambda p: p.name)
+def test_no_coaching_value_is_hard_coded_in_the_templates(source: Path) -> None:
+    """The library's code (and the swim drill rotation's, #155) is structure only: no numbers
+    but 0 and 1, no rpm, %, zone or minutes in a string, and no text the method holds. Put a
+    new value in the workout method (docs/workout-method.md for the seed, the knowledge base
+    for the live value) instead."""
+    tree = ast.parse(source.read_text(encoding="utf-8"))
     docstrings = {
         id(node.body[0].value)
         for node in ast.walk(tree)
@@ -287,7 +292,7 @@ def test_no_coaching_value_is_hard_coded_in_the_templates() -> None:
             and _literal(node.value)
         ):
             found.append(f"line {node.value.lineno}: {node.arg}= literal")
-    assert not found, "coaching values in workout_library.py:\n" + "\n".join(found)
+    assert not found, f"coaching values in {source.name}:\n" + "\n".join(found)
 
 
 # --- planned sessions ----------------------------------------------------------------------
