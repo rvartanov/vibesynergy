@@ -21,7 +21,10 @@
 // coach make one in the new sport, with Undo). A race's sport decides its distances (from the
 // KB article race-formats) and, for multisport, its format and legs. A field a kind or sport
 // hides keeps its value while the sheet is open and is dropped on save.
-// Storage stays the race table and its API (races/…): phase d unifies it.
+// Races and events save through the races/… API (the calendar_item table, #424 phase d1).
+// A workout of the plan opens this sheet too (#424 phase d2, plan_item.js): its calendar
+// part and its workout part, changed through the plan. Every item that is not new shows one
+// line under its title on where it comes from (the plan, you, RunSynergy or the AI coach).
 import { get, post } from "./api.js";
 import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { ADJUST_KINDS, CODES, adjustLine, adjustText, askCoachText, repeatText, sessionText } from "./event_repeat.js";
@@ -29,6 +32,11 @@ import { dropUnsaved, fillForm, keepUnsaved, markDirty, offerRestore, snapshotOf
 import { addDays, clockOfMinutes, esc, isNum, number, parseClock, shortDay } from "./format.js";
 import { hasSport, legGoalsHtml, legName, legsForSave, legsOf, pickRadio, raceSportHtml, readLegs, redrawSportChips, rememberSport, sportName, sportRowHtml, standardOf, suggestedSport, syncGroups } from "./calendar_sport.js";
 import { N, language, t } from "./i18n.js";
+import { ORIGIN_LABELS } from "./calendar_icons.js";
+import { openPlanSheet } from "./plan_item.js";
+
+/** The id of a plan workout as a calendar item (#424 phase d2): `plan:<session id>`. */
+export const PLAN_PREFIX = "plan:";
 
 /** The kinds of a calendar item in the order the picker shows them, and their names. The
  * stored kind of a note stays ``other``. */
@@ -238,6 +246,7 @@ function sheetHtml(v, { isNew, race, fromSource, suggested }) {
       <button class="btn" type="button" data-item-leave-no>${esc(t("Keep editing"))}</button></p></div>
     ${seg}
     <div class="item-block">${name}</div>
+    ${!isNew && !fromSource && ORIGIN_LABELS[v.origin] ? `<p class="item-eff item-pad item-origin" data-item-origin>${esc(t(ORIGIN_LABELS[v.origin]))}</p>` : ""}
     <div class="item-block item-bar" data-kind-bar data-kind="${esc(kind)}">
       ${fromSource ? kindRow : ""}
       <div class="item-row"><span class="item-k">${esc(t("Starts"))}</span><span class="item-v">${dayChip("date", v.date, t("Start date"))}${timeChip("start_time", start, t("Start time"))}</span></div>
@@ -448,6 +457,22 @@ export async function openItemSheet({ id = null, date = null, time = null, race 
   // One sheet at a time: an open one closes first, or asks when it holds unsaved input.
   const already = document.querySelector("dialog.item-sheet[open]");
   if (already && !already.leave?.()) return;
+  // A workout of the plan (#424 phase d2): the same sheet with its calendar and workout
+  // part (plan_item.js); one an item carries opens that item.
+  if (id && id.startsWith(PLAN_PREFIX)) {
+    let found;
+    try {
+      found = (await get(`calendar-items/${encodeURIComponent(id)}`)).data;
+    } catch {
+      notice = { html: esc(t("This item is no longer there.")) };
+      await done();
+      return;
+    }
+    if (found.owner) return openItemSheet({ id: found.owner, opener, done });
+    if (document.querySelector("dialog.item-sheet[open]")) return;
+    openPlanSheet(found, { opener, done, say: (html) => { notice = { html }; } });
+    return;
+  }
   const listsNow = await loadLists();
   let item;
   if (id) {
@@ -1091,7 +1116,19 @@ export function mountNotice(el, { reload }) {
   el.addEventListener("click", async (event) => {
     const button = event.target.closest("button");
     if (!button) return;
-    if (button.dataset.itemUndo) {
+    // A plan item's Undo (#424 phase d2): the move back, or the skip put back, both
+    // through the plan as every plan change.
+    if (button.dataset.planMove || button.dataset.planPutBack) {
+      button.disabled = true;
+      try {
+        if (button.dataset.planMove) await post("plan/session/move", { session_id: button.dataset.planMove, date: button.dataset.planDate });
+        else await post("plan/session/put-back", { session_id: button.dataset.planPutBack });
+        notice = { html: esc(t("Undone. The calendar, intervals.icu and Garmin show it within minutes.")) };
+      } catch (error) {
+        notice = { html: esc(t("Not saved: {error}", { error: t(error.message) })) };
+      }
+      await reload();
+    } else if (button.dataset.itemUndo) {
       try {
         const reply = await post("races/revert", { audit_id: Number(button.dataset.itemUndo) });
         notice = { html: esc(t("{name} is back.", { name: reply.data.race?.name || "" })) };

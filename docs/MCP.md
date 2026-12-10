@@ -473,6 +473,19 @@ favicon of the connector's site instead, is up to the app.
     stands for a training in RunSynergy (made by the RunSynergy link, or his own event
     linked to it), else null: RunSynergy keeps it in line (a change or cancellation there
     follows; a field changed here stays), so change it only when the athlete asks.
+  - `vibesynergy_calendar_items(period?, start?, end?)` (`read`, #424 phase d2): every
+    calendar item of a period (default `next_14d`, at most a year) in one shape, as the
+    portal's calendar shows them: races, events (one row per date of a repeating one) and
+    the plan's workouts. Each item has `id`, `kind`, `origin` (`plan`, `own`, `runsynergy`
+    or `coach`), `title`, `date`, `end_date`, `start_time`, `duration_min`, `sport`, `can`
+    (`move`, `skip`, `delete`: what may change) and `workout` (null, or `state` `empty` or
+    `filled`; a filled one has `session_id`, `name`, `duration_s`, `distance_m` and
+    `description`). A planned session that an item links (its `workout_id`) shows once, as
+    that item's workout; a planned session no item links is an item of its own with origin
+    `plan`, id `plan:<session id>` and `plan_week`. Read only: a plan item changes with
+    `vibesynergy_plan_session_move` or `vibesynergy_plan_session_skip` (a new plan version,
+    undo and delivery as for every plan change), any other item with
+    `vibesynergy_race_update`. The same items are at the portal's `/api/calendar-items`.
   - `vibesynergy_race_add(reason, name, date, sport, distance_m?, priority?, start_time?,
     location?, url?, goal_time?, notes?, end_date?, format?, legs?, elevation_m?, water?)` adds
     a race; `vibesynergy_event_add(reason, kind, name, date, end_date?, sport?, start_time?,
@@ -2084,7 +2097,7 @@ that is already in Garmin's calendar sends nothing.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 140 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 141 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

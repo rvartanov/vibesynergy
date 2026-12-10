@@ -134,6 +134,7 @@ READ_TOOLS = frozenset(
         "vibesynergy_blood_pressure",
         "vibesynergy_body",
         "vibesynergy_calendar",
+        "vibesynergy_calendar_items",
         "vibesynergy_catalog",
         "vibesynergy_changes",
         "vibesynergy_chat_history",
