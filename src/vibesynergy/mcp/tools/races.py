@@ -474,6 +474,7 @@ def register(kit: ToolKit) -> None:
         repeat: dict[str, Any] | None = None,
         session: dict[str, Any] | None = None,
         legs: list[dict[str, Any]] | None = None,
+        load: Literal["easy", "moderate", "hard"] | None = None,
         approval_id: str | None = None,
         requested_by_athlete: bool = False,
         request_ref: str | None = None,
@@ -496,7 +497,12 @@ def register(kit: ToolKit) -> None:
         a plan session on that day (vibesynergy_plan_session_set with description), and an
         empty one is never sent to the watch. Same checks, dedupe, copy to intervals.icu (as
         a NOTE; a repeating one for the coming weeks) and approval as vibesynergy_race_add.
-        Change or delete it with vibesynergy_race_update / _delete. A reason is required."""
+        load: the athlete's own estimate of the event's load (easy, moderate or hard) for a
+        group_training, coaching_session or tocht, for example a pilates class lighter than a
+        running group; without it the kind's load from event-kinds is the estimate. It is the
+        start only: the coming dates of a repeating event learn from the measured load of
+        its done dates (effect.load_source). Change or delete it with
+        vibesynergy_race_update / _delete. A reason is required."""
         return _write(
             "vibesynergy_event_add",
             {
@@ -513,6 +519,7 @@ def register(kit: ToolKit) -> None:
                 "repeat": repeat,
                 "session": session,
                 "legs": legs,
+                "load": load,
             },
             reason,
             approval_id,
@@ -553,6 +560,7 @@ def register(kit: ToolKit) -> None:
         legs: list[dict[str, Any]] | None = None,
         elevation_m: float | None = None,
         water: Literal["pool", "open_water", ""] | None = None,
+        load: Literal["easy", "moderate", "hard", ""] | None = None,
         scope: Scope | None = None,
         approval_id: str | None = None,
         requested_by_athlete: bool = False,
@@ -594,6 +602,7 @@ def register(kit: ToolKit) -> None:
                 "legs": legs,
                 "elevation_m": elevation_m,
                 "water": water,
+                "load": load,
                 "scope": scope,
             },
             reason,

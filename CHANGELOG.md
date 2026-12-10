@@ -19,6 +19,7 @@ The short "What changed" the portal shows after an update is in
 - Calendar items show their kind as a colour bar plus a small icon with a name (such as "Group training" or "Note") in the week, the day list and the legend, never as a word per item; a workout shows only its sport icon (#459).
 - Today → Coming up: an opened workout now stays inside its tile on a phone instead of running past the edge.
 - Plan → Calendar has a Day view next to Week and Month: the day as a time line, with every item at its time, all-day items on top and a line for now. Tap an empty hour to add an item at that time, tap an item to open it; ‹ › or a swipe go to the day before or after. Every day in the week view and in "This week" on Today has a "Day ›" link, and a day ahead now opens in the Day view (#466).
+- Events (a group training, a training you give) start from an estimate and are corrected by what was measured: the activity of that day is linked to the date, a date without one says "not recorded", the next dates of a repeating event start from the mean measured load of its last done dates, and you can set the estimate of one series to light, moderate or hard (#451).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

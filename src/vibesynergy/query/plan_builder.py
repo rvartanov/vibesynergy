@@ -1390,7 +1390,7 @@ def event_moments(engine: Any, today: date) -> list[dict[str, Any]]:
     """The moments the builder places (#249), read from the events (#424)."""
     from vibesynergy.query import fixed_events
 
-    return fixed_events.moments(engine, today, today + timedelta(days=MOMENT_DAYS))
+    return fixed_events.moments(engine, today, today + timedelta(days=MOMENT_DAYS), today)
 
 
 def settings(engine: Any, data_dir: Any, today: date) -> dict[str, Any]:

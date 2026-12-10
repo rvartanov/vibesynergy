@@ -233,6 +233,10 @@ def event_rows(
     states = race_events.session_states(engine, expanded) if expanded else {}
     method = season_method.load(engine) if expanded else {}
     kinds = event_kinds.load(engine) if expanded else {}
+    from vibesynergy.query import event_outcome
+
+    effects = {str(r["id"]): race_events.effect(r, method, kinds) for r in expanded}
+    event_outcome.annotate(engine, found, expanded, effects, kinds, today or date.today())
     out = []
     for r in expanded:
         last = r.get("end_date") or r["date"]
@@ -249,7 +253,7 @@ def event_rows(
         row["rs_role"] = runsynergy.calendar_role(links)
         row["origin"] = r.get("origin")
         row["event_start"] = r.get("start_time")
-        row["effect"] = race_events.effect(r, method, kinds)
+        row["effect"] = effects[str(r["id"])]
         row["extra"] = {
             **row["extra"],
             "ownership": "vibesynergy_plan",

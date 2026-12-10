@@ -1636,6 +1636,8 @@ race = Table(
     Column("legs", JSON),
     Column("elevation_m", Float),
     Column("water", String),
+    # The athlete's own load estimate (#451, migration 0103): easy, moderate or hard.
+    Column("load", String),
 )
 
 # Own settings per gear item, keyed by the gear ref ("strava:g123"): status

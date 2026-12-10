@@ -196,7 +196,7 @@ PROVIDER_SETTINGS_TEXTS = {
 HUMAN_COACH_TEXTS = {
     "Sessions with your coach",
     # The athlete is the (human) coach of the session he gives (the owner's words).
-    "Coaching a session: you are the coach; nothing moves, it counts as light load.",
+    "Coaching a session: you are the coach; nothing moves, it counts as moderate load.",
 }
 
 

@@ -467,8 +467,8 @@ slug = "event-kinds"
 file = "kb/event-kinds.md"
 title = "Soorten evenementen: wat elk evenement met je schema doet"
 topic = "season-method"
-used_for = "Gebruikt door de planbouwer en de belastingberekening (query/event_kinds.py): bepaalt wat een soort evenement, zoals een kampioenschap of trainingskamp, met de belasting van je schema doet."
-read_by = ["query/event_kinds.py"]
+used_for = "Gebruikt door de planbouwer en de belastingberekening (query/event_kinds.py): bepaalt wat een soort evenement, zoals een kampioenschap of trainingskamp, met de belasting van je schema doet, en hoe een herhalend evenement zijn schatting bijstelt aan de gemeten belasting van de laatste keren (query/event_outcome.py)."
+read_by = ["query/event_kinds.py", "query/event_outcome.py"]
 grade = "C"
 
 [[article]]
