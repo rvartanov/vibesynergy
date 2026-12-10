@@ -128,6 +128,11 @@ class Policy(StrictModel):
     language: Literal["auto", "en", "nl"] = "auto"
     detail: Literal["concise", "standard", "detailed"] = "concise"
     tone: Literal["direct", "supportive"] = "direct"
+    # The AI coach's profile (#468): a coach-profile article's slug, "" for none. A chosen
+    # profile absorbs ``tone``; humour and strictness "profile" mean as the profile says.
+    profile: str = Field(default="", max_length=80, pattern=r"^$|^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    humour: Literal["profile", "none", "little", "often"] = "profile"
+    strictness: Literal["profile", "gentle", "balanced", "strict"] = "profile"
 
     @model_validator(mode="before")
     @classmethod

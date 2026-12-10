@@ -1558,10 +1558,11 @@ def test_a_write_without_safety_is_refused_and_the_model_repairs_it(rt, mail):
     assert harness["stamp"] == stamp["stamp"] and harness["contract"] == []
     assert harness["rules"] == prompts.RULES_VERSION
     # The stable blocks come from the cached prefix (#260), then the run's own.
-    assert [b["name"] for b in harness["blocks"]][:4] == [
+    assert [b["name"] for b in harness["blocks"]][:5] == [
         "athlete",
         "communication_rule",
         "coach_memory",
+        "coach_profile",
         "safety",
     ]
     # The rules the model was given name the steps and the schema.

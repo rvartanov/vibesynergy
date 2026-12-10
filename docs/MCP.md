@@ -553,7 +553,8 @@ favicon of the connector's site instead, is up to the app.
 - Coach preferences: `vibesynergy_coach_state` is read-only. It returns
   only what the athlete sets on Settings → AI coach: `documents.policy.effective` has
   `language` (`auto`/`en`/`nl`), `detail` (`concise`/`standard`/`detailed`), `tone`
-  (`direct`/`supportive`), `instructions` (the athlete's notes for the coach),
+  (`direct`/`supportive`), `profile` (the slug of the chosen AI coach profile, empty for none),
+  `humour` and `strictness` (`profile` = as the profile says), `instructions` (the athlete's notes for the coach),
   `policy_version` (`"3"`) and `boundaries`; `documents.context.effective.constraints` are
   the things to remember (availability, fixed moments, preferences, commitments, equipment,
   with optional weekdays and origin; retired notes are omitted). Plus `version` (combined

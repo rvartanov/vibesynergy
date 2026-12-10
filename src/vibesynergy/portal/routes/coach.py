@@ -41,6 +41,41 @@ def register(kit: PortalKit) -> None:
     today = kit.today
     envelope = kit.envelope
 
+    @router.get("/coach/profiles")
+    def coach_profiles_route(lang: str = "") -> dict[str, Any]:
+        """The ready-made AI coach profiles in ``lang``, the chosen one and the own versions."""
+        from vibesynergy.coach_runner import report
+        from vibesynergy.query import coach_profiles
+
+        return envelope(coach_profiles.listing(engine, lang or report.language(rt.settings)))
+
+    @router.post("/coach/policy")
+    def coach_policy_set(changes: dict[str, Any]) -> Any:
+        """Choose the profile, humour, strictness or detail; the rest of the policy stays."""
+        from vibesynergy.query import coach_profiles
+
+        try:
+            return envelope(coach_profiles.choose(engine, changes))
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "profile_not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.put("/coach/profile/custom")
+    def coach_profile_custom(request: dict[str, Any]) -> Any:
+        """Save the athlete's own text of a profile; an empty text resets it."""
+        from vibesynergy.query import coach_profiles
+
+        slug = str(request.get("profile") or "")
+        try:
+            if request.get("reset"):
+                return envelope(coach_profiles.reset_custom(engine, slug))
+            return envelope(coach_profiles.save_custom(engine, slug, request.get("text") or ""))
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "profile_not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
     @router.get("/coach/tasks")
     def coach_tasks_route() -> dict[str, Any]:
         from vibesynergy.query import coach_tasks

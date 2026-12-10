@@ -31,14 +31,14 @@ log = logging.getLogger(__name__)
 # stable base blocks move into the shared cached prefix and the races leave ``athlete`` for
 # ``race_calendar``, #260; 11: the safety block's floor has ``sports``,
 # ``restricted_sessions``, ``restrictions`` and ``skips_to_reconsider``, and each injury its
-# body part and latest pattern, #328).
-VERSION = 11
+# body part and latest pattern, #328; 12: the base block ``coach_profile``, #468).
+VERSION = 12
 
 # The base blocks that change only when the athlete or the AI coach changes them (#260): the
 # profile, thresholds and notes, the communication rule and the coach memory. The runner puts
 # them in the shared prompt prefix that is cached for every task (``caching``); nothing in
 # them may change per run or per day (no dates, no fresh data).
-PREFIX_BLOCKS = ("athlete", "communication_rule", "coach_memory")
+PREFIX_BLOCKS = ("athlete", "communication_rule", "coach_memory", "coach_profile")
 
 
 @dataclass(frozen=True)
@@ -117,6 +117,15 @@ def _communication(rt, day, cache):
         "Advies eerst, gewone coachtaal, hoogstens één kanttekening, cijfers vertaald naar "
         "betekenis, kort. Bronnen en herkomst alleen intern."
     )
+
+
+def _coach_profile(rt, day, cache):
+    """The athlete's chosen AI coach profile (#468): stable, so part of the cached prefix. It
+    comes after the fixed prompt, whose safety knowledge and wording rules win."""
+    from vibesynergy.coach_runner import report
+    from vibesynergy.query import coach_profiles
+
+    return coach_profiles.block(rt.engine, report.language(rt.settings))
 
 
 def _injury_log(rt, day) -> list[dict[str, Any]]:
@@ -1088,6 +1097,7 @@ BLOCKS: dict[str, Block] = {
             version=5,
         ),
         Block("coach_memory", "Coachgeheugen", 2000, _memory),
+        Block("coach_profile", "Coachprofiel", 8000, _coach_profile, cut=False),
         # Version 3 (#170): with ``recent_words`` in the run the check-in note is there.
         Block("today", "Vandaag", 3000, _today, version=3),
         Block("recovery", "Herstel", 1200, _recovery),
