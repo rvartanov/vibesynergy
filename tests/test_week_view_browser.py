@@ -427,3 +427,106 @@ def test_calendar_week_grid_overview_and_wide(runtime):
         _shot(page, "tile-1280")
         assert not errors, errors
         browser.close()
+
+
+# One item model (#424 phase d2): a plan workout opens the item sheet.
+PLAN_ITEM = {
+    "id": "plan:s4",
+    "kind": "workout",
+    "origin": "plan",
+    "title": "Tempo run",
+    "date": TODAY,
+    "end_date": None,
+    "start_time": None,
+    "duration_min": 60,
+    "sport": "run",
+    "plan_week": 50,
+    "series_id": None,
+    "runsynergy": None,
+    "can": {"move": True, "skip": True, "delete": False},
+    "workout": {
+        "state": "filled",
+        "session_id": "s4",
+        "name": "Tempo run",
+        "sport": "run",
+        "plan_sport": "Run",
+        "duration_s": 3600,
+        "distance_m": 12000,
+        "description": "Warmup\n- 15m Z1 HR\n\nMain set\n- 30m Z3 HR\n\nCooldown\n- 15m Z1 HR",
+    },
+    "today": TODAY,
+}
+
+
+def _serve_plan_item(page) -> None:
+    """The week as above, and the plan item behind a tap on the tempo run."""
+    _serve_week(page)
+
+    def item(route) -> None:
+        route.fulfill(json={"data": PLAN_ITEM, "meta": {}})
+
+    page.route("**/api/calendar-items/**", item)
+
+
+def _check_plan_sheet(page, opener: str, width: int) -> None:
+    """By keyboard: Enter opens the sheet (focus on ✕), with the origin line, the date, the
+    workout and Skip, and none of Repeat, the race fields or the kind; Escape closes it and
+    the focus goes back to the workout."""
+    page.locator(opener).focus()
+    page.keyboard.press("Enter")
+    sheet = page.locator("dialog.item-sheet[open]")
+    sheet.locator(".item-workout-main").wait_for(timeout=10000)
+    assert page.evaluate("() => document.activeElement?.hasAttribute('data-item-close')")
+    assert sheet.locator("#item-sheet-title").inner_text() == "Tempo run"
+    assert sheet.locator("[data-item-origin]").inner_text() == "From your plan, week 50"
+    assert sheet.locator("input[name=date]").input_value() == TODAY
+    assert sheet.locator("input[name=date]").get_attribute("min") == TODAY
+    assert "Main set" in sheet.locator(".item-workout-main").inner_text()
+    assert sheet.locator("[data-plan-skip]").is_visible()
+    for gone in ("[name=repeat_every]", "[name=kind]", "[name=priority]", "[data-item-delete]"):
+        assert sheet.locator(gone).count() == 0, gone
+    # Every control of the sheet is at least 24 by 24 px (WCAG 2.5.8).
+    small = sheet.evaluate(
+        """(d) => [...d.querySelectorAll('button:not([hidden]), input')]
+          .filter((el) => el.offsetParent && el.closest('[hidden]') === null)
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.width < 24 || r.height < 24).length"""
+    )
+    assert small == 0
+    _clean(page, width)
+    # Skip asks first, in the sheet; Cancel puts the focus back on Skip.
+    sheet.locator("[data-plan-skip]").focus()
+    page.keyboard.press("Enter")
+    ask = sheet.locator("[data-plan-skip-ask]")
+    ask.wait_for()
+    assert page.evaluate("() => document.activeElement?.hasAttribute('data-plan-skip-no')")
+    page.keyboard.press("Enter")
+    assert ask.is_hidden()
+    page.keyboard.press("Escape")
+    page.wait_for_selector("dialog.item-sheet", state="detached")
+    assert page.evaluate("(sel) => document.activeElement === document.querySelector(sel)", opener)
+
+
+def test_a_plan_workout_opens_the_item_sheet_in_week_and_month(runtime):
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        for width in (375, 320):
+            browser, page, errors = _open(playwright, chrome, width)
+            _serve_plan_item(page)
+            # The week: the tempo run is a button that opens its sheet, not a fold.
+            page.goto(f"{base}/#/schedule?view=week&date={TODAY}")
+            opener = "#view .week-view [data-item-open='plan:s4']"
+            page.locator(opener).wait_for(timeout=20000)
+            assert page.locator("#view .week-view details.wv-workout").count() == 0
+            _check_plan_sheet(page, opener, width)
+
+            # The month: today's panel lists the tempo run, which opens the same sheet.
+            page.goto(f"{base}/#/schedule?view=month&date={TODAY}")
+            opener = "#view .sched-panel [data-item-open='plan:s4']"
+            page.locator(opener).wait_for(timeout=20000)
+            _check_plan_sheet(page, opener, width)
+            assert not errors, errors
+            browser.close()

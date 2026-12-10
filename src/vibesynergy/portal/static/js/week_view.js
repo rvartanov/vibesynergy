@@ -6,7 +6,8 @@
 // when there is something), then the days: today open, the others closed. In compact form
 // the days before today fold into one line. A tap on a sport row filters the days to that
 // sport. Every item shows its sport, kind (colour bar and icon), origin and status as icons
-// with a name (calendar_icons.js); a tap on a calendar item opens its sheet.
+// with a name (calendar_icons.js); a tap on any item opens its sheet (calendar_item.js), a
+// workout of the plan too (#424 phase d2); a done one opens its activity.
 import { summarySpan, workoutLine } from "./accordion.js";
 import { get } from "./api.js";
 import { addDays, esc, hoursMinutes, isNum, km as kmText, longDate, number, weekday } from "./format.js";
@@ -16,7 +17,7 @@ import { sportIconHtml } from "./calendar_sport.js";
 import { calIcon, iconLegendHtml, kindIcon, originIcon, statusIcon } from "./calendar_icons.js";
 import { watchRowHtml } from "./garmin_watch.js";
 import { workoutHtml } from "./workout_text.js";
-import { sessionEditHtml } from "./session_edit.js";
+import { PLAN_PREFIX } from "./calendar_item.js";
 
 const WEEK_KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
 const SPORT_STATE = { ahead: N("ahead of schedule"), on_track: N("on schedule"), behind: N("behind schedule") };
@@ -156,20 +157,40 @@ function eventsOn(date, data) {
   return (data.events || []).filter((e) => e.date <= date && date < (e.end || addDays(e.date, 1)));
 }
 
-/** Every item of a day, in one shape: kind, sport, title, time, origin, status. */
+/** The id that opens planned session `p` in the item sheet (#424 phase d2): the item that
+ * carries it as its workout, else the plan item `plan:<session id>`; none when the plan is
+ * not VibeSynergy's own or the session was done (its activity opens then). */
+export function planItemId(p, data, carriers = new Map()) {
+  if (!data.editable || !p.session_id || p.status === "done" || p.status === "changed") return "";
+  return carriers.get(p.session_id)?.id || `${PLAN_PREFIX}${p.session_id}`;
+}
+
+/** The items of a day that carry a planned session as their workout, by session id. */
+export function carriersOn(events) {
+  return new Map(events.filter((e) => e.workout_id).map((e) => [e.workout_id, e]));
+}
+
+/** Every item of a day, in one shape: kind, sport, title, time, origin, status. A planned
+ * session an item of the day carries is that item, once (#424 phase d2). */
 export function dayItems(day, data, { today, missing = new Set() }) {
   const out = [];
   for (const r of data.races.filter((x) => x.date === day.date)) {
     out.push({ kind: "race", sport: r.sport, title: r.title || t("Race"), id: r.id, origin: "own" });
   }
-  for (const e of eventsOn(day.date, data)) {
+  const events = eventsOn(day.date, data);
+  const carriers = carriersOn(events);
+  const planOf = new Map(day.planned.filter((p) => carriers.has(p.session_id) && !(p.done || []).length).map((p) => [p.session_id, p]));
+  for (const e of events) {
     const waiting = e.runsynergy && e.rs_role === "athlete" && e.kind === "group_training" && e.date >= today;
-    out.push({ kind: e.kind || "other", sport: e.sport, title: e.title, time: e.start_time, minutes: e.duration_min, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: waiting ? "waiting" : "" });
+    const workout = planOf.get(e.workout_id);
+    out.push({ kind: e.kind || "other", sport: e.sport, title: e.title, time: e.start_time, minutes: e.duration_min, seconds: workout?.planned_s, id: e.id, origin: e.origin || (e.runsynergy ? "runsynergy" : "own"), status: waiting ? "waiting" : "" });
   }
   for (const p of day.planned) {
+    if (planOf.has(p.session_id)) continue;
     const did = (p.done || [])[0];
     const done = p.status === "done" || p.status === "changed";
     out.push({
+      id: planItemId(p, data, carriers),
       kind: "workout",
       sport: sportKey(p.sport),
       plan: true,
@@ -204,11 +225,12 @@ export function itemHtml(item, { canEdit, data, style = "" }) {
   if (item.activity) {
     return `<li ${attrs}><a class="wv-open" href="#/activity/${encodeURIComponent(item.activity)}">${head}</a></li>`;
   }
+  // A workout that does not open the sheet (a shared view, or a plan VibeSynergy does not
+  // lead) still folds open on its text.
   const p = item.session;
-  const edit = canEdit && data.editable && p?.session_id && item.date >= data.today ? sessionEditHtml(p.session_id, item.date, data.today) : "";
-  if (p && (p.description || edit)) {
+  if (p?.description) {
     return `<li ${attrs}><details class="wv-workout" name="wv-item"><summary class="wv-open">${head}</summary>
-      ${p.description ? workoutHtml(p.description) : ""}${edit}</details></li>`;
+      ${workoutHtml(p.description)}</details></li>`;
   }
   return `<li ${attrs}><span class="wv-open">${head}</span></li>`;
 }
