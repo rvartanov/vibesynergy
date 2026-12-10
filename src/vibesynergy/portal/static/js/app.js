@@ -10,7 +10,7 @@ import { mountPageRefresh } from "./page_refresh.js";
 import { mountRevisionStatus } from "./revision_status.js";
 import { versionLinkHtml } from "./about_version.js";
 import { hideNews, showNews } from "./release_news.js";
-import { forgetView, openKeys, rememberView, reopen, takeView } from "./view_memory.js";
+import { forgetView, openKeys, rememberView, reopen, restoreScroll, takeView } from "./view_memory.js";
 import { setLanguage, storedLanguage, t } from "./i18n.js";
 import { REDIRECTS, START_PAGES, drawMore, drawNav, drawTabs, formQuery, limitTo, loadPrefs, markCurrent, settingsRoute } from "./nav.js";
 import { oneOpenPerGroup, scrollOnOpen } from "./accordion.js";
@@ -419,7 +419,7 @@ async function render() {
     const kept = takeView();
     if (kept) {
       reopen(view, kept.open);
-      window.scrollTo(0, Number(kept.y) || 0);
+      restoreScroll(kept.y);
     }
   }
   if (rendered) loadedOnce = true;
