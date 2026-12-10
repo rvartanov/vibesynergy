@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_strength_load import BACK, GOBLET, _session
 
+from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.portal.share import Share
 from vibesynergy.query import plan_model
@@ -145,7 +146,9 @@ def test_a_max_the_athlete_gives_drives_the_weight_and_the_chip(client, runtime)
     )
     row = _rows(reply.json()["data"])["goblet_squat"]
     assert (row["source"], row["waiting"]) == ("max", False)
-    assert row["max"] == {"kg": 40.0, "source": "max", "date": date.today().isoformat()}
+    # The portal's "today" follows the configured timezone, not the host clock.
+    on = today_in(runtime.settings.timezone).isoformat()
+    assert row["max"] == {"kg": 40.0, "source": "max", "date": on}
     # 10 reps with 2 in reserve: 12 to failure, 70 % of 40 kg = 28 kg, rounded down
     assert row["weight_kg"] == 27.5
     with runtime.engine.connect() as conn:
