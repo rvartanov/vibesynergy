@@ -17,7 +17,8 @@ scan runs in CI (`.github/workflows/secret-scan.yml`); do not try to get around 
 - Work in your own git worktree on its own branch off a fresh `origin/main`; do not work in
   another change's checkout.
 - One theme per pull request, small. Open it as a draft and say in the description which
-  checks you ran. Never merge or deploy as an agent; a person does that.
+  checks you ran. Merge only with every CI check green and after a review,
+  and only where the maintainer allows it; deploying is a separate maintainer step.
 - If `main` moves and you conflict, merge `origin/main` into your branch (no rebase) and keep
   both sides.
 - Never `git add -A` blindly; read `git status` before every commit. English in code,
@@ -65,6 +66,45 @@ plain coach language, with at most one short caveat, numbers turned into meaning
 Evidence and provenance stay in logs, MCP or a collapsed "details" element. Say "AI coach",
 without model or provider names. UI work follows `docs/design/README.md` and WCAG 2.2 AA;
 edits save directly and never ask for a reason.
+
+## Product decisions (the maintainer's)
+
+Details and reasons: "Product and UX decisions" in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+- Design first: a new screen or a substantial change starts as a short design (purpose, what
+  shows by default, what is behind a tap, where it lives) for the maintainer's OK; small
+  changes inside an approved design are your call. Check the built screen at phone width.
+- Ask little: work out what the system can; "none" is a valid choice; ask positively. An
+  option that does not fit is greyed with its reason, not hidden.
+- Typed fields have an explicit Save; no autosave while typing, never re-render a focused
+  field. Leaving the app and coming back loses nothing.
+- Requested or well-grounded changes by the system or an AI apply visibly (log, undo, room
+  for a comment); no approval queues and no extra "are you sure" layers. Own edits with
+  consequences get a preview first.
+- Dense views mark status with a quiet icon plus an accessible name, not a text label.
+- One place to change: tokens, shared components, i18n catalogs, one formatter. Dates always
+  `dd-mm-yyyy` (two digits), weekday in front where the day matters.
+- Two layers: data (mostly deterministic code) and coaching (AI-driven). Code in coaching is a
+  tool or a check for the AI, never the source of coaching output. Safety is knowledge the
+  AI weighs, not a hard rule that blocks; code signals and informs, it does not police.
+- Wherever a request goes to the AI, allow free text next to a few preset choices; the answer
+  can be replied to. No token or length ceilings of our own that cut a result short.
+- Everything offered rests on evidence (knowledge base, with sources); the user may deviate
+  unless it is dangerous or extreme, and then the app says why.
+- Docs are neutral and durable: present tense, no notes about one install, no dated
+  observations.
+
+## Pitfalls
+
+- Never put `--basetemp` or other temp files inside the worktree; a pushed temp file cannot
+  be fully taken back from a public repository.
+- Two open pull requests with a migration collide on the revision number: check open pull
+  requests first, and renumber the later one after the earlier merges.
+- After a fix lands on `main`, merge `origin/main` into every open branch; re-running a failed
+  check alone reuses the old merge ref. Union merges of `nl.json` can bring back a key you
+  renamed; `tests/test_i18n.py` catches it.
+- Stop a long task at about 100 turns and leave a 3 to 10 line handover (done, left, where).
+  Wait for CI with one command that returns only the last lines.
 
 ## Where things live
 

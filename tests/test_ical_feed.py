@@ -147,7 +147,9 @@ def public(runtime):
     opened.close()
 
 
-def test_the_secret_address_renew_stop_and_nothing_without_the_token(public) -> None:
+def test_the_secret_address_renew_stop_and_nothing_without_the_token(public, monkeypatch) -> None:
+    # The feed shows the last PAST_DAYS from the real today; pin it to this test's day.
+    monkeypatch.setattr("vibesynergy.api.app.today_in", lambda _tz: TODAY)
     _plan(public)
     _add(public, TODAY + timedelta(days=2))
     app = TestClient(create_app(public, with_mcp=False), base_url="https://public.example.test")
