@@ -2,7 +2,7 @@
 "Drill" alleen zegt niet wat de zwemmer moet doen. De techniekzwemsessie is systematisch: één focus per week, elke drill bij naam, met het materiaal dat de atleet heeft (boei, plank, zoomers, snorkel, paddles). Niet alles in één sessie. Het doel: algemene verbetering van de slag en, voor triatlon, buitenzwemmen.
 
 ## Opbouw
-De wekelijkse techniekzwemsessie (sjabloon `swim_technique`, code `query/swim_drills.py`) heeft per ISO-week één focus, in een rotatie van vijf weken:
+De wekelijkse techniekzwemsessie (sjabloon `swim_technique`; de rotatie zelf, de drills en hun materiaal staan als `[swim_drills]` in het artikel `workout-method`, de code kiest alleen de focus van de week) heeft per ISO-week één focus, in een rotatie van vijf weken:
 1. **Balans en rotatie:** zijkick (zoomers), 6-1-6 (zoomers), superman-glijden (snorkel), rotatie met boei.
 2. **Catch en trek:** vuist / open hand, sculling (boei), catch-up (snorkel), eenarmig (zoomers).
 3. **Buitenzwemmen:** kijken elke 6 slagen (sighting), Tarzan 25 / crawl 25, start vanuit stil diep water, keren zonder muur.
