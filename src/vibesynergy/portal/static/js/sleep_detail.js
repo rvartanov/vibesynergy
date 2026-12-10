@@ -1,15 +1,13 @@
-// Sleep: nightly time asleep per stage with the sleep score, when you sleep (bedtime to
-// wake time per night, and how regular that is), a hypnogram per night for periods up to a
-// month, and the other nightly measurements. Nights come from the best sleep source.
-import { get } from "../api.js";
-import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
-import { esc, hoursMinutes, isNum, number, shortDate, value } from "../format.js";
-import { N, t } from "../i18n.js";
-import { isoToday, pagePeriod } from "../period_picker.js";
+// The sleep parts of Health → Recovery & sleep (#462): nightly time asleep per stage with the
+// sleep score, when you sleep (bedtime to wake time per night, and how regular that is), a
+// hypnogram per night, the other nightly measurements and the sleep check. Nights come from
+// the best sleep source.
+import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "./charts.js";
+import { esc, hoursMinutes, isNum, number, shortDate, value } from "./format.js";
+import { N, t } from "./i18n.js";
 
-const DEFAULT = { period: "last_1m" };
 // Same colours as the Day page's sleep chart.
-const STAGES = [
+export const STAGES = [
   ["deep", "sleep.deep", N("Deep"), "s7"],
   ["light", "sleep.light", N("Light"), "s1"],
   ["rem", "sleep.rem", N("REM"), "s3"],
@@ -24,80 +22,17 @@ const OTHER = [
 const FROM = 6 * 60;
 const TO = 26 * 60;
 
-export async function render(view, { query, meta, stale }) {
-  const today = meta?.data?.today || isoToday();
-  const period = pagePeriod({ screen: "sleep", route: "#/sleep", query, today, defaultValue: DEFAULT });
-  const reply = await get("sleep", period.api());
-  if (stale()) return;
-  document.title = `${t("Sleep")} · VibeSynergy`;
-  const { data, meta: replyMeta } = reply;
-  const tz = replyMeta.timezone;
-  const nights = data.nights;
-  // Missing is never drawn as an empty frame: only the parts that have values.
-  const hasStages = STAGES.some(([, metric]) => column(data.series, metric).some(isNum));
-  const hasScore = column(data.series, "sleep.score").some(isNum);
-
-  view.innerHTML = `
-    <div class="page-head"><h1>${t("Sleep")}</h1>
-      <div class="sub">${esc(shortDate(replyMeta.period.start))} – ${esc(shortDate(replyMeta.period.end))} · ${esc(t("{n} nights", { n: number(nights.length) }))}</div></div>
-    <form class="filters">${period.html()}</form>
-    ${nights.length ? "" : `<div class="notice info">${t("No sleep recorded in this period.")}</div>`}
-    ${tilesHtml(data)}
-    ${checksHtml(nights)}
-    <section class="card">
-      <h2>${t("Sleep per night")}</h2>
-      ${perNightHtml(hasStages, hasScore)}${hasStages && data.series.granularity === "day" ? limitKeyHtml(data.ranges?.["sleep.duration"], hoursMinutes) : ""}
-    </section>
-    <section class="card">
-      <h2>${t("When you sleep")}</h2>
-      ${nights.length ? `<div class="chart sleep-times" role="img" aria-label="${esc(t("Bedtime to wake time per night"))}"></div>
-      ${regularityText(data.regularity)}` : `<p class="empty">${t("No bedtimes recorded in this period.")}</p>`}
-    </section>
-    ${nights.some((n) => n.stages?.length) ? `<section class="card"><h2>${t("Hypnograms")}</h2>${hypnogramsHtml(nights, tz)}</section>` : ""}
-    <section class="card">${otherHtml(data.series)}</section>`;
-
-  period.bind(view);
-  if (nights.length) {
-    const perNight = view.querySelector(".sleep-stages");
-    if (perNight) stagesChart(perNight, data.series, hasStages, data.ranges?.["sleep.duration"]);
-    timesChart(view.querySelector(".sleep-times"), nights, tz);
-  }
-}
-
 // Local clock time as minutes from noon (so a night doesn't wrap around midnight).
-function fromNoon(iso, tz) {
+export function fromNoon(iso, tz) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso));
   const hour = Number(parts.find((p) => p.type === "hour").value);
   const minute = Number(parts.find((p) => p.type === "minute").value);
   return (hour * 60 + minute - 12 * 60 + 24 * 60) % (24 * 60);
 }
 
-function clockText(minutesFromNoon) {
+export function clockText(minutesFromNoon) {
   const total = Math.round(minutesFromNoon + 12 * 60) % (24 * 60);
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-}
-
-// Tiles -------------------------------------------------------------------------------
-
-function tilesHtml(data) {
-  const s = data.summary || {};
-  const r = data.regularity;
-  const tile = (label, main, context) =>
-    `<div class="card tile"><div class="label">${esc(label)}</div><div class="value">${main}</div><div class="context">${context}</div></div>`;
-  const tiles = [];
-  if (s["sleep.duration"]) {
-    const d = s["sleep.duration"];
-    tiles.push(tile(t("Time asleep"), esc(hoursMinutes(d.mean)), esc(t("average · {min} to {max}", { min: hoursMinutes(d.min), max: hoursMinutes(d.max) }))));
-  }
-  if (s["sleep.score"]) {
-    const d = s["sleep.score"];
-    tiles.push(tile(t("Sleep score"), esc(number(d.mean)), esc(t("average · {min} to {max}", { min: number(d.min), max: number(d.max) }))));
-  }
-  if (r) {
-    tiles.push(tile(t("Bedtime"), esc(r.bedtime.mean), esc(t("average · varies ± {time}", { time: minutesText(r.bedtime.sd_min) }))));
-    tiles.push(tile(t("Wake time"), esc(r.wake.mean), esc(t("average · varies ± {time}", { time: minutesText(r.wake.sd_min) }))));
-  }
-  return tiles.length ? `<section class="grid tiles">${tiles.join("")}</section>` : "";
 }
 
 // The sleep check (#100): nights whose measurement may be off, with the reason and what
@@ -114,16 +49,15 @@ export function checksHtml(nights) {
     else words = [c.headline && `${c.headline}${c.reasons?.length ? `: ${c.reasons.join("; ")}` : ""}.`, c.effect].filter(Boolean).join(" ");
     return `<li data-sleep-check-night="${esc(n.local_date)}"><b>${esc(date)}</b> ${esc(words)}</li>`;
   };
-  return `<section class="card"><h2>${t("Sleep check")}</h2>
-    <p class="sub">${t("Nights whose measurement may be off. A badly recorded or incomplete night doesn't count for the advice or your averages.")}</p>
-    <ul class="sleep-checks">${marked.map(line).join("")}</ul></section>`;
+  return `<p class="sub">${t("Nights whose measurement may be off. A badly recorded or incomplete night doesn't count for the advice or your averages.")}</p>
+    <ul class="sleep-checks">${marked.map(line).join("")}</ul>`;
 }
 
-function minutesText(m) {
+export function minutesText(m) {
   return m >= 60 ? hoursMinutes(m * 60) : t("{m} min", { m });
 }
 
-function regularityText(r) {
+export function regularityText(r) {
   if (!r) return "";
   return `<p class="sub">${esc(t("You sleep around {time}, give or take {sd} over {n} nights. Under about 30 minutes is regular.", { time: r.midpoint.mean, sd: minutesText(r.midpoint.sd_min), n: number(r.nights) }))}</p>`;
 }
@@ -132,7 +66,7 @@ function regularityText(r) {
 
 // Stage bars with the score line under them; the score alone when no stages were recorded;
 // a plain message when neither is there.
-function perNightHtml(hasStages, hasScore) {
+export function perNightHtml(hasStages, hasScore) {
   if (!hasStages && !hasScore) return `<p class="empty">${t("No sleep stages or sleep score recorded in this period.")}</p>`;
   const score = `<span><i style="background:var(--ink-2)"></i>${t("Sleep score")}</span>`;
   if (!hasStages) {
@@ -144,14 +78,14 @@ function perNightHtml(hasStages, hasScore) {
       <div class="chart sleep-stages" role="img" aria-label="${esc(hasScore ? t("Time in each sleep stage per night, with the sleep score") : t("Time in each sleep stage per night"))}"></div>`;
 }
 
-function column(seriesData, metric) {
+export function column(seriesData, metric) {
   const i = seriesData.columns.indexOf(metric);
   return seriesData.rows.map((row) => (i < 0 ? null : row[i]));
 }
 
 // A night under the short-sleep limit (#218) gets a triangle over its bar in the range's
 // colour, the limit is a dashed line, and the tooltip says so; per week no night is judged.
-function stagesChart(el, seriesData, hasStages = true, shortRange = null) {
+export function stagesChart(el, seriesData, hasStages = true, shortRange = null) {
   const periods = seriesData.rows.map((row) => row[0]);
   const muted = token("muted");
   const perWeek = seriesData.granularity !== "day";
@@ -273,7 +207,7 @@ function shortNights(seriesData, asleep, range) {
   };
 }
 
-function timesChart(el, nights, tz) {
+export function timesChart(el, nights, tz) {
   const rows = nights
     .filter((n) => n.start_utc && n.end_utc)
     .map((n) => {
@@ -320,7 +254,7 @@ function timesChart(el, nights, tz) {
 }
 
 // Hypnograms: one row per night, stages placed on the same 18:00-14:00 clock window.
-function hypnogramsHtml(nights, tz) {
+export function hypnogramsHtml(nights, tz) {
   const span = TO - FROM;
   const pos = (iso) => {
     let m = fromNoon(iso, tz);
@@ -348,15 +282,20 @@ function hypnogramsHtml(nights, tz) {
     <div class="hyps"><div class="hyp hyp-axis"><span></span><div class="hyp-ticks">${ticks.join("")}</div><span></span></div>${rows}</div>`;
 }
 
-// Nightly measurements: period averages from the series.
-function otherHtml(seriesData) {
-  const rows = OTHER.map(([metric, label, unit]) => {
+// Nightly measurements: period averages from the series, as rows (empty text when none).
+export function duringSleep(seriesData) {
+  return OTHER.map(([metric, label, unit]) => {
     const values = column(seriesData, metric).filter(isNum);
     if (!values.length) return null;
     const mean = values.reduce((a, b) => a + b, 0) / values.length;
-    return `<tr><th scope="row">${esc(t(label))}</th><td>${esc(value(mean, unit))}</td><td>${esc(value(Math.min(...values), unit))} – ${esc(value(Math.max(...values), unit))}</td></tr>`;
+    return { label, unit, mean, min: Math.min(...values), max: Math.max(...values) };
   }).filter(Boolean);
-  if (!rows.length) return `<h2>${t("During sleep")}</h2><div class="empty">${t("No heart rate, HRV or breathing data for these nights.")}</div>`;
-  return `<h2>${t("During sleep")}</h2><div class="table-wrap"><table><thead><tr><th>${t("Measurement")}</th><th>${t("Average")}</th><th>${t("Range")}</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>
+}
+
+export function otherHtml(rows) {
+  if (!rows.length) return "";
+  return `<div class="table-wrap"><table><thead><tr><th>${t("Measurement")}</th><th>${t("Average")}</th><th>${t("Range")}</th></tr></thead><tbody>${rows
+    .map((r) => `<tr><th scope="row">${esc(t(r.label))}</th><td>${esc(value(r.mean, r.unit))}</td><td>${esc(value(r.min, r.unit))} – ${esc(value(r.max, r.unit))}</td></tr>`)
+    .join("")}</tbody></table></div>
     <p class="sub">${t("Per night; open Metrics for their trends.")}</p>`;
 }

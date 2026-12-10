@@ -156,7 +156,7 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Events and Build a plan; Training has Activities, Form,
-  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery, Sleep, Body and
+  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery & sleep, Body and
   Complaints; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
@@ -331,7 +331,7 @@ Details: [SOURCES.md](SOURCES.md).
   from `query/chart_ranges.py`, never from chart code: the safety floor's rules (resting
   heart rate `rhr_up_bpm` above the athlete's own 60-day norm, short sleep, low readiness,
   pain flag and refuse) and the blood-pressure stages of each reading's category. On Health
-  → Recovery (resting heart rate, readiness), Sleep (short nights, per day only), Body
+  → Recovery & sleep (resting heart rate, readiness, short nights per day only), Body
   (blood pressure), Complaints (pain) and the start page's readiness tile. Left one colour,
   for want of a known limit: weight, body composition, sleep score, bedtimes, Body
   Battery, stress, VO2max, volume, the planned-and-done trend, the metric explorer,
@@ -349,7 +349,7 @@ Details: [SOURCES.md](SOURCES.md).
   week and per phase; a week opens that week in the calendar. A share link that shares the
   plan shows it too.
 - **One period picker** (#296): every page with charts (Training → Form and Performance,
-  Health → Recovery, Sleep, Body and Diary, Training → Activities, Insight → Metrics and
+  Health → Recovery & sleep, Body and Diary, Training → Activities, Insight → Metrics and
   Correlations) chooses its period with the same picker: 7 days, this week, 2 weeks, a
   month, 3 or 6 months, year to date, 12 months, all time, a calendar year or your own
   dates. One choice sets every chart on the page; each page remembers its last choice in
@@ -1090,15 +1090,19 @@ Details: [SOURCES.md](SOURCES.md).
 
 ## Health
 
-- **Recovery**: HRV against your own normal band, each night in the colour of where it falls
-  (below the band also marked), resting heart rate, Paraatheid and Body Battery, and the
-  recovery markers your AI coach reads (resting heart rate over 60 days, HRV normal range,
-  HRV this week). Missing days are never drawn as zero.
-- **Sleep**: stages and score per night, bed and wake times and their regularity, hypnograms,
-  the other nightly measurements, and the nights the sleep check marked, with the reason.
-  Badly recorded or incomplete nights stay out of the HRV, sleep and readiness baselines and
-  trends.
-- **Body**: weigh-ins with a smoothed trend, body composition, blood pressure.
+- **Recovery & sleep** (Recovery and Sleep are one page; `#/sleep` opens it on the Sleep
+  chart): the day's advice from your AI coach on top, four chips (HRV against your normal
+  band, resting heart rate, last night's sleep, readiness) and one chart with a switch: HRV
+  against your own normal band (each night in the colour of where it falls, below the band
+  also marked), resting heart rate, sleep per night (stages and score) and readiness with
+  Body Battery. The chart opens on HRV, or on Sleep when the last night was marked bad.
+  Closed rows hold the detail: sleep stages and regularity (bed and wake times, hypnograms),
+  during sleep (the other nightly measurements), the recovery markers your AI coach reads
+  and the nights the sleep check marked, with the reason. Badly recorded or incomplete
+  nights stay out of the HRV, sleep and readiness baselines and trends. Missing days are
+  never drawn as zero.
+- **Body**: the weigh-ins with a smoothed trend are open; body composition and blood
+  pressure are closed rows with their latest value.
 - **Complaints**: the one home of complaints and injuries. Add one on a body map; each
   complaint is a closed row (latest pain, since when, how it goes), one open at a time, with
   fixed warning rules (not a diagnosis), the pain per day next to your training, today's pain

@@ -28,7 +28,7 @@ MODULES = {
     "zones": "zones",
     "coach": "coach",
     "gear": "gear",
-    "sleep": "sleep",
+    "sleep": "recovery",
     "recovery": "recovery",
     "injuries": "injuries",
     "body": "body",
