@@ -498,6 +498,26 @@ a.week-day:hover { background: var(--wash); }
 .zones-history, .zones-measured, .zones-notes { margin-top: var(--space-3); }
 .zones-history > summary { cursor: pointer; font-weight: 600; min-height: var(--control); display: flex; align-items: center; }
 .zones-history ul { padding-left: var(--space-5); }
+/* Starting weights (#457): a compact list, a quiet source icon, the sheet is the item sheet's. */
+.sw-card { margin-top: var(--space-4); }
+.sw-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.sw-head h2 { margin: 0; }
+.sw-list { list-style: none; margin: var(--space-2) 0; padding: 0; border-top: 1px solid var(--line); }
+.sw-list + .sw-list { margin-top: var(--space-3); }
+.sw-item { display: flex; align-items: stretch; gap: var(--space-2); border-bottom: 1px solid var(--line); }
+.sw-row { flex: 1; min-width: 0; min-height: var(--control); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name load src" "name max src"; align-items: center; column-gap: var(--space-3); padding: var(--space-1) 0; background: transparent; border: 0; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.sw-name { grid-area: name; font-weight: 600; overflow-wrap: anywhere; }
+.sw-load { grid-area: load; font-variant-numeric: tabular-nums; text-align: right; }
+.sw-max { grid-area: max; font-size: var(--type-secondary); text-align: right; }
+.sw-src { grid-area: src; display: inline-flex; color: var(--secondary); }
+.sw-tick { flex: none; min-width: var(--control); align-self: center; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.sw-row:focus-visible, .sw-tick:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.sw-why { margin: 0; }
+.sw-form .item-round-gap { width: 44px; flex: none; }
+.sw-hard { border: 0; padding: 0; margin: 0; }
+.sw-hard legend { padding: 0; }
+.sw-history li + li { margin-top: var(--space-1); }
+@media (min-width: 900px) { .sw-list { max-width: 640px; } }
 @media (max-width: 560px) {
   .zones-values thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .zones-values, .zones-values tbody { display: block; }

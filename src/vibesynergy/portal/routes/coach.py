@@ -21,6 +21,7 @@ from vibesynergy.portal.api import (
     PortalKit,
     PublicationRequest,
     StrengthBaselineRequest,
+    StrengthConfirmRequest,
 )
 from vibesynergy.query import (
     analysis,
@@ -172,8 +173,9 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/strength/baselines")
     def strength_baselines_route(lang: str = "en") -> dict[str, Any]:
-        """Per exercise: the working weights the athlete gave (newest first) and the weight
-        the method suggests now with its source (#448)."""
+        """Starting weights (#448, #457): per loaded exercise in the coming sessions or done
+        lately, the weight it starts from now with its source, its max and whether it still
+        waits for the athlete; waiting rows first."""
         from vibesynergy.query import strength_load
 
         return envelope(strength_load.baselines(engine, lang, today()))
@@ -192,10 +194,22 @@ def register(kit: PortalKit) -> None:
                 rpe=request.rpe,
                 rir=request.rir,
                 lifted_on=request.lifted_on or today(),
+                basis=request.basis,
                 note=request.note,
                 author="portal",
                 today=today(),
             )
+        except strength_load.LoadError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+        return envelope(strength_load.baselines(engine, lang, today()))
+
+    @router.post("/strength/baselines/confirm")
+    def strength_baseline_confirm(request: StrengthConfirmRequest, lang: str = "en") -> Any:
+        """One tap on "looks right": the weight the row shows becomes the athlete's own entry."""
+        from vibesynergy.query import strength_load
+
+        try:
+            strength_load.confirm(engine, request.exercise, author="portal", today=today())
         except strength_load.LoadError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         return envelope(strength_load.baselines(engine, lang, today()))

@@ -48,6 +48,7 @@ OWNER_ONLY = {
     # The working weights (#448): the owner's; the page leaves the card out of a shared view.
     ("GET", "/strength/baselines"),
     ("POST", "/strength/baselines"),
+    ("POST", "/strength/baselines/confirm"),
     ("GET", "/prefs"),  # the owner's menu and blocks; a shared view uses the defaults
     # One event with its repeat rule and workout (#424): only for the edit form, which a
     # shared view never shows.
