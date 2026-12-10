@@ -25,6 +25,7 @@ The short "What changed" the portal shows after an update is in
 - Events (a group training, a training you give) start from an estimate and are corrected by what was measured: the activity of that day is linked to the date, a date without one says "not recorded", the next dates of a repeating event start from the mean measured load of its last done dates, and you can set the estimate of one series to light, moderate or hard (#451).
 - Calendar items now remember who made them (you, your AI coach, RunSynergy or your plan) and which workout belongs to them, instead of guessing it from the day and the sport; existing items and workouts are linked once when you update, after the usual backup (#424).
 - Coach → Conversations: the main chat is always the first row of the list, "Set aside" for a conversation is now "Archive conversation" (nl "Gesprek archiveren", with an Undo line), "Set aside" on a concept card is now "Discard" (nl "Weggooien"), and the chat's "What do you want to do?" menu is gone: ask for your plan in your own words, or use Plan → Build a plan (part of #464).
+- Coach → Conversations works like a chat app: the list of chats on the left and the open chat on the right (a phone shows the list first and a chat full screen with a back link), a **+** starts a conversation, and a conversation can be deleted for good from its ⋯ menu after one confirmation, next to Archive (part of #464).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

@@ -608,3 +608,37 @@ def test_the_chat_history_reads_one_session_and_lists_them(rt):
     assert listed["sessions"][0]["summary"] == "Hoofd: rustweek."
     with pytest.raises(LookupError):
         chat_q.history(rt.engine, session_id=4242)
+
+
+def test_a_session_is_deleted_for_good_but_never_the_main_one(rt):
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import audit_log, chat_message
+
+    enable(rt)
+    client = portal(rt)
+    extra = chat_q.new_session(rt.engine, "Kniepijn")
+    main = chat_q.main_session(rt.engine)
+    chat_q.start_turn(rt.engine, extra["id"], "Hallo daar")
+    refused = client.delete(f"/api/chat/sessions/{main['id']}", headers=WRITE)
+    assert refused.status_code == 409 and refused.json()["code"] == "main"
+    assert client.delete("/api/chat/sessions/4242", headers=WRITE).status_code == 404
+    # A running answer holds it.
+    busy = client.delete(f"/api/chat/sessions/{extra['id']}", headers=WRITE)
+    assert busy.status_code == 409 and busy.json()["code"] == "busy"
+    running = chat_q.running(rt.engine, extra["id"])
+    chat_q.finish(rt.engine, running["id"], status="done", text="Ok")
+    assert client.delete(f"/api/chat/sessions/{extra['id']}", headers=WRITE).status_code == 200
+    listed = client.get("/api/chat/sessions").json()["data"]
+    assert listed["sessions"] == [] and listed["aside"] == [] and listed["main"]["id"] == main["id"]
+    with rt.engine.connect() as conn:
+        assert not conn.execute(
+            select(chat_message).where(chat_message.c.session_id == extra["id"])
+        ).first()
+        lines = list(
+            conn.execute(
+                select(audit_log).where(audit_log.c.action == "chat.session.delete")
+            ).mappings()
+        )
+    assert len(lines) == 1 and "Hallo" not in str(lines[0]["detail"])
+    assert client.get("/api/chat", params={"session": extra["id"]}).status_code == 404

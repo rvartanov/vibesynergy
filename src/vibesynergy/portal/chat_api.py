@@ -19,7 +19,8 @@ discards it. Every refusal carries a ``code`` for the page to translate.
 Extra sessions (#382 step 3c): ``GET /chat/sessions`` lists them (in use and archived, with
 the always-present main chat as ``main``),
 ``POST /chat/sessions`` starts one, ``POST /chat/sessions/{id}/aside`` and ``/restore`` archive
-one and bring it back (never deleted). Every route above takes the session as
+one and bring it back; ``DELETE /chat/sessions/{id}`` deletes one for good (#464; the main
+chat refuses with ``main``, a running answer with ``busy``). Every route above takes the session as
 ``session`` (a query parameter of a GET, ``session_id`` in a POST's body); without it, the
 main session.
 """
@@ -230,6 +231,19 @@ def build_chat_router(rt: Runtime) -> APIRouter:
     def chat_session_restore(session_id: int) -> Any:
         """Bring an archived session back into the list."""
         return _aside(session_id, False)
+
+    @router.delete("/chat/sessions/{session_id}")
+    def chat_session_delete(session_id: int) -> Any:
+        """Delete an extra session and its messages for good (the page asks first)."""
+        try:
+            chat_q.delete_session(engine, session_id)
+        except LookupError:
+            return _error(*NO_SESSION)
+        except chat_q.Main as exc:
+            return _error(str(exc), 409, "main")
+        except chat_q.Busy as exc:
+            return _error(str(exc), 409, "busy")
+        return {"data": {"deleted": session_id}}
 
     @router.get("/chat/messages/{message_id}/stream")
     def chat_stream(message_id: int) -> Any:

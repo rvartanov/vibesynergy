@@ -661,10 +661,10 @@ export function openChat(from) {
   return main.load().then(() => main.focus());
 }
 
-// An extra session in a page of its own (#382 step 3c): the same window in `host`. Returns
+// A session in a page of its own (#382 step 3c; null: the main one, #464): the same window in `host`. Returns
 // its view (`load`, `focus`, `destroy`).
 export function mountChat(host, session) {
-  const view = createView(host, { session, ids: `chat-s${session}` });
+  const view = createView(host, { session, ids: session ? `chat-s${session}` : "chat-pane" });
   view.label();
   return view;
 }

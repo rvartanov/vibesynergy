@@ -1164,15 +1164,22 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   read it with `vibesynergy_chat_history`. The chat runs on the **Chat** task's model; making
   a plan runs on **Plan in the chat** from its first turn, and your AI coach moves to that
   model itself when a question needs hard weighing.
-- **Conversations** (Coach → Conversations, #382): next to the one main chat, start a
-  separate conversation, with a title or named by your first message, and open it in the
-  same chat window (the functions, such as making a plan, work there too). The list shows
-  each one with its last activity. The AI coach in the main chat knows what you discussed in
-  them (a short index, and it reads one when it needs to), and a separate conversation knows
-  the main chat. The main chat is always the first row of the list and opens in the chat
-  window; it cannot be archived. **Archive conversation** hides one at once, with one line
-  "Archived." and Undo; it stays as it was under Archived and **Bring back** returns it.
-  Nothing is deleted.
+- **Conversations** (Coach → Conversations, #382, #464): the chats with your AI coach, laid
+  out like a usual chat app. On a computer (from 900 px) the list is on the left and the open
+  chat on the right; on a phone the list comes first and a chat opens full screen with a back
+  link. The main chat is always the first row and opens in the same chat window as the button
+  at the top of every page; it cannot be archived or deleted. The **+** starts a separate
+  conversation, with a title or named by your first message; the functions, such as making a
+  plan, work there too. A row shows the title and the date of the last activity. The AI coach
+  in the main chat knows what you discussed in the open ones (a short index, and it reads one
+  when it needs to), and a separate conversation knows the main chat. The chat's **⋯** menu
+  has **Archive conversation**, which hides one at once with one line "Archived." and Undo; it
+  stays as it was under Archived and **Bring back** returns it. **Delete conversation** in the
+  same menu removes it and its messages for good after one confirmation (a plan change made
+  in it keeps its log and Undo; a concept left open in it goes back to the kept drafts); it
+  waits while the AI coach is still answering. The portal reads the list with
+  `GET /api/chat/sessions` (the main chat as `main`) and deletes with
+  `DELETE /api/chat/sessions/{id}`.
 - **Make my plan in the chat** (#382, one form since #417): Plan → Build a plan is one form.
   First the choices, in closed groups with a one-line summary, one open at a time: Goal (the
   race you train for or none, and how long), Sports (the sports only when you pick no race;
