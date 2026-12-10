@@ -1,4 +1,4 @@
-"""An event that is no race never changes the plan (#424, the owner's rule of 07-12-2026):
+"""An event that is no race never changes the plan (#424, the maintainer's rule of 07-12-2026):
 saving a repeating group training or a day you are not available leaves every planned
 session as it is and saves at once with undo, and "this and later dates" is one undo.
 Synthetic data only."""

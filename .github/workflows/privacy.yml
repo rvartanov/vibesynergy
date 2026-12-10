@@ -1,5 +1,5 @@
 # Privacy check: fails a pull request whose added lines contain
-# the owner's real private identifiers (tailnet name, home network, private e-mail, ...).
+# the maintainer's real private identifiers (tailnet name, home network, private e-mail, ...).
 # The patterns live in the repository secret PRIVACY_PATTERNS (one extended regex per
 # line), never in the repo. The log only names files, never the matching text.
 name: privacy
