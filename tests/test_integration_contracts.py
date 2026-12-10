@@ -208,7 +208,7 @@ def test_mcp_coaching_and_metric_reads_share_the_query_and_write_nothing(runtime
 
     server = build_server(runtime)
     registered = {tool.name: tool for tool in server._tool_manager.list_tools()}
-    assert len(registered) == 138
+    assert len(registered) == 139
     assert registered["vibesynergy_model_run_write"].annotations.read_only_hint is False
     assert registered["vibesynergy_model_runs"].annotations.read_only_hint is True
     assert registered["vibesynergy_race_set_priority"].annotations.read_only_hint is False

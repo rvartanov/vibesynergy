@@ -117,7 +117,9 @@ class Runtime:
 
         handlers[media_pull.JOB] = lambda _job: media_pull.run(self)
         handlers[calendar_mirror.JOB] = lambda _job: calendar_mirror.run(self)
-        handlers[garmin_strength.JOB] = lambda _job: garmin_strength.run(self)
+        handlers[garmin_strength.JOB] = lambda job: garmin_strength.run(
+            self, (job.payload or {}).get("session_id")
+        )
         from vibesynergy.query import quote_sources
 
         handlers[quote_sources.JOB] = lambda _job: quote_sources.run(self)

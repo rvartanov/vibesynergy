@@ -540,7 +540,7 @@ slug = "workout-method"
 file = "workout-method.md"
 title = "Trainingsmethode: waarden van de workoutbibliotheek"
 topic = "workout-method"
-used_for = "Gebruikt door de workoutbibliotheek en de planbouwer (query/workout_method.py): de waarden van de trainingen, zoals cadans, aanwijzingen en intensiteit."
+used_for = "Gebruikt door de workoutbibliotheek en de planbouwer (query/workout_method.py): de waarden van de trainingen, zoals cadans, aanwijzingen en intensiteit, en de drillrotatie van de techniekzwemsessie."
 read_by = ["query/workout_method.py"]
 grade = "C"
 
@@ -549,7 +549,7 @@ slug = "swim-technique-drills"
 file = "kb/swim-technique-drills.md"
 title = "Zwemtechniek: drills per weekfocus, met eigen materiaal"
 topic = "swim"
-used_for = "Gebruikt door de wekelijkse techniekzwemsessie (query/swim_drills.py): welke drills per weekfocus, met welk materiaal."
+used_for = "Leesstof voor de AI-coach bij de wekelijkse techniekzwemsessie: waarom en welke drills per weekfocus, met welk materiaal. De waarden zelf staan in workout-method ([swim_drills])."
 read_by = ["query/swim_drills.py"]
 grade = "C"
 

@@ -646,7 +646,7 @@ favicon of the connector's site instead, is up to the app.
   being asked; `sleep_check` in `vibesynergy_today` has a new shape (`state` is `ok`,
   `suspect`, `incomplete` or `bad`; `updated` is now one of its reasons).
 - Data: `vibesynergy_sync_status`, `vibesynergy_latency`, `vibesynergy_coverage`, `vibesynergy_metric_status`,
-  `vibesynergy_refresh`, `vibesynergy_sql`
+  `vibesynergy_refresh`, `vibesynergy_garmin_retry`, `vibesynergy_sql`
 - Shared coaching read: `vibesynergy_activity_assessment`, `vibesynergy_daily_coaching`. Both
   read what the coach wrote (the coach feed) and the fixed safety rules; neither starts
   inference.
@@ -2043,6 +2043,25 @@ questions the other tools do not cover.
   `wait` (bool, default true, up to 60 s).
 - Returns: job IDs and, when waited, what changed.
 
+#### `vibesynergy_garmin_retry` *(scope `plan.write`)*
+Send a planned session to Garmin again when it did not arrive (#444). The plan does not
+change and no second workout is made: delivery keys on the session, so a retry of a session
+that is already in Garmin's calendar sends nothing.
+- Params: `session_id` (one session), `scope` (`session`, the default, or `plan`), `job_id`
+  (optional).
+- `scope` `plan` without a `session_id` retries the whole plan, like **Try again** in the
+  portal; use it only when the athlete asks for that. A `session_id` with `scope` `plan` is
+  refused.
+- Returns `status` and `job_id`: `queued` (the delivery job is waiting or running; the same
+  retry is never queued twice), `delivered` (Garmin's own calendar lists the workout; this is
+  not the watch having synced), `failed` with a `reason` (no steps or exercise block, not in
+  the delivery window, Garmin not connected, or Garmin's own refusal) or `unverified` (the
+  ledger says delivered, Garmin's calendar could not be read). A whole-plan retry also returns
+  `sessions`, the per-session report of **Try again**.
+- Call it again with the same `session_id` (or `scope` `plan`) and the `job_id` to see how the
+  retry ended; that call sends nothing.
+- Needs `plan.write`; every call is in the audit log with the session.
+
 #### `vibesynergy_coverage`
 - Params: `domain` or `metrics[]`, period (default `all`).
 - Returns: month-by-month coverage matrix, so an analysis can avoid gaps.
@@ -2052,7 +2071,7 @@ questions the other tools do not cover.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 138 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 139 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

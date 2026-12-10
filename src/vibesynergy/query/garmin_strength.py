@@ -968,6 +968,47 @@ def _gone_from_garmin(
     return gone
 
 
+def _gone_for_retry(
+    engine, api, wanted: dict[str, dict], known: dict[str, dict], result: dict
+) -> set[str]:
+    """A retry of one session (#444): when it is recorded as delivered and unchanged, ask
+    Garmin's calendar now whether it is really there. Gone means deliver it again; a
+    calendar that cannot be read leaves it as it is, with the reason in the ledger."""
+    gone: set[str] = set()
+    for key, want in wanted.items():
+        row = known.get(key) or {}
+        if (
+            row.get("state") != "delivered"
+            or row.get("fingerprint") != want["fingerprint"]
+            or not row.get("scheduled_id")
+            or not row.get("event_date")
+        ):
+            continue
+        found = on_garmin(api, row)
+        if found is False:
+            gone.add(key)
+        elif found is None:
+            result.setdefault("doubted", []).append(key)
+            _save(engine, key, last_error="Garmin's calendar could not be read to check it")
+    return gone
+
+
+def on_garmin(api, row: dict[str, Any]) -> bool | None:
+    """Whether Garmin's own calendar lists the workout the ledger row recorded: True or
+    False after a fresh read, None when it cannot be read or the row has no schedule."""
+    from vibesynergy.sources.garmin import calendar_read
+
+    if not row.get("scheduled_id") or not row.get("event_date"):
+        return None
+    day = row["event_date"]
+    try:
+        reply = api.get_scheduled_workouts(day.year, day.month)
+    except Exception as exc:
+        log.warning("Garmin: calendar %d-%02d not read (%s)", day.year, day.month, exc)
+        return None
+    return int(row["scheduled_id"]) in calendar_read.listed_ids(reply)
+
+
 def reconcile(
     engine,
     api_factory,
@@ -976,17 +1017,26 @@ def reconcile(
     lookahead: int = LOOKAHEAD_DAYS,
     mark: Marks = MARK,
     rules: Any = None,
+    only: str | None = None,
 ) -> dict[str, Any]:
+    """Bring Garmin in step with the plan. ``only`` limits the run to one session (#444):
+    the others are neither delivered nor withdrawn, and the session is checked against
+    Garmin's calendar first, so a workout that is there is never uploaded a second time."""
     from vibesynergy.query import garmin_endurance, plan_conflict
 
     api = _Lazy(api_factory)
     wanted = desired(engine, today, lookahead, mark)
     # Endurance sports switched on for direct delivery ride the same machinery.
     wanted.update(garmin_endurance.desired(engine, today, sports, lookahead, mark))
+    if only is not None:
+        wanted = {key: want for key, want in wanted.items() if key == only}
     known = _deliveries(engine)
     result: dict[str, Any] = {"delivered": 0, "withdrawn": 0, "errors": 0}
     stopped = plan_conflict.held(engine, plan_conflict.GARMIN)
-    gone = _gone_from_garmin(engine, api, wanted, known, stopped, result)
+    if only is None:
+        gone = _gone_from_garmin(engine, api, wanted, known, stopped, result)
+    else:
+        gone = _gone_for_retry(engine, api, wanted, known, result)
     put_back: list[dict[str, Any]] = []
     for key, want in wanted.items():
         row = known.get(key) or {}
@@ -1029,6 +1079,8 @@ def reconcile(
             log.warning("Garmin: session %s not delivered (%s)", key, exc)
             _save(engine, key, event_date=want["date"], last_error=str(exc)[:500])
             result["errors"] += 1
+    if only is not None:
+        return result
     if put_back:
         plan_conflict.record(engine, plan_conflict.GARMIN, put_back, rules=rules)
     try:
@@ -1107,7 +1159,7 @@ def _window_rows(engine, today: date, lookahead: int) -> list[Any]:
     return plan_model.delivery_rows(engine, today, today + timedelta(days=lookahead))
 
 
-def run(rt) -> dict[str, Any]:
+def run(rt, only: str | None = None) -> dict[str, Any]:
     if not _garmin_connected(rt):
         return {"skipped": "not_connected"}
     from vibesynergy.portal import prefs
@@ -1122,4 +1174,148 @@ def run(rt) -> dict[str, Any]:
         from vibesynergy.query import plan_conflict
 
         rules = plan_conflict.limits(rt.settings)
-        return reconcile(rt.engine, lambda: _api(rt), today, sports, lookahead, mark, rules)
+        return reconcile(
+            rt.engine, lambda: _api(rt), today, sports, lookahead, mark, rules, only=only
+        )
+
+
+# Retry from MCP (#444) ----------------------------------------------------------------------
+
+RETRY_NOTE = (
+    "delivered means Garmin has the workout in its calendar; it does not mean the watch has "
+    "synced yet"
+)
+_ACTIVE = ("queued", "running")
+
+
+def retry_key(session_id: str) -> str:
+    return f"{JOB}:{session_id}"
+
+
+def _delivery_settings(rt) -> tuple[date, tuple[str, ...], int, Marks]:
+    from vibesynergy.portal import prefs
+
+    stored = prefs.load(rt.settings.data_dir)
+    return (
+        today_in(rt.settings.timezone),
+        tuple(stored.get("garmin_delivery") or ()),
+        prefs.horizon_days(rt.settings.data_dir) - 1,
+        marks_from(stored),
+    )
+
+
+def _job_row(engine, job_id: int | None = None, dedupe_key: str | None = None):
+    from vibesynergy.store.schema import job
+
+    query = select(job.c.id, job.c.kind, job.c.payload, job.c.status, job.c.last_error)
+    if job_id is not None:
+        query = query.where(job.c.id == job_id)
+    else:
+        query = query.where(job.c.dedupe_key == dedupe_key, job.c.status.in_(_ACTIVE))
+    with engine.connect() as conn:
+        return conn.execute(query.order_by(job.c.id.desc())).first()
+
+
+def _queue(rt, payload: dict[str, Any], key: str) -> int:
+    queued = rt.jobs.enqueue(JOB, payload, priority=5, dedupe_key=key)
+    if queued is None:  # the same retry is already waiting or running: that is its job
+        active = _job_row(rt.engine, dedupe_key=key)
+        if active is None:
+            raise RuntimeError("the Garmin delivery job could not be queued")
+        return int(active.id)
+    return int(queued)
+
+
+def _session_result(rt, session_id: str, today, sports, lookahead, mark, job_id) -> dict:
+    """Where one session stands, from the ledger and (for a delivered one) Garmin's own
+    calendar: ``delivered``, ``failed`` with a reason, ``unverified`` (the ledger says
+    delivered but Garmin's calendar could not be read) or ``pending`` (nothing sent yet)."""
+    wanted = desired(rt.engine, today, lookahead, mark)
+    from vibesynergy.query import garmin_endurance
+
+    wanted.update(garmin_endurance.desired(rt.engine, today, sports, lookahead, mark))
+    want = wanted.get(session_id)
+    if want is None:
+        gap = off_watch(rt.engine, today, lookahead).get(session_id)
+        reason = gap or (
+            "not a planned session that goes to Garmin: it is not in the plan, is past, "
+            "lies beyond the delivery window or its sport is not delivered"
+        )
+        return {"status": "failed", "reason": reason}
+    row = (_deliveries(rt.engine).get(session_id)) or {}
+    if row.get("state") == "delivered" and row.get("fingerprint") == want["fingerprint"]:
+        found = on_garmin(_Lazy(lambda: _api(rt)), row)
+        if found:
+            return {"status": "delivered", "on_garmin": True}
+        if found is None:
+            return {
+                "status": "unverified",
+                "on_garmin": None,
+                "reason": row.get("last_error")
+                or "Garmin's calendar could not be read to check it",
+            }
+        return {"status": "pending", "on_garmin": False}
+    if row.get("last_error"):
+        return {"status": "failed", "reason": row["last_error"]}
+    return {"status": "pending", "reason": None}
+
+
+def retry_session(rt, session_id: str, job_id: int | None = None) -> dict[str, Any]:
+    """Retry the delivery of one planned session (#444), or look up how an earlier retry
+    went when ``job_id`` is given. Never changes the plan and never creates a second copy:
+    the delivery keys on the session, and a workout Garmin lists is left alone."""
+    if not _garmin_connected(rt):
+        return {
+            "session_id": session_id,
+            "status": "failed",
+            "job_id": job_id,
+            "reason": "Garmin is not connected",
+        }
+    today, sports, lookahead, mark = _delivery_settings(rt)
+    row = None
+    if job_id is not None:
+        row = _job_row(rt.engine, job_id=job_id)
+        if row is None or row.kind != JOB or (row.payload or {}).get("session_id") != session_id:
+            raise ValueError(f"job {job_id} is not a Garmin retry of session {session_id}")
+        if row.status in _ACTIVE:
+            return {"session_id": session_id, "status": "queued", "job_id": job_id}
+    state = _session_result(rt, session_id, today, sports, lookahead, mark, job_id)
+    if row is not None:
+        if row.status != "done" and state["status"] in ("pending", "unverified"):
+            state = {"status": "failed", "reason": row.last_error or "the delivery job failed"}
+        elif state["status"] == "pending":
+            state = {"status": "failed", "reason": "Garmin did not list the workout after sending"}
+        return {"session_id": session_id, "job_id": job_id, **state, "note": RETRY_NOTE}
+    if state["status"] == "failed" and "not a planned session" in (state.get("reason") or ""):
+        return {"session_id": session_id, "job_id": None, **state}
+    if state["status"] == "delivered":  # already there: a second upload would be a duplicate
+        return {"session_id": session_id, "job_id": None, **state, "note": RETRY_NOTE}
+    queued = _queue(rt, {"session_id": session_id}, retry_key(session_id))
+    return {"session_id": session_id, "status": "queued", "job_id": queued}
+
+
+def retry_plan(rt, job_id: int | None = None) -> dict[str, Any]:
+    """The whole-plan retry (#444): the same job as "Try again" in the portal, queued once,
+    with the per-session report of what it does."""
+    today, sports, lookahead, mark = _delivery_settings(rt)
+    report = send_report(rt.engine, today, sports, lookahead, mark)
+    if job_id is None:
+        return {
+            "scope": "plan",
+            "status": "queued",
+            "job_id": _queue(rt, {}, JOB),
+            "sessions": report,
+        }
+    row = _job_row(rt.engine, job_id=job_id)
+    if row is None or row.kind != JOB or (row.payload or {}).get("session_id"):
+        raise ValueError(f"job {job_id} is not a whole-plan Garmin delivery")
+    if row.status in _ACTIVE:
+        status, reason = "queued", None
+    elif row.status != "done":
+        status, reason = "failed", row.last_error or "the delivery job failed"
+    elif any(s["status"] != "unchanged" for s in report):
+        status, reason = "failed", "some sessions are not on Garmin; see sessions"
+    else:
+        status, reason = "delivered", None
+    out = {"scope": "plan", "status": status, "job_id": job_id, "sessions": report}
+    return {**out, **({"reason": reason} if reason else {"note": RETRY_NOTE})}

@@ -24,7 +24,7 @@ jobs:
   test:
     # The commit `vibesynergy update` makes (#205) only stamps the version: no second run.
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       # PRs test the lowest supported Python only; main runs the full matrix.
@@ -65,7 +65,7 @@ jobs:
   browser:
     # The commit `vibesynergy update` makes (#205) only stamps the version: no second run.
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -115,7 +115,7 @@ jobs:
     # The commit `vibesynergy update` makes (#205) only stamps the version: no second run.
     if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Release ')
     # The app installs and starts from the built package alone, with demo data.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5

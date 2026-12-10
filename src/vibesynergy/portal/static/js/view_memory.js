@@ -107,3 +107,34 @@ export function forgetView(storage = globalThis.sessionStorage) {
     // nothing kept
   }
 }
+
+/** Scroll back to `y` after a load, and keep it there while the page is still filling up: a
+ * page whose lower part (or a card above it) arrives after its first draw is too short to
+ * reach `y` at first, and it would stay where the browser clamped it. Stops after a few
+ * seconds, when you scroll, touch or type yourself, or when you go to another page. */
+export function restoreScroll(y, { win = window, ms = 5000 } = {}) {
+  const target = Number(y) || 0;
+  win.scrollTo(0, target);
+  if (target <= 0 || typeof win.ResizeObserver !== "function") return () => {};
+  const doc = win.document;
+  const hash = win.location.hash;
+  const stops = [];
+  const stop = () => {
+    for (const undo of stops.splice(0)) undo();
+  };
+  const settle = () => {
+    if (win.location.hash !== hash) return stop();
+    if (Math.abs(win.scrollY - target) >= 2) win.scrollTo(0, target);
+  };
+  const observer = new win.ResizeObserver(settle);
+  observer.observe(doc.documentElement);
+  if (doc.body) observer.observe(doc.body);
+  stops.push(() => observer.disconnect());
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown", "hashchange"]) {
+    win.addEventListener(type, stop, { once: true, passive: true });
+    stops.push(() => win.removeEventListener(type, stop));
+  }
+  const timer = win.setTimeout(stop, ms);
+  stops.push(() => win.clearTimeout(timer));
+  return stop;
+}

@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Literal
+
+from mcp.server.mcpserver.exceptions import ToolError
 
 from vibesynergy.core.timeutil import Window
 from vibesynergy.mcp.server import (
+    ICU_WRITE,
     OPEN,
     READ,
     ToolKit,
@@ -99,3 +102,30 @@ def register(kit: ToolKit) -> None:
                 "sync", payload, priority=10, dedupe_key=f"sync:{sid}:None:{span}"
             )
         return envelope({"queued": jobs}, span=span)
+
+    @tool(ICU_WRITE, "plan.write")
+    def vibesynergy_garmin_retry(
+        session_id: str | None = None,
+        scope: Literal["session", "plan"] = "session",
+        job_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Send a planned session to Garmin again when it did not arrive (the portal shows
+        which; vibesynergy_plan and vibesynergy_today carry the watch check). Pass
+        session_id: only that session is retried, nothing else is touched, the plan does not
+        change, and retrying twice never leaves two workouts on Garmin (one already on
+        Garmin is not sent again). Returns status queued with a job_id, delivered (Garmin's
+        own calendar lists it; this is not the watch having synced), failed with a reason
+        (the session has no steps or exercise block, is not in the delivery window, or Garmin
+        refused it), or unverified (Garmin's calendar could not be read). Call again with the
+        same session_id and the job_id to see how the retry ended. scope="plan" without a
+        session_id retries the whole plan, like Try again in the portal; use it only when
+        the athlete asks for that."""
+        from vibesynergy.query import garmin_strength
+
+        if scope == "plan":
+            if session_id:
+                raise ToolError('scope "plan" retries everything: leave session_id out')
+            return envelope(garmin_strength.retry_plan(rt, job_id))
+        if not session_id or not session_id.strip():
+            raise ToolError('pass the session_id to retry, or scope="plan" to retry the whole plan')
+        return envelope(garmin_strength.retry_session(rt, session_id.strip(), job_id))
