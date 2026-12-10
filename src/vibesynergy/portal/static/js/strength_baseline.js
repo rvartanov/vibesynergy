@@ -1,147 +1,281 @@
-// A working weight per strength exercise (#448): the athlete enters a weight he knows (or
-// bodyweight) with the reps and how hard it felt, and sees what each exercise now starts
-// from and why. Used by Training → Performance. Typed fields save only with the Save button;
-// the form itself is drawn once, so a field being typed in is never re-rendered: after a save
-// only the suggestion and the list below change.
+// Starting weights (#457, replacing the #448 form): a compact list of the loaded exercises you
+// actually do (in the sessions of the next four weeks or done in the last three months), one
+// row each with the weight and reps it starts from, its max and the source as a quiet icon.
+// Rows still waiting on you (an estimate, or nothing yet) come first; one tap on the tick says
+// "looks right" and makes the value your own entry. Tapping a row opens a small sheet (a side
+// panel on a wide screen) to correct the weight, the reps, how hard it was and the max. Typed
+// fields save only with the Save button; the list is redrawn after a save, never while a field
+// is being typed in. Used by Training → Zones & thresholds.
 import { get, post } from "./api.js";
-import { esc, isoDay, number, userDate } from "./format.js";
+import { esc, number, userDate } from "./format.js";
 import { t } from "./i18n.js";
-import { loadText, sourceText } from "./strength_source.js";
+import { chipText, loadText, sourceText } from "./strength_source.js";
 
-const field = (id, label, control, hint = "") =>
-  `<div class="settings-field"><label for="${id}">${esc(label)}</label>${control}${hint ? `<p class="sub" id="${id}-hint">${esc(hint)}</p>` : ""}</div>`;
+// Shapes after Lucide (ISC licence), inline SVG.
+const SHAPES = {
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  sparkle: '<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>',
+  person: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  flask: '<path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"/><path d="M8.5 2h7M7 16h10"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
+  tick: '<path d="M20 6 9 17l-5-5"/>',
+};
+const ICON_OF = { recent: "clock", older: "history", related: "sparkle", estimate: "sparkle", baseline: "person", test: "flask", max: "target", basic: "help" };
+// How many more reps could you have done: the answer's middle, as reps in reserve.
+const HOW_HARD = [
+  { id: "hard", rir: 0.5, label: "0 to 1" },
+  { id: "medium", rir: 2.5, label: "2 to 3" },
+  { id: "easy", rir: 4, label: "4 or more" },
+];
 
-// The felt effort as it was stored (reps in reserve), in the athlete's words.
-function feltText(rir) {
-  return t("{n} in reserve", { n: number(rir, Number.isInteger(rir) ? 0 : 1) });
+const svg = (name, size = 16) => `<svg class="ds-i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${SHAPES[name]}</svg>`;
+
+/** The source as a small icon with its name for a screen reader and as a tooltip. */
+export function sourceIcon(source) {
+  const name = chipText(source);
+  return `<span class="sw-src" data-source="${esc(source)}" role="img" aria-label="${esc(name)}" title="${esc(name)}">${svg(ICON_OF[source] || "help")}</span>`;
 }
 
-function entryText(entry) {
-  const parts = [`${loadText(entry.weight_kg)} × ${entry.reps}`, feltText(entry.rir), userDate(entry.lifted_on)];
-  if (entry.basis === "test") parts.push(t("initial test"));
-  return parts.join(" · ");
+/** "16 kg × 10", "bodyweight × 10", or "No weight yet" for a row that has none. */
+export function loadLine(row) {
+  if (row.weight_kg === null && row.source === "basic") return t("No weight yet");
+  return `${loadText(row.weight_kg)} × ${row.reps}`;
 }
 
-/** The suggestion for one exercise: what it starts from now and where that comes from. */
-export function suggestionHtml(item, basic) {
-  const s = item?.suggestion;
-  if (!s) return `<p class="sub">${esc(t("No suggestion yet. Enter a working weight to start."))}</p>`;
-  if (s.source === "basic") {
-    return `<p class="notice"><strong>${esc(t("Begin at the basics"))}</strong> ${esc(t("Enter a weight you know, or do the initial test."))}</p>${basic ? `<p class="sub">${esc(basic)}</p>` : ""}`;
-  }
-  const weight = loadText(s.weight_kg);
-  return `<p><strong>${esc(t("Starts at {weight} for {reps} reps", { weight, reps: s.reps }))}</strong>${s.estimate ? ` <span class="sub">${esc(t("estimate"))}</span>` : ""}</p><p class="sub">${esc(sourceText(s.source))}${s.from_date ? ` ${esc(userDate(s.from_date))}` : ""}</p>`;
+/** The one line why of a row, in plain words. */
+export function whyText(row) {
+  if (row.source === "related") return t("Estimated from your {name}, on the low side.", { name: (row.from_exercise || "").toLowerCase() });
+  if (row.source === "estimate" && row.note) return row.note;
+  const base = sourceText(row.source);
+  return row.from_date && ["recent", "older", "baseline", "test", "max"].includes(row.source) ? `${base} ${userDate(row.from_date)}` : base;
+}
+
+function rowHtml(row) {
+  const name = esc(row.name);
+  const max = row.max ? `<span class="sw-max sub">${esc(t("Max {weight}", { weight: loadText(row.max.kg) }))}</span>` : "";
+  const tick = row.waiting && row.weight_kg !== null
+    ? `<button class="btn sw-tick" type="button" data-confirm="${esc(row.id)}" aria-label="${esc(t("Looks right: {name}", { name: row.name }))}" title="${esc(t("Looks right"))}">${svg("tick", 20)}</button>`
+    : "";
+  return `<li class="sw-item" data-exercise="${esc(row.id)}"${row.waiting ? " data-waiting" : ""}>
+    <button class="sw-row" type="button" data-open="${esc(row.id)}" aria-haspopup="dialog">
+      <span class="sw-name">${name}</span>
+      <span class="sw-load">${esc(loadLine(row))}</span>
+      ${max}
+      ${sourceIcon(row.source)}
+    </button>${tick}</li>`;
 }
 
 function listHtml(data) {
-  const given = data.exercises.filter((e) => e.entries.length);
-  if (!given.length) return `<p class="sub">${esc(t("No working weights entered yet."))}</p>`;
-  return given.map((e) => `<section class="strength-baseline-exercise" aria-labelledby="sb-${esc(e.id)}"><h3 id="sb-${esc(e.id)}">${esc(e.name)}</h3>
-    <ul class="strength-baseline-entries">${e.entries.map((x) => `<li>${esc(entryText(x))}${x.note ? ` <span class="sub">${esc(x.note)}</span>` : ""}</li>`).join("")}</ul></section>`).join("");
+  const waiting = data.exercises.filter((row) => row.waiting);
+  const known = data.exercises.filter((row) => !row.waiting);
+  const list = (rows, label) => (rows.length ? `<ul class="sw-list plain" aria-label="${esc(label)}">${rows.map(rowHtml).join("")}</ul>` : "");
+  return `${list(waiting, t("To check"))}${list(known, t("Known"))}`;
 }
 
-function suggestionsHtml(data) {
-  const rows = data.exercises.filter((e) => e.suggestion && e.suggestion.source !== "basic");
-  if (!rows.length) return "";
-  return `<details class="collapsible" name="strength-baseline" data-strength-suggestions><summary>${esc(t("What each exercise starts from"))}</summary>
-    <ul class="strength-baseline-entries">${rows.map((e) => `<li><strong>${esc(e.name)}</strong>: ${esc(loadText(e.suggestion.weight_kg))} × ${e.suggestion.reps} <span class="sub">${esc(sourceText(e.suggestion.source))}</span></li>`).join("")}</ul></details>`;
+function testHtml(test) {
+  if (!test?.exercises?.length) return "";
+  return `<details class="collapsible sw-test" name="sw-test"><summary>${esc(t("Initial test"))}</summary>
+    <p>${esc(test.text)}</p><p class="sub">${esc(t("Exercises: {names}", { names: test.exercises.map((item) => item.name).join(", ") }))}</p>
+    <p class="zones-actions"><button class="btn" type="button" data-plan-test>${esc(t("Plan the initial test"))}</button></p></details>`;
 }
 
-function optionsHtml(data) {
-  const group = (label, items) => (items.length ? `<optgroup label="${esc(label)}">${items.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("")}</optgroup>` : "");
-  return group(t("With extra weight"), data.exercises.filter((e) => e.loaded)) + group(t("Other exercises"), data.exercises.filter((e) => !e.loaded));
+// The chat with the request written out, not sent (as the calendar's AI coach line does).
+async function askCoach(text, opener) {
+  const { openChat } = await import("./chat.js");
+  await openChat(opener);
+  const input = document.getElementById("chat-input");
+  if (!input || input.closest("[hidden]")) return; // no AI coach yet: the chat says how to set one up
+  input.value = text;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
 }
 
-/** Mount the card's body into `host`. `today` is the page's date (an ISO day). */
-export async function mountStrengthBaseline(host, { today = isoDay(new Date()), stale = () => false } = {}) {
+const decimal = (text) => (String(text).trim() === "" ? null : Number(String(text).trim().replace(",", ".")));
+const shown = (kg) => (kg === null || kg === undefined ? "" : String(kg).replace(".", ","));
+
+function historyHtml(row) {
+  if (!row.history?.length) return `<p class="sub">${esc(t("Nothing yet."))}</p>`;
+  const basis = { session: t("session"), baseline: t("your entry"), test: t("initial test"), max: t("max"), estimate: t("estimate") };
+  return `<ul class="sw-history plain">${row.history.map((x) => {
+    const line = x.basis === "max" ? t("Max {weight}", { weight: loadText(x.weight_kg) }) : `${loadText(x.weight_kg)} × ${x.reps}`;
+    return `<li>${esc([line, basis[x.basis] || x.basis, userDate(x.date)].join(" · "))}${x.note ? ` <span class="sub">${esc(x.note)}</span>` : ""}</li>`;
+  }).join("")}</ul>`;
+}
+
+function sheetHtml(row, test) {
+  const hard = HOW_HARD.map((h) => `<label class="item-pick"><input type="radio" name="hard" value="${h.id}"><span>${esc(t(h.label))}</span></label>`).join("");
+  const max = row.max?.source === "max" ? shown(row.max.kg) : "";
+  return `<form class="item-sheet-form sw-form" novalidate data-hold-refresh aria-labelledby="sw-title">
+    <div class="item-head">
+      <button class="item-round" type="button" data-sw-close aria-label="${esc(t("Close"))}">✕</button>
+      <h2 id="sw-title">${esc(row.name)}</h2><span class="item-round-gap" aria-hidden="true"></span>
+    </div>
+    <p class="sw-why">${esc(whyText(row))}</p>
+    <div class="settings-field"><label for="sw-weight">${esc(t("Weight in kg"))}</label>
+      <input class="btn" id="sw-weight" name="weight" type="text" inputmode="decimal" autocomplete="off" value="${esc(shown(row.weight_kg))}"${row.weight_kg === null && row.source !== "basic" ? " disabled" : ""}></div>
+    <div class="settings-field"><label class="check"><input type="checkbox" name="bodyweight"${row.weight_kg === null && row.source !== "basic" ? " checked" : ""}> ${esc(t("Bodyweight, no extra weight"))}</label></div>
+    <div class="settings-field"><label for="sw-reps">${esc(t("Reps"))}</label>
+      <input class="btn" id="sw-reps" name="reps" type="number" inputmode="numeric" min="1" max="30" step="1" value="${esc(row.reps)}"></div>
+    <fieldset class="settings-field sw-hard"><legend>${esc(t("More reps possible?"))} <span class="sub">${esc(t("optional"))}</span></legend>
+      <div class="item-picks">${hard}</div></fieldset>
+    <div class="settings-field"><label for="sw-max">${esc(t("Max (1RM) in kg"))} <span class="sub">${esc(t("optional"))}</span></label>
+      <input class="btn" id="sw-max" name="max" type="text" inputmode="decimal" autocomplete="off" value="${esc(max)}" aria-describedby="sw-max-hint">
+      <p class="sub" id="sw-max-hint">${esc(row.max && row.max.source !== "max" ? t("Now an estimate of {weight}. Enter the max you know.", { weight: loadText(row.max.kg) }) : t("A max you know. Your weights follow from it."))}</p></div>
+    <details class="collapsible" name="sw-history"><summary>${esc(t("History"))}</summary>${historyHtml(row)}</details>
+    <p class="notice error" data-sw-error role="alert" hidden></p>
+    <div class="zones-actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button>
+      ${test?.exercises?.length ? `<button class="btn" type="button" data-plan-test>${esc(t("Plan the initial test"))}</button>` : ""}</div>
+  </form>`;
+}
+
+/** Mount the card into `host` (a `section.card`). */
+export async function mountStrengthBaseline(host, { stale = () => false } = {}) {
+  host.setAttribute("aria-labelledby", "sw-card-title");
+  host.innerHTML = `<h2 id="sw-card-title">${esc(t("Starting weights"))}</h2><p class="sub" role="status">${esc(t("Loading…"))}</p>`;
   let data;
   try {
     data = (await get("strength/baselines")).data;
   } catch (error) {
-    if (!stale() && host.isConnected) host.innerHTML = `<p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
+    if (!stale() && host.isConnected) host.innerHTML = `<h2 id="sw-card-title">${esc(t("Starting weights"))}</h2><p class="notice error" role="alert">${esc(t("This part could not load"))}: ${esc(error.message)}</p>`;
     return;
   }
   if (stale() || !host.isConnected) return;
-  host.innerHTML = `<form class="strength-baseline-form" novalidate>
-      <div class="settings-grid">
-        ${field("sb-exercise", t("Exercise"), `<select class="btn" id="sb-exercise" name="exercise">${optionsHtml(data)}</select>`)}
-        ${field("sb-weight", t("Weight in kg"), `<input class="btn" id="sb-weight" name="weight" type="text" inputmode="decimal" autocomplete="off" aria-describedby="sb-weight-hint">`, t("The weight you can lift for the reps below."))}
-        <div class="settings-field"><label class="check"><input type="checkbox" name="bodyweight"> ${esc(t("Bodyweight, no extra weight"))}</label></div>
-        ${field("sb-reps", t("Reps"), `<input class="btn" id="sb-reps" name="reps" type="number" inputmode="numeric" min="1" max="30" step="1">`)}
-        ${field("sb-scale", t("How hard it felt"), `<select class="btn" id="sb-scale" name="scale"><option value="rpe">${esc(t("RPE, 1 to 10"))}</option><option value="rir">${esc(t("Reps in reserve"))}</option></select>`)}
-        ${field("sb-felt", t("Value"), `<input class="btn" id="sb-felt" name="felt" type="text" inputmode="decimal" autocomplete="off" aria-describedby="sb-felt-hint">`, t("Leave empty if you do not know."))}
-        ${field("sb-date", t("Date"), `<input class="btn" id="sb-date" name="lifted_on" type="date" value="${esc(today)}" max="${esc(today)}">`)}
-        ${field("sb-note", t("Note"), `<input class="btn" id="sb-note" name="note" type="text" autocomplete="off" maxlength="200">`)}
-      </div>
-      <div class="zones-actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button></div>
-      <p class="notice error" data-sb-error role="alert" hidden></p>
-      <p class="sub" data-sb-status role="status" aria-live="polite"></p>
-    </form>
-    <div data-sb-suggestion aria-live="polite"></div>
-    <h3>${esc(t("Earlier entries"))}</h3>
-    <div data-sb-list></div>
-    <div data-sb-all></div>`;
-  const form = host.querySelector("form");
-  const error = host.querySelector("[data-sb-error]");
-  const status = host.querySelector("[data-sb-status]");
-  const weight = form.elements.weight;
-  const felt = form.elements.felt;
-  const scale = form.elements.scale;
-  const paint = () => {
-    const chosen = data.exercises.find((e) => e.id === form.elements.exercise.value);
-    host.querySelector("[data-sb-suggestion]").innerHTML = suggestionHtml(chosen, data.basic);
-    host.querySelector("[data-sb-list]").innerHTML = listHtml(data);
-    host.querySelector("[data-sb-all]").innerHTML = suggestionsHtml(data);
+
+  const draw = (status = "") => {
+    const count = data.waiting
+      ? t("{n} to check", { n: number(data.waiting) })
+      : "";
+    host.innerHTML = `<div class="sw-head"><h2 id="sw-card-title">${esc(t("Starting weights"))}</h2><span class="sub sw-count" data-sw-count>${esc(count)}</span></div>
+      <p class="sub">${esc(t("What each strength exercise starts from. Tick what looks right, or tap a row to change it."))}</p>
+      ${data.exercises.length ? listHtml(data) : `<p class="sub">${esc(t("Nothing to set yet. Exercises with a weight show up here once they are in a planned session or you have done them."))}</p>`}
+      ${testHtml(data.test)}
+      <p class="sub" data-sw-status role="status" aria-live="polite">${esc(status)}</p>`;
   };
-  const hint = () => { host.querySelector("#sb-felt-hint").textContent = scale.value === "rpe" ? t("1 is very easy, 10 is nothing left. Leave empty if you do not know.") : t("How many more reps you could have done. Leave empty if you do not know."); };
-  form.elements.bodyweight.addEventListener("change", (event) => { weight.disabled = event.target.checked; if (event.target.checked) weight.value = ""; });
-  form.elements.exercise.addEventListener("change", paint);
-  scale.addEventListener("change", hint);
-  hint();
-  paint();
-  const number_ = (text) => (String(text).trim() === "" ? null : Number(String(text).trim().replace(",", ".")));
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const kg = form.elements.bodyweight.checked ? null : number_(weight.value);
-    const reps = number_(form.elements.reps.value);
-    const value = number_(felt.value);
-    const problem = (!form.elements.bodyweight.checked && !(kg > 0))
-      ? [weight, t("Enter the weight in kg, or tick bodyweight.")]
-      : !Number.isInteger(reps) || reps < 1 || reps > 30
-        ? [form.elements.reps, t("Enter the reps, a whole number from 1 to 30.")]
-        : value !== null && !Number.isFinite(value)
-          ? [felt, t("Enter a number, or leave it empty.")]
-          : null;
-    if (problem) {
-      error.hidden = false;
-      error.textContent = problem[1];
-      problem[0].focus();
+  draw();
+
+  const failure = (error) => t("Not saved: {error}", { error: error.message });
+  const save = async (path, body, status, focusId) => {
+    data = (await post(path, body)).data;
+    draw(status);
+    host.querySelector(`[data-open="${CSS.escape(focusId)}"]`)?.focus();
+  };
+
+  host.addEventListener("click", async (event) => {
+    const confirm = event.target.closest("[data-confirm]");
+    if (confirm) {
+      const id = confirm.dataset.confirm;
+      confirm.disabled = true;
+      try {
+        data = (await post("strength/baselines/confirm", { exercise: id })).data;
+        draw(t("Saved."));
+        (host.querySelector("[data-sw-count]") || host).setAttribute("tabindex", "-1");
+        host.querySelector("[data-sw-count]")?.focus();
+      } catch (error) {
+        confirm.disabled = false;
+        host.querySelector("[data-sw-status]").textContent = failure(error);
+      }
       return;
     }
-    error.hidden = true;
-    const submit = form.querySelector("[type=submit]");
-    submit.disabled = true;
-    try {
-      data = (await post("strength/baselines", {
-        exercise: form.elements.exercise.value,
-        weight_kg: kg,
-        reps,
-        rpe: scale.value === "rpe" ? value : null,
-        rir: scale.value === "rir" ? value : null,
-        lifted_on: form.elements.lifted_on.value || null,
-        note: form.elements.note.value.trim() || null,
-      })).data;
-      weight.value = "";
-      form.elements.reps.value = "";
-      felt.value = "";
-      form.elements.note.value = "";
-      paint();
-      status.textContent = t("Saved.");
-    } catch (problem_) {
-      error.hidden = false;
-      error.textContent = t("Not saved: {error}", { error: problem_.message });
-    } finally {
-      submit.disabled = false;
-    }
+    const open = event.target.closest("[data-open]");
+    if (open) openSheet(data.exercises.find((row) => row.id === open.dataset.open), open);
+    if (event.target.closest("[data-plan-test]")) planTest(event.target.closest("[data-plan-test]"));
   });
+
+  function planTest(opener) {
+    const names = (data.test?.exercises || []).map((item) => item.name).join(", ");
+    document.querySelector("dialog.sw-sheet")?.close();
+    return askCoach(t("Please plan the initial strength test for {names}: ramping sets of {reps}, up to the set with {rir} reps left.", { names, reps: data.test.reps, rir: data.test.rir }), opener);
+  }
+
+  function openSheet(row, opener) {
+    if (!row || document.querySelector("dialog.sw-sheet[open]")) return;
+    const panel = globalThis.matchMedia?.("(min-width: 900px)").matches;
+    const dialog = document.createElement("dialog");
+    dialog.className = `item-sheet sw-sheet${panel ? " item-panel" : ""}`;
+    dialog.setAttribute("aria-labelledby", "sw-title");
+    dialog.innerHTML = sheetHtml(row, data.test);
+    document.body.append(dialog);
+    const form = dialog.querySelector("form");
+    const error = form.querySelector("[data-sw-error]");
+    const initial = { kg: decimal(form.elements.weight.value), reps: Number(form.elements.reps.value), bodyweight: form.elements.bodyweight.checked, max: decimal(form.elements.max.value) };
+    let gone = false;
+    const cleanup = () => {
+      if (gone) return;
+      gone = true;
+      dialog.remove();
+      if (!document.querySelector("dialog.sw-sheet[open]")) document.body.classList.remove("item-panel-open");
+    };
+    const close = () => {
+      if (dialog.open) dialog.close();
+      cleanup();
+      if (opener?.isConnected) opener.focus();
+    };
+    dialog.addEventListener("close", cleanup);
+    dialog.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !dialog.matches(":modal")) { event.preventDefault(); close(); }
+    });
+    form.querySelector("[data-sw-close]").addEventListener("click", close);
+    form.elements.bodyweight.addEventListener("change", (event) => {
+      form.elements.weight.disabled = event.target.checked;
+      if (event.target.checked) form.elements.weight.value = "";
+    });
+    form.addEventListener("click", (event) => {
+      if (event.target.closest("[data-plan-test]")) planTest(event.target.closest("[data-plan-test]"));
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const bodyweight = form.elements.bodyweight.checked;
+      const kg = bodyweight ? null : decimal(form.elements.weight.value);
+      const reps = decimal(form.elements.reps.value);
+      const max = decimal(form.elements.max.value);
+      const hard = HOW_HARD.find((h) => h.id === form.elements.hard.value);
+      const hasWeight = bodyweight || (kg !== null && kg > 0);
+      const problem = !hasWeight && max === null
+        ? [form.elements.weight, t("Enter the weight in kg, or tick bodyweight.")]
+        : kg !== null && !(kg > 0)
+          ? [form.elements.weight, t("Enter the weight in kg, or tick bodyweight.")]
+          : hasWeight && (!Number.isInteger(reps) || reps < 1 || reps > 30)
+            ? [form.elements.reps, t("Enter the reps, a whole number from 1 to 30.")]
+            : max !== null && !(max > 0)
+              ? [form.elements.max, t("Enter the max in kg, or leave it empty.")]
+              : null;
+      if (problem) {
+        error.hidden = false;
+        error.textContent = problem[1];
+        problem[0].focus();
+        return;
+      }
+      error.hidden = true;
+      const submit = form.querySelector("[type=submit]");
+      submit.disabled = true;
+      try {
+        const maxChanged = max !== null && max !== initial.max;
+        const changed = kg !== initial.kg || reps !== initial.reps || bodyweight !== initial.bodyweight || Boolean(hard);
+        // A max alone changes the weights (they follow from it); the working weight is saved
+        // when it was changed, or when it is all there is.
+        if (hasWeight && (changed || !maxChanged)) {
+          data = (await post("strength/baselines", { exercise: row.id, weight_kg: kg, reps, rir: hard ? hard.rir : null })).data;
+        }
+        if (maxChanged) data = (await post("strength/baselines", { exercise: row.id, weight_kg: max, basis: "max" })).data;
+        close();
+        draw(t("Saved."));
+        host.querySelector(`[data-open="${CSS.escape(row.id)}"]`)?.focus();
+      } catch (problem_) {
+        error.hidden = false;
+        error.textContent = failure(problem_);
+        submit.disabled = false;
+      }
+    });
+    if (panel) {
+      const head = document.querySelector("header.top");
+      document.documentElement.style.setProperty("--item-panel-top", `${head ? head.offsetHeight : 0}px`);
+      dialog.show();
+      document.body.classList.add("item-panel-open");
+    } else dialog.showModal();
+    form.elements.weight.disabled ? form.elements.reps.focus() : form.elements.weight.focus();
+  }
 }

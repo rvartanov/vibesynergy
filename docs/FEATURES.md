@@ -720,15 +720,26 @@ Details: [SOURCES.md](SOURCES.md).
   The AI coach reads the suggestion with `vibesynergy_strength_loads` and stores your baseline
   with `vibesynergy_strength_baseline_set`. Older sessions get their loads after `vibesynergy
   normalise garmin --dataset activities`.
-  In the portal, **Training → Performance → Strength working weights** is the form for a
-  working weight: pick an exercise (the loaded ones first), a weight in kg or bodyweight,
-  the reps, how hard it felt (RPE or reps in reserve, optional) and a date, then Save (never
-  saved while typing). The entries you gave list below per exercise, newest first, and each
-  exercise shows what it now starts from and why (`/api/strength/baselines`, author
-  `portal`); with no history it says to begin at the basics. In a strength session an
-  exercise row names where its weight comes from (last session, older session, a related
-  exercise, your working weight, your initial test, or the basics) once you open the row,
-  never in its main line. Not part of a share link.
+  Every loaded exercise has a max (1RM) its weights follow from (#457): one you know, the
+  initial test (a strength test session for the usual loaded exercises, listed in the article:
+  ramping sets of 8 up to the set with 2 reps in reserve, converted with the article's %1RM
+  table, so nobody lifts a true 1RM), or an estimate (from recent sets, a related exercise or
+  the basic level; written by the AI coach with one line why). A weight is max × %1RM for the
+  reps plus reserve, rounded down to the article's step. An estimate counts in the plan at
+  once and never replaces real history.
+  In the portal, **Training → Zones & thresholds → Starting weights** lists the loaded
+  exercises in your next four weeks of sessions or done in the last three months: one row
+  each with the weight × reps it starts from, its max and the source as a small icon with a
+  name (last session, older session, estimate, your entry, test, from your max). Rows that
+  wait for you (an estimate, or nothing yet) come first; one tap on the tick says "looks
+  right" and makes the value your own entry. A tap on a row opens a sheet (a side panel on a
+  wide screen): weight or bodyweight, reps, how many more reps were possible (optional), the
+  max (optional), the history in a closed row, Save (never saved while typing) and Plan the
+  initial test (asks your AI coach). A done session replaces the value on its own. Not part
+  of a share link (`/api/strength/baselines`, author `portal`).
+  In a strength session an exercise row names where its weight comes from (last session,
+  older session, a related exercise, your working weight, your max, your initial test, an
+  estimate, or the basics) once you open the row, never in its main line.
 - **Fixed moments** (#249) are repeating events since #424: an event with a workout is a
   fixed moment of its date for the plan builder. The first time Build a plan or Races and
   events opens after the update, each stored fixed moment becomes a repeating "Group

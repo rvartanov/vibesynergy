@@ -87,7 +87,11 @@ export async function render(view, { args = [], query, meta, stale }) {
   const profile = document.createElement("section");
   profile.className = "card";
   profile.id = "about-you";
-  draw(view, reply.data, [], stale, profile);
+  // Starting weights (#457) keeps its own state like About you; not part of a share link.
+  const strength = meta?.data?.share ? null : document.createElement("section");
+  if (strength) strength.className = "card sw-card";
+  draw(view, reply.data, [], stale, { profile, strength });
+  if (strength) mountStrengthBaseline(strength, { stale });
   athleteProfile(profile, { stale }).catch((error) => {
     if (!stale()) profile.textContent = t("Could not load: {error}", { error: error.message });
   });
@@ -270,12 +274,8 @@ async function renderBests(view, { query, meta, stale }) {
           <label>${esc(t("Sport"))} ${selectHtml("curve_sport", CURVE_SPORTS, "cycl", "curve-sport")}</label>
         </div>
         <div class="curve" data-curve-host></div>
-      </details></section>
-    ${share ? "" : `<section class="card" aria-labelledby="strength-title"><h2 id="strength-title">${esc(t("Strength working weights"))}</h2>
-      <p class="sub">${esc(t("Enter a weight you know for an exercise. The AI coach starts from it, and without any history it begins at the basics."))}</p>
-      <div data-strength-baseline><p class="sub" role="status">${esc(t("Loading…"))}</p></div></section>`}`;
+      </details></section>`;
   period.bind(view);
-  if (!share) mountStrengthBaseline(view.querySelector("[data-strength-baseline]"), { today, stale });
   mountBests(view.querySelector("[data-bests]"), {
     periodParams,
     sport: prefs.best_sport,
@@ -300,7 +300,7 @@ async function renderBests(view, { query, meta, stale }) {
   sport.addEventListener("change", load);
 }
 
-function draw(view, data, results, stale, profile) {
+function draw(view, data, results, stale, slots) {
   // The sport you opened stays open when the page redraws after a change (one at a time).
   const open = new Set(
     [...view.querySelectorAll("[data-sport-card] > details[open]")].map((d) => d.parentElement.dataset.sportCard),
@@ -311,10 +311,14 @@ function draw(view, data, results, stale, profile) {
     ${proposalsCard(data.proposals || [])}
     ${data.intervals && data.intervals.connected !== false && !data.intervals.ok ? `<p class="notice warning">${esc(t("intervals.icu could not be reached; its values are missing below."))}</p>` : ""}
     <div class="zones-grid">${(data.sports || []).map((sport) => sportCard(sport, data, { open: open.has(sport.sport) })).join("")}</div>
+    <div data-strength-slot></div>
     <div data-athlete-profile-slot></div>
     ${generalCard(data)}`;
-  view.querySelector("[data-athlete-profile-slot]").replaceWith(profile);
-  bind(view, data, stale, profile);
+  const strengthSlot = view.querySelector("[data-strength-slot]");
+  if (slots.strength) strengthSlot.replaceWith(slots.strength);
+  else strengthSlot.remove();
+  view.querySelector("[data-athlete-profile-slot]").replaceWith(slots.profile);
+  bind(view, data, stale, slots);
 }
 
 // Proposals ---------------------------------------------------------------------------------
@@ -567,11 +571,11 @@ const UNITS = { ftp: "W", threshold_power: "W", lthr: "bpm", max_hr: "bpm", thre
 
 // Events ------------------------------------------------------------------------------------
 
-function bind(view, data, stale, profile) {
+function bind(view, data, stale, slots) {
   const status = view.querySelector("[data-zones-status]");
   const redraw = (reply) => {
     if (stale() || !view.isConnected) return;
-    draw(view, reply.data, reply.data.push_results || [], stale, profile);
+    draw(view, reply.data, reply.data.push_results || [], stale, slots);
   };
   const fail = (error) => {
     if (stale() || !view.isConnected) return;

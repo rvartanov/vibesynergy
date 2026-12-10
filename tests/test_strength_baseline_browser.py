@@ -1,7 +1,9 @@
 """Working weights per strength exercise (#448), in a phone-sized Chrome (375 px).
 
-Training -> Performance has the form: pick an exercise, enter a weight with reps and how hard
-it felt, Save (never saved while typing), and the earlier entries list below, newest first.
+Training -> Zones & thresholds has the Starting weights card (#457): a compact list of the
+loaded exercises in the coming sessions or done lately, estimates first with a tick, the
+source as an icon with a name; a tap on a row opens a sheet (Save is explicit, never saved
+while typing).
 A session's exercise row names where its weight comes from inside the open row only. axe
 finds no WCAG 2.2 AA violation. Synthetic data only; the day is fixed."""
 
@@ -11,6 +13,7 @@ from datetime import date, timedelta
 
 import pytest
 from browser_helpers import AXE_TAGS, axe_script, portal_server, require_browser
+from test_strength_load import BACK, _session
 
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import plan_model
@@ -28,6 +31,13 @@ AXE = """async ([selector, tags]) => {
   }));
 }"""
 
+PLANNED = """Example session.
+
+[garmin]
+SQUAT/GOBLET_SQUAT sets=3 reps=10 rest=90s "Goblet squat"
+SQUAT/BARBELL_BACK_SQUAT sets=3 reps=8 rest=90s "Back squat"
+"""
+
 SESSION = """Example session.
 
 [garmin]
@@ -37,10 +47,35 @@ ROW/INVERTED_ROW sets=3 reps=8 rest=90s weight=bw src=basic "Inverted row"
 """
 
 
-def test_the_form_saves_and_lists_entries_on_a_phone(runtime) -> None:
+def _plan_week(runtime) -> None:
+    today = date.today()
+    plan_model.create_plan(
+        runtime.engine,
+        name="Season",
+        start=today - timedelta(days=2),
+        end=today + timedelta(days=60),
+        reason="new season",
+        author="athlete",
+    )
+    plan_model.set_session(
+        runtime.engine,
+        session_id=None,
+        day=today + timedelta(days=3),
+        name="Strength",
+        sport="WeightTraining",
+        slot="strength",
+        description=PLANNED,
+        reason="r",
+        author="athlete",
+    )
+
+
+def test_starting_weights_list_confirm_and_sheet_on_a_phone(runtime) -> None:
     chrome = require_browser()
     from playwright.sync_api import expect, sync_playwright
 
+    _plan_week(runtime)
+    _session(runtime, "b1", date.today() - timedelta(days=9), [(BACK, 60.0, 5)], rpe=8)
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
@@ -49,66 +84,53 @@ def test_the_form_saves_and_lists_entries_on_a_phone(runtime) -> None:
         errors: list[str] = []
         posts: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
-        page.on(
-            "request",
-            lambda req: posts.append(req.url) if req.method == "POST" else None,
-        )
-        page.goto(f"{base}/#/zones/bests")
-        form = page.locator("form.strength-baseline-form")
-        form.wait_for(timeout=15000)
+        page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+        page.goto(f"{base}/#/zones")
+        card = page.locator("section.sw-card")
+        card.locator(".sw-item").first.wait_for(timeout=15000)
         assert page.evaluate(WIDTH) == PHONE["width"]
+        assert "Starting weights" in card.inner_text()
 
-        # No history: the basics message, and the loaded exercises come first in the list.
-        page.select_option("#sb-exercise", "back_squat")
-        assert "Begin at the basics" in page.locator("[data-sb-suggestion]").inner_text()
-        first_group = form.locator("#sb-exercise optgroup").first.get_attribute("label")
-        assert first_group == "With extra weight"
+        # The estimate waits first, with a tick; the known weight follows, without one.
+        items = card.locator(".sw-item")
+        expect(items).to_have_count(2)
+        assert "Goblet squat" in items.nth(0).inner_text()
+        assert items.nth(0).locator("[data-confirm]").count() == 1
+        assert items.nth(1).locator("[data-confirm]").count() == 0
+        assert "Back squat" in items.nth(1).inner_text()
+        assert "Max" in items.nth(1).inner_text()
+        src = items.nth(0).locator(".sw-src")
+        assert src.get_attribute("aria-label") == "Estimate"
+        assert "Estimate" not in items.nth(0).inner_text()  # an icon, no text label
+        assert "1 to check" in card.inner_text() or "to check" in card.inner_text()
 
-        # Typing sends nothing and keeps focus; only Save stores.
-        page.fill("#sb-weight", "60")
-        page.fill("#sb-reps", "8")
-        page.fill("#sb-felt", "8")
-        page.fill("#sb-note", "example note")
+        # A tap on the row opens the sheet; typing sends nothing; Save stores.
+        items.nth(1).locator(".sw-row").tap()
+        sheet = page.locator("dialog.sw-sheet")
+        sheet.wait_for()
+        sheet.locator("#sw-max").fill("90")
         assert posts == []
-        assert page.evaluate("document.activeElement.id") == "sb-note"
-
-        # A missing value is named at the field, nothing is sent.
-        page.fill("#sb-reps", "")
-        form.get_by_role("button", name="Save").click()
-        assert "reps" in page.locator("[data-sb-error]").inner_text().lower()
-        assert page.evaluate("document.activeElement.id") == "sb-reps"
-        assert posts == []
-        page.fill("#sb-reps", "8")
-
-        form.get_by_role("button", name="Save").click()
-        entries = page.locator("[data-sb-list] .strength-baseline-entries li")
-        entries.first.wait_for(timeout=10000)
+        violations = page.evaluate(AXE, ["dialog.sw-sheet", AXE_TAGS])
+        assert violations == [], violations
+        sheet.get_by_role("button", name="Save").click()
+        expect(sheet).to_have_count(0)
         assert len(posts) == 1 and posts[0].endswith("/api/strength/baselines")
-        assert "60 kg \N{MULTIPLICATION SIGN} 8" in entries.first.inner_text()
-        assert "example note" in entries.first.inner_text()
-        assert (
-            "From a working weight you gave." in page.locator("[data-sb-suggestion]").inner_text()
-        )
-        assert page.locator("#sb-weight").input_value() == ""  # cleared for the next one
+        assert "Max 90 kg" in items.nth(1).inner_text() or "Max 90 kg" in card.inner_text()
+        assert card.locator("[data-source=max]").count() == 1
 
-        # A second, older entry sits below the newer one; bodyweight needs no kg.
-        page.fill("#sb-weight", "55")
-        page.fill("#sb-reps", "8")
-        page.fill("#sb-date", (date.today() - timedelta(days=3)).isoformat())
-        form.get_by_role("button", name="Save").click()
-        expect(entries).to_have_count(2)
-        texts = [t.inner_text() for t in entries.all()]
-        assert texts[0].startswith("60 kg") and texts[1].startswith("55 kg")
-        page.select_option("#sb-exercise", "plank")
-        page.check("input[name=bodyweight]")
-        assert page.locator("#sb-weight").is_disabled()
-        page.fill("#sb-reps", "10")
-        form.get_by_role("button", name="Save").click()
-        expect(entries).to_have_count(3)
-        assert (
-            "bodyweight \N{MULTIPLICATION SIGN} 10" in page.locator("[data-sb-list]").inner_text()
-        )
+        # A missing weight is named at the field; nothing is sent.
+        card.locator(".sw-row", has_text="Goblet").tap()
+        sheet.wait_for()
+        sheet.locator("#sw-weight").fill("")
+        sheet.get_by_role("button", name="Save").click()
+        assert "weight" in sheet.locator("[data-sw-error]").inner_text().lower()
+        assert len(posts) == 1
+        sheet.get_by_role("button", name="Close").click()
 
+        # One tap on the tick confirms the estimate as the athlete's own entry.
+        card.locator("[data-confirm]").first.tap()
+        expect(card.locator("[data-confirm]")).to_have_count(0)
+        assert card.locator("[data-source=baseline]").count() == 1
         assert page.evaluate(WIDTH) == PHONE["width"]
         violations = page.evaluate(AXE, ["main", AXE_TAGS])
         assert violations == [], violations
