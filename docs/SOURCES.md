@@ -582,9 +582,9 @@ a training he gives (role coach or assistant) is a `coaching_session` event, one
 (role `loper`) a `group_training` event; only `soort` `groep`, from today on. Trainings of
 one role and group on one weekday make a weekly series once there are two; a date with
 another start time, or with his own event of that kind, is an event of its own and a
-skipped date of the series. The link is kept in `race.links["runsynergy"]` (training or
+skipped date of the series. The link is kept in `calendar_item.links["runsynergy"]` (training or
 series key, group, role, what RunSynergy last said per field, the skipped dates the sync
-set, and per date the workout it wrote), so a field he changed, a workout he edited or
+set, and per date the workout it wrote; that workout is also the date's explicit workout link, `calendar_item.workout_id`, #424), so a field he changed, a workout he edited or
 skipped and an event he deleted are left alone. The event's workout is the placeholder
 (`session` `{sport, duration_min}`) until the group schedule has content; then the trainer
 workout (`group_training.build`) or the group's workout (`group_training.build_runner`) is

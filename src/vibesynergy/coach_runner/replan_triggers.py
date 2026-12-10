@@ -730,16 +730,16 @@ def _fitness_drift(ctx: Ctx, inst: Instance) -> dict[str, dict[str, Any]]:
 
 
 def _race_rows(ctx: Ctx, first: date, last: date) -> list[dict[str, Any]]:
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     with ctx.engine.connect() as conn:
         return [
             dict(r)
             for r in conn.execute(
-                select(race).where(
-                    race.c.kind == "race",
-                    race.c.deleted_at.is_(None),
-                    race.c.date.between(first, last),
+                select(calendar_item).where(
+                    calendar_item.c.kind == "race",
+                    calendar_item.c.deleted_at.is_(None),
+                    calendar_item.c.date.between(first, last),
                 )
             ).mappings()
         ]

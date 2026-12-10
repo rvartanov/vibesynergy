@@ -328,12 +328,14 @@ def test_a_group_training_with_a_sport_is_never_put_back(rt, monkeypatch) -> Non
 
 def test_a_link_from_before_427_is_kept_without_a_write(rt) -> None:
     """A link whose fingerprint still holds the sport is brought up to date, not rewritten."""
-    from vibesynergy.store.schema import plan_link, race
+    from vibesynergy.store.schema import calendar_item, plan_link
 
     client = NoteIcu()
     ident, today = _group_training(rt, client)
     with rt.engine.connect() as conn:
-        row = dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
+        row = dict(
+            conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().one()
+        )
     old = race_mirror.fingerprint({**race_mirror.desired(row), "type": "Run"})
     with rt.engine.begin() as conn:
         conn.execute(

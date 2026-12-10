@@ -135,10 +135,10 @@ def test_a_long_c_race_is_that_weeks_long_run(kb) -> None:  # noqa: F811
     assert not plan_invariants._race_long_session(None, case, season, None, _kb(kb))
     # The race is short: the long run of the week stays.
     case = _case(_race(saturday, "run", 5.0, "C"))
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     with kb.engine.begin() as conn:
-        conn.execute(race.update().values(distance_m=5000))
+        conn.execute(calendar_item.update().values(distance_m=5000))
     short = _draft(kb)
     longs = [
         s

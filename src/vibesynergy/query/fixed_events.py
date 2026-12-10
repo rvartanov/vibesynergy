@@ -33,8 +33,8 @@ from sqlalchemy import Engine, select, update
 from vibesynergy.core.timeutil import utc_now
 
 PREF = "fixed_events"  # the preference that says the conversion was done (and what it made)
-LINK = "fixed_moment"  # ``race.links`` key: the moment an event stands for
-ORIGIN = "fixed_moment"  # ``race.origin`` of an event the conversion made
+LINK = "fixed_moment"  # ``calendar_item.links`` key: the moment an event stands for
+ORIGIN = "plan"  # ``calendar_item.origin`` of an event the conversion made (#424 d1)
 AUTHOR = "plan_builder"
 REASON = "fixed moment became a repeating event (#424)"
 WEEKDAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
@@ -116,19 +116,19 @@ def state(data_dir: Any) -> dict[str, Any] | None:
 
 
 def _series(engine: Engine) -> list[dict[str, Any]]:
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     with engine.connect() as conn:
         return [
             dict(r)
             for r in conn.execute(
-                select(race)
+                select(calendar_item)
                 .where(
-                    race.c.deleted_at.is_(None),
-                    race.c.series_id.is_(None),
-                    race.c.repeat.isnot(None),
+                    calendar_item.c.deleted_at.is_(None),
+                    calendar_item.c.series_id.is_(None),
+                    calendar_item.c.repeat.isnot(None),
                 )
-                .order_by(race.c.date, race.c.id)
+                .order_by(calendar_item.c.date, calendar_item.c.id)
             ).mappings()
         ]
 
@@ -139,7 +139,7 @@ def convert(engine: Engine, data_dir: Any, today: date) -> dict[str, Any] | None
     was done before. Without fixed moments it only notes that it is done."""
     from vibesynergy.portal import prefs
     from vibesynergy.query import plan_builder, race_events
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     if state(data_dir) is not None:
         return None
@@ -156,8 +156,8 @@ def convert(engine: Engine, data_dir: Any, today: date) -> dict[str, Any] | None
             links = {**(same.get("links") or {}), LINK: moment}
             with engine.begin() as conn:
                 conn.execute(
-                    update(race)
-                    .where(race.c.id == same["id"])
+                    update(calendar_item)
+                    .where(calendar_item.c.id == same["id"])
                     .values(links=links, updated_at=utc_now())
                 )
             same["links"] = links
@@ -196,10 +196,12 @@ def convert(engine: Engine, data_dir: Any, today: date) -> dict[str, Any] | None
 
 def _link(engine: Engine, ident: str, moment: dict[str, Any] | None) -> None:
     """Set (or with None take away) the fixed moment an event stands for."""
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     with engine.begin() as conn:
-        links = conn.execute(select(race.c.links).where(race.c.id == ident)).scalar()
+        links = conn.execute(
+            select(calendar_item.c.links).where(calendar_item.c.id == ident)
+        ).scalar()
         if links is None:
             return
         links = dict(links)
@@ -207,7 +209,7 @@ def _link(engine: Engine, ident: str, moment: dict[str, Any] | None) -> None:
             links.pop(LINK, None)
         else:
             links[LINK] = moment
-        conn.execute(update(race).where(race.c.id == ident).values(links=links))
+        conn.execute(update(calendar_item).where(calendar_item.c.id == ident).values(links=links))
 
 
 def undo(engine: Engine, data_dir: Any, *, author: str) -> dict[str, Any]:
@@ -260,7 +262,7 @@ def moments(
     is its estimate (``event_outcome``: what its done dates measured, else the athlete's own
     setting, else the kind's), read as of ``today``."""
     from vibesynergy.query import event_kinds, plan_builder, races
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     kinds = event_kinds.load(engine)
     # The converted moment of each event (a date of a series has its series' moment).
@@ -268,7 +270,9 @@ def moments(
         saved_of = {
             str(ident): (links or {}).get(LINK)
             for ident, links in conn.execute(
-                select(race.c.id, race.c.links).where(race.c.deleted_at.is_(None))
+                select(calendar_item.c.id, calendar_item.c.links).where(
+                    calendar_item.c.deleted_at.is_(None)
+                )
             )
             if isinstance((links or {}).get(LINK), dict)
         }

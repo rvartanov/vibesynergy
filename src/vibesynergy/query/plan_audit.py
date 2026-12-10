@@ -705,7 +705,7 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
     """The case's B and C races and its fixed moments (as events, #424) in the scratch
     database while it is built."""
     from vibesynergy.core.timeutil import utc_now
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     ids = []
     now = utc_now()
@@ -713,7 +713,7 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
         for i, r in enumerate(case.races):
             ident = f"audit-{i}"
             conn.execute(
-                race.insert().values(
+                calendar_item.insert().values(
                     id=ident,
                     subject_id=1,
                     name=r.name,
@@ -722,7 +722,7 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
                     sport=r.sport,
                     distance_m=r.km * 1000 if r.km else None,
                     links={},
-                    origin="vibesynergy",
+                    origin="own",
                     created_at=now,
                     updated_at=now,
                 )
@@ -738,7 +738,7 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
             first = date.fromisoformat(values["date"])
             ident = f"audit-fixed-{i}"
             conn.execute(
-                race.insert().values(
+                calendar_item.insert().values(
                     id=ident,
                     subject_id=1,
                     name=values["name"],
@@ -759,7 +759,7 @@ def with_races(engine: Any, case: Case) -> Iterator[None]:
     finally:
         with engine.begin() as conn:
             for ident in ids:
-                conn.execute(race.delete().where(race.c.id == ident))
+                conn.execute(calendar_item.delete().where(calendar_item.c.id == ident))
 
 
 # --- running ----------------------------------------------------------------------------------

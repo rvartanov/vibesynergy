@@ -26,7 +26,7 @@ from vibesynergy.query import (
     plan_changes,
     race_events,
 )
-from vibesynergy.store.schema import race
+from vibesynergy.store.schema import calendar_item
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,7 +41,9 @@ def _events(rt) -> list[dict[str, Any]]:
     with rt.engine.connect() as conn:
         return [
             dict(r)
-            for r in conn.execute(select(race).where(race.c.deleted_at.is_(None))).mappings()
+            for r in conn.execute(
+                select(calendar_item).where(calendar_item.c.deleted_at.is_(None))
+            ).mappings()
         ]
 
 

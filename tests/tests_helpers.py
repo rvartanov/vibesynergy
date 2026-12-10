@@ -109,13 +109,13 @@ def add_race(engine, name: str, day, priority: str | None = None, **values) -> s
     """A race in VibeSynergy's own race list (#111)."""
     from vibesynergy.core.timeutil import utc_now
     from vibesynergy.query import races
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     ident = values.pop("id", None) or races.slug(day, name)
     now = utc_now()
     with engine.begin() as conn:
         conn.execute(
-            race.insert().values(
+            calendar_item.insert().values(
                 id=ident,
                 subject_id=1,
                 name=name,
@@ -171,9 +171,9 @@ def fixed_moments_as_events(rt, today) -> None:
 
     from vibesynergy.portal import prefs
     from vibesynergy.query import fixed_events
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     with rt.engine.begin() as conn:  # the events an earlier call made
-        conn.execute(delete(race).where(race.c.origin == fixed_events.ORIGIN))
+        conn.execute(delete(calendar_item).where(calendar_item.c.origin == fixed_events.ORIGIN))
     prefs.save(rt.settings.data_dir, {fixed_events.PREF: None})
     fixed_events.convert(rt.engine, rt.settings.data_dir, today)

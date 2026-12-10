@@ -29,7 +29,7 @@ from vibesynergy.query import (
     race_events,
     race_priority,
 )
-from vibesynergy.store.schema import audit_log, coach_decision_log, injury, plan_week, race
+from vibesynergy.store.schema import audit_log, calendar_item, coach_decision_log, injury, plan_week
 
 ADVISOR = "oa-advisor"
 FULL = frozenset({"read", "coach.write", "diary.write", "plan.propose", "plan.write", "publish"})
@@ -202,7 +202,9 @@ def test_the_replan_fingerprint_logs_what_changed_and_queues_nothing(runtime) ->
     assert replan.check(runtime, NOW) is None
     # A field a revision does not depend on is no change; the priority is.
     with runtime.engine.begin() as conn:
-        conn.execute(update(race).where(race.c.id == ident).values(notes="Bring gels."))
+        conn.execute(
+            update(calendar_item).where(calendar_item.c.id == ident).values(notes="Bring gels.")
+        )
     assert replan.check(runtime, NOW) is None
     race_priority.set_priority(runtime.engine, "vibesynergy", ident, "A")
     assert replan.check(runtime, NOW) == {"races": {"changed": [ident]}}

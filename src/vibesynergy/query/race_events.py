@@ -2,9 +2,9 @@
 
 VibeSynergy is the only source of races and of the other events that matter to the plan
 (a training camp, a challenge, a group training, a training you give, a time you are not
-available such as a holiday). They live in the
-``race`` table (``kind`` says which); intervals.icu gets a copy (``race_mirror``) and a
-change made there never comes back. Garmin is read only: its events are matched, never
+available such as a holiday). They live in the ``calendar_item`` table (``kind`` says
+which; it was ``race`` until #424 phase d1); intervals.icu gets a copy (``race_mirror``) and
+a change made there never comes back. Garmin is read only: its events are matched, never
 written.
 
 Every write path goes through ``validate`` (one check for the MCP and the portal) and the
@@ -27,7 +27,13 @@ from sqlalchemy import Engine, insert, select, update
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import item_sports, race_series, races
-from vibesynergy.store.schema import audit_log, coach_decision_log, icu_event, planned_item, race
+from vibesynergy.store.schema import (
+    audit_log,
+    calendar_item,
+    coach_decision_log,
+    icu_event,
+    planned_item,
+)
 
 RACE = races.RACE
 # The kinds of an event that is no race (the owner's model of 07-12-2026): a training camp,
@@ -79,6 +85,11 @@ ICU_CATEGORIES = ("RACE_A", "RACE_B", "RACE_C", "NOTE")  # what an intervals.icu
 # Which dates of a repeating event a change or delete is for (#424): only this date, this
 # date and the ones after it, or every date.
 SCOPES = ("one", "following", "all")
+# Who made an item (#424 phase d1, the owner's decision of 08-12-2026): the plan, the
+# athlete, the RunSynergy sync or the AI coach. The calendar shows it as an icon.
+ORIGINS = ("plan", "own", "runsynergy", "coach")
+# Authors of the AI coach from before every app had its own ``client:<id>``.
+AI_AUTHORS = ("ai_coach", "ai", "claude", "mcp")
 # The sports of a workout that goes with an event (#424): every item sport, and it is always
 # the item's own sport (``validate``).
 SESSION_SPORTS = item_sports.SPORTS
@@ -421,7 +432,9 @@ def _duplicate(conn: Any, row: dict[str, Any], exclude: str | None) -> dict[str,
     """A race or event VibeSynergy already has: same date, name and sport."""
     series, _ = race_series.split_id(exclude or "")
     for other in conn.execute(
-        select(race).where(race.c.date == row["date"], race.c.deleted_at.is_(None))
+        select(calendar_item).where(
+            calendar_item.c.date == row["date"], calendar_item.c.deleted_at.is_(None)
+        )
     ).mappings():
         if other["id"] == exclude or (exclude and series in (other["id"], other["series_id"])):
             continue  # itself, or its own series and the dates of it changed on their own
@@ -443,7 +456,7 @@ def _twice(same: dict[str, Any], then: str) -> RaceError:
 
 def _linked(conn: Any, exclude: str | None) -> set[tuple[str, str]]:
     out: set[tuple[str, str]] = set()
-    for ident, links in conn.execute(select(race.c.id, race.c.links)):
+    for ident, links in conn.execute(select(calendar_item.c.id, calendar_item.c.links)):
         if ident == exclude:
             continue
         for target, ref in (links or {}).items():
@@ -496,6 +509,62 @@ def copies(conn: Any, row: dict[str, Any], exclude: str | None = None) -> dict[s
     return found
 
 
+# Origin and the workout link (#424 phase d1) -------------------------------------------
+
+
+def origin_for(author: str | None) -> str:
+    """The origin of an item made by ``author``: ``coach`` for an AI app (``client:<id>``
+    or an older AI author), else ``own``. The RunSynergy sync and the plan pass theirs."""
+    author = author or ""
+    return "coach" if author.startswith("client:") or author in AI_AUTHORS else "own"
+
+
+def shown_origin(r: dict[str, Any]) -> str:
+    """Where an item comes from as the calendar shows it: ``runsynergy`` while it is linked
+    to a training there (also a hand-made one the sync linked: RunSynergy leads it then),
+    else the stored origin. A value from before migration 0104 is read as it maps there."""
+    links = r.get("links") or {}
+    rs = links.get("runsynergy") if isinstance(links.get("runsynergy"), dict) else None
+    if rs and not rs.get("removed"):
+        return "runsynergy"
+    origin = r.get("origin")
+    if origin in ORIGINS:
+        return str(origin)
+    return "plan" if origin == "fixed_moment" else "own"
+
+
+def link_workout(conn: Any, ident: str, session_id: str | None) -> None:
+    """Write the link between an item (or one date of a repeating one) and its workout,
+    ``plan_session.id`` (None: no workout). A row of its own stores it in ``workout_id``; a
+    date of a series without a row of its own in the series' ``links["workouts"]``, so the
+    date stays a plain date of the series. Not a change of the item: no undo entry."""
+    own = conn.execute(
+        select(calendar_item.c.id).where(
+            calendar_item.c.id == ident, calendar_item.c.deleted_at.is_(None)
+        )
+    ).scalar()
+    series_id, day = race_series.split_id(ident)
+    if own is not None or day is None:
+        conn.execute(
+            update(calendar_item).where(calendar_item.c.id == ident).values(workout_id=session_id)
+        )
+        return
+    links = conn.execute(
+        select(calendar_item.c.links).where(calendar_item.c.id == series_id)
+    ).scalar()
+    links = dict(links or {})
+    found = race_series.workouts({"links": links})
+    if session_id is None:
+        found.pop(day.isoformat(), None)
+    else:
+        found[day.isoformat()] = session_id
+    if found:
+        links["workouts"] = found
+    else:
+        links.pop("workouts", None)
+    conn.execute(update(calendar_item).where(calendar_item.c.id == series_id).values(links=links))
+
+
 # Reading ------------------------------------------------------------------------------
 
 
@@ -531,7 +600,8 @@ def public(r: dict[str, Any]) -> dict[str, Any]:
         "repeat": r.get("repeat") or None,
         "rrule": race_series.text(r.get("repeat")),
         "copies": {k: v for k, v in links.items() if k in ("garmin", "intervals") and v},
-        "origin": r.get("origin"),
+        "origin": shown_origin(r),
+        "workout_id": r.get("workout_id"),
         "runsynergy": {"role": rs.get("role")} if rs and not rs.get("removed") else None,
         "deleted": r.get("deleted_at") is not None,
     }
@@ -597,53 +667,37 @@ def session_states(engine: Engine, rows: list[dict[str, Any]]) -> dict[str, dict
     """Per event row that carries a workout (by id), the workout as the portal and the AI
     coach show it: ``sport``, ``duration_min`` and ``state`` ``empty`` or ``filled``.
 
-    A workout is filled when the plan VibeSynergy leads has a planned session of that sport
-    on the event's day that was made for it (by hand, by the AI coach or taken over), not
-    one the plan builder took from a template: ``session_id`` and ``name`` then name it, and
-    it is delivered like every planned session. An empty one is only these facts: it is
+    A workout is filled when the item links a planned session (``workout_id``, #424 phase
+    d1) that is still planned in the plan VibeSynergy leads: ``session_id`` and ``name``
+    then name it, and it is delivered like every planned session. The link is written when
+    the workout is made or attached (``make_workout``, the RunSynergy sync); it is no
+    longer guessed from the day and the sport. An empty one is only these facts: it is
     never sent to a watch or to intervals.icu as a workout."""
-    from vibesynergy.query import plan, plan_model
+    from vibesynergy.query import plan_model
     from vibesynergy.store.schema import plan_session
 
     wanted = [r for r in rows if r.get("session")]
     if not wanted:
         return {}
     plan_id = plan_model.leading_plan(engine)
-    days = {r["date"] for r in wanted}
-    found: dict[date, list[dict[str, Any]]] = {}
-    if plan_id is not None:
+    linked = {str(r["workout_id"]) for r in wanted if r.get("workout_id")}
+    found: dict[str, dict[str, Any]] = {}
+    if plan_id is not None and linked:
         with engine.connect() as conn:
             for s in conn.execute(
-                select(
-                    plan_session.c.id,
-                    plan_session.c.date,
-                    plan_session.c.name,
-                    plan_session.c.sport,
-                    plan_session.c.slot,
-                    plan_session.c.workout,
-                ).where(
+                select(plan_session.c.id, plan_session.c.name).where(
                     plan_session.c.plan_id == plan_id,
                     plan_session.c.status == "planned",
-                    plan_session.c.date.in_(days),
+                    plan_session.c.id.in_(sorted(linked)),
                 )
             ).mappings():
-                workout = s["workout"] or {}
-                if workout.get("template") or workout.get("origin") == plan_model.CONCEPT:
-                    continue  # the builder's or a concept's session, not this event's
-                found.setdefault(s["date"], []).append(dict(s))
+                found[str(s["id"])] = dict(s)
     out: dict[str, dict[str, Any]] = {}
     for r in wanted:
-        sess = r["session"]
-        fam = plan.family(sess["sport"]) or sess["sport"]
-        same = [
-            s
-            for s in found.get(r["date"], [])
-            if (plan.family(s["sport"]) or (s["sport"] or "").lower()) == fam
-        ]
-        same.sort(key=lambda s: (races._key(s["name"]) != races._key(r["name"]), str(s["id"])))  # pyright: ignore[reportPrivateUsage]
-        item: dict[str, Any] = {**sess, "state": "empty"}
-        if same:
-            item.update(state="filled", session_id=same[0]["id"], name=same[0]["name"])
+        item: dict[str, Any] = {**r["session"], "state": "empty"}
+        hit = found.get(str(r.get("workout_id") or ""))
+        if hit is not None:
+            item.update(state="filled", session_id=hit["id"], name=hit["name"])
         out[str(r["id"])] = item
     return out
 
@@ -652,7 +706,11 @@ def get(engine: Engine, ident: str) -> dict[str, Any] | None:
     """A race or event by its id. An occurrence id (``<series>@<date>``) gives that date of
     a repeating event: the row of it changed on its own, else the series' values on it."""
     with engine.connect() as conn:
-        found = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+        found = (
+            conn.execute(select(calendar_item).where(calendar_item.c.id == ident))
+            .mappings()
+            .first()
+        )
         if found is not None and found["deleted_at"] is None:
             return dict(found)
         hit = _series_of(conn, ident)
@@ -681,7 +739,9 @@ def listing(
         found = [
             dict(r)
             for r in conn.execute(
-                select(race).where(race.c.deleted_at.is_(None)).order_by(race.c.date, race.c.id)
+                select(calendar_item)
+                .where(calendar_item.c.deleted_at.is_(None))
+                .order_by(calendar_item.c.date, calendar_item.c.id)
             ).mappings()
         ]
     expanded = race_series.expand(found, since, until, today)
@@ -877,10 +937,12 @@ def add(
     reason: str,
     author: str,
     expect: str | None = None,
-    origin: str = "vibesynergy",
+    origin: str | None = None,
 ) -> dict[str, Any]:
-    """Add one race or event. ``expect`` (``race`` or ``event``) refuses the other kind."""
+    """Add one race or event. ``expect`` (``race`` or ``event``) refuses the other kind.
+    ``origin``: who made it (``ORIGINS``); by default from ``author`` (``origin_for``)."""
     why = _reason(reason)
+    origin = origin or origin_for(author)
     row = validate(values)
     _expect({**row, "id": row["name"]}, expect)
     now = utc_now()
@@ -888,14 +950,14 @@ def add(
         same = _duplicate(conn, row, None)
         if same is not None:
             raise _twice(same, "change that one instead")
-        ids = {r for (r,) in conn.execute(select(race.c.id))}
+        ids = {r for (r,) in conn.execute(select(calendar_item.c.id))}
         ident = base = races.slug(row["date"], row["name"])
         n = 2
         while ident in ids:
             ident, n = f"{base}-{n}", n + 1
         links = {} if row["repeat"] else copies(conn, row)
         conn.execute(
-            insert(race).values(
+            insert(calendar_item).values(
                 id=ident,
                 subject_id=races.SUBJECT,
                 links=links,
@@ -905,7 +967,9 @@ def add(
                 **row,
             )
         )
-        stored = dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
+        stored = dict(
+            conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().one()
+        )
         audit_id = _record(
             conn, action="add", reason=why, author=author, before=None, after=_snapshot(stored)
         )
@@ -913,7 +977,9 @@ def add(
 
 
 def _live(conn: Any, ident: str) -> dict[str, Any]:
-    found = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    found = (
+        conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().first()
+    )
     if found is None or found["deleted_at"] is not None:
         raise RaceError(f"there is no race or event {ident!r}")
     return dict(found)
@@ -929,13 +995,19 @@ def _series_of(conn: Any, ident: str) -> tuple[dict[str, Any], date, dict[str, A
     series_id, day = race_series.split_id(ident)
     if day is None:
         return None
-    series = conn.execute(select(race).where(race.c.id == series_id)).mappings().first()
+    series = (
+        conn.execute(select(calendar_item).where(calendar_item.c.id == series_id))
+        .mappings()
+        .first()
+    )
     if series is None or series["deleted_at"] is not None or not series["repeat"]:
         return None
     series = dict(series)
-    own = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    own = conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().first()
     if own is not None and own["deleted_at"] is None:
-        return series, day, {**race_series.occurrence(series, day, dict(own)), **dict(own)}
+        shown = race_series.occurrence(series, day, dict(own))
+        # The date's own row wins, but its workout link falls back to the series' one.
+        return series, day, {**shown, **dict(own), "workout_id": shown["workout_id"]}
     if day not in race_series.dates(series["repeat"], series["date"], day, day):
         return None
     return series, day, race_series.occurrence(series, day, None)
@@ -946,7 +1018,7 @@ def _first_date(series: dict[str, Any]) -> date | None:
 
 
 def _new_id(conn: Any, day: date, name: str) -> str:
-    ids = {r for (r,) in conn.execute(select(race.c.id))}
+    ids = {r for (r,) in conn.execute(select(calendar_item.c.id))}
     ident = base = races.slug(day, name)
     n = 2
     while ident in ids:
@@ -975,9 +1047,15 @@ def _set_rule(
 ) -> int:
     """Store a series' new rule (a skipped date, a new end) as one change with undo."""
     conn.execute(
-        update(race).where(race.c.id == series["id"]).values(repeat=rule, updated_at=utc_now())
+        update(calendar_item)
+        .where(calendar_item.c.id == series["id"])
+        .values(repeat=rule, updated_at=utc_now())
     )
-    stored = dict(conn.execute(select(race).where(race.c.id == series["id"])).mappings().one())
+    stored = dict(
+        conn.execute(select(calendar_item).where(calendar_item.c.id == series["id"]))
+        .mappings()
+        .one()
+    )
     return _record(
         conn,
         action="update",
@@ -1012,7 +1090,11 @@ def _change_occurrence(
         if values.get("repeat") not in (None, "", {}):
             raise RaceError("one date of a repeating event does not repeat on its own")
         row = validate({**values, "repeat": None}, current)
-        own = conn.execute(select(race).where(race.c.id == current["id"])).mappings().first()
+        own = (
+            conn.execute(select(calendar_item).where(calendar_item.c.id == current["id"]))
+            .mappings()
+            .first()
+        )
         if own is not None and own["deleted_at"] is None:
             return _change_row(conn, current["id"], dict(own), values, why=why, author=author)
         if all(row[k] == current.get(k) for k in FIELDS):
@@ -1026,22 +1108,30 @@ def _change_occurrence(
             "series_id": series["id"],
             "occurrence": day,
             "links": {},
+            # Its workout link moves onto its own row (#424 phase d1).
+            "workout_id": current.get("workout_id"),
             "updated_at": now,
             "deleted_at": None,
         }
         if own is not None:  # changed on its own before, and given back since: again
-            conn.execute(update(race).where(race.c.id == current["id"]).values(**fields))
+            conn.execute(
+                update(calendar_item).where(calendar_item.c.id == current["id"]).values(**fields)
+            )
         else:
             conn.execute(
-                insert(race).values(
+                insert(calendar_item).values(
                     id=current["id"],
                     subject_id=races.SUBJECT,
-                    origin=series.get("origin") or "vibesynergy",
+                    origin=series.get("origin") or "own",
                     created_at=now,
                     **fields,
                 )
             )
-        stored = dict(conn.execute(select(race).where(race.c.id == current["id"])).mappings().one())
+        stored = dict(
+            conn.execute(select(calendar_item).where(calendar_item.c.id == current["id"]))
+            .mappings()
+            .one()
+        )
         audit_id = _record(
             conn, action="add", reason=why, author=author, before=None, after=_snapshot(stored)
         )
@@ -1067,18 +1157,23 @@ def _change_occurrence(
         raise RaceError("the dates from here on need a repeat rule; to stop them, delete them")
     new_id = _new_id(conn, row["date"], row["name"])
     now = utc_now()
+    # The workouts of the dates from here on go with the new series (copied: an undo of
+    # the split gives the old series its dates back, with their workouts).
+    later_workouts = {d: w for d, w in race_series.workouts(series).items() if d >= day.isoformat()}
     conn.execute(
-        insert(race).values(
+        insert(calendar_item).values(
             id=new_id,
             subject_id=races.SUBJECT,
-            links={},
-            origin=series.get("origin") or "vibesynergy",
+            links={"workouts": later_workouts} if later_workouts else {},
+            origin=series.get("origin") or "own",
             created_at=now,
             updated_at=now,
             **row,
         )
     )
-    stored = dict(conn.execute(select(race).where(race.c.id == new_id)).mappings().one())
+    stored = dict(
+        conn.execute(select(calendar_item).where(calendar_item.c.id == new_id)).mappings().one()
+    )
     audit_id = _record(
         conn,
         action="add",
@@ -1124,9 +1219,13 @@ def _change_row(
         for target, ref in copies(conn, row, ident).items():
             links.setdefault(target, ref)
     conn.execute(
-        update(race).where(race.c.id == ident).values(links=links, updated_at=utc_now(), **row)
+        update(calendar_item)
+        .where(calendar_item.c.id == ident)
+        .values(links=links, updated_at=utc_now(), **row)
     )
-    stored = dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
+    stored = dict(
+        conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().one()
+    )
     audit_id = _record(
         conn,
         action="update",
@@ -1193,7 +1292,9 @@ def change(
 
 def get_on(conn: Any, ident: str) -> dict[str, Any] | None:
     """``get`` inside a transaction; None for a deleted one."""
-    found = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    found = (
+        conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().first()
+    )
     if found is not None and found["deleted_at"] is None:
         return dict(found)
     hit = _series_of(conn, ident)
@@ -1243,7 +1344,9 @@ def _delete_on(
         ident = series["id"]
     current = _live(conn, ident)
     _expect(current, expect)
-    conn.execute(update(race).where(race.c.id == ident).values(deleted_at=utc_now()))
+    conn.execute(
+        update(calendar_item).where(calendar_item.c.id == ident).values(deleted_at=utc_now())
+    )
     audit_id = _record(
         conn,
         action="delete",
@@ -1259,7 +1362,7 @@ def _change_on(
     conn: Any, ident: str, values: dict[str, Any], *, why: str, author: str, scope: str | None
 ) -> dict[str, Any]:
     found = _series_of(conn, ident)
-    own = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    own = conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().first()
     if found is not None:
         if scope == "one" and own is not None and own["deleted_at"] is None:
             return _change_row(conn, ident, dict(own), values, why=why, author=author)
@@ -1287,7 +1390,9 @@ def pending_rows(
             touched = {ident, series, str(done["race"]["id"])}
             rows = {
                 r["id"]: dict(r)
-                for r in conn.execute(select(race).where(race.c.id.in_(touched))).mappings()
+                for r in conn.execute(
+                    select(calendar_item).where(calendar_item.c.id.in_(touched))
+                ).mappings()
             }
         finally:
             trans.rollback()
@@ -1340,7 +1445,9 @@ def _revert_on(
         raise RaceError(f"change {audit_id} cannot be undone")
     before, after = detail.get("before"), detail.get("after")
     ident = (after or before or {}).get("id")
-    current = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+    current = (
+        conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().first()
+    )
     if current is None:
         raise RaceError(f"there is no race or event {ident!r}")
     current = dict(current)
@@ -1352,18 +1459,22 @@ def _revert_on(
             name=current["name"],
         )
     if before is None:
-        conn.execute(update(race).where(race.c.id == ident).values(deleted_at=utc_now()))
+        conn.execute(
+            update(calendar_item).where(calendar_item.c.id == ident).values(deleted_at=utc_now())
+        )
     else:
         row = _from_snapshot(before)
         same = _duplicate(conn, row, ident)
         if same is not None:
             raise _twice(same, "undoing would make it twice")
         conn.execute(
-            update(race)
-            .where(race.c.id == ident)
+            update(calendar_item)
+            .where(calendar_item.c.id == ident)
             .values(deleted_at=None, updated_at=utc_now(), **row)
         )
-    stored = dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
+    stored = dict(
+        conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().one()
+    )
     new_id = _record(
         conn,
         action="revert",
@@ -1535,16 +1646,26 @@ def make_workout(
     day = current["date"]
     from vibesynergy.store.schema import plan_session
 
+    # A workout it already has is replaced in place (#424 phase d1: the link says which).
+    state = session_states(engine, [{**current, "session": session}]).get(str(current["id"]))
+    existing = (state or {}).get("session_id")
     with engine.connect() as conn:
-        taken = {
-            r.slot
-            for r in conn.execute(select(plan_session.c.slot).where(plan_session.c.date == day))
-        }
-    slot = next(s for s in ("event", *(f"event-{n}" for n in range(2, 20))) if s not in taken)
+        if existing:
+            slot = conn.execute(
+                select(plan_session.c.slot).where(plan_session.c.id == existing)
+            ).scalar()
+        else:
+            taken = {
+                r.slot
+                for r in conn.execute(select(plan_session.c.slot).where(plan_session.c.date == day))
+            }
+            slot = next(
+                s for s in ("event", *(f"event-{n}" for n in range(2, 20))) if s not in taken
+            )
     try:
         done = plan_model.set_session(
             engine,
-            session_id=None,
+            session_id=existing,
             day=day,
             name=name.strip()[:200],
             sport=item_sports.plan_type(session["sport"]),
@@ -1555,4 +1676,7 @@ def make_workout(
         )
     except ValueError as exc:
         raise RaceError(str(exc)) from exc
+    # The explicit link (#424 phase d1): this session is the item's workout.
+    with engine.begin() as conn:
+        link_workout(conn, str(current["id"]), done["session_id"])
     return {"session_id": done["session_id"], "date": day.isoformat()}

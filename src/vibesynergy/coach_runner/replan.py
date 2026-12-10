@@ -147,27 +147,27 @@ def per_day(rt) -> int:
 
 
 def _race_rows(rt, today: date) -> list[dict[str, Any]]:
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     with rt.engine.connect() as conn:
         return [
             dict(r)
             for r in conn.execute(
                 select(
-                    race.c.id,
-                    race.c.name,
-                    race.c.deleted_at,
-                    *[race.c[k] for k in (*RACE_FIELDS, *SERIES_FIELDS)],
+                    calendar_item.c.id,
+                    calendar_item.c.name,
+                    calendar_item.c.deleted_at,
+                    *[calendar_item.c[k] for k in (*RACE_FIELDS, *SERIES_FIELDS)],
                 )
                 .where(
-                    (func.coalesce(race.c.end_date, race.c.date) >= today)
-                    | race.c.repeat.isnot(None)
-                    | (race.c.occurrence >= today)
+                    (func.coalesce(calendar_item.c.end_date, calendar_item.c.date) >= today)
+                    | calendar_item.c.repeat.isnot(None)
+                    | (calendar_item.c.occurrence >= today)
                 )
                 # Only races rebuild the season (#424): an event that is no race changes
                 # nothing in the plan; the AI coach adjusts it when asked.
-                .where(race.c.kind == "race")
-                .order_by(race.c.date, race.c.id)
+                .where(calendar_item.c.kind == "race")
+                .order_by(calendar_item.c.date, calendar_item.c.id)
             ).mappings()
         ]
 
@@ -663,10 +663,14 @@ def queued(rt, item: dict[str, Any], job_id: int, now: datetime | None = None) -
 
 
 def _race_now(rt, ident: str) -> dict[str, Any] | None:
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     with rt.engine.connect() as conn:
-        row = conn.execute(select(race).where(race.c.id == ident)).mappings().first()
+        row = (
+            conn.execute(select(calendar_item).where(calendar_item.c.id == ident))
+            .mappings()
+            .first()
+        )
     return dict(row) if row else None
 
 

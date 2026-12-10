@@ -23,7 +23,7 @@ from vibesynergy.normalize.normaliser import write_records
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import plan, plan_proposals, race_events, race_mirror
 from vibesynergy.sources.intervals_icu.mappers import map_events
-from vibesynergy.store.schema import audit_log, icu_event, race
+from vibesynergy.store.schema import audit_log, calendar_item, icu_event
 
 HEADERS = {"x-vibesynergy": "portal"}
 
@@ -34,7 +34,9 @@ def _today(runtime) -> date:
 
 def _row(runtime, ident: str) -> dict[str, Any]:
     with runtime.engine.connect() as conn:
-        return dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
+        return dict(
+            conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().one()
+        )
 
 
 def _garmin(runtime, day: date, title: str, source_id: str = "event:g1") -> None:
@@ -161,7 +163,7 @@ def test_the_portal_and_the_mcp_refuse_the_same_input_the_same_way(rt) -> None:
     assert answer.status_code == 400
     assert "goal time looks like 3:30:00" in answer.json()["error"]
     with rt.engine.connect() as conn:
-        assert conn.execute(select(race)).first() is None
+        assert conn.execute(select(calendar_item)).first() is None
 
 
 # MCP: add, change, delete and undo --------------------------------------------------------
@@ -274,8 +276,8 @@ def test_a_runsynergy_item_follows_runsynergy_for_every_caller(rt) -> None:
     ident = out["race"]["id"]
     with rt.engine.begin() as conn:
         conn.execute(
-            update(race)
-            .where(race.c.id == ident)
+            update(calendar_item)
+            .where(calendar_item.c.id == ident)
             .values(links={"runsynergy": {"key": "rs:1234567", "role": "athlete", "seen": {}}})
         )
     with pytest.raises(ValueError, match="RunSynergy"):

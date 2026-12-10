@@ -31,7 +31,7 @@ from vibesynergy.query import (
     race_series,
     races,
 )
-from vibesynergy.store.schema import plan_session, race
+from vibesynergy.store.schema import calendar_item, plan_session
 
 TUESDAY = ["TU"]
 
@@ -46,7 +46,7 @@ def _next(day: date, weekday: int) -> date:
 
 def _rows(runtime) -> list[dict[str, Any]]:
     with runtime.engine.connect() as conn:
-        return [dict(r) for r in conn.execute(select(race)).mappings()]
+        return [dict(r) for r in conn.execute(select(calendar_item)).mappings()]
 
 
 def _series(runtime, *, start: date, rule: dict[str, Any], **extra: Any) -> str:
@@ -392,7 +392,7 @@ def test_the_kb_article_gives_every_event_kind_its_values() -> None:
     assert season_method.trains_on(method, "coaching_session")
 
 
-def test_a_hand_made_session_on_the_day_fills_the_empty_workout(rt) -> None:
+def test_the_workout_made_for_one_date_is_linked_to_that_date(rt) -> None:
     today = _today(rt)
     tuesday = _next(today + timedelta(days=1), 1)
     start = today - timedelta(days=today.weekday())
@@ -425,10 +425,28 @@ def test_a_hand_made_session_on_the_day_fills_the_empty_workout(rt) -> None:
         reason="made for the event",
         author="athlete",
     )
+    # A session on the same day is no longer guessed to be the item's (#424 phase d1).
+    (row,) = races.event_rows(rt.engine, tuesday, tuesday, today=today)
+    assert row["session"]["state"] == "empty"
+    occurrence = race_series.occurrence_id(ident, tuesday)
+    linked = race_events.make_workout(
+        rt.engine, occurrence, name="Ride with the group", description=RIDE, author="athlete"
+    )
+    assert linked["session_id"] != made["session_id"]
     (row,) = races.event_rows(rt.engine, tuesday, tuesday, today=today)
     assert (
-        row["session"]["state"] == "filled" and row["session"]["session_id"] == made["session_id"]
+        row["session"]["state"] == "filled" and row["session"]["session_id"] == linked["session_id"]
     )
+    # The date has no row of its own: the series keeps its link, and the date stays plain.
+    with rt.engine.connect() as conn:
+        links = conn.execute(
+            select(calendar_item.c.links).where(calendar_item.c.id == ident)
+        ).scalar()
+        dated = conn.execute(
+            select(calendar_item.c.id).where(calendar_item.c.series_id == ident)
+        ).first()
+    assert links["workouts"] == {tuesday.isoformat(): linked["session_id"]}
+    assert dated is None
     nxt = tuesday + timedelta(weeks=1)
     (later,) = races.event_rows(rt.engine, nxt, nxt, today=today)
     assert later["session"]["state"] == "empty"

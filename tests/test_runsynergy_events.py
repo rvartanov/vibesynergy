@@ -19,7 +19,7 @@ from vibesynergy.query import (
     runsynergy_events,
 )
 from vibesynergy.sources.runsynergy import AHEAD_DAYS, PAST_DAYS, map_trainings
-from vibesynergy.store.schema import plan_session, race
+from vibesynergy.store.schema import calendar_item, plan_session
 
 TODAY = date(2026, 11, 16)  # a Monday; the trainings are on Tuesdays
 
@@ -60,7 +60,10 @@ def _plan(runtime) -> str:
 
 def _events(runtime, *, deleted: bool = False) -> list[dict]:
     with runtime.engine.connect() as conn:
-        rows = [dict(r) for r in conn.execute(select(race).order_by(race.c.id)).mappings()]
+        rows = [
+            dict(r)
+            for r in conn.execute(select(calendar_item).order_by(calendar_item.c.id)).mappings()
+        ]
     return [r for r in rows if deleted or r["deleted_at"] is None]
 
 
@@ -137,6 +140,7 @@ def test_a_new_one_off_training_becomes_an_event_with_the_trainer_workout(runtim
     assert group_training.same_text(group_training.session_text(session), built)
     states = race_events.session_states(runtime.engine, [event])
     assert states[event["id"]]["state"] == "filled"
+    assert event["workout_id"] == session["id"]  # the explicit link (#424 phase d1)
     # The change is visible with undo: one revertable entry by the sync.
     history = race_events.history(runtime.engine, event["id"])
     assert history[0]["author"] == "runsynergy"
@@ -159,6 +163,8 @@ def test_trainings_on_the_same_weekday_become_one_weekly_series(runtime) -> None
         assert len(_sessions(runtime, date.fromisoformat(d))) == 1
     item = race_events.listing(runtime.engine, since=TODAY, until=date(2026, 12, 1), today=TODAY)
     assert {o["session"]["state"] for o in item[0]["occurrences"]} == {"filled"}
+    # The dates have no rows of their own: the series keeps their links (#424 phase d1).
+    assert sorted(series["links"]["workouts"]) == list(days)
 
 
 def test_a_substitute_turn_is_a_one_off_next_to_the_series(runtime) -> None:
@@ -407,7 +413,8 @@ def test_a_hand_made_event_on_that_date_is_linked_not_doubled(runtime) -> None:
     events = _events(runtime)
     mine = next(e for e in events if e["id"] == own["id"])
     assert mine["name"] == "Training geven"  # never converted
-    assert mine["origin"] == "vibesynergy"
+    assert mine["origin"] == "own"  # he made it (#424 d1); shown as RunSynergy's while linked
+    assert race_events.public(mine)["origin"] == "runsynergy"
     assert mine["session"] == {"sport": "run", "duration_min": 90}  # what he left empty
     assert race_events.public(mine)["runsynergy"] == {"role": "coach"}
     # The other Tuesday is its own event; no second event on the 17th.

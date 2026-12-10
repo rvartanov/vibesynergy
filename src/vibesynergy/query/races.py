@@ -27,11 +27,11 @@ from sqlalchemy import Engine, insert, select
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import item_sports
-from vibesynergy.store.schema import icu_event, planned_item, race, race_priority
+from vibesynergy.store.schema import calendar_item, icu_event, planned_item, race_priority
 
 SOURCE = "vibesynergy"
 SUBJECT = 1
-RACE = "race"  # ``race.kind`` of a race; the other kinds are events (``race_events``)
+RACE = "race"  # ``calendar_item.kind`` of a race; the other kinds are events (``race_events``)
 PRIORITIES = frozenset({"A", "B", "C"})
 SPORTS = ("run", "ride", "swim", "triathlon", "duathlon", "trail", "other")
 ICU_PRIORITY = {"RACE_A": "A", "RACE_B": "B", "RACE_C": "C"}
@@ -189,7 +189,9 @@ def rows(
         found = [
             dict(r)
             for r in conn.execute(
-                select(race).where(race.c.deleted_at.is_(None)).order_by(race.c.date, race.c.id)
+                select(calendar_item)
+                .where(calendar_item.c.deleted_at.is_(None))
+                .order_by(calendar_item.c.date, calendar_item.c.id)
             ).mappings()
         ]
     found = [
@@ -222,7 +224,9 @@ def event_rows(
         found = [
             dict(r)
             for r in conn.execute(
-                select(race).where(race.c.deleted_at.is_(None)).order_by(race.c.date, race.c.id)
+                select(calendar_item)
+                .where(calendar_item.c.deleted_at.is_(None))
+                .order_by(calendar_item.c.date, calendar_item.c.id)
             ).mappings()
         ]
     found = [r for r in _with_pending(found) if (r.get("kind") or RACE) != RACE]
@@ -251,7 +255,7 @@ def event_rows(
         rs = links.get("runsynergy") if isinstance(links.get("runsynergy"), dict) else None
         row["runsynergy"] = bool(rs and not rs.get("removed"))
         row["rs_role"] = runsynergy.calendar_role(links)
-        row["origin"] = r.get("origin")
+        row["origin"] = race_events.shown_origin(r)
         row["event_start"] = r.get("start_time")
         row["effect"] = effects[str(r["id"])]
         row["extra"] = {
@@ -277,7 +281,12 @@ def event_rows(
 def resolve(engine: Engine, source: str, source_id: str) -> str | None:
     """The race id for a calendar row: a race's own id, or a Garmin or intervals.icu copy."""
     with engine.connect() as conn:
-        found = [dict(r) for r in conn.execute(select(race).where(race.c.kind == RACE)).mappings()]
+        found = [
+            dict(r)
+            for r in conn.execute(
+                select(calendar_item).where(calendar_item.c.kind == RACE)
+            ).mappings()
+        ]
     if source == SOURCE:
         return next((r["id"] for r in found if r["id"] == source_id), None)
     target = {"garmin": "garmin", "intervals_icu": "intervals", "intervals": "intervals"}.get(
@@ -380,14 +389,14 @@ def candidates(engine: Engine) -> list[dict[str, Any]]:
     return sorted(out, key=lambda c: (c["date"], c["name"]))
 
 
-def adopt(engine: Engine, *, dry_run: bool = False, origin: str = "import") -> dict[str, Any]:
+def adopt(engine: Engine, *, dry_run: bool = False, origin: str = "own") -> dict[str, Any]:
     """Copy the calendars' races into VibeSynergy, once: only races it has not got yet.
 
     A race counts as known when one of its copies is linked already, or when VibeSynergy has
     a race on that day with the same name. Known races are left as they are.
     """
     with engine.connect() as conn:
-        known = [dict(r) for r in conn.execute(select(race)).mappings()]
+        known = [dict(r) for r in conn.execute(select(calendar_item)).mappings()]
     linked = {
         (target, str(ref))
         for r in known
@@ -419,7 +428,7 @@ def adopt(engine: Engine, *, dry_run: bool = False, origin: str = "import") -> d
         with engine.begin() as conn:
             for c in added:
                 conn.execute(
-                    insert(race).values(
+                    insert(calendar_item).values(
                         subject_id=SUBJECT,
                         origin=origin,
                         created_at=now,
