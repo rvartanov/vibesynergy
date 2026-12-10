@@ -13,13 +13,13 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
-- The swim technique session's drill rotation (which drills, in which order, with which equipment, and the intro text) now comes from the knowledge base, as `[swim_drills]` in the workout method, instead of from code; the shipped values are unchanged, so your sessions look the same. A value that is missing or wrong falls back to the shipped one and is reported in the workout's method stamp and the knowledge-base lint. An installation whose workout method you edited keeps working on the shipped rotation until the article gets the new table (propose it with `vibesynergy_kb_propose_change`) (#155).
 - Every shipped knowledge-base article now says what it is used for: the article page shows a collapsed "Used for" near the top (which part of VibeSynergy reads the article and what it decides there), and a repository check keeps it from going stale.
 - `vibesynergy db upgrade` (so also `update` and the container start) now brings new and changed shipped knowledge-base articles to an existing install when you have not edited them; edited articles stay as they are until `vibesynergy kb sync`. The `event-kinds` article gives "Training geven" the load estimate moderate, like a group training (part of #451).
 - The week's planned hours now agree: the week bar and the total row of "plan against done" use one rule (week targets without optional sessions, else the required sessions), also in the month's Overview (#424).
 - Calendar items show their kind as a colour bar plus a small icon with a name (such as "Group training" or "Note") in the week, the day list and the legend, never as a word per item; a workout shows only its sport icon (#459).
 - Today → Coming up: an opened workout now stays inside its tile on a phone instead of running past the edge.
 - Plan → Calendar has a Day view next to Week and Month: the day as a time line, with every item at its time, all-day items on top and a line for now. Tap an empty hour to add an item at that time, tap an item to open it; ‹ › or a swipe go to the day before or after. Every day in the week view and in "This week" on Today has a "Day ›" link, and a day ahead now opens in the Day view (#466).
+- The swim technique session's drill rotation (which drills, in which order, with which equipment, and the intro text) now comes from the knowledge base, as `[swim_drills]` in the workout method, instead of from code; the shipped values are unchanged, so your sessions look the same. A value that is missing or wrong falls back to the shipped one and is reported in the workout's method stamp and the knowledge-base lint. An installation whose workout method you edited keeps working on the shipped rotation until the article gets the new table (propose it with `vibesynergy_kb_propose_change`) (#155).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
