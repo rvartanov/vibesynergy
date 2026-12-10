@@ -1381,7 +1381,7 @@ def _tasks(browser, base: str, seeded: dict, findings: list[dict]) -> None:
             if covered:
                 findings.append({"where": "activity focus obscured", "controls": covered})
     _open(page, base, "#/coach/memory")
-    if not tab_until(page, "() => document.activeElement?.name === 'tone'"):
+    if not tab_until(page, "() => document.activeElement?.name === 'detail'"):
         findings.append({"where": "coach setting", "missing": "feedback style control"})
     else:
         page.keyboard.press("ArrowDown")

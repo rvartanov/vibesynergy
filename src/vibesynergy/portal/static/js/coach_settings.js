@@ -83,7 +83,7 @@ function draw(el, stale, data) {
   const p = { ...data.catalogue.policy_defaults, ...(data.policy.active?.payload || {}) };
   const constraints = data.context.active?.payload?.constraints || [];
   el.innerHTML = `
-    <section class="card" data-coach-profile aria-labelledby="coach-profile-title"></section>
+    <section class="card" data-coach-profile></section>
     <section class="card" data-coach-kind="policy" aria-labelledby="coach-style">
       <h2 id="coach-style">${t("How your AI coach talks to you")}</h2>
       <p class="sub">${t("Your AI coach reads this before giving advice. Your training plan and its rules stay with your AI coach and in VibeSynergy's plan.")}</p>

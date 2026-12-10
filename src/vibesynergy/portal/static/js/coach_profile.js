@@ -53,6 +53,7 @@ export async function profileCard(root, stale, onPolicy) {
   const open = { change: false, customise: false };
   const draw = (focus) => {
     root.innerHTML = cardHtml(state);
+    root.setAttribute("aria-labelledby", "coach-profile-title"); // only once the title exists
     for (const [key, id] of [["change", "coach-profile-change"], ["customise", "coach-profile-customise"]]) {
       root.querySelector(`#${id}`).hidden = !open[key];
       root.querySelector(`[data-profile-${key}]`).setAttribute("aria-expanded", String(open[key]));
