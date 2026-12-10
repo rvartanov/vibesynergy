@@ -198,6 +198,31 @@ def open_plan_group(page, key: str) -> None:
     )
 
 
+PLAN_SHEET = "dialog.item-sheet[open]"
+
+
+def open_plan_workout(page, has: str, *, tap: bool = True):
+    """Open the planned session whose workout holds ``has`` (a selector) in the item sheet
+    (#424 phase d2: a tap on a plan workout opens it) and return the sheet. Each plan item of
+    the page is tried in turn; a sheet without it closes again."""
+    openers = page.locator("#view [data-item-open^='plan:']")
+    openers.first.wait_for(timeout=20000)
+    for index in range(openers.count()):
+        opener = page.locator("#view [data-item-open^='plan:']").nth(index)
+        opener.evaluate("(el) => el.scrollIntoView({block: 'center', behavior: 'instant'})")
+        if tap:
+            opener.tap()
+        else:
+            opener.click()
+        sheet = page.locator(PLAN_SHEET)
+        sheet.locator(".item-workout-main").wait_for(timeout=10000)
+        if sheet.locator(has).count():
+            return sheet
+        sheet.locator("[data-item-close]").click()
+        page.locator("dialog.item-sheet").wait_for(state="detached")
+    raise AssertionError(f"no plan workout with {has}")
+
+
 def wait_for_portal(base: str, *, alive=None, log=None, seconds: float = 30) -> None:
     """Wait until ``base`` answers as a VibeSynergy portal (``/version`` has a build id)."""
     _wait_json(f"{base}/version", lambda body: "build_id" in body, alive, log, seconds)
