@@ -1,0 +1,36 @@
+name: Dependency audit
+
+# Known vulnerabilities in the locked Python dependencies (pip-audit against the PyPI/OSV
+# advisory data). On a pull request only when the lock or pyproject changes; weekly and on
+# demand for the whole lock, so a new advisory on an unchanged lock is still seen.
+on:
+  pull_request:
+    paths: ["uv.lock", "pyproject.toml", ".github/workflows/dependency-audit.yml"]
+  push:
+    branches: [main]
+    paths: ["uv.lock", "pyproject.toml"]
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_AUDIT_VERSION: "2.9.0"
+
+jobs:
+  pip-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      # The exact locked set, with hashes, without the project itself.
+      - run: uv export --frozen --format requirements-txt --no-emit-project > "$RUNNER_TEMP/requirements.txt"
+      # --disable-pip --no-deps: audit the pinned list as is, without resolving or installing.
+      - run: uvx "pip-audit@${PIP_AUDIT_VERSION}" --disable-pip --no-deps --progress-spinner off -r "$RUNNER_TEMP/requirements.txt"
