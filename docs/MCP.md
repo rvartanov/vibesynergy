@@ -2097,7 +2097,7 @@ that is already in Garmin's calendar sends nothing.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 140 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 141 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,
