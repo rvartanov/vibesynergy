@@ -1,4 +1,4 @@
-"""The owner's AI list (shared standard 1j, 07-12-2026) in the AI coach's providers.
+"""The maintainer's AI list (shared standard 1j, 07-12-2026) in the AI coach's providers.
 
 Six providers in one order with one set of names; Google (Gemini) with an API key and
 OpenRouter with a key or a sign-in (OAuth with PKCE that hands out a key); the thinking level

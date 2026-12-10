@@ -368,7 +368,7 @@ def test_the_kind_decides_the_effect() -> None:
 
 
 def test_the_kb_article_gives_every_event_kind_its_values() -> None:
-    """The owner's model of 07-12-2026: what each kind does is coaching content, in the KB
+    """The maintainer's model of 07-12-2026: what each kind does is coaching content, in the KB
     article ``event-kinds`` (with its seed), never in code."""
     from pathlib import Path
 

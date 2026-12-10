@@ -47,7 +47,7 @@ const DAYS = [
   [N("Sat"), N("Saturday")],
   [N("Sun"), N("Sunday")],
 ];
-// The providers' names, as in the owner's AI list (07-12-2026); the order comes from the server.
+// The providers' names, as in the maintainer's AI list (07-12-2026); the order comes from the server.
 const PROVIDER_NAMES = { anthropic: "Anthropic (Claude)", openai: "OpenAI", google: "Google (Gemini)", xai: "xAI (Grok)", openrouter: "OpenRouter", local: N("Local server") };
 const TASK_NAMES = { morning: N("Morning advice"), evening: N("Evening review"), weekly: N("Week review"), monthly: N("Month report"), block: N("Block review"), race: N("Race brief"), test: N("Test evaluation"), thresholds: N("Threshold check"), kb: N("Knowledge base care"), injury: N("Injury check"), checkin: N("Check-in reaction"), insight: N("Line under a public activity"), replan: N("Plan revision"), chat: N("Chat"), plan_chat: N("Plan in the chat"), chat_summary: N("Chat summary"), catch_up: N("Catch up a missed report"), reply: N("Answer to your reply") };
 // When an event task starts, in one line.

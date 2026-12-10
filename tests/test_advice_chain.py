@@ -1,6 +1,6 @@
 """#147: one day of advice through the whole chain, every surface in the same words.
 
-The owner, 21-11-2026: "De AI-meldingen en adviezen zijn nog altijd onduidelijk en niet
+The maintainer, 21-11-2026: "De AI-meldingen en adviezen zijn nog altijd onduidelijk en niet
 eenduidig." The day of 21-11 in short: the evening preview for Saturday, the morning update,
 the check-in, the ride done ("verder niets meer vandaag") and the evening preview for
 Sunday. Every surface (banner, push, mail, Meldingen, start page, Coach feed, report page,
