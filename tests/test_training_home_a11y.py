@@ -90,6 +90,11 @@ def _clean(page, width: int) -> None:
     assert wide <= 1, f"the page scrolls sideways at {width}px"
 
 
+def _one_row_open(page) -> None:
+    """A row closes in the toggle event of the one opened next, a task of its own."""
+    page.wait_for_function("() => document.querySelectorAll('[data-gear-row][open]').length === 1")
+
+
 def _focused(page, expression: str) -> bool:
     return bool(page.evaluate(f"() => Boolean({expression})"))
 
@@ -186,6 +191,7 @@ def test_the_training_home_by_keyboard(runtime):
             second = page.locator(".gear-item", has_text="Synthetic road bike")
             second.locator("summary").focus()
             page.keyboard.press("Enter")
+            _one_row_open(page)
             assert page.locator("[data-gear-row][open]").count() == 1
             assert first.locator("[name=note]").input_value() == "Synthetic note"  # kept
             first.locator("summary").focus()
@@ -193,16 +199,19 @@ def test_the_training_home_by_keyboard(runtime):
             first.locator("[type=submit]").focus()
             page.keyboard.press("Enter")
             page.locator(".gear-item [data-gear-status]", has_text="Opgeslagen.").wait_for()
+            _one_row_open(page)
             assert page.locator("[data-gear-row][open]").count() == 1
             _clean(page, width)
 
             # A new item of your own opens in the list with focus in its first field.
             page.locator("[data-gear-own-open]").focus()
             page.keyboard.press("Enter")
+            page.wait_for_function("() => document.activeElement?.id === 'gear-own-name'")
             assert _focused(page, "document.activeElement?.id === 'gear-own-name'")
             page.keyboard.type(f"Synthetic pull buoy {width}")
             page.keyboard.press("Enter")
             page.wait_for_function("() => document.activeElement?.name === 'status'")
+            _one_row_open(page)
             opened = page.locator("[data-gear-row][open]")
             assert opened.count() == 1 and f"Synthetic pull buoy {width}" in opened.inner_text()
             _clean(page, width)
