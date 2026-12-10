@@ -1,7 +1,7 @@
 """Coach → Conversations and the chat's task rows at phone width (#382 step 3c, #421).
 
 A separate conversation is started with a title, opens in the same chat window inside the
-page, answers with its cost in the cost line, and is set aside and brought back; the overlay
+page, answers with its cost in the cost line, and is archived and brought back; the overlay
 stays the main session. Settings → AI coach shows no model levels: the chat has its rows
 "Chat", "Plan in the chat" and "Chat summary", each with provider, model and thinking level.
 No sideways scrolling at 390 px, axe clean.
@@ -58,7 +58,7 @@ def _page(playwright, chrome, base):
     return browser, page, errors
 
 
-def test_a_conversation_is_started_answered_and_set_aside(rt, monkeypatch) -> None:
+def test_a_conversation_is_started_answered_and_archived(rt, monkeypatch) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -98,13 +98,22 @@ def test_a_conversation_is_started_answered_and_set_aside(rt, monkeypatch) -> No
         page.keyboard.press("Escape")
         page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
 
-        # Set aside from the list, then brought back.
+        # The main chat is the first row of the list and has no Archive button; the
+        # conversation is archived at once (one line with Undo), then brought back.
         page.locator(".chats-nav a").click()
         page.locator("[data-chats-aside]").wait_for(timeout=10000)
+        assert page.locator(".chats-list li").first.get_attribute("data-chats-main") is not None
+        assert "Hoofdgesprek" in page.locator(".chats-list li").first.inner_text()
         assert "Zwemtechniek" in page.locator(".chats-list").first.inner_text()
+        assert page.locator("[data-chats-main] [data-chats-aside]").count() == 0
         page.locator("[data-chats-aside]").click()
         page.locator("[data-chats-restore]").wait_for(state="attached", timeout=10000)
         assert chat_q.sessions(rt.engine) == []
+        page.locator("[data-chats-undo]").click()
+        page.locator("[data-chats-aside]").wait_for(timeout=10000)
+        assert [s["title"] for s in chat_q.sessions(rt.engine)] == ["Zwemtechniek"]
+        page.locator("[data-chats-aside]").click()
+        page.locator("[data-chats-restore]").wait_for(state="attached", timeout=10000)
         page.locator("details[name=chats-aside] summary").click()
         page.locator("[data-chats-restore]").click()
         page.locator(".chats-list a").wait_for(timeout=10000)

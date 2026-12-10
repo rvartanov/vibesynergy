@@ -30,7 +30,7 @@ const ERRORS = {
   busy: N("The AI coach is still working on this plan. Wait for its answer."),
   changed: N("This plan changed after it was shown. Here is the newest version: look at it again."),
   revision_running: N("A plan revision is running now: apply this when it is done."),
-  not_open: N("This concept was applied or set aside already."),
+  not_open: N("This concept was applied or discarded already."),
   no_concept: N("This concept is not there any more."),
   no_function: N("This part could not load right now."),
   form: N("These choices could not be taken. Check them and send again."),
@@ -545,7 +545,7 @@ export function cardNode(card, { onDone = () => {}, session = null } = {}) {
       node.append(undo);
     }
   } else {
-    node.append(el("p", "sub", t("Set aside: this concept changed nothing.")));
+    node.append(el("p", "sub", t("Discarded: this concept changed nothing.")));
   }
   if (card.cost_usd) node.append(el("p", "sub", t("Building this plan cost {cost}.", { cost: dollars(card.cost_usd) })));
   node.append(status);
@@ -555,12 +555,12 @@ export function cardNode(card, { onDone = () => {}, session = null } = {}) {
 // --- the plan form on a page ---------------------------------------------------------------
 
 // The kept concepts as one quiet closed row below the form: each can be shown again; one left
-// unfinished (a stop, an error, a limit) can only be set aside.
+// unfinished (a stop, an error, a limit) can only be discarded.
 function keptHtml(list) {
   if (!list?.length) return "";
   const items = list.map((c) => `<li data-fn-item="${esc(c.id)}">${esc(c.title)}${c.kept ? "" : ` <span class="sub">(${esc(t("not finished"))})</span>`}
     ${c.kept ? `<button class="btn small" type="button" data-fn-show="${esc(c.id)}">${esc(t("Show"))}</button>` : ""}
-    <button class="btn small" type="button" data-fn-discard="${esc(c.id)}">${esc(t("Set aside"))}</button></li>`).join("");
+    <button class="btn small" type="button" data-fn-discard="${esc(c.id)}">${esc(t("Discard"))}</button></li>`).join("");
   return `<details class="collapsible fn-kept-row" data-fn-kept><summary><span>${esc(t("Saved concepts"))}</span> <span class="sub" data-summary data-fn-kept-count>${esc(String(list.length))}</span></summary>
     <ul class="fn-kept">${items}</ul></details>`;
 }
@@ -692,7 +692,7 @@ export async function mountRequest(host, id = "plan") {
         const item = aside.closest("li");
         const row = item.closest("[data-fn-kept]");
         item.remove();
-        say(t("Set aside: this concept changed nothing."));
+        say(t("Discarded: this concept changed nothing."));
         const left = row.querySelectorAll("[data-fn-item]").length;
         if (left) row.querySelector("[data-fn-kept-count]").textContent = String(left);
         else row.remove();

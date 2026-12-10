@@ -632,7 +632,7 @@ def form_of(rt, form: Any) -> tuple[dict[str, Any], str]:
         if not str(found.get("request_ref") or "").startswith("chat:"):
             raise chat_q.ChatError("There is no such concept.", "no_concept")
         if found["status"] != plan_concepts.OPEN:
-            raise chat_q.ChatError("This concept was applied or set aside already.", "not_open")
+            raise chat_q.ChatError("This concept was applied or discarded already.", "not_open")
         kept["concept_id"] = int(concept)
     return kept, functions.request_text(fn, answers)
 
@@ -646,7 +646,7 @@ def session_for(engine, session_id: Any = None) -> dict[str, Any]:
     if found is None:
         raise chat_q.ChatError("There is no such conversation.", "no_session")
     if found["set_aside_at"] is not None:
-        raise chat_q.ChatError("This conversation is set aside: bring it back first.", "set_aside")
+        raise chat_q.ChatError("This conversation is archived: bring it back first.", "set_aside")
     return found
 
 

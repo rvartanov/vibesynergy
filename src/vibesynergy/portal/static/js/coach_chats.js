@@ -1,9 +1,10 @@
-// Coach → Conversations (#382 step 3c): extra sessions with the AI coach next to the main
-// chat. The main chat (the button at the top of every page) is permanent; here the athlete
-// starts a separate conversation, with a title or named by its first message, and opens it
-// in the same chat window (chat.js, one component). The AI coach in the main chat knows what
-// was said here. A conversation can be set aside (hidden, brought back at any time); it is
-// never deleted. The title field is typed and has its own Start button.
+// Coach → Conversations (#382 step 3c, #464): extra sessions with the AI coach next to the main
+// chat. The main chat is always the first row of the list (it opens in the chat window, as from
+// the button at the top of every page) and cannot be archived; here the athlete starts a
+// separate conversation, with a title or named by its first message, and opens it in the same
+// chat window (chat.js, one component). The AI coach in the main chat knows what was said
+// here. A conversation can be archived (hidden, brought back at any time; one line with Undo
+// follows). The title field is typed and has its own Start button.
 import { ApiError, get, post } from "./api.js";
 import { coachShell } from "./coach_tabs.js";
 import { esc, userDateTime } from "./format.js";
@@ -22,12 +23,19 @@ function titleOf(session) {
   return session.title || t("New conversation");
 }
 
+function mainHtml(session) {
+  const when = session.last_used_at ? userDateTime(session.last_used_at) : "";
+  return `<li data-chats-main><div><strong>${esc(t("Main chat"))}</strong>
+    <p class="sub">${esc(t("Last activity {when}", { when }))} · ${esc(t("{n} messages", { n: session.messages ?? 0 }))}</p></div>
+    <button class="btn small" type="button" data-chats-open-main>${esc(t("Open"))}</button></li>`;
+}
+
 function itemHtml(session, aside) {
   const when = session.last_used_at ? userDateTime(session.last_used_at) : "";
   const count = t("{n} messages", { n: session.messages ?? 0 });
   const action = aside
     ? `<button class="btn small" type="button" data-chats-restore="${esc(String(session.id))}">${esc(t("Bring back"))}</button>`
-    : `<button class="btn small" type="button" data-chats-aside="${esc(String(session.id))}">${esc(t("Set aside"))}</button>`;
+    : `<button class="btn small" type="button" data-chats-aside="${esc(String(session.id))}">${esc(t("Archive conversation"))}</button>`;
   const name = aside ? `<strong>${esc(titleOf(session))}</strong>` : `<a href="#/coach/chats/${esc(String(session.id))}">${esc(titleOf(session))}</a>`;
   return `<li data-chats-item="${esc(String(session.id))}"><div>${name}
     <p class="sub">${esc(t("Last activity {when}", { when }))} · ${esc(count)}</p></div>${action}</li>`;
@@ -43,7 +51,7 @@ function stateHtml(data) {
 async function fillList(el, stale) {
   const { data } = await get("chat/sessions");
   if (stale() || !el.isConnected) return;
-  const list = data.sessions.map((s) => itemHtml(s, false)).join("");
+  const list = (data.main ? mainHtml(data.main) : "") + data.sessions.map((s) => itemHtml(s, false)).join("");
   const aside = data.aside.map((s) => itemHtml(s, true)).join("");
   el.innerHTML = `${stateHtml(data)}
     <section class="card coach-section" aria-labelledby="chats-new-title">
@@ -57,9 +65,10 @@ async function fillList(el, stale) {
     </section>
     <section class="card coach-section" aria-labelledby="chats-list-title">
       <h2 id="chats-list-title">${esc(t("Your conversations"))}</h2>
-      ${list ? `<ul class="chats-list">${list}</ul>` : `<p class="sub">${esc(t("No separate conversations yet. Your main chat opens from the button at the top of every page."))}</p>`}
-      ${aside ? `<details class="collapsible" name="chats-aside"><summary><span>${esc(t("Set aside"))}</span> <span class="sub">${esc(t("{n} conversations", { n: data.aside.length }))}</span></summary>
-        <p class="sub">${esc(t("Set aside conversations stay as they were; bring one back to go on with it."))}</p>
+      <ul class="chats-list">${list}</ul>
+      ${data.sessions.length ? "" : `<p class="sub">${esc(t("No separate conversations yet. Your main chat opens from the button at the top of every page."))}</p>`}
+      ${aside ? `<details class="collapsible" name="chats-aside"><summary><span>${esc(t("Archived"))}</span> <span class="sub">${esc(t("{n} conversations", { n: data.aside.length }))}</span></summary>
+        <p class="sub">${esc(t("Archived conversations stay as they were; bring one back to go on with it."))}</p>
         <ul class="chats-list">${aside}</ul></details>` : ""}
       <p class="sub" role="status" aria-live="polite" data-chats-status></p>
     </section>`;
@@ -80,17 +89,26 @@ async function fillList(el, stale) {
   if (el.dataset.bound) return;
   el.dataset.bound = "1";
   el.addEventListener("click", async (event) => {
-    const button = event.target.closest?.("[data-chats-aside], [data-chats-restore]");
+    const main = event.target.closest?.("[data-chats-open-main]");
+    if (main) {
+      (await import("./chat.js")).openChat(main);
+      return;
+    }
+    const button = event.target.closest?.("[data-chats-aside], [data-chats-restore], [data-chats-undo]");
     if (!button) return;
     const aside = Boolean(button.dataset.chatsAside);
-    const id = button.dataset.chatsAside || button.dataset.chatsRestore;
+    const id = button.dataset.chatsAside || button.dataset.chatsRestore || button.dataset.chatsUndo;
     button.disabled = true;
     try {
       await post(`chat/sessions/${id}/${aside ? "aside" : "restore"}`);
       await fillList(el, stale);
-      el.querySelector("[data-chats-status]").textContent = aside
-        ? t("Set aside. You find it under Set aside, and can bring it back.")
-        : t("Brought back.");
+      const status = el.querySelector("[data-chats-status]");
+      if (aside) {
+        // One visible line with Undo; no "are you sure" before it.
+        status.innerHTML = `${esc(t("Archived."))} <button class="btn small" type="button" data-chats-undo="${esc(String(id))}">${esc(t("Undo"))}</button>`;
+      } else {
+        status.textContent = t("Brought back.");
+      }
       el.querySelector(aside ? "#chats-list-title" : `[data-chats-item="${id}"] a`)?.focus?.();
     } catch (error) {
       button.disabled = false;
@@ -119,8 +137,8 @@ async function fillSession(view, id, stale) {
   view.querySelector("h1").textContent = titleOf(session);
   document.title = `${titleOf(session)} · ${t("Coach")} · VibeSynergy`;
   el.innerHTML = `<p class="chats-nav"><a href="#/coach/chats">${esc(t("All conversations"))}</a>
-      <button class="btn small" type="button" data-chats-toggle>${esc(aside ? t("Bring back") : t("Set aside"))}</button></p>
-    ${aside ? `<p class="notice">${esc(t("This conversation is set aside. Bring it back to go on with it."))}</p>` : ""}
+      <button class="btn small" type="button" data-chats-toggle>${esc(aside ? t("Bring back") : t("Archive conversation"))}</button></p>
+    ${aside ? `<p class="notice">${esc(t("This conversation is archived. Bring it back to go on with it."))}</p>` : ""}
     <p class="sub" role="status" aria-live="polite" data-chats-status></p>
     <section class="chat-embed" aria-label="${esc(t("Conversation with the AI coach"))}" data-chats-window></section>`;
   const host = el.querySelector("[data-chats-window]");

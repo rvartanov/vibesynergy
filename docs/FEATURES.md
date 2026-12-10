@@ -1169,8 +1169,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   same chat window (the functions, such as making a plan, work there too). The list shows
   each one with its last activity. The AI coach in the main chat knows what you discussed in
   them (a short index, and it reads one when it needs to), and a separate conversation knows
-  the main chat. **Set aside** hides one; it stays as it was under Set aside and **Bring
-  back** returns it. Nothing is deleted.
+  the main chat. The main chat is always the first row of the list and opens in the chat
+  window; it cannot be archived. **Archive conversation** hides one at once, with one line
+  "Archived." and Undo; it stays as it was under Archived and **Bring back** returns it.
+  Nothing is deleted.
 - **Make my plan in the chat** (#382, one form since #417): Plan → Build a plan is one form.
   First the choices, in closed groups with a one-line summary, one open at a time: Goal (the
   race you train for or none, and how long), Sports (the sports only when you pick no race;
@@ -1181,9 +1183,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the tab (`sessionStorage`, the helper of the other forms): after the browser drops the
   page it comes back as you left it, after a reload by hand it asks first, and it goes when
   you make the plan. Choosing a method sets the test weeks, rhythm and taper, and the days
-  you leave out are the rest days the day preferences are checked against. The chat's own
-  plan form and the
-  questions the AI coach asks there are the same form. Pick a race and what VibeSynergy knows
+  you leave out are the rest days the day preferences are checked against. The questions the AI coach asks there are the same form. Pick a race and what VibeSynergy knows
   of it comes with it: its date sets the period, and its sport, distance and goal time show
   under it instead of being asked. Only what you set yourself (in the builder or with your
   races) is filled in; what you leave open, your AI coach works out, and it is told what came
@@ -1233,10 +1233,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in your builder settings, so a later revision starts from them; while the AI coach is
   still answering it waits. **Concept** keeps it: it stays listed under the request block
   and can be shown again. A concept left unfinished (stopped, or a limit reached) is listed
-  as "not finished"; **Opzijzetten** sets any of them aside. A reply in the chat reworks the
-  same concept; a message about something else ends the function. In the chat the menu
-  "What do you want to do?" opens the same form above the message field, and asking in your
-  own words ("maak een schema voor …") works too. The AI coach never applies a concept made
+  as "not finished"; **Weggooien** (Discard) closes any of them without changing the plan. A reply in the chat reworks the
+  same concept; a message about something else ends the function. The chat has no menu for
+  it: ask in your own words ("maak een schema voor …") and the AI coach shows the same
+  form under its answer when it needs your choices; Plan → Build a plan stays. The AI coach never applies a concept made
   in the chat, also not in a scheduled run: only your button does. A build you start
   yourself may take more steps than a normal answer (its own ceilings), and the monthly cap
   still holds. Without an AI coach the block says so and links to the setting; the builder

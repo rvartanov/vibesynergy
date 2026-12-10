@@ -746,16 +746,9 @@ a.foot-link { display: inline-flex; align-items: center; }
 .chat-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .chat-status { margin: 0 auto 0 0; flex: 1 1 10rem; min-width: 0; }
 .chat-state .notice { margin: 0; }
-/* Functions in the chat (#382 step 3b): a function's form above the message field, the
+/* Functions in the chat (#382 step 3b): the
    questions of the AI coach under its answer, a result card, and the quiet request block on
    a page (chat_function.js). */
-.chat-fn-panel { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2); max-height: 45vh; overflow-y: auto; }
-.chat-fn-panel[hidden] { display: none; }
-.chat-fn-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.chat-fn-head h3 { margin: 0; }
-.chat-fn-panel > .sub { margin: var(--space-1) 0 0; }
-.chat-menu > summary { cursor: pointer; min-height: var(--control); display: inline-flex; align-items: center; }
-.chat-menu-items { display: grid; gap: var(--space-1); padding-top: var(--space-1); }
 .chat-ask { margin-top: var(--space-2); }
 /* Coach → Conversations (#382 step 3c): the same chat window in the page, for an extra
    session; it keeps a fixed height so its log scrolls and the message field stays in view. */
