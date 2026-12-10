@@ -134,6 +134,10 @@ GROUP_TRAINING = "group_training"
 GROUP_TRAINING_FIELDS = {
     "easy_words": lambda v: _strings(v) and bool(v) and all(w.strip() for w in v),
 }
+# The [swim_drills] table (#155): the swim technique session's drill rotation (``foci``, the
+# drills of each focus, the equipment, the words of the intro). A value the article lacks or
+# holds in the wrong form comes from the seed, and ``fallback["swim_drills"]`` names it.
+SWIM_DRILLS = "swim_drills"
 SETTING_TABLES = (
     MOBILITY,
     CORE,
@@ -142,6 +146,7 @@ SETTING_TABLES = (
     FIXED_TEMPLATES,
     RUN_POWER,
     GROUP_TRAINING,
+    SWIM_DRILLS,
 )
 
 
@@ -434,12 +439,10 @@ class Method:
 
     def stamp(self, template_id: str) -> dict[str, Any]:
         """What a rendered workout records: which method version built it."""
-        return {
-            "slug": SLUG,
-            "version": self.version,
-            "source": self.source,
-            "fallback": list(self.fallback.get(template_id, [])),
-        }
+        used = list(self.fallback.get(template_id, []))
+        if template_id == "swim_technique":  # its drills come from [swim_drills] (#155)
+            used += [f"{SWIM_DRILLS}.{key}" for key in self.fallback.get(SWIM_DRILLS, [])]
+        return {"slug": SLUG, "version": self.version, "source": self.source, "fallback": used}
 
 
 def _merge_steps(
@@ -660,6 +663,124 @@ def _group_training_settings(mine: Any, seed: Any, problems: list[str]) -> dict[
     return out or None
 
 
+def _swim_text_with(token: str):
+    def check(value: Any) -> bool:
+        return _text(value) and all(token in value[lang] for lang in LANGS)
+
+    return check
+
+
+def _swim_kit(value: Any) -> bool:
+    return _strings(value) and all(k.strip() for k in value)
+
+
+def _swim_hundred(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) == {*LANGS, "equipment"}
+        and _text(value)
+        and _swim_kit(value["equipment"])
+    )
+
+
+def _swim_words(value: Any) -> bool:
+    return _text(value) and all(value[lang].strip() for lang in LANGS)
+
+
+def _swim_drill(value: Any) -> bool:
+    return (
+        isinstance(value, dict)
+        and set(value) == {"cue", "equipment", "plain", "how"}
+        and all(_swim_words(value[k]) for k in ("cue", "plain", "how"))
+        and _swim_kit(value["equipment"])
+    )
+
+
+def _swim_focus(value: Any) -> bool:
+    drills = value.get("drills") if isinstance(value, dict) else None
+    return (
+        isinstance(value, dict)
+        and set(value) == {"name", "hundred", "drills"}
+        and _swim_words(value["name"])
+        and _swim_hundred(value["hundred"])
+        and isinstance(drills, list)
+        and bool(drills)
+        and all(_swim_drill(d) for d in drills)
+    )
+
+
+def _swim_foci(value: Any) -> bool:
+    return (
+        _strings(value)
+        and bool(value)
+        and len(set(value)) == len(value)
+        and all(x.strip() for x in value)
+    )
+
+
+# The [swim_drills] values besides the focus tables (#155).
+SWIM_DRILLS_FIELDS = {
+    "foci": _swim_foci,
+    "equipment": _swim_kit,
+    "easy": _swim_words,
+    "drills_label": _swim_words,
+    "intro": _swim_text_with("{focus}"),
+}
+
+
+def _swim_drills_settings(
+    mine: Any, seed: Any, problems: list[str], fallback: list[str]
+) -> dict[str, Any] | None:
+    """The [swim_drills] table (#155): the article's values, a value or focus it lacks or gets
+    wrong from the seed's (named in ``fallback``). ``foci`` leaves out a focus that has no
+    usable table in either."""
+    base = seed if isinstance(seed, dict) else {}
+    if not isinstance(mine, dict):
+        if mine is not None:
+            problems.append(f"{SWIM_DRILLS} is not a table")
+        fallback.append("*")
+        mine = {}
+    out: dict[str, Any] = {}
+    for key, check in SWIM_DRILLS_FIELDS.items():
+        if key in mine and check(mine[key]):
+            out[key] = mine[key]
+            continue
+        if key in mine:
+            problems.append(f"{SWIM_DRILLS}.{key} has the wrong form")
+        if key in base and check(base[key]):
+            out[key] = base[key]
+            if "*" not in fallback:
+                fallback.append(key)
+    problems += [
+        f"{SWIM_DRILLS}.{key} is not a swim drills value"
+        for key in mine
+        if key not in SWIM_DRILLS_FIELDS and key != "focus"
+    ]
+    if "focus" in mine and not isinstance(mine["focus"], dict):
+        problems.append(f"{SWIM_DRILLS}.focus is not a table")
+    given = mine["focus"] if isinstance(mine.get("focus"), dict) else {}
+    seeded = base["focus"] if isinstance(base.get("focus"), dict) else {}
+    focus: dict[str, Any] = {}
+    for fid in out.get("foci", []):
+        if fid in given and _swim_focus(given[fid]):
+            focus[fid] = given[fid]
+            continue
+        if fid in given:
+            problems.append(f"{SWIM_DRILLS}.focus.{fid} has the wrong form")
+        if fid in seeded and _swim_focus(seeded[fid]):
+            focus[fid] = seeded[fid]
+            if "*" not in fallback:
+                fallback.append(f"focus.{fid}")
+        else:
+            problems.append(f"{SWIM_DRILLS}.focus.{fid} is not a focus with drills")
+    if "foci" in out:
+        out["foci"] = [f for f in out["foci"] if f in focus]
+    out["focus"] = focus
+    if not out.get("foci") or set(SWIM_DRILLS_FIELDS) - set(out):
+        return None
+    return out
+
+
 def _fixed_kinds_settings(mine: Any, problems: list[str], missing: list[str]) -> dict | None:
     """The [fixed_kinds] table from the article alone (#249): kind -> category."""
     if not isinstance(mine, dict):
@@ -752,6 +873,15 @@ def merge_all(
         found = _group_training_settings(data.get(GROUP_TRAINING), seed[GROUP_TRAINING], problems)
         if found is not None:
             settings[GROUP_TRAINING] = found
+    if SWIM_DRILLS in seed:
+        swim_fallback: list[str] = []
+        found = _swim_drills_settings(
+            data.get(SWIM_DRILLS), seed[SWIM_DRILLS], problems, swim_fallback
+        )
+        if found is not None:
+            settings[SWIM_DRILLS] = found
+        if swim_fallback:
+            fallbacks[SWIM_DRILLS] = swim_fallback
     if FIXED_KINDS in seed:
         found = _fixed_kinds_settings(data.get(FIXED_KINDS), problems, missing)
         if found is not None:
@@ -827,6 +957,8 @@ def from_body(body_md: str | None, *, version: int | None) -> Method:
     templates, fallbacks, more, missing, settings = merge_all(data, seed)
     if data is None:
         fallbacks = {tid: ["*"] for tid in seed if not kb_only(tid)}
+        if SWIM_DRILLS in seed:
+            fallbacks[SWIM_DRILLS] = ["*"]
     return Method(
         templates, "knowledge_base", version, fallbacks, problems + more, missing, settings
     )
@@ -937,6 +1069,7 @@ def explain(engine: Engine | None, template_id: str | None = None) -> dict[str, 
         "core": method.settings.get(CORE),
         "garmin_swim": method.settings.get(GARMIN_SWIM),
         "group_training": method.settings.get(GROUP_TRAINING),
+        "swim_drills": method.settings.get(SWIM_DRILLS),
         "fixed_kinds": method.settings.get(FIXED_KINDS),
         "fixed_templates": method.settings.get(FIXED_TEMPLATES),
         "templates": {
@@ -1017,10 +1150,18 @@ def annotation(entry: dict[str, Any], lang: str = "nl") -> str:
 class Values:
     """One template's values, as the library's structure code reads them."""
 
-    def __init__(self, template_id: str, values: dict[str, Any], lang: str = "nl") -> None:
+    def __init__(
+        self,
+        template_id: str,
+        values: dict[str, Any],
+        lang: str = "nl",
+        settings: dict[str, dict[str, Any]] | None = None,
+    ) -> None:
         self.id = template_id
         self.data = values
         self.lang = lang
+        # The method's tables that are not templates (``[swim_drills]``, #155).
+        self.settings = settings or {}
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.data.get(key, default)

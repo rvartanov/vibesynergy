@@ -113,6 +113,15 @@ Het blok hieronder is TOML, één tabel per sjabloon (de id uit de catalogus):
   en Stryd (vijf vermogenszones als % van Critical Power). Ook deze tabel komt alleen uit dit
   artikel: zonder haar of zonder `power_pct` geeft de looptest geen vermogensdrempel en zijn
   er geen loopvermogenszones.
+- `[swim_drills]` (#155): de techniekzwemsessie (`swim_technique`). `foci` is de rotatie, één
+  focus per ISO-week in die volgorde; `equipment` het materiaal van de atleet; `easy` hoe de
+  100's gaan als het materiaal van hun manier ontbreekt; `intro` de tekst bovenaan de
+  training (`{focus}` wordt de naam van de focus) en `drills_label` het kopje boven de uitleg.
+  Per focus staat in `[swim_drills.focus.<id>]` de `name`, de `hundred` (tekst en materiaal)
+  en de lijst `drills`: per drill de `cue` voor het horloge, het `equipment` dat hij nodig
+  heeft, de `plain` cue zonder dat materiaal en de uitleg `how`. Hoe vaak elke drill achter
+  elkaar komt, staat in `drill.cue_repeat` van `[swim_technique.steps]`. Een focus of waarde die
+  ontbreekt of niet klopt, komt uit de meegeleverde basiswaarden en wordt gemeld.
 - Mobiliteit, core en stabiliteit en de tabellen voor vaste momenten komen **alleen** uit dit
   artikel, nooit uit de meegeleverde basiswaarden: zonder de mobiliteitstabellen maakt de
   planbouwer geen mobiliteitssessies, zonder `[core]` en de `core_*`-sjablonen geen
@@ -341,6 +350,159 @@ pace_zone = { 1 = "easy", 2 = "moderate", 3 = "hard" }
 # wordt op het horloge een herstelstap, geen looptempo. Een woord telt als begin van een
 # woord in de tekst van de stap.
 easy_words = ["dl1", "dribbel", "jog", "wandel", "rust", "herstel", "uitdribbel", "walk", "easy"]
+
+[swim_drills]
+# De techniekzwemsessie (`swim_technique`): welke drills in welke volgorde per weekfocus, met welk
+# materiaal (#155). Eén focus per ISO-week, de rotatie loopt in de volgorde van `foci`. Per
+# focus de drills (elke drill `cue_repeat` keer achter elkaar, zie [swim_technique.steps]) en
+# één manier om de 100's te zwemmen. Een drill waarvan het materiaal ontbreekt, valt terug op
+# `plain`. De cue is kort, want hij staat op het horloge; `how` is de uitleg in de beschrijving.
+# Waarom en bronnen: swim-technique-drills.
+foci = ["balance", "catch", "open_water", "breathing", "length"]
+equipment = ["pull_buoy", "kickboard", "fins", "snorkel", "paddles"]   # de tas van de atleet
+easy = { nl = "Rustig", en = "Easy" }   # de 100's als het materiaal ontbreekt
+drills_label = { nl = "Drills:", en = "Drills:" }
+intro = { nl = "Techniek, focus deze week: {focus}. Per drill 2x50; daarna de 100's rustig en pas toe wat je voelde. Licht = RPE 3-4, Middel = RPE 5-6.", en = "Technique, this week's focus: {focus}. Each drill 2x50; then the 100s easy, applying what you felt. Easy = RPE 3-4, Moderate = RPE 5-6." }   # {focus} wordt de naam van de focus
+
+[swim_drills.focus.balance]
+name = { nl = "balans en rotatie", en = "balance and rotation" }
+hundred = { nl = "Rustig · rotatie", en = "Easy · rotation", equipment = [] }
+
+[[swim_drills.focus.balance.drills]]
+cue = { nl = "Superman · snorkel", en = "Superman · snorkel" }
+equipment = ["snorkel"]
+plain = { nl = "Superman glijden", en = "Superman glide" }
+how = { nl = "Op je buik, beide armen gestrekt vooruit, gezicht naar beneden. Rustig trappen; hoofd laag, borst iets omlaag, heupen hoog.", en = "On your front, both arms forward, face down. Kick easy; head low, chest slightly down, hips high." }
+
+[[swim_drills.focus.balance.drills]]
+cue = { nl = "Zijkick · zoomers", en = "Side kick · fins" }
+equipment = ["fins"]
+plain = { nl = "Zijkick", en = "Side kick" }
+how = { nl = "Op je zij, onderste arm vooruit, bovenste arm langs je lichaam. Trap rustig; draai alleen je hoofd mee om te ademen.", en = "On your side, lower arm forward, top arm along your body. Kick easy; turn only your head to breathe." }
+
+[[swim_drills.focus.balance.drills]]
+cue = { nl = "6-1-6 · zoomers", en = "6-1-6 · fins" }
+equipment = ["fins"]
+plain = { nl = "6-1-6", en = "6-1-6" }
+how = { nl = "6 trappen op je zij, één slag naar de andere zij, weer 6 trappen. Draai je hele lijf in één keer, vanuit de heup.", en = "6 kicks on your side, one stroke to the other side, 6 kicks again. Rotate your whole body at once, from the hips." }
+
+[[swim_drills.focus.balance.drills]]
+cue = { nl = "Rotatie · boei", en = "Rotation · buoy" }
+equipment = ["pull_buoy"]
+plain = { nl = "Rotatie, 3 slagen", en = "Rotation, 3 strokes" }
+how = { nl = "Gewoon zwemmen met de boei tussen je benen; voel bij elke slag je schouder en heup samen naar boven draaien.", en = "Swim normally with the buoy between your legs; feel shoulder and hip roll up together on each stroke." }
+
+[swim_drills.focus.catch]
+name = { nl = "catch en trek", en = "catch and pull" }
+hundred = { nl = "Rustig · vroege grip", en = "Easy · early catch", equipment = [] }
+
+[[swim_drills.focus.catch.drills]]
+cue = { nl = "Vuist / open hand", en = "Fist / open hand" }
+equipment = []
+plain = { nl = "Vuist / open hand", en = "Fist / open hand" }
+how = { nl = "25 m met gesloten vuisten, 25 m met open hand. Zoek met de vuist steun met je onderarm; voel daarna hoeveel meer water je hand pakt.", en = "25 m with closed fists, 25 m open hand. With fists, grip the water with your forearm; then feel how much more water your hand holds." }
+
+[[swim_drills.focus.catch.drills]]
+cue = { nl = "Sculling · boei", en = "Sculling · buoy" }
+equipment = ["pull_buoy"]
+plain = { nl = "Sculling", en = "Sculling" }
+how = { nl = "Boei tussen je benen, armen vooruit, handen maken kleine achtjes net onder het water. Voel de druk op je handpalmen; langzaam vooruit is genoeg.", en = "Buoy between your legs, arms forward, hands make small figure-eights just under the water. Feel the pressure on your palms; slow progress is fine." }
+
+[[swim_drills.focus.catch.drills]]
+cue = { nl = "Catch-up · snorkel", en = "Catch-up · snorkel" }
+equipment = ["snorkel"]
+plain = { nl = "Catch-up", en = "Catch-up" }
+how = { nl = "Eén arm blijft voor gestrekt tot de andere hand hem aantikt. Zet je hand ver voor in en pak het water vroeg, met de elleboog hoog.", en = "One arm stays forward until the other hand touches it. Enter far forward and catch early, elbow high." }
+
+[[swim_drills.focus.catch.drills]]
+cue = { nl = "Eenarmig · zoomers", en = "Single arm · fins" }
+equipment = ["fins"]
+plain = { nl = "Eenarmig", en = "Single arm" }
+how = { nl = "Eén arm zwemt, de andere ligt vooruit. Per 25 m wisselen. Adem naar de kant van de stilliggende arm; let op een lange, rustige trek.", en = "One arm swims, the other stays forward; switch every 25 m. Breathe to the side of the still arm; make each pull long and calm." }
+
+[swim_drills.focus.open_water]
+name = { nl = "buitenzwemmen", en = "open water" }
+hundred = { nl = "Kijken elke 9", en = "Sight every 9", equipment = [] }
+
+[[swim_drills.focus.open_water.drills]]
+cue = { nl = "Kijken elke 6", en = "Sight every 6" }
+equipment = []
+plain = { nl = "Kijken elke 6", en = "Sight every 6" }
+how = { nl = "Elke 6 slagen kort vooruit kijken: ogen net boven water (krokodillenogen), dan opzij ademen. Hoofd zo laag mogelijk houden.", en = "Every 6 strokes look forward briefly: eyes just above water (crocodile eyes), then breathe to the side. Keep the head as low as you can." }
+
+[[swim_drills.focus.open_water.drills]]
+cue = { nl = "Tarzan 25 / crawl 25", en = "Tarzan 25 / crawl 25" }
+equipment = []
+plain = { nl = "Tarzan 25 / crawl 25", en = "Tarzan 25 / crawl 25" }
+how = { nl = "25 m crawl met het hoofd boven water en kijkend vooruit (sterke beenslag), dan 25 m gewone crawl. Goed voor oriënteren en drukte bij de start.", en = "25 m front crawl with your head up, looking ahead (strong kick), then 25 m normal crawl. Good for sighting and a busy start." }
+
+[[swim_drills.focus.open_water.drills]]
+cue = { nl = "Start diep water", en = "Deep-water start" }
+equipment = []
+plain = { nl = "Start diep water", en = "Deep-water start" }
+how = { nl = "Begin elke 50 vanuit stil liggen in het diepe, zonder afzet: 6-8 snelle slagen om op gang te komen, dan rustig door.", en = "Start each 50 from still in deep water, no push-off: 6-8 quick strokes to get going, then settle." }
+
+[[swim_drills.focus.open_water.drills]]
+cue = { nl = "Keren zonder muur", en = "Turn without wall" }
+equipment = []
+plain = { nl = "Keren zonder muur", en = "Turn without wall" }
+how = { nl = "Keer halverwege en aan het eind zonder de muur te raken, zoals rond een boei: korte draai op je rug of zij en direct doorzwemmen.", en = "Turn midway and at the end without touching the wall, as round a buoy: a short roll on your back or side and swim straight on." }
+
+[swim_drills.focus.breathing]
+name = { nl = "ademhaling", en = "breathing" }
+hundred = { nl = "Rustig · ademen 3", en = "Easy · breathe 3", equipment = [] }
+
+[[swim_drills.focus.breathing.drills]]
+cue = { nl = "Ademen 3-5-7", en = "Breathe 3-5-7" }
+equipment = []
+plain = { nl = "Ademen 3-5-7", en = "Breathe 3-5-7" }
+how = { nl = "Per 25 m: adem om de 3, dan om de 5 slagen (of 7 als het lukt). Blaas rustig en volledig uit onder water.", en = "Per 25 m: breathe every 3, then every 5 strokes (or 7 if you can). Exhale calmly and fully under water." }
+
+[[swim_drills.focus.breathing.drills]]
+cue = { nl = "Bilateraal 3", en = "Bilateral 3" }
+equipment = []
+plain = { nl = "Bilateraal 3", en = "Bilateral 3" }
+how = { nl = "Adem steeds om de 3 slagen, dus om en om links en rechts. Eén oog blijft in het water; niet optillen.", en = "Breathe every 3 strokes, so left and right in turn. One eye stays in the water; do not lift." }
+
+[[swim_drills.focus.breathing.drills]]
+cue = { nl = "Uitademen · snorkel", en = "Exhale · snorkel" }
+equipment = ["snorkel"]
+plain = { nl = "Bubbels uitademen", en = "Bubble exhale" }
+how = { nl = "Met snorkel: adem continu uit door je neus onder water en adem in door de snorkel. Ontspan je nek en schouders.", en = "With the snorkel: exhale steadily through your nose under water and inhale through the snorkel. Relax neck and shoulders." }
+
+[[swim_drills.focus.breathing.drills]]
+cue = { nl = "Kick plank · ademen", en = "Board kick · breathe" }
+equipment = ["kickboard"]
+plain = { nl = "Benen, ademen opzij", en = "Kick, breathe side" }
+how = { nl = "Plank in één hand vooruit, op je zij trappen; draai je hoofd om opzij te ademen en terug naar het water.", en = "Board in one hand forward, kick on your side; turn your head to breathe to the side and back into the water." }
+
+[swim_drills.focus.length]
+name = { nl = "slaglengte", en = "stroke length" }
+hundred = { nl = "Pull · boei", en = "Pull · buoy", equipment = ["pull_buoy"] }
+
+[[swim_drills.focus.length.drills]]
+cue = { nl = "Slagen tellen", en = "Count strokes" }
+equipment = []
+plain = { nl = "Slagen tellen", en = "Count strokes" }
+how = { nl = "Tel je slagen per 25 m. Probeer bij de tweede 25 er één minder te maken, zonder langzamer te gaan.", en = "Count your strokes per 25 m. On the second 25 try one fewer, without going slower." }
+
+[[swim_drills.focus.length.drills]]
+cue = { nl = "Catch-up · zoomers", en = "Catch-up · fins" }
+equipment = ["fins"]
+plain = { nl = "Catch-up", en = "Catch-up" }
+how = { nl = "Eén arm blijft voor gestrekt tot de andere hand hem aantikt. Zet je hand ver voor in en pak het water vroeg, met de elleboog hoog.", en = "One arm stays forward until the other hand touches it. Enter far forward and catch early, elbow high." }
+
+[[swim_drills.focus.length.drills]]
+cue = { nl = "Glijfase lang", en = "Long glide" }
+equipment = []
+plain = { nl = "Glijfase lang", en = "Long glide" }
+how = { nl = "Laat na elke slag je voorste arm even gestrekt liggen en glijd; begin de trek pas als de andere hand bijna vooraan is.", en = "After each stroke let the front arm stay stretched and glide; start the pull only when the other hand is almost forward." }
+
+[[swim_drills.focus.length.drills]]
+cue = { nl = "Pull · boei+paddles", en = "Pull · buoy+paddles" }
+equipment = ["pull_buoy", "paddles"]
+plain = { nl = "Pull", en = "Pull" }
+how = { nl = "Boei tussen je benen (en paddles als je schouders goed voelen). Lange trek tot langs je heup, rustig tempo.", en = "Buoy between your legs (and paddles if your shoulders feel fine). Long pull to your hip, easy pace." }
 
 [run_power]
 # Loopvermogen (#327): zone 1-5 als % van de drempel uit de looptest. Interpretatie van

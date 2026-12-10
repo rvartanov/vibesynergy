@@ -142,8 +142,9 @@ def _swim_technique(v: Values, drills: int, sets: int, week: int) -> Steps:
     ``cue_repeat`` times in a row, by name."""
     from vibesynergy.query import swim_drills
 
-    focus = swim_drills.focus_for_week(int(week))
-    cues = swim_drills.drill_cues(focus)
+    plan = v.settings[workout_method.SWIM_DRILLS]
+    focus = swim_drills.focus_for_week(plan, int(week))
+    cues = swim_drills.drill_cues(plan, focus)
     each = v.entry("drill").get("cue_repeat") or 1
     pairs = []
     for i in range(int(drills)):
@@ -157,7 +158,7 @@ def _swim_technique(v: Values, drills: int, sets: int, week: int) -> Steps:
         _repeat(
             sets,
             [
-                v.step("hundred", "work", cue=swim_drills.hundred_cue(focus)),
+                v.step("hundred", "work", cue=swim_drills.hundred_cue(plan, focus)),
                 v.step("hundred_rest", "rest"),
             ],
         ),
@@ -403,7 +404,7 @@ def sized(
     if found is None or scale is None:
         return dict(params)
     name, low, high = scale
-    v = Values(found.id, method.values(found.id), "nl")
+    v = Values(found.id, method.values(found.id), "nl", method.settings)
     known = {**(v.get("params") or {}), **params}
     best = low
     for n in range(low, high + 1):
@@ -453,7 +454,7 @@ def catalogue(lang: str = "nl", method: Method | None = None) -> list[dict[str, 
     for t in (*TEMPLATES, *extra):
         if not method.has(t.id):
             continue  # a mobility or core template the KB does not have yet (#126, #250)
-        v = Values(t.id, method.values(t.id), lang)
+        v = Values(t.id, method.values(t.id), lang, method.settings)
         params = dict(v.get("params") or {})
         out.append(
             {
@@ -516,7 +517,7 @@ def render(
             raise EmptiedByLimits(found.id, changed)
         if changed:
             data = {**data, "exercises": kept}
-    v = Values(found.id, data, lang)
+    v = Values(found.id, data, lang, method.settings)
     known = dict(v.get("params") or {})
     unknown = set(params) - set(known)
     if unknown:
@@ -581,7 +582,8 @@ def render(
     if found.id == "swim_technique":  # the week's drill focus explained
         from vibesynergy.query import swim_drills
 
-        intro = swim_drills.intro(swim_drills.focus_for_week(int(values["week"])), lang)
+        plan = method.settings[workout_method.SWIM_DRILLS]
+        intro = swim_drills.intro(plan, swim_drills.focus_for_week(plan, int(values["week"])), lang)
     # The gear its steps name, as the first line of its notes (#112).
     intro = gear_line.add(intro, steps, found.sport, lang)
     workout = Workout(steps=steps, intro=intro)

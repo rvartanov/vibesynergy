@@ -13,6 +13,7 @@ The short "What changed" the portal shows after an update is in
 
 ## Unreleased
 
+- The swim technique session's drill rotation (which drills, in which order, with which equipment, and the intro text) now comes from the knowledge base, as `[swim_drills]` in the workout method, instead of from code; the shipped values are unchanged, so your sessions look the same. A value that is missing or wrong falls back to the shipped one and is reported in the workout's method stamp and the knowledge-base lint. An installation whose workout method you edited keeps working on the shipped rotation until the article gets the new table (propose it with `vibesynergy_kb_propose_change`) (#155).
 - Every shipped knowledge-base article now says what it is used for: the article page shows a collapsed "Used for" near the top (which part of VibeSynergy reads the article and what it decides there), and a repository check keeps it from going stale.
 - `vibesynergy db upgrade` (so also `update` and the container start) now brings new and changed shipped knowledge-base articles to an existing install when you have not edited them; edited articles stay as they are until `vibesynergy kb sync`. The `event-kinds` article gives "Training geven" the load estimate moderate, like a group training (part of #451).
 - The week's planned hours now agree: the week bar and the total row of "plan against done" use one rule (week targets without optional sessions, else the required sessions), also in the month's Overview (#424).
