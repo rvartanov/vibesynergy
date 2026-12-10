@@ -96,6 +96,17 @@ export async function post(path, body = {}) {
   return reply;
 }
 
+// Replaces a stored value; same header as post.
+export async function put(path, body = {}) {
+  return call("PUT", url(path), () =>
+    fetch(url(path), {
+      method: "PUT",
+      headers: { "content-type": "application/json", "x-vibesynergy": "portal" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
 // The login's own API (/auth/…, outside api/): the same failure log (for a bug report)
 // and error messages as every other call.
 export async function auth(method, path, body) {
