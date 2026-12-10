@@ -86,8 +86,9 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
         "read": ("/planning", "/training", "/power_curve", "/pace_curve", "/races", "/plan/season")
     },
     "plan": {"read": ("/planning", "/races", "/plan/season")},
-    "sleep": {"read": ("/sleep",)},
-    "recovery": {"read": ("/recovery",)},
+    # One page since Recovery and Sleep merged (#462); older links name either.
+    "sleep": {"read": ("/sleep", "/recovery")},
+    "recovery": {"read": ("/recovery", "/sleep")},
     "injuries": {
         "read": ("/injuries",),
         # Limits (#332) with the complaints: a link with write access writes them too, and
@@ -162,7 +163,6 @@ CHOICES = (
     "gear",
     "recovery",
     "injuries",
-    "sleep",
     "body",
     "metrics",
     "correlations",
