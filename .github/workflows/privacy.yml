@@ -1,0 +1,37 @@
+# Privacy check (ONE, 10-12-2026): fails a pull request whose added lines contain
+# Robert's real private identifiers (tailnet name, home network, private e-mail, ...).
+# The patterns live in the repository secret PRIVACY_PATTERNS (one extended regex per
+# line), never in the repo. The log only names files, never the matching text.
+name: privacy
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Added lines hold no private identifiers
+        env:
+          PATTERNS: ${{ secrets.PRIVACY_PATTERNS }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PATTERNS}" ]; then
+            echo "::warning::Secret PRIVACY_PATTERNS is not available (not set yet, or a Dependabot/fork PR); check skipped."; exit 0
+          fi
+          p="${RUNNER_TEMP}/patterns"; printf '%s\n' "${PATTERNS}" | sed '/^$/d' > "$p"
+          bad=0
+          while IFS= read -r f; do
+            n=$(git diff -U0 "${BASE}...HEAD" -- "$f" | grep '^+' | grep -v '^+++' | grep -ciEf "$p" || true)
+            if [ "${n:-0}" -gt 0 ]; then
+              echo "::error file=$f::Added lines contain private data (text hidden). Use a made-up example."; bad=1
+            fi
+          done < <(git diff --name-only --diff-filter=AM "${BASE}...HEAD")
+          [ "$bad" = 0 ] && echo "No private identifiers in added lines."
+          exit "$bad"
