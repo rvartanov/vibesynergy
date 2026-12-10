@@ -26,7 +26,7 @@ from vibesynergy.store.schema import audit_log
 STORE = "coach_runner"
 SETTINGS_DOC = "settings"
 KEY_DOC = "api_key"
-# AI providers, in the order and with the names of the owner's AI list (shared standard 1j,
+# AI providers, in the order and with the names of the maintainer's AI list (shared standard 1j,
 # 07-12-2026): Anthropic (Claude), OpenAI, Google (Gemini), xAI (Grok), OpenRouter and a
 # local server. Anthropic speaks its Messages API; the others the OpenAI format (Google
 # through its OpenAI-compatible endpoint). A key per provider, in this store; the local

@@ -17,7 +17,7 @@ athlete by hand, at any revision.
   ``likely a problem`` or ``worth a look``.
 
 Nothing here blocks, refuses or changes a plan: the AI coach weighs the findings with the
-athlete and the context (owner's principle in #382: the app coaches, it does not police).
+athlete and the context (maintainer's principle in #382: the app coaches, it does not police).
 """
 
 from __future__ import annotations

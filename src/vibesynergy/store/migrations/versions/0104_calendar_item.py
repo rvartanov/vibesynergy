@@ -1,6 +1,6 @@
 """One model for calendar items, phase d1: ``race`` becomes ``calendar_item`` (#424).
 
-The storage step of "one model for calendar items" (the owner's decision of 08-12-2026):
+The storage step of "one model for calendar items" (the maintainer's decision of 08-12-2026):
 
 - **Rename.** Table ``race`` is now ``calendar_item``, with the same rows and ids (nothing is
   copied); its indexes follow the new name (``ix_calendar_item_date``,
