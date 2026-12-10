@@ -185,7 +185,15 @@ def register(kit: ToolKit) -> None:
         where, found (en and nl), check, severity ("likely a problem" or "worth a look") and
         rests_on (the knowledge-base rule or the athlete's setting). not_checked lists what
         did not run and why; left_out the items that moved into the past (not checked, not
-        submitted)."""
+        submitted).
+
+        Each finding also has a key, a status (open, accepted, asked) and its reason, from
+        what you marked with vibesynergy_plan_concept_mark. fixed counts findings you marked
+        fixed that are gone. verdict says what the concept's card leads with: ready (nothing
+        open), choices (n questions for the athlete), working (a finding is still open) or,
+        once shown, needs_look. Fix what you can and check again until nothing fixable is
+        left or a round changes nothing; mark the rest and ask the athlete only real
+        conflicts or important choices."""
         return envelope(
             _call(
                 plan_concepts.check,
@@ -194,6 +202,32 @@ def register(kit: ToolKit) -> None:
                 concept_id,
                 today=today(),
                 horizon_end=_horizon_end(),
+            )
+        )
+
+    @tool(WRITE, "plan.write")
+    def vibesynergy_plan_concept_mark(
+        concept_id: int, marks: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Record what you did with findings of vibesynergy_plan_concept_check, so the
+        concept's card can lead with a verdict instead of a list. marks: {"key", "status",
+        "reason"?, "question"?} per finding (key from the check). status: "fixed" (you
+        changed the concept; a finding that still shows stays open), "accepted" (it stands:
+        a one-line reason is required, the athlete only sees it under Details) or "asked"
+        (a real conflict or important choice you put to the athlete as a question; give the
+        same question text to findings one question settles). At most 3 questions at once.
+        Marking changes nothing in the plan or the concept's items. Returns the check as it
+        stands, with the verdict. Only the concept's author or the athlete's own agent marks."""
+        return envelope(
+            _call(
+                plan_concepts.mark,
+                engine,
+                rt.settings.data_dir,
+                concept_id,
+                marks,
+                today=today(),
+                horizon_end=_horizon_end(),
+                **_who(),
             )
         )
 

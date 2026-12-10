@@ -194,6 +194,150 @@ def test_the_check_runs_on_the_concept_as_it_would_be(runtime, frozen) -> None:
     assert day.isoformat() not in {f["where"].get("date") for f in stored["findings"]}
 
 
+def _flawed(call: Any) -> tuple[int, dict[str, Any]]:
+    """A concept with one fixable flaw: a run named 60' whose steps take 30'."""
+    ident = _open(call)
+    call(
+        "vibesynergy_plan_concept_write",
+        concept_id=ident,
+        sessions=[{**RUN, "date": (MONDAY + timedelta(days=2)).isoformat()}],
+    )
+    found = call("vibesynergy_plan_concept_check", concept_id=ident)
+    return ident, next(f for f in found["findings"] if f["id"] == "workout.adds_up")
+
+
+def test_a_fixable_finding_gets_fixed_and_the_verdict_follows(runtime, frozen) -> None:
+    call = _mcp(runtime)
+    _plan(runtime)
+    ident, flaw = _flawed(call)
+    # Nothing marked: the finding is open, so the concept is still being worked on.
+    first = call("vibesynergy_plan_concept_check", concept_id=ident)
+    assert flaw["status"] == "open" and first["verdict"]["state"] == "working"
+    assert first["verdict"]["open"] >= 1
+    # The AI coach fixes the session (60 minutes of steps) and marks it fixed.
+    call(
+        "vibesynergy_plan_concept_mark",
+        concept_id=ident,
+        marks=[{"key": flaw["key"], "status": "fixed"}],
+    )
+    call(
+        "vibesynergy_plan_concept_write",
+        concept_id=ident,
+        sessions=[
+            {
+                **RUN,
+                "date": (MONDAY + timedelta(days=2)).isoformat(),
+                "description": "Steady.\n\nMain set\n- 60m Z2 HR",
+            }
+        ],
+    )
+    after = call("vibesynergy_plan_concept_check", concept_id=ident)
+    assert flaw["key"] not in {f["key"] for f in after["findings"]}
+    assert after["fixed"] == 1
+
+
+def test_a_fixed_mark_does_not_hide_a_finding_that_is_still_there(runtime, frozen) -> None:
+    call = _mcp(runtime)
+    _plan(runtime)
+    ident, flaw = _flawed(call)
+    call(
+        "vibesynergy_plan_concept_mark",
+        concept_id=ident,
+        marks=[{"key": flaw["key"], "status": "fixed"}],
+    )
+    again = call("vibesynergy_plan_concept_check", concept_id=ident)
+    still = next(f for f in again["findings"] if f["key"] == flaw["key"])
+    assert still["status"] == "open" and again["verdict"]["state"] == "working"
+
+
+def test_accepted_with_a_reason_and_asked_findings_make_the_verdict(runtime, frozen) -> None:
+    call = _mcp(runtime)
+    _plan(runtime)
+    ident, flaw = _flawed(call)
+    others = [f for f in call("vibesynergy_plan_concept_check", concept_id=ident)["findings"]]
+    marks = [
+        {"key": f["key"], "status": "accepted", "reason": "It stands, made-up reason."}
+        for f in others
+        if f["key"] != flaw["key"]
+    ]
+    # Accepting needs a reason.
+    said = call(
+        "vibesynergy_plan_concept_mark",
+        concept_id=ident,
+        marks=[{"key": flaw["key"], "status": "accepted"}],
+        error=True,
+    )
+    assert "reason" in said
+    done = call(
+        "vibesynergy_plan_concept_mark",
+        concept_id=ident,
+        marks=[
+            *marks,
+            {"key": flaw["key"], "status": "asked", "question": "Keep the run at 30 or 60?"},
+        ],
+    )
+    assert done["verdict"] == {"state": "choices", "choices": 1}
+    asked = next(f for f in done["findings"] if f["key"] == flaw["key"])
+    assert asked["status"] == "asked" and asked["question"].startswith("Keep the run")
+    # Once shown, the same marks lead with the choices; an unhandled finding needs a look.
+    assert plan_concepts.verdict(done["findings"], shown=True)["state"] == "choices"
+    open_one = [{**asked, "status": "open"}]
+    shown = plan_concepts.verdict(open_one, shown=True)
+    assert shown["state"] == "needs_look" and shown["reasons"][0]["en"]
+    assert plan_concepts.verdict([], shown=True) == {"state": "ready", "choices": 0}
+
+
+def test_at_most_three_questions_and_only_known_findings(runtime, frozen, monkeypatch) -> None:
+    call = _mcp(runtime)
+    _plan(runtime)
+    ident, _flaw = _flawed(call)
+    said = call(
+        "vibesynergy_plan_concept_mark",
+        concept_id=ident,
+        marks=[{"key": "nope", "status": "asked"}],
+        error=True,
+    )
+    assert "no open finding" in said
+    fake = plan_concepts._annotate(
+        [{"id": f"check.{n}", "where": {"week": n}} for n in range(5)], {}
+    )
+    assert len({f["key"] for f in fake}) == 5
+    monkeypatch.setattr(plan_concepts, "check", lambda *a, **k: {"findings": fake})
+    ask = [{"key": f["key"], "status": "asked", "question": f"Q{n}"} for n, f in enumerate(fake)]
+    with pytest.raises(plan_concepts.ConceptError, match="at most 3 questions"):
+        plan_concepts.mark(
+            runtime.engine,
+            None,
+            ident,
+            ask[:4],
+            today=TODAY,
+            horizon_end=TODAY + timedelta(days=90),
+        )
+
+
+def test_marks_change_neither_the_version_nor_the_plan(runtime, frozen) -> None:
+    call = _mcp(runtime)
+    _plan(runtime)
+    ident, flaw = _flawed(call)
+    before = plan_concepts.version(plan_concepts.get(runtime.engine, ident))
+    planned, versions = _planned(runtime), _versions(runtime)
+    call(
+        "vibesynergy_plan_concept_mark",
+        concept_id=ident,
+        marks=[{"key": flaw["key"], "status": "asked", "question": "Which?"}],
+    )
+    assert plan_concepts.version(plan_concepts.get(runtime.engine, ident)) == before
+    assert _planned(runtime) == planned and _versions(runtime) == versions
+    other = _mcp(runtime, "advisory", client="oa-other")
+    said = other(
+        "vibesynergy_plan_concept_mark",
+        concept_id=ident,
+        marks=[{"key": flaw["key"], "status": "fixed"}],
+        error=True,
+    )
+    assert "another AI session" in said
+
+
 def test_submit_is_one_revision_with_undo_and_marks_the_concept(runtime, frozen) -> None:
     call = _mcp(runtime)
     _plan(runtime)

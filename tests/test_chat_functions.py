@@ -165,6 +165,7 @@ def test_the_plan_function_adds_only_its_pinned_concept_tools(rt):
     assert {
         "vibesynergy_plan_concept_open",
         "vibesynergy_plan_concept_write",
+        "vibesynergy_plan_concept_mark",
         "vibesynergy_plan_concept_discard",
     } == functions.PLAN_TOOLS
     assert functions.PLAN_TOOLS.isdisjoint(chat.CHAT_TOOLS)
@@ -557,6 +558,64 @@ def test_the_coach_starts_the_function_and_asks_only_what_it_needs(rt):
     ended = FakeModel(tool_use("chat_function_end", {}, 1), said("Goed, dan niet."))
     chat.send(rt, "Laat maar", None, client=ended, background=False)
     assert chat_q.active_function(chat_q.main_session(rt.engine)) is None
+
+
+def test_the_coach_asks_a_real_choice_as_questions_not_as_a_list(rt):
+    """A real choice comes as short questions with options (at most three at once, malformed
+    ones left out), shown under the answer; the turn ends there."""
+    enable(rt)
+    questions = [
+        {"question": f"Made-up question {n}?", "options": ["7 days", "10 days"]} for n in range(5)
+    ] + [{"question": "No options", "options": ["only one"]}, "junk"]
+    model = FakeModel(
+        tool_use("chat_function_start", {"function": "plan", "questions": questions}, 1),
+        said("Eén keuze voor je."),
+    )
+    _, answer = chat.send(rt, "Maak een schema voor mij", None, client=model, background=False)
+    answer = chat_q.get_message(rt.engine, answer["id"])
+    form = answer["tools"][0]["form"]
+    assert form["function"] == "plan" and form["fields"] == []
+    assert [q["question"] for q in form["questions"]] == [
+        "Made-up question 0?",
+        "Made-up question 1?",
+        "Made-up question 2?",
+    ]
+    assert form["questions"][0] == {
+        "question": "Made-up question 0?",
+        "options": ["7 days", "10 days"],
+        "many": False,
+    }
+
+
+def test_the_card_leads_with_a_verdict_and_keeps_findings_apart(rt):
+    enable(rt)
+    send_form(rt, FakeModel(*build_script(rt)))
+    concept_id = last_concept(rt)
+    card = portal(rt).get(f"/api/chat/concepts/{concept_id}").json()["data"]["concept"]
+    verdict = card["verdict"]
+    open_findings = [f for f in card["findings"] if f["status"] == "open"]
+    assert verdict["state"] == ("needs_look" if open_findings else "ready")
+    # Marking every finding asked (one question) turns the verdict into one choice.
+    checked = plan_concepts.check(
+        rt.engine, rt.settings.data_dir, concept_id, today=DAY, horizon_end=DAY + timedelta(days=90)
+    )
+    plan_concepts.mark(
+        rt.engine,
+        rt.settings.data_dir,
+        concept_id,
+        [
+            {"key": f["key"], "status": "asked", "question": "Which one?"}
+            for f in checked["findings"]
+        ],
+        today=DAY,
+        horizon_end=DAY + timedelta(days=90),
+    )
+    card = portal(rt).get(f"/api/chat/concepts/{concept_id}").json()["data"]["concept"]
+    if checked["findings"]:
+        assert card["verdict"] == {"state": "choices", "choices": 1}
+    else:
+        assert card["verdict"] == {"state": "ready", "choices": 0}
+    assert all(f["status"] in ("asked", "open") for f in card["findings"])
 
 
 def test_while_active_concepts_open_on_the_athletes_message_only(rt):

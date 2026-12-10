@@ -3,10 +3,11 @@ the preview card of a concept, and the athlete's two answers to it.
 
 - ``concept_card``: the concept as the athlete reads it in the chat, built from the
   concept's preview and check (``plan_concepts``): per week the phase, kind, hours and the
-  sessions per sport, what changes against the present plan, the open findings in plain
+  sessions per sport, what changes against the present plan, the verdict (``ready``, the
+  choices for him, or what needs his look; #465) with the findings behind it in plain
   words, what moved into the past and is left out, what changed in the plan since the
-  concept was opened, and what the build cost so far. After it was applied: its revision and
-  whether that was undone.
+  concept was opened, and what the build cost so far. After it was applied: its revision
+  and whether that was undone.
 - ``apply``: **Doorvoeren**. The athlete applies the concept himself, through the portal's
   own authenticated route (never through the model): one plan revision with its entry,
   notice, undo and room for a comment (``plan_concepts.submit`` as his own act, so
@@ -276,12 +277,19 @@ def concept_card(
         )
         findings = checked.get("findings") or []
         card["findings"] = [
-            {"found": f.get("found"), "severity": f.get("severity"), "where": f.get("where")}
+            {
+                k: f.get(k)
+                for k in ("found", "severity", "where", "status", "reason")
+                if f.get(k) is not None
+            }
             for f in findings[:MAX_FINDINGS]
         ]
         card["more_findings"] = max(0, len(findings) - MAX_FINDINGS)
+        # What the card leads with (#465): the verdict, never the list of findings.
+        card["verdict"] = plan_concepts.verdict(findings, shown=True)
     except (LookupError, ValueError):
         card["findings"] = None  # the checks did not run: the card says nothing about them
+        card["verdict"] = {"state": plan_concepts.NEEDS_LOOK, "choices": 0, "unchecked": True}
     return card
 
 

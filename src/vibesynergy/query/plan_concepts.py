@@ -1175,12 +1175,128 @@ def check(
         plan_id=found["plan_id"],
         new_plan=_new_plan(engine, found),
     )
+    marks = (found.get("result") or {}).get("marks") or {}
+    findings = _annotate(out.get("findings") or [], marks)
+    keys = {f["key"] for f in findings}
+    gone = sum(1 for key, m in marks.items() if m.get("status") == FIXED and key not in keys)
     return {
         "concept_id": int(concept_id),
         "counts_changed": diff["counts"],
         "left_out": inputs["left_out"],
         **out,
+        "findings": findings,
+        "fixed": gone,
+        "verdict": verdict(findings),
     }
+
+
+# --- what the AI coach did with each finding, and the verdict (#465) --------------------------
+#
+# A finding gets a ``key`` (its check and place). The AI coach marks what it did with it:
+# ``fixed`` (the concept was changed; a finding that still shows stays open), ``accepted``
+# (it stands, with a one-line reason) or ``asked`` (a real choice for the athlete, asked as a
+# question). The marks live in the concept's ``result`` JSON, never in its version: marking
+# changes nothing the athlete would see in the plan. The verdict is derived from them and
+# decides nothing: it only tells the card what to lead with.
+OPEN_FINDING, FIXED, ACCEPTED, ASKED = "open", "fixed", "accepted", "asked"
+MARK_STATUSES = (FIXED, ACCEPTED, ASKED)
+MAX_QUESTIONS = 3  # real choices for the athlete at once, so the chat stays short
+REASON_LIMIT = 300
+READY, CHOICES, WORKING, NEEDS_LOOK = "ready", "choices", "working", "needs_look"
+
+
+def finding_key(finding: dict[str, Any]) -> str:
+    """A short stable key of a finding: its check and where it is."""
+    import hashlib
+    import json
+
+    body = json.dumps([finding.get("id"), finding.get("where")], sort_keys=True, default=str)
+    return hashlib.sha256(body.encode()).hexdigest()[:10]
+
+
+def _annotate(findings: list[dict[str, Any]], marks: dict[str, Any]) -> list[dict[str, Any]]:
+    out = []
+    for f in findings:
+        key = finding_key(f)
+        mark = marks.get(key) or {}
+        status = mark.get("status") if mark.get("status") in (ACCEPTED, ASKED) else OPEN_FINDING
+        item = {**f, "key": key, "status": status}
+        for field in ("reason", "question"):
+            if status != OPEN_FINDING and mark.get(field):
+                item[field] = mark[field]
+        out.append(item)
+    return out
+
+
+def verdict(findings: list[dict[str, Any]] | None, *, shown: bool = False) -> dict[str, Any]:
+    """What the concept's card leads with, from the findings as ``check`` marks them:
+    ``ready`` (nothing open), ``choices`` (``choices``: the questions for the athlete) or,
+    while a finding is still open, ``working`` (the AI coach is on it) or, once the concept
+    is shown (``shown``), ``needs_look`` with the open findings in ``reasons``. Code only
+    counts; it decides and blocks nothing."""
+    items = findings or []
+    open_ones = [f for f in items if f.get("status", OPEN_FINDING) == OPEN_FINDING]
+    questions = {f.get("question") or f.get("key") for f in items if f.get("status") == ASKED}
+    out: dict[str, Any] = {"state": READY, "choices": len(questions)}
+    if open_ones:
+        out["state"] = NEEDS_LOOK if shown else WORKING
+        out["reasons"] = [f.get("found") for f in open_ones[:3]]
+        out["open"] = len(open_ones)
+    elif questions:
+        out["state"] = CHOICES
+    return out
+
+
+def mark(
+    engine: Engine,
+    data_dir: Any,
+    concept_id: int,
+    marks: list[dict[str, Any]],
+    *,
+    today: date,
+    horizon_end: date,
+    author: str | None = None,
+    own: bool = True,
+) -> dict[str, Any]:
+    """Record what the AI coach did with findings: each ``{"key", "status", "reason"?,
+    "question"?}`` with status ``fixed``, ``accepted`` (a reason is required) or ``asked``
+    (``question``: the same text for findings one question settles). At most
+    ``MAX_QUESTIONS`` questions are open at once. Returns the check as it stands now."""
+    found = _open(engine, concept_id, author=author, own=own)
+    now = check(engine, data_dir, concept_id, today=today, horizon_end=horizon_end)
+    current = {f["key"] for f in now["findings"]}
+    stored = dict((found.get("result") or {}).get("marks") or {})
+    for entry in marks or []:
+        if not isinstance(entry, dict):
+            raise ConceptError("each mark is an object with key and status")
+        key, status = str(entry.get("key") or ""), entry.get("status")
+        reason = str(entry.get("reason") or "").strip()[:REASON_LIMIT]
+        question = str(entry.get("question") or "").strip()[:REASON_LIMIT]
+        if status not in MARK_STATUSES:
+            raise ConceptError(f"status is one of {', '.join(MARK_STATUSES)}")
+        if not key or (key not in current and status != FIXED):
+            raise ConceptError(f"no open finding with key {key!r}: run the check again")
+        if status == ACCEPTED and not reason:
+            raise ConceptError("accepting a finding needs a one-line reason")
+        stored[key] = {
+            k: v for k, v in {"status": status, "reason": reason, "question": question}.items() if v
+        }
+    asked = {
+        m.get("question") or key
+        for key, m in stored.items()
+        if m.get("status") == ASKED and key in current
+    }
+    if len(asked) > MAX_QUESTIONS:
+        raise ConceptError(
+            f"at most {MAX_QUESTIONS} questions at once: settle the rest yourself or ask later"
+        )
+    with engine.begin() as conn:
+        conn.execute(
+            update(plan_concept)
+            .where(plan_concept.c.id == int(concept_id), plan_concept.c.status == OPEN)
+            .values(result={**(found.get("result") or {}), "marks": stored})
+        )
+    return check(engine, data_dir, concept_id, today=today, horizon_end=horizon_end)
 
 
 def proposal_calls(changes: dict[str, list[dict[str, Any]]]) -> list[tuple[str, dict[str, Any]]]:
