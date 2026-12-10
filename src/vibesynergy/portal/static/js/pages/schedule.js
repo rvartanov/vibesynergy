@@ -5,7 +5,8 @@
 // day open; a wide screen: seven columns, all open). The month grid: each session a bar in
 // its sport's colour (solid when done, dashed when still planned) with a short title from
 // 900px wide, and below it the day you pick: the weather, what you did and what is planned,
-// with Move and Skip, and what was skipped, with Put back (session_edit.js). Month + Overview
+// each opening the item sheet (#424 phase d2: moved or skipped there), and what was
+// skipped, with Put back (session_edit.js). Month + Overview
 // is the month day by day, with the week's bar where each week starts; Today scrolls to
 // today. The calendar remembers the last view on this device; without one a phone opens on
 // the week, a wider screen on the month. The month and year in the header open a mini
@@ -14,7 +15,7 @@
 // Garmin or Open-Meteo: per outdoor session at its start and hour, and a forecast for the
 // coming days. Calendar items and races (#424 phase b) show in their kind's colour; "+"
 // (bottom right), "+ Add" in a day, or a tap on the chosen day again opens a new item sheet
-// on that day (calendar_item.js); a tap on an item opens its sheet.
+// on that day (calendar_item.js); a tap on an item opens its sheet, a workout of the plan too.
 import { summarySpan, workoutLine } from "../accordion.js";
 import { get } from "../api.js";
 import { addDays, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metresPerUnit, monthYear, number, parseDay, userDate, weekday, weekStartOf } from "../format.js";
@@ -23,10 +24,10 @@ import { sportIcon, sportKey, sportLabel } from "../symbols.js";
 import { complianceChip } from "../compliance.js";
 import { workoutHtml } from "../workout_text.js";
 import { weatherHtml } from "../weather_day.js";
-import { bindSessionEdits, sessionEditHtml, skippedHtml } from "../session_edit.js";
+import { bindSessionEdits, skippedHtml } from "../session_edit.js";
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
 import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
-import { bindWeekView, loadWeek, weekBarHtml } from "../week_view.js";
+import { bindWeekView, carriersOn, loadWeek, planItemId, weekBarHtml } from "../week_view.js";
 import { bindDaySwipe, dayViewHtml, loadDay, nowMinutes } from "../day_view.js";
 import { kindIcon } from "../calendar_icons.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
@@ -100,8 +101,12 @@ function bars(day, races, events = []) {
   const out = races.filter((r) => r.date === day.date).map((r) => ({ state: "race", sport: "other", icon: r.sport, title: r.title || t("Race") }));
   // Calendar items (#424 phase b): a bar in their kind's colour; a note is quieter (outlined,
   // with a note icon) because it does nothing to load or plan.
-  for (const e of eventsOn(day, { events })) out.push({ state: "event", kind: e.kind || "other", sport: "other", icon: e.sport, title: e.title });
+  const shown = eventsOn(day, { events });
+  for (const e of shown) out.push({ state: "event", kind: e.kind || "other", sport: "other", icon: e.sport, title: e.title });
+  // A planned session an item carries is that item, once (#424 phase d2).
+  const carriers = carriersOn(shown);
   for (const p of day.planned) {
+    if (carriers.has(p.session_id) && !(p.done || []).length) continue;
     const state = p.status === "done" || p.status === "changed" ? "done" : p.status === "missed" ? "missed" : "planned";
     const did = (p.done || [])[0];
     out.push({ state, tentative: Boolean(p.tentative), sport: sportKey(p.sport), title: p.title || did?.name || sportLabel(p.sport), seconds: did?.moving_s ?? p.planned_s, distance: did?.distance_m ?? p.distance_m });
@@ -203,12 +208,17 @@ function multisportCard(h, partsHtml) {
       ${h.id ? `<a class="sub" href="#/activity/${encodeURIComponent(h.id)}">${esc(t("Open the multisport"))}</a>` : ""}</div></li>`;
 }
 
-function plannedCard(p, edit = null) {
+// A planned session; `open` is the id that opens it in the item sheet (#424 phase d2), where
+// it is moved or skipped.
+function plannedCard(p, open = "") {
   const [tone, label] = p.tentative ? ["planned", TENTATIVE] : STATUS[p.status] || ["", ""];
   const facts = [isNum(p.planned_s) ? hoursMinutes(p.planned_s) : "", km(p.distance_m)].filter(Boolean).join(" · ");
   const details = p.description ? `<details class="collapsible sched-details" name="sched-workouts"><summary>${esc(t("Workout details"))} ${summarySpan(workoutLine(p.description))}</summary>${workoutHtml(p.description)}</details>` : "";
+  const title = open
+    ? `<button class="linkish item-open" type="button" data-item-open="${esc(open)}" aria-label="${esc(t("Open {name}", { name: p.title || "" }))}"><b>${esc(p.title || "")}</b></button>`
+    : `<b>${esc(p.title || "")}</b>`;
   return `<li class="sched-entry is-planned" data-sport="${esc(sportKey(p.sport))}"><span class="sport-icon">${sportIcon(sportKey(p.sport))}</span>
-    <div><b>${esc(p.title || "")}</b>${label ? ` <span class="chip ${tone}">${esc(t(label))}</span>` : ""}${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${details}${edit || ""}</div></li>`;
+    <div>${title}${label ? ` <span class="chip ${tone}">${esc(t(label))}</span>` : ""}${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${details}</div></li>`;
 }
 
 // What a day holds: its races and events, what was done and what is planned (with Move and
@@ -253,17 +263,20 @@ function dayBodyHtml(day, { data, canEdit = false }) {
     ...holders.map((h) => multisportCard(h, h.parts.map((id) => partCard.get(id) || "").join(""))),
     ...entries.filter(({ d }) => !inHolder.has(d.id)).map(({ d, p }) => doneCard(d, p)),
   ];
-  const editable = (p) => canEdit && data.editable && p.session_id && day.date >= data.today && p.status !== "done";
+  // Every planned session opens the item sheet (#424 phase d2); one an item of the day
+  // carries is that item, shown once.
+  const carriers = carriersOn(eventsOn(day, data));
+  const open = (p) => (canEdit ? planItemId(p, data, carriers) : "");
   // A planned brick is one holder with its ride and run, while neither is done yet.
   const brickParts = new Set();
   const brickCards = (day.planned_multisport || []).filter((b) => b.parts.every((i) => !(day.planned[i].done || []).length)).map((b) => {
     b.parts.forEach((i) => brickParts.add(i));
-    const inner = b.parts.map((i) => plannedCard(day.planned[i], editable(day.planned[i]) ? sessionEditHtml(day.planned[i].session_id, day.date, data.today) : null)).join("");
+    const inner = b.parts.map((i) => plannedCard(day.planned[i], open(day.planned[i]))).join("");
     return `<li class="sched-entry is-planned is-multisport" data-sport="brick"><span class="sport-icon">${sportIcon("brick")}</span>
       <div><details class="collapsible sched-multi" open><summary><b>${esc(b.title)}</b> <span class="sub">${esc(t("Multisport"))} · ${esc(hoursMinutes(b.planned_s))}</span></summary>
         <ul class="plain sched-list sched-parts">${inner}</ul></details></div></li>`;
   });
-  const planned = [...brickCards, ...day.planned.filter((p, i) => !brickParts.has(i) && !(p.done || []).length).map((p) => plannedCard(p, editable(p) ? sessionEditHtml(p.session_id, day.date, data.today) : null))];
+  const planned = [...brickCards, ...day.planned.filter((p, i) => !brickParts.has(i) && !(p.done || []).length && !carriers.has(p.session_id)).map((p) => plannedCard(p, open(p)))];
   // A skipped session, with Put back or why it cannot be put back (#330).
   const skipped = canEdit && data.editable ? (day.skipped || []).map((s) => skippedHtml(s)) : [];
   return `${races}
@@ -501,11 +514,6 @@ export async function render(view, { query, meta, stale }) {
       onDraw: () => {
         bindAskSteps(host);
         bindWatchRetry(host);
-      },
-    });
-    bindSessionEdits(host, {
-      skipped: () => {
-        location.hash = `${href(anchor)}&changed=${Date.now()}`;
       },
     });
     bindWeekToday(view, { today, href, anchor });
