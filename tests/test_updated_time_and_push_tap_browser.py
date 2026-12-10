@@ -160,6 +160,9 @@ def test_a_target_left_for_a_cold_start_is_opened_before_the_last_page(runtime) 
         browser = playwright.chromium.launch(executable_path=chrome, headless=True)
         page = _open(browser, base, "/#/dashboard")
 
+        # One load takes the target: a second load started on top of it (a goto to the same
+        # address is a full load in Chrome, and a reload right after it cuts that one off) can
+        # read and delete the target and be thrown away before it sets the page.
         def leave(at_ms: str) -> None:
             page.evaluate(
                 """async ([url, at]) => {
@@ -172,7 +175,6 @@ def test_a_target_left_for_a_cold_start_is_opened_before_the_last_page(runtime) 
 
         # A fresh target: the app starts on it, and reads it once.
         leave(str(int(utc_now().timestamp() * 1000)))
-        page.goto(base + "/#/dashboard", wait_until="domcontentloaded")
         page.reload(wait_until="domcontentloaded")
         page.wait_for_function(
             "() => location.hash === '#/coach/methods/evidence-recovery'", timeout=20000
@@ -185,7 +187,7 @@ def test_a_target_left_for_a_cold_start_is_opened_before_the_last_page(runtime) 
         )
         # An old one (a tap long ago) is dropped, not followed.
         leave("1000")
-        page.goto(base + "/#/dashboard", wait_until="domcontentloaded")
+        page.goto(base + "/#/dashboard", wait_until="domcontentloaded")  # a hash change only
         page.reload(wait_until="domcontentloaded")
         _started(page)  # it has read (and dropped) the old target by now
         assert page.evaluate("() => location.hash") == "#/dashboard"

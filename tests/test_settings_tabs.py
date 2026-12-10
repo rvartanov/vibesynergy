@@ -14,7 +14,14 @@ import time
 from pathlib import Path
 
 import pytest
-from browser_helpers import AXE_TAGS, axe_script, free_port, require_browser, serve
+from browser_helpers import (
+    AXE_TAGS,
+    axe_script,
+    free_port,
+    layout_settled,
+    require_browser,
+    serve,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -22,8 +29,9 @@ TABS = ("sources", "sync", "alerts", "sharing", "account", "system")
 # System is long by design; the athlete tabs stay short on a phone. Coach settings holds one
 # folded line per harness task, so it grows with the task list. Sources holds one card per
 # data source (Garmin, Strava, Withings, intervals.icu, RunSynergy, calendar, files), so it
-# grows with the sources.
-LONG_TABS = ("system", "coach-settings", "sources")
+# grows with the sources. Sharing holds four cards (coach apps, personal tokens, share links
+# and the log), one row per app, token and link.
+LONG_TABS = ("system", "coach-settings", "sources", "sharing")
 # Old tab addresses keep working; Coaching moved to the Coach page, its notes
 # and what to remember to Coach → Memory.
 NOTES_STATUS = '[data-coach-kind="policy"] [data-status]'
@@ -217,18 +225,26 @@ def _visit(browser, base: str, axe: str, findings: list[dict]) -> None:
         ]
         for tab, path in pages:
             label = f"{width} {tab}"
+            # A tab of the same page is drawn in place of the last one, and until then the
+            # last one stays on screen with its heading: mark it, and wait for it to go.
+            page.evaluate(
+                """() => document.querySelectorAll('#view *').forEach(
+                  (el) => el.setAttribute('data-previous-page', ''))"""
+            )
             page.goto(f"{base}/#/{path}", wait_until="domcontentloaded")
             if not _poll(
                 page,
                 """() => {
                   const view = document.querySelector('#view');
                   const heading = view && view.querySelector('h1');
-                  if (!heading) return false;
+                  if (!heading || view.querySelector('[data-previous-page]')) return false;
                   return !/Loading…|Laden…/.test(view.innerText || '');
                 }""",
             ):
                 findings.append({"where": label, "missing": "settled settings page"})
                 continue
+            page.wait_for_load_state("networkidle")
+            layout_settled(page, width)
             if tab == "sources" and not _poll(
                 page,
                 """() => Boolean(document.querySelector('[data-caldav] h2, #caldav-title'))""",

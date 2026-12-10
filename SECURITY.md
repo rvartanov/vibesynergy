@@ -11,6 +11,13 @@ instead: on the repository page open **Security → Report a vulnerability**
 Say what you found, the version (footer of the portal, or `vibesynergy version`), and the
 steps to see it. Leave out real health data, tokens and personal details.
 
+## Checks in CI
+
+- Secrets: gitleaks on every pull request and weekly over the full history (`secret-scan.yml`).
+- Dependencies: pip-audit on the locked Python dependencies when the lock changes and weekly
+  (`dependency-audit.yml`); Dependabot opens weekly, grouped update pull requests
+  (`.github/dependabot.yml`).
+
 ## In scope
 
 - Getting into the portal, the MCP server or the API without signing in, or with less than
