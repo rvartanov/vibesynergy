@@ -199,7 +199,7 @@ def _weight(value: str, line: str) -> tuple[float, str] | None:
 # Where a strength line's weight came from (``src=``, #448): the steps of the knowledge-base
 # article ``strength-load-method`` (recent, older, related), the athlete's baseline or test,
 # or the basic level without history.
-LOAD_SOURCES = ("recent", "older", "related", "baseline", "test", "basic")
+LOAD_SOURCES = ("recent", "older", "related", "baseline", "test", "max", "estimate", "basic")
 
 
 def _source(value: str, line: str) -> str:

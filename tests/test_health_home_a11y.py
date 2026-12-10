@@ -1,6 +1,7 @@
-"""The Health home (#247, phase 5), by keyboard. Recovery holds HRV against your own normal
-band with each night in its range's colour (#218) and the recovery markers that moved there
-from Zones & thresholds; the morning check-ins are in the Diary. Complaints is the one home
+"""The Health home (#247, phase 5; #462), by keyboard. Recovery & sleep holds four chips and one
+chart with a switch (HRV against your own normal band with each night in its range's colour,
+#218) and closed rows, among them the recovery markers; the morning check-ins are in the
+Diary. Body opens on the weight, with closed rows. Complaints is the one home
 of complaints: an accordion with one row open at a time, the pain chart drawn when a row
 opens, Save instead of saving while you type, typed input kept when another row opens, a new
 complaint (body map) that opens with focus, and unsaved input offered back after a reload.
@@ -35,6 +36,9 @@ def _seed(rt) -> date:
         records.append(DailyMetric(day, "hrv.baseline_low", 48, "ms"))
         records.append(DailyMetric(day, "hrv.baseline_high", 62, "ms"))
         records.append(DailyMetric(day, "hr.resting", 50 + age % 3, "bpm"))
+        records.append(DailyMetric(day, "sleep.score", 70 + age % 5, "points"))
+        records.append(DailyMetric(day, "sleep.duration", 25000 + age * 60, "s"))
+        records.append(DailyMetric(day, "sleep.avg_hrv", 52, "ms"))
     for age in range(0, 20, 3):
         day = today - timedelta(days=age)
         records.append(
@@ -105,14 +109,42 @@ def test_the_health_home_by_keyboard(runtime):
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
             view = page.locator("#view")
 
-            # Recovery: the band chart with its key, the markers, no check-in table.
+            # Recovery & sleep (#462): chips, one chart with a switch, closed rows.
             page.goto(f"{base}/#/recovery")
+            page.get_by_role("heading", level=1, name="Herstel & slaap").wait_for()
             page.locator(".rec-hrv svg").first.wait_for(timeout=20000)
+            assert page.locator(".health-chip").count() == 4
             assert page.locator(".rec-band-key").is_visible()
             assert "onder je normale band" in page.locator(".rec-band-key").inner_text()
-            assert view.get_by_role("heading", level=2, name="Herstelwaarden").count() == 1
+            assert view.locator("[data-health-row]").count() >= 1
+            assert not page.locator("[data-health-row][open]").count()
             assert "Ochtend-check-ins" not in view.inner_text()
             assert view.locator("a[href='#/diary']").count() == 1
+            _clean(page, width)
+            # The switch: Resting heart rate by keyboard; the address keeps the choice.
+            rhr = page.locator("[data-chips='health-chart'] [data-chip-value=rhr]")
+            rhr.focus()
+            page.keyboard.press("Enter")
+            page.locator(".rec-rhr svg").first.wait_for(timeout=20000)
+            assert rhr.get_attribute("aria-pressed") == "true"
+            assert "chart=rhr" in page.url
+            page.wait_for_timeout(600)  # the chip's colour transition
+            _clean(page, width)
+            # Sleep chart, then the closed row with the bedtime chart opens by keyboard.
+            page.locator("[data-chips='health-chart'] [data-chip-value=sleep]").click()
+            page.locator(".sleep-stages svg").first.wait_for(timeout=20000)
+            # Readiness has no data in this seed: greyed, with its reason said when pressed.
+            ready = page.locator("[data-chips='health-chart'] [data-chip-value=ready]")
+            assert ready.get_attribute("aria-disabled") == "true"
+            ready.focus()
+            page.keyboard.press("Enter")
+            assert "Geen paraatheid" in page.locator("[data-health-say]").inner_text()
+            assert ready.get_attribute("aria-pressed") == "false"
+            row = view.locator("[data-health-row] > summary").first
+            row.focus()
+            page.keyboard.press("Enter")
+            assert page.locator("[data-health-row][open]").count() == 1
+            page.wait_for_timeout(600)
             _clean(page, width)
 
             # Zones & thresholds no longer holds the recovery markers; one line points home.
@@ -121,10 +153,18 @@ def test_the_health_home_by_keyboard(runtime):
             assert view.get_by_text("Herstelwaarden", exact=True).count() == 0
             assert view.locator("a[href='#/recovery']").count() == 1
 
-            for route, title in (("#/sleep", "Slaap"), ("#/body", "Lichaam")):
-                page.goto(f"{base}/{route}")
-                page.get_by_role("heading", level=1, name=title).wait_for()
-                _clean(page, width)
+            # The former Sleep page opens Recovery & sleep on the Sleep chart.
+            page.goto(f"{base}/#/sleep")
+            page.get_by_role("heading", level=1, name="Herstel & slaap").wait_for()
+            page.wait_for_function("() => location.hash.includes('chart=sleep')")
+            _clean(page, width)
+
+            # Body: the weight chart is open, composition and blood pressure are closed rows.
+            page.goto(f"{base}/#/body")
+            page.get_by_role("heading", level=1, name="Lichaam").wait_for()
+            assert page.locator("[data-body-row]").count() == 2
+            assert not page.locator("[data-body-row][open]").count()
+            _clean(page, width)
 
             # Complaints: closed rows, one open at a time, the chart drawn on opening.
             page.goto(f"{base}/#/injuries")
