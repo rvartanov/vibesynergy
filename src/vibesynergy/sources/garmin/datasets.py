@@ -446,10 +446,10 @@ DATASETS: list[GarminDataset] = [
     _snapshot("workouts", "Workout library", lambda api: _pages(api.get_workouts)),
     _snapshot("training_plans", "Training plans", lambda api: api.get_training_plans()),
     _snapshot("activity_types", "Activity type catalogue", lambda api: api.get_activity_types()),
-    # Not collected yet. garminconnect 0.3.20 has methods for courses, heat and altitude
+    # Not collected yet. garminconnect 0.3.22 has methods for courses, heat and altitude
     # acclimation, running economy, cycling ability, stamina, power curve, naps, readiness
     # range, health snapshots and more; they follow as datasets in the later phases of #125.
-    # Still without a method: energy balance, custom foods, activity FIT messages, Garmin
+    # Still without a method: energy balance, activity FIT messages, Garmin
     # Coach workouts, training-plan workouts, respiration trend, stats range, HRV trend,
     # VO2max trend, training-load trend. The endpoints that do exist are the datasets above
     # (`sleep_summary`, `hrv_range`, `max_metrics_range`, the weekly totals, `device_solar`)

@@ -6,6 +6,7 @@
 // panel on a wide screen) to correct the weight, the reps, how hard it was and the max. Typed
 // fields save only with the Save button; the list is redrawn after a save, never while a field
 // is being typed in. Used by Training → Zones & thresholds.
+import { summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, number, userDate } from "./format.js";
 import { t } from "./i18n.js";
@@ -76,7 +77,7 @@ function listHtml(data) {
 
 function testHtml(test) {
   if (!test?.exercises?.length) return "";
-  return `<details class="collapsible sw-test" name="sw-test"><summary>${esc(t("Initial test"))}</summary>
+  return `<details class="collapsible sw-test" name="sw-test"><summary><span>${esc(t("Initial test"))}</span> ${summarySpan(test.exercises.map((item) => item.name).join(", "))}</summary>
     <p>${esc(test.text)}</p><p class="sub">${esc(t("Exercises: {names}", { names: test.exercises.map((item) => item.name).join(", ") }))}</p>
     <p class="zones-actions"><button class="btn" type="button" data-plan-test>${esc(t("Plan the initial test"))}</button></p></details>`;
 }

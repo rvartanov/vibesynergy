@@ -393,6 +393,34 @@ def register(kit: ToolKit) -> None:
             span=Window(first, last or first + timedelta(days=365)),
         )
 
+    @tool(READ, "read")
+    def vibesynergy_calendar_items(
+        period: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> dict[str, Any]:
+        """Every calendar item in a period (default next_14d, at most a year) in one
+        shape, the way the portal's calendar shows them: races, events (one row per date of
+        a repeating one) and the plan's workouts. Each item has id, kind, origin (plan, own,
+        runsynergy or coach), title, date, end_date, start_time, duration_min, sport, can
+        (move, skip, delete: what may change) and workout (null, or state empty or filled;
+        a filled one has session_id, name, duration_s, distance_m and description). A
+        planned session that an item links shows once, as that item's workout; one no item
+        links is an item of its own with origin plan, id plan:<session id> and plan_week.
+        Read only: change a plan item with vibesynergy_plan_session_move or _skip, any other
+        item with vibesynergy_race_update. For one item's full form fields use
+        vibesynergy_races."""
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        from vibesynergy.query import calendar_items
+
+        span = kit.window(period, start, end, "next_14d")
+        try:
+            found = calendar_items.items(engine, span.start, span.end, today())
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        return envelope({"items": found}, span=span)
+
     @tool(WRITE, "plan.write")
     def vibesynergy_race_add(
         reason: str,

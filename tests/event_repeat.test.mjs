@@ -20,7 +20,7 @@ test("the workout's state and the words for the AI coach", () => {
   assert.equal(askCoachText(item), "Make the workout for Run group training on Tue 05-01-2027: Running, 60 minutes.");
 });
 
-// The owner's rule of 07-12-2026: after saving a camp, a challenge, a group training or a
+// The maintainer's rule of 07-12-2026: after saving a camp, a challenge, a group training or a
 // time not available, the AI coach can fit the weeks around it, on request.
 test("the line and the request to fit the weeks around an event", () => {
   assert.equal(isoWeek("2027-01-04"), 1);

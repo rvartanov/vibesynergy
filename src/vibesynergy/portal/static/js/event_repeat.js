@@ -53,7 +53,7 @@ export function askCoachText(item) {
 }
 
 // After saving one of these kinds, a quiet line offers to let the AI coach fit the weeks
-// around it (the owner's rule of 07-12-2026); saving itself never changes the plan.
+// around it (the maintainer's rule of 07-12-2026); saving itself never changes the plan.
 // A race too (#424 part 2): saving it no longer rebuilds the plan; the AI coach revises the
 // taper before it and the recovery after it (``weeks``, from the KB) when you ask.
 export const ADJUST_KINDS = ["race", "camp", "tocht", "group_training", "unavailable"];

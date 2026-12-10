@@ -560,7 +560,7 @@ def test_at_the_daily_maximum_the_rules_give_the_advice_with_the_reason(rt, cloc
 
 
 def test_a_changed_advice_is_a_push_and_a_portal_notice_not_a_mail(rt, monkeypatch) -> None:
-    """The owner, 18-11-2026: no 07:00 mail; a notice in the app and on the phone, and a
+    """The maintainer, 18-11-2026: no 07:00 mail; a notice in the app and on the phone, and a
     choice under Settings → Alerts (the kind "advice")."""
     from vibesynergy import webpush
     from vibesynergy.coach_runner import report

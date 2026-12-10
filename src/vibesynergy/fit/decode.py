@@ -175,9 +175,10 @@ def map_fit(
         if with_activity and start and local_date:
             records.append(_activity(fit, session, start, offset, local_date))
             records.extend(_laps(fit))
-    elif fit.file_type.startswith("monitoring") or fit.messages.get("monitoring"):
-        if samples := _wellness(fit):
-            records.append(samples)
+    elif (fit.file_type.startswith("monitoring") or fit.messages.get("monitoring")) and (
+        samples := _wellness(fit)
+    ):
+        records.append(samples)
     return records
 
 

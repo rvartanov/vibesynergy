@@ -3,7 +3,7 @@
 New columns on ``race``: ``format`` (a multisport race's format), ``legs`` (its legs, JSON),
 ``elevation_m`` (the climb of a trail or ride race) and ``water`` (pool or open water).
 
-The data, as the owner decided (08-12-2026), without a question:
+The data, as the maintainer decided (08-12-2026), without a question:
 
 - a race of sport ``triathlon`` or ``duathlon`` becomes sport ``multisport`` with that
   format, and gets the standard legs when its distance is one of the standard distances

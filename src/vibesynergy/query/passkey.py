@@ -4,7 +4,7 @@ device's PIN, next to the password.
 - The WebAuthn checks (client data, challenge, origin, relying-party id hash, the user
   present and user verified flags, the signature) are done by ``fido2`` (Yubico's
   python-fido2); this module keeps the state around them.
-- A passkey replaces the second step (owner's decision, 07-12-2026), so user verification
+- A passkey replaces the second step (maintainer's decision, 07-12-2026), so user verification
   is required: a passkey that only proves "someone touched the key" is refused.
 - Passkeys are discoverable (resident keys): "Sign in with a passkey" needs no address.
 - The relying-party id is the host name the portal was opened on, taken from the browser's

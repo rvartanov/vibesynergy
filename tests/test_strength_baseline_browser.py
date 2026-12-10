@@ -12,7 +12,14 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
-from browser_helpers import AXE_TAGS, axe_script, portal_server, require_browser
+from browser_helpers import (
+    AXE_TAGS,
+    PLAN_SHEET,
+    axe_script,
+    open_plan_workout,
+    portal_server,
+    require_browser,
+)
 from test_strength_load import BACK, _session
 
 from vibesynergy.portal.app import create_portal_app
@@ -167,13 +174,9 @@ def test_a_weights_source_is_only_in_the_open_row(runtime) -> None:
         context.add_init_script(axe_script())
         page = context.new_page()
         page.goto(f"{base}/#/schedule?view=week&list=1&date={DAY.isoformat()}")
-        workout = page.locator("details.wv-workout")
-        workout.first.wait_for(timeout=15000)
-        workout.first.locator(":scope > summary").evaluate(
-            "(el) => el.scrollIntoView({block: 'center'})"
-        )
-        workout.first.locator(":scope > summary").tap()
-        rows = workout.first.locator("details.exercise-info")
+        # A tap on the plan workout opens it in the item sheet (#424 phase d2).
+        workout = open_plan_workout(page, "details.exercise-info")
+        rows = workout.locator("details.exercise-info")
         assert rows.count() == 3
         for i, source in enumerate(
             ["From your last session", "From a working weight", "No history yet"]
@@ -189,6 +192,6 @@ def test_a_weights_source_is_only_in_the_open_row(runtime) -> None:
         rows.nth(0).locator(":scope > summary").tap()
         assert rows.nth(0).locator(".exercise-source").is_visible()
         assert page.evaluate(WIDTH) == PHONE["width"]
-        violations = page.evaluate(AXE, [".wv-workout[open]", AXE_TAGS])
+        violations = page.evaluate(AXE, [PLAN_SHEET, AXE_TAGS])
         assert violations == [], violations
         browser.close()

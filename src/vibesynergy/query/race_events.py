@@ -36,7 +36,7 @@ from vibesynergy.store.schema import (
 )
 
 RACE = races.RACE
-# The kinds of an event that is no race (the owner's model of 07-12-2026): a training camp,
+# The kinds of an event that is no race (the maintainer's model of 07-12-2026): a training camp,
 # a ``tocht`` (a challenge: no race, but a real effort), a group training you train at, a
 # coaching session you give, a time you are not available (its name says why), a workout
 # of your own (its load is its workout's, #424 phase b) and other (a note).
@@ -52,7 +52,7 @@ EVENT_KINDS = (
     "other",
 )
 # Kinds that went, and the kind they are now: a holiday is a time you are not available
-# (the owner's rule of 07-12-2026, migration 0099).
+# (the maintainer's rule of 07-12-2026, migration 0099).
 OLD_KINDS = {"holiday": "unavailable"}
 KINDS = (RACE, *EVENT_KINDS)
 # The sport of an item or race (#424 sport addendum, ``item_sports``).
@@ -85,7 +85,7 @@ ICU_CATEGORIES = ("RACE_A", "RACE_B", "RACE_C", "NOTE")  # what an intervals.icu
 # Which dates of a repeating event a change or delete is for (#424): only this date, this
 # date and the ones after it, or every date.
 SCOPES = ("one", "following", "all")
-# Who made an item (#424 phase d1, the owner's decision of 08-12-2026): the plan, the
+# Who made an item (#424 phase d1, the maintainer's decision of 08-12-2026): the plan, the
 # athlete, the RunSynergy sync or the AI coach. The calendar shows it as an icon.
 ORIGINS = ("plan", "own", "runsynergy", "coach")
 # Authors of the AI coach from before every app had its own ``client:<id>``.

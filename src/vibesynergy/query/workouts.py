@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import statistics
+from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 from functools import cache
 from importlib.metadata import version
@@ -746,7 +747,9 @@ def _exercise_ref(category: str, name: str | None) -> str:
     return f"garmin:exercise:{category}" + (f"/{name}" if name else "")
 
 
-def _index_exercise_rows(rows: list[dict[str, str]]) -> tuple[dict[tuple[str, str], str], int, str]:
+def _index_exercise_rows(
+    rows: Sequence[Mapping[str, Any]],
+) -> tuple[dict[tuple[str, str], str], int, str]:
     """One row per category/variant. A repeated pair (the picker 'Recent' block) is dropped."""
     labels: dict[tuple[str, str], str] = {}
     duplicates = 0
