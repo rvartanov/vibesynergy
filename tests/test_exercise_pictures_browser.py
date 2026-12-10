@@ -12,7 +12,14 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from browser_helpers import AXE_TAGS, axe_script, portal_server, require_browser
+from browser_helpers import (
+    AXE_TAGS,
+    PLAN_SHEET,
+    axe_script,
+    open_plan_workout,
+    portal_server,
+    require_browser,
+)
 from test_exercise_info_browser import AXE, DAY, PHONE, WIDTH, _plan, _tap
 
 from vibesynergy.portal import prefs
@@ -49,10 +56,7 @@ def test_an_exercise_shows_its_pictures_on_a_phone(runtime, monkeypatch, scheme)
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/schedule?view=week&list=1&date={DAY.isoformat()}")
-        workouts = page.locator("details.wv-workout")
-        workouts.first.wait_for(timeout=15000)
-        strength = workouts.filter(has=page.locator('[data-exercise-code="SQUAT/GOBLET_SQUAT"]'))
-        _tap(strength.locator(":scope > summary"))
+        strength = open_plan_workout(page, '[data-exercise-code="SQUAT/GOBLET_SQUAT"]')
         row = strength.locator("details.exercise-info").first
         _tap(row.locator(":scope > summary"))
         figure = row.locator("figure.exercise-pictures")
@@ -78,7 +82,7 @@ def test_an_exercise_shows_its_pictures_on_a_phone(runtime, monkeypatch, scheme)
         # The cue stays first; the pictures come before the steps.
         assert row.locator("[data-exercise-body]").inner_text().startswith("Let op:")
         assert page.evaluate(WIDTH) == PHONE["width"]
-        violations = page.evaluate(AXE, [".wv-workout[open]", AXE_TAGS])
+        violations = page.evaluate(AXE, [PLAN_SHEET, AXE_TAGS])
         assert violations == [], violations
 
         # A row of an exercise this set has no picture for shows no empty box.
@@ -175,10 +179,7 @@ def test_a_shipped_picture_shows_on_a_phone(runtime, scheme) -> None:
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/schedule?view=week&list=1&date={DAY.isoformat()}")
-        workouts = page.locator("details.wv-workout")
-        workouts.first.wait_for(timeout=15000)
-        strength = workouts.filter(has=page.locator('[data-exercise-code="SQUAT/GOBLET_SQUAT"]'))
-        _tap(strength.locator(":scope > summary"))
+        strength = open_plan_workout(page, '[data-exercise-code="SQUAT/GOBLET_SQUAT"]')
         row = strength.locator("details.exercise-info").first
         _tap(row.locator(":scope > summary"))
         figure = row.locator("figure.exercise-pictures")
@@ -203,7 +204,7 @@ def test_a_shipped_picture_shows_on_a_phone(runtime, scheme) -> None:
         link = figure.locator("figcaption a")
         assert link.get_attribute("href") == "https://creativecommons.org/licenses/by-sa/4.0/"
         assert page.evaluate(WIDTH) == PHONE["width"]
-        violations = page.evaluate(AXE, [".wv-workout[open]", AXE_TAGS])
+        violations = page.evaluate(AXE, [PLAN_SHEET, AXE_TAGS])
         assert violations == [], violations
         assert errors == []
         browser.close()

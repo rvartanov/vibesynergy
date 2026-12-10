@@ -292,7 +292,7 @@ function multisportHtml(state, kb, { race }) {
 }
 
 /** The goal time per leg, behind Details under the total goal time: a hint only, the
- * total leads (the owner's choice). */
+ * total leads (the maintainer's choice). */
 export function legGoalsHtml(state) {
   const legs = state.legs || [];
   if (!legs.length) return "";

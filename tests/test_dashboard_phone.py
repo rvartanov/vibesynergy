@@ -394,35 +394,47 @@ def test_phone_dashboard_open_planned_row_stays_inside_card(tmp_path, monkeypatc
             )
             assert right <= tile["x"] + tile["width"] + 1, (right, tile)
             # The same rows on the plan page and on the day page (they share the rendering):
-            # each route must really hold an open-able workout row, open it, and stay inside.
-            for route, selector in (
-                ("schedule?view=week&list=1", "#view details.wv-workout"),
+            # each route must really hold an open-able workout row. A plan workout opens in
+            # the item sheet (#424 phase d2), any other folds open in place; either way what
+            # opens stays inside its box.
+            inside = """el => Math.max(...[...el.querySelectorAll('*')].map(
+                (n) => n.getBoundingClientRect().right))"""
+            for route, scope in (
+                ("schedule?view=week&list=1", "#view .week-view"),
                 # A coming day is the calendar's Day view (#466): untimed, in its all-day band.
-                (f"day/{tomorrow.isoformat()}", "#view .day-view details.wv-workout"),
+                (f"day/{tomorrow.isoformat()}", "#view .day-view"),
             ):
                 page.goto(f"{base}/#/{route}", wait_until="domcontentloaded")
+                selector = f"{scope} details.wv-workout, {scope} [data-item-open^='plan:']"
                 page.locator(selector).first.wait_for(timeout=20000)
                 rows = page.locator(selector)
                 assert rows.count() >= 1, route
                 for index in range(rows.count()):
                     row = page.locator(selector).nth(index)
-                    row.locator("> summary").click()
-                    assert row.evaluate("el => el.open"), (route, index)
-                    card = row.evaluate_handle(
-                        "el => el.closest('.card, .week-view, .dv-allday')"
-                    ).as_element()
-                    card_box = card.bounding_box()
+                    if row.evaluate("el => el.tagName") == "DETAILS":
+                        row.locator("> summary").click()
+                        assert row.evaluate("el => el.open"), (route, index)
+                        box = row.evaluate_handle(
+                            "el => el.closest('.card, .week-view, .dv-allday')"
+                        ).as_element()
+                        target = row
+                    else:
+                        row.click()
+                        box = page.locator("dialog.item-sheet[open]")
+                        box.locator(".item-workout-main").wait_for(timeout=10000)
+                        target = box
+                    card_box = box.bounding_box()
                     assert card_box is not None
-                    right = row.evaluate(
-                        """el => Math.max(...[...el.querySelectorAll('*')].map(
-                            (n) => n.getBoundingClientRect().right))"""
-                    )
+                    right = target.evaluate(inside)
                     assert right <= card_box["x"] + card_box["width"] + 1, (route, right, card_box)
                     width = page.evaluate(
                         "() => [document.documentElement.scrollWidth,"
                         " document.documentElement.clientWidth]"
                     )
                     assert width[0] <= width[1], (route, index, width)
+                    if target is box:
+                        box.locator("[data-item-close]").click()
+                        page.locator("dialog.item-sheet").wait_for(state="detached")
             browser.close()
     finally:
         rt.close()

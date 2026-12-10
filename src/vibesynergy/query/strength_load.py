@@ -1,6 +1,6 @@
 """Strength loads (#448): a weight is an informed decision, never made up.
 
-The owner, 08-12-2026: a strength weight comes from a decision order in the knowledge base;
+The maintainer, 08-12-2026: a strength weight comes from a decision order in the knowledge base;
 without usable history VibeSynergy starts at the basics. The order and every number in it
 (windows, percentages, the reps-in-reserve table, the initial test, the basic level) are in
 the knowledge-base article ``strength-load-method`` (seed ``docs/kb/strength-load-method.md``),

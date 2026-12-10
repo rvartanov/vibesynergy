@@ -35,6 +35,8 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/form",
             "/schedule",
             "/schedule/progress",
+            "/calendar-items",
+            "/calendar-items/",
         )
     },
     "calendar": {"read": ("/calendar",)},
@@ -79,6 +81,8 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
             "/plan/booklet",
             "/plan/season",
             "/races",
+            "/calendar-items",
+            "/calendar-items/",
             "/form",
         )
     },
@@ -112,7 +116,16 @@ PAGES: dict[str, dict[str, tuple[str, ...]]] = {
         "read": ("/data", "/coverage", "/files", "/history"),
         "write": ("/resync", "/files/upload"),
     },
-    "schedule": {"read": ("/schedule", "/schedule/progress", "/schedule/weather", "/weather")},
+    "schedule": {
+        "read": (
+            "/schedule",
+            "/schedule/progress",
+            "/schedule/weather",
+            "/weather",
+            "/calendar-items",
+            "/calendar-items/",
+        )
+    },
     # Training → Zones & thresholds, Form and Performance (#247): Form took in the volume
     # and time in zones of the former Training analysis, Performance its power curve and
     # fitness markers.

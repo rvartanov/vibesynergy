@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "vibesynergy"
-PINNED = "0.3.20"
+PINNED = "0.3.22"
 # Modules that hold a Garmin session.
 MODULES = [
     *sorted((SRC / "sources" / "garmin").glob("*.py")),

@@ -830,7 +830,7 @@ function complaintsHtml(injuries) {
     const training = line.training ? `<span class="sub complaint-training">${esc(line.training)}</span>` : "";
     return `<li><span>${esc([complaintName(injury), complaintPain(injury)].filter(Boolean).join(" · "))}${mark}</span>${training}</li>`;
   }).join("");
-  return `<ul class="trends dash-complaints-list">${rows}</ul><p class="sub"><a href="#/injuries">${esc(t("Tell the coach how you feel"))}</a></p>`;
+  return `<ul class="trends dash-complaints-list">${rows}</ul><p class="sub"><a href="#/injuries">${esc(t("Tell the AI coach how you feel"))}</a></p>`;
 }
 
 function recoveryHtml(recovery, verdict = null) {

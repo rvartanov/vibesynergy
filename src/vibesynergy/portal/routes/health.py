@@ -486,6 +486,35 @@ def register(kit: PortalKit) -> None:
             )
         )
 
+    @router.get("/calendar-items")
+    def calendar_items_list(start: str, end: str) -> dict[str, Any]:
+        """Every calendar item from ``start`` to ``end`` in one shape (#424 phase d2): the
+        races and events, and the plan's sessions no item points to (id ``plan:<id>``)."""
+        from vibesynergy.query import calendar_items
+
+        first, last = _date(start), _date(end)
+        return envelope(
+            {"items": calendar_items.items(engine, first, last, today())},
+            period={"start": str(first), "end": str(last)},
+        )
+
+    @router.get("/calendar-items/{item_id}")
+    def calendar_items_one(item_id: str) -> Any:
+        """One calendar item by its id, a plan item (``plan:<session id>``) too, with its
+        calendar part and its workout part (#424 phase d2). A planned session an item links
+        answers with ``owner``: the id of the item to open instead."""
+        from vibesynergy.query import calendar_items
+
+        found = calendar_items.item(engine, item_id, today())
+        if found is None:
+            session_id = calendar_items.session_of(item_id)
+            owner = calendar_items.owner_of(engine, session_id) if session_id else None
+            if owner is not None:
+                return envelope({"owner": owner})
+            return JSONResponse(status_code=404, content={"error": "not found"})
+        # Today, for the sheet's date field (a plan item moves to today or later).
+        return envelope({**found, "today": today().isoformat()})
+
     @router.get("/races/{race_id}")
     def races_one(race_id: str) -> Any:
         """One race or event, or one date of a repeating event (``<series>@<date>``), with

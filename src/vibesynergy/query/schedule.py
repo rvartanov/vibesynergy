@@ -364,6 +364,9 @@ def calendar(
             # phase c; an icon in the calendar). Phase d stores the origin on every item.
             "rs_role": e.get("rs_role"),
             "origin": item_origin(e.get("origin"), runsynergy=e.get("runsynergy", False)),
+            # The planned session that is its workout (#424 phase d2): the calendar shows
+            # that session once, as this item.
+            "workout_id": (e.get("session") or {}).get("session_id"),
         }
         for e in races_q.event_rows(engine, start, end, today)
     ]

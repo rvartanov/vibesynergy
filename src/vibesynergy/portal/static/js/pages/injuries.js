@@ -9,7 +9,7 @@
 // the coach with Send; the active list and the log are drawn again after a save, never the
 // message field, and unsaved input survives a reload (dirty_forms.js). The warnings are
 // fixed rules, not a diagnosis.
-import { oneOpenPerGroup } from "../accordion.js";
+import { oneOpenPerGroup, shortText, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { dropForm, keepForms } from "../dirty_forms.js";
@@ -173,7 +173,7 @@ function itemHtml(item, { canWrite, open = false, painRange = null }) {
     </div>
     ${today}
     <details class="collapsible gear-row complaint-row" name="${resolved ? "complaints-healed" : "complaints"}" data-complaint-row${open ? " open" : ""}>
-      <summary>${esc(t("Details"))}</summary>
+      <summary><span>${esc(t("Details"))}</span> ${summarySpan([chart ? t("Chart") : "", item.notes ? t("Notes") : "", buttons || notes ? t("Actions") : ""].filter(Boolean).join(" · ") || t("Nothing more."))}</summary>
       <div class="gear-panel">
         ${flags}${chart}
         ${buttons || notes ? `<div class="injury-actions">${buttons}${notes}</div>` : ""}
@@ -213,9 +213,9 @@ function entriesOf(injuries) {
 const matchesSpot = (item, spot) => !spot || (item.body_part === spot.part && (!spot.side || item.side === spot.side || item.side === "both"));
 
 function composerHtml(today) {
-  return `<form class="card complaint-ask" data-complaint-ask data-keep data-dirty-key="complaint-ask" aria-label="${esc(t("Tell the coach how you feel"))}">
-      <label class="visually-hidden" for="complaint-ask-text">${esc(t("Tell the coach how you feel"))}</label>
-      <textarea class="btn wide" id="complaint-ask-text" name="text" rows="2" maxlength="4000" placeholder="${esc(t("Tell the coach how you feel…"))}"></textarea>
+  return `<form class="card complaint-ask" data-complaint-ask data-keep data-dirty-key="complaint-ask" aria-label="${esc(t("Tell the AI coach how you feel"))}">
+      <label class="visually-hidden" for="complaint-ask-text">${esc(t("Tell the AI coach how you feel"))}</label>
+      <textarea class="btn wide" id="complaint-ask-text" name="text" rows="2" maxlength="4000" placeholder="${esc(t("Tell the AI coach how you feel…"))}"></textarea>
       <p class="actions"><button class="btn primary" type="submit">${esc(t("Send"))}</button>
         <button class="btn" type="button" data-ill-open aria-expanded="false" aria-controls="complaint-ill">${esc(t("I'm ill"))}</button>
         <button class="btn" type="button" data-hurts>${esc(t("Something hurts"))}</button></p>
@@ -236,14 +236,15 @@ export async function render(view, ctx) {
   const canWrite = !share || share.can_write;
   const today = meta?.data?.today || new Date().toISOString().slice(0, 10);
   const state = { data: reply.data, period: reply.meta.period, canWrite, spot: null, shown: LOG_STEP, openId: ctx.openId || null };
+  const activeLimits = (reply.data.limits || []).filter((l) => l.status === "active").length;
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Complaints"))}</h1>
-      <p class="sub">${esc(t("Tell the coach what hurts or that you are ill. The coach keeps the log and says what it means for training."))}</p></div></div>
+      <p class="sub">${esc(t("Tell the AI coach what hurts or that you are ill. The AI coach keeps the log and says what it means for training."))}</p></div></div>
     ${canWrite ? `<div data-ask-host>${composerHtml(today)}</div>` : ""}
     <section class="card" aria-labelledby="complaints-now"><h2 id="complaints-now" data-now-title></h2>
       <p class="sub" role="status" aria-live="polite" data-now-status></p><div data-now></div></section>
-    <details class="card collapsible" name="complaints-more" data-limits-row><summary>${esc(t("Limits ({n})", { n: (reply.data.limits || []).filter((l) => l.status === "active").length }))}</summary>
+    <details class="card collapsible" name="complaints-more" data-limits-row><summary><span>${esc(t("Limits ({n})", { n: activeLimits }))}</span> ${summarySpan(activeLimits ? t("The plan works around them.") : t("No limits."))}</summary>
       <div data-limits-host></div></details>
-    <details class="card collapsible" name="complaints-more" data-map-row><summary>${esc(t("Body map"))}</summary>
+    <details class="card collapsible" name="complaints-more" data-map-row><summary><span>${esc(t("Body map"))}</span> ${summarySpan(t("Choose a spot to see only its entries in the log."))}</summary>
       <p class="sub">${esc(t("Choose a spot to see only its entries in the log."))}</p>
       <div class="body-maps" role="group" aria-label="${esc(t("Body map: choose a spot to filter the log"))}" data-map></div></details>
     <section class="card" aria-labelledby="complaints-log"><h2 id="complaints-log" tabindex="-1">${esc(t("Log"))}</h2>
@@ -299,7 +300,7 @@ function draw(view, ctx, state) {
     ? `<ul class="plain gear-list complaint-list">${open.map(rowOf).join("")}</ul>`
     : `<p class="empty">${esc(t("Nothing hurts. Good."))}</p>`;
   view.querySelector("[data-healed]").innerHTML = healed.length
-    ? `<details class="card collapsible complaints-healed" name="complaints-more"${healed.some((i) => i.id === state.openId) ? " open" : ""}><summary>${esc(t("Healed ({n})", { n: healed.length }))}</summary><ul class="plain gear-list complaint-list">${healed.map(rowOf).join("")}</ul></details>`
+    ? `<details class="card collapsible complaints-healed" name="complaints-more"${healed.some((i) => i.id === state.openId) ? " open" : ""}><summary><span>${esc(t("Healed ({n})", { n: healed.length }))}</span> ${summarySpan(shortText(healed.map(titleOf).join(", ")))}</summary><ul class="plain gear-list complaint-list">${healed.map(rowOf).join("")}</ul></details>`
     : "";
   drawLog(view, state);
   view.querySelector("[data-map]").innerHTML = `<figure><figcaption>${esc(t("Front"))}</figcaption>${bodyMap(FRONT, "front", data.injuries)}</figure><figure><figcaption>${esc(t("Back"))}</figcaption>${bodyMap(BACK, "back", data.injuries)}</figure>`;
