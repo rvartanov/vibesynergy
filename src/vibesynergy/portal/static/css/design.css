@@ -1200,6 +1200,8 @@ fieldset.item-row { border-left: 0; border-right: 0; border-bottom: 0; }
 .item-dot[data-kind="other"] { background: transparent; border: 2px dashed var(--kind); box-sizing: border-box; }
 .item-eff { margin: 0; font-size: var(--type-secondary); color: var(--secondary); }
 .item-pad { padding: 0 var(--space-2); }
+/* A plan workout in the sheet (#424 phase d2): its steps, inside the block. */
+.item-workout-text { padding: 0 var(--space-2) var(--space-2); min-width: 0; overflow-wrap: anywhere; }
 .item-picks { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .item-pick { position: relative; }
 .item-pick input { position: absolute; opacity: 0; inset: 0; margin: 0; }

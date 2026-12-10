@@ -1,9 +1,6 @@
-// Move or skip a planned session while VibeSynergy leads the plan (#247): one control, on
-// the day you pick in Plan → Calendar and on every day of its Overview (#424). "Change" folds
-// open to a date and Move, or Skip this session (asked first). The plan, intervals.icu and
-// Garmin follow within minutes. A skipped session shows with Put back (#330): it returns
-// exactly as it was before the skip, or a line says why it cannot.
-import { summarySpan } from "./accordion.js";
+// What was skipped in the plan (#330): a skipped session shows with Put back in Plan →
+// Calendar; it returns exactly as it was before the skip, or a line says why it cannot. A
+// planned session is moved or skipped in the item sheet (plan_item.js, #424 phase d2).
 import { post } from "./api.js";
 import { esc, hoursMinutes, isNum, number } from "./format.js";
 import { N, t } from "./i18n.js";
@@ -32,58 +29,24 @@ export function skippedHtml(item, { editable = true } = {}) {
     <div><b>${esc(item.title || "")}</b> <span class="chip">${esc(t("Skipped"))}</span>${facts ? `<div class="sub">${esc(facts)}</div>` : ""}${action}</div></li>`;
 }
 
-/** The folded "Change" control for session `sessionId` on `day`; no day before `today`. */
-export function sessionEditHtml(sessionId, day, today) {
-  return `<details class="collapsible sched-edit" name="sched-edit"><summary>${esc(t("Change"))} ${summarySpan(t("Move or skip"))}</summary>
-    <div class="filters">
-      <label>${esc(t("Move to"))} <input class="btn" type="date" value="${esc(day)}" min="${esc(today)}" data-move-date></label>
-      <button class="btn" type="button" data-move="${esc(sessionId)}">${esc(t("Move"))}</button>
-      <button class="btn" type="button" data-skip="${esc(sessionId)}">${esc(t("Skip this session"))}</button>
-    </div><p class="sub" role="status" data-edit-status></p></details>`;
-}
-
 /**
- * Wire the Move, Skip and Put back buttons inside `root` (once). `moved()`, `skipped()` and
- * `putBack()` (default: `skipped`) run after a change went through (to draw the page again);
- * a move and a put-back say so in their status line first.
+ * Wire the Put back buttons inside `root` (once). `putBack()` runs after a session was put
+ * back (to draw the page again); its status line says so first.
  */
-export function bindSessionEdits(root, { moved = () => {}, skipped = () => {}, putBack = skipped } = {}) {
+export function bindSessionEdits(root, { skipped = () => {}, putBack = skipped } = {}) {
   root.addEventListener("click", async (event) => {
     const back = event.target.closest("[data-put-back]");
-    if (back && root.contains(back)) {
-      const line = back.closest("[data-put-back-box]")?.querySelector("[data-edit-status]");
-      back.disabled = true;
-      try {
-        await post("plan/session/put-back", { session_id: back.dataset.putBack });
-        if (line) line.textContent = t("Put back. The calendar, intervals.icu and Garmin show it within minutes.");
-        await putBack(back.dataset.putBack);
-      } catch (error) {
-        if (line) line.textContent = t("Not saved: {error}", { error: t(error.message) });
-      } finally {
-        if (back.isConnected) back.disabled = false;
-      }
-      return;
-    }
-    const button = event.target.closest("[data-move], [data-skip]");
-    if (!button || !root.contains(button)) return;
-    const box = button.closest(".sched-edit");
-    const status = box.querySelector("[data-edit-status]");
-    if (button.dataset.skip && !window.confirm(t("Skip this session? It leaves the plan, Garmin and intervals.icu."))) return;
-    button.disabled = true;
+    if (!back || !root.contains(back)) return;
+    const line = back.closest("[data-put-back-box]")?.querySelector("[data-edit-status]");
+    back.disabled = true;
     try {
-      if (button.dataset.move) {
-        const date = box.querySelector("[data-move-date]").value;
-        await post("plan/session/move", { session_id: button.dataset.move, date });
-        status.textContent = t("Moved. The calendar, intervals.icu and Garmin show it within minutes.");
-        await moved(button.dataset.move, date);
-      } else {
-        await post("plan/session/skip", { session_id: button.dataset.skip });
-        await skipped(button.dataset.skip);
-      }
+      await post("plan/session/put-back", { session_id: back.dataset.putBack });
+      if (line) line.textContent = t("Put back. The calendar, intervals.icu and Garmin show it within minutes.");
+      await putBack(back.dataset.putBack);
     } catch (error) {
-      status.textContent = t("Not saved: {error}", { error: t(error.message) });
+      if (line) line.textContent = t("Not saved: {error}", { error: t(error.message) });
     } finally {
-      if (button.isConnected) button.disabled = false;
+      if (back.isConnected) back.disabled = false;
     }
   });
 }
