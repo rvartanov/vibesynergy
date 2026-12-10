@@ -1,7 +1,7 @@
 """What each kind of event does to the plan: coaching content, from the knowledge base.
 
 The kinds themselves are in ``race_events.EVENT_KINDS``; what each one means for the load
-lives in the KB article ``event-kinds`` (the owner's model of 07-12-2026), one fenced
+lives in the KB article ``event-kinds`` (the maintainer's model of 07-12-2026), one fenced
 ``toml`` block like the season method. Per kind, ``[kinds.<kind>]``:
 
 - ``load``: how heavy the event itself counts as training load (``easy``, ``moderate`` or

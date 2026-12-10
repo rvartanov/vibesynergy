@@ -100,7 +100,8 @@ def test_one_period_picker_on_a_phone(runtime) -> None:
         _clean(page)
         page.locator(PRESET).select_option("last_12m")
         page.wait_for_function(
-            "() => location.hash.startsWith('#/recovery?') && location.hash.includes('period=last_12m')"
+            "() => location.hash.startsWith('#/recovery?')"
+            " && location.hash.includes('period=last_12m')"
         )
 
         # Leaving and coming back: each page opens on its own last choice.

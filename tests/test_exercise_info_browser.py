@@ -1,9 +1,10 @@
 """A workout's exercises open to their explanation (#300), at 390 px in a phone-sized Chrome.
 
 Two planned sessions (a strength and a core session from the workout method) on a fixed day in
-the calendar's day panel. Each exercise row opens in place to its explanation from the
-exercise library, one open at a time per workout, by tap and by keyboard; the explanation
-pushes nothing sideways; axe finds no WCAG 2.2 AA violation in the open workout. Synthetic
+the calendar's week list; a tap on one opens it in the item sheet (#424 phase d2). Each
+exercise row opens in place to its explanation from the exercise library, one open at a time
+per workout, by tap and by keyboard; the explanation pushes nothing sideways; axe finds no
+WCAG 2.2 AA violation in the open workout. Synthetic
 data only; the day is fixed, never today."""
 
 from __future__ import annotations
@@ -11,7 +12,14 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import pytest
-from browser_helpers import AXE_TAGS, axe_script, portal_server, require_browser
+from browser_helpers import (
+    AXE_TAGS,
+    PLAN_SHEET,
+    axe_script,
+    open_plan_workout,
+    portal_server,
+    require_browser,
+)
 
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
@@ -82,16 +90,14 @@ def test_an_exercise_opens_to_its_explanation_on_a_phone(runtime) -> None:
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.goto(f"{base}/#/schedule?view=week&list=1&date={DAY.isoformat()}")
-        workouts = page.locator("details.wv-workout")
-        workouts.first.wait_for(timeout=15000)
-        assert workouts.count() == 2
+        openers = page.locator("#view [data-item-open^='plan:']")
+        openers.first.wait_for(timeout=15000)
+        assert openers.count() == 2
         assert page.evaluate(WIDTH) == PHONE["width"]
 
-        # The strength session: open the workout, then its first exercise.
+        # The strength session: open the workout in its sheet, then its first exercise.
         code = '[data-exercise-code="{}"]'.format
-        strength = workouts.filter(has=page.locator(code("SQUAT/GOBLET_SQUAT")))
-        core = workouts.filter(has=page.locator(code("BANDED_EXERCISES/CLAM_SHELLS")))
-        _tap(strength.locator(":scope > summary"))
+        strength = open_plan_workout(page, code("SQUAT/GOBLET_SQUAT"))
         rows = strength.locator("details.exercise-info")
         assert rows.count() == 8
         group = rows.first.get_attribute("name")
@@ -122,11 +128,13 @@ def test_an_exercise_opens_to_its_explanation_on_a_phone(runtime) -> None:
         assert page.evaluate(OPEN, group) == 1
 
         # axe on the open workout, with an explanation open.
-        violations = page.evaluate(AXE, [".wv-workout[open]", AXE_TAGS])
+        violations = page.evaluate(AXE, [PLAN_SHEET, AXE_TAGS])
         assert violations == [], violations
+        strength.locator("[data-item-close]").click()
+        page.locator("dialog.item-sheet").wait_for(state="detached")
 
         # The core session: a timed line without a Garmin exercise is found by its name.
-        _tap(core.locator(":scope > summary"))
+        core = open_plan_workout(page, code("BANDED_EXERCISES/CLAM_SHELLS"))
         core_rows = core.locator("details.exercise-info")
         assert core_rows.first.get_attribute("name") != group
         last = core_rows.nth(core_rows.count() - 1)
