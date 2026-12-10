@@ -655,9 +655,20 @@ Details: [SOURCES.md](SOURCES.md).
   `event-kinds`, with first values): **Training camp** (its training is the planned
   sessions; an easy day after), **Challenge** (no race, but a real effort: a hard day, no
   other session that day and no hard session the day after), **Group training** (you train
-  along: moderate load), **Coaching a session** (you are the coach: light load, no hard
+  along: moderate load), **Coaching a session** (you are the coach: moderate load as an estimate, no hard
   day), **Not available** (you are not planned on its days) and **Note** (only in your calendar, no
   effect on load or plan).
+  An estimate is corrected by what was measured (#451): the activity of that day (same
+  sport, the one that overlaps the event's time best) is linked to the date, and the item
+  sheet says "Measured: hard" with VibeSynergy's own load of it (its RPE counts when the
+  activity has no load); a past date without an activity says "Not recorded" with a pointer
+  to add a manual activity. The coming dates of a repeating group training or training you
+  give start from the mean measured load of the last done dates (the window and thresholds
+  are in `event-kinds`, `[learning]`), not from the kind's default; a single event keeps the
+  kind's estimate. In the sheet's Estimate field you set one series to light, moderate or
+  hard as its start; learning refines it once dates are done. Nothing is counted twice: the
+  measured load is the one fitness already uses. Replanning stays with the activity triggers
+  of the day's advice.
   The kind picker says this in one line while the kind is chosen. An event with a workout
   counts as load too. The AI coach turns "every Tuesday I give a training" into one
   repeating event. It is made and changed in the item sheet (see

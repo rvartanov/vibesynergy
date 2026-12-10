@@ -464,7 +464,16 @@ def register(kit: PortalKit) -> None:
             )
         # A field the form leaves out keeps its value only for the repeat, the length and
         # the workout (#424, not on every form); every other field is the form's.
-        keep = ("repeat", "duration_min", "session", "format", "legs", "elevation_m", "water")
+        keep = (
+            "repeat",
+            "duration_min",
+            "session",
+            "format",
+            "legs",
+            "elevation_m",
+            "water",
+            "load",
+        )
         values = {k: ("" if v is None and k not in keep else v) for k, v in values.items()}
         return _race_write(
             lambda: race_events.change(
@@ -490,6 +499,15 @@ def register(kit: PortalKit) -> None:
         states = race_events.session_states(engine, [found])
         if race_id in states:
             item["session"] = states[race_id]
+        if (found.get("kind") or "race") != "race":
+            # What the date turned out to be (#451): its estimate, or what was measured.
+            from vibesynergy.query import races
+
+            day = found["date"]
+            shown = races.event_rows(engine, day, day, today=today())
+            item["effect"] = next(
+                (r["effect"] for r in shown if str(r["source_id"]) == race_id), None
+            )
         return envelope(item)
 
     @router.post("/races/{race_id}/workout")

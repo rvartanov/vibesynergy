@@ -251,10 +251,14 @@ def _moment_kind(row: dict[str, Any]) -> str:
     return MOMENT_KIND.get(str(sport or ""), "strength" if sport == "strength" else "workout")
 
 
-def moments(engine: Engine, since: date, until: date) -> list[dict[str, Any]]:
+def moments(
+    engine: Engine, since: date, until: date, today: date | None = None
+) -> list[dict[str, Any]]:
     """Per date from ``since`` to ``until`` of every event with a workout (or a converted
     fixed moment) that does not block its day, the moment the plan builder places
-    (``plan_builder.fixed_moments`` shape, for that one date)."""
+    (``plan_builder.fixed_moments`` shape, for that one date). The load of a moment of an event
+    is its estimate (``event_outcome``: what its done dates measured, else the athlete's own
+    setting, else the kind's), read as of ``today``."""
     from vibesynergy.query import event_kinds, plan_builder, races
     from vibesynergy.store.schema import race
 
@@ -269,7 +273,7 @@ def moments(engine: Engine, since: date, until: date) -> list[dict[str, Any]]:
             if isinstance((links or {}).get(LINK), dict)
         }
     out: list[dict[str, Any]] = []
-    for r in races.event_rows(engine, since, until):
+    for r in races.event_rows(engine, since, until, today):
         effect = r.get("effect") or {}
         saved = saved_of.get(str(r["source_id"])) or saved_of.get(str(r.get("series_id")))
         session = r.get("session")
@@ -286,7 +290,7 @@ def moments(engine: Engine, since: date, until: date) -> list[dict[str, Any]]:
         else:
             kind = _moment_kind(r)
             base = {
-                "load": event_kinds.rule(kinds, r["event_kind"])["load"],
+                "load": effect.get("load") or event_kinds.rule(kinds, r["event_kind"])["load"],
                 "time": _time(r["extra"].get("start_time")),
                 "in_race_week": True,
             }

@@ -36,6 +36,19 @@ Per soort een tabel `[kinds.<soort>]`:
 - `day_after` (`normal`, `easy` of `rest`): de dag erna gewoon, zonder harde training, of
   rust. Bij een evenement van meer dagen is dat de dag na de laatste dag.
 
+Een herhalend evenement leert van zichzelf. De tabel `[learning]` zegt hoe:
+- `kinds`: de soorten die leren (een groepstraining en een training geven; een eenmalig
+  evenement houdt de schatting van zijn soort).
+- `window`: uit hoeveel van de laatst gedane keren (met een gekoppelde activiteit van die
+  dag) de volgende keren hun schatting halen: het gemiddelde van de gemeten belasting.
+- `easy_below` en `hard_from`: belasting per uur waaronder de schatting licht is en vanaf
+  waar hij zwaar is; ertussen gemiddeld.
+- `rpe_easy_to` en `rpe_hard_from`: hetzelfde voor de ingevulde RPE (1 tot 10), voor een
+  keer zonder meetbare belasting.
+De atleet kan de schatting van één reeks zelf op licht, gemiddeld of zwaar zetten (`load` van
+het evenement, bijvoorbeeld een pilatesles lichter dan een hardloopgroep); zodra er gedane
+keren zijn, stelt het leren die bij.
+
 Of er op de dagen van een soort geplande trainingen staan, zegt `season-method`
 (`[events.<soort>] train`). Ontbreekt een regel, dan noemt VibeSynergy hem
 (`rule_missing`) en beslist de AI-coach niet op een eigen getal.
@@ -73,6 +86,15 @@ day_after = "normal"
 load = "moderate"
 hard_day = false
 day_after = "normal"
+
+[learning]
+# Eerste waarden, bijstellen op de ervaring van de atleet.
+kinds = ["group_training", "coaching_session"]
+window = 4
+easy_below = 45
+hard_from = 75
+rpe_easy_to = 4
+rpe_hard_from = 7
 
 [kinds.unavailable]
 hard_day = false

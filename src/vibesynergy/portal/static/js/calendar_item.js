@@ -58,10 +58,24 @@ const KIND_HINTS = {
   camp: N("Training camp: a lot of training in a few days; your weeks around it are adjusted to it."),
   tocht: N("Challenge: no race, but a real effort; your week is adjusted to it."),
   group_training: N("Group training: you train along in a group; it counts as a session of your week."),
-  coaching_session: N("Coaching a session: you are the coach; nothing moves, it counts as light load."),
+  coaching_session: N("Coaching a session: you are the coach; nothing moves, it counts as moderate load."),
   unavailable: N("Not available: you are not planned on these days."),
   other: N("Note: only in your calendar; it does nothing to your load or plan."),
 };
+// The kinds with a load estimate of their own the athlete may set (#451), and the words for
+// the levels and for what an occurrence turned out to be.
+const LOAD_KINDS = ["group_training", "coaching_session", "tocht"];
+const LOAD_NAMES = { easy: N("load level: light"), moderate: N("load level: moderate"), hard: N("load level: hard") };
+const levelName = (level) => (LOAD_NAMES[level] ? t(LOAD_NAMES[level]) : "");
+/** One line on an occurrence: its estimate before, what was measured after, or that nothing
+ * was recorded (the RPE of a manual activity counts then). */
+function outcomeLine(effect) {
+  const o = effect?.outcome;
+  if (!o) return "";
+  if (o.state === "measured") return o.level ? t("Measured: {level}.", { level: levelName(o.level) }) : t("Measured, but without a load or an RPE: add an RPE to the activity.");
+  if (o.state === "not_recorded") return t("Not recorded: add a manual activity for it and its RPE counts. Estimate: {level}.", { level: levelName(o.level) });
+  return t("Estimate: {level}.", { level: levelName(o.level) });
+}
 const PRIORITY_HINTS = {
   A: N("A: your whole plan works towards it, with a taper before it."),
   B: N("B: an important race; your plan makes room for it."),
@@ -204,7 +218,10 @@ function sheetHtml(v, { isNew, race, fromSource, suggested }) {
     ? `<div class="item-row"><span class="item-k">${esc(t("Kind"))}</span><span class="item-v"><span class="item-dot" data-kind="${esc(kind)}"></span>${esc(kindLabel(kind))}</span></div>`
     : `<div class="item-block item-kind" data-event-only><div class="item-row item-big"><label class="item-k" for="item-kind">${esc(t("Kind"))}</label>
         <span class="item-v"><span class="item-dot" data-kind-dot data-kind="${esc(v.kind || "other")}"></span><select class="item-select" id="item-kind" name="kind" aria-describedby="item-kind-hint">${options(ITEM_KINDS.map((k) => [k, kindLabel(k)]), v.kind || "other")}</select></span>
-        <p class="item-eff" id="item-kind-hint">${esc(t(KIND_HINTS[v.kind || "other"]))}</p></div></div>
+        <p class="item-eff" id="item-kind-hint">${esc(t(KIND_HINTS[v.kind || "other"]))}</p>
+        <p class="item-eff" data-outcome${outcomeLine(v.effect) ? "" : " hidden"}>${esc(outcomeLine(v.effect))}</p></div>
+        <div class="item-row" data-load-row><label class="item-k" for="item-load">${esc(t("Estimate"))}</label>
+        <select class="item-select" id="item-load" name="load">${options([["", t("As the kind says")], ...Object.keys(LOAD_NAMES).map((k) => [k, levelName(k)])], v.load)}</select></div></div>
       <div class="item-block item-kind" data-race-only><div class="item-row item-big"><span class="item-k">${esc(t("Kind"))}</span>
         <span class="item-v"><span class="item-dot" data-kind="race"></span>${esc(t("Race"))}</span><p class="item-eff">${esc(t(KIND_HINTS.race))}</p></div></div>
 `;
@@ -265,6 +282,7 @@ function sync(form) {
   if (dot) dot.dataset.kind = kind;
   const hint = form.querySelector("#item-kind-hint");
   if (hint && !race) hint.textContent = t(KIND_HINTS[kind] || KIND_HINTS.other);
+  for (const el of form.querySelectorAll("[data-load-row]")) el.hidden = race || !LOAD_KINDS.includes(kind);
   const allDay = form.elements.all_day.checked;
   for (const el of form.querySelectorAll("[data-timed]")) el.hidden = allDay;
   for (const name of ["date", "end_day"]) {
@@ -382,6 +400,7 @@ function read(form, item) {
       v.duration_min = minutes;
     } else v.duration_min = "";
   }
+  v.load = !race && LOAD_KINDS.includes(v.kind) ? form.elements.load?.value ?? "" : "";
   const sport = form.elements.sport?.value || "";
   const fields = sportValues(form, race);
   if (fields.problem) return { problem: fields.problem };

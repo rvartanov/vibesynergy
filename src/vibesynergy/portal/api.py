@@ -257,6 +257,7 @@ class RaceForm(BaseModel):
     legs: list[dict[str, Any]] | str | None = None
     elevation_m: str | float | None = None
     water: str | None = Field(default=None, max_length=20)
+    load: str | None = Field(default=None, max_length=20)
     scope: str | None = Field(default=None, max_length=20)
 
 

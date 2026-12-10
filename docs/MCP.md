@@ -463,7 +463,11 @@ favicon of the connector's site instead, is up to the app.
     `date`, `occurrence` (the date it stands for), `start_time` and `changed`; `next` is the
     first. Every event has `effect` (`blocks_day`, `counts_as_load`, `load`, `hard_day`,
     `day_after`, `duration_min`, from the KB article `event-kinds`; `rule_missing` names a
-    rule it lacks) and, with a
+    rule it lacks; `load` is the estimate in use, `load_source` `kind`, `override` (the
+    athlete's own `load`, #451) or `series` (`learned_from` done dates), and `outcome` is
+    `{state: estimate | measured | not_recorded, level, activity}` where `activity` has the
+    linked activity's `load`, `rpe` and `feel`; `learning_missing` names a `[learning]` value
+    the article lacks) and, with a
     workout, `session` (`sport`, `duration_min`, `state` `empty` or `filled` with
     `session_id`). `runsynergy` (#425) is `{"role": "coach" | "runner"}` on an event that
     stands for a training in RunSynergy (made by the RunSynergy link, or his own event
@@ -472,7 +476,8 @@ favicon of the connector's site instead, is up to the app.
   - `vibesynergy_race_add(reason, name, date, sport, distance_m?, priority?, start_time?,
     location?, url?, goal_time?, notes?, end_date?, format?, legs?, elevation_m?, water?)` adds
     a race; `vibesynergy_event_add(reason, kind, name, date, end_date?, sport?, start_time?,
-    location?, url?, notes?, duration_min?, repeat?, session?, legs?)` adds an event. The sport
+    location?, url?, notes?, duration_min?, repeat?, session?, legs?, load?)` adds an event.
+    (`load`: easy, moderate or hard, the athlete's own start estimate of a group_training, coaching_session or tocht; `vibesynergy_race_update` takes it too, `""` clears it) The sport
     (#424 sport addendum) is one of run, trail, ride, swim, strength, multisport, treadmill,
     mtb, gravel, virtual_ride, open_water, walk, hike, yoga, rowing, nordic_ski, other (a race:
     not strength or yoga; triathlon and duathlon still mean multisport with that format). Only

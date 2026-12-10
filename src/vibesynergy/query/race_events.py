@@ -72,6 +72,7 @@ FIELDS = (
     "legs",
     "elevation_m",
     "water",
+    "load",
 )
 ACTOR = "race"  # audit_log.actor of the revertable snapshots
 ICU_CATEGORIES = ("RACE_A", "RACE_B", "RACE_C", "NOTE")  # what an intervals.icu copy can be
@@ -246,6 +247,7 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
     if kind == RACE and row["session"]:
         raise RaceError("a race is its own session: only an event carries a workout")
     _sport_fields(row, merged, given, kind, old_format)
+    row["load"] = _load(merged.get("load"), kind)
     try:
         row["repeat"] = race_series.check(merged.get("repeat"), day)
     except race_series.RepeatError as exc:
@@ -256,6 +258,18 @@ def validate(values: dict[str, Any], current: dict[str, Any] | None = None) -> d
         if end is not None:
             raise RaceError("a repeating event lasts one day: leave the last day empty")
     return row
+
+
+def _load(value: Any, kind: str) -> str | None:
+    """The athlete's own load estimate: only a kind that counts as load of its own has one."""
+    from vibesynergy.query import event_outcome
+
+    text = str(value).strip().lower() if value not in (None, "") else None
+    if text is None or kind not in event_outcome.LOAD_KINDS:
+        return None
+    if text not in event_outcome.LOADS:
+        raise RaceError(f"load must be one of {', '.join(event_outcome.LOADS)} (or empty)")
+    return text
 
 
 def _sport_fields(
@@ -513,6 +527,7 @@ def public(r: dict[str, Any]) -> dict[str, Any]:
         "legs": [dict(leg) for leg in r.get("legs") or []] or None,
         "elevation_m": r.get("elevation_m"),
         "water": r.get("water"),
+        "load": r.get("load"),
         "repeat": r.get("repeat") or None,
         "rrule": race_series.text(r.get("repeat")),
         "copies": {k: v for k, v in links.items() if k in ("garmin", "intervals") and v},
@@ -726,6 +741,22 @@ def listing(
             if method is None:
                 method, kinds = season_method.load(engine), event_kinds.load(engine)
             item["effect"] = effect(r, method, kinds)
+            if race_series.is_series(r):
+                # The estimate the coming dates start from, and how the done ones went.
+                from vibesynergy.query import event_outcome
+
+                rows = [o for o in expanded if str(o.get("series_id")) == str(r["id"])]
+                effects = {str(o["id"]): effect(o, method, kinds) for o in rows}
+                event_outcome.annotate(engine, found, rows, effects, kinds, today)
+                item["effect"] = effects[str(rows[0]["id"])]
+                for o, shown in zip(item["occurrences"], rows, strict=True):
+                    o["effect"] = effects[str(shown["id"])]
+            else:
+                from vibesynergy.query import event_outcome
+
+                event_outcome.annotate(
+                    engine, found, [r], {str(r["id"]): item["effect"]}, kinds, today
+                )
         out.append((first, item))
     out.sort(key=lambda pair: (pair[0], pair[1]["id"]))
     return [item for _, item in out]
