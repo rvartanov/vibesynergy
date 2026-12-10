@@ -378,14 +378,13 @@ Details: [SOURCES.md](SOURCES.md).
   time and distance; on a phone the week is a list of days). The calendar remembers the last
   view (month or week, grid or list) on this device; without one a phone opens on the week
   and a laptop on the month (#247). The day you pick shows the weather (°C/°F, wind in km/h,
-  m/s, knots or Beaufort, and where), what was done and what is planned, with Move and Skip,
-  and what was skipped, with Put back (#330: back exactly as it was; a past day, or a session
+  m/s, knots or Beaufort, and where), what was done and what is planned (a tap on a planned
+  session opens it in the item sheet), and what was skipped, with Put back (#330: back exactly as it was; a past day, or a session
   changed or replaced since, says why not); its measurements are on Today ("Open the day").
   Every planned session of the season shows; one after the plan horizon is marked "planned,
   can still change" (#229). **Overview** (`#/schedule?view=month&list=1`, #424) shows the
   same span as one list by day: Month + Overview is the whole month, Week + Overview that
-  week, each day with its races and events, what was done and what is planned (with Move and
-  Skip). **Today** opens the span with today and scrolls to today, also when it is already
+  week, each day with its races and events, what was done and what is planned. **Today** opens the span with today and scrolls to today, also when it is already
   shown. The former Overview address (`view=overview`, a year of weeks) opens the month as a
   list. **The week view** (#424 phase c) is the same view as the "This week" tile on Today
   (there in compact form: the days before today fold into one line, with a link to the
@@ -423,8 +422,21 @@ Details: [SOURCES.md](SOURCES.md).
   it does nothing to load or plan. The **+** at the bottom right, **+ Add** in the chosen day,
   or a tap on the chosen day again opens a new **item sheet** on that day; a tap on an item in
   the day opens its sheet. See "The item sheet" below.
+  **One item model** (#424 phase d2): a tap on any item opens the same item sheet, also a
+  workout the plan builder made (in the week, the month, the day and the "This week" tile on
+  Today). A plan workout's sheet shows one line under its title on where it comes from ("From
+  your plan, week 50"), its date and sport, and its workout (what goes to the watch). Change
+  the date and press **✓** to move it, or **Skip this session** (asked first in the sheet) to
+  take it out: both go through the plan, as a new plan version on the change log, and the
+  calendar, intervals.icu and Garmin follow within minutes; the line after it offers **Undo**
+  (the move back) or **Put back**. A plan workout has no Repeat, race fields, kind switch or
+  delete: those belong to the calendar items you make. A planned session that a calendar item
+  carries as its workout shows once, as that item. A done session opens its activity. The
+  same items, in one shape, are at `/api/calendar-items` and the MCP tool
+  `vibesynergy_calendar_items`.
 - **The item sheet** (#424 phase b): one form for every calendar item and race, like a phone
-  calendar's: **✕** closes without saving, **✓** saves at once with Undo; no Save button below
+  calendar's, with one line under the title on where the item comes from (your plan, you,
+  RunSynergy or the AI coach): **✕** closes without saving, **✓** saves at once with Undo; no Save button below
   and no reason field. On a phone it fills the screen, on a wide screen it is a panel on the
   right; the calendar beside it stays usable (choose another day, scroll). What you type
   stays in this tab until you save or close: after a reload the page offers it back
@@ -1431,7 +1443,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 139 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 140 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an

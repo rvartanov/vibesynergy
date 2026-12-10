@@ -1,5 +1,6 @@
 """The Plan home (#247, phase 3; #424), by keyboard: the former Week tab opens the calendar's week
-view, whose list (Overview) has the sessions with Move and Skip and no races or trend; Races
+view, whose list (Overview) has the sessions, each opening the item sheet (#424 phase d2: moved
+there by keyboard, through the plan), and no races or trend; Races
 holds the races as cards that open the item sheet (#424 phase b: focus in its title, Escape with
 unsaved input asks first), and the former Season address leads there; Calendar opens on the week
 on a phone and on the month on a laptop, without the day's measurements. Axe clean and no
@@ -76,7 +77,8 @@ def test_the_plan_home_by_keyboard(runtime):
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
 
             # The former Week tab opens the calendar's week view (#424); as a list (Overview)
-            # each day holds its sessions with Move and Skip, and nothing of Events or the trend.
+            # each day holds its sessions, each opening the item sheet (#424 phase d2), and
+            # nothing of Events or the trend.
             page.goto(f"{base}/#/planning?week={monday.isoformat()}")
             page.wait_for_function(
                 f"() => location.hash.startsWith('#/schedule?view=week&date={monday.isoformat()}')"
@@ -84,8 +86,7 @@ def test_the_plan_home_by_keyboard(runtime):
             page.goto(f"{base}/#/schedule?view=week&list=1&date={day.isoformat()}")
             days = page.locator("#view [data-week-view]")
             days.get_by_text("Synthetic easy run").first.wait_for()
-            assert days.locator(f"[data-move='{session}']").count() == 1
-            assert days.locator(f"[data-skip='{session}']").count() == 1
+            assert days.locator(f"[data-item-open='plan:{session}']").count() == 1
             assert page.locator("nav.home-tabs a[data-tab=schedule][aria-current]").count() == 1
             assert not page.locator("nav.home-tabs a[data-tab=planning]").count()
             assert not page.locator("[data-races-tab]").count()
@@ -180,25 +181,23 @@ def test_the_plan_home_by_keyboard(runtime):
             assert not errors, errors
             context.close()
 
-        # Move from the calendar's week list: the session goes to another day.
+        # Move from the calendar's week list, by keyboard: the session opens in the item sheet
+        # (#424 phase d2); a new date and ✓ move it through the plan.
         context = browser.new_context(viewport={"width": 1280, "height": 900})
         page = context.new_page()
         page.goto(f"{base}/#/schedule?view=week&list=1&date={day.isoformat()}")
-        # The week view (#424 phase c): the session's row opens on its text and Change.
-        workout = page.locator(
-            "#view [data-week-view] details.wv-workout",
-            has=page.locator(f"[data-move='{session}']"),
-        ).first
-        workout.locator("> summary").click()
-        box = workout.locator(".sched-edit")
-        box.wait_for()
-        box.locator("summary").focus()
+        opener = page.locator(f"#view [data-week-view] [data-item-open='plan:{session}']")
+        opener.focus()
         page.keyboard.press("Enter")
+        sheet = page.locator(SHEET)
+        sheet.locator("[data-item-origin]").wait_for()
+        assert sheet.locator("[data-item-origin]").inner_text().startswith("Uit je schema")
         later = (today + timedelta(days=3)).isoformat()
-        box.locator("[data-move-date]").fill(later)
-        box.locator(f"[data-move='{session}']").focus()
+        sheet.locator("input[name=date]").fill(later)
+        sheet.locator("button[type=submit]").focus()
         page.keyboard.press("Enter")
-        box.locator("[data-edit-status]").get_by_text("Verplaatst").wait_for()
+        page.wait_for_selector(GONE, state="detached")
+        page.locator("[data-item-notice]").get_by_text("Verplaatst").wait_for()
         with runtime.engine.connect() as conn:
             moved = conn.execute(
                 select(plan_session.c.date).where(plan_session.c.id == session)
