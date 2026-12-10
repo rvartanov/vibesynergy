@@ -1,7 +1,7 @@
 """What an event turned out to be: its estimate before, its measured load after (#451).
 
 An event that counts as load (a group training, a training you give, a ``tocht``) starts as
-an estimate: the athlete's own setting for its series (``race.load``: light, moderate or
+an estimate: the athlete's own setting for its series (``calendar_item.load``: light, moderate or
 hard), else the kind's ``load`` in the KB article ``event-kinds``. Afterwards the activity
 done that day is linked to the occurrence (nothing is stored: it is worked out when read)
 and what was measured replaces the estimate in what is shown, and in what the next dates

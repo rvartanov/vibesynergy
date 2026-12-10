@@ -13,7 +13,7 @@ from test_replan_task import _season
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import plan_builder
-from vibesynergy.store.schema import race
+from vibesynergy.store.schema import calendar_item
 
 pytestmark = pytest.mark.integration
 
@@ -58,7 +58,9 @@ def test_the_plan_form_links_to_events_and_the_events_page_says_what_became_of_t
         with runtime.engine.connect() as conn:
             kinds = [
                 (r.name, r.kind, bool(r.repeat))
-                for r in conn.execute(select(race).where(race.c.deleted_at.is_(None)))
+                for r in conn.execute(
+                    select(calendar_item).where(calendar_item.c.deleted_at.is_(None))
+                )
             ]
         assert ("Run group", "coaching_session", True) in kinds, kinds
         assert run_axe(page) == []

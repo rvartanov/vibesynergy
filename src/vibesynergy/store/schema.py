@@ -1588,16 +1588,18 @@ plan_link = Table(
     PrimaryKeyConstraint("session_id", "target"),
 )
 
-# Races VibeSynergy owns (#91, #111): the only source of races and their A/B/C priority for
-# the advice, the reports and the AI coach. Garmin and intervals.icu events are not read as
-# races; ``links`` names their copies there ({"garmin": source_id, "intervals": event id}).
-# Migration 0053 moved the races those calendars held into this table, once. ``origin`` is
-# where a race came from (``vibesynergy``, ``migrated`` or ``import``). A deleted race keeps
-# its row (``deleted_at``), so a delete can be undone. Since #91 (migration 0060) it also
-# holds the other events that matter to the plan: ``kind`` is ``race`` or the kind of event
-# (``race_events.EVENT_KINDS``), ``end_date`` the last day of one that lasts longer.
-race = Table(
-    "race",
+# Calendar items (#424 phase d1, migration 0104; the table was ``race`` until then): the races
+# VibeSynergy owns (#91, #111), the only source of races and their A/B/C priority for the
+# advice, the reports and the AI coach, and since #91 (migration 0060) every other event
+# that matters to the plan: ``kind`` is ``race`` or the kind of event
+# (``race_events.EVENT_KINDS``), ``end_date`` the last day of one that lasts longer. Garmin
+# and intervals.icu events are not read as races; ``links`` names their copies there
+# ({"garmin": source_id, "intervals": event id}). ``origin`` is who made the item: ``own``
+# (the athlete), ``coach`` (the AI coach), ``runsynergy`` (the RunSynergy sync) or ``plan``
+# (the plan, such as a fixed moment). A deleted item keeps its row (``deleted_at``), so a
+# delete can be undone.
+calendar_item = Table(
+    "calendar_item",
     metadata,
     Column("id", String, primary_key=True),
     Column("subject_id", Integer, nullable=False),
@@ -1638,6 +1640,12 @@ race = Table(
     Column("water", String),
     # The athlete's own load estimate (#451, migration 0103): easy, moderate or hard.
     Column("load", String),
+    # The item's workout (#424 phase d1, migration 0104): the planned session
+    # (``plan_session.id``) that is its content, or None. No foreign key: a plan import
+    # replaces its sessions, and a link to one that is gone reads as no workout. A date of a
+    # repeating item that has no row of its own keeps its link on the series row, in
+    # ``links["workouts"]`` by date (``race_series.occurrence`` reads it into this field).
+    Column("workout_id", String, index=True),
 )
 
 # Own settings per gear item, keyed by the gear ref ("strava:g123"): status

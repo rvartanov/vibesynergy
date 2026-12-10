@@ -338,9 +338,9 @@ def test_the_athletes_choices_change_the_block(runtime) -> None:
         id="other-half",
     )
     with runtime.engine.begin() as conn:
-        from vibesynergy.store.schema import race
+        from vibesynergy.store.schema import calendar_item
 
-        conn.execute(race.delete().where(race.c.id == ident))
+        conn.execute(calendar_item.delete().where(calendar_item.c.id == ident))
     season = _draft(runtime)
     templates = {s["template"] for w in season["weeks"] for s in _runs(w)}
     assert templates == {"run_easy"}

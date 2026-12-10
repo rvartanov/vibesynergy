@@ -117,7 +117,8 @@ def test_races_move_into_vibesynergy_once(tmp_path) -> None:
     assert found["Spring half marathon"]["extra"]["links"] == {"intervals": "3"}
     with engine.connect() as conn:
         assert conn.execute(text("SELECT status FROM plan")).scalar() == "leading"
-        assert conn.execute(text("SELECT DISTINCT origin FROM race")).scalar() == "migrated"
+        # Since 0104 the origin says who made the item: moved races are the athlete's own.
+        assert conn.execute(text("SELECT DISTINCT origin FROM calendar_item")).scalar() == "own"
     # The same races again (``plan import-races``) add nothing.
     assert races.adopt(engine)["added"] == []
 

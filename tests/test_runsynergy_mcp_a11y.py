@@ -125,12 +125,14 @@ def test_role_choice_by_keyboard_brings_the_runner_trainings_in_as_events(runtim
         # their sheet keeps RunSynergy's part read only.
         from sqlalchemy import select
 
-        from vibesynergy.store.schema import race
+        from vibesynergy.store.schema import calendar_item
 
         with runtime.engine.connect() as conn:
             rows = [
                 dict(r)
-                for r in conn.execute(select(race).where(race.c.deleted_at.is_(None))).mappings()
+                for r in conn.execute(
+                    select(calendar_item).where(calendar_item.c.deleted_at.is_(None))
+                ).mappings()
                 if (r["links"] or {}).get("runsynergy")
             ]
         assert rows

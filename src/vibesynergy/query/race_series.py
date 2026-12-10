@@ -246,7 +246,17 @@ def occurrence(
     )
     if override is None:
         base["date"] = day
+    # Its workout (#424 phase d1): the date's own link, else the one the series keeps for
+    # that date (``links["workouts"]``, for a date that has no row of its own).
+    base["workout_id"] = (override or {}).get("workout_id") or workouts(series).get(day.isoformat())
     return base
+
+
+def workouts(series: dict[str, Any]) -> dict[str, str]:
+    """The workout links a series keeps for its dates without a row of their own: ISO date
+    to ``plan_session.id`` (#424 phase d1)."""
+    found = (series.get("links") or {}).get("workouts")
+    return dict(found) if isinstance(found, dict) else {}
 
 
 def expand(

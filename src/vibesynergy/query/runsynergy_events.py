@@ -30,10 +30,11 @@ sync, and when the roles are saved, ``reconcile`` brings the events in line:
 * **No rebuild.** Nothing here asks the plan builder or the AI coach to replan: the event's
   kind decides what it does to the plan (``race_events.effect``).
 
-The link to RunSynergy is kept in ``race.links["runsynergy"]``: the training (``key``) or the
-weekly series (``series``), the running group, the role, ``seen``, the skipped dates the sync
-set (``exdates``) and per date the workout it wrote (``dates``). Read only towards
-RunSynergy: nothing is ever sent back.
+The link to RunSynergy is kept in ``calendar_item.links["runsynergy"]``: the training
+(``key``) or the weekly series (``series``), the running group, the role, ``seen``, the
+skipped dates the sync set (``exdates``) and per date the workout it wrote (``dates``); the
+date's workout link itself is ``workout_id`` (``race_events.link_workout``, #424 phase d1).
+Read only towards RunSynergy: nothing is ever sent back.
 """
 
 from __future__ import annotations
@@ -47,11 +48,11 @@ from typing import Any
 from sqlalchemy import Engine, select, update
 
 from vibesynergy.query import group_training, plan, plan_lint, race_events, race_series, runsynergy
-from vibesynergy.store.schema import plan_session, planned_item, race
+from vibesynergy.store.schema import calendar_item, plan_session, planned_item
 
 log = logging.getLogger(__name__)
 
-LINK = "runsynergy"  # the key in race.links
+LINK = "runsynergy"  # the key in calendar_item.links
 AUTHOR = "runsynergy"
 ORIGIN = "runsynergy"
 KIND = {"coach": "coaching_session", "runner": "group_training"}
@@ -187,7 +188,10 @@ def link_of(row: dict[str, Any]) -> dict[str, Any] | None:
 
 def _rows(engine: Engine) -> list[dict[str, Any]]:
     with engine.connect() as conn:
-        return [dict(r) for r in conn.execute(select(race).order_by(race.c.id)).mappings()]
+        return [
+            dict(r)
+            for r in conn.execute(select(calendar_item).order_by(calendar_item.c.id)).mappings()
+        ]
 
 
 def _iso(value: Any) -> Any:
@@ -214,14 +218,51 @@ def _patch(
 
 
 def _set_link(engine: Engine, ident: str, info: dict[str, Any] | None) -> None:
-    """Store the bookkeeping of the link (not a change of the event: no undo entry)."""
+    """Store the bookkeeping of the link (not a change of the event: no undo entry), and the
+    workout links of its dates (#424 phase d1): a date whose workout the sync wrote, or
+    found made by hand, links that session; a date it took its workout from again no longer
+    links it."""
     with engine.begin() as conn:
-        links = dict(conn.execute(select(race.c.links).where(race.c.id == ident)).scalar() or {})
+        row = conn.execute(
+            select(calendar_item.c.links, calendar_item.c.repeat, calendar_item.c.date).where(
+                calendar_item.c.id == ident
+            )
+        ).first()
+        if row is None:
+            return
+        links = dict(row.links or {})
+        before = _workouts(links.get(LINK))
         if info is None:
             links.pop(LINK, None)
         else:
             links[LINK] = info
-        conn.execute(update(race).where(race.c.id == ident).values(links=links))
+        conn.execute(update(calendar_item).where(calendar_item.c.id == ident).values(links=links))
+        now = _workouts(info)
+        for iso in sorted(set(before) | set(now)):
+            if now.get(iso) == before.get(iso):
+                continue
+            target = (
+                race_series.occurrence_id(ident, date.fromisoformat(iso)) if row.repeat else ident
+            )
+            if not row.repeat and iso != row.date.isoformat():
+                continue  # a one-off links only the workout of its own date
+            if now.get(iso) is None and _linked_to(conn, target) != before.get(iso):
+                continue  # linked to another workout since: not the sync's to undo
+            race_events.link_workout(conn, target, now.get(iso))
+
+
+def _workouts(info: dict[str, Any] | None) -> dict[str, str]:
+    """The sessions the bookkeeping names per date: written by the sync, or his own."""
+    return {
+        iso: str(state["session_id"])
+        for iso, state in ((info or {}).get("dates") or {}).items()
+        if isinstance(state, dict) and state.get("session_id")
+    }
+
+
+def _linked_to(conn: Any, ident: str) -> str | None:
+    found = race_events.get_on(conn, ident)
+    return str(found["workout_id"]) if found and found.get("workout_id") else None
 
 
 def _session(t: Training) -> dict[str, Any]:
@@ -295,7 +336,11 @@ def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None
             or current["status"] != "planned"
             or not group_training.same_text(group_training.session_text(current), state["text"])
         ):
-            dates[iso] = {"off": True}  # he changed, skipped or removed it: it stays his
+            # He changed, skipped or removed it: it stays his. One he changed is still the
+            # date's workout (#424 phase d1).
+            dates[iso] = {"off": True}
+            if current is not None and current["status"] == "planned":
+                dates[iso]["session_id"] = current["id"]
             return True
         if group_training.same_text(text, state["text"]):
             return False
@@ -341,7 +386,8 @@ def _fill(engine: Engine, info: dict[str, Any], t: Training, plan_id: str | None
         if workout.get("template") or workout.get("origin") == plan_model.CONCEPT:
             continue
         if (plan.family(s["sport"]) or (s["sport"] or "").lower()) == family:
-            dates[iso] = {"off": True}  # he made the workout himself: it stays his
+            # He made the workout himself: it stays his, and it is this date's workout.
+            dates[iso] = {"off": True, "session_id": s["id"]}
             return True
     done = plan_model.set_session(
         engine,

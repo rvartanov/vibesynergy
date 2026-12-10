@@ -19,7 +19,7 @@ from test_replan_task import _season, _today
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.query import race_events
-from vibesynergy.store.schema import race
+from vibesynergy.store.schema import calendar_item
 
 pytestmark = pytest.mark.integration
 
@@ -37,7 +37,7 @@ def _shot(page, name: str, at: str | None = None) -> None:
 
 def _rows(runtime) -> dict[str, dict]:
     with runtime.engine.connect() as conn:
-        return {r["id"]: dict(r) for r in conn.execute(select(race)).mappings()}
+        return {r["id"]: dict(r) for r in conn.execute(select(calendar_item)).mappings()}
 
 
 def _clean(page, width: int = 375) -> None:
@@ -252,8 +252,8 @@ def test_runsynergy_item_is_read_only_but_notes_are_yours(runtime):
     ident = _add(runtime, kind="group_training", name="Intervallen", date=day, start_time="09:00")
     with runtime.engine.begin() as conn:
         conn.execute(
-            update(race)
-            .where(race.c.id == ident)
+            update(calendar_item)
+            .where(calendar_item.c.id == ident)
             .values(links={"runsynergy": {"key": "rs:1234567", "role": "athlete", "seen": {}}})
         )
     with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:

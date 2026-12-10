@@ -2060,13 +2060,13 @@ def _add(
     days: int = 1,
 ) -> None:
     from vibesynergy.core.timeutil import utc_now
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     now = utc_now()
     sport = "run" if case.sport == "triathlon" else case.sport
     with engine.begin() as conn:
         conn.execute(
-            race.insert().values(
+            calendar_item.insert().values(
                 id=ident,
                 subject_id=1,
                 name=name,
@@ -2076,7 +2076,7 @@ def _add(
                 priority=priority,
                 sport=sport if kind == "race" else None,
                 links={},
-                origin="vibesynergy",
+                origin="own",
                 created_at=now,
                 updated_at=now,
             )
@@ -2084,10 +2084,10 @@ def _add(
 
 
 def _remove(engine: Any, ident: str) -> None:
-    from vibesynergy.store.schema import race
+    from vibesynergy.store.schema import calendar_item
 
     with engine.begin() as conn:
-        conn.execute(race.delete().where(race.c.id == ident))
+        conn.execute(calendar_item.delete().where(calendar_item.c.id == ident))
 
 
 # --- the knowledge base ---------------------------------------------------------------------------

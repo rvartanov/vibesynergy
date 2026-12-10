@@ -528,6 +528,17 @@ favicon of the connector's site instead, is up to the app.
   - Every write stores a before and after snapshot on `audit_log` (`actor` `race`) and a
     "Plan change" on the coach feed with its reason. `vibesynergy_coach_state` has `races`
     and `events`.
+  - Storage (#424 phase d1): races and events are rows of `calendar_item` (the table was
+    `race`; migration 0104 renamed it, same ids). Every item carries `origin`, who made it:
+    `own` (the athlete), `coach` (an AI coach: an app writing through MCP), `runsynergy`
+    (the RunSynergy sync; also a hand-made item while RunSynergy leads it through a link) or
+    `plan` (a fixed moment the plan turned into a repeating event). `workout_id` is the
+    planned session that is the item's workout (`plan_session.id`): written when the workout
+    is made for the item ("Make one" or a library workout in the portal) or by the RunSynergy
+    sync, and read as is; a session on the same day is no longer guessed to
+    be the item's. A date of a repeating item keeps its link on the series until it gets a
+    row of its own. The item's `session.state` is `filled` while that session is planned in
+    the plan VibeSynergy leads.
 - Race priority: `vibesynergy_race_set_priority` (`plan.write`, a plan tool) stores A, B or C
   on one of VibeSynergy's races (#111). Null clears it. Since #229 it is a race change like
   `vibesynergy_race_update`: an optional `reason` (default "priority set to A"), an

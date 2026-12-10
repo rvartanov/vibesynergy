@@ -25,7 +25,7 @@ from vibesynergy.query import (
     threshold_tests,
     thresholds,
 )
-from vibesynergy.store.schema import activity_lap, activity_link, activity_unified, race
+from vibesynergy.store.schema import activity_lap, activity_link, activity_unified, calendar_item
 from vibesynergy.store.schema import athlete_threshold as threshold_table
 
 DAY = date(2026, 11, 3)
@@ -429,7 +429,7 @@ def test_a_race_marks_every_part_of_its_sport(runtime, monkeypatch):
     now = START
     with runtime.engine.begin() as conn:
         conn.execute(
-            race.insert().values(
+            calendar_item.insert().values(
                 id="r1",
                 subject_id=1,
                 name="Hometown triathlon",

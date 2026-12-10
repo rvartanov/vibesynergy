@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from vibesynergy.query import race_events
-from vibesynergy.store.schema import race
+from vibesynergy.store.schema import calendar_item
 
 TUESDAY = date(2031, 1, 7)
 
@@ -20,7 +20,9 @@ def _add(runtime, **values):
 
 def _row(runtime, ident: str) -> dict:
     with runtime.engine.connect() as conn:
-        return dict(conn.execute(select(race).where(race.c.id == ident)).mappings().one())
+        return dict(
+            conn.execute(select(calendar_item).where(calendar_item.c.id == ident)).mappings().one()
+        )
 
 
 def _change(runtime, ident, values, scope=None):

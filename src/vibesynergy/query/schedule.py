@@ -40,15 +40,13 @@ def _utc_iso(value: Any) -> str | None:
 
 def item_origin(origin: str | None, *, runsynergy: bool = False) -> str:
     """Where a calendar item came from, as the calendar shows it: ``runsynergy``, ``plan``
-    (made by the plan, such as a fixed moment) or ``own``. The AI coach's own items get
-    ``coach`` once phase d stores the origin on every item."""
-    from vibesynergy.query import fixed_events
+    (made by the plan, such as a fixed moment), ``coach`` or ``own``; stored on every item
+    since #424 phase d1 (``race_events.shown_origin``)."""
+    from vibesynergy.query import race_events
 
-    if runsynergy or origin == "runsynergy":
-        return "runsynergy"
-    if origin == fixed_events.ORIGIN:
-        return "plan"
-    return "own"
+    return race_events.shown_origin(
+        {"origin": origin, "links": {"runsynergy": {"linked": True}} if runsynergy else {}}
+    )
 
 
 def calendar(

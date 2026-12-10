@@ -34,7 +34,7 @@ from sqlalchemy import Engine, delete, insert, select, update
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.i18n import ENGLISH, Translator
 from vibesynergy.query import item_sports
-from vibesynergy.store.schema import icu_event, plan_link, race
+from vibesynergy.store.schema import calendar_item, icu_event, plan_link
 
 log = logging.getLogger(__name__)
 
@@ -165,7 +165,7 @@ def mirror(
     stopped = not dry_run and plan_conflict.held(engine, plan_conflict.INTERVALS)
     put_back: list[dict[str, Any]] = []
     with engine.connect() as conn:
-        rows = [dict(r) for r in conn.execute(select(race)).mappings()]
+        rows = [dict(r) for r in conn.execute(select(calendar_item)).mappings()]
         links = {
             r.session_id: r
             for r in conn.execute(
@@ -325,11 +325,16 @@ def _remember(engine: Engine, race_id: str, remote_id: str, version: str | None,
                 synced_at=utc_now(),
             )
         )
-        links = conn.execute(select(race.c.links).where(race.c.id == race_id)).scalar() or {}
+        links = (
+            conn.execute(
+                select(calendar_item.c.links).where(calendar_item.c.id == race_id)
+            ).scalar()
+            or {}
+        )
         if links.get("intervals") != remote_id:
             conn.execute(
-                update(race)
-                .where(race.c.id == race_id)
+                update(calendar_item)
+                .where(calendar_item.c.id == race_id)
                 .values(links={**links, "intervals": remote_id})
             )
 
@@ -340,10 +345,15 @@ def _forget(engine: Engine, race_id: str) -> None:
         conn.execute(
             delete(plan_link).where(plan_link.c.session_id == key, plan_link.c.target == TARGET)
         )
-        links = conn.execute(select(race.c.links).where(race.c.id == race_id)).scalar() or {}
+        links = (
+            conn.execute(
+                select(calendar_item.c.links).where(calendar_item.c.id == race_id)
+            ).scalar()
+            or {}
+        )
         if "intervals" in links:
             conn.execute(
-                update(race)
-                .where(race.c.id == race_id)
+                update(calendar_item)
+                .where(calendar_item.c.id == race_id)
                 .values(links={k: v for k, v in links.items() if k != "intervals"})
             )
