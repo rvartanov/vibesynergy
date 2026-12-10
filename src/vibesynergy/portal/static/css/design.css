@@ -667,6 +667,32 @@ table.activities td { vertical-align: middle; }
 .diary-note:not([hidden]) { display: flex; flex-direction: column; gap: var(--space-2); }
 .rec-band-key { margin-top: var(--space-1); }
 
+/* Health → Complaints (#461): the message field, the active list, the log. */
+.complaint-ask { margin-top: 0; display: grid; gap: var(--space-2); }
+.complaint-ask textarea { width: 100%; }
+.complaint-ask .actions, .complaint-ill .actions, .complaint-log .actions, .complaint-today { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
+.complaint-ill { display: grid; gap: var(--space-2); }
+.complaint-ill[hidden], .entry-comment[hidden] { display: none; }
+.complaint-item { padding: var(--space-3) 0; border-bottom: 1px solid var(--line, currentColor); }
+.complaint-item:last-child { border-bottom: 0; }
+.complaint-main { display: flex; gap: var(--space-2); align-items: flex-start; }
+.complaint-icon { flex: none; display: inline-flex; margin-top: 2px; color: var(--muted); }
+.complaint-what { min-width: 0; flex: 1; }
+.complaint-what p { margin: 0; }
+.complaint-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.complaint-trend { font-weight: 700; }
+.complaint-trend.worse { color: var(--msg-danger); }
+.complaint-trend.better { color: var(--msg-success); }
+.complaint-training { overflow-wrap: anywhere; }
+.complaint-today { margin-top: var(--space-2); }
+.complaint-item .gear-row { margin-top: var(--space-2); }
+.complaint-log { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.complaint-entry-line { margin: 0; overflow-wrap: anywhere; }
+.complaint-entry .actions { margin-top: var(--space-1); }
+.entry-comment { display: flex; gap: var(--space-2); margin-top: var(--space-1); }
+.entry-comment input { flex: 1; min-width: 0; }
+.entry-words { margin: var(--space-1) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
 /* Training → Form (#247): one row of choices for the page; how load is counted folds away. */
 .form-filters { align-items: center; }
 .form-filters .form-more { flex-basis: 100%; }

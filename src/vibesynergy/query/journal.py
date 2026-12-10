@@ -95,7 +95,13 @@ BODY_PARTS = [
     "other",
 ]
 SIDES = ["left", "right", "both", "none"]
-KINDS = ["niggle", "pain", "injury"]
+KINDS = ["niggle", "pain", "injury", "illness"]
+# The quick "I'm ill" choices (#461). An illness has no body part: it is kept at ``other``,
+# side ``none``, with the choice as its title; its pain score is a placeholder (0) that is
+# never shown, and the days it covers carry the ``sick`` tag so baselines skip them.
+ILLNESSES = ["cold", "fever", "stomach", "other"]
+ILLNESS_PART = "other"
+AUTHORS = ["user", "coach"]
 STATUSES = ["active", "improving", "resolved"]
 TIMINGS = ["during", "after", "morning", "rest"]
 # The pattern of a pain entry (#328), all optional: unknown stays None, never 0.
@@ -425,6 +431,9 @@ def log_injury(
     status: str | None = None,
     notes_text: str | None = None,
     pattern: dict[str, Any] | None = None,
+    source_text: str | None = None,
+    author: str = "user",
+    advice: str | None = None,
 ) -> dict[str, Any]:
     """One call for everything about an injury, the way you would say it:
 
@@ -437,9 +446,20 @@ def log_injury(
       day's maximum: without it, the highest pattern score is; it cannot be lower than one.
       Without ``timing`` it follows from the pattern. Unknown stays unknown, never 0;
     - ``status`` moves it along (``resolved`` sets the resolved date);
-    - ``notes_text`` is added to its notes (diagnosis, physio advice, return-to-run steps).
+    - ``notes_text`` is added to its notes (diagnosis, physio advice, return-to-run steps);
+    - ``source_text`` (#461) is the athlete's own words the entry came from, kept with it
+      (a later one the same day is added below the first); ``author`` is who made the entry
+      (``user`` or ``coach``); ``advice`` is the one line of what it means for training;
+    - kind ``illness`` needs no body part: it is found by its title (a cold, a fever, ...),
+      so the same illness is never started twice, and its days carry the ``sick`` tag.
     """
+    author = _choice(author or "user", AUTHORS, "author")
     found_pattern = _pattern(pattern)
+    if kind == "illness" or (injury_id and _kind_of(engine, injury_id) == "illness"):
+        # An illness has no pain score: the course may be said without one.
+        found_pattern = {k: v for k, v in found_pattern.items() if k == "course"}
+        if found_pattern and pain is None:
+            pain = 0
     if found_pattern:
         scores = [found_pattern[k] for k in PATTERN_SCORES if found_pattern.get(k) is not None]
         if pain is None and scores:
@@ -463,20 +483,25 @@ def log_injury(
                 raise ValueError(f"no injury {injury_id!r}; see vibesynergy_injuries")
             row = dict(row)
         else:
+            illness = kind == "illness"
+            if illness:
+                body_part, side = ILLNESS_PART, "none"
+                title = (title or "").strip() or None
             if not body_part:
                 raise ValueError("give injury_id, or body_part (and side) to find or start one")
             body_part = _choice(body_part, BODY_PARTS, "body_part")
             side = _choice(side or "none", SIDES, "side")
+            match = [
+                injury.c.body_part == body_part,
+                injury.c.side == side,
+                injury.c.status != "resolved",
+            ]
+            if illness:  # the same illness: an open one of that name (any, without a name)
+                match = [injury.c.kind == "illness", injury.c.status != "resolved"]
+                if title:
+                    match.append(func.lower(injury.c.title) == title.lower())
             row = (
-                conn.execute(
-                    select(injury)
-                    .where(
-                        injury.c.body_part == body_part,
-                        injury.c.side == side,
-                        injury.c.status != "resolved",
-                    )
-                    .order_by(injury.c.onset.desc())
-                )
+                conn.execute(select(injury).where(*match).order_by(injury.c.onset.desc()))
                 .mappings()
                 .first()
             )
@@ -490,7 +515,7 @@ def log_injury(
                     "body_part": body_part,
                     "side": side,
                     "kind": _choice(kind or "niggle", KINDS, "kind"),
-                    "title": (title or _default_title(body_part, side)).strip()[:200],
+                    "title": (title or _default_title(body_part, side, kind)).strip()[:200],
                     "onset": when,
                     "status": "active",
                     "resolved_on": None,
@@ -516,18 +541,49 @@ def log_injury(
             changes["updated_at"] = now
             conn.execute(update(injury).where(injury.c.id == row["id"]).values(**changes))
 
+        entry_kind = changes.get("kind") or row["kind"]
+        if entry_kind == "illness" and pain is None and (source_text or advice or not injury_id):
+            pain = 0  # an illness has no pain score; 0 only holds the entry, it is never shown
         if pain is not None:
             if not isinstance(pain, int) or not 0 <= pain <= 10:
                 raise ValueError("pain must be a whole number from 0 (none) to 10 (worst)")
+            old = (
+                conn.execute(
+                    select(injury_log).where(
+                        injury_log.c.injury_id == row["id"], injury_log.c.date == when
+                    )
+                )
+                .mappings()
+                .first()
+            )
+            words = _words(source_text)
+            if old and old["source_text"] and words:
+                words = f"{old['source_text']}\n{words}"
             values = {
                 "pain": pain,
                 "timing": _choice(timing or "rest", TIMINGS, "timing"),
                 "affects_movement": bool(affects_movement),
                 "note": _text(note_text) if note_text and note_text.strip() else None,
                 "updated_at": now,
+                "source_text": words or (old["source_text"] if old else None),
+                "author": author,
+                "advice": _advice(advice) or (old["advice"] if old else None),
                 # A new entry for the day replaces the old one, pattern and all.
                 **{name: found_pattern.get(name) for name in PATTERN_FIELDS},
             }
+            only_course = (
+                set(found_pattern) == {"course"}
+                and timing is None
+                and affects_movement is None
+                and not (note_text or "").strip()
+                and not words
+            )
+            if old and only_course:
+                # "Better / same / worse today" on a day that has an entry: only the course
+                # is new, the score, pattern and words of the day stay.
+                for name in ("pain", "timing", "affects_movement", "note", *PATTERN_FIELDS):
+                    if name != "course":
+                        values[name] = old[name]
             conn.execute(
                 insert(injury_log)
                 .values(injury_id=row["id"], date=when, **values)
@@ -535,6 +591,8 @@ def log_injury(
             )
         elif not changes and injury_id:
             raise ValueError("nothing to change: give pain, status or notes_text")
+    if (changes.get("kind") or row["kind"]) == "illness":
+        _sick_days(engine, row["id"], when)
     return _injury_out(engine, row["id"], today)
 
 
@@ -863,12 +921,15 @@ def _injury_out(
         engine,
         select(injury_log).where(injury_log.c.injury_id == injury_id).order_by(injury_log.c.date),
     )
+    illness = item["kind"] == "illness"
     for e in log:
         e.pop("injury_id", None)
         e.pop("updated_at", None)
-        for name in PATTERN_FIELDS:  # unknown is left out, never shown as 0 (#328)
+        for name in (*PATTERN_FIELDS, "source_text", "advice"):  # unknown is left out (#328)
             if e.get(name) is None:
                 e.pop(name, None)
+        if e.get("author") is None:
+            e.pop("author", None)
     earlier = _rows(
         engine,
         select(injury.c.title, injury.c.resolved_on).where(
@@ -877,11 +938,16 @@ def _injury_out(
             injury.c.id != injury_id,
         ),
     )
-    item["flags"] = injury_flags(item, log, earlier, today, tr)
+    # An illness has no pain score (its entries hold a placeholder): no warnings from pain.
+    item["flags"] = [] if illness else injury_flags(item, log, earlier, today, tr)
+    item["status_line"] = _status_line(engine, item, log, today)
     cutoff = today - timedelta(days=days)
     item["pain_log"] = [e for e in log if date.fromisoformat(e["date"]) >= cutoff]
-    item["worst_pain"] = max((e["pain"] for e in log), default=None)
-    item["latest_pain"] = log[-1]["pain"] if log else None
+    if illness:
+        for e in log:
+            e["pain"] = None
+    item["worst_pain"] = max((e["pain"] for e in log), default=None) if not illness else None
+    item["latest_pain"] = log[-1]["pain"] if log and not illness else None
     # The latest entry with its pattern, and what the knowledge base says about this region
     # (#328): the safety floor assesses the complaint from these two.
     item["latest"] = dict(log[-1]) if log else None
@@ -899,6 +965,85 @@ def _injury_out(
         or None,
     }
     return item
+
+
+def _status_line(
+    engine: Engine, item: dict[str, Any], log: list[dict[str, Any]], today: date
+) -> dict[str, Any]:
+    """The one status of a complaint for the Complaints page and the dashboard (#461):
+    ``trend`` (better, same, worse or None when there is nothing to say), the latest ``score``
+    (None for an illness or without an entry), ``since`` (the onset) and ``training``, what
+    it means for training in one line: the coach's latest line, else the limits that came
+    from this complaint. The trend is a signal read from the entries (the course of the
+    latest one, else the last two scores); the coach says what to do about it."""
+    illness = item["kind"] == "illness"
+    trend = None
+    if item["status"] != "resolved":
+        latest = log[-1] if log else None
+        course = latest.get("course") if latest else None
+        if course:
+            trend = {"better": "better", "stable": "same", "worse": "worse"}.get(course)
+        elif len(log) >= 2 and not illness:
+            before, now = log[-2]["pain"], log[-1]["pain"]
+            trend = "better" if now < before else "worse" if now > before else "same"
+        elif item["status"] == "improving":
+            trend = "better"
+    training = next((e["advice"] for e in reversed(log) if e.get("advice")), None)
+    if training is None and item["status"] != "resolved":
+        from vibesynergy.query import limits
+
+        texts = [
+            " ".join(str(r["text"]).split())
+            for r in limits.active_rows(engine)
+            if r.get("injury_id") == item["id"]
+        ]
+        training = "; ".join(texts) or None
+    return {
+        "trend": trend,
+        "score": None if illness or not log else log[-1]["pain"],
+        "since": item["onset"],
+        "training": training,
+    }
+
+
+def entry_undo(engine: Engine, injury_id: str, when: date) -> dict[str, Any]:
+    """Take one log entry back (#461): the day's entry goes. A complaint that has no other
+    entry and was started that day is taken back with it. Returns what is left:
+    ``{"removed": "entry"|"complaint"}``."""
+    with engine.begin() as conn:
+        row = conn.execute(select(injury).where(injury.c.id == injury_id)).mappings().first()
+        if row is None:
+            raise ValueError(f"no injury {injury_id!r}")
+        gone = conn.execute(
+            delete(injury_log).where(injury_log.c.injury_id == injury_id, injury_log.c.date == when)
+        ).rowcount
+        if not gone:
+            raise ValueError("there is no entry on that day to take back")
+        left = conn.execute(
+            select(func.count()).select_from(injury_log).where(injury_log.c.injury_id == injury_id)
+        ).scalar()
+        removed = "entry"
+        if not left and row["onset"] == when and not row["notes"]:
+            conn.execute(delete(injury).where(injury.c.id == injury_id))
+            removed = "complaint"
+    if row["kind"] == "illness":
+        with engine.begin() as conn:
+            conn.execute(
+                delete(note).where(note.c.source == "complaint", note.c.source_ref == injury_id)
+            )
+    return {"removed": removed}
+
+
+def entry_comment(engine: Engine, injury_id: str, when: date, text: str) -> None:
+    """The athlete's comment on one log entry (#461): it replaces the entry's note."""
+    with engine.begin() as conn:
+        done = conn.execute(
+            update(injury_log)
+            .where(injury_log.c.injury_id == injury_id, injury_log.c.date == when)
+            .values(note=_text(text), updated_at=utc_now())
+        ).rowcount
+    if not done:
+        raise ValueError("there is no entry on that day to comment on")
 
 
 def _pattern(pattern: dict[str, Any] | None) -> dict[str, Any]:
@@ -980,7 +1125,42 @@ def _note_out(row: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in row.items() if k not in ("subject_id",)}
 
 
-def _default_title(body_part: str, side: str) -> str:
+def _kind_of(engine: Engine, injury_id: str) -> str | None:
+    with engine.connect() as conn:
+        return conn.execute(select(injury.c.kind).where(injury.c.id == injury_id)).scalar()
+
+
+def _words(text: str | None) -> str | None:
+    """The athlete's own words kept with an entry: trimmed, as long as a message may be."""
+    text = (text or "").strip()
+    return text[:MAX_TEXT] or None
+
+
+def _advice(text: str | None) -> str | None:
+    text = " ".join((text or "").split())
+    return text[:300] or None
+
+
+def _sick_days(engine: Engine, injury_id: str, when: date) -> None:
+    """An illness keeps the ``sick`` tag (#461): one note covers its days, from the onset to
+    the latest entry (or the day it healed), so baselines and the advice skip them."""
+    with engine.connect() as conn:
+        row = conn.execute(select(injury).where(injury.c.id == injury_id)).mappings().one()
+    last = row["resolved_on"] or max(when, row["onset"])
+    add_note(
+        engine,
+        text=row["title"],
+        start=row["onset"],
+        end=last,
+        tags=["sick"],
+        source="complaint",
+        source_ref=injury_id,
+    )
+
+
+def _default_title(body_part: str, side: str, kind: str | None = None) -> str:
+    if kind == "illness":
+        return "Ill"
     part = body_part.replace("_", " ")
     return part.capitalize() if side == "none" else f"{side.capitalize()} {part}"
 

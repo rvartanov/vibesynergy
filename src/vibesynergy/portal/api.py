@@ -480,6 +480,18 @@ class InjuryRequest(BaseModel):
     character: list[str] | None = None
     provoking: list[str] | None = None
     course: str | None = None
+    # From the athlete's own words and the one line for training (#461).
+    source_text: str | None = None
+    advice: str | None = None
+
+
+class InjuryEntryRequest(BaseModel):
+    """One log entry of a complaint (#461): take it back, or add the athlete's comment."""
+
+    injury_id: str
+    date: str
+    action: Literal["undo", "comment"]
+    text: str | None = None
 
 
 class StrengthBaselineRequest(BaseModel):

@@ -276,7 +276,6 @@ export async function render(view, { args, query, meta, stale }) {
   if (canArrange) bindArrange(view, { blocks, prefs, empty, checkedIn, noData, ctx: { args, query, meta, stale } });
   const checkin = view.querySelector("[data-dash-checkin]");
   if (checkin) mountQuickLog(checkin, meta, stale, { variant: "dashboard" });
-  bindComplaints(view, { args, query, meta, stale });
   bindDoneEffort(view);
   if (shownIds.has("advice") && showBoard && can("coach")) {
     const coachingHost = view.querySelector("[data-dash-coaching]");
@@ -802,43 +801,36 @@ function bindDoneEffort(view) {
   }
 }
 
+// The same status line as Health → Complaints (#461): the trend as a quiet icon with its
+// name, the latest score and what it means for training.
+const COMPLAINT_TRENDS = { better: ["↘", N("better")], same: ["→", N("same")], worse: ["↗", N("worse")] };
+
 function complaintPain(injury) {
-  return isNum(injury.latest_pain) ? t("pain {n}/10", { n: number(injury.latest_pain) }) : t("no pain logged");
+  if (injury.kind === "illness") return "";
+  return isNum(injury.latest_pain) ? t("{n}/10", { n: number(injury.latest_pain) }) : t("no pain logged");
+}
+
+function complaintName(injury) {
+  return injury.kind === "illness" ? t(injury.title) : injury.title;
 }
 
 // Closed: each open complaint with its last pain.
 function complaintsLine(injuries) {
   if (failed(injuries) || !injuries?.length) return "";
-  return injuries.map((injury) => `${injury.title} · ${complaintPain(injury)}`).join(", ");
+  return injuries.map((injury) => [complaintName(injury), complaintPain(injury)].filter(Boolean).join(" · ")).join(", ");
 }
 
 function complaintsHtml(injuries) {
   if (failed(injuries)) return errorHtml();
   if (!injuries?.length) return "";
   const rows = injuries.map((injury) => {
-    const rising = (injury.flags || []).some((flag) => flag.rule === "worsening");
-    const pain = complaintPain(injury);
-    const trend = rising ? ` · ${t("rising")}` : "";
-    const options = Array.from({ length: 11 }, (_, n) => `<option value="${n}">${n}</option>`).join("");
-    return `<li><span>${esc(injury.title)} · ${esc(pain)}${esc(trend)}</span>
-      <label class="sub">${t("Pain today")} <select class="btn" data-pain="${esc(injury.id)}"><option value="">–</option>${options}</select></label></li>`;
+    const line = injury.status_line || {};
+    const trend = COMPLAINT_TRENDS[line.trend];
+    const mark = trend ? ` <span class="complaint-trend ${esc(line.trend)}" role="img" aria-label="${esc(t(trend[1]))}" title="${esc(t(trend[1]))}">${trend[0]}</span>` : "";
+    const training = line.training ? `<span class="sub complaint-training">${esc(line.training)}</span>` : "";
+    return `<li><span>${esc([complaintName(injury), complaintPain(injury)].filter(Boolean).join(" · "))}${mark}</span>${training}</li>`;
   }).join("");
-  return `<ul class="trends dash-complaints-list">${rows}</ul>`;
-}
-
-function bindComplaints(view, ctx) {
-  const { stale } = ctx;
-  for (const select of view.querySelectorAll("[data-pain]")) {
-    select.addEventListener("change", async () => {
-      if (select.value === "") return;
-      try {
-        await post("diary/injury", { injury_id: select.dataset.pain, pain: Number(select.value) });
-        if (!stale()) render(view, ctx);
-      } catch (error) {
-        select.insertAdjacentHTML("afterend", `<span class="error-text">${esc(error.message)}</span>`);
-      }
-    });
-  }
+  return `<ul class="trends dash-complaints-list">${rows}</ul><p class="sub"><a href="#/injuries">${esc(t("Tell the coach how you feel"))}</a></p>`;
 }
 
 function recoveryHtml(recovery, verdict = null) {

@@ -36,7 +36,9 @@ def test_limits_by_keyboard_on_a_phone_and_a_desktop(runtime):
             errors: list[str] = []
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
             page.goto(f"{base}/#/injuries")
+            page.locator("[data-limits-row] > summary").click()  # Limits is a closed row (#461)
             page.locator("#limits-title").wait_for()
+            page.evaluate("() => scrollTo(0, 0)")
             rows = page.locator("[data-limit-row][name=limits]")
             assert rows.count() >= 2
             assert not page.locator("[data-limit-row][open]").count()

@@ -363,3 +363,81 @@ def test_app_and_vibesynergy_texts_are_not_personal(description: str) -> None:
 def test_own_text_before_vibesynergy_block_stays() -> None:
     text = "Benen zwaar na gisteren\n\n[/*]\n-Stats:\n  x\n[Generated with VibeSynergy */]"
     assert journal.personal_text(text) == "Benen zwaar na gisteren"
+
+
+# Complaints from the athlete's own words (#461) ----------------------------------------------
+
+
+def test_an_entry_keeps_the_words_it_came_from_and_who_made_it(engine) -> None:
+    first = journal.log_injury(
+        engine,
+        today=TODAY,
+        body_part="knee",
+        side="left",
+        pain=3,
+        source_text="Left knee hurts on the stairs",
+        author="coach",
+        advice="Run easy, skip jumping.",
+    )
+    entry = first["pain_log"][-1]
+    assert entry["source_text"] == "Left knee hurts on the stairs" and entry["author"] == "coach"
+    assert first["status_line"]["training"] == "Run easy, skip jumping."
+    # A second message the same day is added below the first, never replacing it.
+    again = journal.log_injury(
+        engine, today=TODAY, injury_id=first["id"], pain=2, source_text="Better after lunch"
+    )
+    assert again["pain_log"][-1]["source_text"].splitlines() == [
+        "Left knee hurts on the stairs",
+        "Better after lunch",
+    ]
+    assert again["status_line"]["trend"] is None  # one day, no course said
+
+
+def test_an_old_entry_has_no_words_and_the_trend_comes_from_the_scores(engine) -> None:
+    item = journal.log_injury(
+        engine, today=TODAY, body_part="calf", side="left", pain=5, when=TODAY - timedelta(days=1)
+    )
+    assert "source_text" not in item["pain_log"][-1] and item["pain_log"][-1]["author"] == "user"
+    now = journal.log_injury(engine, today=TODAY, injury_id=item["id"], pain=3)
+    assert now["status_line"]["trend"] == "better" and now["status_line"]["score"] == 3
+    worse = journal.log_injury(
+        engine, today=TODAY, injury_id=item["id"], pain=4, pattern={"course": "worse"}
+    )
+    assert worse["status_line"]["trend"] == "worse"
+
+
+def test_an_illness_is_one_open_item_per_name_with_sick_days_and_no_pain(engine) -> None:
+    cold = journal.log_injury(engine, today=TODAY, kind="illness", title="Cold")
+    again = journal.log_injury(
+        engine, today=TODAY, kind="illness", title="cold", source_text="Still sniffing"
+    )
+    assert again["id"] == cold["id"] and len(journal.injuries(engine, TODAY)) == 1
+    assert again["latest_pain"] is None and again["worst_pain"] is None
+    assert again["flags"] == [] and again["status_line"]["score"] is None
+    window = Window(TODAY - timedelta(days=2), TODAY)
+    assert journal.tagged_days(engine, window, ["sick"]) == {TODAY}
+    later = TODAY + timedelta(days=2)
+    journal.log_injury(engine, today=later, injury_id=cold["id"], status="resolved", when=later)
+    assert journal.tagged_days(engine, Window(TODAY, later), ["sick"]) == {
+        TODAY,
+        TODAY + timedelta(days=1),
+        later,
+    }
+    fever = journal.log_injury(engine, today=later, kind="illness", title="Fever")
+    assert fever["id"] != cold["id"]
+
+
+def test_an_entry_can_be_taken_back_and_commented(engine) -> None:
+    item = journal.log_injury(
+        engine, today=TODAY, body_part="knee", side="left", pain=3, source_text="Sore"
+    )
+    journal.entry_comment(engine, item["id"], TODAY, "Only on the stairs")
+    (shown,) = journal.injuries(engine, TODAY)
+    assert shown["pain_log"][-1]["note"] == "Only on the stairs"
+    assert journal.entry_undo(engine, item["id"], TODAY) == {"removed": "complaint"}
+    assert journal.injuries(engine, TODAY) == []
+    with pytest.raises(ValueError):
+        journal.entry_undo(engine, item["id"], TODAY)
+    ill = journal.log_injury(engine, today=TODAY, kind="illness", title="Cold")
+    journal.entry_undo(engine, ill["id"], TODAY)
+    assert journal.tagged_days(engine, Window(TODAY, TODAY), ["sick"]) == set()
