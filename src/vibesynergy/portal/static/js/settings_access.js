@@ -75,6 +75,7 @@ const ACTIVITY_VERBS = {
   vibesynergy_kb_propose_change: N("suggested a knowledge change"),
   vibesynergy_coach_threshold_propose: N("suggested a threshold change"),
   vibesynergy_refresh: N("fetched new data"),
+  vibesynergy_garmin_retry: N("sent a workout to Garmin again"),
   vibesynergy_activity_publish: N("published stats"),
   vibesynergy_activity_unpublish: N("removed published stats"),
   vibesynergy_sql: N("ran a database query"),

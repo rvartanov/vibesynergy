@@ -510,7 +510,7 @@ Details: [SOURCES.md](SOURCES.md).
   one line what it sent, what was already on the watch and what it could not send (the
   reasons under Details); a plan write that would leave a session without its Garmin block or
   steps is refused with what to add, and a session that lost them anyway keeps its earlier
-  workout on the watch instead of disappearing from it (#445); Settings → Sources → intervals.icu lists the sessions it did not accept, with
+  workout on the watch instead of disappearing from it (#445); an AI app with `plan.write` retries one session with `vibesynergy_garmin_retry` (one workout on Garmin however often it is retried; the whole plan only with an explicit scope, #444); Settings → Sources → intervals.icu lists the sessions it did not accept, with
   the reason;
   a pool swim reaches the watch like one made in Garmin's own swim editor (#244): each step's
   intensity as Garmin's swim intensity (Easy, Moderate, Hard; which word is which comes from
@@ -1424,7 +1424,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   Memory's "What to remember" is a compact list: one line per note (its kind, then the
   text); tap a line to edit it in place, with where it came from and Remove. A fixed day
   goes in the text; there is no weekday picker.
-- **Any AI app over MCP** (Claude, ChatGPT, local models): 138 tools to read your data,
+- **Any AI app over MCP** (Claude, ChatGPT, local models): 139 tools to read your data,
   write diary notes and coach entries, propose plan changes. Per app you choose the scopes
   (`read`, `read.expert`, `diary.write`, `coach.write`, `plan.propose`, `plan.write`, `sync`,
   `publish`, `sql`). OAuth approved by logging in with your portal account (or a passphrase, without an

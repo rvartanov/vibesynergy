@@ -137,6 +137,9 @@ WRITE_POLICY: dict[str, str] = {
     "vibesynergy_workout_rerender": OPEN,
     "vibesynergy_model_run_write": OPEN,
     "vibesynergy_refresh": OPEN,
+    # Sends a planned session to Garmin again (#444): the plan does not change, and the
+    # delivery keys on the session, so every role with plan.write may ask for it.
+    "vibesynergy_garmin_retry": OPEN,
     # The plan in VibeSynergy.
     "vibesynergy_plan_session_set": PLAN,
     "vibesynergy_plan_session_move": PLAN,
