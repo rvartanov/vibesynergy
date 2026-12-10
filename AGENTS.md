@@ -17,7 +17,8 @@ scan runs in CI (`.github/workflows/secret-scan.yml`); do not try to get around 
 - Work in your own git worktree on its own branch off a fresh `origin/main`; do not work in
   another change's checkout.
 - One theme per pull request, small. Open it as a draft and say in the description which
-  checks you ran. Never merge or deploy as an agent; a person does that.
+  checks you ran. Merge only with every CI check green and after a review,
+  and only where the maintainer allows it; deploying is a separate maintainer step.
 - If `main` moves and you conflict, merge `origin/main` into your branch (no rebase) and keep
   both sides.
 - Never `git add -A` blindly; read `git status` before every commit. English in code,
