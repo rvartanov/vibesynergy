@@ -221,6 +221,13 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
         assert page.locator(".chat-mine .chat-text").first.inner_text() == WISH
         assert "Twee rustige weken" in card.inner_text()
         assert "eerste schema" in card.inner_text()
+        # The card leads with a verdict, never with a count of points to weigh (#465).
+        assert (
+            card.locator(".fn-card-verdict")
+            .inner_text()
+            .startswith(("Klaar om door te voeren", "Even naar kijken"))
+        )
+        assert "punten om te wegen" not in card.inner_text()
         assert plan_model.current_plan_id(rt.engine) is None  # nothing applied yet
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
@@ -250,5 +257,74 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
         panel.locator("[data-chat-fn-close]").click()
         assert panel.is_hidden()
         assert page.evaluate("() => document.activeElement.id") == "chat-input"
+        assert not errors, errors
+        browser.close()
+
+
+class AsksFake:
+    """Asks two real choices as questions instead of building a plan."""
+
+    def __init__(self):
+        self.requests: list[dict] = []
+
+    def create(self, request):
+        self.requests.append(request)
+        if len(self.requests) == 1:
+            questions = [
+                {"question": "Taper before the race?", "options": ["7 days", "10 days"]},
+                {"question": "Which days?", "options": ["Tue", "Thu", "Sat"], "many": True},
+            ]
+            return {
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "tu_q",
+                        "name": "chat_function_start",
+                        "input": {"function": "plan", "questions": questions},
+                    }
+                ],
+                "stop_reason": "tool_use",
+                "usage": usage(),
+            }
+        return {
+            "content": [{"type": "text", "text": "Twee keuzes voor je."}],
+            "stop_reason": "end_turn",
+            "usage": usage(),
+        }
+
+
+def test_real_choices_come_as_questions_with_options_and_are_answered_in_the_chat(
+    rt, monkeypatch
+) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.save(rt, {"enabled": True})
+    freeze(monkeypatch)
+    fake = AsksFake()
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": fake)
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser, page, errors = _page(playwright, chrome)
+        page.goto(f"{base}/#/dashboard")
+        page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+        page.locator("header .chat-open").click()
+        page.locator("dialog.chat-dialog[open]").wait_for(timeout=10000)
+        page.locator("#chat-input").fill("Maak een schema voor mij")
+        page.locator("dialog.chat-dialog [data-chat-send]").click()
+        box = page.locator("dialog.chat-dialog .chat-questions")
+        box.wait_for(timeout=30000)
+        assert box.locator("fieldset").count() == 2
+        assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
+        box.get_by_role("button", name="10 days").click()
+        box.get_by_role("button", name="Tue").click()
+        box.get_by_role("button", name="Sat").click()
+        box.locator("[data-chat-questions-send]").click()
+        page.wait_for_function(
+            "() => document.querySelectorAll('.chat-mine .chat-text').length === 2", timeout=20000
+        )
+        sent = page.locator(".chat-mine .chat-text").last.inner_text()
+        assert "Taper before the race? 10 days" in sent and "Which days? Tue, Sat" in sent
         assert not errors, errors
         browser.close()

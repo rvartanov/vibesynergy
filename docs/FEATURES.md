@@ -1224,10 +1224,16 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   button opens the chat with "make my plan"
   active. Your AI coach reads the methods, your builder settings, races, limits and
   complaints, recent training, fitness and your present plan; asks only for what it still
-  misses; then makes a concept plan, runs the plan checks on it and reworks it until the
-  points left are ones it can explain. The answer carries a preview card: the weeks,
+  misses; then makes a concept plan, runs the plan checks on it and settles what it can
+  itself (hours that do not add up, names that do not match the steps, fixed moments with
+  the wrong length, the taper length from the method) before it shows you anything. Only a
+  real conflict or an important choice reaches you, as a short question with options under
+  its answer (at most three at once; you can also answer in words), never as a list. The
+  answer carries a preview card that leads with one line, "Ready to apply" or "2 choices
+  for you" (or "Needs your look: …" when it could not settle something), then the weeks,
   sessions per sport, what changes against your present plan (or that this becomes your
-  first plan), the points left to weigh in plain words and what the build cost.
+  first plan) and what the build cost; the technical points sit in a collapsed "Details".
+  A plan revision or replan never hands you a list of check points either.
   **Doorvoeren** applies exactly the version the card shows, as one plan revision with its
   entry and Undo (the Undo shows in the chat), and stores the choices you made in the form
   in your builder settings, so a later revision starts from them; while the AI coach is
