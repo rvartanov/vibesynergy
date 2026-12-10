@@ -121,14 +121,17 @@ def test_values_past_a_limit_are_drawn_in_danger(runtime):
             page.on("pageerror", lambda exc, errors=errors: errors.append(str(exc)))
 
             # Recovery: resting heart rate over the floor's limit above your own norm.
-            page.goto(f"{base}/#/recovery")
+            page.goto(f"{base}/#/recovery?chart=rhr")
             page.locator(".rec-rhr svg").first.wait_for(timeout=20000)
             assert page.evaluate(DANGER_FILL, ".rec-rhr")
             key = page.locator(".rec-rhr + .limit-key")
             assert "Rusthartslag duidelijk boven je gewone" in key.inner_text()
             assert "▲" in key.inner_text()  # never colour alone
+            page.locator("[data-chip-value=ready]").click()  # one chart at a time (#462)
+            page.locator(".rec-ready svg").first.wait_for(timeout=20000)
             assert page.evaluate(DANGER_FILL, ".rec-ready")
             assert "Lage paraatheid" in page.locator(".rec-ready + .limit-key").inner_text()
+            page.wait_for_timeout(600)  # the chip colour transition
             _clean(page, width)
 
             # Start page: the readiness tile's trend line marks the same morning.
@@ -148,6 +151,7 @@ def test_values_past_a_limit_are_drawn_in_danger(runtime):
 
             # Body: the reading in stage 2 is danger; the stages come from the server.
             page.goto(f"{base}/#/body")
+            page.locator("[data-body-row=bp] > summary").click()  # a closed row (#462)
             page.locator(".body-bp svg").first.wait_for(timeout=20000)
             assert page.evaluate(DANGER_FILL, ".body-bp")
             assert "vanaf 140/90" in page.locator(".limit-key").inner_text()

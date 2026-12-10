@@ -1964,7 +1964,15 @@ The tool follows its order and stops at the first step with data:
 - Params: `exercise` (an id, name or Garmin code) with `reps` and `rir` (default: the
   article's); or `block` (a description with a `[garmin]` block: one load per loaded line, at
   its reps); neither: every loaded library exercise and every exercise with history. `date`
-  (the session's day, default today: history counts before it), `lang`.
+  (the session's day, default today: history counts before it), `lang`. `test` true returns
+  only `test_session` (#457): the initial test as a session, its exercises from the article's
+  `[test] exercises`, with a `[garmin]` `block` (ramping sets of `reps`, `rir` in reserve)
+  to plan with `vibesynergy_plan_session_set`.
+- Every loaded exercise has a max (1RM) its weights follow from: one the athlete gave
+  (`source` `max`), the initial test (`test`; the set with reserve, converted with the same
+  %1RM table) or an estimate (`estimate`: from recent sets, a related exercise or the basic
+  level). The weight is max × %1RM for the reps plus reserve, rounded to the article's
+  `round_kg`.
 - Returns: `loads[]` with `exercise`, `name`, `reps`, `target_rir`, `step`, `source`,
   `weight_kg`, `weight`, `tokens` (`weight=22.5kg src=recent`: write them on the exercise
   line), `from` (the lift it is based on: date, weight, reps, reserve, basis, `effort_known`),
@@ -1972,8 +1980,11 @@ The tool follows its order and stops at the first step with data:
   seed was read) and `problems`.
 
 #### `vibesynergy_strength_baseline_set` *(scope `diary.write`)*
-Store a working weight the athlete told you (`basis` `baseline`) or his initial test result
-(`test`), so the next load starts from it (#448).
+Store a working weight the athlete told you (`basis` `baseline`), his max (`max`: `weight_kg`
+is the 1RM, `reps` 1), his initial test result (`test`) or your own estimate (`estimate`, #457:
+`note` is one line why; it counts in the plan at once, never replaces real history and the
+athlete confirms or corrects it under Training → Zones & thresholds → Starting weights), so
+the next load starts from it (#448).
 - Params: `exercise` (id, name or Garmin code), `reps`, `weight_kg` (null for bodyweight),
   `rpe` 1-10 or `rir` (one of them; without, the article's assumption), `date` (the day he
   lifted it, default today), `basis`, `note`.
