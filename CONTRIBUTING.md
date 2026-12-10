@@ -98,6 +98,122 @@ Group's usability heuristics and WCAG 2.2 AA, with design tokens from
 axe check and a keyboard-only pass. A UI pull request lists the guidelines it applied and
 any deviation with its reason.
 
+## Product and UX decisions
+
+Decisions the maintainer has made once; they apply to every screen and flow.
+
+- **Design before building.** A new screen, tile or substantial change starts as a short
+  design: purpose, what shows by default, what is behind a tap, which items appear and why,
+  where it lives. The maintainer approves it before the build. Small changes inside an
+  approved design are decided by the author (still designed first). A UI pull request
+  carries before and after screenshots at phone width, and the built screen is reviewed
+  against the design.
+- **Ask little.** Work out what the system can (placement, frequency) from the method and the
+  person. Where it makes sense "none" is a valid choice (no race). Ask positively ("On which
+  days do you train?"). Later options follow earlier answers; an option that does not fit is
+  greyed with the reason (not hidden) and options are generous: available unless they truly
+  do not fit.
+- **Forms.** Typed fields have an explicit Save; there is no autosave while typing (a phone
+  keyboard closes) and a focused field is never re-rendered. Choice buttons may save at once.
+  Leaving the browser and coming back does not reload the page or lose what was open or typed.
+- **Changes by the system or an AI.** Requested or well-grounded changes apply at once and
+  visibly: a log entry, undo and room for a comment. The maintainer's own edits with
+  consequences get a preview with apply, save as draft and cancel. The app is built for a
+  person who grants access on purpose: trust the access given, add no approval queues, proposal
+  gates or "are you sure" layers; exactly one confirmation for a destructive or irreversible
+  act, or one that changes secrets, access or exposure. Deleting a person or account goes to a
+  recoverable trash.
+- **Lists and overviews.** Phone first: the most important thing of a page is on the first
+  screen. Overviews stay short and at the level of principles, details on demand. Items
+  filled in or checked off move down; open work stays on top. A resolved alert gets one short
+  "resolved" line, none for what the user resolved themselves. Status or origin markers in
+  dense views are a quiet icon with an accessible name, never a text label per item. Direct
+  manipulation and scannable overviews stay where they are faster than asking the AI; the AI
+  works in the background (prefills, summaries, suggestions) as well as in chat.
+- **Navigation.** A page's tab row sits in the same place on every page of a section; navigation
+  never jumps between pages, and the phone bottom bar never floats or scrolls with the page.
+  No element may overflow sideways on a phone.
+- **One place to change.** Style only through tokens and shared style files; page frame,
+  navigation and repeated parts through one shared component, never copied per page; texts
+  through the catalogs; dates, times and numbers through one formatter. Apply it to new work and
+  when a screen is touched anyway, not as a rebuild for its own sake.
+- **Dates.** Day and month always have two digits (`09-12-2026`), with the weekday in front
+  where the day matters (`Wed 09-12-2026 19:30`). Other notation only as a user setting.
+- **Written help.** There are no help videos; written help changes with the screen in the same
+  pull request.
+- **Public texts** (releases, posts) end with the product link and slogan; a release may be
+  silent (version and changelog, no notice to users) only on the maintainer's word.
+- **Priority.** A new issue gets its priority from its content and a logical place (next to
+  related work, after what it depends on, behind work already running), not the front of the
+  queue. Only the maintainer's word moves it forward; breakage in production, data loss,
+  security and privacy are the exceptions.
+
+## AI and coaching decisions
+
+- **Two layers.** The data layer (collect, store, process, show) is mostly deterministic code,
+  and may use the AI where real analysis is needed. Coaching (plan, replan, session content and
+  placement, advice, coaching text) is AI-driven. Deterministic code in coaching is a tool for
+  the AI (calculations, lookups, rendering, checks) and never the source of coaching output on
+  its own. Do not keep growing heuristics for a judgement the AI does better.
+- **The AI is helpful, not a policeman.** Safety is knowledge (knowledge base rules with their
+  reasons and evidence) that the AI weighs with the person and the context: it adapts, trains
+  around a complaint, explains why and says when to see a professional. A complaint never puts
+  the app in a block or panic mode. Code may compute signals and check; it informs and does not
+  decide or forbid. The outer edge stays: the user may deviate unless it is dangerous or
+  extreme, and then the app says why.
+- **One session, same flow everywhere.** VibeSynergy is a large data source open to one
+  permanent AI session through tools. A request comes with the user's preset choices; the
+  session gets fixed context (athlete, method, rules, layers) and dynamic context for the
+  request, and knows where to fetch more; it produces output, checks it against the request
+  and the rules, and goes round again until it is met; the result is shown (preview, apply or
+  draft, log, undo). The built-in coach and an external AI app over MCP are the same thing: an
+  AI session on the same tools. Do not design coaching as fixed per-job pipelines where code
+  decides the steps.
+- **Free text, quiet forms.** Wherever a request goes to the AI the user can add free text as
+  context next to a few preset choices (fewer tick boxes and menus), and can reply to the
+  result in text. Request fields on pages are subtle; the chat is one and the same everywhere
+  (an overlay from every page), the main session is continuous, and extra sessions live on
+  their own page. The chat steers back to its function kindly instead of refusing; that
+  instruction lives in the knowledge base, not in code.
+- **No own ceilings.** Token and length limits of our own are at most a far-away backstop. A
+  result is never cut short or stored half-finished: guard against loops by behaviour
+  (repeated call, no progress, repeated text), check that a result is whole and continue by
+  itself, and rely on the monthly cost cap.
+- **Models.** A model is chosen from a dropdown filled with the provider's current list, with
+  the thinking level that model takes, never a thinking level without its model and never a
+  text field with suggestions (a text field only as fallback when a provider gives no list).
+  A hint may recommend a light, medium or heavy kind; it is never applied by itself.
+- **Well founded.** Defaults, methods, sessions and advice rest on evidence (a knowledge base
+  article with sources and grade). Only summaries with sources go into the repository, no
+  copied book text. The general knowledge base and the AI working rules are product and live
+  in the repository; a user's private part supplements them and never replaces the method or
+  its safety knowledge.
+- **Single source per fact.** Volumes and ceilings come from the method; fixed days and rest
+  days live in the plan builder settings; race facts live in the race record. A personal
+  exception is an extra layer.
+- **Docs are neutral, durable and clean.** They describe what the product does for any user,
+  in the present tense: no notes about one account or install, no dated observations, no
+  open-ended work notes, no history of how something was found. Such notes belong in an
+  issue.
+- **Sign-in.** Offer passkeys next to the existing sign-in where the app allows it; a passkey
+  may replace the second step.
+
+## Pitfalls
+
+- Never put `--basetemp` or any temp file inside the worktree: a pushed temp file (keys, home
+  paths) cannot be fully taken back from a public repository. `.tmp/` is ignored.
+- Migration numbers collide when two open pull requests each add one: look at the open pull
+  requests first and renumber the later one after the earlier merges.
+- After a fix lands on `main`, merge `origin/main` into every open branch; re-running a failed
+  check alone reuses the old merge ref. A union merge of `nl.json` can bring back a key you
+  renamed; `tests/test_i18n.py` catches that.
+- A date-dependent test fails around midnight UTC and at month and season boundaries; freeze
+  the clock.
+- Keep tasks bounded: one issue per branch, name the files and the approach, run only the
+  tests of the touched part and let CI run the full suite. Stop a long task at about 100 turns
+  and leave a 3 to 10 line handover (done, left, where). Wait for CI with one command that
+  returns only the last lines, not a loop that reads whole logs.
+
 ## Bugs and ideas
 
 Report them through the issue forms (bug report, feature request). What they need, and what
