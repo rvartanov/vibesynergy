@@ -161,11 +161,7 @@ function bindPassword(host) {
       say(host, "Password changed. Other devices are logged out.");
       event.target.reset();
     } catch (error) {
-      if (!mfa) return say(host, error.message, true);
-      sayMfa(host, error.message, true);
-      if (error.status === 401 || /password/i.test(error.message)) {
-        host.querySelector("#account-mfa-current")?.setAttribute("aria-invalid", "true");
-      }
+      say(host, error.message, true);
     }
   });
 }
