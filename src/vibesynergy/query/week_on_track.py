@@ -110,7 +110,7 @@ def judge(done_s: float, expected_s: float, rule: dict[str, float] | None) -> di
 
 
 def judge_distance(
-    done_m: float, expected_m: float, rule: dict[str, float] | None
+    done_m: float | None, expected_m: float | None, rule: dict[str, float] | None
 ) -> dict[str, Any]:
     """The same judgement in metres: ``distance_state`` (``ahead``, ``on_track``, ``behind``;
     None without a rule) and ``behind_m``. Only the share of the threshold applies: its

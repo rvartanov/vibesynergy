@@ -401,3 +401,35 @@ def test_distance_judgement_uses_the_share_of_the_threshold() -> None:
     assert week_on_track.judge_distance(11000, 10000, rule)["distance_state"] == "ahead"
     assert week_on_track.judge_distance(0, 0, rule)["distance_state"] == "on_track"
     assert week_on_track.judge_distance(0, 10000, None)["distance_state"] is None
+
+
+def _distance_goal_only(week_over: bool) -> dict:
+    """A run with a week distance goal whose sessions carry no distance of their own."""
+    session = {
+        "family": "run",
+        "in_plan": True,
+        "remaining": not week_over,
+        "optional": False,
+        "planned": {"duration_s": 3600},
+        "sport": "running",
+        "date": "2026-11-03",
+        "title": "Easy run",
+        "status": "planned",
+    }
+    sports = week_progress._sports(
+        [session], [], set(), set(), {"run": {"distance_m": 30000.0}}, week_over
+    )
+    return sports[0]
+
+
+def test_distance_expectation_without_per_session_distances() -> None:
+    """Mid-week there is no intermediate expectation (None, not a real zero); once the week is
+    over the whole goal is the expectation, so a week with nothing done is behind."""
+    during = _distance_goal_only(False)
+    assert during["goal_distance_m"] == 30000 and during["expected_distance_m"] is None
+    over = _distance_goal_only(True)
+    assert over["expected_distance_m"] == 30000
+    from vibesynergy.query import week_on_track
+
+    judged = week_on_track.judge_distance(0.0, over["expected_distance_m"], {"behind_share": 0.2})
+    assert judged["distance_state"] == "behind" and judged["behind_m"] == 30000

@@ -56,6 +56,19 @@ def _make_draft(page, base: str) -> None:
     assert made == 200, made
 
 
+def _settled_after_cancel(page) -> None:
+    """Cancelling closes the dialog at once, but the page then redraws its drafts (two
+    requests), says "Niets veranderd." and moves the focus to the Drafts heading (the button it
+    came from is gone). A next open that starts before the redraw ends focuses a button that is
+    about to be replaced, and the redraw then takes the focus from the new dialog. Wait for the
+    end of it, as a person who sees the line does."""
+    page.wait_for_function(
+        """() => document.querySelector('[data-drafts-status]')?.textContent === 'Niets veranderd.'
+          && document.activeElement?.id === 'season-drafts-title'""",
+        timeout=20000,
+    )
+
+
 def _open_preview(page, base: str) -> None:
     page.goto(f"{base}/#/planning/builder")
     page.locator("[data-season-drafts]").wait_for(timeout=20000)
@@ -135,6 +148,7 @@ def test_a_running_revision_by_keyboard(rt):
                 "() => !document.querySelector('dialog.plan-preview-dialog')?.open",
                 timeout=10000,
             )
+            _settled_after_cancel(page)
             assert not replan.held(rt)  # Annuleren keeps nothing for after
 
         # Wacht en voer daarna uit, by keyboard: kept for after the running revision.
