@@ -271,6 +271,17 @@ version, the page, the error it showed and the browser filled in. The reporter a
 happened and sends it from their own GitHub account; the server sends nothing and keeps no
 GitHub token. What a report or a feature request needs: [docs/REPORTING.md](../docs/REPORTING.md).
 
+## Deploying from GitHub Actions (optional)
+
+A manual workflow in GitHub Actions (`deploy.yml`, run from the Actions tab or with
+`gh workflow run deploy.yml -f sha=<full sha>`) deploys a chosen commit of `main` to the
+production server. It runs only by hand, and only when the commit is on `main` and the CI
+workflow is green on it; without a sha it takes the current head of `main`. The job runs in the
+GitHub environment `production`, joins the private network as a short-lived CI node and asks
+the server to install exactly that commit, which makes a backup first. The connection
+details are repository secrets, never files in the repository. The route from the home machine
+(`vibesynergy update`) stays as the fallback.
+
 ## 8. History
 
 Connect your sources (above), then fill in their past on **Settings → Sources → History**. Per source
