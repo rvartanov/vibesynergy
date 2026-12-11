@@ -322,3 +322,63 @@ def test_the_mapper_keeps_the_load_per_set() -> None:
     assert record.extra["exercise_loads"] == [
         {"category": "SQUAT", "name": "GOBLET_SQUAT", "reps": 10, "weight_kg": 20.0}
     ]
+
+
+def test_a_max_gives_the_weights_and_never_runs_out(runtime) -> None:
+    sl.set_baseline(
+        runtime.engine, "back_squat", weight_kg=100.0, reps=3, basis="max",
+        lifted_on=DAY - timedelta(weeks=70), author="test", today=DAY,
+    )  # fmt: skip
+    found = _suggest(runtime, "back_squat", reps=5)
+    # 5 reps with 2 in reserve is 7 to failure, 83 % of 100 kg, less 20 % for the weeks
+    assert (found["source"], found["from"]["reps"], found["from"]["rir"]) == ("max", 1, 0.0)
+    assert found["weight_kg"] == 65.0 and found["tokens"] == "weight=65kg src=max"
+
+
+def test_a_test_result_gives_the_max_with_the_same_table(runtime) -> None:
+    sl.set_baseline(
+        runtime.engine, "back_squat", weight_kg=60.0, reps=8, rir=2, basis="test",
+        lifted_on=DAY - timedelta(days=3), author="test", today=DAY,
+    )  # fmt: skip
+    method = sl.load(runtime.engine)
+    library = exercise_library.load(runtime.engine)
+    known = sl.history(runtime.engine, DAY, library, method)
+    # 8 reps with 2 in reserve is 10 to failure, 75 %: 60 / 0.75 = 80 kg
+    assert sl.max_of(method, library, known, "back_squat") == {
+        "kg": 80.0,
+        "source": "test",
+        "date": (DAY - timedelta(days=3)).isoformat(),
+    }
+
+
+def test_an_estimate_needs_its_why_and_is_marked(runtime) -> None:
+    with pytest.raises(sl.LoadError, match="note"):
+        sl.set_baseline(
+            runtime.engine, "goblet_squat", weight_kg=12.0, reps=10, basis="estimate",
+            lifted_on=DAY, author="test", today=DAY,
+        )  # fmt: skip
+    sl.set_baseline(
+        runtime.engine, "goblet_squat", weight_kg=12.0, reps=10, rir=2, basis="estimate",
+        note="from your squat, low side", lifted_on=DAY, author="test", today=DAY,
+    )  # fmt: skip
+    found = _suggest(runtime, "goblet_squat", reps=10)
+    assert (found["source"], found["estimate"]) == ("estimate", True)
+    assert found["why"].endswith("from your squat, low side")
+
+
+def test_the_initial_test_is_a_session_from_the_method(runtime) -> None:
+    session = sl.test_session(runtime.engine, "en")
+    assert [i["id"] for i in session["exercises"]] == sl.load(runtime.engine).test_exercises()
+    assert (session["reps"], session["rir"], session["max_sets"]) == (8, 2, 5)
+    block = garmin_strength.parse_block(session["block"])
+    assert block is not None and len(block.steps) == len(session["exercises"])
+    assert all(step.source == "test" for step in block.steps)
+    assert sl.loads(runtime.engine, DAY, test=True)["test_session"]["block"] == session["block"]
+
+
+def test_the_method_needs_its_scope_and_test_exercises() -> None:
+    values, problems = sl.parse(sl._seed_body())
+    assert values is not None and not problems
+    assert values["scope"] == {"plan_weeks": 4, "done_weeks": 13}
+    broken = (sl._seed_body() or "").replace("exercises = [", "other = [")
+    assert "test.exercises must be a list of exercise ids" in sl.parse(broken)[1]

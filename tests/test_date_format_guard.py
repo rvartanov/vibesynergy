@@ -26,7 +26,7 @@ JS_FORBIDDEN = {
 JS_ALLOWED = {
     "format.js": "the shared formatter itself",
     "refresh_policy.js": "computes today's ISO day in a time zone, shows nothing",
-    "pages/sleep.js": "computes minutes from noon for the chart axis, shows nothing",
+    "sleep_detail.js": "computes minutes from noon for the chart axis, shows nothing",
 }
 
 PY_FORBIDDEN = {

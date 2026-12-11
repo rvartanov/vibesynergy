@@ -1,6 +1,7 @@
-// Body: every weigh-in with a smoothed trend, body composition over time, and blood pressure
-// readings. Weight and composition come from the scale, blood pressure from the monitor; one
+// Body (#462): every weigh-in with a smoothed trend, open; body composition over time and blood
+// pressure readings are closed rows with a one-line latest value. Weight and composition come from the scale, blood pressure from the monitor; one
 // source per measurement (the best one), so mirrored copies aren't counted twice.
+import { summarySpan } from "../accordion.js";
 import { get } from "../api.js";
 import { alpha, crossedLimit, limitLines, limitWords, markLimits, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
 import { esc, isNum, number, shortDate, userDateTime } from "../format.js";
@@ -36,27 +37,39 @@ export async function render(view, { query, meta, stale }) {
     <div class="page-head"><h1>${t("Body")}</h1>
       <div class="sub">${esc(shortDate(replyMeta.period.start))} – ${esc(shortDate(replyMeta.period.end))}</div></div>
     <form class="filters">${period.html()}</form>
-    ${tilesHtml(data, bp, tz)}
-    <section class="card">
-      <h2>${t("Weight")}</h2>
+    <section class="card" aria-labelledby="body-weight-title">
+      <h2 id="body-weight-title">${t("Weight")}</h2>
+      ${weightLine(data, tz)}
       ${weights.length ? `<div class="legend"><span><i style="background:${alpha(series(1), 0.5)}"></i>${t("Weigh-in")}</span><span><i style="background:var(--s1)"></i>${esc(t("{n}-day trend", { n: TREND_DAYS }))}</span></div>
         <div class="chart body-weight" role="img" aria-label="${esc(t("Weigh-ins and weight trend"))}"></div>` : `<div class="empty">${t("No weigh-ins in this period.")}</div>`}
     </section>
-    <section class="card">
-      <h2>${t("Body composition")}</h2>
-      ${hasComposition ? `<div class="legend">${COMPOSITION.map(([, label, c]) => `<span><i style="background:var(--${c})"></i>${t(label)} (kg)</span>`).join("")}<span><i style="background:var(--s3)"></i>${t("Body fat")} (%)</span></div>
-        <div class="chart body-comp" role="img" aria-label="${esc(t("Fat mass, muscle mass and body fat percentage over time"))}"></div>` : `<div class="empty">${t("No body composition measured in this period. A scale that measures body fat fills this in.")}</div>`}
-    </section>
-    <section class="card">
-      <h2>${t("Blood pressure")}</h2>
-      ${bp.length ? `<div class="legend"><span><i style="background:var(--s8)"></i>${t("Systolic")}</span><span><i style="background:var(--s1)"></i>${t("Diastolic")}</span></div>
-        <div class="chart body-bp" role="img" aria-label="${esc(t("Blood pressure readings"))}"></div>${bpKeyHtml(data.ranges)}${bpTable(bp, tz)}` : `<div class="empty">${t("No blood pressure readings in this period.")}</div>`}
-    </section>`;
+    <h2 class="visually-hidden">${t("Details")}</h2>
+    <div class="health-rows">
+      ${row("comp", t("Body composition"), compositionSummary(data.latest), hasComposition ? `<div class="legend">${COMPOSITION.map(([, label, c]) => `<span><i style="background:var(--${c})"></i>${t(label)} (kg)</span>`).join("")}<span><i style="background:var(--s3)"></i>${t("Body fat")} (%)</span></div>
+        <div class="chart body-comp" role="img" aria-label="${esc(t("Fat mass, muscle mass and body fat percentage over time"))}"></div>` : `<div class="empty">${t("No body composition measured in this period. A scale that measures body fat fills this in.")}</div>`)}
+      ${row("bp", t("Blood pressure"), bpSummary(bp, tz), bp.length ? `<div class="legend"><span><i style="background:var(--s8)"></i>${t("Systolic")}</span><span><i style="background:var(--s1)"></i>${t("Diastolic")}</span></div>
+        <div class="chart body-bp" role="img" aria-label="${esc(t("Blood pressure readings"))}"></div>${bpKeyHtml(data.ranges)}${bpTable(bp, tz)}` : `<div class="empty">${t("No blood pressure readings in this period.")}</div>`)}
+    </div>`;
 
   period.bind(view);
   if (weights.length) weightChart(view.querySelector(".body-weight"), weights, tz);
-  if (hasComposition) compositionChart(view.querySelector(".body-comp"), data.trend);
-  if (bp.length) bpChart(view.querySelector(".body-bp"), bp, tz, data.ranges || {});
+  // A chart in a closed row is drawn when the row first opens (it has no width before).
+  const draws = {
+    comp: () => hasComposition && compositionChart(view.querySelector(".body-comp"), data.trend),
+    bp: () => bp.length && bpChart(view.querySelector(".body-bp"), bp, tz, data.ranges || {}),
+  };
+  for (const details of view.querySelectorAll("[data-body-row]")) {
+    details.addEventListener("toggle", () => {
+      if (!details.open || details.dataset.drawn) return;
+      details.dataset.drawn = "1";
+      draws[details.dataset.bodyRow]();
+    });
+  }
+}
+
+// A closed row of the page's accordion (#334) with a one-line summary.
+function row(key, title, summary, body) {
+  return `<details class="collapsible gear-row" name="body-detail" data-body-row="${key}"><summary><span class="gear-what"><span class="gear-name">${esc(title)}</span>${summarySpan(summary)}</span></summary><div class="gear-panel">${body}</div></details>`;
 }
 
 function select(name, options, current) {
@@ -73,28 +86,28 @@ function pairs(sys, dia, pulse) {
   return sys.map((r) => ({ at: r.measured_at, sys: r.value, dia: d[r.measured_at], pulse: p[r.measured_at] }));
 }
 
-// Tiles -------------------------------------------------------------------------------
+// The latest values --------------------------------------------------------------------
 
-function tilesHtml(data, bp, tz) {
-  const tile = (label, main, context) =>
-    `<div class="card tile"><div class="label">${esc(label)}</div><div class="value">${main}</div><div class="context">${context}</div></div>`;
-  const latest = data.latest;
-  const tiles = [];
-  const w = latest["body.weight"];
-  if (w) {
-    const s = data.stats["body.weight"];
-    const change = s && isNum(s.change) ? t("{change} kg over the period", { change: `${s.change > 0 ? "+" : ""}${number(s.change, 1)}` }) : "";
-    tiles.push(tile(t("Weight"), `${esc(number(w.value, 1))}<span class="unit">kg</span>`, esc(change || userDateTime(w.measured_at, tz))));
-  }
-  const fat = latest["body.fat_pct"];
-  if (fat) tiles.push(tile(t("Body fat"), `${esc(number(fat.value, 1))}<span class="unit">%</span>`, esc(t("latest · average {value}", { value: `${number(data.stats["body.fat_pct"]?.mean, 1)}%` }))));
-  const muscle = latest["body.muscle_mass"];
-  if (muscle) tiles.push(tile(t("Muscle mass"), `${esc(number(muscle.value, 1))}<span class="unit">kg</span>`, esc(t("latest · average {value}", { value: `${number(data.stats["body.muscle_mass"]?.mean, 1)} kg` }))));
-  if (bp.length) {
-    const last = bp[bp.length - 1];
-    tiles.push(tile(t("Blood pressure"), `${number(last.sys)}/${number(last.dia)}<span class="unit">mmHg</span>`, esc(t("latest, {when}", { when: userDateTime(last.at, tz) }))));
-  }
-  return tiles.length ? `<section class="grid tiles">${tiles.join("")}</section>` : "";
+// Latest weight with its change over the period, one line.
+function weightLine(data, tz) {
+  const w = data.latest["body.weight"];
+  if (!w) return "";
+  const s = data.stats["body.weight"];
+  const change = s && isNum(s.change) ? t("{change} kg over the period", { change: `${s.change > 0 ? "+" : ""}${number(s.change, 1)}` }) : userDateTime(w.measured_at, tz);
+  return `<p class="body-latest"><b>${esc(number(w.value, 1))} kg</b> <span class="sub">${esc(change)}</span></p>`;
+}
+
+function compositionSummary(latest) {
+  const parts = [["body.fat_pct", "Body fat", "%"], ["body.muscle_mass", "Muscle mass", " kg"]]
+    .filter(([metric]) => latest[metric])
+    .map(([metric, label, unit]) => `${t(label)} ${number(latest[metric].value, 1)}${unit}`);
+  return parts.join(" · ") || t("Not measured in this period");
+}
+
+function bpSummary(bp, tz) {
+  if (!bp.length) return t("No readings in this period");
+  const last = bp[bp.length - 1];
+  return `${number(last.sys)}/${number(last.dia)} mmHg · ${t("latest, {when}", { when: userDateTime(last.at, tz) })}`;
 }
 
 // Charts ------------------------------------------------------------------------------

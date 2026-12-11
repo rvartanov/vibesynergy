@@ -901,7 +901,6 @@ def test_portal_period_pages_import_period_picker() -> None:
         "history.js",
         "metrics.js",
         "recovery.js",
-        "sleep.js",
         "zones.js",
     ]
     missing = [p for p in pages if "period_picker.js" not in (js / p).read_text()]
@@ -920,7 +919,6 @@ def test_portal_period_pages_import_period_picker() -> None:
         "diary.js",
         "metrics.js",
         "recovery.js",
-        "sleep.js",
         "zones.js",
     ):
         text = (js / page).read_text()
