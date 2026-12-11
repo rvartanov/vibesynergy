@@ -58,7 +58,9 @@ limits_app = typer.Typer(
     help="Limits: what the athlete trains around (#332).", no_args_is_help=True
 )
 app.add_typer(limits_app, name="limits")
-jobs_app = typer.Typer(help="The job queue: recent jobs, and pruning old ones.")
+jobs_app = typer.Typer(
+    help="The job queue: recent jobs, releasing a stuck one, and pruning old ones."
+)
 app.add_typer(jobs_app, name="jobs")
 secrets_app = typer.Typer(help="The credential store.", no_args_is_help=True)
 app.add_typer(secrets_app, name="secrets")
@@ -181,10 +183,20 @@ def update(
             if blocker["started_at"]
             else ""
         )
-        console.print(
-            f"A job is running (#{blocker['id']}, {blocker['kind']}{since}); "
-            "try again when it has finished (or use --force)."
-        )
+        from vibesynergy.sync.worker import owner_is_remote
+
+        if owner_is_remote(blocker["locked_by"]):
+            console.print(
+                f"A job is running (#{blocker['id']}, {blocker['kind']}{since}) that belongs to "
+                "a worker on another machine, so it cannot be checked from here. If that "
+                f"worker is gone, release it with `vibesynergy jobs release {blocker['id']}` "
+                "(or use --force)."
+            )
+        else:
+            console.print(
+                f"A job is running (#{blocker['id']}, {blocker['kind']}{since}); "
+                "try again when it has finished (or use --force)."
+            )
         raise typer.Exit(1)
     from vibesynergy.coach_runner import restart as coach_restart
 
@@ -1297,7 +1309,7 @@ def jobs(
     limit: int = 20,
     config: ConfigOpt = None,
 ) -> None:
-    """Show recent jobs (or `vibesynergy jobs prune`)."""
+    """Show recent jobs (or `vibesynergy jobs release`, `vibesynergy jobs prune`)."""
     if ctx.invoked_subcommand is not None:
         return
     rt = _runtime(config)
@@ -1312,6 +1324,46 @@ def jobs(
             (j["last_error"] or "")[:60],
         )
     console.print(table)
+
+
+@jobs_app.command("release")
+def jobs_release(
+    job_id: Annotated[int, typer.Argument(help="The id of the running job (see `jobs`).")],
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask to confirm.")] = False,
+    force: Annotated[
+        bool, typer.Option(help="Also release a job whose worker is alive on this machine.")
+    ] = False,
+    config: ConfigOpt = None,
+) -> None:
+    """Queue a job again that is still `running` for a worker that is gone (for example after
+    the database moved to another machine). Shell access is the proof; the attempt is not used."""
+    from vibesynergy.core.user_datetime import format_user_datetime
+    from vibesynergy.sync.worker import _owner_alive
+
+    rt = _runtime(config)
+    found = next((j for j in rt.jobs.running() if j["id"] == job_id), None)
+    if found is None:
+        console.print(f"Job #{job_id} is not running, so there is nothing to release.")
+        raise typer.Exit(1)
+    owner = found["locked_by"]
+    since = (
+        format_user_datetime(found["started_at"], rt.settings.timezone)
+        if found["started_at"]
+        else "unknown"
+    )
+    console.print(f"Job #{found['id']}: {found['kind']}, owner {owner or 'none'}, since {since}")
+    if _owner_alive(owner) is True and not force:
+        console.print(
+            "Its worker is alive on this machine; it will finish or be recovered by itself "
+            "(or use --force)."
+        )
+        raise typer.Exit(1)
+    if not yes and not typer.confirm("Is that worker gone? Queue the job again?", default=False):
+        raise typer.Exit(0)
+    if not rt.jobs.release_running(job_id, owner):
+        console.print(f"Job #{job_id} changed in the meantime; nothing was released.")
+        raise typer.Exit(1)
+    console.print(f"Job #{job_id} is queued again.")
 
 
 @db_app.command("upgrade")

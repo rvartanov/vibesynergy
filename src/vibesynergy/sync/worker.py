@@ -203,6 +203,13 @@ def blocking_job(queue: JobQueue) -> dict | None:
     return running[0] if running else None
 
 
+def owner_is_remote(owner: str | None) -> bool:
+    """True when a job's owner names another host (or none we can read): this machine
+    cannot tell whether that worker is still there."""
+    host, separator, _pid = (owner or "").rpartition(":")
+    return bool(separator) and host != socket.gethostname()
+
+
 def _owner_alive(owner: str | None) -> bool | None:
     """Legacy host:pid worker IDs. Unknown/remote owners are not safe to reclaim."""
     host, separator, pid_text = (owner or "").rpartition(":")
