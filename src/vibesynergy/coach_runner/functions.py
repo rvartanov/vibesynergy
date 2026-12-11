@@ -592,7 +592,93 @@ PLAN = Function(
     task="plan_chat",  # building a plan: "Plan in the chat"
 )
 
-FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN,)}
+# --- "Today's advice" and the morning check-in (#382) -------------------------------------
+
+DAILY_MINUTES = ("20", "40", "60", "90", "120")
+DAILY_FEELS = ("fresh", "usual", "heavy", "low")
+MINUTES_LABELS = {
+    "20": "20 minutes",
+    "40": "40 minutes",
+    "60": "1 hour",
+    "90": "1.5 hours",
+    "120": "2 hours or more",
+}
+FEEL_LABELS = {
+    "fresh": "Fresh",
+    "usual": "As usual",
+    "heavy": "Heavy legs",
+    "low": "Low on energy",
+}
+FEEL_WORDS = {
+    "fresh": "fris",
+    "usual": "zoals altijd",
+    "heavy": "zware benen",
+    "low": "weinig energie",
+}
+DAILY_FIELDS = (
+    Field(
+        "minutes",
+        "one",
+        "How much time do you have today?",
+        "Your AI coach fits today's session into it.",
+    ),
+    Field(
+        "feel",
+        "one",
+        "How do you feel?",
+        "On top of your check-in, if anything changed.",
+    ),
+    Field(
+        "request",
+        "text",
+        "Anything to add?",
+        "In your own words, for example: only 40 minutes, or I would rather swim.",
+    ),
+)
+
+
+def daily_form(rt, today: date) -> dict[str, Any]:
+    """The form of the day's advice: a few presets, nothing prefilled (the check-in and the
+    data already say what the AI coach can work out)."""
+    return {
+        "options": {
+            "minutes": [{"value": m, "label": MINUTES_LABELS[m]} for m in DAILY_MINUTES],
+            "feel": [{"value": f, "label": FEEL_LABELS[f]} for f in DAILY_FEELS],
+        },
+        "prefill": {"request": ""},
+    }
+
+
+def daily_describe(answers: dict[str, Any], form: dict[str, Any]) -> str:
+    """The answers of the day's form in words, for the AI coach."""
+    parts: list[str] = []
+    if answers.get("minutes"):
+        parts.append(f"tijd vandaag ({CHOSEN_NOW}): {answers['minutes']} minuten")
+    if answers.get("feel"):
+        parts.append(f"gevoel ({CHOSEN_NOW}): {FEEL_WORDS.get(answers['feel'], answers['feel'])}")
+    return "; ".join(parts)
+
+
+DAILY = Function(
+    id="daily",
+    title="Today's advice",
+    goal=(
+        "Met de atleet praten over het advies van vandaag en zijn check-in: toelichten, "
+        "aanpassen aan wat hij zegt (tijd, gevoel, wensen) en de sessie van vandaag zo nodig "
+        "zichtbaar aanpassen, met log en ongedaan maken."
+    ),
+    prompt="daily-chat",
+    fields=DAILY_FIELDS,
+    form=daily_form,
+    describe=daily_describe,
+    context=("today", "recovery", "safety", "week", "plan_horizon", "day_thread", "weather"),
+    tools=frozenset(),
+    checks=(),
+    preview="",  # the answer is the result: no card
+    request="Let's talk about today's advice.",
+)
+
+FUNCTIONS: dict[str, Function] = {f.id: f for f in (PLAN, DAILY)}
 
 
 class FormError(ValueError):

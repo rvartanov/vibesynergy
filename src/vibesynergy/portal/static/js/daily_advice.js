@@ -9,6 +9,7 @@ import { shortText, summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, userTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { talkButtonHtml } from "./daily_chat.js";
 import { coachTextHtml } from "./rich_text.js";
 
 const COLOURS = { green: N("Green"), amber: N("Amber"), red: N("Red") };
@@ -289,9 +290,10 @@ export function adviceHtml(advice, { keyPrefix = "dashboard", refresh = false } 
   // It opens the status line, with when and why and the update button, so the card stays
   // within one screen on a phone. The card's edge always shows the colour (#217).
   const verdict = advice.view ? verdictHtml(advice.view, "span") : "";
-  const status = verdict || updated || updating || fallback || refresh
-    ? `<p class="sub advice-status${fallback ? " advice-fallback" : ""}">${verdict ? `${verdict} · ` : ""}${updated}${updating}${fallback}${refresh ? refreshButtonHtml() : ""}</p>`
-    : "";
+  // The advice goes on in the chat (#382): reply, or say what changed ("only 40 minutes").
+  // The button sits in the status line, so the card stays within one screen on a phone.
+  const talk = `<span data-advice-talk>${talkButtonHtml("advice")}</span>`;
+  const status = `<p class="sub advice-status${fallback ? " advice-fallback" : ""}">${verdict ? `${verdict} · ` : ""}${updated}${updating}${fallback}${refresh ? `${refreshButtonHtml()} ` : ""}${talk}</p>`;
   // Per complaint (#328): what a complaint restricts and why, what stays fine, what must be
   // true to resume. From the rules, beside any advice: the AI coach cannot soften it.
   const lines = (advice.restrictions || []).flatMap((r) => r.lines || []);
