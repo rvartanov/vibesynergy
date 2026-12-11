@@ -22,6 +22,7 @@ import { addDays, distanceUnit, esc, hoursMinutes, isNum, isoDay, longDate, metr
 import { N, t } from "../i18n.js";
 import { sportIcon, sportKey, sportLabel } from "../symbols.js";
 import { complianceChip } from "../compliance.js";
+import { richTextHtml } from "../rich_text.js";
 import { workoutHtml } from "../workout_text.js";
 import { weatherHtml } from "../weather_day.js";
 import { bindSessionEdits, skippedHtml } from "../session_edit.js";
@@ -184,7 +185,7 @@ function weekSummaryHtml(start, data) {
     <h2 id="sched-week-title">${esc(week?.title || t("Week of {date}", { date: longDate(start) }))}</h2>
     <dl class="sched-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
     ${sports ? `<ul class="plain sched-sports">${sports}</ul>` : ""}
-    ${week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${esc(week.note).replaceAll("\n", "<br>")}</div></details>` : ""}</section>`;
+    ${week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${richTextHtml(week.note)}</div></details>` : ""}</section>`;
 }
 
 function statsLine(x) {

@@ -1442,3 +1442,24 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
   .week-view.is-wide .wv-open { grid-template-columns: 4px 20px minmax(0, 1fr); }
   .week-view.is-wide .wv-icons { grid-column: 3; }
 }
+/* Coach and plan text as a short, ordered card (#501, js/rich_text.js). Every part is its own
+   block with white space above it; lines sit one level in, the detail of a line one further. */
+.rich-text { display: grid; gap: var(--space-4); max-width: var(--measure, 75ch); line-height: var(--leading-body, 1.5); }
+.rich-text > * { margin: 0; }
+.rt-block { display: grid; gap: var(--space-2); }
+.rt-title > * { margin: 0; font-size: 1.15em; line-height: 1.3; }
+.rt-head { margin: 0; font-size: 1em; font-weight: 700; color: var(--ink); }
+.rt-daily { gap: var(--space-1); margin-top: calc(-1 * var(--space-2)); }
+.rt-daily .rt-head { font-size: 0.95em; }
+.rt-p { margin: 0; }
+.rich-text .rt-lines { list-style: none; margin: 0; padding: 0 0 0 var(--space-4); display: grid; gap: var(--space-1); }
+.rt-line[data-depth="1"] { padding-left: var(--space-4); color: var(--secondary); font-size: 0.95em; }
+.rt-line[data-depth="2"] { padding-left: calc(2 * var(--space-4)); color: var(--secondary); font-size: 0.95em; }
+.rt-line.is-warn { color: var(--ink); }
+.rt-warn-icon { vertical-align: -0.2em; margin-right: var(--space-1); }
+.rt-sport { white-space: nowrap; }
+.rt-dur { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rt-day { display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 999px; background: var(--subtle); color: var(--ink); font-size: 0.9em; font-weight: 600; line-height: 1.5; }
+.rt-more > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.rt-more[open] > summary { margin-bottom: var(--space-3); }
+.rt-more > .rt-block + .rt-block { margin-top: var(--space-4); }

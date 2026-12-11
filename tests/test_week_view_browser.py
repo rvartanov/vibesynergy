@@ -149,9 +149,11 @@ PLANNING = {
 }
 
 
-def _serve_week(page, *, role: str = "athlete") -> None:
+def _serve_week(page, *, role: str = "athlete", note: str = "") -> None:
     """Serve the made-up week, and today as Thursday 10-12-2026."""
     schedule = copy.deepcopy(SCHEDULE)
+    if note:
+        schedule["weeks"] = [{"start": START, "note": note, "targets": []}]
     schedule["events"][0]["rs_role"] = role
     payloads = {
         "/api/schedule": schedule,
@@ -528,5 +530,66 @@ def test_a_plan_workout_opens_the_item_sheet_in_week_and_month(runtime):
             opener = "#view .sched-panel [data-item-open='plan:s4']"
             page.locator(opener).wait_for(timeout=20000)
             _check_plan_sheet(page, opener, width)
+            assert not errors, errors
+            browser.close()
+
+
+WEEK_NOTE = """# Adjusted base week
+Easy build-up; Tuesday is the busy day.
+
+## Totals
+- Bike 5h
+- Run 3h50
+
+## Per day
+### Tue
+- Strength 40' early
+- Run group session 1h30
+  - Z1-Z2, easy
+### Sun
+- Run long run 1h30
+
+## Watch out
+! Tired? Drop the Tuesday blocks.
+
+## Next
+- Review at the end of the week. <script>window.pwned = 1</script>"""
+
+
+def test_the_week_text_is_an_ordered_card(runtime):
+    """#501: the week's text shows as blocks with a heading, indented lines, a day block per
+    day, the warning in its own block and the rest behind "More"; coach text is escaped."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        for width in (375, 320):
+            browser, page, errors = _open(playwright, chrome, width)
+            _serve_week(page, note=WEEK_NOTE)
+            page.goto(f"{base}/#/dashboard?section=week")
+            view = page.locator("#view .dash-week .week-view")
+            view.wait_for(timeout=20000)
+            bar = view.locator("details[data-week-text]")
+            bar.locator("> summary").click()
+            card = bar.locator(".rich-text")
+            assert card.locator(".rt-title").inner_text() == "Adjusted base week"
+            assert card.locator(".rt-section").count() >= 2
+            watch = card.locator(".rt-watch")
+            assert watch.locator(".rt-warn-icon[aria-label]").count() == 1
+            assert page.evaluate("window.pwned") is None
+            # The lines of a block sit one level in from its heading.
+            head_x = card.locator(".rt-section .rt-head").first.bounding_box()["x"]
+            line_x = card.locator(".rt-section .rt-line").first.bounding_box()["x"]
+            assert line_x > head_x
+            more = card.locator("details.rt-more")
+            assert more.get_attribute("open") is None
+            more.locator("summary").click()
+            assert more.locator(".rt-daily").count() == 2
+            assert "<script>" in more.inner_text()  # shown as text, never run
+            assert more.locator(".zone-badge").count() == 2  # Z1-Z2
+            _clean(page, width)
+            if SHOTS:
+                bar.screenshot(path=f"{SHOTS}/week-text-{width}.png")
             assert not errors, errors
             browser.close()

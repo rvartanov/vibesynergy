@@ -16,6 +16,7 @@ import { sportIcon, sportKey, sportLabel } from "./symbols.js";
 import { sportIconHtml } from "./calendar_sport.js";
 import { calIcon, iconLegendHtml, kindIcon, originIcon, statusIcon } from "./calendar_icons.js";
 import { watchRowHtml } from "./garmin_watch.js";
+import { richSummary, richTextHtml } from "./rich_text.js";
 import { workoutHtml } from "./workout_text.js";
 import { PLAN_PREFIX } from "./calendar_item.js";
 
@@ -50,7 +51,7 @@ export async function loadWeek(day) {
 export function weekBarHtml(start, data, planWeek, { always = false } = {}) {
   const week = data.weeks.find((w) => w.start === start);
   const note = (week?.note || "").trim();
-  const [focus, ...more] = note ? note.split(/\n\s*\n/) : [];
+  const focus = note ? richSummary(note) : "";
   const targets = (week?.targets || []).filter((x) => isNum(x.time_s) && x.time_s > 0);
   if (!always && !week?.title && !note && !targets.length && !planWeek) return "";
   const name = isNum(planWeek?.number) ? t("Week {n}", { n: number(planWeek.number) }) : "";
@@ -64,14 +65,12 @@ export function weekBarHtml(start, data, planWeek, { always = false } = {}) {
   const amount = [time ? hoursMinutes(time) : planWeek?.hours_label || "", distance > 0 ? kmText(distance) : ""].filter(Boolean).join(" · ");
   const lead = meta || (focus ? workoutLine(focus) : "");
   const line = [lead, amount ? t("{amount} planned", { amount }) : ""].filter(Boolean).join(" · ");
-  const rest = more.join("\n\n").trim();
   return `<details class="collapsible card sched-week-text" name="sched-week" data-week-text data-week="${esc(start)}">
     <summary><h2>${esc(title)}</h2> ${summarySpan(line || t("Nothing planned yet"))}</summary>
     ${meta ? `<p class="sub">${esc(meta)}</p>` : ""}
-    ${focus ? `<p class="wp-focus">${esc(t("Focus: {text}", { text: focus.trim() }))}</p>` : ""}
+    ${note ? `<div class="wp-focus" data-week-note>${richTextHtml(note)}</div>` : ""}
     ${targets.length ? `<p class="sub">${esc(t("Targets this week"))}</p><ul class="plain sched-sports">${targets.map((x) => `<li data-sport="${esc(sportKey(x.family))}"><span class="sport-icon">${sportIcon(sportKey(x.family))}</span>${esc(sportLabel(x.family))} ${esc(hoursMinutes(x.time_s))}</li>`).join("")}</ul>` : ""}
-    ${rest ? `<div class="plan-note">${esc(rest).replaceAll("\n", "<br>")}</div>` : ""}
-    ${meta || focus || targets.length || rest ? "" : `<p class="sub">${esc(t("The plan says nothing about this week yet."))}</p>`}
+    ${meta || note || targets.length ? "" : `<p class="sub">${esc(t("The plan says nothing about this week yet."))}</p>`}
   </details>`;
 }
 
