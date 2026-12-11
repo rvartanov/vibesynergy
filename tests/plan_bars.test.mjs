@@ -86,3 +86,12 @@ test("the key line holds the Time / Distance chips; Distance is greyed with its 
   assert.match(greyed, /data-chip-value="distance" aria-disabled="true" data-why="This plan sets no distance\."/);
   assert.match(greyed, /data-chip-value="time" aria-pressed="true"/);
 });
+
+test("a distance-only week counted in Time keeps its list and the unit switch, with the reason", () => {
+  const only = { has_plan: true, totals: { goal_s: 0, goal_distance_m: 50000, done_distance_m: 0 }, sports: [{ family: "ride", goal_s: null, goal_distance_m: 50000, done_distance_m: 0, expected_distance_m: null }] };
+  const html = planBarsHtml(only, { mode: "time" });
+  assert.match(html, /data-bars="\d+"/);
+  assert.match(html, /wv-none/);
+  assert.match(html, /data-chips="bars-unit"/);
+  assert.equal(planBarsHtml({ has_plan: false, sports: [] }, { mode: "time" }), "");
+});

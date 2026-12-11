@@ -1789,7 +1789,8 @@ Monday to Sunday, planned against what was done.
   `basis` target/planned, `done_s`, `done_distance_m`, `done_load`, `remaining_s`,
   `remaining` workouts, status `counts`; in metres, where the plan sets a distance for the
   sport: `goal_distance_m` (the week's distance target without optional sessions, else the
-  required sessions), `expected_distance_m` (where the plan says you should be by now),
+  required sessions), `expected_distance_m` (where the plan says you should be by now; once the week is over the whole
+  goal, null mid-week when the sessions carry no distance),
   `done_distance_m`, and `distance_state` (ahead/on_track/behind, the share of the week-on-track
   threshold) with `behind_m`), `sessions` (each planned workout with `planned`
   and `actual` duration/distance/load (the planned load from the session's own steps),
