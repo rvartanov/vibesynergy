@@ -5157,6 +5157,7 @@
  "Skipped: {name}. It leaves the plan, Garmin and intervals.icu.": "Overgeslagen: {name}. Het gaat uit het schema, Garmin en intervals.icu.",
  "Count bars in": "Toon balken in",
  "This plan sets no distance.": "Dit plan stelt geen afstand.",
+ "No time goal this week; this plan sets a distance.": "Geen tijddoel deze week; dit plan stelt een afstand.",
  "shown in time, no distance planned": "getoond in tijd, geen afstand gepland",
  "{sport}: {done} of {total} {unit} done, {expected} {unit} expected by now": "{sport}: {done} van {total} {unit} gedaan, {expected} {unit} verwacht tot nu",
  "{done} / {total} {unit}": "{done} / {total} {unit}",
