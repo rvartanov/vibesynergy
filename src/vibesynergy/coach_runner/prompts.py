@@ -45,8 +45,9 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES, REPLAN_RULES or CHAT_RULES
 # change. A test pins the text to this number, so the rules cannot change without a new
-# version (#88). 20: the chat (#382). 21: the chat keeps the complaints log (#461).
-RULES_VERSION = 21
+# version (#88). 20: the chat (#382). 21: the chat keeps the complaints log (#461). 22: the chat
+# settles plan-check findings itself (#465).
+RULES_VERSION = 22
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
