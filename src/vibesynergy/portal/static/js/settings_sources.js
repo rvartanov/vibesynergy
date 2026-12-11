@@ -31,7 +31,7 @@ export function sourcesTabHtml(s, { focus = null, shared = false } = {}) {
 function addressNoticeHtml(notice) {
   if (!notice) return "";
   return `<section class="card" data-address-notice role="status">
-    <p>${t("Your public address changed. Add the AI connector again with {url}, and update the callback address at Strava (and Withings).", { url: `<code>${esc(notice.mcp_url)}</code>` })}</p>
+    <p>${t("Your public address changed. Connect your AI coach again with {url}, and update the callback address at Strava (and Withings).", { url: `<code>${esc(notice.mcp_url)}</code>` })}</p>
     <p><button class="btn" type="button" data-address-notice-dismiss>${t("Dismiss")}</button></p>
   </section>`;
 }
