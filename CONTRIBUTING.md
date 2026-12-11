@@ -254,19 +254,20 @@ In a pull request:
   `.github/workflows/docs.yml`). The rest needs a reader.
 - **Internal only** (refactor, tests, CI, docs for developers): add the label `no-changelog`.
 
-**A release** is made by `vibesynergy update` (and **Update now**) when it installs new
-commits: on a fresh clone of `main` it puts the next number with the day's date on top of
+**A release** is made by the maintainer with `vibesynergy release` (never by `vibesynergy
+update` or **Update now**, which only install a revision on a server): on a fresh clone of
+`main` it puts the next number with the day's date on top of
 `RELEASES` (with every item no release has yet), renames `## Unreleased` in CHANGELOG.md to
 `## <version> – <dd-mm-yyyy>` under a new empty `## Unreleased`, commits that as
 `Release <version>`, tags it `v<version>` (the container workflow publishes it) and pushes
-both, then installs that commit. It prints `0.1.0-beta.0.3 → 0.1.0-beta.0.4` and the items.
-Several pull requests deployed at once make one release. A later deploy the same day installs
-`main` without a new number; what it brings goes into the next day's release
-(`vibesynergy update --release` makes one anyway, for an urgent fix). CI and the container's
+both. It prints `0.1.0-beta.0.3 → 0.1.0-beta.0.4` and the items. Several pull requests
+merged make one release. A second run the same day makes no new number; what is merged goes
+into the next day's release (`vibesynergy release --urgent` makes one anyway, for an urgent
+fix). CI and the container's
 main build skip the `Release <version>` commit, which only stamps the number; its tag builds
 and publishes the image once. If `main` already carries a version
-tag (an update that failed after the release), it installs that version without a new number.
-It needs the right to push to the repository; an install without it updates as before. An open
+tag (a release run that failed after pushing), it makes no new number.
+It needs the right to push to the repository. An open
 pull request may then get a conflict in CHANGELOG.md: keep your line under `## Unreleased`.
 
 CI fails a pull request that changes `src/`, `Dockerfile` or `deploy/` without touching

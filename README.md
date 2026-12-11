@@ -130,7 +130,7 @@ Open the link, choose a password, and optionally a second step (a code by mail o
 authenticator app). To look around without any account: `vibesynergy init --demo` and
 `vibesynergy sync demo` (synthetic runs and rides with heart rate, pace and a route, plus
 sleep, HRV and weight).
-Updating: `vibesynergy update` or **Update now** in Settings → System (container:
+Updating: `vibesynergy update` (`--rev <commit|tag>` for a specific revision) or **Update now** in Settings → System (container:
 `docker compose pull && docker compose up -d`).
 
 ## Connect your accounts

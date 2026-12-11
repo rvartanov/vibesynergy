@@ -143,29 +143,46 @@ def update(
             "--no-wait", help="Don't wait for a running AI coach turn; stop with a message."
         ),
     ] = False,
-    release: Annotated[
-        bool,
+    rev: Annotated[
+        str | None,
         typer.Option(
-            "--release", help="Make a new version even when today has one (an urgent fix)."
+            "--rev",
+            help="Install this commit or tag (default: the newest commit on main).",
         ),
-    ] = False,
+    ] = None,
     config: ConfigOpt = None,
 ) -> None:
-    """Update to the newest version on GitHub: release, backup, upgrade, migrations, restart."""
+    """Update a server install: install a revision, backup, migrations, restart.
+
+    Only reinstalls the tool at the revision and upgrades the database; it never pushes,
+    tags or releases anything (`vibesynergy release` does, for the maintainer)."""
     from vibesynergy import updater
 
-    news = updater.check()
     kind = updater.installed()["kind"]
-    if news is None:
+    news = None
+    if rev is not None:
+        try:
+            updater.check_rev(rev)
+        except ValueError as exc:
+            console.print(str(exc))
+            raise typer.Exit(2) from exc
+        if kind != "tool":
+            console.print(updater.how(kind) or "This install can't update itself.")
+            raise typer.Exit(1)
+        console.print(f"Installing {rev}.")
+    else:
+        news = updater.check()
+    if rev is None and news is None:
         console.print(updater.how(kind) or "Can't reach GitHub to check for updates.")
         raise typer.Exit(1 if kind in ("tool", "container") else 0)
-    if not news["behind"]:
-        console.print(f"Up to date ({news['latest'][:7]}).")
-        return
-    count = f"{news['behind']} update(s)" if news["count_known"] else "An update"
-    console.print(f"{count} waiting (newest {news['latest'][:7]}).")
-    for title in news["titles"]:
-        console.print(f"  - {title}")
+    if news is not None:
+        if not news["behind"]:
+            console.print(f"Up to date ({news['latest'][:7]}).")
+            return
+        count = f"{news['behind']} update(s)" if news["count_known"] else "An update"
+        console.print(f"{count} waiting (newest {news['latest'][:7]}).")
+        for title in news["titles"]:
+            console.print(f"  - {title}")
     if check:
         return
     if kind != "tool":
@@ -222,15 +239,34 @@ def update(
                 "The AI coach is still working; try again when it has finished (or use --force)."
             )
             raise typer.Exit(1)
-    from functools import partial
-
-    from vibesynergy import cut_release
-
-    # The merged pull requests become one release: the next number with today's date (#140),
-    # at most one a day unless --release (#205).
-    cut = partial(cut_release.cut, urgent=release)
-    record = updater.run(rt.settings, restart=restart, say=console.print, cut=cut)
+    try:
+        record = updater.run(rt.settings, restart=restart, say=console.print, rev=rev)
+    except ValueError as exc:
+        console.print(str(exc))
+        raise typer.Exit(1) from exc
     raise typer.Exit(0 if record["result"] == "ok" else 1)
+
+
+@app.command()
+def release(
+    urgent: Annotated[
+        bool,
+        typer.Option("--urgent", help="Make a new version even when today has one."),
+    ] = False,
+) -> None:
+    """Maintainer only: make the release for `main` (commit, tag and push to GitHub, #140).
+
+    Needs push rights to the repository. A server update never does this."""
+    from vibesynergy import cut_release, updater
+    from vibesynergy.core.timeutil import today_in
+
+    url = updater.installed()["url"]
+    made = cut_release.cut(url, today=today_in(detect_timezone()), say=console.print, urgent=urgent)
+    if made is None:
+        raise typer.Exit(1)
+    console.print(f"{made['from']} → {made['to']}")
+    for item in made["items"]:
+        console.print(f"  - {item}")
 
 
 @app.command()

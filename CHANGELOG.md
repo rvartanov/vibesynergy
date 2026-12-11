@@ -38,6 +38,7 @@ The short "What changed" the portal shows after an update is in
 - `vibesynergy update` no longer stays blocked for good by a job that a worker on another machine left running (for example after the database moved): the message says so and names `vibesynergy jobs release <id>`, which shows the job, asks to confirm (`--yes` skips) and queues it again without using up an attempt; a job whose worker is alive on this machine needs `--force` (#507).
 - New MyWhoosh rides on intervals.icu can be sent to Garmin Connect once: switch it on under Settings → Sources → intervals.icu (off by default; rides Garmin already has are skipped, "Remove from Garmin" undoes one); this update carries a small database migration (0106) (#477).
 - The bottom navigation bar on a phone now stays fixed at the bottom of the screen while you scroll, also in browsers that moved it along with the page header (#509).
+- `vibesynergy update` on a server now only installs the newest `main` (or the revision you give with `--rev`), backs up the database, upgrades it and restarts; before, it reinstalled the revision pinned at install time and tried to make a release and push to GitHub. Making a release is its own maintainer command, `vibesynergy release` ([#512](https://github.com/rvartanov/vibesynergy/issues/512)).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
