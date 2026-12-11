@@ -96,3 +96,17 @@ test("parse and summary", () => {
   assert.equal(richSummary("**Easy** week.\nMore."), "Easy week.");
   assert.equal(richSummary("## Totals\n- x"), "Totals");
 });
+
+test("the example in the writing-style article renders as the card it describes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const article = readFileSync(new URL("../docs/kb/coach-writing-style.md", import.meta.url), "utf8");
+  const example = /```\n([\s\S]*?)```/.exec(article)[1];
+  const doc = parseRich(example);
+  assert.equal(doc.title.split(" ").length <= 8, true);
+  assert.deepEqual(doc.sections.filter((s) => s.level === 2).map((s) => s.head), ["Totalen", "Per dag", "Let op", "Daarna"]);
+  assert.deepEqual(doc.sections.filter((s) => s.level === 3).map((s) => s.head), ["Di", "Do", "Zo"]);
+  const html = richTextHtml(example, { collapse: false });
+  assert.equal((html.match(/rt-daily/g) || []).length, 3);
+  assert.equal((html.match(/rt-warn-icon/g) || []).length, 2);
+  assert.match(html, /<h5 class="rt-head"><span class="rt-day">Di<\/span>/);
+});

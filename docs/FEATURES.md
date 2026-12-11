@@ -382,7 +382,9 @@ Details: [SOURCES.md](SOURCES.md).
   lead and first section show; the other sections are behind one "More" row, and a "Watch
   out" block always stays in view. Text without that structure shows as paragraphs and
   nothing is dropped; the text is escaped first. The week's text in the week view and the
-  calendar's week note use it.
+  calendar's week note use it. How the AI coach writes such a text lives in the knowledge-base
+  article `coach-writing-style` (title of at most 8 words, one lead line, then Totals, Per day,
+  Watch out and Next); the harness rules and every coach prompt point to it.
 - **Calendar** (Plan → Calendar, `#/schedule`): a day, a week or a month (Day · Week ·
   Month), each as a grid or as a list (#424, #466). The grid shows sessions in their sport's colour with their title (week: also
   time and distance; on a phone the week is a list of days). The calendar remembers the last

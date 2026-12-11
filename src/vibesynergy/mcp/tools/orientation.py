@@ -942,7 +942,9 @@ def register(kit: ToolKit) -> None:
         plan's own word), kind (load, recovery, taper or race), hours per sport
         ({"run": 3.5, "ride": 4}; it sets the week's hours label too) and weekly targets per
         sport ({"run": {"time_s": 12600}}; no values removes that target). Only what you give
-        changes; note "" clears the note. It reaches intervals.icu within minutes. Change the
+        changes; note "" clears the note. Write the note in the shape of the knowledge-base
+        article coach-writing-style (title, lead, Totals, Per day, Watch out, Next): the
+        portal shows it as an ordered card. It reaches intervals.icu within minutes. Change the
         week's sessions with it (COACH-5). approval_id: the athlete's approval; without it
         an AI coach's change is stored as a proposal.
         athlete_confirmed=true with confirmation (the athlete's own words of agreement, at
@@ -1398,6 +1400,9 @@ def register(kit: ToolKit) -> None:
         changed_because: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Write a typed AI coach entry. Author comes from the MCP connection, not this call.
+
+        The summary is read by the athlete: write it in the shape of the knowledge-base
+        article coach-writing-style.
 
         Every write is checked against the harness's output contract and REFUSED when it
         misses it (nothing is stored; the error says what to fix, then write again):
