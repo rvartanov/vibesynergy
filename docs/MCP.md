@@ -683,6 +683,13 @@ favicon of the connector's site instead, is up to the app.
   only a score keeps its old meaning. `vibesynergy_injuries` returns per injury `latest` (the
   latest entry with its pattern) and `injury_method` (what the knowledge base says about the
   region: `max_pain`, `region.sports`, `region.exercises`, `resume`).
+- Complaints from the athlete's own words (#461): `vibesynergy_log_injury` takes `kind`
+  `illness` (a cold, a fever, a stomach bug: a `title`, no body part, no pain; the same open
+  illness is updated, and its days carry the `sick` tag), `source_text` (the athlete's words,
+  word for word; shown in his log as "Your words") and `advice` (one line of what it means for
+  training); the entry records `author` `coach`. `vibesynergy_injuries` returns per injury a
+  `status_line`: `trend` (`better`, `same`, `worse` or null), `score` (null for an illness),
+  `since` and `training` (the coach's latest line, else the limits that came from it).
 - The safety rules per complaint and per sport (#328): high pain (7/10 or more) rests the
   whole day, as before, unless the latest entry says it is `intermittent`, lasts `seconds` or
   `minutes`, comes with movements (`pain_movement` is the high score) and `pain_rest` is

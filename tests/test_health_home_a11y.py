@@ -1,10 +1,11 @@
 """The Health home (#247, phase 5; #462), by keyboard. Recovery & sleep holds four chips and one
 chart with a switch (HRV against your own normal band with each night in its range's colour,
 #218) and closed rows, among them the recovery markers; the morning check-ins are in the
-Diary. Body opens on the weight, with closed rows. Complaints is the one home
-of complaints: an accordion with one row open at a time, the pain chart drawn when a row
-opens, Save instead of saving while you type, typed input kept when another row opens, a new
-complaint (body map) that opens with focus, and unsaved input offered back after a reload.
+Diary. Body opens on the weight, with closed rows. Complaints is the one home of complaints
+(#461): a message field for the AI coach, the active list with "today?" and the quick "I'm
+ill", detail rows (one open at a time, the chart drawn on opening, Save instead of saving
+while you type), the log with undo, the body map that filters it, and unsaved input offered
+back after a reload.
 The Diary holds the notes and check-ins day by day, with no pain form or complaint cards.
 Axe clean and no sideways scroll at 1280 and 390 px. A throwaway portal with synthetic data."""
 
@@ -166,69 +167,98 @@ def test_the_health_home_by_keyboard(runtime):
             assert not page.locator("[data-body-row][open]").count()
             _clean(page, width)
 
-            # Complaints: closed rows, one open at a time, the chart drawn on opening.
+            # Complaints (#461): the message field, the active list (worst first) with
+            # "today?", detail rows (one open at a time, the chart drawn on opening), the log.
             page.goto(f"{base}/#/injuries")
             page.get_by_role("heading", level=1, name="Klachten").wait_for()
             rows = page.locator("[data-complaint-row]")
             rows.first.wait_for()
             assert rows.count() >= 2
             assert not page.locator("[data-complaint-row][open]").count()
+            assert page.locator("#complaint-ask-text").is_visible()
             first = page.locator(".complaint-item", has_text="Kuit links")
             second = page.locator(".complaint-item", has_text="Schouder rechts")
-            assert "pijn" in first.inner_text() and "/10" in first.inner_text()
+            assert "/10" in first.inner_text() and "sinds" in first.inner_text()
+            assert not page.locator(".complaint-pain, [data-complaint-add]").count()  # no form
             _clean(page, width)
+
+            # "today?" is one tap and saves at once: the trend shows, the log gets an entry.
+            first.locator("[data-today=worse]").focus()
+            page.keyboard.press("Enter")
+            page.locator("[data-now-status]", has_text="Opgeslagen:").wait_for()
+            assert first.locator(".complaint-trend.worse").count() == 1
+            assert page.evaluate("() => document.activeElement?.dataset.today === 'worse'")
+            assert page.locator(".complaint-entry", has_text="Kuit links").count() >= 1
+            _clean(page, width)
+
+            # A detail row opens by keyboard; what is typed in it is kept, never autosaved.
             first.locator("[data-complaint-row] > summary").focus()
             page.keyboard.press("Enter")
             first.locator("[data-complaint-chart] svg").first.wait_for(timeout=20000)
-            first.locator("[name=note]").fill("Synthetic pain note")
+            first.locator("[name=notes]").fill("Synthetic physio note")
             page.wait_for_timeout(800)
-            assert not first.locator("[data-complaint-status]").inner_text().strip()  # no autosave
+            assert not first.locator("[data-complaint-status]").inner_text().strip()
             second.locator("[data-complaint-row] > summary").focus()
             page.keyboard.press("Enter")
             assert page.locator("[data-complaint-row][open]").count() == 1
-            assert first.locator("[name=note]").input_value() == "Synthetic pain note"  # kept
-            first.locator("[data-complaint-row] > summary").focus()
-            page.keyboard.press("Enter")
-            first.locator("[name=pain]").select_option("3")
-            first.locator("[data-complaint-pain] [type=submit]").focus()
-            page.keyboard.press("Enter")
-            page.locator("[data-complaint-status]", has_text="Opgeslagen.").wait_for()
-            assert page.locator("[data-complaint-row][open]").count() == 1
-            assert "pijn 3/10" in page.locator("[data-complaint-row][open] > summary").inner_text()
+            assert first.locator("[name=notes]").input_value() == "Synthetic physio note"
             _clean(page, width)
 
-            # A new complaint: the body map by keyboard; it then opens with focus.
-            page.locator("[data-complaint-add-open]").focus()
+            # "I'm ill": four choices, one saves at once; the entry shows in the log.
+            page.locator("[data-ill-open]").focus()
             page.keyboard.press("Enter")
-            part, side = ("knee", "right") if width == 1280 else ("shin", "left")
-            dot = page.locator(f".body-dot[data-part={part}][data-side={side}]").first
-            assert page.evaluate("() => document.activeElement?.classList.contains('body-dot')")
-            dot.focus()
-            page.keyboard.press("Enter")
-            assert page.locator("#complaint-add-part").input_value() == part
+            page.locator("[data-ill-choice=cold]").focus()
             _clean(page, width)
-            page.locator("#complaint-add [type=submit]").focus()
             page.keyboard.press("Enter")
-            page.wait_for_function("() => document.activeElement?.name === 'pain'")
-            assert page.locator("[data-complaint-row][open]").count() == 1
-            assert page.locator("#complaint-add").is_hidden()
+            page.locator("[data-now-status]", has_text="Vastgelegd: Verkoudheid").wait_for()
+            assert page.locator(".complaint-item", has_text="Verkoudheid").count() == 1
+            assert page.locator(".complaint-entry", has_text="Verkoudheid").count() == 1
+            assert page.locator("[data-ill]").is_hidden()
+
+            # The body map is a closed row; a spot filters the log.
+            assert not page.locator("[data-map-row][open]").count()
+            page.locator("[data-map-row] > summary").focus()
+            page.keyboard.press("Enter")
+            part, side = ("calf", "left")
+            page.locator(f".body-dot[data-part={part}][data-side={side}]").first.focus()
+            page.keyboard.press("Enter")
+            assert page.locator(".complaint-entry", has_text="Verkoudheid").count() == 0
+            assert page.locator(".complaint-entry", has_text="Kuit links").count() >= 1
+            _clean(page, width)
+            page.locator("[data-spot-clear]").focus()
+            page.keyboard.press("Enter")
+            assert page.locator(".complaint-entry", has_text="Verkoudheid").count() == 1
+
+            # An entry can be taken back.
+            page.locator(".complaint-entry", has_text="Verkoudheid").locator(
+                "[data-entry-undo]"
+            ).click()
+            page.locator("[data-log-status]", has_text="ongedaan").wait_for()
+            assert page.locator(".complaint-item", has_text="Verkoudheid").count() == 0
 
             # What you type survives a reload: offered back, restored on request.
-            page.locator("[data-complaint-add-open]").focus()
-            page.keyboard.press("Enter")
-            page.locator("#complaint-add [name=note]").fill("Synthetic unsaved words")
+            page.locator("#complaint-ask-text").fill("Synthetic unsaved words")
             page.reload()
             restore = page.get_by_role("button", name="Terugzetten")
             restore.wait_for()
             _clean(page, width)
             restore.focus()
             page.keyboard.press("Enter")
-            assert page.locator("#complaint-add").is_visible()
+            assert page.locator("#complaint-ask-text").input_value() == "Synthetic unsaved words"
+            page.locator("#complaint-ask-text").fill("")
+
+            # No AI coach set up: sending opens the chat with the set-up notice and the words
+            # stay in the field, so nothing is lost.
+            page.locator("#complaint-ask-text").fill("Synthetic words for the coach")
+            page.locator("#complaint-ask-text").press("Tab")
+            page.locator("form[data-complaint-ask] [type=submit]").click()
+            page.locator("dialog.chat-dialog [data-chat-state] a").wait_for()
+            page.keyboard.press("Escape")
+            page.locator("dialog.chat-dialog[open]").wait_for(state="detached")
             assert (
-                page.locator("#complaint-add [name=note]").input_value()
-                == "Synthetic unsaved words"
+                page.locator("#complaint-ask-text").input_value() == "Synthetic words for the coach"
             )
-            page.locator("[data-complaint-add-cancel]").click()
+            page.locator("#complaint-ask-text").fill("")
 
             # Diary: notes and check-ins day by day; no pain form, no complaint cards.
             page.goto(f"{base}/#/diary")

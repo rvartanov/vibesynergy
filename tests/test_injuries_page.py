@@ -39,3 +39,48 @@ def test_a_diary_share_link_also_reads_the_complaints() -> None:
 
     link = Share("x", "physio", ("diary",), can_write=False)
     assert link.allows("GET", "/injuries") and not link.allows("POST", "/diary/injury")
+
+
+def test_a_complaint_is_logged_from_words_shown_with_its_status_and_taken_back(runtime) -> None:
+    api = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    headers = {"x-vibesynergy": "portal"}
+    ill = api.post("/api/diary/injury", json={"kind": "illness", "title": "Cold"}, headers=headers)
+    assert ill.status_code == 200, ill.text
+    hurt = api.post(
+        "/api/diary/injury",
+        json={
+            "body_part": "knee",
+            "side": "left",
+            "pain": 3,
+            "source_text": "Left knee, only on the stairs",
+            "advice": "Run easy.",
+        },
+        headers=headers,
+    )
+    assert hurt.status_code == 200, hurt.text
+    items = {i["title"]: i for i in api.get("/api/injuries").json()["data"]["injuries"]}
+    assert items["Cold"]["status_line"]["score"] is None and items["Cold"]["latest_pain"] is None
+    knee = items["Left knee"]
+    assert knee["status_line"]["training"] == "Run easy."
+    assert knee["pain_log"][-1]["source_text"] == "Left knee, only on the stairs"
+    day = knee["pain_log"][-1]["date"]
+    entry = {"injury_id": knee["id"], "date": day}
+    assert (
+        api.post(
+            "/api/diary/injury/entry",
+            json={**entry, "action": "comment", "text": "Better"},
+            headers=headers,
+        ).status_code
+        == 200
+    )
+    undone = api.post("/api/diary/injury/entry", json={**entry, "action": "undo"}, headers=headers)
+    assert undone.json()["data"] == {"removed": "complaint"}
+    titles = [i["title"] for i in api.get("/api/injuries").json()["data"]["injuries"]]
+    assert titles == ["Cold"]
+    # "Better / same / worse today" on an illness needs no score.
+    tap = api.post(
+        "/api/diary/injury",
+        json={"injury_id": items["Cold"]["id"], "course": "better"},
+        headers=headers,
+    )
+    assert tap.json()["data"]["status_line"]["trend"] == "better"

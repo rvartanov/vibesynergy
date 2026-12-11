@@ -635,10 +635,13 @@ function build() {
   return node;
 }
 
-// A page's request block (#382 step 3b): open the chat and send its words and form.
+// A page's request block (#382 step 3b): open the chat and send its words and form. True
+// once the message went out; false when it did not (no AI coach set up: the chat then shows
+// the notice with the link to set it up), so the caller keeps the words.
 export async function askChat(from, { text = "", form = null } = {}) {
   await openChat(from);
-  if (main.formShown()) await main.sendMessage(text, form);
+  if (!main.formShown()) return false;
+  return main.sendMessage(text, form);
 }
 
 // A concept kept before: open the chat with the function active on it and show its card at

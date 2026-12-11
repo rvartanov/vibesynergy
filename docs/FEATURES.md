@@ -1103,15 +1103,25 @@ Details: [SOURCES.md](SOURCES.md).
   never drawn as zero.
 - **Body**: the weigh-ins with a smoothed trend are open; body composition and blood
   pressure are closed rows with their latest value.
-- **Complaints**: the one home of complaints and injuries. Add one on a body map; each
-  complaint is a closed row (latest pain, since when, how it goes), one open at a time, with
-  fixed warning rules (not a diagnosis), the pain per day next to your training, today's pain
-  with its own Save button, how it goes (improving, worse again, resolved) and notes (physio
-  advice, return-to-run step); what healed folds away. "More about the pain (optional)" says
-  how the pain behaves (#328): at rest, during specific movements, during and after exercise
-  (with the sport), at night, how often, how long, what it feels like, what brings it on and
-  the course. What is left open stays unknown, never zero. Unsaved input is offered back after a
-  reload. A link that shares the diary also shows the complaints.
+- **Complaints** (#461): the one home of complaints, illness and injuries, kept as a log by the
+  AI coach. You tell the coach in your own words what hurts or that you are ill (a message field
+  that opens the chat); the coach turns it into entries: body part and side, illness or injury,
+  the score, how the pain behaves (#328: at rest, during movements, during and after exercise,
+  at night, how often, how long, what brings it on, the course) and when it started. Unknown
+  stays unknown, never zero; an open complaint is updated, never started twice; the coach asks
+  at most one follow-up, and only when the answer changes the advice. Two quick buttons: "I'm
+  ill" (cold, fever, stomach, other, and since when; a choice saves at once) and "Something
+  hurts" (the message field). There is no form with sliders. *Active* lists each complaint,
+  worst first: a quiet icon with its name, the trend (better, same, worse), the latest score,
+  since when and one line of what it means for training, with a one-tap "today? better / same /
+  worse". A row opens to the warnings (fixed rules, not a diagnosis), the pain per day next to
+  your training, how it goes (improving, worse again, resolved) and notes (physio advice,
+  return-to-run step). The *Log* lists every entry newest first with who wrote it, "Your words"
+  (what you wrote) behind a tap, **Undo** and a comment; entries apply at once, with no approval
+  step. *Limits*, the *Body map* (a region filters the log) and *Healed* are closed rows. An
+  illness keeps the `sick` tag on its days, so baselines skip them. Entries from before keep
+  working and show without "Your words". Unsaved input is offered back after a reload. A link
+  that shares the diary also shows the complaints. The Today tile shows the same status lines.
 - **Limits** (#332), under Complaints: a complaint starts, is followed and ends; a limit is
   something you train around for longer ("no jumping while my knee is sore", "no overhead
   pressing"). A limit is one free text in your own words. VibeSynergy reads it when you
