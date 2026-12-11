@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from vibesynergy import alerts, bugs, dropfolder, mailer
@@ -259,6 +259,10 @@ class PrefsChange(BaseModel):
     changes: dict[str, Any]
 
 
+class RideRemove(BaseModel):
+    id: str
+
+
 class CoachEdit(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     payload: dict[str, Any]
@@ -484,6 +488,12 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 row["plan_copy"] = plan_model.last_copy(rt.engine)
                 # Sessions intervals.icu did not take, with its reason (#232).
                 row["plan_copy_errors"] = plan_model.copy_errors(rt.engine)
+                # New indoor rides to Garmin (#477): the switch, counts and the last failure.
+                from vibesynergy.query import garmin_rides
+
+                row["garmin_rides"] = garmin_rides.card(
+                    rt.engine, settings.data_dir, garmin_rides.garmin_ready(rt)
+                )
             if sid == "garmin":
                 from vibesynergy.portal import prefs as portal_prefs
                 from vibesynergy.query import garmin_strength
@@ -1014,7 +1024,27 @@ def build_settings_router(rt: Runtime) -> APIRouter:
     @router.post("/prefs")
     def change_prefs(request: PrefsChange) -> dict[str, Any]:
         """The portal's own preferences (the menu order): saved at once, no restart."""
-        return {"data": prefs.save(settings.data_dir, request.changes)}
+        changes = dict(request.changes)
+        if isinstance(changes.get("garmin_rides"), bool):
+            from vibesynergy.query import garmin_rides
+
+            # Switching on starts the clock: only rides after it are sent (#477).
+            garmin_rides.set_enabled(settings.data_dir, changes.pop("garmin_rides"))
+        changes.pop("garmin_rides_since", None)  # set by the switch only
+        return {"data": prefs.save(settings.data_dir, changes)}
+
+    @router.post("/garmin_rides/remove")
+    def garmin_ride_remove(request: RideRemove) -> dict[str, Any]:
+        """Undo one upload: delete that ride on Garmin (the portal asks once before this)."""
+        from vibesynergy.query import garmin_rides
+        from vibesynergy.sources.garmin.client import connect
+
+        secrets = SecretStore(settings.secrets_dir, "garmin")
+        with secrets.lock("activity-write"):
+            done = garmin_rides.remove(rt.engine, request.id, lambda: connect(secrets))
+        if not done:
+            raise HTTPException(404, "that ride was not sent by VibeSynergy")
+        return {"data": {"removed": True}}
 
     def ical_state() -> dict[str, Any]:
         from vibesynergy.query import ical_feed

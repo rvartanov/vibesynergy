@@ -68,6 +68,7 @@ UNVERIFIED = "unverified"
 SKIPPED = "skipped"
 NO_FILE = "no_file"
 FAILED = "failed"
+REMOVED = "removed"
 _RETRY_STATES = (FAILED, NO_FILE)
 
 
@@ -82,6 +83,16 @@ def enabled(data_dir: Path) -> bool:
     from vibesynergy.portal import prefs
 
     return prefs.load(data_dir).get(PREF) is True
+
+
+def set_enabled(data_dir: Path, on: bool, now: datetime | None = None) -> None:
+    """Switch on or off. Switching on starts the clock again: only rides after it are sent."""
+    from vibesynergy.portal import prefs
+
+    changes: dict[str, Any] = {PREF: on}
+    if on and not enabled(data_dir):
+        changes[SINCE_PREF] = (now or utc_now()).isoformat()
+    prefs.save(data_dir, changes)
 
 
 def _since(data_dir: Path, now: datetime) -> datetime:
@@ -99,11 +110,17 @@ def _since(data_dir: Path, now: datetime) -> datetime:
     return now
 
 
+def garmin_ready(rt) -> bool:
+    try:
+        return "garmin" in rt.registry.enabled_ids() and rt.registry.get("garmin").configured()
+    except Exception:
+        return False
+
+
 def _connected(rt) -> bool:
     try:
         return (
-            "garmin" in rt.registry.enabled_ids()
-            and rt.registry.get("garmin").configured()
+            garmin_ready(rt)
             and "intervals_icu" in rt.registry.enabled_ids()
             and rt.registry.get("intervals_icu").configured()
         )
@@ -440,3 +457,77 @@ def run(rt, sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
                 state = FAILED
             result[state] += 1
     return result
+
+
+# What the card shows -----------------------------------------------------------------------
+
+
+def card(engine: Engine, data_dir: Path, garmin_ready: bool) -> dict[str, Any]:
+    """The switch and its Details for Settings → Sources: counts, the last ride sent (what an
+    undo may remove) and the last failure with its reason."""
+    with engine.connect() as conn:
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                select(garmin_upload_ledger).order_by(garmin_upload_ledger.c.updated_at.desc())
+            ).mappings()
+        ]
+
+    def ride(row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": row["icu_activity_id"],
+            "name": row["name"],
+            "at": _aware(row["start_utc"]).isoformat() if row["start_utc"] else None,
+            "removable": row["state"] == SENT and row["garmin_activity_id"] is not None,
+        }
+
+    sent = [r for r in rows if r["state"] in (SENT, UNVERIFIED)]
+    failed = [r for r in rows if r["state"] == FAILED]
+    return {
+        "on": enabled(data_dir),
+        "garmin_ready": garmin_ready,
+        "sent": len(sent),
+        "skipped": sum(1 for r in rows if r["state"] == SKIPPED),
+        "last": ride(sent[0]) if sent else None,
+        "failure": {**ride(failed[0]), "error": failed[0]["error"]} if failed else None,
+    }
+
+
+def remove(engine: Engine, icu_activity_id: str, api_for: Callable[[], Any]) -> bool:
+    """Take a ride VibeSynergy sent off Garmin again. Only an activity in the ledger with its
+    Garmin id read back; anything else is refused, so the athlete's own entries are never
+    touched. A ride already gone from Garmin counts as removed."""
+    with engine.connect() as conn:
+        row = (
+            conn.execute(
+                select(garmin_upload_ledger).where(
+                    garmin_upload_ledger.c.icu_activity_id == icu_activity_id
+                )
+            )
+            .mappings()
+            .first()
+        )
+    if row is None or row["state"] != SENT or row["garmin_activity_id"] is None:
+        return False
+    ride = {
+        "id": icu_activity_id,
+        "start": row["start_utc"],
+        "elapsed_s": row["elapsed_s"],
+        "name": row["name"],
+    }
+    try:
+        api_for().delete_activity(row["garmin_activity_id"])
+    except Exception as exc:
+        text = str(exc)
+        if "404" not in text and "NotFound" not in text:
+            _audit(engine, ride, "error", {"removed": False, "error": text[:300]})
+            raise
+    now = utc_now()
+    with engine.begin() as conn:
+        conn.execute(
+            garmin_upload_ledger.update()
+            .where(garmin_upload_ledger.c.icu_activity_id == icu_activity_id)
+            .values(state=REMOVED, updated_at=now)
+        )
+    _audit(engine, ride, "ok", {"removed": True, "garmin_activity_id": row["garmin_activity_id"]})
+    return True

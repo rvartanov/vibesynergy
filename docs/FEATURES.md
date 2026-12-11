@@ -88,7 +88,9 @@ Details: [SOURCES.md](SOURCES.md).
   account export.
 - **Indoor rides to Garmin**: with the switch on (off by default), new MyWhoosh rides on
   intervals.icu are uploaded to Garmin Connect once, unless Garmin already has the ride; only
-  rides after the switch went on are sent (details in SOURCES.md).
+  rides after the switch went on are sent. Settings → Sources → intervals.icu has the switch,
+  the last ride and failure under Details, and "Remove from Garmin" to undo one upload
+  (details in SOURCES.md).
 - **Withings**: weight and body composition, blood pressure.
 - **Strava**: activities, gear with mileage; history from the account archive, with the
   workouts' photos and videos.

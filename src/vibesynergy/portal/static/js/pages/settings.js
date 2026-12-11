@@ -589,6 +589,30 @@ function bind(view, ctx) {
       }
     });
   });
+  view.querySelectorAll("[name=garmin_rides]").forEach((input) => {
+    input.addEventListener("change", async () => {
+      try {
+        await post("prefs", { changes: { garmin_rides: input.checked } });
+      } catch (error) {
+        input.checked = !input.checked;
+        const status = input.closest("[data-icu-rides]")?.querySelector("[data-rides-status]");
+        if (status) status.textContent = t("Not saved: {error}", { error: error.message });
+      }
+    });
+  });
+  view.querySelectorAll("[data-ride-remove]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      if (!window.confirm(t("Remove this ride from Garmin? It stays in VibeSynergy and on intervals.icu."))) return;
+      const status = button.closest("[data-icu-rides]")?.querySelector("[data-rides-status]");
+      try {
+        await post("garmin_rides/remove", { id: button.dataset.rideRemove });
+        button.hidden = true;
+        if (status) status.textContent = t("Removed from Garmin.");
+      } catch (error) {
+        if (status) status.textContent = t("Not removed: {error}", { error: error.message });
+      }
+    });
+  });
   bindIcuConnect(view);
   bindRunsynergyConnect(view);
   view.querySelectorAll("[data-source-connect]").forEach((box) => {

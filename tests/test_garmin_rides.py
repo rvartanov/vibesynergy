@@ -17,6 +17,8 @@ from vibesynergy.sources.intervals_icu import client as icu_client
 from vibesynergy.store.schema import activity, audit_log, garmin_upload_ledger
 
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+HOST = "http://localhost"
+WRITE = {"x-vibesynergy": "portal", "origin": HOST}
 SINCE = datetime(2026, 12, 9, 0, 0, tzinfo=UTC)
 START = datetime(2026, 12, 9, 19, 30, tzinfo=UTC)
 
@@ -255,3 +257,63 @@ def test_the_client_reads_the_file_and_unpacks_it() -> None:
         "key", "i1", exchange=lambda *a: (404, {}, b"no"), interval=0
     )
     assert missing.activity_file("a1") is None
+
+
+def test_switching_on_starts_the_clock_and_card_shows_counts(runtime) -> None:
+    gr.set_enabled(runtime.settings.data_dir, True, NOW)
+    assert prefs.load(runtime.settings.data_dir)[gr.SINCE_PREF] == NOW.isoformat()
+    api = FakeGarmin()
+    _send(runtime, _ride(), FakeIcu({"r1": FIT}), api)
+    card = gr.card(runtime.engine, runtime.settings.data_dir, True)
+    assert card["on"] and card["sent"] == 1 and card["last"]["removable"] is True
+
+
+def test_remove_deletes_only_what_was_sent(runtime) -> None:
+    api = FakeGarmin()
+    _send(runtime, _ride(), FakeIcu({"r1": FIT}), api)
+    assert gr.remove(runtime.engine, "r1", lambda: api) is True
+    assert api.deleted == [7002] and _state(runtime)["state"] == "removed"
+    assert gr.remove(runtime.engine, "r1", lambda: api) is False  # not twice
+    assert gr.remove(runtime.engine, "never-sent", lambda: api) is False
+    assert api.deleted == [7002]
+
+
+def test_a_skipped_ride_is_never_deleted(runtime) -> None:
+    api = FakeGarmin([{"activityId": 1, "startTimeGMT": "2026-12-09 19:30:00", "duration": 3600.0}])
+    _send(runtime, _ride(), FakeIcu({"r1": FIT}), api)
+    assert gr.remove(runtime.engine, "r1", lambda: api) is False
+    assert api.deleted == []
+
+
+def test_the_portal_switch_and_undo(runtime, monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from vibesynergy.portal.app import create_portal_app
+
+    api = FakeGarmin()
+    monkeypatch.setattr(garmin_client, "connect", lambda secrets, **k: api)
+    _send(runtime, _ride(), FakeIcu({"r1": FIT}), api)
+    client = TestClient(create_portal_app(runtime), base_url=HOST)
+    reply = client.post("/api/prefs", json={"changes": {"garmin_rides": True}}, headers=WRITE)
+    assert reply.status_code == 200 and gr.enabled(runtime.settings.data_dir)
+    assert gr.SINCE_PREF in prefs.load(runtime.settings.data_dir)
+    assert (
+        client.post("/api/garmin_rides/remove", json={"id": "nope"}, headers=WRITE).status_code
+        == 404
+    )
+    assert (
+        client.post("/api/garmin_rides/remove", json={"id": "r1"}, headers=WRITE).status_code == 200
+    )
+    assert api.deleted == [7002]
+
+
+def test_no_share_link_reaches_the_switch_or_the_undo() -> None:
+    from vibesynergy.portal import share
+
+    everything = share.Share("x", "t", (share.ALL,), True)
+    for method, path in (
+        ("POST", "/prefs"),
+        ("POST", "/garmin_rides/remove"),
+        ("GET", "/garmin_rides/remove"),
+    ):
+        assert not everything.allows(method, path), (method, path)
