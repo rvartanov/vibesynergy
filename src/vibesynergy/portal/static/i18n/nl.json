@@ -4930,6 +4930,8 @@
  "Looks right": "Klopt",
  "To check": "Om te controleren",
  "Known": "Bekend",
+ "Exercises and initial test": "Oefeningen en begintest",
+ "{n} exercises": "{n} oefeningen",
  "Initial test": "Begintest",
  "Exercises: {names}": "Oefeningen: {names}",
  "Plan the initial test": "Plan de begintest",
