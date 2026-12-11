@@ -31,8 +31,8 @@ jobs:
       matrix:
         python: ${{ fromJSON(github.event_name == 'push' && '["3.12", "3.13"]' || '["3.12"]') }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked
@@ -44,7 +44,7 @@ jobs:
       - run: uv run basedpyright
       # Dead code (#202): settings in pyproject.toml, known names in tools/vulture_whitelist.py.
       - run: uv run --with vulture==2.16 vulture
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       # check_zone_presentation.mjs and check_dashboard_refresh.mjs run inside pytest below
@@ -68,20 +68,20 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
       - run: uv sync --locked
       # Workout videos (#114) are read with ffmpeg; without it their tests skip.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       # npm fetches axe-core below.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       # axe-core for the browser tests below: fetched from npm once per version into this
       # folder (tests/browser_helpers.py), kept between runs.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/vibesynergy-tests
           key: browser-tests-${{ hashFiles('tests/browser_helpers.py') }}
@@ -118,8 +118,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
       - run: uv build
