@@ -1414,3 +1414,57 @@ def test_a_check_longer_than_the_limit_still_counts_as_checked(rt, monkeypatch, 
     assert "nl" not in str(data["findings"][0]["found"]) and data["rules"]["synthetic.check_0"]
     if count > 100 or "more" in data:
         assert data["more"]["findings_not_shown"] == count - len(data["findings"])
+
+
+# --- today's advice and the check-in (#382) --------------------------------------------------
+
+
+def test_the_daily_function_is_a_conversation_without_a_result_card(rt):
+    """Opened from the advice with his form (minutes and feeling), the turn carries the
+    daily prompt and context, no plan tools, the answers in words, and a result card is
+    refused: the answer is the result. The coach ends the function when it is done."""
+    enable(rt)
+    model = FakeModel(
+        tool_use("chat_function_result", {"concept_id": 1}, 1),
+        said("Vandaag 40 minuten rustig: hardlopen op Z2."),
+    )
+    form = {"function": "daily", "answers": {"minutes": "40", "feel": "heavy"}}
+    user, answer = chat.send(
+        rt, "Ik heb maar 40 minuten.", None, form=form, client=model, background=False
+    )
+    answer = chat_q.get_message(rt.engine, answer["id"])
+    assert chat_q.active_function(chat_q.main_session(rt.engine))["id"] == "daily"
+    assert user["form"]["words"] == (
+        "tijd vandaag (nu gekozen): 40 minuten; gevoel (nu gekozen): zware benen"
+    )
+    first = model.requests[0]
+    assert first["system"][-1]["text"].startswith('<function id="daily">')
+    names = {t["name"] for t in first["tools"]}
+    assert functions.PLAN_TOOLS.isdisjoint(names) and "vibesynergy_plan_session_set" in names
+    assert answer["tools"][0]["ok"] is False  # no card for this function
+    ended = FakeModel(tool_use("chat_function_end", {}, 1), said("Fijne training."))
+    chat.send(rt, "Dank je", None, client=ended, background=False)
+    assert chat_q.active_function(chat_q.main_session(rt.engine)) is None
+
+
+def test_the_daily_form_refuses_what_is_no_option_and_asks_little(rt):
+    fn = functions.DAILY
+    built = fn.form(rt, DAY)
+    assert functions.clean_answers(fn, {"minutes": "40", "feel": "x"}, built, DAY) == {
+        "minutes": "40"
+    }
+    assert functions.clean_answers(fn, {}, built, DAY) == {}
+    assert functions.request_text(fn, {}) == "Let's talk about today's advice."
+    form = functions.form(rt, "daily", DAY)
+    assert [f["id"] for f in form["fields"]] == ["minutes", "feel", "request"]
+
+
+def test_the_coach_starts_the_daily_function_and_asks_for_the_time(rt):
+    enable(rt)
+    model = FakeModel(
+        tool_use("chat_function_start", {"function": "daily", "ask": ["minutes"]}, 1),
+        said("Hoeveel tijd heb je vandaag?"),
+    )
+    _, answer = chat.send(rt, "Wat doe ik vandaag?", None, client=model, background=False)
+    answer = chat_q.get_message(rt.engine, answer["id"])
+    assert answer["tools"][0]["form"] == {"function": "daily", "fields": ["minutes"]}
