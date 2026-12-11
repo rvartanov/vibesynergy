@@ -83,6 +83,10 @@ restart). Legacy: a server run from a checkout that has its own
 `vibesynergy-autodeploy.service` user unit (not shipped here) gets the button too, and it
 starts that unit.
 
+`vibesynergy jobs release <id>` queues a job again that is still `running` for a worker that is
+gone, for example after the database moved to a new machine (it shows the job and asks first;
+`--yes` skips, `--force` also releases one whose worker is alive here). The attempt is not used.
+
 Finished jobs stay in the queue. `uv run vibesynergy jobs prune` counts the done and cancelled
 jobs older than 30 days (`--days`, `--dead` to include failed ones); `--apply` removes
 them. It always keeps the newest finished job of each kind (sync status reads it) and the
