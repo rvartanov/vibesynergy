@@ -31,8 +31,8 @@ the page, and only its notice, push and mail wait until the window opens.
 
 **Urgent safety exception.** One delivery may go out at once outside the window: a daily
 advice for today (the athlete's local date) whose safety level is ``refuse`` (red) because
-of a hard rule the athlete's own report set off: illness, a red-flag note, pain 7/10 or
-more, or an injury that changes how he moves (``safety_floor.HARD_RULES``, recorded at the
+of a hard rule the athlete's own report set off: illness, a red-flag note, an injury that
+changes how he moves, or a complaint getting worse (``safety_floor.HARD_RULES``, recorded at the
 write in ``meta.harness.rules_floor``). He logged it himself, so he is awake, and a session
 planned early today should not wait. A red day from measurements alone (HRV and resting
 heart rate, deep fatigue) waits for the window, and so does an advice for tomorrow, every

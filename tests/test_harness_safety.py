@@ -221,7 +221,7 @@ def test_the_rules_are_versioned():
         )
     )
     digest = hashlib.sha256(text.encode()).hexdigest()[:12]
-    assert (prompts.RULES_VERSION, digest) == (23, RULES_DIGEST), digest
+    assert (prompts.RULES_VERSION, digest) == (24, RULES_DIGEST), digest
     assert contract.parse_stamp(contract.stamp(14, 2, 2)) == {
         "harness": contract.HARNESS_VERSION,
         "rules": 2,
@@ -231,7 +231,7 @@ def test_the_rules_are_versioned():
     assert contract.parse_stamp("latest") is None
 
 
-RULES_DIGEST = "cb7a17cf6833"
+RULES_DIGEST = "274861e54e16"
 
 
 # The insight, the replan (#229) and the chat (#382) write no report: their own rules,
@@ -262,7 +262,7 @@ def test_the_rules_are_numbered_steps_any_model_can_follow(job):
 
 def test_the_chat_rules_answer_in_text_and_act_on_the_request():
     rules = prompts.rules_for("chat", "Alex")
-    assert rules.startswith("## Harnasregels v23")
+    assert rules.startswith("## Harnasregels v24")
     assert "vibesynergy_coach_memory_write" in rules and "Alex" in rules
     assert "approval_id" in rules and "{" not in rules
 

@@ -115,7 +115,8 @@ def test_worsening_is_hard_and_never_scoped():
     assert said_worse["level"] == "refuse" and "pain_scoped" not in said_worse["rules"]
     moderate = _floor(_item(pain=4, flags=("worsening",)))
     assert moderate["level"] == "flag" and "pain_worsening" in moderate["rules"]
-    assert {"pain_scoped", "pain_worsening"} <= safety_floor.HARD_RULES
+    assert "pain_worsening" in safety_floor.HARD_RULES
+    assert not {"pain_7", "pain_scoped"} & safety_floor.HARD_RULES  # signals, not blocks
 
 
 @pytest.mark.parametrize(
@@ -279,13 +280,27 @@ def test_the_restrictions_say_what_triggered_what_and_how_to_resume_in_dutch():
 # --- the AI coach may not soften it ----------------------------------------------------------
 
 
-def test_an_autonomous_ai_coach_cannot_soften_or_keep_a_restricted_session():
-    floor = {"level": "flag", "rules": ["pain_scoped"], "restricted_sessions": ["Easy run"]}
+def test_pain_signals_are_weighed_not_blocked_and_red_flags_stay_hard():
     milder = {"level": "ok", "colour": "green", "reasons": ["feels fine"], "override_reason": "x"}
-    with pytest.raises(contract.ContractError, match="pain_scoped can never be softened"):
-        contract.check_safety(milder, floor, autonomous=True)
+    for rule in ("pain_7", "pain_scoped"):
+        floor = {"level": "flag", "rules": [rule], "restricted_sessions": ["Easy run"]}
+        # An autonomous AI coach may weigh the pain, with its reason on record.
+        assert contract.check_safety(milder, floor, autonomous=True)["override_reason"] == "x"
+        no_reason = {k: v for k, v in milder.items() if k != "override_reason"}
+        with pytest.raises(contract.ContractError, match="override_reason"):
+            contract.check_safety(no_reason, floor, autonomous=True)
+    for rule in ("pain_worsening", "affects_movement", "sick", "red_flag_note"):
+        floor = {"level": "refuse", "rules": [rule]}
+        with pytest.raises(contract.ContractError, match=f"{rule} can never be softened"):
+            contract.check_safety(milder, floor, autonomous=True)
+
+
+def test_keeping_a_restricted_session_needs_a_reason():
+    floor = {"level": "flag", "rules": ["pain_scoped"], "restricted_sessions": ["Easy run"]}
     keep = [{"title": "easy run", "decision": "keep"}]
     assert contract.check_restricted_sessions(keep, floor)
+    why = [{"title": "easy run", "decision": "keep", "note": "legs only, spares the shoulder"}]
+    assert not contract.check_restricted_sessions(why, floor)
     skipped = [{"title": "Easy run", "decision": "skip"}]
     assert not contract.check_restricted_sessions(skipped, floor)
     adapted = [{"title": "Easy run", "decision": "adjust"}, {"title": "Swim", "decision": "keep"}]

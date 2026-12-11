@@ -23,11 +23,11 @@ the athlete chooses; it gets the second opinions in its next run (context block
 ``coach_team``).
 
 One exception to "everything from the AI" stays fixed: the autonomous coach runner can
-never soften the hard rules (illness, a red-flag note, pain 7/10 or more, an injury that
-changes how you move, a complaint getting worse, and since #328 the scoped refusal of high,
-short, movement-specific pain: no sport that loads the region and no hard work;
-``safety_floor.HARD_RULES``). That is enforced where the runner
-writes (``contract.check_safety``); a write over MCP is the athlete's own and exempt.
+never soften the hard rules (illness, a red-flag note, an injury that changes how you
+move, a complaint getting worse; ``safety_floor.HARD_RULES``). Pain scores (``pain_7``,
+``pain_scoped``, #328) are signals the AI coach weighs: it may go milder with its
+reason. The hard rules are enforced where the runner writes
+(``contract.check_safety``); a write over MCP is the athlete's own and exempt.
 
 A hard rule that fires after the AI wrote its advice is a new signal: a new AI run is
 queued at once (``schedule.enqueue_advice``), the AI advice stays on the page marked as

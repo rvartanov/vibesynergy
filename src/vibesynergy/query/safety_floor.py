@@ -427,12 +427,12 @@ def _mark_note(mark: dict[str, Any], dropped: set[str]) -> dict[str, Any]:
     }
 
 
-# Rules the AI advice may never soften (#88, #89): illness, red-flag notes and real pain.
-# #328: ``pain_scoped`` (high, short, movement-specific pain: the sports that load the region
-# rest, the day no hard work) and ``pain_worsening`` (a complaint getting worse) are hard too.
-HARD_RULES = frozenset(
-    {"sick", "red_flag_note", "pain_7", "affects_movement", "pain_scoped", "pain_worsening"}
-)
+# Rules the AI advice may never soften (#88, #89, #328): danger and extremes only, with the
+# reason shown to the athlete: illness, a red-flag note, an injury that changes how you move,
+# and a complaint that is getting worse. Pain scores (``pain_7``, ``pain_scoped``) are
+# signals the AI coach weighs with the person and the context: the floor still names them,
+# with the reason, and softening them needs a stated ``override_reason``.
+HARD_RULES = frozenset({"sick", "red_flag_note", "affects_movement", "pain_worsening"})
 COLOURS = {"ok": "green", "ease": "amber", "flag": "amber", "refuse": "red"}
 
 

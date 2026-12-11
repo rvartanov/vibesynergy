@@ -143,7 +143,7 @@ within the same run. Nothing invalid is stored, mailed or shown.
 | Target day | `for_date` is today for `morning`, `injury`, `checkin`; today or tomorrow for `evening`. In a run, "today" is the run's day. |
 | Length | the summary is within the task's word limit × 1.5 (70 for the daily advice, 100 for test and kb, 150 for the reviews). |
 | Safety (daily advice) | `safety = {level, colour, reasons, override_reason?}`: a known level, the colour of that level, 1-5 reasons. |
-| Against the rules | a level milder than the rules' floor needs `override_reason`. The runner can never soften `sick`, `red_flag_note`, `pain_7`, `affects_movement`, `pain_worsening` or `pain_scoped` (#328), and never keeps a session in `floor.restricted_sessions`. |
+| Against the rules | a level milder than the rules' floor needs `override_reason`. The runner can never soften the red flags `sick`, `red_flag_note`, `affects_movement` or `pain_worsening`. Pain scores (`pain_7`, `pain_scoped`, #328) are signals it weighs: it may go milder with `override_reason`, and keeps a session in `floor.restricted_sessions` only with a `note` saying why it spares the region. |
 | Task | `task` must be a registry task and write that task's entry type. |
 
 **Validity, not approval.** The contract checks form and validity: the schema, a consistent
@@ -364,8 +364,8 @@ misses the contract never counts.
 
 **One fixed exception** to "everything from the AI": the autonomous runner can never
 soften the hard rules (illness, a red-flag note, pain 7/10 or more, an injury that changes
-how you move, a complaint getting worse, and the scoped refusal of #328: no sport that loads
-the region of short, movement-specific high pain and no hard work; `safety_floor.HARD_RULES`). That is checked where the runner writes; a write
+how you move and a complaint getting worse; `safety_floor.HARD_RULES`). Pain scores and
+the scoped refusal of #328 are signals it weighs). That is checked where the runner writes; a write
 over MCP is the athlete's own request and is exempt. It is not a setting; the setting's help
 text says so.
 

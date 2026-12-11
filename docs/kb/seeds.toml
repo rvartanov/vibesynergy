@@ -696,9 +696,33 @@ slug = "injury-method"
 file = "kb/injury-method.md"
 title = "Blessuremethode: welke sporten een lichaamsdeel belasten"
 topic = "injury-method"
-used_for = "Gebruikt door de veiligheidsregels bij een klacht (query/injury_method.py): welke sporten een lichaamsdeel belasten."
+used_for = "Gebruikt door de veiligheidsregels bij een klacht (query/injury_method.py): welke sporten een lichaamsdeel belasten; en door de AI-coach als kennis bij nachtpijn, een beoordeling door een professional, sessies die het gebied ontzien en terugblikken."
 read_by = ["query/injury_method.py"]
 grade = "C"
+
+[[article.sources]]
+id = "kbsrc_01M6QZWCNASEDVA0MV91"
+citation = "Finucane LM, Downie A, Mercer C, et al. International framework for red flags for potential serious spinal pathologies. J Orthop Sports Phys Ther 2020;50:350–372."
+doi = "10.2519/jospt.2020.9971"
+url = "https://doi.org/10.2519/jospt.2020.9971"
+
+[[article.sources]]
+id = "kbsrc_01M69C7DX1VB1FPPVEXP"
+citation = "Silbernagel KG, Thomeé R, Eriksson BI, Karlsson J. Continued sports activity, using a pain-monitoring model, during rehabilitation in patients with Achilles tendinopathy. Am J Sports Med 2007;35:897–906."
+doi = "10.1177/0363546506298279"
+url = "https://doi.org/10.1177/0363546506298279"
+
+[[article.sources]]
+id = "kbsrc_01M68MG91A3754SW69XC"
+citation = "Clarsen B, Myklebust G, Bahr R. Development and validation of a new method for the registration of overuse injuries in sports injury epidemiology: the Oslo Sports Trauma Research Centre (OSTRC) overuse injury questionnaire. Br J Sports Med 2013;47:495–500."
+doi = "10.1136/bjsports-2012-091524"
+url = "https://doi.org/10.1136/bjsports-2012-091524"
+
+[[article.sources]]
+id = "kbsrc_01M6PJ4MDB2BHCNF5W6D"
+citation = "Soligard T, Schwellnus M, Alonso JM, et al. How much is too much? (Part 1) International Olympic Committee consensus statement on load in sport and risk of injury. Br J Sports Med 2016;50:1030–1041."
+doi = "10.1136/bjsports-2016-096581"
+url = "https://doi.org/10.1136/bjsports-2016-096581"
 
 [[article]]
 slug = "swim-data-quality"

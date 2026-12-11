@@ -11,9 +11,59 @@ fysiotherapeut of arts. Alle andere hoge pijn (continu, vaak, uren, in rust, tij
 inspanning, 's nachts, erger wordend, uitstralend of elektrisch, of een onbekend patroon)
 geeft zoals altijd rust voor de hele dag.
 
-Dit artikel geeft de waarden die de code daarvoor leest. Zonder dit artikel, zonder
+De code geeft de uitkomst door als signaal (``pain_7``, ``pain_scoped``) met de reden; de
+AI-coach mag er met een uitgeschreven afweging van afwijken. Dit artikel geeft de waarden die
+de code daarvoor leest. Zonder dit artikel, zonder
 `[scoped] max_pain` of zonder een tabel voor het lichaamsdeel blijft het rust voor de hele
 dag, en het advies noemt de ontbrekende regel. Dit is geen diagnose.
+
+## Hoe de AI-coach dit weegt
+Alles hieronder is kennis die de AI-coach samen met de atleet en de context weegt. Het zijn
+geen regels die blokkeren: de code geeft signalen (het pijnpatroon, de soort nachtpijn, een
+beoordeling door een professional, hoe de klacht na belasting reageert) en de coach beslist,
+legt uit waarom, en past het plan aan: eromheen trainen, het gebied ontzien, een sessie
+aanpassen. Alleen gevaar blijft hard en krijgt altijd zijn reden: ziekte, een rode-vlag-notitie,
+een klacht die het bewegen verandert en een klacht die erger wordt. Wat niet is ingevuld, is
+onbekend en nooit "geen klachten".
+
+### Nachtpijn: houdingsafhankelijk of niet
+- Pijn 's nachts die alleen optreedt als je op het gebied ligt en die afneemt als je van
+  houding wisselt, is meestal mechanisch (bijvoorbeeld bij een schouder). Dat is een
+  aanwijzing om de belasting van dat gebied te beperken, geen reden voor rust van de hele
+  dag.
+- Pijn die je 's nachts wakker maakt ongeacht de houding, of die constant is, is een
+  waarschuwingssignaal. Reden om de klacht snel te laten beoordelen, en tot die tijd
+  voorzichtig: geen harde training, en de coach vraagt door (koorts, onverklaard gewichtsverlies,
+  gevoelsverlies of krachtverlies maken het een rode vlag).
+- Weet je niet welke van de twee het is, vraag het dan positief na ("wordt het beter als je
+  van kant draait?") en behandel het tot het antwoord er is als de tweede.
+
+### Wanneer laten beoordelen door een professional
+Raad een fysiotherapeut of arts aan bij: pijn van 7/10 of hoger die terugkomt, nachtpijn die
+niet van de houding afhangt, uitstraling, tintelingen of krachtverlies, een klacht die na twee
+weken niet beter is of eerder erger wordt, en een klacht na een val of klap. Dat is zorgadvies
+en staat los van de trainingsbeperking: ook zonder beperking kan de coach een beoordeling
+aanraden. De coach stelt nooit een diagnose.
+
+Heeft een professional de klacht beoordeeld, dan weegt het advies van die professional
+zwaar: "blijf trainen, vermijd deze bewegingen" maakt een beperking per beweging of sport
+mogelijk, ook bij uitstraling of nachtpijn die de professional heeft beoordeeld. Een rode vlag
+weegt altijd zwaarder dan dat advies.
+
+### Sessies die het gebied ontzien
+Een sessie die het gebied aantoonbaar ontziet, mag blijven terwijl de sport zelf beperkt is:
+zwemmen met alleen beenslag bij een bovenlichaamsklacht, fietsen of lopen bij een
+armklacht, rompstabiliteit zonder steun op de handen, mobiliteit van het andere lichaamsdeel.
+De coach noemt in de notitie bij de sessie waarom ze het gebied ontziet. Bij twijfel kiest
+ze de zachtere variant en vraagt ze na hoe de klacht tijdens en de dag na de sessie was.
+
+### Terugblik: een periode zonder exacte dagen
+Vertelt de atleet over een klacht van vorige weken, leg dan een reeks scores over een periode
+en een ongeveer-begin vast ("sinds ongeveer drie weken, meestal 3 tot 5, soms 7") en
+verzin geen exacte data of dagscores. Een bereik is onzekerder dan een meting en weegt ook
+zo: het geeft het verloop (beter, stabiel, erger) en de duur, maar bewijst geen dagelijkse
+pijn. Zachtere sessies die de coach om een oude klacht heeft overgeslagen, bekijkt ze opnieuw
+zodra de klacht afneemt.
 
 ## Vorm
 - `[scoped]`: `max_pain`, de hoogste pijnscore (0-10) waarbij de beperking per sport mag
