@@ -119,6 +119,9 @@ def _open(playwright, chrome, width: int, height: int = 800):
     context = browser.new_context(viewport={"width": width, "height": height})
     context.add_init_script(axe_script())
     page = context.new_page()
+    # Midday of the made-up today: the line of the moment now widens the time line when the
+    # real clock is early in the morning, which moved every item.
+    page.clock.set_fixed_time(f"{TODAY}T12:00:00Z")
     errors: list[str] = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
     return browser, page, errors
