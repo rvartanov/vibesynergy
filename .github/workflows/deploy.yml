@@ -93,7 +93,7 @@ jobs:
             "deploy@$HOST" "vs $SHA" > "$out" 2>&1
           code=$?
           set -e
-          status="$(grep -E '^\[.*\] vs (deploy|backup)' "$out" || true)"
+          status="$(grep -E '^(\[[^]]*\] )?vs (deploy|backup|failed)' "$out" || true)"
           if printf '%s\n' "$status" | grep -qiE 'vs deploy.*(start|begin)'; then
             echo "deploy $SHA start"
           fi
