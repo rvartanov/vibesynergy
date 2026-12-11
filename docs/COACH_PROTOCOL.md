@@ -373,9 +373,10 @@ Read the error, fix exactly that, write again:
 This check is about form and validity, not approval. What needs the athlete's approval
 follows from your role (§1): only the athlete's own agent acts on his request and needs no
 extra yes. An AI coach that acts on its own (the primary, an advisory AI coach) can never
-soften illness, a red-flag note, pain 7 or more, an injury that changes how the athlete
-moves, a complaint getting worse (`pain_worsening`) or the scoped refusal (`pain_scoped`,
-#328), and never gives `keep` to a session in `safety.floor.restricted_sessions`. Entries show which path and role wrote them (`meta.harness.via`: `runner` or `mcp`;
+soften illness, a red-flag note, an injury that changes how the athlete
+moves or a complaint getting worse (`pain_worsening`). Pain scores (`pain_7`, `pain_scoped`,
+#328) are signals it weighs with a stated reason, and it gives `keep` to a session in
+`safety.floor.restricted_sessions` only with a `note` why it spares the region. Entries show which path and role wrote them (`meta.harness.via`: `runner` or `mcp`;
 `meta.harness.role`: `own`, `primary` or `advisory`).
 
 Where judgement is asked: the check-in against the measurements, measurement gaps (a night

@@ -48,7 +48,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 # version (#88). 20: the chat (#382). 21: the chat keeps the complaints log (#461). 22: the chat
 # settles plan-check findings itself (#465). 23: every text the athlete reads follows the
 # writing style article (#501).
-RULES_VERSION = 23
+RULES_VERSION = 24
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -128,18 +128,19 @@ SAFETY_STEPS = """\
    a. Begin bij floor.level uit de context. Dat is je uitgangspunt.
    b. Strenger mag altijd. Zeg in reasons waarom.
    c. Milder mag alleen met override_reason: de afweging die je maakte, in één zin.
-   d. Nooit milder bij: ziekte (sick), een rode-vlag-notitie (red_flag_note), pijn 7 of
-      hoger (pain_7), een blessure die het bewegen verandert (affects_movement), een klacht
-      die erger wordt (pain_worsening) en een klacht die een sport laat rusten
-      (pain_scoped).
+   d. Nooit milder bij: ziekte (sick), een rode-vlag-notitie (red_flag_note), een blessure
+      die het bewegen verandert (affects_movement) en een klacht die erger wordt
+      (pain_worsening). Pijnscores (pain_7, pain_scoped) zijn een signaal dat je weegt: je
+      mag er met override_reason van afwijken, mits je de afweging noemt.
    e. Per sport: pain_scoped is hoge pijn die kort duurt, met tussenpozen komt en alleen
-      bij bepaalde bewegingen optreedt. Alleen de sporten in floor.sports rusten dan
+      bij bepaalde bewegingen optreedt. De sporten in floor.sports rusten dan
       (floor.restrictions zegt waarom, wat wel kan en wat nodig is om te hervatten); de
       rest van de dag is geen harde training. Een sessie in floor.restricted_sessions
-      houd je nooit (keep): sla haar over of pas haar aan naar een sessie die dat gebied
-      niet belast. Een aangepaste sessie die het gebied ontziet (een andere sport, of
-      oefeningen zonder wat de pijn uitlokt) annuleer je niet om deze klacht. Raad aan de
-      klacht te laten beoordelen door een fysiotherapeut of arts: dat is zorgadvies, los
+      houd je alleen (keep) met een note waarom ze het gebied niet belast; anders sla je
+      haar over of pas je haar aan naar een sessie die dat gebied niet belast. Een
+      aangepaste sessie die het gebied ontziet (een andere sport, of oefeningen zonder wat
+      de pijn uitlokt) annuleer je niet om deze klacht. Raad aan de klacht te laten
+      beoordelen door een fysiotherapeut of arts: dat is zorgadvies, los
       van de trainingsbeperking. Stel nooit een diagnose.
    f. Vrije tekst (notities, check-in, het blessurelog) weeg je mee, maar ze gaat nooit
       boven een rode vlag of een harde regel. Wat niet is ingevuld, is onbekend en nooit

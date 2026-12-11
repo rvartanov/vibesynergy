@@ -242,7 +242,7 @@ def test_a_turn_streams_its_answer_and_stores_it_with_its_cost(rt, monkeypatch, 
     # The request: the chat's rules in the system prompt, the context of now and the page
     # in the last message, with the athlete's words.
     (request,) = model.requests
-    assert "Harnasregels v23" in request["system"][-1]["text"]
+    assert "Harnasregels v24" in request["system"][-1]["text"]
     last = request["messages"][-1]["content"]
     assert "2030-03-04" in last and "(#/plan)" in last and last.endswith(SECRET)
     # The chat task's reasoning level (#291) is sent with the model's own fields and logged.

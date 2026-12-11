@@ -410,11 +410,11 @@ favicon of the connector's site instead, is up to the app.
   level, at least one reason; a level milder than the rules' needs `override_reason`).
   It is a check of form and validity, never of approval: what needs approval follows from
   the connection's role (see "Roles per connection"). The rule that `sick`,
-  `red_flag_note`, `pain_7`, `affects_movement`, `pain_worsening` and `pain_scoped` (#328)
+  `red_flag_note`, `affects_movement` and `pain_worsening`
   can never be softened applies to every AI coach that acts on its own (the runner, the
-  primary and an advisory AI coach), not to the athlete's own agent; such a coach can also
-  never give `keep` to a session in the floor's `restricted_sessions` (its sport loads the
-  region of a scoped complaint). The
+  primary and an advisory AI coach), not to the athlete's own agent; such a coach gives
+  `keep` to a session in the floor's `restricted_sessions` (its sport loads the region of a
+  scoped complaint) only with a `note` saying why it is fine. The
   stored entry has `meta.safety` and `meta.harness` (`version`, `via` runner or mcp, `task`,
   `stamp`, `current`, `follows_current`, `rules_floor`); a write under an old or missing
   stamp is stored with a warning in `meta.warnings`. `vibesynergy_coach_handbook` has the
@@ -695,7 +695,7 @@ favicon of the connector's site instead, is up to the app.
   `minutes`, comes with movements (`pain_movement` is the high score) and `pain_rest` is
   known and lower, `pain_night` is `false` (unknown is strict too), no radiating or
   electric character and not getting worse. Then only the sports the knowledge-base article `injury-method` lists for that body
-  part rest (rule `pain_scoped`, hard), the rest of the day has no hard work (`flag`), and the
+  part rest (rule `pain_scoped`, a signal the AI coach weighs), the rest of the day has no hard work (`flag`), and the
   advice recommends having it assessed. Without that article, its `[scoped] max_pain` or a
   table for the body part, the whole day rests and the advice names the missing rule. The
   rules' outcome (`vibesynergy_today`, `safety` and the brief) carries `sports` (per sport

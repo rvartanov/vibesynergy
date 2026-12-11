@@ -313,6 +313,28 @@ def test_pain_starts_the_injury_task_at_once(rt):
     assert item["job"] == "morning"  # the task is off: the advice is still updated
 
 
+def test_a_changed_pain_pattern_reruns_once_and_an_unchanged_one_never(rt):
+    """#328: a pain score is a signal the AI weighs, not a hard rule, so a change in the
+    complaint (its pattern, not only its score) is what re-runs the day's advice, and the
+    same data again starts nothing."""
+    journal.log_injury(
+        rt.engine, today=DAY, body_part="calf", side="left", kind="pain", pain=8, timing="during"
+    )
+    base_run(rt)
+    assert updates(rt, at(10, 0)) == []  # nothing changed since the run read it
+    journal.log_injury(
+        rt.engine,
+        today=DAY,
+        body_part="calf",
+        side="left",
+        pain=8,
+        timing="during",
+        pattern={"frequency": "intermittent", "duration": "seconds"},
+    )
+    (item,) = updates(rt, at(10, 1))
+    assert item["job"] == "injury" and item["payload"]["changes"] == ["injury"]
+
+
 def test_three_syncs_give_one_run(rt):
     base_run(rt)
     hrv(rt, 48.0)

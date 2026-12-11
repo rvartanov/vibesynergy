@@ -218,9 +218,10 @@ def check_safety(
 
 
 def check_restricted_sessions(sessions: Any, floor: dict[str, Any]) -> list[str]:
-    """A session the rules rest for a complaint (#328, ``pain_scoped``: its sport loads the
-    region) cannot be kept by an AI coach acting on its own: the scoped refusal is a hard
-    rule. ``adjust`` stays allowed (an adapted session in another sport, or a swap)."""
+    """A session the rules flag for a complaint (#328, ``pain_scoped``: its sport loads the
+    region) is a signal the AI coach weighs, not a block: it may keep the session, but then
+    ``note`` says why (for example that the session spares the region). Without a reason
+    the keep is refused, so the athlete can always see the judgement."""
     restricted = {str(t).strip().lower() for t in floor.get("restricted_sessions") or []}
     if not restricted or not isinstance(sessions, list):
         return []
@@ -230,13 +231,14 @@ def check_restricted_sessions(sessions: Any, floor: dict[str, Any]) -> list[str]
         if isinstance(item, dict)
         and str(item.get("title") or "").strip().lower() in restricted
         and str(item.get("decision") or "").strip().lower() == "keep"
+        and not str(item.get("note") or "").strip()
     ]
     if not kept:
         return []
     return [
-        f"sessions: {', '.join(kept)} rest(s) today for a complaint (pain_scoped: its sport "
-        "loads the region) and can never be kept; use skip, or adjust to a session that "
-        "does not load the region"
+        f"sessions: {', '.join(kept)} load(s) the region of a complaint (pain_scoped) and the "
+        "rules flag it; keep it only with a note saying why it is fine, or use skip, or "
+        "adjust to a session that does not load the region"
     ]
 
 
