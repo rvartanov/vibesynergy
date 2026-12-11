@@ -78,11 +78,12 @@ const VIEWS = {
   },
   mfa: {
     title: N("One more step"),
-    html: (method) => `<p class="sub">${t(method === "mail" ? "We mailed you a code. Enter it here." : "Enter the code from your authenticator app, or one of your backup codes.")}</p>
+    html: ({ method, methods }) => `<p class="sub">${t(method === "mail" ? "We mailed you a code. Enter it here." : "Enter the code from your authenticator app, or one of your backup codes.")}</p>
     <form data-form="mfa" novalidate>
       ${field("code", N("Code"), "text", "one-time-code", 'inputmode="numeric" autocapitalize="off" spellcheck="false"')}
       <button class="btn primary" type="submit">${t("Continue")}</button>
-    </form>`,
+    </form>
+    ${method === "totp" && methods.includes("mail") ? `<p><button class="btn link" type="button" data-mfa-mail>${t("Send a code by mail instead")}</button></p>` : ""}`,
   },
   password: {
     title: N("Choose your password"),
@@ -171,7 +172,7 @@ function show(view, arg) {
 
 async function after(result) {
   stopWaiting();
-  if (result.next === "mfa") return show("mfa", result.method);
+  if (result.next === "mfa") return show("mfa", { method: result.method, methods: result.methods || [result.method] });
   if (result.next === "password") return show("password");
   location.replace(next());
 }
@@ -180,6 +181,14 @@ host.addEventListener("click", (event) => {
   if (event.target.closest("[data-passkey]")) {
     say("");
     passkeySignin(false);
+    return;
+  }
+  if (event.target.closest("[data-mfa-mail]")) {
+    say("");
+    send("/auth/mfa/send", {}).then(
+      () => show("mfa", { method: "mail", methods: ["mail"] }),
+      (error) => say(error.message, true),
+    );
     return;
   }
   const go = event.target.closest("[data-go]");
@@ -243,7 +252,7 @@ async function start() {
   const state = await (await fetch("/auth/state", { credentials: "same-origin" })).json();
   if (state.logged_in && state.password_set === false) return show("password");
   if (state.logged_in) return location.replace(next());
-  if (state.mfa_pending) return show("mfa", state.method);
+  if (state.mfa_pending) return show("mfa", { method: state.method, methods: state.methods || [state.method] });
   show("signin");
 }
 

@@ -1,12 +1,13 @@
-// Settings → Account: the login. Change the password, the optional second factor (a code by
-// mail or an authenticator app, with backup codes), passkeys (#405), the devices you are
+// Settings → Account: the login. Change the password, the optional second step (an
+// authenticator app with backup codes and a code by mail, each on by itself; an authenticator
+// setup that is not finished waits on the server and resumes here, #548), passkeys (#405), the devices you are
 // logged in on, and log out here or everywhere. The account's own API lives under /auth.
 import { auth as call } from "./api.js";
 import { deviceName, esc, userDate, userDateTime } from "./format.js";
 import { t } from "./i18n.js";
 import { createPasskey, passkeyBlocker, passkeyProblem } from "./passkey.js";
 
-const MFA = { none: "Off", mail: "A code by mail", totp: "An authenticator app" };
+const MFA = { mail: "A code by mail", totp: "An authenticator app" };
 
 function html(a) {
   const sessions = a.sessions
@@ -24,16 +25,15 @@ function html(a) {
       <div class="settings-save"><button class="btn" type="submit">${esc(t("Change password"))}</button></div>
     </form>
     <h3 class="settings-subhead">${esc(t("Second step when logging in"))}</h3>
-    <p>${esc(t("Now: {method}", { method: t(MFA[a.mfa] || a.mfa) }))}${a.mfa === "totp" ? ` · ${esc(t("{n} backup codes left", { n: a.backup_codes_left }))}` : ""}</p>
+    <p>${esc(t("Now: {method}", { method: a.mfa.length ? a.mfa.map((m) => t(MFA[m])).join(", ") : t("Off") }))}${a.mfa.includes("totp") ? ` · ${esc(t("{n} backup codes left", { n: a.backup_codes_left }))}` : ""}</p>
     ${a.password_set ? `<div class="settings-grid"><label for="account-mfa-current">${esc(t("Your password, to confirm the change"))}</label><input class="btn" id="account-mfa-current" type="password" autocomplete="current-password"></div>` : ""}
     <div class="settings-save" data-mfa-choices>
-      ${a.mfa !== "totp" ? `<button class="btn" type="button" data-mfa="totp">${esc(t("Use an authenticator app"))}</button>` : ""}
-      ${a.mfa !== "mail" ? `<button class="btn" type="button" data-mfa="mail"${a.mail_configured ? "" : " disabled aria-describedby=\"account-mail-hint\""}>${esc(t("Use a code by mail"))}</button>` : ""}
-      ${a.mfa !== "none" ? `<button class="btn" type="button" data-mfa="off">${esc(t("Turn off"))}</button>` : ""}
+      ${a.mfa.includes("totp") ? `<button class="btn" type="button" data-mfa="totp-off">${esc(t("Turn off the authenticator app"))}</button>` : `<button class="btn" type="button" data-mfa="totp">${esc(t("Use an authenticator app"))}</button>`}
+      ${a.mfa.includes("mail") ? `<button class="btn" type="button" data-mfa="mail-off">${esc(t("Turn off the code by mail"))}</button>` : `<button class="btn" type="button" data-mfa="mail"${a.mail_configured ? "" : " disabled aria-describedby=\"account-mail-hint\""}>${esc(t("Use a code by mail"))}</button>`}
     </div>
     <p class="sub" role="status" aria-live="polite" data-mfa-status></p>
     ${a.mail_configured ? "" : `<p class="sub" id="account-mail-hint">${esc(t("A code by mail needs mail to be set up (Settings → Alerts)."))}</p>`}
-    <div data-totp-setup></div>
+    <div data-totp-setup>${a.totp_pending ? totpSetupHtml(a.totp_pending) : ""}</div>
     ${passkeysHtml(a)}
     <h3 class="settings-subhead">${esc(t("Where you are logged in"))}</h3>
     <ul class="plain">${sessions}</ul>
@@ -43,6 +43,23 @@ function html(a) {
     </div>
     <p class="sub" role="status" aria-live="polite" data-account-status></p>
   </section>`;
+}
+
+// The authenticator setup: the key to add and the field for the first code. Also what a reload
+// brings back while the setup is pending on the server.
+function totpSetupHtml(setup) {
+  return `<p>${esc(t("Add this key to your authenticator app, then enter the code it shows."))}</p>
+    <p><code data-totp-secret>${esc(setup.secret.match(/.{1,4}/g).join(" "))}</code></p>
+    <p class="sub"><a href="${esc(setup.uri)}">${esc(t("Open in the app on this device"))}</a></p>
+    <form data-totp-confirm novalidate class="settings-grid">
+      <label for="totp-code">${esc(t("Code"))}</label>
+      <input class="btn" id="totp-code" inputmode="numeric" autocomplete="one-time-code" required>
+      <div class="settings-save">
+        <button class="btn" type="submit">${esc(t("Turn on"))}</button>
+        <button class="btn" type="button" data-mfa="totp-cancel">${esc(t("Cancel"))}</button>
+      </div>
+    </form>
+    <p class="sub">${esc(t("You can leave this page and come back: the setup stays for 30 minutes."))}</p>`;
 }
 
 // A passkey belongs to the address it was made on; name it when that is not this one.
@@ -84,6 +101,8 @@ export async function mountAccount(host) {
   // A redraw replaces the card but not the host: its click handler is bound once.
   bindPassword(host);
   bindPasskeyAdd(host);
+  bindTotpConfirm(host);
+  if (data.totp_pending) host.querySelector("#totp-code")?.focus();
   if (bound.has(host)) return;
   bound.add(host);
   bindButtons(host);
@@ -150,6 +169,23 @@ function bindPasskeyAdd(host) {
   });
 }
 
+function bindTotpConfirm(host) {
+  const form = host.querySelector("[data-totp-confirm]");
+  if (!form) return;
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const box = host.querySelector("[data-totp-setup]");
+    try {
+      const done = await call("POST", "/auth/totp/confirm", { code: box.querySelector("#totp-code").value });
+      box.innerHTML = `<p>${esc(t("Done. Keep these backup codes somewhere safe; each works once if you lose your phone."))}</p>
+        <ul class="plain backup-codes">${done.backup_codes.map((c) => `<li><code>${esc(c)}</code></li>`).join("")}</ul>
+        <button class="btn" type="button" data-refresh>${esc(t("I have saved them"))}</button>`;
+    } catch (error) {
+      sayMfa(host, error.message, true);
+    }
+  });
+}
+
 function bindPassword(host) {
   host.querySelector("[data-account-password]").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -172,41 +208,32 @@ function bindButtons(host) {
     const button = event.target.closest("button");
     if (!button) return;
     const mfa = button.dataset.mfa !== undefined;
-    if (mfa && passwordMissing(host)) return;
+    if (mfa && button.dataset.mfa !== "totp-cancel" && passwordMissing(host)) return;
     host.querySelector("#account-mfa-current")?.removeAttribute("aria-invalid");
     if (mfa) host.querySelector("[data-mfa-status]").textContent = "";
     try {
       if (button.dataset.mfa === "totp") {
         const setup = await call("POST", "/auth/totp/start", { current: confirmPassword(host) });
         const box = host.querySelector("[data-totp-setup]");
-        box.innerHTML = `<p>${esc(t("Add this key to your authenticator app, then enter the code it shows."))}</p>
-          <p><code data-totp-secret>${esc(setup.secret.match(/.{1,4}/g).join(" "))}</code></p>
-          <p class="sub"><a href="${esc(setup.uri)}">${esc(t("Open in the app on this device"))}</a></p>
-          <form data-totp-confirm novalidate class="settings-grid">
-            <label for="totp-code">${esc(t("Code"))}</label>
-            <input class="btn" id="totp-code" inputmode="numeric" autocomplete="one-time-code" required>
-            <div class="settings-save"><button class="btn" type="submit">${esc(t("Turn on"))}</button></div>
-          </form>`;
-        box.querySelector("[data-totp-confirm]").addEventListener("submit", async (e) => {
-          e.preventDefault();
-          try {
-            const done = await call("POST", "/auth/totp/confirm", { code: box.querySelector("#totp-code").value });
-            box.innerHTML = `<p>${esc(t("Done. Keep these backup codes somewhere safe; each works once if you lose your phone."))}</p>
-              <ul class="plain backup-codes">${done.backup_codes.map((c) => `<li><code>${esc(c)}</code></li>`).join("")}</ul>
-              <button class="btn" type="button" data-refresh>${esc(t("I have saved them"))}</button>`;
-          } catch (error) {
-            sayMfa(host, error.message, true);
-          }
-        });
+        box.innerHTML = totpSetupHtml(setup);
+        bindTotpConfirm(host);
         box.querySelector("#totp-code").focus();
+      } else if (button.dataset.mfa === "totp-cancel") {
+        await call("POST", "/auth/totp/cancel", {});
+        await redraw();
+        sayMfa(host, "The setup is cancelled.");
+      } else if (button.dataset.mfa === "totp-off") {
+        await call("POST", "/auth/totp/off", { current: confirmPassword(host) });
+        await redraw();
+        sayMfa(host, "The authenticator app is off.");
       } else if (button.dataset.mfa === "mail") {
         await call("POST", "/auth/mfa/mail", { on: true, current: confirmPassword(host) });
         await redraw();
         sayMfa(host, "From now on you get a code by mail when you log in.");
-      } else if (button.dataset.mfa === "off") {
+      } else if (button.dataset.mfa === "mail-off") {
         await call("POST", "/auth/mfa/mail", { on: false, current: confirmPassword(host) });
         await redraw();
-        sayMfa(host, "The second step is off.");
+        sayMfa(host, "The code by mail is off.");
       } else if (button.dataset.refresh !== undefined) {
         redraw();
       } else if (button.dataset.passkeyRemove) {

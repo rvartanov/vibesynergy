@@ -74,19 +74,20 @@ def _enable_options(page, base: str, errors: list[str], monkeypatch, runtime) ->
 
     # The code by mail, once mail is set up.
     monkeypatch.setattr(mailer, "configured", lambda settings: True)
+    monkeypatch.setattr(mailer, "send", lambda *args, **kwargs: None)
     page.reload()
     page.locator("#account-mfa-current").wait_for()
     page.locator("#account-mfa-current").fill(GOOD)
     page.locator("[data-mfa=mail]").click()
     page.get_by_text("From now on you get a code by mail").wait_for()
-    assert auth.account(runtime.engine)["mfa"] == "mail"
+    assert auth.methods(auth.account(runtime.engine)) == ["mail"]
     violations = run_axe(page)
     assert not violations, json.dumps(violations, indent=2)
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.locator("#account-mfa-current").fill(GOOD)
-    page.locator("[data-mfa=off]").click()
-    page.get_by_text("The second step is off.").wait_for()
-    assert auth.account(runtime.engine)["mfa"] == "none"
+    page.locator("[data-mfa=mail-off]").click()
+    page.get_by_text("The code by mail is off.").wait_for()
+    assert auth.methods(auth.account(runtime.engine)) == []
     monkeypatch.undo()
     assert not [e for e in errors if not e.startswith("console:Failed to load resource")], errors
 

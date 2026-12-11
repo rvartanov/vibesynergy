@@ -5,8 +5,10 @@
 - Passwords are hashed with scrypt (``hashlib.scrypt``, random salt, constant-time compare).
 - Login links, password-reset links and mailed 2FA codes are one-time tokens: random,
   stored only as a SHA-256 hash, short-lived, and spent on first use.
-- Second factor, optional: a code by mail, or an authenticator app (TOTP, RFC 6238) with
-  one-time backup codes. The TOTP secret is kept in the encrypted secret store.
+- Second factor, optional: a code by mail and an authenticator app (TOTP, RFC 6238) with
+  one-time backup codes, each on or off by itself (a passkey is its own way in, see
+  ``passkey``). The TOTP secret, and a setup still waiting for its first code, are kept in
+  the encrypted secret store.
 - Sessions: a random cookie value, stored only hashed, with an idle and an absolute
   lifetime. A new session at every login; "log out everywhere" ends them all.
 - Failed attempts are counted per client address (past the limit, that address is refused
@@ -59,6 +61,7 @@ BACKUP_CODES = 10
 SECRET_DOC = "auth_totp"  # in the encrypted secret store
 TOTP_STEP = 30
 TOTP_DIGITS = 6
+SETUP_PENDING_TTL = timedelta(minutes=30)  # an authenticator setup waiting for its first code
 
 # The most common passwords and keyboard runs; a long, unusual one is what counts.
 COMMON = frozenset(
@@ -206,7 +209,12 @@ def create_account(engine: Engine, email: str) -> dict[str, Any]:
     with engine.begin() as conn:
         conn.execute(
             insert(auth_account).values(
-                email=email, password_hash=None, mfa="none", created_at=now, updated_at=now
+                email=email,
+                password_hash=None,
+                mfa_totp=False,
+                mfa_mail=False,
+                created_at=now,
+                updated_at=now,
             )
         )
     found = account(engine)
@@ -628,20 +636,73 @@ def totp_secret(settings: Any) -> dict[str, Any]:
     return dict(_store(settings).get(SECRET_DOC) or {})
 
 
-def start_totp(settings: Any) -> str:
-    """A new secret, kept as pending until the first code from the app confirms it."""
-    doc = totp_secret(settings)
-    doc["pending"] = new_totp_secret()
-    _store(settings).set(SECRET_DOC, doc)
-    return doc["pending"]
+def methods(acc: dict[str, Any] | None) -> list[str]:
+    """The second-step methods that are on, in the order sign-in offers them."""
+    if not acc:
+        return []
+    return [m for m, on in (("totp", acc["mfa_totp"]), ("mail", acc["mfa_mail"])) if on]
 
 
-def confirm_totp(engine: Engine, settings: Any, account_id: int, code: str) -> list[str]:
-    """The app works: TOTP becomes the second factor. Returns fresh backup codes (shown once)."""
+def default_method(acc: dict[str, Any] | None) -> str:
+    """The method sign-in asks for first: the app when it is on, else the mail code."""
+    on = methods(acc)
+    return on[0] if on else "none"
+
+
+def pending_totp(settings: Any, session_id: str, now: float | None = None) -> dict[str, Any] | None:
+    """The authenticator setup this session started and has not finished, while it is fresh:
+    ``{"secret", "expires_in"}``. Another session never sees it."""
     doc = totp_secret(settings)
-    pending = doc.get("pending")
-    if not pending:
+    started = doc.get("pending_at")
+    if not doc.get("pending") or started is None or doc.get("pending_session") != session_id:
+        return None
+    left = SETUP_PENDING_TTL.total_seconds() - ((now if now is not None else time.time()) - started)
+    if left <= 0:
+        return None
+    return {"secret": doc["pending"], "expires_in": int(left)}
+
+
+def start_totp(settings: Any, session_id: str, now: float | None = None) -> str:
+    """A new secret, kept as pending (encrypted, for ``SETUP_PENDING_TTL``, tied to this
+    session) until the first code from the app confirms it. Starting again while one is
+    pending hands back the same secret, so a reload never leaves two apps out of step."""
+    store = _store(settings)
+    with store.lock(SECRET_DOC):
+        doc = dict(store.get(SECRET_DOC) or {})
+        if doc.get("secret"):
+            raise AuthError("The authenticator app is already on.")
+        if found := pending_totp(settings, session_id, now):
+            return found["secret"]
+        doc["pending"] = new_totp_secret()
+        doc["pending_at"] = now if now is not None else time.time()
+        doc["pending_session"] = session_id
+        store.set(SECRET_DOC, doc)
+        return doc["pending"]
+
+
+def cancel_totp(settings: Any) -> None:
+    """Drop a pending authenticator setup (an active one is left alone)."""
+    store = _store(settings)
+    with store.lock(SECRET_DOC):
+        doc = dict(store.get(SECRET_DOC) or {})
+        for key in ("pending", "pending_at", "pending_session"):
+            doc.pop(key, None)
+        store.set(SECRET_DOC, doc)
+
+
+def confirm_totp(
+    engine: Engine,
+    settings: Any,
+    account_id: int,
+    code: str,
+    session_id: str,
+    now: float | None = None,
+) -> list[str]:
+    """The app works: TOTP is on. Returns fresh backup codes (shown once)."""
+    found = pending_totp(settings, session_id, now)
+    if not found:
         raise AuthError("Start setting up the app first.")
+    pending = found["secret"]
     counter = totp_check(pending, code)
     if counter is None:
         raise AuthError("That code is not right. Check the time on your phone and try again.")
@@ -650,41 +711,59 @@ def confirm_totp(engine: Engine, settings: Any, account_id: int, code: str) -> l
         SECRET_DOC,
         {"secret": pending, "last": counter, "backup": [_hash(c) for c in codes]},
     )
-    _set_mfa(engine, account_id, "totp")
+    _set_mfa(engine, account_id, totp=True)
     return codes
 
 
+def disable_totp(engine: Engine, settings: Any, account_id: int) -> None:
+    """The authenticator app off: its secret and backup codes are gone."""
+    _store(settings).set(SECRET_DOC, {})
+    _set_mfa(engine, account_id, totp=False)
+
+
 def set_mail_mfa(engine: Engine, settings: Any, account_id: int, on: bool) -> None:
+    """The code by mail on or off, apart from the authenticator app."""
     if on:
         from vibesynergy import mailer
 
         if not mailer.configured(settings):
             raise AuthError("Set up mail first (Settings → Alerts), so the code can reach you.")
-        _store(settings).set(SECRET_DOC, {})
-        _set_mfa(engine, account_id, "mail")
-    else:
-        _store(settings).set(SECRET_DOC, {})
-        _set_mfa(engine, account_id, "none")
+    _set_mfa(engine, account_id, mail=on)
 
 
-def _set_mfa(engine: Engine, account_id: int, method: str) -> None:
+def reset_mfa(engine: Engine, settings: Any, account_id: int) -> None:
+    """Every second-step method off (the command line's lost-device reset)."""
+    _store(settings).set(SECRET_DOC, {})
+    _set_mfa(engine, account_id, totp=False, mail=False)
+
+
+def _set_mfa(
+    engine: Engine, account_id: int, *, totp: bool | None = None, mail: bool | None = None
+) -> None:
+    values: dict[str, Any] = {"updated_at": utc_now()}
+    if totp is not None:
+        values["mfa_totp"] = totp
+    if mail is not None:
+        values["mfa_mail"] = mail
     with engine.begin() as conn:
-        conn.execute(
-            update(auth_account)
-            .where(auth_account.c.id == account_id)
-            .values(mfa=method, updated_at=utc_now())
-        )
+        conn.execute(update(auth_account).where(auth_account.c.id == account_id).values(**values))
 
 
 def check_second_factor(engine: Engine, settings: Any, account_id: int, code: str) -> bool:
-    """A TOTP code, a backup code (spent), or the code that was mailed."""
+    """A TOTP code, a backup code (spent), or the code that was mailed: any method that is on."""
     acc = account(engine)
     if acc is None or acc["id"] != account_id:
         return False
-    if acc["mfa"] == "mail":
-        return use_token(engine, (code or "").strip(), "mfa_mail") == account_id
-    if acc["mfa"] != "totp":
+    if not methods(acc):
         return True
+    if acc["mfa_totp"] and _check_totp(settings, code):
+        return True
+    return bool(acc["mfa_mail"]) and use_token(engine, (code or "").strip(), "mfa_mail") == (
+        account_id
+    )
+
+
+def _check_totp(settings: Any, code: str) -> bool:
     store = _store(settings)
     # Read, check and write under the store lock (#306): two requests at once cannot both
     # spend the same backup code or TOTP step, nor write back a code just spent.

@@ -399,8 +399,8 @@ def password_reset(
         console.print("No account yet: run `vibesynergy init --email you@example.com`.")
         raise typer.Exit(1)
     auth.clear_lockout(rt.engine, acc["email"])
-    if reset_mfa and acc["mfa"] != "none":
-        auth.set_mail_mfa(rt.engine, rt.settings, acc["id"], False)  # off, secret and codes gone
+    if reset_mfa and auth.methods(acc):
+        auth.reset_mfa(rt.engine, rt.settings, acc["id"])  # off, secret and codes gone
         auth.audit(rt.engine, "auth.mfa.off", "cli", actor="cli")
         console.print("The second step is off: set it up again in Settings → Account.")
     keys = len(passkey.passkeys(rt.engine, acc["id"]))
@@ -437,7 +437,7 @@ def password_reset(
     if show or not mailed:
         console.print("Open this link once, within 15 minutes, to choose a new password:")
         console.print(url, soft_wrap=True)
-    if acc["mfa"] != "none" and not reset_mfa:
+    if auth.methods(acc) and not reset_mfa:
         console.print("The second step stays on: you will be asked for it after the new password.")
     if keys and not reset_mfa:
         console.print(

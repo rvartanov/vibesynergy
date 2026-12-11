@@ -20,7 +20,7 @@ def acc(runtime):
 
 
 def test_one_account_by_email_and_no_password_yet(runtime, acc):
-    assert acc["email"] == EMAIL and acc["password_hash"] is None and acc["mfa"] == "none"
+    assert acc["email"] == EMAIL and acc["password_hash"] is None and auth.methods(acc) == []
     with pytest.raises(auth.AuthError):
         auth.create_account(runtime.engine, "other@example.com")
 
@@ -73,12 +73,12 @@ def test_totp_codes_and_no_replay():
 
 def test_totp_setup_backup_codes_and_second_factor(runtime, acc):
     settings = runtime.settings
-    secret = auth.start_totp(settings)
+    secret = auth.start_totp(settings, "s1")
     with pytest.raises(auth.AuthError):
-        auth.confirm_totp(runtime.engine, settings, acc["id"], "000001")
+        auth.confirm_totp(runtime.engine, settings, acc["id"], "000001", "s1")
     code = auth._totp(secret, int(auth.time.time() // 30))
-    codes = auth.confirm_totp(runtime.engine, settings, acc["id"], code)
-    assert len(codes) == 10 and auth.account(runtime.engine)["mfa"] == "totp"
+    codes = auth.confirm_totp(runtime.engine, settings, acc["id"], code, "s1")
+    assert len(codes) == 10 and auth.methods(auth.account(runtime.engine)) == ["totp"]
     assert not auth.check_second_factor(runtime.engine, settings, acc["id"], code)  # replay
     assert auth.check_second_factor(runtime.engine, settings, acc["id"], codes[0])
     assert not auth.check_second_factor(runtime.engine, settings, acc["id"], codes[0])  # spent
@@ -91,9 +91,9 @@ def test_a_backup_code_works_once_under_concurrent_requests(runtime, acc, monkey
     import time
 
     settings = runtime.settings
-    secret = auth.start_totp(settings)
+    secret = auth.start_totp(settings, "s1")
     code = auth._totp(secret, int(auth.time.time() // 30))
-    codes = auth.confirm_totp(runtime.engine, settings, acc["id"], code)
+    codes = auth.confirm_totp(runtime.engine, settings, acc["id"], code, "s1")
     slow_check = auth.totp_check
 
     def slow(*args, **kwargs):  # widen the window between reading and writing the codes

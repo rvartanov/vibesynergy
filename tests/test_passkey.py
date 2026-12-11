@@ -77,7 +77,7 @@ def _enable_totp(runtime, portal) -> None:
     secret = portal.post("/auth/totp/start", json={"current": GOOD}, headers=WRITE).json()["secret"]
     code = auth._totp(secret, int(auth.time.time() // 30))
     assert portal.post("/auth/totp/confirm", json={"code": code}, headers=WRITE).status_code == 200
-    assert auth.account(runtime.engine)["mfa"] == "totp"
+    assert auth.methods(auth.account(runtime.engine)) == ["totp"]
 
 
 def test_register_sign_in_without_the_second_step_and_remove(runtime, portal, account):
@@ -121,7 +121,7 @@ def test_register_sign_in_without_the_second_step_and_remove(runtime, portal, ac
     assert portal.get("/auth/account").json()["passkeys"] == []
     portal.post("/auth/logout", headers=WRITE)
     step = portal.post("/auth/login", json={"email": EMAIL, "password": GOOD}, headers=WRITE)
-    assert step.json() == {"next": "mfa", "method": "totp"}
+    assert step.json() == {"next": "mfa", "method": "totp", "methods": ["totp"]}
     # A removed passkey is not known any more.
     portal.post("/auth/logout", headers=WRITE)
     gone = _signin(portal, device)

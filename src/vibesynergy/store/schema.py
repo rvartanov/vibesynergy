@@ -1864,7 +1864,8 @@ auth_account = Table(
     Column("email", String, nullable=False, unique=True),
     Column("password_hash", String),  # None until the first login sets it
     Column("password_set_at", UTCDateTime),
-    Column("mfa", String, nullable=False),  # none | mail | totp
+    Column("mfa_totp", Boolean, nullable=False, server_default=text("0")),  # authenticator app on
+    Column("mfa_mail", Boolean, nullable=False, server_default=text("0")),  # code by mail on
     Column("created_at", UTCDateTime, nullable=False),
     Column("updated_at", UTCDateTime, nullable=False),
 )

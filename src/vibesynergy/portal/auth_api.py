@@ -224,6 +224,62 @@ TEXT = {
             "password and log out everywhere (Settings → Account).",
         ),
     },
+    "mfa_totp_added": {
+        "nl": (
+            "Authenticator-app aangezet bij VibeSynergy",
+            "Bij je VibeSynergy-account is net een authenticator-app aangezet als tweede stap. "
+            "Bron: {client}.\n\nWas jij dit niet? Kies een nieuw wachtwoord en log overal uit "
+            "(Instellingen → Account).",
+        ),
+        "en": (
+            "Authenticator app turned on for VibeSynergy",
+            "An authenticator app was just turned on as a second step for your VibeSynergy "
+            "account. Source: {client}.\n\nWasn't this you? Choose a new password and log out "
+            "everywhere (Settings → Account).",
+        ),
+    },
+    "mfa_totp_removed": {
+        "nl": (
+            "Authenticator-app uitgezet bij VibeSynergy",
+            "Bij je VibeSynergy-account is net de authenticator-app als tweede stap uitgezet. "
+            "Bron: {client}.\n\nWas jij dit niet? Kies een nieuw wachtwoord en log overal uit "
+            "(Instellingen → Account).",
+        ),
+        "en": (
+            "Authenticator app turned off for VibeSynergy",
+            "The authenticator app as a second step was just turned off for your VibeSynergy "
+            "account. Source: {client}.\n\nWasn't this you? Choose a new password and log out "
+            "everywhere (Settings → Account).",
+        ),
+    },
+    "mfa_mail_added": {
+        "nl": (
+            "Code per mail aangezet bij VibeSynergy",
+            "Bij je VibeSynergy-account is net een code per mail aangezet als tweede stap. "
+            "Bron: {client}.\n\nWas jij dit niet? Kies een nieuw wachtwoord en log overal uit "
+            "(Instellingen → Account).",
+        ),
+        "en": (
+            "Code by mail turned on for VibeSynergy",
+            "A code by mail was just turned on as a second step for your VibeSynergy account. "
+            "Source: {client}.\n\nWasn't this you? Choose a new password and log out everywhere "
+            "(Settings → Account).",
+        ),
+    },
+    "mfa_mail_removed": {
+        "nl": (
+            "Code per mail uitgezet bij VibeSynergy",
+            "Bij je VibeSynergy-account is net de code per mail als tweede stap uitgezet. "
+            "Bron: {client}.\n\nWas jij dit niet? Kies een nieuw wachtwoord en log overal uit "
+            "(Instellingen → Account).",
+        ),
+        "en": (
+            "Code by mail turned off for VibeSynergy",
+            "The code by mail as a second step was just turned off for your VibeSynergy "
+            "account. Source: {client}.\n\nWasn't this you? Choose a new password and log out "
+            "everywhere (Settings → Account).",
+        ),
+    },
 }
 
 
@@ -245,11 +301,13 @@ def _send(rt, request: Request, kind: str, to: str, **values: str) -> bool:
 @dataclass(frozen=True)
 class Step:
     """Where a passed password, link or code leads: a full session (``done``, or
-    ``password`` when none is set yet) or a wait for the second factor (``mfa``)."""
+    ``password`` when none is set yet) or a wait for the second factor (``mfa``).
+    ``method`` is the one asked for first, ``methods`` all that are on."""
 
     next: str
     token: str
     method: str | None = None
+    methods: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -291,15 +349,16 @@ def start_session(
     acc = auth.account(engine)
     assert acc is not None
     client, agent = _client(request, rt), request.headers.get("user-agent", "")
-    if pending_token is None and acc["mfa"] != "none" and not passkey:
+    if pending_token is None and auth.methods(acc) and not passkey:
         auth.end_session(engine, cookie_value(request.scope))
         token = auth.new_session(engine, account_id, mfa_ok=False, client=client, agent=agent)
         if reset_hash is not None:
             auth.hold_reset(rt.settings, token, reset_hash)
-        if acc["mfa"] == "mail":
-            code = auth.issue_token(engine, account_id, "mfa_mail", auth.CODE_TTL)
-            _send(rt, request, "code", acc["email"], code=code)
-        return Step("mfa", token, acc["mfa"])
+        # The app is asked for first; the mail code goes out only when it is the one to
+        # use (or when asked for, /auth/mfa/send).
+        if auth.default_method(acc) == "mail":
+            send_mfa_mail(rt, request, acc)
+        return Step("mfa", token, auth.default_method(acc), tuple(auth.methods(acc)))
     if pending_token is not None:
         auth.finish_reset(engine, rt.settings, pending_token)  # a reset waiting for this factor
         token = auth.complete_mfa(engine, pending_token, client=client, agent=agent)
@@ -309,6 +368,11 @@ def start_session(
     audit_event(rt, "auth.login.passkey" if passkey else "auth.login", request)
     _send(rt, request, "new_login", acc["email"], client=client)
     return Step("password" if not acc["password_hash"] else "done", token)
+
+
+def send_mfa_mail(rt, request: Request, acc: dict[str, Any]) -> None:
+    code = auth.issue_token(rt.engine, acc["id"], "mfa_mail", auth.CODE_TTL)
+    _send(rt, request, "code", acc["email"], code=code)
 
 
 def check_login(rt, request: Request, email: str, password: str) -> int | Refusal:
@@ -414,6 +478,7 @@ def build_auth_router(rt) -> APIRouter:
         body: dict[str, Any] = {"next": step.next}
         if step.method:
             body["method"] = step.method
+            body["methods"] = list(step.methods)
         return _with_session(request, body, step.token)
 
     def refused(result: Refusal) -> JSONResponse:
@@ -431,7 +496,8 @@ def build_auth_router(rt) -> APIRouter:
             "account": acc is not None,
             "logged_in": bool(current and current.mfa_ok),
             "mfa_pending": bool(current and not current.mfa_ok),
-            "method": acc["mfa"] if acc and current else None,
+            "method": auth.default_method(acc) if acc and current else None,
+            "methods": auth.methods(acc) if acc and current else None,
             "password_set": bool(acc and acc["password_hash"]) if current else None,
         }
 
@@ -449,6 +515,20 @@ def build_auth_router(rt) -> APIRouter:
         if isinstance(result, Refusal):
             return refused(result)
         return finish(request, result, pending_token=token)
+
+    @router.post("/auth/mfa/send")
+    def mfa_send(request: Request) -> JSONResponse:
+        """ "Send a code by mail instead": for a session that waits for its second step, when
+        the mail code is one of the methods. A few per quarter of an hour."""
+        current = auth.session(engine, cookie_value(request.scope), touch=False)
+        acc = auth.account(engine)
+        if current is None or current.mfa_ok or acc is None or not acc["mfa_mail"]:
+            return JSONResponse({"error": "The login has expired. Start again."}, 401)
+        if not auth.mail_allowed(engine, "code", _client(request, rt)):
+            return JSONResponse({"error": "Too many mails. Try again in a little while."}, 429)
+        send_mfa_mail(rt, request, acc)
+        audit("auth.mfa.mail.sent", request)
+        return JSONResponse({"sent": True})
 
     @router.post("/auth/link")
     def send_link(body: Email, request: Request) -> dict[str, Any]:
@@ -496,7 +576,7 @@ def build_auth_router(rt) -> APIRouter:
                 {"error": "This link has expired or was used. Ask for a new one."}, 401
             )
         audit("auth.reset.used", request)
-        if acc["mfa"] != "none":
+        if auth.methods(acc):
             # The second factor first (#310): the new password is stored when it passes.
             return finish(request, account_id, reset_hash=auth.hash_password(body.password))
         auth.set_password(engine, account_id, body.password)  # ends every session and link
@@ -544,13 +624,20 @@ def build_auth_router(rt) -> APIRouter:
         assert acc is not None
         from vibesynergy import mailer
 
+        found = auth.pending_totp(rt.settings, current.id)
         return {
             "email": acc["email"],
-            "mfa": acc["mfa"],
+            "mfa": auth.methods(acc),
             "password_set": bool(acc["password_hash"]),
-            "backup_codes_left": auth.backup_codes_left(rt.settings)
-            if acc["mfa"] == "totp"
-            else None,
+            "backup_codes_left": auth.backup_codes_left(rt.settings) if acc["mfa_totp"] else None,
+            "totp_pending": (
+                {
+                    **found,
+                    "uri": auth.otpauth_uri(found["secret"], acc["email"]),
+                }
+                if found
+                else None
+            ),
             "mail_configured": mailer.configured(rt.settings),
             "sessions": auth.sessions(engine, current.account_id, token),
             "passkeys": passkey.passkeys(engine, current.account_id),
@@ -558,26 +645,48 @@ def build_auth_router(rt) -> APIRouter:
 
     @router.post("/auth/totp/start")
     def totp_start(body: Recheck, request: Request) -> dict[str, Any]:
-        me(request)
+        _, current = me(request)
         recheck(request, body.current)
         acc = auth.account(engine)
         assert acc is not None
-        secret = auth.start_totp(rt.settings)
+        secret = auth.start_totp(rt.settings, current.id)
         return {"secret": secret, "uri": auth.otpauth_uri(secret, acc["email"])}
+
+    @router.post("/auth/totp/cancel")
+    def totp_cancel(request: Request) -> dict[str, Any]:
+        me(request)
+        auth.cancel_totp(rt.settings)
+        return {"ok": True}
 
     @router.post("/auth/totp/confirm")
     def totp_confirm(body: Code, request: Request) -> dict[str, Any]:
         _, current = me(request)
-        codes = auth.confirm_totp(engine, rt.settings, current.account_id, body.code)
+        codes = auth.confirm_totp(engine, rt.settings, current.account_id, body.code, current.id)
         audit("auth.mfa.totp", request)
+        security_mail(request, "mfa_totp_added")
         return {"backup_codes": codes}
+
+    @router.post("/auth/totp/off")
+    def totp_off(body: Recheck, request: Request) -> dict[str, Any]:
+        _, current = me(request)
+        recheck(request, body.current)
+        acc = auth.account(engine)
+        if acc and acc["mfa_totp"]:
+            auth.disable_totp(engine, rt.settings, current.account_id)
+            audit("auth.mfa.totp.off", request)
+            security_mail(request, "mfa_totp_removed")
+        return {"ok": True}
 
     @router.post("/auth/mfa/mail")
     def mfa_mail(body: MailOn, request: Request) -> dict[str, Any]:
         _, current = me(request)
         recheck(request, body.current)
+        acc = auth.account(engine)
+        was = bool(acc and acc["mfa_mail"])
         auth.set_mail_mfa(engine, rt.settings, current.account_id, body.on)
-        audit("auth.mfa.mail" if body.on else "auth.mfa.off", request)
+        audit("auth.mfa.mail" if body.on else "auth.mfa.mail.off", request)
+        if body.on != was:
+            security_mail(request, "mfa_mail_added" if body.on else "mfa_mail_removed")
         return {"ok": True}
 
     @router.post("/auth/sessions/end")
@@ -603,9 +712,10 @@ def build_auth_router(rt) -> APIRouter:
         )
         return response
 
-    def security_mail(request: Request, kind: str, name: str) -> None:
-        """Like the mail on a new login: a passkey is a full way in, so adding or removing
-        one is told to the account's address."""
+    def security_mail(request: Request, kind: str, name: str = "") -> None:
+        """Like the mail on a new login: a passkey or a second-step method is a way in or a
+        guard on it, so adding or removing one is told to the account's address (with the
+        source address and device)."""
         acc = auth.account(engine)
         if acc is not None:
             _send(rt, request, kind, acc["email"], name=name, client=_client(request, rt))

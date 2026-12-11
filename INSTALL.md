@@ -34,8 +34,8 @@ or Docker / Podman (Linux). The image is `ghcr.io/rvartanov/vibesynergy` for amd
    ```
 
    It looks like `http://127.0.0.1:8447/login#link=…`. Open it in your browser on the same
-   computer, choose a password, and optionally a second step (a code by mail or an
-   authenticator app).
+   computer, choose a password, and optionally a second step (an authenticator app, a code
+   by mail, or both).
 
 Without compose:
 

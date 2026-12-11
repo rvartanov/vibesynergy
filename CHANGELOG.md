@@ -53,6 +53,7 @@ The short "What changed" the portal shows after an update is in
 - Quick add: a weigh-in or blood pressure reading entered for an earlier time no longer replaces a later reading of the same day, and a done activity entered today without a time no longer fails as "in the future" when it is still morning (it starts now).
 - Settings → Account: a wrong current password in the password-change form shows its error again instead of failing silently (#537).
 - The Deploy workflow no longer prints the server's output in the public Actions log: it shows only "deploy <sha> start", "backup ok" and "deploy <sha> done, login <code>", or "deploy failed (exit N); details are in the server log" (#536).
+- The second step in Settings → Account: setting up the authenticator app now survives a reload or switching apps (the pending key is kept for 30 minutes and resumes, or you cancel it); the app and the code by mail can be on at the same time, each turned on or off by itself (with the password), and every change is mailed to you with the source address and device. At sign-in the app is asked for first, with "Send a code by mail instead"; a passkey login still skips the second step. This update carries a small database migration (0107) (#548).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
