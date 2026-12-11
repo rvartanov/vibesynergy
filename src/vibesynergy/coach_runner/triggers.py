@@ -169,7 +169,12 @@ def fingerprint(rt, target: date) -> dict[str, str]:
                 injury_log.c.affects_movement,
                 *(injury_log.c[name] for name in PATTERN_FIELDS),
             )
-            .where(injury_log.c.date.between(before, target))
+            .where(
+                injury_log.c.date.between(before, target),
+                # An illness entry's pain 0 is a placeholder; the illness itself shows in
+                # the injury rows above.
+                injury_log.c.injury_id.in_(select(injury.c.id).where(injury.c.kind != "illness")),
+            )
             .order_by(injury_log.c.injury_id, injury_log.c.date)
         ).all()
         activities = conn.execute(

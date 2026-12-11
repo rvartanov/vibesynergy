@@ -245,18 +245,11 @@ def test_make_my_plan_from_the_builder_page_to_doorvoeren_and_undo(rt, monkeypat
             in page.locator("dialog.chat-dialog .fn-card-status").inner_text()
         )
 
-        # The chat's own menu opens the same form above the message field, and closes it.
-        page.locator("dialog.chat-dialog [data-chat-menu] > summary").click()
-        page.locator("dialog.chat-dialog [data-chat-fn='plan']").click()
-        panel = page.locator("dialog.chat-dialog [data-chat-fn-panel]")
-        # The same form: its groups, closed but the first, and the message field below.
-        panel.locator("details[data-fn-group]").first.wait_for(timeout=10000)
-        assert panel.locator("details[data-fn-group][open]").count() == 1
+        # The chat has no "What do you want to do?" menu any more: the AI coach recognises the
+        # intent from the words and shows a helper form under its answer.
+        assert page.locator("dialog.chat-dialog [data-chat-menu]").count() == 0
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
-        panel.locator("[data-chat-fn-close]").click()
-        assert panel.is_hidden()
-        assert page.evaluate("() => document.activeElement.id") == "chat-input"
         assert not errors, errors
         browser.close()
 

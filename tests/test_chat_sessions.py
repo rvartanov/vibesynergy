@@ -539,6 +539,11 @@ def test_the_portal_lists_starts_and_sets_aside_sessions(rt):
     listed = client.get("/api/chat/sessions").json()["data"]
     assert [s["title"] for s in listed["sessions"]] == ["Kracht"]
     assert listed["sessions"][0]["messages"] == 0 and listed["aside"] == []
+    # The main chat is always in the list, flagged as such, and cannot be archived.
+    assert listed["main"]["kind"] == "main" and listed["main"]["messages"] == 0
+    main_id = listed["main"]["id"]
+    assert client.post(f"/api/chat/sessions/{main_id}/aside", headers=WRITE).status_code == 404
+    assert [s["id"] for s in listed["sessions"]] == [session_id]
     opened = client.get("/api/chat", params={"session": session_id}).json()["data"]
     assert opened["session"]["id"] == session_id and opened["messages"] == []
     assert client.get("/api/chat", params={"session": 4242}).status_code == 404
@@ -603,3 +608,74 @@ def test_the_chat_history_reads_one_session_and_lists_them(rt):
     assert listed["sessions"][0]["summary"] == "Hoofd: rustweek."
     with pytest.raises(LookupError):
         chat_q.history(rt.engine, session_id=4242)
+
+
+def test_a_session_is_deleted_for_good_but_never_the_main_one(rt):
+    from sqlalchemy import select
+
+    from vibesynergy.store.schema import audit_log, chat_message
+
+    enable(rt)
+    client = portal(rt)
+    extra = chat_q.new_session(rt.engine, "Kniepijn")
+    main = chat_q.main_session(rt.engine)
+    chat_q.start_turn(rt.engine, extra["id"], "Hallo daar")
+    refused = client.delete(f"/api/chat/sessions/{main['id']}", headers=WRITE)
+    assert refused.status_code == 409 and refused.json()["code"] == "main"
+    assert client.delete("/api/chat/sessions/4242", headers=WRITE).status_code == 404
+    # A running answer holds it.
+    busy = client.delete(f"/api/chat/sessions/{extra['id']}", headers=WRITE)
+    assert busy.status_code == 409 and busy.json()["code"] == "busy"
+    running = chat_q.running(rt.engine, extra["id"])
+    chat_q.finish(rt.engine, running["id"], status="done", text="Ok")
+    assert client.delete(f"/api/chat/sessions/{extra['id']}", headers=WRITE).status_code == 200
+    listed = client.get("/api/chat/sessions").json()["data"]
+    assert listed["sessions"] == [] and listed["aside"] == [] and listed["main"]["id"] == main["id"]
+    with rt.engine.connect() as conn:
+        assert not conn.execute(
+            select(chat_message).where(chat_message.c.session_id == extra["id"])
+        ).first()
+        lines = list(
+            conn.execute(
+                select(audit_log).where(audit_log.c.action == "chat.session.delete")
+            ).mappings()
+        )
+    assert len(lines) == 1 and "Hallo" not in str(lines[0]["detail"])
+    assert client.get("/api/chat", params={"session": extra["id"]}).status_code == 404
+
+
+def test_deleting_a_session_discards_its_open_concepts_only(rt):
+    from datetime import date, timedelta
+
+    from vibesynergy.query import plan_concepts
+    from vibesynergy.store.schema import chat_message
+
+    gone = chat_q.new_session(rt.engine, "Weg")
+    kept = chat_q.new_session(rt.engine, "Blijft")
+    for sid, text in ((gone["id"], "Eerste"), (kept["id"], "Tweede")):
+        run = chat_q.start_turn(rt.engine, sid, text)
+        chat_q.finish(rt.engine, chat_q.running(rt.engine, sid)["id"], status="done", text="Ok")
+        assert run
+    with rt.engine.connect() as conn:
+        ids = {
+            row["session_id"]: row["id"]
+            for row in conn.execute(
+                select(chat_message.c.id, chat_message.c.session_id).where(
+                    chat_message.c.role == "user"
+                )
+            ).mappings()
+        }
+    today = date.today()
+    opened = {}
+    for name, sid in (("gone", gone["id"]), ("kept", kept["id"])):
+        opened[name] = plan_concepts.open_concept(
+            rt.engine,
+            start=today + timedelta(days=1),
+            end=today + timedelta(days=7),
+            author="coach",
+            today=today,
+            request_ref=f"chat:{ids[sid]}",
+        )["id"]
+    chat_q.delete_session(rt.engine, gone["id"])
+    assert plan_concepts.get(rt.engine, opened["gone"])["status"] == plan_concepts.DISCARDED
+    assert plan_concepts.get(rt.engine, opened["kept"])["status"] == plan_concepts.OPEN

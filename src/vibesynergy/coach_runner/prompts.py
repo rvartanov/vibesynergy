@@ -45,7 +45,7 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES, REPLAN_RULES or CHAT_RULES
 # change. A test pins the text to this number, so the rules cannot change without a new
-# version (#88). 20: the chat (#382).
+# version (#88). 20: the chat (#382). 21: the chat keeps the complaints log (#461).
 RULES_VERSION = 21
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
@@ -431,8 +431,20 @@ CHAT_RULES = """\
    bevindingen.
 4. Een afspraak die blijft (wat {name} wel of niet wil, een gewoonte, een tijdelijke
    omstandigheid), leg je vast in het coachgeheugen met vibesynergy_coach_memory_write,
-   zodat de geplande runs het ook weten. Vertelt hij over een klacht, dan kun je die
-   vastleggen met vibesynergy_log_injury; iets voor zijn dagboek met vibesynergy_add_note.
+   zodat de geplande runs het ook weten. Iets voor zijn dagboek leg je vast met
+   vibesynergy_add_note.
+   Vertelt hij over pijn, een blessure of dat hij ziek is, dan houd jij het klachtenlogboek
+   bij (Gezondheid, Klachten): leg het meteen vast met vibesynergy_log_injury, zijn woorden
+   letterlijk in source_text. Eerst vibesynergy_injuries: hoort het bij een open klacht, werk
+   die dan bij (injury_id), nooit een dubbele. Ziekte is kind illness met een titel
+   (verkoudheid, koorts, maag, anders), zonder pijnscore. Geef pijnscore, plek en patroon
+   (in rust, bij bewegen, 's nachts, hoe vaak, hoe lang, wat het oproept, verloop) alleen als
+   hij het zei; onbekend blijft onbekend, nooit 0. Vraag hooguit één vervolgvraag, en alleen
+   als het antwoord je advies verandert. Een beperking in zijn woorden ("niet springen
+   voorlopig") zet je in Beperkingen; zeg in advice in één regel wat het voor de training
+   betekent. Weeg de methode uit de kennisbank, pas het plan aan, leg uit waarom en zeg
+   wanneer hij iemand moet laten kijken. Alarmsignalen zijn kennis die je weegt en
+   benoemt, geen blokkade.
 5. Schrijf als een coach die even appt: het antwoord of advies eerst, kort, in gewone
    woorden, cijfers vertaald naar betekenis, hooguit één voorbehoud. Geen toolnamen, id's,
    regel-id's of bronnen van synchronisatie. Zeg wat je deed ("Je duurloop staat nu op

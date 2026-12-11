@@ -1,7 +1,7 @@
 """Coach → Conversations and the chat's task rows at phone width (#382 step 3c, #421).
 
 A separate conversation is started with a title, opens in the same chat window inside the
-page, answers with its cost in the cost line, and is set aside and brought back; the overlay
+page, answers with its cost in the cost line, and is archived and brought back; the overlay
 stays the main session. Settings → AI coach shows no model levels: the chat has its rows
 "Chat", "Plan in the chat" and "Chat summary", each with provider, model and thinking level.
 No sideways scrolling at 390 px, axe clean.
@@ -58,7 +58,17 @@ def _page(playwright, chrome, base):
     return browser, page, errors
 
 
-def test_a_conversation_is_started_answered_and_set_aside(rt, monkeypatch) -> None:
+def _titles_become(page, rt, titles: list[str]) -> None:
+    """The list shows the row before the request of Undo or Restore has been stored: wait
+    for the stored sessions instead of asserting at once."""
+    for _ in range(100):
+        if [s["title"] for s in chat_q.sessions(rt.engine)] == titles:
+            return
+        page.wait_for_timeout(100)
+    assert [s["title"] for s in chat_q.sessions(rt.engine)] == titles
+
+
+def test_a_conversation_is_started_answered_and_archived(rt, monkeypatch) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
 
@@ -69,11 +79,14 @@ def test_a_conversation_is_started_answered_and_set_aside(rt, monkeypatch) -> No
     with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
         browser, page, errors = _page(playwright, chrome, base)
         page.goto(f"{base}/#/coach/chats")
-        page.locator("#chats-title").wait_for(timeout=20000)
+        page.locator(".chats-start > summary").wait_for(timeout=20000)
         assert page.locator("#view h1").inner_text() == "Gesprekken"
+        # Phone: the list first, the pane for a chat is not shown yet.
+        assert page.locator(".chats-pane").is_hidden()
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
 
+        page.locator(".chats-start > summary").click()
         page.locator("#chats-title").fill("Zwemtechniek")
         page.locator("[data-chats-new] button[type=submit]").click()
         page.wait_for_function("() => /^#\\/coach\\/chats\\/\\d+$/.test(location.hash)")
@@ -98,18 +111,91 @@ def test_a_conversation_is_started_answered_and_set_aside(rt, monkeypatch) -> No
         page.keyboard.press("Escape")
         page.locator("dialog.chat-dialog[open]").wait_for(state="detached", timeout=5000)
 
-        # Set aside from the list, then brought back.
-        page.locator(".chats-nav a").click()
-        page.locator("[data-chats-aside]").wait_for(timeout=10000)
+        # The main chat is the first row of the list and has no Archive button; the
+        # conversation is archived at once (one line with Undo), then brought back.
+        page.locator(".chats-back").click()
+        page.locator("[data-chats-main]").wait_for(timeout=10000)
+        assert page.locator(".chats-list li").first.get_attribute("data-chats-main") is not None
+        assert "Hoofdgesprek" in page.locator(".chats-list li").first.inner_text()
         assert "Zwemtechniek" in page.locator(".chats-list").first.inner_text()
-        page.locator("[data-chats-aside]").click()
-        page.locator("[data-chats-restore]").wait_for(state="attached", timeout=10000)
+        # The main chat opens in the pane, has no menu to archive or delete it, and a
+        # conversation's menu does (archive at once with Undo; delete asks once).
+        page.locator("[data-chats-main] a").click()
+        page.locator(
+            "[data-chats-window] .chat-empty, [data-chats-window] .chat-coach"
+        ).first.wait_for(timeout=10000)
+        assert page.locator(".chats-menu").count() == 0
+        page.locator(".chats-back").click()
+        page.locator("[data-chats-item] a").click()
+        page.locator(".chats-menu > summary").click()
+        page.locator("[data-chats-toggle]").click()
+        page.locator("[data-chats-undo]").wait_for(timeout=10000)
         assert chat_q.sessions(rt.engine) == []
+        page.locator("[data-chats-undo]").click()
+        page.locator("[data-chats-item] a").wait_for(timeout=10000)
+        _titles_become(page, rt, ["Zwemtechniek"])
+        page.locator("[data-chats-item] a").click()
+        page.locator(".chats-menu > summary").click()
+        page.locator("[data-chats-toggle]").click()
+        page.locator("[data-chats-undo]").wait_for(timeout=10000)
         page.locator("details[name=chats-aside] summary").click()
         page.locator("[data-chats-restore]").click()
-        page.locator(".chats-list a").wait_for(timeout=10000)
-        assert [s["title"] for s in chat_q.sessions(rt.engine)] == ["Zwemtechniek"]
+        page.locator("[data-chats-item] a").wait_for(timeout=10000)
+        _titles_become(page, rt, ["Zwemtechniek"])
         assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
+
+        # Delete: one confirmation, then the conversation and its messages are gone.
+        page.locator("[data-chats-item] a").click()
+        page.locator(".chats-menu > summary").click()
+        page.locator("[data-chats-delete]").click()
+        assert "niet ongedaan" in page.locator("[data-chats-confirm]").inner_text()
+        assert run_axe(page) == []
+        page.locator("[data-chats-delete-no]").click()
+        assert chat_q.sessions(rt.engine)
+        page.locator("[data-chats-delete]").click()
+        page.locator("[data-chats-delete-yes]").click()
+        page.locator("[data-chats-main]").wait_for(timeout=10000)
+        page.wait_for_function(
+            "() => document.querySelector('[data-chats-status]').textContent.includes('Verwijderd')"
+        )
+        assert chat_q.sessions(rt.engine, aside=None) == []
+        assert page.locator("[data-chats-item]").count() == 0
+        assert not errors, errors
+        browser.close()
+
+
+def test_two_panes_on_a_wide_screen(rt) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.save(rt, {"enabled": True})
+    prefs.save(rt.settings.data_dir, {"language": "nl"})
+    chat_q.new_session(rt.engine, "Kniepijn")
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/coach/chats")
+        page.locator(".chats-side [data-chats-main]").wait_for(timeout=20000)
+        # List and pane side by side; nothing open yet, no back link.
+        assert page.locator(".chats-pane").is_visible()
+        assert "Kies een gesprek" in page.locator(".chats-pane").inner_text()
+        side = page.locator(".chats-side").bounding_box()
+        assert side["width"] < 400
+        page.locator("[data-chats-item] a").click()
+        page.locator("[data-chats-window] [data-chat-input]").wait_for(timeout=10000)
+        assert page.locator(".chats-side").is_visible()
+        assert page.locator(".chats-back").is_hidden()
+        assert page.locator("[data-chats-item] a").get_attribute("aria-current") == "page"
+        pane = page.locator(".chats-pane").bounding_box()
+        assert pane["x"] > side["x"] + side["width"] - 1
+        assert page.evaluate(SIDEWAYS) <= 0
+        assert run_axe(page) == []
         assert not errors, errors
         browser.close()
 

@@ -231,7 +231,7 @@ def test_the_rules_are_versioned():
     assert contract.parse_stamp("latest") is None
 
 
-RULES_DIGEST = "a7717d7ce078"
+RULES_DIGEST = "62c878f17388"
 
 
 # The insight, the replan (#229) and the chat (#382) write no report: their own rules,

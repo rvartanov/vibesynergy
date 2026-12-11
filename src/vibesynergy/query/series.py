@@ -20,7 +20,7 @@ from sqlalchemy import Engine, func, select
 from vibesynergy.core.timeutil import Window
 from vibesynergy.query import journal, sleep_quality
 from vibesynergy.query.catalog import ACTIVITY_METRICS, COMPUTED, DIARY_METRICS, KNOWN
-from vibesynergy.store.schema import activity_unified, checkin, daily_unified, injury_log
+from vibesynergy.store.schema import activity_unified, checkin, daily_unified, injury, injury_log
 
 GRANULARITIES = ("day", "week", "month", "year")
 AGGS = (
@@ -90,6 +90,11 @@ def daily_values(
                 .where(table.c.date.between(window.start, window.end), col.is_not(None))
                 .group_by(table.c.date)
             )
+            if table_name == "injury_log":
+                # An illness entry holds pain 0 only as a placeholder: not a pain-free day.
+                query = query.where(
+                    table.c.injury_id.in_(select(injury.c.id).where(injury.c.kind != "illness"))
+                )
             for day, v in conn.execute(query):
                 out[metric][day] = float(v)
     tags = [t for t in (exclude_tags or []) if t]

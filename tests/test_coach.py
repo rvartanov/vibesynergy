@@ -184,12 +184,18 @@ def test_older_documents_load_and_retired_keys_drop_out(runtime):
         "language": "nl",
         "detail": "concise",
         "tone": "direct",
+        "profile": "",
+        "humour": "profile",
+        "strictness": "profile",
     }
     assert set(checked["effective"]) == {
         "instructions",
         "language",
         "detail",
         "tone",
+        "profile",
+        "humour",
+        "strictness",
         "policy_version",
         "boundaries",
     }
@@ -236,6 +242,14 @@ def _migration(name: str = "0035_coach_settings_trim"):
     return module
 
 
+# Policy fields added after the migrations (#468): the frozen migrations do not write them.
+LATER_POLICY_FIELDS = ("profile", "humour", "strictness")
+
+
+def _without_later(values: dict) -> dict:
+    return {k: v for k, v in values.items() if k not in LATER_POLICY_FIELDS}
+
+
 def test_migration_cleaning_matches_the_code():
     """0035 cleans a payload as the code would; 0050 writes the code's effective document."""
     trim, refresh = _migration(), _migration("0050_coach_policy_v3")
@@ -244,14 +258,13 @@ def test_migration_cleaning_matches_the_code():
     for kind, payload in (("policy", LEGACY_POLICY), ("context", LEGACY_CONTEXT)):
         values, _ = trim.clean(kind, payload)
         checked = coach.preview(kind, values)
-        assert checked["payload"] == values
+        assert _without_later(checked["payload"]) == values
         if kind == "policy":
             values, effective = refresh.effective(values)
-            assert checked["effective"] == effective
-            assert refresh._fingerprint(effective) == checked["fingerprint"]
+            assert _without_later(checked["effective"]) == effective
     partial = {"tone": "supportive", "method": "polarized"}
     values, _ = trim.clean("policy", partial)
-    assert values == coach.preview("policy", partial)["payload"]
+    assert values == _without_later(coach.preview("policy", partial)["payload"])
 
 
 def test_migration_writes_and_activates_a_clean_revision(runtime):
@@ -288,8 +301,11 @@ def test_migration_writes_and_activates_a_clean_revision(runtime):
     assert policy["version"] == 4 and policy["active_version"] == 4
     assert "Garmin Coach" not in str(policy["active"]["effective"])
     assert policy["active"]["actor"] == "migration"
-    assert policy["active"]["payload"] == coach.preview("policy", LEGACY_POLICY)["payload"]
-    assert policy["active"]["fingerprint"] == coach.preview("policy", LEGACY_POLICY)["fingerprint"]
+    assert policy["active"]["payload"] == _without_later(
+        coach.preview("policy", LEGACY_POLICY)["payload"]
+    )
+    frozen = _without_later(coach.preview("policy", LEGACY_POLICY)["effective"])
+    assert policy["active"]["fingerprint"] == coach.fingerprint(frozen)
     context = coach.state(runtime.engine, "context")
     assert context["active_version"] == 2
     assert set(context["active"]["payload"]) == {"constraints"}
@@ -422,6 +438,9 @@ def test_api_conflicts_private_settings_and_readonly_mcp(runtime):
         "language",
         "detail",
         "tone",
+        "profile",
+        "humour",
+        "strictness",
     }
     for gone in ("policy/export", "policy/import", "context/import-archive"):
         method = client.get if gone.endswith("export") else client.post

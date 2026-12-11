@@ -423,20 +423,23 @@ def catalogue(engine: Engine, *, coverage: bool = True) -> dict[str, dict]:
 
 
 def _diary_coverage(engine: Engine, entries: dict[str, dict]) -> None:
-    from vibesynergy.store.schema import checkin, injury_log
+    from vibesynergy.store.schema import checkin, injury, injury_log
 
     tables = {"checkin": checkin, "injury_log": injury_log}
     with engine.connect() as conn:
         for metric, (table_name, column) in DIARY_METRICS.items():
             table = tables[table_name]
             col = table.c[column]
-            first, last, days = conn.execute(
-                select(
-                    func.min(table.c.date),
-                    func.max(table.c.date),
-                    func.count(table.c.date.distinct()),
-                ).where(col.is_not(None))
-            ).one()
+            query = select(
+                func.min(table.c.date),
+                func.max(table.c.date),
+                func.count(table.c.date.distinct()),
+            ).where(col.is_not(None))
+            if table_name == "injury_log":  # an illness entry's pain 0 is a placeholder
+                query = query.where(
+                    table.c.injury_id.in_(select(injury.c.id).where(injury.c.kind != "illness"))
+                )
+            first, last, days = conn.execute(query).one()
             if first is None:
                 continue
             span = (last - first).days + 1

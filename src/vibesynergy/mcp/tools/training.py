@@ -304,6 +304,7 @@ def register(kit: ToolKit) -> None:
         block: str | None = None,
         date: str | None = None,
         lang: str = "en",
+        test: bool = False,
     ) -> dict[str, Any]:
         """The weight to write per strength exercise, with where it comes from (#448). A
         weight is a decision from the knowledge-base article strength-load-method, never a
@@ -320,13 +321,22 @@ def register(kit: ToolKit) -> None:
         block: a description with a [garmin] block: one load per loaded exercise line, at
         that line's reps. Neither: every loaded library exercise and every exercise with
         history. date: the session's day (default today); history counts before it. Each
-        load has from (the lift it is based on) and why."""
+        load has from (the lift it is based on) and why.
+        Every loaded exercise has a max (1RM) its weights follow from (#457): one the
+        athlete gave (source max), the initial test (test; ramping sets of 8 up to 2 reps
+        in reserve, converted with the %1RM table) or your estimate (estimate; from recent
+        sets, a related exercise or the basic level). Where a loaded exercise is in the
+        coming plan or was done lately and has no value, store an estimate yourself with
+        vibesynergy_strength_baseline_set (basis estimate, note one line why); the plan uses
+        it at once and the athlete confirms or corrects it under Zones & thresholds.
+        test=true: the initial test as a session (the exercises come from the knowledge
+        base) with its [garmin] block, to plan with vibesynergy_plan_session_set."""
         from vibesynergy.query import strength_load
 
         on = _date(date) if date else today()
         try:
             data = strength_load.loads(
-                engine, on, exercise=exercise, reps=reps, rir=rir, block=block, lang=lang
+                engine, on, exercise=exercise, reps=reps, rir=rir, block=block, lang=lang, test=test
             )
         except strength_load.LoadError as exc:
             raise ToolError(str(exc)) from exc
@@ -344,9 +354,13 @@ def register(kit: ToolKit) -> None:
         note: str | None = None,
     ) -> dict[str, Any]:
         """Store a working weight the athlete told you for one exercise (basis baseline),
-        or his initial test result (basis test), so the next load starts from it (#448).
-        Only his own numbers: exercise (id, name or Garmin code), weight_kg (null for
-        bodyweight), reps, and how hard it felt as rpe 1-10 or rir (reps in reserve; one
+        his max (basis max: weight_kg is the 1RM; reps and rpe do not apply), his initial
+        test result (basis test) or your own estimate (basis estimate, #457: note is one
+        line why, the weight is on the low side; it counts in the plan at once, never
+        replaces real history, and the athlete confirms or corrects it), so the next load
+        starts from it (#448). For baseline, max and test only his own numbers: exercise
+        (id, name or Garmin code), weight_kg (null for bodyweight), reps (1 for a max), and
+        how hard it felt as rpe 1-10 or rir (reps in reserve; one
         of them, else the method's assumption), date (the day he lifted it, default
         today). Returns stored and the suggestion it now gives at those reps. Older
         entries stay as the record; the newest counts."""

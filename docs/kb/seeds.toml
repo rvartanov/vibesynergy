@@ -2351,3 +2351,45 @@ id = "kbsrc_01M97TMM00P0R0F3N9212DCM4H"
 citation = "Maunder E, Seiler S, Mildenhall MJ, Kilding AE, Plews DJ. The importance of 'durability' in the physiological profiling of endurance athletes. Sports Med 2021;51:1619–1628."
 doi = "10.1007/s40279-021-01459-0"
 url = "https://doi.org/10.1007/s40279-021-01459-0"
+
+# --- The AI coach: ready-made profiles (#468) ---
+
+[[article]]
+slug = "coach-profile-calm-mentor"
+file = "kb/coach-profile-calm-mentor.md"
+title = "Coachprofiel: Rustige mentor"
+topic = "coach-profile"
+used_for = "Gebruikt door de AI-coach (coach_runner/context.py, blok 'coach_profile'): dit is een kant-en-klaar coachprofiel, het karakter en de coachstijl waarin de AI-coach tegen de atleet praat. Veiligheid en schrijfregels gaan altijd voor."
+read_by = ["query/coach_profiles.py"]
+read_marker = "coach-profile"
+grade = "C"
+
+[[article]]
+slug = "coach-profile-data-coach"
+file = "kb/coach-profile-data-coach.md"
+title = "Coachprofiel: Datacoach"
+topic = "coach-profile"
+used_for = "Gebruikt door de AI-coach (coach_runner/context.py, blok 'coach_profile'): dit is een kant-en-klaar coachprofiel, het karakter en de coachstijl waarin de AI-coach tegen de atleet praat. Veiligheid en schrijfregels gaan altijd voor."
+read_by = ["query/coach_profiles.py"]
+read_marker = "coach-profile"
+grade = "C"
+
+[[article]]
+slug = "coach-profile-club-trainer"
+file = "kb/coach-profile-club-trainer.md"
+title = "Coachprofiel: Clubtrainer"
+topic = "coach-profile"
+used_for = "Gebruikt door de AI-coach (coach_runner/context.py, blok 'coach_profile'): dit is een kant-en-klaar coachprofiel, het karakter en de coachstijl waarin de AI-coach tegen de atleet praat. Veiligheid en schrijfregels gaan altijd voor."
+read_by = ["query/coach_profiles.py"]
+read_marker = "coach-profile"
+grade = "C"
+
+[[article]]
+slug = "coach-profile-cheerful-buddy"
+file = "kb/coach-profile-cheerful-buddy.md"
+title = "Coachprofiel: Vrolijke maat"
+topic = "coach-profile"
+used_for = "Gebruikt door de AI-coach (coach_runner/context.py, blok 'coach_profile'): dit is een kant-en-klaar coachprofiel, het karakter en de coachstijl waarin de AI-coach tegen de atleet praat. Veiligheid en schrijfregels gaan altijd voor."
+read_by = ["query/coach_profiles.py"]
+read_marker = "coach-profile"
+grade = "C"

@@ -586,7 +586,19 @@ def _open_injuries(injuries) -> list:
     if _failed(injuries):
         raise RuntimeError("injuries failed")
     return [
-        {k: i[k] for k in ("id", "title", "status", "latest_pain", "flags", "pain_log")}
+        {
+            k: i[k]
+            for k in (
+                "id",
+                "title",
+                "kind",
+                "status",
+                "latest_pain",
+                "flags",
+                "pain_log",
+                "status_line",
+            )
+        }
         for i in injuries
         if i["status"] != "resolved"
     ]

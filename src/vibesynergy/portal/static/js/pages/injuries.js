@@ -1,26 +1,37 @@
-// Health → Complaints (#247): the one home of complaints and injuries. "Add a complaint"
-// opens the form with the body map (it moved here from the diary). What hurts now is an
-// accordion: each complaint is one closed row (title, latest pain, since when, its status);
-// one is open at a time. Open, it shows the warnings, the pain next to the training of each
-// day, a small form to log today's pain with its own Save button, the status buttons and
-// the notes (physio advice, diagnosis, return-to-run step). Healed ones fold away below.
-// Nothing saves while you type; a save redraws only that complaint, so a field being typed
-// in elsewhere is never drawn again, and unsaved input survives a reload (dirty_forms.js).
-// The warnings are fixed rules, not a diagnosis. Below them: Limits (#332, limits.js), what
-// you train around for longer.
-import { oneOpenPerGroup } from "../accordion.js";
+// Health → Complaints (#461): tell the AI coach in your own words what hurts or that you are
+// ill; the coach keeps the log. The page shows at a glance what is active (worst first: a
+// quiet icon with its name, the trend, the latest score, since when and what it means for
+// training, with a one-tap "today?" better / same / worse), then the log of entries with
+// the words they came from, undo and a comment, and closed rows: Limits (#332, limits.js),
+// the body map (a region filters the log) and the healed ones. Two quick buttons: "I'm ill"
+// (cold, fever, stomach, other; a choice saves at once) and "Something hurts" (the text
+// field). There is no form with sliders. Nothing saves while you type: the message goes to
+// the coach with Send; the active list and the log are drawn again after a save, never the
+// message field, and unsaved input survives a reload (dirty_forms.js). The warnings are
+// fixed rules, not a diagnosis.
+import { oneOpenPerGroup, shortText, summarySpan } from "../accordion.js";
 import { get, post } from "../api.js";
 import { alpha, crossedLimit, limitKeyHtml, limitLines, limitWords, mount, rangeColour, series, token, tooltipBase } from "../charts.js";
-import { dropForm, keepForms, markClean } from "../dirty_forms.js";
-import { complaintTitle, esc, isNum, longDate, number, shortDate } from "../format.js";
+import { dropForm, keepForms } from "../dirty_forms.js";
+import { complaintTitle, esc, isNum, number, shortDate, shortDay } from "../format.js";
+import { iconSvg } from "../ds_icons.js";
 import { N, language, t } from "../i18n.js";
-import { patternFieldsHtml, patternValues } from "../quicklog.js";
 import { bindLimits, limitsHtml } from "./limits.js";
 
 const KEEP = "complaints";
-const KINDS = { niggle: N("Niggle"), injury: N("Injury"), illness: N("Illness") };
+const KINDS = { niggle: N("Niggle"), injury: N("Injury"), illness: N("Illness"), pain: N("Pain") };
 const TIMING_LABELS = { during: N("During training"), after: N("After training"), morning: N("In the morning"), rest: N("At rest") };
 const FLAG_CLASS = { stop: "danger", warn: "warning", info: "info" };
+// The quick "I'm ill" choices: the stored title is the English word, shown translated.
+const ILLNESSES = [["cold", N("Cold")], ["fever", N("Fever")], ["stomach", N("Stomach")], ["other", N("Other illness")]];
+const TRENDS = {
+  better: { glyph: "↘", label: N("better") },
+  same: { glyph: "→", label: N("same") },
+  worse: { glyph: "↗", label: N("worse") },
+};
+const COURSE = { better: "better", same: "stable", worse: "worse" };
+const TREND_RANK = { worse: 0, same: 1, null: 1, better: 2 };
+const LOG_STEP = 20;
 
 // Body map: [x, y] per part on a 120 × 250 figure. Front view: the person's right is on the
 // viewer's left. Back view: the person's left is on the viewer's left. `null` side = centre.
@@ -57,19 +68,9 @@ const cap = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const partName = (part) => (part === "it_band" ? t("IT band") : cap(t(part.replace(/_/g, " "))));
 const formId = (item) => `complaint-${String(item.id).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
 
-function select(name, options, current, id) {
-  return `<select class="btn" name="${name}" id="${id}">${options
-    .map(([v, label]) => `<option value="${esc(v)}"${v === current ? " selected" : ""}>${esc(label)}</option>`)
-    .join("")}</select>`;
-}
-
-/** The closed row's one line: the latest pain, since when, and how it goes. */
-function complaintSummary(item) {
-  const parts = [isNum(item.latest_pain) ? t("pain {n}/10", { n: number(item.latest_pain) }) : t("no pain logged")];
-  parts.push(item.resolved_on ? t("healed on {date}", { date: shortDate(item.resolved_on) }) : t("since {date}", { date: shortDate(item.onset) }));
-  if (item.status && item.status !== "resolved") parts.push(t(item.status));
-  return parts.join(" · ");
-}
+const isIllness = (item) => item.kind === "illness";
+const titleOf = (item) => (isIllness(item) ? t(item.title) : complaintTitle(item));
+const kindName = (item) => t(KINDS[item.kind] || item.kind || "");
 
 function painColor(pain) {
   if (pain === null || pain === undefined) return token("muted");
@@ -103,33 +104,19 @@ function bodyMap(parts, view, injuries) {
     ${dots}</svg>`;
 }
 
-// The form that adds a complaint (or logs pain on one at that spot): opened by its button.
-function addHtml(data, today) {
-  const c = data.choices;
-  return `<p class="actions"><button class="btn" type="button" data-complaint-add-open aria-expanded="false" aria-controls="complaint-add">${esc(t("Add a complaint"))}</button></p>
-    <form class="card diary-pain complaint-add" id="complaint-add" data-complaint-add data-keep data-dirty-key="complaint-add" aria-labelledby="complaint-add-title" hidden>
-      <h2 id="complaint-add-title">${esc(t("Add a complaint"))}</h2>
-      <div class="diary-pain-grid">
-        <div class="body-maps" role="group" aria-label="${esc(t("Body map: choose where it hurts"))}">
-          <figure><figcaption>${esc(t("Front"))}</figcaption>${bodyMap(FRONT, "front", data.injuries)}</figure>
-          <figure><figcaption>${esc(t("Back"))}</figcaption>${bodyMap(BACK, "back", data.injuries)}</figure>
-        </div>
-        <div class="diary-pain-form settings-grid">
-          <label>${esc(t("Where"))} ${select("body_part", [["", t("Choose on the map…")], ...c.body_parts.map((p) => [p, partName(p)])], "", "complaint-add-part")}</label>
-          <label>${esc(t("Side"))} ${select("side", c.sides.map((s) => [s, s === "none" ? t("Centre / n.a.") : cap(t(s))]), "none", "complaint-add-side")}</label>
-          <label>${esc(t("Pain today"))} <span class="pain-value">3/10</span><input type="range" name="pain" min="0" max="10" value="3"></label>
-          <label>${esc(t("When"))} ${select("timing", c.timings.map((w) => [w, t(TIMING_LABELS[w])]), "after", "complaint-add-timing")}</label>
-          <label>${esc(t("Kind"))} ${select("kind", c.kinds.map((k) => [k, cap(t(k))]), "niggle", "complaint-add-kind")}</label>
-          <label>${esc(t("Date"))} <input class="btn" type="date" name="date" value="${esc(today)}" max="${esc(today)}"></label>
-          <label class="check"><input type="checkbox" name="affects_movement"> ${esc(t("It changes how I move"))}</label>
-          ${patternFieldsHtml(c)}
-          <label class="diary-text">${esc(t("Note"))} <input class="btn wide" name="note" maxlength="500" placeholder="${esc(t("e.g. tight after the long run"))}"></label>
-          <p class="actions"><button class="btn primary" type="submit">${esc(t("Log pain"))}</button>
-            <button class="btn" type="button" data-complaint-add-cancel>${esc(t("Cancel"))}</button></p>
-          <p class="sub" role="status" aria-live="polite" data-complaint-add-status></p>
-        </div>
-      </div>
-    </form>`;
+
+// A quiet icon with an accessible name: what kind of complaint it is.
+function kindIcon(item) {
+  const name = kindName(item);
+  return `<span class="complaint-icon" role="img" aria-label="${esc(name)}" title="${esc(name)}">${iconSvg(isIllness(item) ? "battery-charging" : "activity", { size: 18 })}</span>`;
+}
+
+// The trend as a quiet icon with its name; nothing when the trend is not known.
+function trendHtml(trend) {
+  const def = TRENDS[trend];
+  if (!def) return "";
+  const label = t(def.label);
+  return `<span class="complaint-trend ${trend}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${def.glyph}</span>`;
 }
 
 // The pattern of an entry (#328) in a few words; only what was filled in.
@@ -139,39 +126,25 @@ function patternText(e) {
   return parts.join(", ");
 }
 
-function painLogHtml(log) {
-  if (!log?.length) return `<p class="sub">${esc(t("No pain logged yet."))}</p>`;
-  const rows = [...log].reverse().slice(0, 21).map((e) => `<tr><th scope="row">${esc(shortDate(e.date))}</th>
-    <td class="num">${isNum(e.pain) ? `${esc(number(e.pain))}/10` : "—"}</td>
-    <td>${e.affects_movement ? esc(t("changes how you move")) : ""}</td><td>${esc([patternText(e), e.note].filter(Boolean).join(" · "))}</td></tr>`).join("");
-  return `<div class="table-wrap"><table aria-label="${esc(t("Pain log"))}"><thead><tr><th scope="col">${esc(t("Day"))}</th><th scope="col" class="num">${esc(t("Pain"))}</th><th scope="col"><span class="visually-hidden">${esc(t("Movement"))}</span></th><th scope="col">${esc(t("Note"))}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+// Worsening first, then the higher score, then the newest.
+function byUrgency(a, b) {
+  const rank = (i) => TREND_RANK[String(i.status_line?.trend ?? null)] ?? 1;
+  return rank(a) - rank(b) || (b.latest_pain ?? -1) - (a.latest_pain ?? -1) || String(b.onset).localeCompare(String(a.onset));
 }
 
-function itemHtml(item, { canWrite, open = false, choices, painRange = null }) {
+function itemHtml(item, { canWrite, open = false, painRange = null }) {
   const id = formId(item);
   const resolved = item.status === "resolved";
-  const kind = t(KINDS[item.kind] || item.kind || "");
-  const facts = [kind, t("since {date}", { date: longDate(item.onset) })];
-  if (item.resolved_on) facts.push(t("healed on {date}", { date: longDate(item.resolved_on) }));
-  if (isNum(item.worst_pain)) facts.push(t("worst {n}/10", { n: number(item.worst_pain) }));
+  const line = item.status_line || {};
   const flags = (item.flags || [])
     .map((f) => `<p class="notice ${FLAG_CLASS[f.level] ?? "warning"}">${f.level === "stop" ? `<b>${esc(t("Stop."))}</b> ` : ""}${esc(f.message)}</p>`)
     .join("");
   const attention = (item.flags || []).some((f) => f.level === "stop" || f.level === "warn");
-  const options = Array.from({ length: 11 }, (_, n) => `<option value="${n}">${n}</option>`).join("");
-  const painForm = canWrite && !resolved
-    ? `<form class="complaint-pain" data-complaint-pain data-keep data-dirty-key="${esc(id)}" aria-label="${esc(t("Log today's pain"))}">
-        <label for="${id}-pain">${esc(t("Pain today"))}</label>
-        <select class="btn" id="${id}-pain" name="pain" required><option value="">–</option>${options}</select>
-        <label for="${id}-timing">${esc(t("When"))}</label>
-        ${select("timing", choices.timings.map((w) => [w, t(TIMING_LABELS[w])]), "after", `${id}-timing`)}
-        <label class="check"><input type="checkbox" name="affects_movement"> ${esc(t("It changes how I move"))}</label>
-        ${patternFieldsHtml(choices)}
-        <label for="${id}-note">${esc(t("Note"))}</label>
-        <input class="btn" id="${id}-note" name="note" maxlength="500">
-        <p class="actions"><button class="btn primary" type="submit">${esc(t("Save"))}</button>
-          <span class="sub" role="status" aria-live="polite" data-complaint-status></span></p>
-      </form>`
+  const score = isNum(item.latest_pain) ? `<span class="complaint-score">${esc(t("{n}/10", { n: number(item.latest_pain) }))}</span>` : "";
+  const since = resolved ? t("healed on {date}", { date: shortDate(item.resolved_on) }) : t("since {date}", { date: shortDate(item.onset) });
+  const today = canWrite && !resolved
+    ? `<div class="complaint-today" role="group" aria-label="${esc(t("How is it today?"))}"><span class="sub">${esc(t("today?"))}</span>
+        ${["better", "same", "worse"].map((k) => `<button class="btn small" type="button" data-today="${k}">${esc(t(k))}</button>`).join("")}</div>`
     : "";
   const buttons = !canWrite
     ? ""
@@ -185,23 +158,73 @@ function itemHtml(item, { canWrite, open = false, choices, painRange = null }) {
         <input class="btn" id="${id}-notes" name="notes" maxlength="1000" placeholder="${esc(t("Add a note: physio advice, diagnosis, return-to-run step"))}" required>
         <button class="btn" type="submit">${esc(t("Add"))}</button></form>`
     : "";
-  const chart = item.pain_log?.length
+  const chart = !isIllness(item) && item.pain_log?.length
     ? `<div class="legend"><span><i style="background:var(--s2)"></i>${esc(t("Pain (0–10)"))}</span><span><i style="background:var(--s1)"></i><span class="load-name">${esc(t("Training load"))}</span></span></div>
        <div class="chart injury-chart" data-complaint-chart role="img" aria-label="${esc(t("Daily pain next to training"))}"></div>${limitKeyHtml(painRange, (v) => `${v}/10`)}`
-    : `<p class="sub">${esc(t("No pain logged yet."))}</p>`;
+    : "";
   return `<li class="complaint-item" data-id="${esc(item.id)}">
+    <div class="complaint-main">${kindIcon(item)}
+      <div class="complaint-what">
+        <p class="complaint-line"><span class="gear-name">${esc(titleOf(item))}</span>${score}${trendHtml(line.trend)}
+          ${attention ? `<span class="visually-hidden">${esc(t("Needs attention"))}</span>` : ""}</p>
+        <p class="sub">${esc(since)}${item.status === "improving" ? ` · ${esc(t("improving"))}` : ""}</p>
+        ${line.training && !resolved ? `<p class="complaint-training">${esc(line.training)}</p>` : ""}
+      </div>
+    </div>
+    ${today}
     <details class="collapsible gear-row complaint-row" name="${resolved ? "complaints-healed" : "complaints"}" data-complaint-row${open ? " open" : ""}>
-      <summary><span class="gear-what"><span class="gear-name">${esc(complaintTitle(item))}</span>
-        <span class="sub" data-complaint-summary>${attention ? `<span class="visually-hidden">${esc(t("Needs attention"))}: </span>` : ""}${esc(complaintSummary(item))}</span></span></summary>
+      <summary><span>${esc(t("Details"))}</span> ${summarySpan([chart ? t("Chart") : "", item.notes ? t("Notes") : "", buttons || notes ? t("Actions") : ""].filter(Boolean).join(" · ") || t("Nothing more."))}</summary>
       <div class="gear-panel">
-        <p class="sub">${esc(facts.filter(Boolean).join(" · "))}</p>
-        ${flags}${chart}${painForm}
+        ${flags}${chart}
         ${buttons || notes ? `<div class="injury-actions">${buttons}${notes}</div>` : ""}
         ${item.notes ? `<pre class="injury-notes-text">${esc(item.notes)}</pre>` : ""}
-        <details class="collapsible"><summary>${esc(t("Pain log ({n})", { n: (item.pain_log || []).length }))}</summary>${painLogHtml(item.pain_log)}</details>
+        <p class="sub" role="status" aria-live="polite" data-complaint-status></p>
       </div>
     </details>
   </li>`;
+}
+
+// One entry of the log: the day, the complaint, what was logged, who wrote it, the words it
+// came from (closed), undo and a comment.
+function entryHtml(entry, canWrite) {
+  const illness = entry.kind === "illness";
+  const bits = [illness ? t("started") : "", isNum(entry.pain) ? t("{n}/10", { n: number(entry.pain) }) : "", patternText(entry), entry.course ? t(entry.course === "stable" ? "same" : entry.course) : "", entry.affects_movement ? t("changes how you move") : "", entry.note || ""].filter(Boolean);
+  const who = entry.author === "coach" ? t("the AI coach") : entry.author === "user" ? t("you") : "";
+  const key = `${esc(entry.injury_id)}|${esc(entry.date)}`;
+  const comment = canWrite
+    ? `<form class="entry-comment" data-entry-comment hidden><label class="visually-hidden" for="c-${key.replace(/\W/g, "-")}">${esc(t("Comment"))}</label>
+        <input class="btn" id="c-${key.replace(/\W/g, "-")}" name="text" maxlength="500" required><button class="btn" type="submit">${esc(t("Save"))}</button></form>`
+    : "";
+  return `<li class="complaint-entry" data-entry="${key}">
+    <p class="complaint-entry-line"><b>${esc(shortDay(entry.date))}</b> · ${esc(entry.title)}${bits.length ? ` · ${esc(bits.join(" · "))}` : ""}${who ? ` <span class="sub">(${esc(who)})</span>` : ""}</p>
+    ${entry.source_text ? `<details class="collapsible" name="entry-words"><summary>${esc(t("Your words"))}</summary><p class="entry-words">${esc(entry.source_text)}</p></details>` : ""}
+    ${canWrite ? `<p class="actions"><button class="btn small" type="button" data-entry-undo>${esc(t("Undo"))}</button>
+      <button class="btn small" type="button" data-entry-comment-open aria-expanded="false">${esc(t("Add a comment"))}</button></p>${comment}` : ""}
+  </li>`;
+}
+
+// Every entry of every complaint, newest first, as plain rows to draw.
+function entriesOf(injuries) {
+  return injuries
+    .flatMap((i) => (i.pain_log || []).map((e) => ({ ...e, injury_id: i.id, title: titleOf(i), kind: i.kind, body_part: i.body_part, side: i.side })))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.title).localeCompare(String(b.title)));
+}
+
+const matchesSpot = (item, spot) => !spot || (item.body_part === spot.part && (!spot.side || item.side === spot.side || item.side === "both"));
+
+function composerHtml(today) {
+  return `<form class="card complaint-ask" data-complaint-ask data-keep data-dirty-key="complaint-ask" aria-label="${esc(t("Tell the AI coach how you feel"))}">
+      <label class="visually-hidden" for="complaint-ask-text">${esc(t("Tell the AI coach how you feel"))}</label>
+      <textarea class="btn wide" id="complaint-ask-text" name="text" rows="2" maxlength="4000" placeholder="${esc(t("Tell the AI coach how you feel…"))}"></textarea>
+      <p class="actions"><button class="btn primary" type="submit">${esc(t("Send"))}</button>
+        <button class="btn" type="button" data-ill-open aria-expanded="false" aria-controls="complaint-ill">${esc(t("I'm ill"))}</button>
+        <button class="btn" type="button" data-hurts>${esc(t("Something hurts"))}</button></p>
+      <div id="complaint-ill" class="complaint-ill" data-ill hidden>
+        <p class="actions" role="group" aria-label="${esc(t("What kind of ill?"))}">${ILLNESSES.map(([k, label]) => `<button class="btn" type="button" data-ill-choice="${k}">${esc(t(label))}</button>`).join("")}</p>
+        <label>${esc(t("Since"))} <input class="btn" type="date" name="since" value="${esc(today)}" max="${esc(today)}"></label>
+      </div>
+      <p class="sub" role="status" aria-live="polite" data-complaint-ask-status></p>
+    </form>`;
 }
 
 export async function render(view, ctx) {
@@ -209,27 +232,31 @@ export async function render(view, ctx) {
   document.title = `${t("Complaints")} · ${t("Health")} · VibeSynergy`;
   const reply = await get("injuries", { lang: language() });
   if (stale()) return;
-  const { data } = reply;
   const share = meta?.data?.share;
   const canWrite = !share || share.can_write;
   const today = meta?.data?.today || new Date().toISOString().slice(0, 10);
-  const state = { data, period: reply.meta.period, canWrite };
-  const open = data.injuries.filter((i) => i.status !== "resolved");
-  const healed = data.injuries.filter((i) => i.status === "resolved");
-  const list = (items) => `<ul class="plain gear-list complaint-list">${items.map((i) => itemHtml(i, { canWrite, open: i.id === ctx.openId, choices: data.choices, painRange: data.pain_range })).join("")}</ul>`;
+  const state = { data: reply.data, period: reply.meta.period, canWrite, spot: null, shown: LOG_STEP, openId: ctx.openId || null };
+  const activeLimits = (reply.data.limits || []).filter((l) => l.status === "active").length;
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Complaints"))}</h1>
-      <p class="sub">${esc(t("What hurts now and how it goes. Open a complaint to log today's pain or change how it goes."))}</p></div></div>
-    ${canWrite ? addHtml(data, today) : ""}
-    <section class="card" aria-labelledby="complaints-now"><h2 id="complaints-now">${esc(t("Now ({n})", { n: open.length }))}</h2>
-      ${open.length ? list(open) : `<p class="empty">${esc(t("Nothing hurts. Good."))}</p>`}</section>
-    ${healed.length ? `<details class="card collapsible complaints-healed"${healed.some((i) => i.id === ctx.openId) ? " open" : ""}><summary>${esc(t("Healed ({n})", { n: healed.length }))}</summary>${list(healed)}</details>` : ""}
-    ${limitsHtml(data.limits || [], { canWrite, openId: ctx.openLimit })}
-    <p class="sub">${esc(t(data.note))}</p>`;
-  oneOpenPerGroup(view);
-  for (const li of view.querySelectorAll(".complaint-item")) bindItem(li, view, ctx, state);
-  if (canWrite) bindAdd(view, ctx, state);
-  // Limits (#332) with the complaints: a share link with write access writes them too.
+      <p class="sub">${esc(t("Tell the AI coach what hurts or that you are ill. The AI coach keeps the log and says what it means for training."))}</p></div></div>
+    ${canWrite ? `<div data-ask-host>${composerHtml(today)}</div>` : ""}
+    <section class="card" aria-labelledby="complaints-now"><h2 id="complaints-now" data-now-title></h2>
+      <p class="sub" role="status" aria-live="polite" data-now-status></p><div data-now></div></section>
+    <details class="card collapsible" name="complaints-more" data-limits-row><summary><span>${esc(t("Limits ({n})", { n: activeLimits }))}</span> ${summarySpan(activeLimits ? t("The plan works around them.") : t("No limits."))}</summary>
+      <div data-limits-host></div></details>
+    <details class="card collapsible" name="complaints-more" data-map-row><summary><span>${esc(t("Body map"))}</span> ${summarySpan(t("Choose a spot to see only its entries in the log."))}</summary>
+      <p class="sub">${esc(t("Choose a spot to see only its entries in the log."))}</p>
+      <div class="body-maps" role="group" aria-label="${esc(t("Body map: choose a spot to filter the log"))}" data-map></div></details>
+    <section class="card" aria-labelledby="complaints-log"><h2 id="complaints-log" tabindex="-1">${esc(t("Log"))}</h2>
+      <p class="sub" role="status" aria-live="polite" data-log-status></p><div data-log></div></section>
+    <div data-healed></div>
+    <p class="sub">${esc(t(reply.data.note))}</p>`;
+  const limitsHost = view.querySelector("[data-limits-host]");
+  limitsHost.innerHTML = limitsHtml(reply.data.limits || [], { canWrite, openId: ctx.openLimit }).replace(/^<section class="card limits"/, '<section class="limits"');
+  if (ctx.openLimit) view.querySelector("[data-limits-row]").open = true;
+  draw(view, ctx, state);
   if (canWrite) {
+    bindComposer(view, ctx, state);
     bindLimits(view, {
       post,
       dropForm,
@@ -242,31 +269,208 @@ export async function render(view, ctx) {
         view.querySelector(`.limit-item[data-limit-id="${CSS.escape(id)}"] summary`)?.focus();
       },
     });
+    watchChat(view, ctx, state);
   }
-  keepForms(view, KEEP, { reveal: (form) => reveal(view, form) });
-  if (ctx.openId) {
-    const li = itemFor(view, ctx.openId);
-    (li?.querySelector(ctx.focus || "[name=pain]") || li?.querySelector("summary"))?.focus();
-  }
+  for (const host of [view.querySelector("[data-ask-host]"), limitsHost]) if (host) keepForms(host, KEEP, { reveal: (form) => reveal(view, form) });
 }
 
-const itemFor = (view, id) => [...view.querySelectorAll(".complaint-item")].find((el) => el.dataset.id === id);
-
-// Open what holds a form: a complaint's row (and the healed list), a limit's row, or the
-// add form.
+// Open what holds a form: a complaint's row (and the healed list), or a limit's row.
 function reveal(view, form) {
-  if (form.matches("[data-complaint-add]")) {
-    showAdd(view, true, { focus: false });
-    return;
-  }
   const limitRow = form.closest("[data-limit-row]");
   if (limitRow) {
     limitRow.open = true;
+    form.closest("[data-limits-row]")?.setAttribute("open", "");
     return;
   }
+  form.closest("[data-limits-row]")?.setAttribute("open", "");
   const row = form.closest("[data-complaint-row]");
   form.closest(".complaints-healed")?.setAttribute("open", "");
   if (row) row.open = true;
+}
+
+// The active list, the healed ones, the body map and the log, from the state. The message
+// field and the limits are never drawn again here.
+function draw(view, ctx, state) {
+  const { data, canWrite } = state;
+  const open = data.injuries.filter((i) => i.status !== "resolved").sort(byUrgency);
+  const healed = data.injuries.filter((i) => i.status === "resolved");
+  const rowOf = (i) => itemHtml(i, { canWrite, open: i.id === state.openId, painRange: data.pain_range });
+  view.querySelector("[data-now-title]").textContent = t("Active ({n})", { n: open.length });
+  view.querySelector("[data-now]").innerHTML = open.length
+    ? `<ul class="plain gear-list complaint-list">${open.map(rowOf).join("")}</ul>`
+    : `<p class="empty">${esc(t("Nothing hurts. Good."))}</p>`;
+  view.querySelector("[data-healed]").innerHTML = healed.length
+    ? `<details class="card collapsible complaints-healed" name="complaints-more"${healed.some((i) => i.id === state.openId) ? " open" : ""}><summary><span>${esc(t("Healed ({n})", { n: healed.length }))}</span> ${summarySpan(shortText(healed.map(titleOf).join(", ")))}</summary><ul class="plain gear-list complaint-list">${healed.map(rowOf).join("")}</ul></details>`
+    : "";
+  drawLog(view, state);
+  view.querySelector("[data-map]").innerHTML = `<figure><figcaption>${esc(t("Front"))}</figcaption>${bodyMap(FRONT, "front", data.injuries)}</figure><figure><figcaption>${esc(t("Back"))}</figcaption>${bodyMap(BACK, "back", data.injuries)}</figure>`;
+  bindMapDots(view, state);
+  markSpot(view, state.spot);
+  oneOpenPerGroup(view);
+  for (const li of view.querySelectorAll(".complaint-item")) bindItem(li, view, ctx, state);
+  for (const host of view.querySelectorAll("[data-now], [data-healed]")) keepForms(host, KEEP, { offer: false, reveal: (form) => reveal(view, form) });
+}
+
+function drawLog(view, state) {
+  const entries = entriesOf(state.data.injuries.filter((i) => matchesSpot(i, state.spot)));
+  const filter = state.spot
+    ? `<p class="actions"><span class="chip">${esc(`${state.spot.side ? `${cap(t(state.spot.side))} ` : ""}${partName(state.spot.part).toLowerCase()}`)}</span>
+        <button class="btn small" type="button" data-spot-clear>${esc(t("Show all"))}</button></p>`
+    : "";
+  const shown = entries.slice(0, state.shown);
+  view.querySelector("[data-log]").innerHTML = `${filter}${
+    shown.length
+      ? `<ul class="plain complaint-log">${shown.map((e) => entryHtml(e, state.canWrite)).join("")}</ul>`
+      : `<p class="empty">${esc(state.spot ? t("No entries for this spot.") : t("Nothing logged yet."))}</p>`
+  }${entries.length > shown.length ? `<p class="actions"><button class="btn" type="button" data-log-more>${esc(t("Show more"))}</button></p>` : ""}`;
+  const log = view.querySelector("[data-log]");
+  log.querySelector("[data-spot-clear]")?.addEventListener("click", () => setSpot(view, state, null));
+  log.querySelector("[data-log-more]")?.addEventListener("click", () => {
+    state.shown += LOG_STEP;
+    drawLog(view, state);
+    log.querySelector(`.complaint-entry:nth-child(${state.shown - LOG_STEP + 1}) button`)?.focus();
+  });
+  for (const li of log.querySelectorAll(".complaint-entry")) bindEntry(li, view, state);
+}
+
+function setSpot(view, state, spot) {
+  state.spot = spot;
+  state.shown = LOG_STEP;
+  markSpot(view, spot);
+  drawLog(view, state);
+  view.querySelector("[data-log-status]").textContent = spot ? t("Showing the entries for this spot.") : t("Showing all entries.");
+}
+
+function markSpot(view, spot) {
+  for (const dot of view.querySelectorAll("[data-map] .body-dot")) {
+    dot.classList.toggle("selected", Boolean(spot) && dot.dataset.part === spot.part && (dot.dataset.side || null) === (spot.side || null));
+    dot.setAttribute("aria-pressed", String(dot.classList.contains("selected")));
+  }
+}
+
+function bindMapDots(view, state) {
+  const pick = (dot) => {
+    const same = state.spot && state.spot.part === dot.dataset.part && (state.spot.side || null) === (dot.dataset.side || null);
+    setSpot(view, state, same ? null : { part: dot.dataset.part, side: dot.dataset.side || null });
+  };
+  for (const dot of view.querySelectorAll("[data-map] .body-dot")) {
+    dot.addEventListener("click", () => pick(dot));
+    dot.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        pick(dot);
+      }
+    });
+  }
+}
+
+// Draw the data again from the server (the message field stays), then say what happened.
+async function reload(view, ctx, state, { openId = state.openId, say = "", focus = null } = {}) {
+  const reply = await get("injuries", { lang: language() });
+  if (ctx.stale() || !view.isConnected) return;
+  state.data = reply.data;
+  state.period = reply.meta.period;
+  state.openId = openId;
+  draw(view, ctx, state);
+  if (say) view.querySelector("[data-now-status]").textContent = say;
+  if (focus) view.querySelector(focus)?.focus();
+}
+
+// The AI coach writes entries in the chat: draw again when the chat closes.
+function watchChat(view, ctx, state) {
+  const onClose = (event) => {
+    if (!view.isConnected) {
+      document.removeEventListener("close", onClose, true);
+      return;
+    }
+    if (event.target?.classList?.contains("chat-dialog")) reload(view, ctx, state, { say: t("Updated.") });
+  };
+  document.addEventListener("close", onClose, true);
+}
+
+function bindComposer(view, ctx, state) {
+  const form = view.querySelector("[data-complaint-ask]");
+  const status = form.querySelector("[data-complaint-ask-status]");
+  const ill = form.querySelector("[data-ill]");
+  const opener = form.querySelector("[data-ill-open]");
+  const field = form.querySelector("[name=text]");
+  opener.addEventListener("click", () => {
+    ill.hidden = !ill.hidden;
+    opener.setAttribute("aria-expanded", String(!ill.hidden));
+    if (!ill.hidden) ill.querySelector("[data-ill-choice]").focus();
+  });
+  form.querySelector("[data-hurts]").addEventListener("click", () => field.focus());
+  for (const button of ill.querySelectorAll("[data-ill-choice]")) {
+    button.addEventListener("click", async () => {
+      const choice = ILLNESSES.find(([k]) => k === button.dataset.illChoice);
+      status.classList.remove("error-text");
+      status.textContent = t("Saving…");
+      try {
+        const since = form.querySelector("[name=since]").value;
+        const reply = await post("diary/injury", { kind: "illness", title: choice[1], ...(since ? { date: since } : {}) });
+        ill.hidden = true;
+        opener.setAttribute("aria-expanded", "false");
+        status.textContent = "";
+        await reload(view, ctx, state, { openId: reply.data.id, say: t("Logged: {title}.", { title: t(choice[1]) }), focus: "[data-ill-open]" });
+      } catch (error) {
+        status.classList.add("error-text");
+        status.textContent = t("Not saved: {error}", { error: error.message });
+      }
+    });
+  }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = field.value.trim();
+    if (!text) {
+      status.textContent = t("Write a few words first.");
+      field.focus();
+      return;
+    }
+    const { askChat } = await import("../chat.js");
+    status.textContent = "";
+    // The words go out first: without an AI coach (the chat shows the set-up notice) or
+    // when the send fails they stay in the field and in the kept draft.
+    if (await askChat(form.querySelector("[type=submit]"), { text })) {
+      field.value = "";
+      dropForm(KEEP, "complaint-ask");
+    }
+  });
+}
+
+function bindEntry(li, view, state) {
+  const [injuryId, day] = li.dataset.entry.split("|");
+  const say = (text) => {
+    view.querySelector("[data-log-status]").textContent = text;
+  };
+  li.querySelector("[data-entry-undo]")?.addEventListener("click", async () => {
+    try {
+      await post("diary/injury/entry", { injury_id: injuryId, date: day, action: "undo" });
+      await reload(view, { stale: () => false }, state, { say: "" });
+      say(t("Entry undone."));
+      view.querySelector("#complaints-log")?.focus();
+    } catch (error) {
+      say(t("Not saved: {error}", { error: error.message }));
+    }
+  });
+  const open = li.querySelector("[data-entry-comment-open]");
+  const form = li.querySelector("[data-entry-comment]");
+  open?.addEventListener("click", () => {
+    form.hidden = !form.hidden;
+    open.setAttribute("aria-expanded", String(!form.hidden));
+    if (!form.hidden) form.querySelector("input").focus();
+  });
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = String(new FormData(form).get("text") || "").trim();
+    if (!text) return;
+    try {
+      await post("diary/injury/entry", { injury_id: injuryId, date: day, action: "comment", text });
+      await reload(view, { stale: () => false }, state, {});
+      say(t("Comment saved."));
+    } catch (error) {
+      say(t("Not saved: {error}", { error: error.message }));
+    }
+  });
 }
 
 // The pain chart is drawn when its row opens (a closed row has no width to draw in).
@@ -279,30 +483,6 @@ function drawChart(li, state) {
   painChart(el, item, state.data.load, state.period, state.data.pain_range);
 }
 
-// Draw one complaint again from the server, open, without touching the others. One that
-// moved between now and healed redraws the page with it open.
-async function redrawItem(li, view, ctx, state, focus) {
-  const id = li.dataset.id;
-  const reply = await get("injuries", { lang: language() });
-  if (ctx.stale() || !li.isConnected) return null;
-  state.data = reply.data;
-  state.period = reply.meta.period;
-  const item = reply.data.injuries.find((i) => i.id === id);
-  const wasHealed = Boolean(li.closest(".complaints-healed"));
-  if (!item || (item.status === "resolved") !== wasHealed) {
-    await render(view, { ...ctx, openId: id, focus });
-    return itemFor(view, id);
-  }
-  const holder = document.createElement("ul");
-  holder.innerHTML = itemHtml(item, { canWrite: state.canWrite, open: true, choices: reply.data.choices, painRange: reply.data.pain_range });
-  const fresh = holder.firstElementChild;
-  li.replaceWith(fresh);
-  bindItem(fresh, view, ctx, state);
-  keepForms(fresh, KEEP, { offer: false });
-  fresh.querySelector(focus)?.focus();
-  return fresh;
-}
-
 function bindItem(li, view, ctx, state) {
   const row = li.querySelector("[data-complaint-row]");
   row.addEventListener("toggle", () => {
@@ -310,46 +490,36 @@ function bindItem(li, view, ctx, state) {
   });
   if (row.open) drawChart(li, state);
   const id = li.dataset.id;
-  const painForm = li.querySelector("[data-complaint-pain]");
-  painForm?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const status = painForm.querySelector("[data-complaint-status]");
-    const f = new FormData(painForm);
-    if (f.get("pain") === "") {
-      status.textContent = t("Choose today's pain first.");
-      painForm.querySelector("[name=pain]").focus();
-      return;
-    }
-    status.classList.remove("error-text");
-    status.textContent = t("Saving…");
-    try {
-      const reply = await post("diary/injury", {
-        injury_id: id,
-        pain: Number(f.get("pain")),
-        timing: f.get("timing"),
-        affects_movement: f.get("affects_movement") === "on",
-        note: String(f.get("note") || "").trim() || null,
-        ...patternValues(painForm),
-      });
-      dropForm(KEEP, painForm.dataset.dirtyKey);
-      const fresh = await redrawItem(li, view, ctx, state, "[data-complaint-pain] [type=submit]");
-      const said = fresh?.querySelector("[data-complaint-status]");
-      const stop = (reply.data.flags || []).find((x) => x.level === "stop");
-      if (said) said.textContent = stop ? stop.message : t("Saved.");
-    } catch (error) {
-      status.classList.add("error-text");
-      status.textContent = t("Not saved: {error}", { error: error.message });
-    }
-  });
+  const say = (text, error = false) => {
+    const status = li.querySelector("[data-complaint-status]");
+    status.classList.toggle("error-text", error);
+    status.textContent = text;
+  };
+  for (const button of li.querySelectorAll("[data-today]")) {
+    button.addEventListener("click", async () => {
+      const item = state.data.injuries.find((i) => i.id === id);
+      const kind = button.dataset.today;
+      try {
+        // The score of the last entry carries on: only the course is new.
+        await post("diary/injury", {
+          injury_id: id,
+          course: COURSE[kind],
+          ...(isNum(item?.latest_pain) ? { pain: item.latest_pain } : {}),
+        });
+        await reload(view, ctx, state, { say: t("Saved: {title}, {how} today.", { title: titleOf(item), how: t(kind) }) });
+        view.querySelector(`.complaint-item[data-id="${CSS.escape(id)}"] [data-today="${kind}"]`)?.focus();
+      } catch (error) {
+        say(t("Not saved: {error}", { error: error.message }), true);
+      }
+    });
+  }
   for (const button of li.querySelectorAll("[data-status]")) {
     button.addEventListener("click", async () => {
       try {
         await post("diary/injury", { injury_id: id, status: button.dataset.status });
-        const fresh = await redrawItem(li, view, ctx, state, "[data-status]");
-        const said = fresh?.querySelector("[data-complaint-status]");
-        if (said) said.textContent = t("Marked {status}.", { status: t(button.dataset.status) });
+        await reload(view, ctx, state, { openId: id, say: t("Marked {status}.", { status: t(button.dataset.status) }) });
       } catch (error) {
-        say(li, error);
+        say(t("Not saved: {error}", { error: error.message }), true);
       }
     });
   }
@@ -361,111 +531,9 @@ function bindItem(li, view, ctx, state) {
     try {
       await post("diary/injury", { injury_id: id, notes: text });
       dropForm(KEEP, notes.dataset.dirtyKey);
-      await redrawItem(li, view, ctx, state, "[name=notes]");
+      await reload(view, ctx, state, { openId: id, say: t("Saved."), focus: `.complaint-item[data-id="${CSS.escape(id)}"] [name=notes]` });
     } catch (error) {
-      say(li, error);
-    }
-  });
-}
-
-function say(li, error) {
-  const status = li.querySelector("[data-complaint-status]");
-  if (status) {
-    status.classList.add("error-text");
-    status.textContent = t("Not saved: {error}", { error: error.message });
-  } else {
-    li.querySelector(".gear-panel")?.insertAdjacentHTML("afterbegin", `<p class="notice error" role="alert">${esc(error.message)}</p>`);
-  }
-}
-
-function showAdd(view, open, { focus = true } = {}) {
-  const form = view.querySelector("[data-complaint-add]");
-  const opener = view.querySelector("[data-complaint-add-open]");
-  if (!form || !opener) return;
-  form.hidden = !open;
-  opener.setAttribute("aria-expanded", String(open));
-  if (open && focus) form.querySelector(".body-dot")?.focus();
-}
-
-function bindAdd(view, ctx, state) {
-  const form = view.querySelector("[data-complaint-add]");
-  const opener = view.querySelector("[data-complaint-add-open]");
-  if (!form || !opener) return;
-  const status = form.querySelector("[data-complaint-add-status]");
-  const partSelect = form.querySelector("[name=body_part]");
-  const sideSelect = form.querySelector("[name=side]");
-  const range = form.querySelector("[name=pain]");
-  opener.addEventListener("click", () => showAdd(view, form.hidden));
-  const cancel = () => {
-    form.reset();
-    range.dispatchEvent(new Event("input"));
-    showSelection();
-    dropForm(KEEP, "complaint-add");
-    showAdd(view, false);
-    opener.focus();
-  };
-  form.querySelector("[data-complaint-add-cancel]").addEventListener("click", cancel);
-  form.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") cancel();
-  });
-  const showSelection = () => {
-    for (const dot of form.querySelectorAll(".body-dot")) {
-      dot.classList.toggle("selected", dot.dataset.part === partSelect.value && (dot.dataset.side || "none") === sideSelect.value);
-    }
-  };
-  const pick = (part, side) => {
-    partSelect.value = part;
-    sideSelect.value = side || "none";
-    const open = state.data.injuries.find((i) => i.status !== "resolved" && i.body_part === part && i.side === sideSelect.value);
-    if (open) form.querySelector("[name=kind]").value = open.kind;
-    partSelect.dispatchEvent(new Event("change", { bubbles: true }));
-  };
-  for (const dot of form.querySelectorAll(".body-dot")) {
-    dot.addEventListener("click", () => pick(dot.dataset.part, dot.dataset.side));
-    dot.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        pick(dot.dataset.part, dot.dataset.side);
-      }
-    });
-  }
-  partSelect.addEventListener("change", showSelection);
-  sideSelect.addEventListener("change", showSelection);
-  range.addEventListener("input", () => {
-    form.querySelector(".pain-value").textContent = `${range.value}/10`;
-  });
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    status.classList.remove("error-text");
-    const f = new FormData(form);
-    if (!f.get("body_part")) {
-      status.textContent = t("Choose where it hurts on the map or in the list.");
-      partSelect.focus();
-      return;
-    }
-    status.textContent = t("Saving…");
-    try {
-      const reply = await post("diary/injury", {
-        body_part: f.get("body_part"),
-        side: f.get("side"),
-        pain: Number(f.get("pain")),
-        timing: f.get("timing"),
-        kind: f.get("kind"),
-        date: f.get("date"),
-        affects_movement: f.get("affects_movement") === "on",
-        note: String(f.get("note") || "").trim() || null,
-        ...patternValues(form),
-      });
-      dropForm(KEEP, "complaint-add");
-      markClean("complaint-add");
-      await render(view, { ...ctx, openId: reply.data.id });
-      const fresh = itemFor(view, reply.data.id);
-      const said = fresh?.querySelector("[data-complaint-status]");
-      const stop = (reply.data.flags || []).find((x) => x.level === "stop");
-      if (said) said.textContent = stop ? stop.message : t("Logged: {title}, {n}/10.", { title: complaintTitle(reply.data), n: f.get("pain") });
-    } catch (error) {
-      status.classList.add("error-text");
-      status.textContent = t("Not saved: {error}", { error: error.message });
+      say(t("Not saved: {error}", { error: error.message }), true);
     }
   });
 }

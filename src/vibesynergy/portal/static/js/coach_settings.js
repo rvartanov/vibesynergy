@@ -6,6 +6,7 @@
 import { get, post } from "./api.js";
 import { esc } from "./format.js";
 import { N, t } from "./i18n.js";
+import { profileCard } from "./coach_profile.js";
 import { bindAutosave } from "./settings_autosave.js";
 
 const CHOICES = {
@@ -13,8 +14,9 @@ const CHOICES = {
   detail: [["concise", N("Concise")], ["standard", N("Standard")], ["detailed", N("Detailed")]],
   tone: [["direct", N("Direct")], ["supportive", N("Supportive")]],
 };
-const STYLE = ["language", "detail", "tone"];
-const LABELS = { language: N("Advice language"), detail: N("Explanation detail"), tone: N("Feedback style") };
+// Feedback style (tone) is part of the AI coach's profile now (#468); the stored value stays.
+const STYLE = ["language", "detail"];
+const LABELS = { language: N("Advice language"), detail: N("Explanation detail") };
 const CONSTRAINT_KINDS = [
   ["availability", N("Availability")],
   ["preference", N("Preference")],
@@ -81,6 +83,7 @@ function draw(el, stale, data) {
   const p = { ...data.catalogue.policy_defaults, ...(data.policy.active?.payload || {}) };
   const constraints = data.context.active?.payload?.constraints || [];
   el.innerHTML = `
+    <section class="card" data-coach-profile></section>
     <section class="card" data-coach-kind="policy" aria-labelledby="coach-style">
       <h2 id="coach-style">${t("How your AI coach talks to you")}</h2>
       <p class="sub">${t("Your AI coach reads this before giving advice. Your training plan and its rules stay with your AI coach and in VibeSynergy's plan.")}</p>
@@ -108,10 +111,16 @@ function draw(el, stale, data) {
       : "";
   };
   showConflicts(data.policy.active?.conflicts || []);
+  // The other policy fields (tone, profile, humour, strictness) stay as they are stored.
   const policyPayload = () => ({
+    ...p,
     ...Object.fromEntries(STYLE.map((key) => [key, policy.querySelector(`[name="${key}"]`).value])),
     instructions: policy.querySelector('[name="instructions"]').value,
   });
+  profileCard(el.querySelector("[data-coach-profile]"), stale, (version, payload) => {
+    policyVersion = version;
+    Object.assign(p, payload);
+  }).catch(() => {});
   const policySave = bindAutosave(policy, {
     statusEl: policy.querySelector("[data-status]"),
     save: async () => {

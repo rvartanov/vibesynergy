@@ -34,7 +34,6 @@ const PAGE_LOADERS = {
   diary: () => import("./pages/diary.js"),
   recovery: () => import("./pages/recovery.js"),
   injuries: () => import("./pages/injuries.js"),
-  sleep: () => import("./pages/sleep.js"),
   body: () => import("./pages/body.js"),
   correlations: () => import("./pages/correlations.js"),
   sql: () => import("./pages/sql.js"),
@@ -44,7 +43,7 @@ const PAGE_LOADERS = {
   history: () => import("./pages/history.js"),
 };
 const CHART_PAGES = new Set([
-  "dashboard", "metrics", "sleep", "sql", "planning", "activity", "body", "correlations",
+  "dashboard", "metrics", "sql", "planning", "activity", "body", "correlations",
   "recovery", "injuries", "zones",
 ]);
 let chartsLoaded = false;
@@ -264,6 +263,8 @@ function shareAllows(name, args = []) {
   if (page === "diary") return sharedPages.has("diary");
   // Health → Complaints took in the diary's complaints (#247).
   if (page === "injuries") return sharedPages.has("injuries") || sharedPages.has("diary");
+  // Health → Recovery & sleep (#462) took in the Sleep page.
+  if (page === "recovery") return sharedPages.has("recovery") || sharedPages.has("sleep");
   // The start page shows the sections a link allows (its old pages: day, diary, calendar).
   if (page === "dashboard") return START_PAGES.some((id) => sharedPages.has(id));
   return sharedPages.has(page);

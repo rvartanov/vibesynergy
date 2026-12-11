@@ -50,7 +50,6 @@ UNGROUPED = {
     "pages/data.js": 1,  # one table per source: the athlete compares the sync state of two
     # sources side by side
     # Built by another change (limits and complaints), converted there.
-    "pages/injuries.js": 2,
     "pages/limits.js": 1,
 }
 
