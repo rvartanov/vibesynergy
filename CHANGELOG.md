@@ -52,6 +52,7 @@ The short "What changed" the portal shows after an update is in
 - Plan bars: in a week with only a distance goal, switching to Time (or reloading with Time kept) now keeps the bars list and the Time / Distance switch and says there is no time goal, instead of leaving old bars or hiding both. A finished week with a distance goal but no distances per session no longer reads "on schedule" with nothing done: the goal is what should have been done (mid-week there is simply no expectation yet).
 - Quick add: a weigh-in or blood pressure reading entered for an earlier time no longer replaces a later reading of the same day, and a done activity entered today without a time no longer fails as "in the future" when it is still morning (it starts now).
 - Settings → Account: a wrong current password in the password-change form shows its error again instead of failing silently (#537).
+- The Deploy workflow no longer prints the server's output in the public Actions log: it shows only "deploy <sha> start", "backup ok" and "deploy <sha> done, login <code>", or "deploy failed (exit N); details are in the server log" (#536).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
