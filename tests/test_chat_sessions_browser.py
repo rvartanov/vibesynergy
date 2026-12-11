@@ -58,6 +58,16 @@ def _page(playwright, chrome, base):
     return browser, page, errors
 
 
+def _titles_become(page, rt, titles: list[str]) -> None:
+    """The list shows the row before the request of Undo or Restore has been stored: wait
+    for the stored sessions instead of asserting at once."""
+    for _ in range(100):
+        if [s["title"] for s in chat_q.sessions(rt.engine)] == titles:
+            return
+        page.wait_for_timeout(100)
+    assert [s["title"] for s in chat_q.sessions(rt.engine)] == titles
+
+
 def test_a_conversation_is_started_answered_and_archived(rt, monkeypatch) -> None:
     chrome = require_browser()
     from playwright.sync_api import sync_playwright
@@ -123,7 +133,7 @@ def test_a_conversation_is_started_answered_and_archived(rt, monkeypatch) -> Non
         assert chat_q.sessions(rt.engine) == []
         page.locator("[data-chats-undo]").click()
         page.locator("[data-chats-item] a").wait_for(timeout=10000)
-        assert [s["title"] for s in chat_q.sessions(rt.engine)] == ["Zwemtechniek"]
+        _titles_become(page, rt, ["Zwemtechniek"])
         page.locator("[data-chats-item] a").click()
         page.locator(".chats-menu > summary").click()
         page.locator("[data-chats-toggle]").click()
@@ -131,7 +141,7 @@ def test_a_conversation_is_started_answered_and_archived(rt, monkeypatch) -> Non
         page.locator("details[name=chats-aside] summary").click()
         page.locator("[data-chats-restore]").click()
         page.locator("[data-chats-item] a").wait_for(timeout=10000)
-        assert [s["title"] for s in chat_q.sessions(rt.engine)] == ["Zwemtechniek"]
+        _titles_become(page, rt, ["Zwemtechniek"])
         assert page.evaluate(SIDEWAYS) <= 0
         assert run_axe(page) == []
 
