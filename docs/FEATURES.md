@@ -262,8 +262,9 @@ Details: [SOURCES.md](SOURCES.md).
   base and gear.
 - **Waiting for you** (the bell): proposals only you decide on (**Your decision**), and **Notices** about what went wrong or needs attention,
   including the warnings that appeared at the top of the screen in the last day, also after
-  you closed them there. Under the notices: **What changed in VibeSynergy**, per version
-  (#140).
+  you closed them there. Newest first; an item with a moment shows it (weekday, date and
+  24-hour time) and a quiet icon named "New" when it arrived after you last opened the page.
+  Under the notices: **What changed in VibeSynergy**, per version (#140).
 
 ## Training
 

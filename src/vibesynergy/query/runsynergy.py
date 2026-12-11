@@ -181,6 +181,7 @@ def message_notices(engine: Engine, today: date) -> list[dict[str, Any]]:
         {
             "kind": "runsynergy_message",
             "date": m["date"],
+            "at": m["at"],
             "club": m["club"],
             "from": m["from"],
             "thread": m["thread"],

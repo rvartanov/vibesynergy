@@ -13,6 +13,34 @@ import { screenAlerts } from "../screen_alerts.js";
 import { sportLabel } from "../symbols.js";
 import { missingText } from "../garmin_watch.js";
 
+// When the page was last opened (set per render): what arrived later is new.
+let seenAt = null;
+
+const whenOf = (item) => item.at || item.since || null;
+const momentOf = (item) => Date.parse(whenOf(item) || "");
+
+/** Newest first; what has no moment keeps its order, after the rest. */
+export function newestFirst(items) {
+  return items
+    .map((item, index) => ({ item, index, moment: momentOf(item) }))
+    .sort((a, b) => {
+      const x = Number.isNaN(a.moment), y = Number.isNaN(b.moment);
+      if (x || y) return x === y ? a.index - b.index : x ? 1 : -1;
+      return b.moment - a.moment || a.index - b.index;
+    })
+    .map(({ item }) => item);
+}
+
+/** A quiet icon with a name for what arrived since the page was last opened, and the moment
+ * it arrived (#511); nothing for an item that has no moment. */
+export function stampHtml(item, seen = seenAt) {
+  const moment = momentOf(item);
+  if (Number.isNaN(moment)) return "";
+  const unread = !seen || moment > Date.parse(seen);
+  const icon = unread ? `<span class="inbox-new" role="img" aria-label="${esc(t("New"))}" title="${esc(t("New"))}">●</span>` : "";
+  return `${icon}<time class="sub inbox-when" datetime="${esc(whenOf(item))}">${esc(dayDateTime(whenOf(item)))}</time>`;
+}
+
 const KB_KINDS = { article: N("article"), rule: N("rule"), source: N("source") };
 const sport = (change) => (change.sport ? ` (${sportLabel(change.sport)})` : "");
 
@@ -84,7 +112,7 @@ function chatChangeHtml(item) {
     : item.undo_available
       ? `<button class="btn" type="button" data-chat-undo="${esc(String(item.id))}">${esc(t("Undo"))}</button>`
       : `<span class="sub">${esc(t(item.undo_why || ""))}</span>`;
-  return `<li data-chat-change="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>
+  return `<li data-chat-change="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>${stampHtml(item)}
     <span>${esc(planChangeText(item.change))}</span>
     <p class="sub">${esc(t("Agreed in the chat with {name}: “{words}”", { name, words: item.confirmation || "" }))} ${esc(item.why || "")}</p>
     <p class="actions">${undo} <span class="sub" data-chat-status role="status"></span></p></li>`;
@@ -97,7 +125,7 @@ function proposalHtml(item) {
   const text = item.change?.text
     ? `<details name="inbox-proposals"><summary>${esc(t("What it would say"))} ${summarySpan(shortText(item.change.text))}</summary><p class="sub proposal-text">${esc(item.change.text)}</p></details>`
     : "";
-  return `<li data-plan-proposal="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>
+  return `<li data-plan-proposal="${esc(String(item.id))}"><span class="chip planned">${esc(t("Plan"))}</span>${stampHtml(item)}
     <span>${esc(planChangeText(item.change))}</span>
     <p class="sub">${esc(who)} ${esc(item.why || "")}</p>${text}
     <p class="actions"><button class="btn primary" type="button" data-proposal-approve="${esc(String(item.id))}">${esc(t("Approve and carry out"))}</button>
@@ -138,12 +166,12 @@ function decisionHtml(item) {
     const diff = lines.length
       ? `<details name="inbox-proposals" data-kb-diff><summary>${esc(t("What changes"))} ${summarySpan(t("{n} lines", { n: lines.length }))}</summary>${linesHtml(lines)}</details>`
       : "";
-    return `<li><span class="chip info">${esc(t("Knowledge base"))}</span>
+    return `<li><span class="chip info">${esc(t("Knowledge base"))}</span>${stampHtml(item)}
       <a href="${esc(item.link)}">${esc(t("Change to the {what} {target}", { what, target: item.target || "" }))}</a>
       ${item.why ? `<p class="sub">${esc(item.why)}</p>` : ""}${diff}</li>`;
   }
   const value = `${number(item.value, item.value % 1 ? 1 : 0)} ${item.unit || ""}`.trim();
-  return `<li><span class="chip planned">${esc(t("Thresholds"))}</span>
+  return `<li><span class="chip planned">${esc(t("Thresholds"))}</span>${stampHtml(item)}
     <a href="${esc(item.link)}">${esc(t("New value for {sport}: {metric} {value}", { sport: sportLabel(item.sport), metric: item.metric, value }))}</a></li>`;
 }
 
@@ -198,14 +226,14 @@ function conflictHtml(item) {
     ? `<p class="actions"><button class="btn primary" type="button" data-conflict-resume="${esc(item.mirror)}">${esc(t("The other app is stopped: put my plan back"))}</button>
       <span class="sub" data-conflict-status role="status"></span></p>`
     : "";
-  return `<li data-plan-conflict="${esc(item.mirror)}"><span class="chip warning">${esc(t("Plan"))}</span>
+  return `<li data-plan-conflict="${esc(item.mirror)}"><span class="chip warning">${esc(t("Plan"))}</span>${stampHtml(item)}
     <span>${esc(conflictText(item))}</span> <a href="${esc(item.link)}">${esc(t("Open your plan"))}</a>${resume}</li>`;
 }
 
 // A message from the group coach or the group in RunSynergy (#166): read only, private.
 function messageHtml(n) {
   const head = t("{from} in {club}, {day}", { from: n.from || "RunSynergy", club: n.club || "RunSynergy", day: n.date ? longDate(n.date) : "" });
-  return `<li data-runsynergy-message><span class="chip info">RunSynergy</span> <span>${esc(head)}</span>
+  return `<li data-runsynergy-message><span class="chip info">RunSynergy</span>${stampHtml(n)} <span>${esc(head)}</span>
     <p class="sub">${esc(n.text || "")}</p></li>`;
 }
 
@@ -213,7 +241,7 @@ function noticeHtml(n) {
   if (n.kind === "runsynergy_message") return messageHtml(n);
   if (n.kind === "plan_conflict") return conflictHtml(n);
   if (n.kind === "plan_chat_change") return chatChangeHtml(n);
-  return `<li${n.advice ? " data-advice-notice" : ""}><span class="chip ${n.advice ? "info" : "warning"}">${esc(n.advice ? t("Advice") : t("Notice"))}</span> <a href="${esc(n.link)}">${esc(noticeText(n))}</a></li>`;
+  return `<li${n.advice ? " data-advice-notice" : ""}><span class="chip ${n.advice ? "info" : "warning"}">${esc(n.advice ? t("Advice") : t("Notice"))}</span>${stampHtml(n)} <a href="${esc(n.link)}">${esc(noticeText(n))}</a></li>`;
 }
 
 // An alert that ended in the last week stays visible: what it was, when it started and when
@@ -226,15 +254,19 @@ function resolvedHtml(item) {
     <span class="sub">${esc(item.text)} ${esc(started)}${esc(t("Ended {when}", { when: dayDateTime(item.ended) }))} · ${esc(how)}</span></li>`;
 }
 
-export async function render(view, { stale }) {
+export async function render(view, { stale, baseline }) {
   document.title = `${t("Waiting for you")} · VibeSynergy`;
   const [{ data }, alerts] = await Promise.all([get("inbox"), get("alerts").catch(() => null)]);
   if (stale()) return;
-  const decisions = data.decisions || [];
+  // The moment of the first load of this visit stays the baseline when the page redraws after
+  // a decision, so what was new stays marked until you leave.
+  const first = baseline === undefined;
+  seenAt = first ? data.seen_at || null : baseline;
+  const decisions = newestFirst(data.decisions || []);
   const resolved = alerts?.data?.resolved || [];
   // A plan conflict has its own line with the confirmation (#110): not twice.
   // A plan conflict and a group training have their own line here: not twice.
-  const notices = [...(data.notices || []), ...screenAlerts(alerts?.data).filter((a) => !["plan_conflict", "group_training"].includes(a.alertKind))];
+  const notices = newestFirst([...(data.notices || []), ...screenAlerts(alerts?.data).filter((a) => !["plan_conflict", "group_training"].includes(a.alertKind))]);
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Waiting for you"))}</h1>
       <p class="sub">${esc(t("Proposals only you can take or leave, then notices about what went wrong or needs attention. Each one opens where you handle it."))}</p></div></div>
     <section class="card" aria-labelledby="inbox-decisions"><h2 id="inbox-decisions">${esc(t("Your decision ({n})", { n: decisions.length }))}</h2>
@@ -253,7 +285,7 @@ export async function render(view, { stale }) {
       try {
         await post(`plan_proposals/${row.dataset.planProposal}/${decision}`, {});
         if (stale()) return;
-        await render(view, { stale });
+        await render(view, { stale, baseline: seenAt });
       } catch (error) {
         if (stale() || !row.isConnected) return;
         status.textContent = t(error.message);
@@ -270,7 +302,7 @@ export async function render(view, { stale }) {
       try {
         await post(`plan_chat_changes/${button.dataset.chatUndo}/undo`, {});
         if (stale()) return;
-        await render(view, { stale });
+        await render(view, { stale, baseline: seenAt });
       } catch (error) {
         if (stale() || !row.isConnected) return;
         status.textContent = t(error.message);
@@ -291,6 +323,8 @@ export async function render(view, { stale }) {
     wanted.scrollIntoView({ block: "center" });
     wanted.focus({ preventScroll: true });
   }
+  // Opened: what arrived until now is no longer new the next time (a failure changes nothing).
+  if (first) post("inbox/seen", {}).catch(() => {});
   view.querySelectorAll("[data-proposal-approve]").forEach((b) => decide(b, "approve"));
   view.querySelectorAll("[data-proposal-reject]").forEach((b) => decide(b, "reject"));
   bindGroupTrainings(view);
@@ -303,7 +337,7 @@ export async function render(view, { stale }) {
       try {
         await post(`plan_conflict/${button.dataset.conflictResume}/resume`, {});
         if (stale()) return;
-        await render(view, { stale });
+        await render(view, { stale, baseline: seenAt });
       } catch (error) {
         if (stale() || !row.isConnected) return;
         status.textContent = t(error.message);
