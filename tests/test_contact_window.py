@@ -166,10 +166,12 @@ def _entry(rt, *, rules, safety=RED, day=None) -> dict:
 
 def test_the_urgent_safety_exception(window, clock) -> None:
     today = date(2026, 11, 2)
-    for rule in ("sick", "red_flag_note", "pain_7", "affects_movement"):
+    for rule in ("sick", "red_flag_note", "affects_movement", "pain_worsening"):
         assert contact.urgent(window, _entry(window, rules=[rule]), today), rule
     # A red day from measurements alone waits; so does tomorrow's advice and a milder one.
     assert not contact.urgent(window, _entry(window, rules=["hrv_rhr"]), today)
+    # A pain score is a signal the AI coach weighs; it is not urgent on its own.
+    assert not contact.urgent(window, _entry(window, rules=["pain_7"]), today)
     assert not contact.urgent(window, _entry(window, rules=["sick"]), today + timedelta(days=1))
     amber = {"level": "flag", "colour": "amber", "reasons": ["Pijn 4 van 10."]}
     assert not contact.urgent(window, _entry(window, rules=["sick"], safety=amber), today)

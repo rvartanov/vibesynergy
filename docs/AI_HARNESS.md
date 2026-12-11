@@ -211,9 +211,9 @@ channels, and the delivery code enforces it for what VibeSynergy sends
   the morning run: it runs at its time, the advice is on the page, and its notice waits.
 - **Urgent safety exception** (decision #119): today's daily advice (the athlete's local
   date) at safety level `refuse` because of a hard rule his own report set off (illness, a
-  red-flag note, high pain that rests the whole day, an injury that changes how he moves;
-  `safety_floor.HARD_RULES` in `meta.harness.rules_floor`) goes out at once. A complaint
-  that rests only some sports (`pain_scoped`, #328) is no red day and waits. He logged it
+  red-flag note, an injury that changes how he moves, a complaint getting worse;
+  `safety_floor.HARD_RULES` in `meta.harness.rules_floor`) goes out at once. High pain scores (`pain_7`, `pain_scoped`, #328) are signals the AI coach weighs and
+  are not urgent on their own. He logged it
   himself, so he is awake, and an early session must not wait. A red day from measurements
   alone (HRV and resting heart rate, deep fatigue), an advice for tomorrow and every other
   message wait.
