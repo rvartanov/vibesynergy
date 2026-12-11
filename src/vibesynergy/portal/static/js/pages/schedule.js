@@ -29,6 +29,7 @@ import { bindSessionEdits, skippedHtml } from "../session_edit.js";
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
 import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
 import { bindWeekView, carriersOn, loadWeek, planItemId, weekBarHtml } from "../week_view.js";
+import { planBarsHtml, barsKeyHtml, sportsWithPlan } from "../plan_bars.js";
 import { bindDaySwipe, dayViewHtml, loadDay, nowMinutes } from "../day_view.js";
 import { kindIcon } from "../calendar_icons.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
@@ -79,6 +80,13 @@ function monthOf(day) {
   const first = `${day.slice(0, 7)}-01`;
   const d = parseDay(first);
   return { start: first, end: isoDay(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))) };
+}
+
+// The Mondays of the weeks that touch `span`.
+function weeksIn({ start, end }) {
+  const out = [];
+  for (let w = monday(start); w <= end; w = addDays(w, 7)) out.push(w);
+  return out;
 }
 
 function rangeFor(view, anchor) {
@@ -154,38 +162,44 @@ function cellHtml(day, { today, month, selected, races, events }) {
     <span class="sched-bars">${shown}${more}</span></button>`;
 }
 
-// The week's totals below the month grid, with the week's note.
+// The week below the month grid: its title, load and activity count, and plan against done as
+// the same bars as the week view (plan_bars.js, compact), filled in when the week's progress
+// has arrived. Without a plan there are no bars, so the time done stays as a figure.
 function weekSummaryHtml(start, data) {
   const s = data.week_summary?.[start];
   const week = data.weeks.find((w) => w.start === start);
-  const days = data.days.filter((d) => d.date >= start && d.date <= addDays(start, 6));
-  const target = (week?.targets || []).reduce((sum, x) => sum + (isNum(x.time_s) ? x.time_s : 0), 0);
-  const planned = days.flatMap((d) => d.planned).reduce((sum, p) => sum + (isNum(p.planned_s) ? p.planned_s : 0), 0);
-  const goal = target || planned;
   const facts = [
-    [t("Time"), hoursMinutes(s?.time_s || 0) + (goal ? ` / ${hoursMinutes(goal)}` : "")],
+    [t("Time"), hoursMinutes(s?.time_s || 0), "data-sched-time"],
     // Unknown load (no power, pace or heart rate to count it from) is a dash, never a zero.
-    [t("Load"), isNum(s?.load) ? number(s.load) : "—"],
-    [t("Activities"), number(s?.count || 0)],
+    [t("Load"), isNum(s?.load) ? number(s.load) : "—", ""],
+    [t("Activities"), number(s?.count || 0), ""],
   ];
-  // Per discipline: done, and what is planned or the week's target.
-  const plan = data.week_planned?.[start] || {};
-  const families = [...new Set([...Object.keys(s?.sports || {}), ...Object.keys(plan)])];
-  const sports = families.map((fam) => {
-    const x = (s?.sports || {})[fam] || { time_s: 0, distance_m: 0 };
-    const p = plan[fam];
-    const goal = p ? (isNum(p.target_s) ? p.target_s : p.time_s) : 0;
-    const time = hoursMinutes(x.time_s) + (goal ? ` / ${hoursMinutes(goal)}` : "");
-    const distText = p?.distance_m
-      ? t("{done} of {planned} planned", { done: km(x.distance_m || 0), planned: km(p.distance_m) })
-      : x.distance_m ? km(x.distance_m) : "";
-    return `<li data-sport="${esc(sportKey(fam))}"><span class="sport-icon">${sportIcon(sportKey(fam))}</span>${esc(sportLabel(fam))} ${esc(time)}${distText ? ` · ${esc(distText)}` : ""}</li>`;
-  }).join("");
   return `<section class="card sched-summary" aria-labelledby="sched-week-title">
     <h2 id="sched-week-title">${esc(week?.title || t("Week of {date}", { date: longDate(start) }))}</h2>
-    <dl class="sched-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
-    ${sports ? `<ul class="plain sched-sports">${sports}</ul>` : ""}
+    <dl class="sched-facts">${facts.map(([k, v, mark]) => `<div ${mark}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+    <div class="sched-bars-week" data-sched-bars></div>
     ${week?.note ? `<details class="collapsible sched-note"><summary>${esc(t("Week note"))}</summary><div class="plan-note">${richTextHtml(week.note)}</div></details>` : ""}</section>`;
+}
+
+// A week's plan against done, fetched once per week and kept while the page is drawn.
+function progressLoader() {
+  const seen = new Map();
+  return (start) => {
+    if (!seen.has(start)) seen.set(start, get("schedule/progress", { week: start }).then((r) => r.data, () => null));
+    return seen.get(start);
+  };
+}
+
+// Put the bars into the summary of `start` once its progress is there (and still on show).
+async function fillWeekBars(root, start, load) {
+  const progress = await load(start);
+  const slot = root.querySelector("[data-sched-bars]");
+  if (!slot || !root.querySelector(".sched-summary") || slot.dataset.week === start) return;
+  if (slot.closest("[data-sched-week]")?.dataset.start !== start) return;
+  const html = planBarsHtml(progress, { compact: true });
+  slot.dataset.week = start;
+  slot.innerHTML = html;
+  if (html) slot.closest(".sched-summary").querySelector("[data-sched-time]")?.remove();
 }
 
 function statsLine(x) {
@@ -329,7 +343,7 @@ function gridHtml(data, { month, today, selected, title }) {
 
 // The days of `root`'s grid: tap or arrow to a day, and the week's totals and the day's panel
 // show below it. The day goes into the address (`href(day)`) so a reload keeps it.
-function bindDays(root, { data, weather, meta, selected, href }) {
+function bindDays(root, { data, weather, meta, selected, href, load }) {
   const buttons = [...root.querySelectorAll(".sched-cell")];
   const show = (date, { focus = false } = {}) => {
     selected = date;
@@ -339,7 +353,13 @@ function bindDays(root, { data, weather, meta, selected, href }) {
       b.tabIndex = on ? 0 : -1;
       if (on && focus) b.focus();
     }
-    root.querySelector("[data-sched-week]").innerHTML = weekSummaryHtml(monday(date), data);
+    const host = root.querySelector("[data-sched-week]");
+    const start = monday(date);
+    if (host.dataset.start !== start) {
+      host.dataset.start = start;
+      host.innerHTML = weekSummaryHtml(start, data);
+      fillWeekBars(root, start, load);
+    }
     root.querySelector("[data-sched-day]").innerHTML = dayPanelHtml(data.days.find((d) => d.date === date), { data, weather, canEdit: !meta?.data?.share });
     history.replaceState(null, "", href(date));
     fillActivityWeather(root, date);
@@ -415,19 +435,26 @@ function pickedDay(day, today, span) {
   return today.slice(0, span) === day.slice(0, span) ? today : day;
 }
 
+// One week's bars in the month's Overview: the same bars as the week view, compact, named by
+// the week; the key line is once above the list.
+function weekBarsHtml(start, progress) {
+  return planBarsHtml(progress?.get(start), { compact: true, key: false, label: t("Plan against done, week of {date}", { date: longDate(start) }) });
+}
+
 // The list (Overview, #424): every day of the span below each other, each with what it holds.
-function listHtml(data, { start, end, today, canEdit, title, planWeeks = null }) {
+function listHtml(data, { start, end, today, canEdit, title, planWeeks = null, progress = null }) {
   const days = data.days.filter((d) => d.date >= start && d.date <= end).map((day) => {
     const current = day.date === today ? ' aria-current="date"' : "";
     const rest = isRest(day, data);
     // The month's Overview: the week's bar where each week starts (and on the first day).
     const first = monday(day.date);
-    const bar = planWeeks && (day.date === first || day.date === start) ? weekBarHtml(first, data, planWeeks.find((w) => w.start === first), { always: true }) : "";
+    const bar = planWeeks && (day.date === first || day.date === start) ? weekBarHtml(first, data, planWeeks.find((w) => w.start === first), { always: true }) + weekBarsHtml(first, progress) : "";
     return `${bar ? `<li class="sched-list-week">${bar}</li>` : ""}<li class="card sched-list-day${day.date === today ? " is-today" : ""}${rest ? " is-rest" : ""}" data-day="${day.date}"${current}>
       <h2 class="sched-list-date" tabindex="-1"><a href="#/dashboard/${day.date}">${esc(longDate(day.date))}</a>${day.date === today ? ` <span class="chip planned">${esc(t("Today"))}</span>` : ""}</h2>
       ${dayBodyHtml(day, { data, canEdit })}</li>`;
   }).join("");
-  return `<ol class="plain sched-day-list" aria-label="${esc(title)}" data-sched-list>${days}</ol>`;
+  const key = progress && [...progress.values()].some((p) => sportsWithPlan(p).length) ? `<div class="sched-day-key">${barsKeyHtml()}</div>` : "";
+  return `${key}<ol class="plain sched-day-list" aria-label="${esc(title)}" data-sched-list>${days}</ol>`;
 }
 
 // Scroll a day of the list into view at once (rule 5: not smooth) and put the focus on it.
@@ -454,13 +481,17 @@ export async function render(view, { query, meta, stale }) {
   const isDay = mode === "day";
   const monthly = mode === "month";
   // The week is the week view (#424 phase c), the same as the "This week" tile on Today.
-  const [weekData, monthData, weather, planning, dayData] = await Promise.all([
+  const load = progressLoader();
+  const listWeeks = monthly && list ? weeksIn(span) : [];
+  const [weekData, monthData, weather, planning, dayData, listProgress] = await Promise.all([
     week ? loadWeek(anchor) : null,
     monthly ? get("schedule", span).then((r) => r.data) : null,
     monthly ? get("weather").then((r) => r.data, () => null) : null,
     // The month's Overview: the plan's week number, phase and kind per week.
     monthly && list ? get("planning", { week: monday(anchor) }).then((r) => r.data, () => null) : null,
     isDay ? loadDay(anchor) : null,
+    // Plan against done: the week under the grid, or each week of the month's Overview.
+    monthly ? Promise.all((list ? listWeeks : [monday(anchor)]).map(async (w) => [w, await load(w)])).then((rows) => new Map(rows)) : null,
   ]);
   if (stale()) return;
   const month = monthly ? anchor.slice(0, 7) : null;
@@ -475,7 +506,7 @@ export async function render(view, { query, meta, stale }) {
     : week
     ? `<div data-week-host></div>`
     : list
-      ? listHtml(monthData, { ...span, today, canEdit: !share, title, planWeeks: planning?.plan?.weeks || [] })
+      ? listHtml(monthData, { ...span, today, canEdit: !share, title, planWeeks: planning?.plan?.weeks || [], progress: listProgress })
       : gridHtml(monthData, { month, today, selected: anchor, title });
   view.innerHTML = `<div class="page-head"><div><h1>${esc(t("Calendar"))}</h1><p class="sub">${esc(title)}${list ? ` · ${esc(t("Overview"))}` : ""}</p></div></div>
     ${navHtml({ mode, list, anchor, prev, next, today, href, label: isDay ? `${weekday(anchor)} ${userDate(anchor)}` : monthYear(anchor, "long") })}
@@ -521,7 +552,7 @@ export async function render(view, { query, meta, stale }) {
     return;
   }
   if (!list) {
-    bindDays(view, { data: monthData, weather, meta, selected: anchor, href });
+    bindDays(view, { data: monthData, weather, meta, selected: anchor, href, load });
     return;
   }
   bindSessionEdits(view.querySelector("[data-sched-list]"), {
