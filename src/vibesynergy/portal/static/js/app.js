@@ -88,6 +88,21 @@ new ResizeObserver(scheduleScrollableTables).observe(view);
 window.addEventListener("resize", scheduleScrollableTables);
 const header = document.querySelector("header.top");
 const nav = header.querySelector("nav.homes");
+// On a phone the homes are a bar fixed to the bottom edge. A fixed element inside the sticky
+// header scrolls along with it in some mobile browsers (the header is its own layer there), so
+// at phone width the one nav element lives at the end of the body, outside the header, and goes
+// back to its place in the header on a wider screen. Keep the query equal to the one in design.css.
+{
+  const anchor = document.createComment("homes");
+  nav.before(anchor);
+  const phone = window.matchMedia("(max-width: 600px)");
+  const place = () => {
+    if (phone.matches) document.body.append(nav);
+    else anchor.after(nav);
+  };
+  place();
+  phone.addEventListener("change", place);
+}
 const tabsNav = document.querySelector("nav.home-tabs");
 const more = header.querySelector(".more");
 const moreToggle = more.querySelector(".more-toggle");

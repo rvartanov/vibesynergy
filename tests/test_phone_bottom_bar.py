@@ -154,3 +154,59 @@ def test_the_bottom_bar_stays_at_the_bottom(runtime) -> None:
                 _at_bottom(page, "metrics, a long metric name")
         assert not errors, errors
         browser.close()
+
+
+def test_the_bottom_bar_is_outside_the_sticky_header_and_follows_a_scroll(runtime) -> None:
+    """A fixed bar inside the sticky header scrolls along with it in some mobile browsers
+    (#509): on a phone the nav sits outside the header and stays on the bottom edge while a
+    long page scrolls; on a wide screen it is back in the header."""
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    _seed(runtime)
+    prefs.save(runtime.settings.data_dir, {"language": "en"})
+    in_header = "() => !!document.querySelector('header.top nav.homes')"
+    with portal_server(create_portal_app(runtime)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        page = context.new_page()
+        page.goto(f"{base}/#/dashboard")
+        page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+        page.wait_for_load_state("networkidle")
+        assert not page.evaluate(in_header)
+        assert page.locator("nav.homes").get_attribute("aria-label")
+        page.evaluate(
+            """() => { const s = document.createElement('div');
+                       s.style.height = '4000px'; s.id = 'tall';
+                       document.querySelector('#view').append(s); }"""
+        )
+        last = page.evaluate("() => document.documentElement.scrollHeight")
+        assert last > 3 * PHONE["height"]
+        for y in (0, 300, 1500, last):
+            page.evaluate(f"() => scrollTo(0, {y})")
+            page.wait_for_timeout(100)
+            box = page.evaluate(
+                """() => { const r = document.querySelector('nav.homes').getBoundingClientRect();
+                           return {bottom: Math.round(r.bottom), y: scrollY,
+                                   screen: Math.round(visualViewport.height)}; }"""
+            )
+            assert box["bottom"] == box["screen"] == PHONE["height"], (y, box)
+        # The last content is never covered by the bar.
+        page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
+        content_bottom = page.evaluate(
+            "() => document.querySelector('footer.foot').getBoundingClientRect().bottom"
+        )
+        bar_top = page.evaluate(
+            "() => document.querySelector('nav.homes').getBoundingClientRect().top"
+        )
+        assert content_bottom <= bar_top + 1, (content_bottom, bar_top)
+        # Wider than a phone, the nav goes back into the header; narrow again, out of it.
+        page.set_viewport_size({"width": 900, "height": 800})
+        page.wait_for_function(
+            "() => !!document.querySelector('header.top nav.homes')", timeout=5000
+        )
+        page.set_viewport_size(PHONE)
+        page.wait_for_function(
+            "() => !document.querySelector('header.top nav.homes')", timeout=5000
+        )
+        browser.close()
