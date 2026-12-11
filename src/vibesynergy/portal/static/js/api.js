@@ -96,6 +96,17 @@ export async function post(path, body = {}) {
   return reply;
 }
 
+// Replaces a stored value; same header as post.
+export async function put(path, body = {}) {
+  return call("PUT", url(path), () =>
+    fetch(url(path), {
+      method: "PUT",
+      headers: { "content-type": "application/json", "x-vibesynergy": "portal" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
 // A delete: the same header and failure log as a post.
 export async function remove(path) {
   return call("DELETE", url(path), () =>
