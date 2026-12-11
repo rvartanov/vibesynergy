@@ -304,8 +304,10 @@ production server. It runs only by hand, and only when the commit is on `main` a
 workflow is green on it; without a sha it takes the current head of `main`. The job runs in the
 GitHub environment `production`, joins the private network as a short-lived CI node and asks
 the server to install exactly that commit, which makes a backup first. The connection
-details are repository secrets, never files in the repository. The route from the home machine
-(`vibesynergy update`) stays as the fallback.
+details are repository secrets, never files in the repository. The Actions log is public, so the
+workflow prints only fixed status lines (start, backup, done with the login status, or a generic
+failure with the exit code); the server's own output stays in the server's log. The route from the
+home machine (`vibesynergy update`) stays as the fallback.
 
 ## 8. History
 

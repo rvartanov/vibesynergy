@@ -81,8 +81,31 @@ jobs:
           HOST: ${{ secrets.MEGAVIBE_HOST }}
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
+          # The Actions log is public: the server's output is captured, never echoed. Only
+          # three fixed status lines are printed, built from allowlisted fields (the sha we
+          # sent, "ok" and a three-digit login code); paths, addresses and host names in the
+          # server's text never reach the log. The details stay in the server's own log.
+          echo "::add-mask::$HOST"
+          out="$(mktemp)"
+          trap 'rm -f "$out"' EXIT
+          set +e
           ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            "deploy@$HOST" "vs $SHA"
+            "deploy@$HOST" "vs $SHA" > "$out" 2>&1
+          code=$?
+          set -e
+          status="$(grep -E '^\[.*\] vs (deploy|backup)' "$out" || true)"
+          if printf '%s\n' "$status" | grep -qiE 'vs deploy.*(start|begin)'; then
+            echo "deploy $SHA start"
+          fi
+          if printf '%s\n' "$status" | grep -qiE 'vs backup.*(ok|done|made)'; then
+            echo "backup ok"
+          fi
+          if [ "$code" -ne 0 ]; then
+            echo "deploy failed (exit $code); details are in the server log"
+            exit "$code"
+          fi
+          login="$(printf '%s\n' "$status" | grep -iE 'vs deploy.*done' | grep -oiE 'login[^0-9]{0,3}[0-9]{3}' | grep -oE '[0-9]{3}' | tail -n1 || true)"
+          echo "deploy $SHA done, login ${login:-unknown}"
       - name: Remove the key
         if: always()
         run: rm -f ~/.ssh/deploy ~/.ssh/known_hosts
