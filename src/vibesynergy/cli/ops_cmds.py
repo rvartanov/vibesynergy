@@ -6,11 +6,13 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 
 from vibesynergy.cli.main import (
     ConfigOpt,
     _fail,
     _runtime,
+    check_app,
     console,
     secrets_app,
     tiles_app,
@@ -123,3 +125,30 @@ def secrets_encrypt(
         console.print(f"{len(done)} document(s) to change; run without --dry-run to apply.")
     else:
         console.print(f"{len(done)} document(s) changed.")
+
+
+@check_app.command("urls")
+def check_urls(
+    dns: Annotated[bool, typer.Option(help="Also check that the public name resolves.")] = True,
+    config: ConfigOpt = None,
+) -> None:
+    """Print every public address this install gives out and warn when they disagree.
+
+    Run it after changing [server] public_url (see INSTALL.md, "Moving to a new public
+    address"). Exit code 1 when there is a warning."""
+    from vibesynergy.core import public_address
+    from vibesynergy.portal.hosts import reachability_warning
+
+    settings = _runtime(config).settings
+    for label, url in public_address.published_urls(settings):
+        print(f"{label:28} {url}")
+    warnings = public_address.problems(settings)
+    if dns:
+        warning = reachability_warning(settings.public_url)
+        if warning:
+            warnings.append(warning)
+    for line in warnings:
+        console.print(f"[yellow]warning:[/] {escape(line)}")
+    if warnings:
+        raise typer.Exit(1)
+    console.print(escape("All public addresses follow [server] public_url."), style="green")
