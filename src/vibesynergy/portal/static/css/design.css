@@ -262,7 +262,7 @@ a.tile.link:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px
 .advice-report-head > p { margin: var(--space-1) 0 0; }
 .dash-today .verdict-advice { font-size: var(--type-h2); line-height: var(--leading-h2); font-weight: 600; max-width: var(--measure); margin: 0 0 var(--space-2); }
 .advice-status { margin: 0 0 var(--space-1); }
-.advice-status .advice-refresh { min-height: 24px; }
+.advice-status .advice-refresh, .advice-status [data-daily-talk], .checkin-done [data-daily-talk], .ql-talk [data-daily-talk] { min-height: 24px; }
 .advice-fallback { border-left: 3px solid var(--line); padding-left: var(--space-2); }
 /* The earlier versions of the day's advice on the Coach page (#90). */
 .second-opinions .notice { flex-basis: 100%; margin: var(--space-1) 0 0; }

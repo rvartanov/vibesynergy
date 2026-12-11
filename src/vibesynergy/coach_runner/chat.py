@@ -325,7 +325,8 @@ def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]
         "name": FUNCTION_START,
         "description": (
             "Start a function of the chat when the athlete asks for one in his own words "
-            f"(functions: {names}; 'plan' = make or remake his training plan). While it is "
+            f"(functions: {names}; 'plan' = make or remake his training plan; 'daily' = talk "
+            "about today's advice and his check-in). While it is "
             "active you get its instructions, its context and its tools. ask: the questions "
             "of its form that only he can answer and that his words and the stored data do "
             "not settle (field ids); the chat shows him just those, prefilled, under your "
@@ -1380,6 +1381,8 @@ def turn(
             item["function_end"] = fn.id
             return json.dumps({"active": None}), False
         # FUNCTION_RESULT
+        if fn.preview != "plan_concept":
+            return "This function has no result card: your answer is the result.", True
         from vibesynergy.query import plan_concepts
 
         try:

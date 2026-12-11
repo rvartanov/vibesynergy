@@ -73,7 +73,7 @@ function noteText(note) {
   return NOTES[note] ? t(NOTES[note]) : "";
 }
 
-const FUNCTION_TITLES = { plan: N("Make my plan") };
+const FUNCTION_TITLES = { plan: N("Make my plan"), daily: N("Today's advice") };
 
 function doing(tool) {
   const found = DOING.find(([pattern]) => pattern.test(tool));
