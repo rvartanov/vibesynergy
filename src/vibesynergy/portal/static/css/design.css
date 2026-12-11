@@ -1366,7 +1366,7 @@ button.item-open { cursor: pointer; font: inherit; min-height: 32px; }
 .wv-summary { display: grid; gap: var(--space-2, 8px); min-width: 0; }
 .wv-conclusion { margin: 0; font-weight: 600; }
 .wv-cal-link { margin: 0 0 var(--space-2, 8px); text-align: right; }
-.wv-sports { display: grid; gap: 2px; margin: 0; }
+.wv-sports { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .wv-sport { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2, 8px);
   width: 100%; min-height: 44px; padding: 0 var(--space-1, 4px); background: none; border: 0; border-radius: 6px; color: inherit; font: inherit; text-align: left; }
 button.wv-sport { cursor: pointer; }
@@ -1384,6 +1384,24 @@ button.wv-sport:hover, button.wv-sport[aria-pressed="true"] { background: var(--
 .wv-key-fill, .wv-key-hatch { display: inline-block; width: 16px; height: 8px; border-radius: 4px; background: var(--secondary); }
 .wv-key-hatch { background: repeating-linear-gradient(135deg, var(--secondary) 0 3px, transparent 3px 6px); border: 1px solid var(--secondary); }
 .wv-key-tick { display: inline-block; width: 2px; height: 14px; background: var(--ink); }
+/* The compact size of the same bars (the month under its grid, a week in the month's Overview):
+   a smaller row and track, the same fill, tick and hatching. The rows are not buttons there. */
+.wv-sports.is-compact { gap: 0; }
+.wv-sports.is-compact .wv-sport { grid-template-columns: 20px minmax(0, 1fr) auto; min-height: 28px; gap: var(--space-1, 4px); font-size: 0.875rem; }
+.wv-sports.is-compact .wv-track { height: 8px; }
+.wv-sports.is-compact .is-total .wv-track { height: 10px; }
+.wv-sports.is-compact .wv-tick { top: -3px; bottom: -3px; }
+/* Time / Distance (#518): the key line and the chip pair side by side, the pair under it when narrow. */
+.wv-key-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--space-3, 12px); }
+.wv-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.wv-unit .day-chips { margin: 0; padding: 0; border: 0; min-width: 0; }
+.wv-unit-why { margin: 0; }
+.wv-unit-why:empty { display: none; }
+.wv-timemark { flex: none; color: var(--secondary); }
+.sched-bars-week { margin: 0 0 var(--space-2); }
+.sched-bars-week .wv-key { margin-top: var(--space-1); }
+.sched-list-week .wv-sports { margin: 0 0 var(--space-1); }
+.sched-day-key { margin: 0 0 var(--space-2); }
 .cal-ic { display: inline-flex; align-items: center; color: var(--secondary); }
 .cal-status.is-behind { color: var(--msg-warning, var(--ink)); }
 .cal-status.is-done, .cal-status.is-ok { color: var(--msg-success, var(--ink)); }

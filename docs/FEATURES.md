@@ -426,6 +426,17 @@ Details: [SOURCES.md](SOURCES.md).
   the same bar at the start of every week, one open at a time. On this week a line leads to
   Waiting for you when a group training waits. Whether your workouts are on your watch is on
   **Today** (#424 phase b).
+  **Plan against done is shown the same way in every calendar view**: the bars described above
+  (total first, then one row per sport) are also under the month grid for the week of the
+  picked day and, in Month + Overview, under each week's bar, in a compact size with the
+  same fill, tick, hatching and status icons; the key line is shown once.
+  **Time or Distance** (#518): a chip pair next to the key line chooses what the bars count.
+  It opens on distance when the plan sets a distance for a sport (a week target in km or
+  planned sessions with a distance), else on time; the choice is kept on the device and applies
+  to every bar view at once. Distance is in your Localisation unit (km or mi) with the same
+  fill, tick, hatching, status icon and spoken sentence per row. A sport without a distance
+  (strength, mobility) stays in time in distance mode, marked with a small clock and said so in
+  its sentence; the Distance chip is greyed with its reason in a week that sets no distance.
   **The Day view** (`#/schedule?view=day&date=<date>`, #466) is a time line of 48 px per
   hour: on top one sentence (what is planned, or what you did; today with a link to today's
   advice), then the all-day items and sessions without a time in a band, then every timed

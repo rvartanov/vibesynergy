@@ -336,3 +336,68 @@ def test_compliance_falls_back_to_time_done_against_time_planned() -> None:
     VibeSynergy's plan; intervals.icu's own score is not used (#111)."""
     assert week_progress.compliance_of(3600, 655) == (18.2, "time")
     assert week_progress.compliance_of(None, 655) == (None, None)
+
+
+def test_distance_goal_expected_and_done_per_sport_and_total(runtime) -> None:
+    """Distance beside time (the Time / Distance switch of the bars): metres per sport
+    and in total, with where the plan says you should be by now. Synthetic data."""
+    raw = runtime.raw.put(
+        source="garmin",
+        dataset="test",
+        item_key="distance-plan",
+        payload=b"{}",
+        content_type="application/json",
+    )
+    with runtime.engine.begin() as conn:
+        write_records(
+            conn,
+            [
+                PlannedItem(
+                    "run-mon", MONDAY, "workout", "Rustige duurloop 10 km", sport="running"
+                ),
+                PlannedItem(
+                    "run-sat", date(2026, 11, 7), "workout", "Lange duurloop 20 km", sport="running"
+                ),
+                PlannedItem("kracht", MONDAY, "workout", "Kracht", sport="strength_training"),
+                Activity(
+                    "run1",
+                    datetime(2026, 11, 2, 18, tzinfo=UTC),
+                    MONDAY,
+                    "running",
+                    name="Duurloop",
+                    moving_s=3000.0,
+                    distance_m=9000.0,
+                ),
+            ],
+            source="garmin",
+            raw_item_id=raw.id,
+        )
+    unify.rebuild(runtime.engine)
+    out = _progress(runtime)
+    sports = {s["family"]: s for s in out["sports"]}
+    run = sports["run"]
+    assert run["goal_distance_m"] == 30000 and run["expected_distance_m"] == 10000
+    assert run["done_distance_m"] == 9000
+    assert run["distance_state"] in ("on_track", "behind", "ahead", None)
+    # A sport without a distance in the plan carries none, and stays out of the total.
+    assert sports["strength"]["goal_distance_m"] is None
+    assert sports["strength"]["expected_distance_m"] is None
+    totals = out["totals"]
+    assert totals["goal_distance_m"] == 30000
+    assert totals["expected_distance_m"] == 10000
+    assert totals["done_distance_m"] == 9000
+    assert "distance_state" in totals and totals["behind_m"] == 1000
+
+
+def test_distance_judgement_uses_the_share_of_the_threshold() -> None:
+    from vibesynergy.query import week_on_track
+
+    rule = {"behind_min": 30.0, "behind_share": 0.2}
+    assert week_on_track.judge_distance(9000, 10000, rule) == {
+        "distance_state": "on_track",
+        "behind_m": 1000.0,
+    }
+    assert week_on_track.judge_distance(7000, 10000, rule)["distance_state"] == "behind"
+    assert week_on_track.judge_distance(11000, 10000, rule)["distance_state"] == "ahead"
+    assert week_on_track.judge_distance(0, 0, rule)["distance_state"] == "on_track"
+    assert week_on_track.judge_distance(0, 10000, None)["distance_state"] is None
