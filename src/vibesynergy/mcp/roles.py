@@ -154,6 +154,7 @@ WRITE_POLICY: dict[str, str] = {
     # stays a concept), and agreements or the athlete's own sessions become proposals.
     "vibesynergy_plan_concept_open": PLAN,
     "vibesynergy_plan_concept_write": PLAN,
+    "vibesynergy_plan_concept_mark": PLAN,
     "vibesynergy_plan_concept_submit": PLAN,
     "vibesynergy_plan_concept_discard": PLAN,
     # A comment on a plan revision: a note, every role.

@@ -253,6 +253,7 @@ UNDO_ELSEWHERE = frozenset(
 FUNCTION_START = "chat_function_start"
 FUNCTION_RESULT = "chat_function_result"
 FUNCTION_END = "chat_function_end"
+MAX_QUESTIONS = 3  # real choices for the athlete at once (#465)
 LOCAL_TOOLS = frozenset({FUNCTION_START, FUNCTION_RESULT, FUNCTION_END})
 # The chat's own tool to move to the "Plan in the chat" model for the rest of a turn (#421).
 PLAN_TOOL = "chat_plan_model"
@@ -298,6 +299,25 @@ NOTE_LAST_ROUND = (
 )
 
 
+def clean_questions(raw: Any) -> list[dict[str, Any]]:
+    """The AI coach's own questions for the athlete (#465): at most ``MAX_QUESTIONS``, each a
+    short text with 2 to 6 options he picks (one, or several with ``many``). He can always
+    add words; his answer comes back as his message. Anything else is left out."""
+    out: list[dict[str, Any]] = []
+    for entry in raw if isinstance(raw, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        text = str(entry.get("question") or "").strip()[:300]
+        options = [
+            str(o).strip()[:120]
+            for o in entry.get("options") or []
+            if isinstance(o, str) and o.strip()
+        ][:6]
+        if text and len(options) >= 2:
+            out.append({"question": text, "options": options, "many": entry.get("many") is True})
+    return out[:MAX_QUESTIONS]
+
+
 def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]:
     """The definitions of the chat's own function tools the model is shown now."""
     names = ", ".join(sorted(functions.FUNCTIONS))
@@ -309,13 +329,31 @@ def local_definitions(active: functions.Function | None) -> list[dict[str, Any]]
             "active you get its instructions, its context and its tools. ask: the questions "
             "of its form that only he can answer and that his words and the stored data do "
             "not settle (field ids); the chat shows him just those, prefilled, under your "
-            "answer: end your turn after asking. Leave ask out when you can go ahead."
+            "answer: end your turn after asking. Leave ask out when you can go ahead. "
+            "questions: a real conflict or important choice that is not a field of the form, "
+            "at most 3 at once, each a short question with 2 to 4 options he can pick (or "
+            "many=true to pick several); he can always add words. Ask them instead of listing "
+            "findings, and end your turn."
         ),
         "input_schema": {
             "type": "object",
             "properties": {
                 "function": {"type": "string", "enum": sorted(functions.FUNCTIONS)},
                 "ask": {"type": "array", "items": {"type": "string"}},
+                "questions": {
+                    "type": "array",
+                    "maxItems": MAX_QUESTIONS,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "question": {"type": "string"},
+                            "options": {"type": "array", "items": {"type": "string"}},
+                            "many": {"type": "boolean"},
+                        },
+                        "required": ["question", "options"],
+                        "additionalProperties": False,
+                    },
+                },
             },
             "required": ["function"],
             "additionalProperties": False,
@@ -440,7 +478,11 @@ def function_guard(rt, state: Any) -> Any:
                     f"Open the concept on the athlete's message that asked for it: request_ref "
                     f"{own_ref}."
                 )
-        elif name in ("vibesynergy_plan_concept_write", "vibesynergy_plan_concept_discard"):
+        elif name in (
+            "vibesynergy_plan_concept_write",
+            "vibesynergy_plan_concept_mark",
+            "vibesynergy_plan_concept_discard",
+        ):
             try:
                 found = plan_concepts.get(rt.engine, int(arguments.get("concept_id") or 0))
             except (LookupError, TypeError, ValueError):
@@ -1305,18 +1347,22 @@ def turn(
                 for f in fn.fields
                 if f.id in {str(a) for a in args.get("ask") or [] if isinstance(a, str)}
             ]
-            if ask:
+            questions = clean_questions(args.get("questions"))
+            if ask or questions:
                 item["form"] = {"function": fn.id, "fields": ask}
+                if questions:
+                    item["form"]["questions"] = questions
                 live["asked"] = True  # a question for the athlete: the turn ends there
             item["function"] = fn.id
             return json.dumps(
                 {
                     "active": fn.id,
                     "asked": ask,
+                    "questions": len(questions),
                     "note": (
                         "The chat shows him these questions, prefilled, under your answer: ask "
                         "in one short sentence and end your turn."
-                        if ask
+                        if ask or questions
                         else "The function's instructions and context are now in your system "
                         "prompt: go ahead."
                     ),
@@ -1358,8 +1404,8 @@ def turn(
             {
                 "shown": concept_id,
                 "note": "The preview with Doorvoeren and Concept is under your answer. Say in "
-                "a few lines what the plan is and which findings stay open; do not ask "
-                "whether he agrees.",
+                "a few lines what the plan is; do not list findings and do not ask whether he "
+                "agrees.",
             },
             ensure_ascii=False,
         ), False

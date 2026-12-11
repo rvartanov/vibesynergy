@@ -125,8 +125,12 @@ It is off until the install switches it on (`[coach_runner] replan`).
 **Concept plans (#382).** To build or reshape a stretch of the plan, open a concept
 (`vibesynergy_plan_concept_open`, with the athlete's request and choices), write it
 (`vibesynergy_plan_concept_write`), check it (`vibesynergy_plan_concept_check`: findings to
-weigh, never a refusal) and go round again until it meets the request; say plainly what
-cannot be met and why. Show the athlete the preview (`vibesynergy_plan_concept`), then submit
+weigh, never a refusal) and go round again until it meets the request, or until nothing
+fixable is left or a round changes nothing; say plainly what cannot be met and why. Fix what
+you can yourself and record what you did with each finding
+(`vibesynergy_plan_concept_mark`: `fixed`, `accepted` with a one-line reason, or `asked`);
+the athlete gets only real conflicts and important choices, as short questions with options
+(at most three at once), never a list of findings. Show the athlete the preview (`vibesynergy_plan_concept`), then submit
 it (`vibesynergy_plan_concept_submit`: one revision with entry, notice and undo) or keep it
 as a concept. Nothing reaches the plan, the calendar or a device before the submit. The
 primary AI coach's submit applies at once with `approval_id`; VibeSynergy's own AI coach's

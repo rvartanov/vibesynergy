@@ -1647,7 +1647,20 @@ check work on the plan as it would be once applied, without writing it.
 - `vibesynergy_plan_concept_check` *(scope `read`)*: the findings of
   `vibesynergy_plan_check` on the plan as it would be once the concept is applied, in the
   concept's weeks and season-wide, in the same shape, plus `concept_id`, `counts_changed`
-  and `left_out`. Information only, never a refusal.
+  and `left_out`. Information only, never a refusal. Each finding also has a `key`, a
+  `status` (`open`, `accepted` or `asked`, from `vibesynergy_plan_concept_mark`) and its
+  `reason` or `question`. `fixed` counts findings marked fixed that are gone, and `verdict`
+  is what the concept's card leads with: `ready` (nothing open), `choices` (`choices`: the
+  questions for the athlete) or `working` (`open` findings; `reasons`). Code only counts; it
+  decides and blocks nothing.
+- `vibesynergy_plan_concept_mark` *(scope `plan.write`)*: `concept_id`, `marks`: per finding
+  `key` (from the check), `status` and optionally `reason` or `question`. `fixed`: the
+  concept was changed (a finding that still shows stays open). `accepted`: it stands, with a
+  one-line `reason` (required); the athlete sees it only under Details. `asked`: a real
+  conflict or important choice put to the athlete as a question (the same `question` text
+  for findings one question settles); at most 3 questions at once. Marks live with the
+  concept, change neither its version nor the plan, and only its author or the athlete's own
+  agent sets them. Returns the check as it stands.
 - `vibesynergy_plan_concept_submit` *(scope `plan.write`)*: `concept_id`, `reason` (the
   entry's text for the athlete), `approval_id`, `athlete_confirmed`, `confirmation`. It
   applies as one plan revision through the
@@ -2103,7 +2116,7 @@ that is already in Garmin's calendar sends nothing.
 - Returns: a read-only audit of how Strava and Garmin activities are linked: near-duplicates
   that are not linked, and groups with two activities from the same source.
 
-The registry has 140 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
+The registry has 141 tools (counted in `tests/test_mcp.py`). `tests/test_mcp_docs.py` checks
 that each of them is named in this document and that this document names no
 `vibesynergy_*` tool that does not exist, apart from the removed and not-built ones listed
 under "Implementation status". Each description is written for an LLM: one line of purpose, when to use it,

@@ -88,6 +88,7 @@ PLAN_TOOLS = frozenset(
     {
         "vibesynergy_plan_concept_open",
         "vibesynergy_plan_concept_write",
+        "vibesynergy_plan_concept_mark",
         "vibesynergy_plan_concept_discard",
     }
 )
