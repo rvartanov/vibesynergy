@@ -278,7 +278,19 @@ def _athlete_name(value: Any) -> str:
     return value.strip()
 
 
+def _inbox_seen_at(value: Any) -> str:
+    """When Waiting for you was last opened (an ISO moment): what arrived later is new."""
+    from datetime import datetime
+
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError as exc:
+        raise ValueError("inbox_seen_at: an ISO date and time") from exc
+    return moment.isoformat()
+
+
 VALIDATORS = {
+    "inbox_seen_at": _inbox_seen_at,
     "athlete_name": _athlete_name,
     "nav": _nav,
     "day_view": _day_view,

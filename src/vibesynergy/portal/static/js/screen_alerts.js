@@ -13,5 +13,5 @@ export function screenAlerts(data, now = Date.now()) {
     .filter((a) => !seen.has(a.key) && seen.add(a.key))
     // A daily advice keeps its kind (#147): its text is made by the server from the advice.
     // alertKind lets a page that shows the same thing in its own way leave it out (#110).
-    .map((a) => ({ kind: "screen_alert", alertKind: a.kind, advice: a.kind === "advice", text: a.text, link: a.link || "#/dashboard" }));
+    .map((a) => ({ kind: "screen_alert", alertKind: a.kind, advice: a.kind === "advice", text: a.text, at: a.since || a.at, link: a.link || "#/dashboard" }));
 }

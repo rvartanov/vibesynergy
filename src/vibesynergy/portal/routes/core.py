@@ -367,6 +367,13 @@ def register(kit: PortalKit) -> None:
 
         return envelope(inbox.inbox(rt, today()))
 
+    @router.post("/inbox/seen")
+    def inbox_seen_route() -> dict[str, Any]:
+        """The page was opened: what arrived until now is no longer new."""
+        from vibesynergy.query import inbox
+
+        return envelope({"seen_at": inbox.mark_seen(settings.data_dir)})
+
     @router.post("/plan_proposals/{proposal_id}/{decision}")
     def plan_proposal_decide(proposal_id: int, decision: str):
         """Approve (and carry out) or reject a plan change an AI coach proposed (#118)."""

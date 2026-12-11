@@ -12,12 +12,15 @@ VibeSynergy fixed itself (#137). What changed per version (#140) is listed with 
 Each item links to the
 page where it is handled, so a proposal handled there leaves this list by itself. The
 portal shows the decision count next to the bell in the header.
+
+Each item that has a moment (``at``, or ``since``) shows it; "new" is what arrived after the
+page was last opened (``seen_at``, set by :func:`mark_seen`, kept in the portal preferences).
 """
 
 from __future__ import annotations
 
 import contextlib
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import Engine, select
@@ -271,10 +274,13 @@ def inbox(rt: Any, today: date) -> dict[str, Any]:
 
     groups = _group_trainings(rt.engine, today, local_now(rt.settings.timezone))
     decisions = _plan_proposals(rt.engine) + groups + _kb(rt.engine) + _thresholds(rt.engine)
+    from vibesynergy.portal import prefs
     from vibesynergy.query import release_news
 
     return {
         "decisions": decisions,
+        # When the page was last opened: items with a later moment are new.
+        "seen_at": prefs.load(rt.settings.data_dir).get("inbox_seen_at"),
         "notices": _notices(rt, today),
         "count": len(decisions),
         # What changed per version (#140): after the card, it stays readable here.
@@ -286,3 +292,13 @@ def count(engine: Engine, today: date | None = None) -> int:
     """The number next to the bell: decisions only, cheap enough for every page."""
     groups = _group_trainings(engine, today or date.today())
     return len(_plan_proposals(engine)) + len(groups) + len(_kb(engine)) + len(_thresholds(engine))
+
+
+def mark_seen(data_dir: Any, now: datetime | None = None) -> str:
+    """The page was opened: everything up to now counts as seen. Returns that moment."""
+    from vibesynergy.core.timeutil import utc_now
+    from vibesynergy.portal import prefs
+
+    moment = (now or utc_now()).isoformat()
+    prefs.save(data_dir, {"inbox_seen_at": moment})
+    return moment

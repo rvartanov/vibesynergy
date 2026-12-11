@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -50,5 +51,32 @@ def test_proposals_count_and_a_missed_run_is_a_notice(runtime) -> None:
 def test_portal_serves_the_inbox_and_the_count(runtime) -> None:
     api = TestClient(create_portal_app(runtime), base_url="http://localhost")
     data = api.get("/api/inbox").json()["data"]
-    assert set(data) == {"decisions", "notices", "count", "releases"}
+    assert set(data) == {"decisions", "notices", "count", "releases", "seen_at"}
     assert api.get("/api/inbox/count").json()["data"] == {"count": 0}
+
+
+def test_opening_the_page_marks_what_is_there_as_seen(runtime) -> None:
+    api = TestClient(create_portal_app(runtime), base_url="http://localhost")
+    assert api.get("/api/inbox").json()["data"]["seen_at"] is None
+    marked = api.post(
+        "/api/inbox/seen",
+        headers={"X-VibeSynergy": "portal", "Origin": "http://localhost"},
+        json={},
+    ).json()["data"]["seen_at"]
+    assert datetime.fromisoformat(marked).tzinfo is not None
+    assert api.get("/api/inbox").json()["data"]["seen_at"] == marked
+
+
+def test_mark_seen_keeps_the_given_moment(runtime) -> None:
+    now = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)
+    assert inbox.mark_seen(runtime.settings.data_dir, now) == now.isoformat()
+    assert inbox.inbox(runtime, date(2026, 11, 4))["seen_at"] == now.isoformat()
+
+
+def test_a_bad_seen_moment_is_refused() -> None:
+    import pytest
+
+    from vibesynergy.portal import prefs
+
+    with pytest.raises(ValueError, match="inbox_seen_at"):
+        prefs.save(Path("/nonexistent-never-written"), {"inbox_seen_at": "yesterday"})
