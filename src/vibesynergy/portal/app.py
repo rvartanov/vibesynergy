@@ -193,6 +193,10 @@ def create_portal_app(rt: Runtime, *, share_mode: bool = False, caldav_http=None
     """The portal. With ``share_mode`` it is the variant served behind share links: no
     Settings API, and every request checked against the link (see ``ShareGuard``)."""
     settings = rt.settings
+    if not share_mode:
+        from vibesynergy.core import public_address
+
+        public_address.observe(settings)  # a moved public_url opens the one-time notice
     version = asset_version()
     from starlette.middleware.gzip import GZipMiddleware
 

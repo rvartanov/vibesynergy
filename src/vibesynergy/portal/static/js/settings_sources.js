@@ -24,7 +24,16 @@ export function sourcesTabHtml(s, { focus = null, shared = false } = {}) {
     ? ""
     : `<details name="sources-extra"><summary>${t("Upload activity files")} ${summarySpan(t("FIT, GPX, TCX or zip"))}</summary><div data-file-import></div></details>`;
   const parts = focus === "calendar" ? [calendar, ...cards, upload] : [...cards, calendar, upload];
-  return parts.filter(Boolean).join("");
+  return [shared ? "" : addressNoticeHtml(s.address_notice), ...parts].filter(Boolean).join("");
+}
+
+// One-time notice after [server] public_url moved: what the owner still has to redo (#530).
+function addressNoticeHtml(notice) {
+  if (!notice) return "";
+  return `<section class="card" data-address-notice role="status">
+    <p>${t("Your public address changed. Add the AI connector again with {url}, and update the callback address at Strava (and Withings).", { url: `<code>${esc(notice.mcp_url)}</code>` })}</p>
+    <p><button class="btn" type="button" data-address-notice-dismiss>${t("Dismiss")}</button></p>
+  </section>`;
 }
 
 export function accountLine(src) {

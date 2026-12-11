@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from vibesynergy import alerts, bugs, dropfolder, mailer
 from vibesynergy.api import oauth as mcp_oauth
-from vibesynergy.core import config_edit
+from vibesynergy.core import config_edit, public_address
 from vibesynergy.core.config import (
     DEFAULT_PORTAL_PORT,
     SHARE_LINK_BASES,
@@ -564,6 +564,8 @@ def build_settings_router(rt: Runtime) -> APIRouter:
                 "tile_max_age_days": on_disk.portal.get("tile_max_age_days"),
                 "port": on_disk.portal.get("port", DEFAULT_PORTAL_PORT),
             },
+            # One-time notice after [server] public_url moved (#530); None otherwise.
+            "address_notice": public_address.notice(on_disk),
             "read_only": {
                 "mcp_url": f"{on_disk.public_url}/vibesynergy/mcp" if on_disk.public_url else None,
                 "portal_url": canonical_url(on_disk),
@@ -722,6 +724,12 @@ def build_settings_router(rt: Runtime) -> APIRouter:
         proposed = dataclasses.replace(on_disk, server=server)
         base = share_base(proposed)
         return {"data": {"share_base": base, "warning": reachability_warning(base)}}
+
+    @router.post("/settings/address_notice/dismiss")
+    def dismiss_address_notice() -> dict[str, Any]:
+        path = settings.config_path
+        public_address.dismiss(load_settings(path) if path.exists() else settings)
+        return {"data": current()}
 
     @router.get("/settings")
     def get_settings() -> dict[str, Any]:

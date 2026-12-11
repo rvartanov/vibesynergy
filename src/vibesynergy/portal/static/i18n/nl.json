@@ -1700,6 +1700,7 @@
  "Connected as {name}": "Verbonden als {name}",
  "Not connected": "Niet verbonden",
  "Sync now": "Nu bijwerken",
+ "Your public address changed. Add the AI connector again with {url}, and update the callback address at Strava (and Withings).": "Je openbare adres is veranderd. Voeg de AI-connector opnieuw toe met {url} en pas het callback-adres bij Strava (en Withings) aan.",
  "Threshold pace": "Drempeltempo",
  "Notes for your AI coach": "Notities voor je AI-coach",
  "Your AI coach can read this. Only you can change it.": "Je AI-coach kan dit lezen. Alleen jij past het aan.",

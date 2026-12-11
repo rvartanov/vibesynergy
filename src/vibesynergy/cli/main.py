@@ -36,6 +36,8 @@ import_app = typer.Typer(help="Import files: account exports, old FIT files.", n
 app.add_typer(import_app, name="import")
 webhooks_app = typer.Typer(help="Instant updates from Withings and Strava.", no_args_is_help=True)
 app.add_typer(webhooks_app, name="webhooks")
+check_app = typer.Typer(help="Checks of this install's setup.", no_args_is_help=True)
+app.add_typer(check_app, name="check")
 mcp_app = typer.Typer(help="MCP server for AI apps: run, connector address, access.")
 app.add_typer(mcp_app, name="mcp")
 mcp_token_app = typer.Typer(help="Personal access tokens for MCP (scripts and agents).")
