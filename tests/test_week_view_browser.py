@@ -253,6 +253,8 @@ def test_the_tile_opens_today_and_folds_the_days_before(runtime):
             for later in ("2026-12-11", "2026-12-12", "2026-12-13"):
                 row = view.locator(f'.wv-day[data-day="{later}"] > details')
                 assert row.get_attribute("open") is None, later
+            # The fixed bottom bar must not sit over a row: bring the bars to the middle first.
+            tile.locator(".wv-sports").evaluate("e => e.scrollIntoView({ block: 'center' })")
             _clean(page, width)
             _shot(page, f"tile-{width}")
 
@@ -261,6 +263,7 @@ def test_the_tile_opens_today_and_folds_the_days_before(runtime):
             assert past.locator("> details").get_attribute("open") is not None
             assert "Long run" in past.inner_text() and "Easy ride" in past.inner_text()
             assert today.locator("> details").get_attribute("open") is None
+            tile.locator(".wv-sports").evaluate("e => e.scrollIntoView({ block: 'center' })")
             _clean(page, width)
             assert not errors, errors
             browser.close()

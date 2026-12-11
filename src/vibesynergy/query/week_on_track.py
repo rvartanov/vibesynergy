@@ -107,3 +107,23 @@ def judge(done_s: float, expected_s: float, rule: dict[str, float] | None) -> di
     else:
         state = "behind"
     return {"state": state, "behind_s": round(behind, 1)}
+
+
+def judge_distance(
+    done_m: float, expected_m: float, rule: dict[str, float] | None
+) -> dict[str, Any]:
+    """The same judgement in metres: ``distance_state`` (``ahead``, ``on_track``, ``behind``;
+    None without a rule) and ``behind_m``. Only the share of the threshold applies: its
+    minutes have no distance."""
+    behind = max(0.0, (expected_m or 0) - (done_m or 0))
+    if rule is None:
+        return {"distance_state": None, "behind_m": round(behind, 1)}
+    if not expected_m:
+        return {"distance_state": "on_track", "behind_m": round(behind, 1)}
+    if (done_m or 0) > expected_m:
+        state = "ahead"
+    elif behind <= rule["behind_share"] * expected_m:
+        state = "on_track"
+    else:
+        state = "behind"
+    return {"distance_state": state, "behind_m": round(behind, 1)}

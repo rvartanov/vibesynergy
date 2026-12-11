@@ -29,7 +29,7 @@ import { bindSessionEdits, skippedHtml } from "../session_edit.js";
 import { bindDatePicker, datePickerButtonHtml } from "../date_picker.js";
 import { bindAskSteps, bindWatchRetry } from "../garmin_watch.js";
 import { bindWeekView, carriersOn, loadWeek, planItemId, weekBarHtml } from "../week_view.js";
-import { planBarsHtml, barsKeyHtml, sportsWithPlan } from "../plan_bars.js";
+import { planBarsHtml, barsKeyHtml, barsMode, sportsWithPlan } from "../plan_bars.js";
 import { bindDaySwipe, dayViewHtml, loadDay, nowMinutes } from "../day_view.js";
 import { kindIcon } from "../calendar_icons.js";
 import { NOTE_ICON, mountNotice, offerKeptItem, openItemSheet } from "../calendar_item.js";
@@ -438,7 +438,7 @@ function pickedDay(day, today, span) {
 // One week's bars in the month's Overview: the same bars as the week view, compact, named by
 // the week; the key line is once above the list.
 function weekBarsHtml(start, progress) {
-  return planBarsHtml(progress?.get(start), { compact: true, key: false, label: t("Plan against done, week of {date}", { date: longDate(start) }) });
+  return planBarsHtml(progress?.get(start), { compact: true, key: false, mode: barsMode(progress ? [...progress.values()] : []), label: t("Plan against done, week of {date}", { date: longDate(start) }) });
 }
 
 // The list (Overview, #424): every day of the span below each other, each with what it holds.
@@ -453,7 +453,7 @@ function listHtml(data, { start, end, today, canEdit, title, planWeeks = null, p
       <h2 class="sched-list-date" tabindex="-1"><a href="#/dashboard/${day.date}">${esc(longDate(day.date))}</a>${day.date === today ? ` <span class="chip planned">${esc(t("Today"))}</span>` : ""}</h2>
       ${dayBodyHtml(day, { data, canEdit })}</li>`;
   }).join("");
-  const key = progress && [...progress.values()].some((p) => sportsWithPlan(p).length) ? `<div class="sched-day-key">${barsKeyHtml()}</div>` : "";
+  const key = progress && [...progress.values()].some((p) => sportsWithPlan(p, "distance").length) ? `<div class="sched-day-key">${barsKeyHtml([...progress.values()])}</div>` : "";
   return `${key}<ol class="plain sched-day-list" aria-label="${esc(title)}" data-sched-list>${days}</ol>`;
 }
 
