@@ -47,6 +47,7 @@ def _complaints(engine: Engine, start: date, end: date) -> dict[date, list[dict[
             select(
                 injury_log.c.date,
                 injury.c.title,
+                injury.c.kind,
                 injury_log.c.pain,
                 injury_log.c.timing,
                 injury_log.c.note,
@@ -56,7 +57,9 @@ def _complaints(engine: Engine, start: date, end: date) -> dict[date, list[dict[
             .order_by(injury_log.c.date, injury.c.title)
         ).all()
     for r in rows:
-        row: dict[str, Any] = {"title": r.title, "pain": r.pain, "timing": r.timing}
+        # An illness entry holds pain 0 only as a placeholder: no pain score, not "pain free".
+        pain = None if r.kind == "illness" else r.pain
+        row: dict[str, Any] = {"title": r.title, "pain": pain, "timing": r.timing}
         if (r.note or "").strip():
             row["note"] = r.note.strip()
         out.setdefault(r.date, []).append(row)

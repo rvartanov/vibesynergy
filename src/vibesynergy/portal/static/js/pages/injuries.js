@@ -427,10 +427,13 @@ function bindComposer(view, ctx, state) {
       return;
     }
     const { askChat } = await import("../chat.js");
-    field.value = "";
-    dropForm(KEEP, "complaint-ask");
     status.textContent = "";
-    await askChat(form.querySelector("[type=submit]"), { text });
+    // The words go out first: without an AI coach (the chat shows the set-up notice) or
+    // when the send fails they stay in the field and in the kept draft.
+    if (await askChat(form.querySelector("[type=submit]"), { text })) {
+      field.value = "";
+      dropForm(KEEP, "complaint-ask");
+    }
   });
 }
 

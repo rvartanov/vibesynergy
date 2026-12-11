@@ -441,3 +441,28 @@ def test_an_entry_can_be_taken_back_and_commented(engine) -> None:
     ill = journal.log_injury(engine, today=TODAY, kind="illness", title="Cold")
     journal.entry_undo(engine, ill["id"], TODAY)
     assert journal.tagged_days(engine, Window(TODAY, TODAY), ["sick"]) == set()
+
+
+def test_an_illness_entry_is_no_pain_free_day_in_the_readers(engine) -> None:
+    from vibesynergy.query import catalog, recent_words, series
+
+    journal.log_injury(engine, today=TODAY, kind="illness", title="Cold", source_text="Snotty")
+    window = Window(TODAY, TODAY)
+    assert series.daily_values(engine, ["pain.max"], window)["pain.max"] == {}
+    assert "coverage" not in catalog.catalogue(engine)["pain.max"]
+    (day,) = [d for d in recent_words.gather(engine, TODAY, TODAY) if d.get("complaints")]
+    assert day["complaints"][0]["pain"] is None
+    journal.log_injury(engine, today=TODAY, body_part="knee", side="left", pain=4)
+    assert series.daily_values(engine, ["pain.max"], window)["pain.max"] == {TODAY: 4.0}
+
+
+def test_taking_back_one_illness_entry_keeps_the_sick_days_of_the_others(engine) -> None:
+    cold = journal.log_injury(engine, today=TODAY, kind="illness", title="Cold")
+    later = TODAY + timedelta(days=2)
+    journal.log_injury(engine, today=later, injury_id=cold["id"], source_text="Still ill")
+    wide = Window(TODAY, later)
+    assert journal.tagged_days(engine, wide, ["sick"]) == {TODAY, TODAY + timedelta(days=1), later}
+    assert journal.entry_undo(engine, cold["id"], later) == {"removed": "entry"}
+    assert journal.tagged_days(engine, wide, ["sick"]) == {TODAY}
+    assert journal.entry_undo(engine, cold["id"], TODAY) == {"removed": "complaint"}
+    assert journal.tagged_days(engine, wide, ["sick"]) == set()

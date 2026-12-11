@@ -1027,10 +1027,18 @@ def entry_undo(engine: Engine, injury_id: str, when: date) -> dict[str, Any]:
             conn.execute(delete(injury).where(injury.c.id == injury_id))
             removed = "complaint"
     if row["kind"] == "illness":
-        with engine.begin() as conn:
-            conn.execute(
-                delete(note).where(note.c.source == "complaint", note.c.source_ref == injury_id)
-            )
+        if removed == "complaint":
+            with engine.begin() as conn:
+                conn.execute(
+                    delete(note).where(note.c.source == "complaint", note.c.source_ref == injury_id)
+                )
+        else:
+            # The illness stays: its sick days end at the latest entry that is left.
+            with engine.connect() as conn:
+                latest = conn.execute(
+                    select(func.max(injury_log.c.date)).where(injury_log.c.injury_id == injury_id)
+                ).scalar()
+            _sick_days(engine, injury_id, latest or row["onset"])
     return {"removed": removed}
 
 

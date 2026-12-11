@@ -247,6 +247,19 @@ def test_the_health_home_by_keyboard(runtime):
             assert page.locator("#complaint-ask-text").input_value() == "Synthetic unsaved words"
             page.locator("#complaint-ask-text").fill("")
 
+            # No AI coach set up: sending opens the chat with the set-up notice and the words
+            # stay in the field, so nothing is lost.
+            page.locator("#complaint-ask-text").fill("Synthetic words for the coach")
+            page.locator("#complaint-ask-text").press("Tab")
+            page.locator("form[data-complaint-ask] [type=submit]").click()
+            page.locator("dialog.chat-dialog [data-chat-state] a").wait_for()
+            page.keyboard.press("Escape")
+            page.locator("dialog.chat-dialog[open]").wait_for(state="detached")
+            assert (
+                page.locator("#complaint-ask-text").input_value() == "Synthetic words for the coach"
+            )
+            page.locator("#complaint-ask-text").fill("")
+
             # Diary: notes and check-ins day by day; no pain form, no complaint cards.
             page.goto(f"{base}/#/diary")
             page.get_by_role("heading", level=1, name="Dagboek").wait_for()
