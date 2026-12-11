@@ -4,6 +4,7 @@
 // Diary page has the full history and editing.
 import { get, post } from "./api.js";
 import { complaintTitle, esc, number } from "./format.js";
+import { talkButtonHtml } from "./daily_chat.js";
 import { N, t } from "./i18n.js";
 
 const QUESTIONS = [
@@ -66,7 +67,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
     draw(el, diary, today, stale, flash, variant);
   };
   if (dashboard && answered && el.dataset.editing !== "1") {
-    el.innerHTML = `${flash ? `<div class="sub ok-text" role="status">${esc(flash)}</div>` : ""}<p class="checkin-done">${esc(t("Checked in"))} <span aria-hidden="true">✓</span> · <button type="button" class="btn" data-edit-checkin>${t("Edit check-in")}</button></p>
+    el.innerHTML = `${flash ? `<div class="sub ok-text" role="status">${esc(flash)}</div>` : ""}<p class="checkin-done">${esc(t("Checked in"))} <span aria-hidden="true">✓</span> · <button type="button" class="btn" data-edit-checkin>${t("Edit check-in")}</button> ${talkButtonHtml("checkin")}</p>
       <div class="ql-actions"><button class="btn" type="button" data-compact-open="note">+ ${t("Note")}</button><button class="btn" type="button" data-compact-open="niggle">+ ${t("Pain or niggle")}</button></div>`;
     el.querySelector("[data-edit-checkin]").addEventListener("click", () => {
       el.dataset.editing = "1";
@@ -89,6 +90,7 @@ function draw(el, diary, today, stale, flash = "", variant = "page") {
         ${qlScaleHtml(field, checkin, label, low, high)}</div>`;
       },
     ).join("")}</div>
+    ${only && answered ? `<p class="ql-talk">${talkButtonHtml("checkin")}</p>` : ""}
     ${!dashboard && !only && open.length ? `<div class="ql-complaints">${open
       .map((i) => {
         const trend = i.pain_log.map((e) => e.pain).join(" → ");
