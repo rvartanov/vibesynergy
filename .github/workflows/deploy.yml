@@ -1,0 +1,88 @@
+name: Deploy
+
+# Manual only: a deploy is a deliberate step. Run it from the Actions tab (or with
+# `gh workflow run deploy.yml -f sha=<full sha>`); no sha means the current head of main.
+# The commit must be on main and the CI workflow must be green on it. The server then makes
+# a backup, installs that commit, migrates, restarts and checks the login page.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full 40-character commit sha on main (empty = current head of main)
+        required: false
+        default: ""
+        type: string
+
+# Read-only token; `actions: read` lets the job look up the CI result on the commit.
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+# One deploy at a time; a waiting deploy is never cancelled by a newer one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    steps:
+      - name: Check the commit (on main, CI green)
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          sha="${INPUT_SHA:-}"
+          if [ -z "$sha" ]; then
+            sha=$(gh api "repos/$REPO/commits/main" --jq .sha)
+            echo "No sha given: using the current head of main."
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The sha must be the full 40-character lowercase hex commit id."
+            exit 1
+          fi
+          status=$(gh api "repos/$REPO/compare/main...$sha" --jq .status 2>/dev/null || echo unknown)
+          if [ "$status" != "identical" ] && [ "$status" != "behind" ]; then
+            echo "::error::Commit $sha is not on main (compare status: $status). Only commits on main can be deployed."
+            exit 1
+          fi
+          ok=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=100" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
+          if [ "${ok:-0}" -lt 1 ]; then
+            echo "::error::The CI workflow has no successful run on $sha. Wait for CI to pass, or pick a commit that has a green CI run (docs-only commits skip CI)."
+            exit 1
+          fi
+          echo "Deploying $sha (on main, CI green)."
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Join the tailnet (ephemeral, tag:ci)
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+      - name: SSH key and host key
+        env:
+          KEY: ${{ secrets.MEGAVIBE_DEPLOY_KEY }}
+          KNOWN: ${{ secrets.MEGAVIBE_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+      - name: Deploy
+        env:
+          HOST: ${{ secrets.MEGAVIBE_HOST }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            "deploy@$HOST" "vs $SHA"
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy ~/.ssh/known_hosts
