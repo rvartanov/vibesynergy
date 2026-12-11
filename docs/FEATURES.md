@@ -373,6 +373,16 @@ Details: [SOURCES.md](SOURCES.md).
   value, in the proposal and in the history; you can type it when you change a value.
   Running power differs between devices, so a run whose power comes from another source
   than your threshold says your power zones may not fit it.
+- **Coach and plan texts as an ordered card** (#501): the AI coach writes a small markdown
+  subset (`#` title, a lead line, `##` sections such as Totals, Per day, Watch out and Next,
+  `###` one block per day, `-` lines with an indented detail line, `**bold**`, a leading `!`
+  for a warning) and the portal shows it from one shared renderer (`js/rich_text.js`). Every
+  part is its own block with white space above it; sport names get the sport icon, `Z1`…`Z7`
+  the zone badge, weekdays a day chip, warnings the warning icon with its name. The title,
+  lead and first section show; the other sections are behind one "More" row, and a "Watch
+  out" block always stays in view. Text without that structure shows as paragraphs and
+  nothing is dropped; the text is escaped first. The week's text in the week view and the
+  calendar's week note use it.
 - **Calendar** (Plan → Calendar, `#/schedule`): a day, a week or a month (Day · Week ·
   Month), each as a grid or as a list (#424, #466). The grid shows sessions in their sport's colour with their title (week: also
   time and distance; on a phone the week is a list of days). The calendar remembers the last
