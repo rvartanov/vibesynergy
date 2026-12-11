@@ -174,7 +174,6 @@ def update_cli(runtime, monkeypatch):
     monkeypatch.setattr(main, "_runtime", lambda _config: runtime)
     ran = []
     monkeypatch.setattr(updater, "run", lambda *a, **k: ran.append(1) or {"result": "ok"})
-    monkeypatch.setattr("vibesynergy.cut_release.cut", lambda **_k: None)
     return main, ran
 
 

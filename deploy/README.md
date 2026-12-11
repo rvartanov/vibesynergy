@@ -10,9 +10,14 @@ vibesynergy init --email you@example.com   # first time: config, database and th
 ```
 
 Updating: `vibesynergy update --check` says whether `main` on GitHub has something newer;
-`vibesynergy update` then backs up the database (`backups/before-update-*.sqlite`, the newest
-three are kept), runs `uv tool upgrade vibesynergy`, applies the migrations with the new code and
-restarts the user service, with a log in `reports/update-*.log`. Settings → System → About this
+`vibesynergy update` then installs the newest commit of `main` (`uv tool install --force` at
+that commit; `vibesynergy update --rev <commit|tag>` installs exactly that revision, also when
+the uv receipt pins another one), backs up the database (`backups/before-update-*.sqlite`, the
+newest three are kept), applies the migrations with the new code and restarts the user
+service (without `--restart` or without a running user service it says to restart it:
+`systemctl --user restart vibesynergy.service`), with a log in `reports/update-*.log`.
+It never commits, tags, pushes or releases anything; the maintainer does that with
+`vibesynergy release`. Settings → System → About this
 version shows waiting updates (checked hourly) and has **Update now**, which needs no password when you are logged in
 and runs the same update in its own systemd unit, so the restart doesn't cut it off. Run from a
 git checkout instead: `git pull && uv sync && uv run vibesynergy db upgrade`, then restart.
@@ -66,8 +71,8 @@ and the scheduler.
 
 **Update now** (Settings → System → About this version) updates a `uv tool` install: it
 starts a transient user unit, `vibesynergy-update` (`systemd-run --user`), that runs
-`vibesynergy update --yes --restart`. That backs up the database, runs
-`uv tool upgrade vibesynergy`, applies the migrations and restarts the service; because it
+`vibesynergy update --yes --restart`. That installs the newest commit of `main` (`uv tool install
+--force`), backs up the database, applies the migrations and restarts the service; because it
 runs outside the service it survives that restart. Only when the portal login is off does it
 ask for your account's password (or the coach passphrase, without an account); it is
 audited (`portal.update.start`), and is refused while an update, a job or an AI coach turn

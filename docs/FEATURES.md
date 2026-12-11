@@ -43,18 +43,19 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   see and end your sessions.
 - **Updates**: Settings → System → About this version shows waiting updates with what they
   bring (checked hourly, or at once with **Check for updates**) and has **Update now** (one click when you are logged in; without a portal login it asks your password, or the coach passphrase when there is no account). On the command line
-  `vibesynergy update` (`--check`). An update waits for a running AI coach answer or report
+  `vibesynergy update` (`--check`; `--rev <commit|tag>` installs that revision instead of the newest `main`; it never pushes, tags or releases). An update waits for a running AI coach answer or report
   (#422; `--no-wait`, `--force`); one cut off anyway keeps what it made and a plan goes on by
   itself after the restart. Each update backs up the database right before the migrations and logs what
   it did; a failed migration puts the backup back only when nothing else wrote to the database
   since (#305), otherwise it leaves the database as it is and says so. A container updates by pulling the new image.
 - **Versions and "What changed"** (#140): the version (`0.1.0-beta.0.1`, `0.1.0-beta.0.2`, …;
   at most one a day, #205: the first update of a day that brings new changes adds one to the
-  last number, later ones that day wait for the next; `--release` makes one anyway) is at the bottom of every
+  last number, later ones that day wait for the next; `--urgent` makes one anyway) is at the bottom of every
   page with the commit, in `vibesynergy --version` and `vibesynergy version`, `/version`, the
-  MCP server information and Settings → System → About this version. `vibesynergy update`
-  makes the release when it installs merged pull requests: the next number with the date,
-  the tag `v<version>`, and it prints "old → new" with what changed. After an update the
+  MCP server information and Settings → System → About this version. The maintainer's
+  `vibesynergy release` makes the release from merged pull requests: the next number with the
+  date, the tag `v<version>`, and it prints "old → new" with what changed. A server update
+  only installs a revision and never releases. After an update the
   first page you open shows a card "What changed in version …" once (kept per account);
   after that every version's changes are under Waiting for you → Notices. No push, no mail.
   AI coaches and AI apps read what changed for them in `vibesynergy_coach_handbook`

@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from mcp import Client
 from typer.testing import CliRunner
 
-from vibesynergy import __version__, cut_release, releases, updater
+from vibesynergy import __version__, cut_release, releases
 from vibesynergy.cli.main import app
 from vibesynergy.mcp.server import build_server
 from vibesynergy.portal.app import create_portal_app
@@ -236,7 +236,7 @@ def test_at_most_one_release_a_day_unless_urgent(origin) -> None:
     said: list[str] = []
     # A second update the same day installs main without a new number (#205).
     assert cut_release.cut(str(bare), today=day, say=said.append) is None
-    assert said and first["to"] in said[0] and "--release" in said[0]
+    assert said and first["to"] in said[0] and "--urgent" in said[0]
     _git(work, "pull", "-q", "--tags", "origin", "main")
     assert _git(work, "log", "-1", "--format=%s").strip() == "PR 143-later"
     # The next day's update collects it; --release makes one the same day (an urgent fix).
@@ -260,38 +260,6 @@ def test_without_push_rights_the_update_goes_on_without_a_number(origin) -> None
     )
     assert said and said[0].startswith("No new version number") and "Permission denied" in said[0]
     assert "v0.1.0-beta.0.2" not in _git(bare, "tag")
-
-
-def test_update_prints_old_to_new_and_the_items(runtime, monkeypatch, tmp_path) -> None:
-    from test_updater import NEW, OLD, _db, _tool
-
-    _tool(monkeypatch, tmp_path, OLD)
-    _db(runtime.settings.db_path)
-    monkeypatch.setattr(updater, "_uv", lambda: "/bin/uv")
-    monkeypatch.setattr(updater, "_new_commit", lambda: NEW)
-    monkeypatch.setattr(updater, "_service_active", lambda: False)
-    order: list[str] = []
-
-    def run(args, timeout=30):
-        order.append(" ".join(args[1:3]))
-        return subprocess.CompletedProcess(args, 0, "ok\n", "")
-
-    def cut(url, *, today, say):
-        order.append("cut")
-        assert url == "https://github.com/o/r"
-        return {
-            "from": "0.1.0-beta.0.3",
-            "to": "0.1.0-beta.0.4",
-            "new": True,
-            "items": ["A.", "B."],
-        }
-
-    monkeypatch.setattr(updater, "_run", run)
-    said: list[str] = []
-    record = updater.run(runtime.settings, restart=False, say=said.append, cut=cut)
-    assert record["result"] == "ok" and record["release"]["to"] == "0.1.0-beta.0.4"
-    assert order.index("cut") < order.index("tool upgrade")
-    assert "0.1.0-beta.0.3 → 0.1.0-beta.0.4" in said and "  - A." in said and "  - B." in said
 
 
 # --- the card once, then under Notices --------------------------------------------------------
