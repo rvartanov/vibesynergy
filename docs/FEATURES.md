@@ -1393,6 +1393,15 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   a run of its task (a missed run stays visible); **Show retracted messages** lists it struck
   through with who, when and why. An AI app retracts only what it wrote itself, with
   `vibesynergy_coach_retract`.
+- **AI coach profile** (#468): the AI coach has a profile, its character and coaching type (a
+  calm mentor, a data coach, a club trainer or a cheerful buddy). The profiles are
+  knowledge-base articles of the topic `coach-profile` in Dutch and English, shipped as seeds,
+  so they change without a release. The athlete picks one and may edit its text; the edit is a
+  private article that supplements the profile, and reset archives it. Humour and strictness
+  are two choices next to it, "feedback style" is absorbed into the profile and "detail" stays.
+  The AI coach reads the profile in every run after the fixed prompt, whose safety knowledge
+  and wording rules always come first. API: `GET /coach/profiles`, `POST /coach/policy`,
+  `PUT /coach/profile/custom`.
 - **Coach page**: Messages (advice and the active profile), Memory, Working method (with
   Knowledge) and Log; the AI coach's settings and tasks are under Settings → AI coach. A plan
   revision, and a change you ask for yourself, apply at once with an undo (Plan → Build a plan, below the form).

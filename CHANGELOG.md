@@ -29,6 +29,7 @@ The short "What changed" the portal shows after an update is in
 - Health: Recovery and Sleep are one page, Recovery & sleep, with the day's advice and four chips on top and one chart you switch between HRV, resting heart rate, sleep and readiness; the detail sits in closed rows. Body opens on the weight chart, with body composition and blood pressure as closed rows. Old Sleep links still work ([#462](https://github.com/rvartanov/vibesynergy/issues/462)).
 - Coach → Conversations: the main chat is always the first row of the list, "Set aside" for a conversation is now "Archive conversation" (nl "Gesprek archiveren", with an Undo line), "Set aside" on a concept card is now "Discard" (nl "Weggooien"), and the chat's "What do you want to do?" menu is gone: ask for your plan in your own words, or use Plan → Build a plan (part of #464).
 - Coach → Conversations works like a chat app: the list of chats on the left and the open chat on the right (a phone shows the list first and a chat full screen with a back link), a **+** starts a conversation, and a conversation can be deleted for good from its ⋯ menu after one confirmation, next to Archive (part of #464).
+- The AI coach has a profile: choose a ready-made character and coaching type (calm mentor, data coach, club trainer, cheerful buddy; shipped as knowledge-base articles in Dutch and English), which the AI coach reads in every run after its safety rules (#468).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

@@ -114,3 +114,6 @@ _.TITLE  # query/workout_method.py
 _.LINT_CHECK  # query/workout_method.py
 _.PARTS  # sources/runsynergy/feed.py
 _.read_marker  # query/kb_seeds.py: read by tests/test_kb_used_for.py
+_.humour  # query/coach.py: the policy field, read through the payload
+_.strictness  # query/coach.py: the policy field, read through the payload
+_.coach_profile_custom  # portal/routes/coach.py: a route

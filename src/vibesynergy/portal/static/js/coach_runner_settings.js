@@ -64,7 +64,7 @@ const CODE_TASK_TEXT = {
 };
 // What a task reads before it starts. The base (athlete, communication rule,
 // injuries, coach memory) goes with every task and is said once above the cards.
-const BASE_CONTEXT = ["athlete", "communication_rule", "safety", "coach_memory", "race_calendar"];
+const BASE_CONTEXT = ["athlete", "communication_rule", "safety", "coach_memory", "race_calendar", "coach_profile"];
 const CONTEXT_NAMES = {
   today: N("today"),
   recovery: N("recovery"),
