@@ -145,14 +145,24 @@ export async function mountStrengthBaseline(host, { stale = () => false } = {}) 
   }
   if (stale() || !host.isConnected) return;
 
+  // Closed by default like the sport cards beside it; a redraw after a save keeps it as it was.
+  let open = false;
+  host.addEventListener(
+    "toggle",
+    (event) => {
+      if (event.target.matches?.("details.sw-body")) open = event.target.open;
+    },
+    true,
+  );
   const draw = (status = "") => {
     const count = data.waiting
       ? t("{n} to check", { n: number(data.waiting) })
       : "";
     host.innerHTML = `<div class="sw-head"><h2 id="sw-card-title">${esc(t("Starting weights"))}</h2><span class="sub sw-count" data-sw-count>${esc(count)}</span></div>
+      <details class="collapsible sw-body" name="zones-sports"${open ? " open" : ""}><summary><span>${esc(t("Exercises and initial test"))}</span> ${summarySpan(t("{n} exercises", { n: number(data.exercises.length) }))}</summary>
       <p class="sub">${esc(t("What each strength exercise starts from. Tick what looks right, or tap a row to change it."))}</p>
       ${data.exercises.length ? listHtml(data) : `<p class="sub">${esc(t("Nothing to set yet. Exercises with a weight show up here once they are in a planned session or you have done them."))}</p>`}
-      ${testHtml(data.test)}
+      ${testHtml(data.test)}</details>
       <p class="sub" data-sw-status role="status" aria-live="polite">${esc(status)}</p>`;
   };
   draw();
