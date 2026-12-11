@@ -13,6 +13,7 @@
 // chat is made here once.
 import { ApiError, get, post, url } from "./api.js";
 import { esc, userDateTime } from "./format.js";
+import { chipValues, chipsHtml, toggleChip } from "./chips.js";
 import { changesNode } from "./chat_changes.js";
 import { renderIntro } from "./chat_intro.js";
 import { N, t } from "./i18n.js";
@@ -193,7 +194,7 @@ function messageNode(message) {
       const slot = el("div", "chat-card-slot");
       slot.dataset.chatCard = String(item.result.concept_id);
       node.append(slot);
-    } else if (item.form?.fields?.length) {
+    } else if (item.form?.fields?.length || item.form?.questions?.length) {
       const slot = el("div", "chat-ask-slot");
       slot.dataset.chatAsk = JSON.stringify(item.form);
       node.append(slot);
@@ -341,6 +342,8 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       slot.dataset.drawn = "1";
       if (!lastMessage?.contains(slot)) continue;
       const ask = JSON.parse(slot.dataset.chatAsk);
+      if (ask.questions?.length) slot.append(questionsNode(ask.questions));
+      if (!ask.fields?.length) continue;
       try {
         const data = await loadForm(ask.function, session);
         if (data.state) continue;
@@ -499,6 +502,38 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       return false;
     } finally {
       button.disabled = false;
+    }
+  }
+
+  // The AI coach's own questions (#465): a few short questions with options (chips), under
+  // its answer; the answers go back as his message, with what he typed in the message field.
+  function questionsNode(questions) {
+    const box = el("div", "chat-ask chat-questions");
+    questions.forEach((q, n) => {
+      const values = q.options.map((o) => [o, o, o]);
+      box.insertAdjacentHTML("beforeend", chipsHtml(`${pre}q${n}`, [], { legend: q.question, none: null, values, single: !q.many }));
+    });
+    box.insertAdjacentHTML("beforeend", `<p class="actions"><button class="btn primary" type="button" data-chat-questions-send>${esc(t("Send my answers"))}</button></p>`);
+    box.addEventListener("click", (event) => {
+      if (toggleChip(event, say)) return;
+      if (event.target.closest?.("[data-chat-questions-send]")) sendQuestions(box, questions);
+    });
+    return box;
+  }
+
+  async function sendQuestions(box, questions) {
+    const lines = questions
+      .map((q, n) => ({ q, picked: chipValues(box, `${pre}q${n}`) }))
+      .filter((a) => a.picked.length)
+      .map((a) => `${a.q.question} ${a.picked.join(", ")}`);
+    const words = input.value.trim();
+    if (!lines.length && !words) {
+      say(t("Pick an answer or write one first."));
+      return;
+    }
+    if (await sendMessage([...lines, words].filter(Boolean).join("\n"))) {
+      input.value = "";
+      keepDraft(session, "");
     }
   }
 

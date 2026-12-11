@@ -45,8 +45,9 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES, REPLAN_RULES or CHAT_RULES
 # change. A test pins the text to this number, so the rules cannot change without a new
-# version (#88). 20: the chat (#382). 21: the chat keeps the complaints log (#461).
-RULES_VERSION = 21
+# version (#88). 20: the chat (#382). 21: the chat keeps the complaints log (#461). 22: the chat
+# settles plan-check findings itself (#465).
+RULES_VERSION = 22
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -426,7 +427,9 @@ CHAT_RULES = """\
    niet (een dag in het verleden, voorbij de planhorizon), dan zegt de tool waarom: leg dat
    uit en zoek met hem een alternatief. Komt een wijziging terug met coaching_findings
    (de veiligheidsregels van die dag, een hoger weekdoel) of findings (de plancontroles),
-   weeg die mee: zeg wat je ziet en pas de wijziging aan of vraag hem wat hij wil.
+   weeg die mee: pas de wijziging zelf aan waar het kan; zeg alleen wat hij moet weten en
+   vraag hem alleen bij een echt conflict of een belangrijke keuze, nooit met een lijst
+   bevindingen.
 4. Een afspraak die blijft (wat {name} wel of niet wil, een gewoonte, een tijdelijke
    omstandigheid), leg je vast in het coachgeheugen met vibesynergy_coach_memory_write,
    zodat de geplande runs het ook weten. Iets voor zijn dagboek leg je vast met

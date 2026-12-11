@@ -431,9 +431,27 @@ function findingText(f) {
   return (language() === "nl" ? found.nl : found.en) || found.en || found.nl || "";
 }
 
+// What the card leads with (#465): "Ready to apply", "2 choices for you", or what needs a look.
+// The text of a finding is the server's (en and nl); here only the framing.
+export function verdictText(card) {
+  const v = card.verdict || {};
+  if (v.state === "ready") return t("Ready to apply");
+  if (v.state === "choices") return v.choices === 1 ? t("1 choice for you") : t("{n} choices for you", { n: v.choices });
+  const why = v.unchecked || card.findings === null
+    ? t("the plan checks could not run")
+    : findingText({ found: (v.reasons || [])[0] || {} });
+  return why ? t("Needs your look: {reason}", { reason: why }) : t("Needs your look");
+}
+
+function verdictLine(card) {
+  const line = el("p", `fn-card-verdict fn-verdict-${card.verdict?.state || "needs_look"}`, verdictText(card));
+  return line;
+}
+
 // The card's body for an open concept: what the plan is, what changes, what is left to
 // weigh, and the two buttons.
 function openBody(card, node, name) {
+  node.append(verdictLine(card));
   const weeks = card.weeks || [];
   const total = Object.values(card.sports || {}).reduce((a, b) => a + b, 0);
   node.append(el("p", null, t("{weeks} weeks, {n} sessions: {sports}.", { weeks: weeks.length, n: total, sports: perSport(card.sports) || t("none") })));
@@ -448,21 +466,23 @@ function openBody(card, node, name) {
   for (const w of weeks) ul.append(el("li", null, weekLine(w)));
   list.append(ul);
   node.append(list);
+  // The technical findings are for reference only, behind "Details" (#465): the verdict above
+  // says what to do; the AI coach settled the rest or asked it as a question.
   const findings = card.findings || [];
-  if (card.findings === null) {
-    node.append(el("p", "sub", t("The plan checks could not run on this concept.")));
-  } else if (findings.length) {
+  if (findings.length) {
     const more = card.more_findings || 0;
     const box = el("details", "fn-card-part");
     box.setAttribute("name", name);
-    box.append(el("summary", null, t("{n} points to weigh", { n: findings.length + more })));
+    box.append(el("summary", null, t("Details")));
     const fl = el("ul", "fn-card-findings");
-    for (const f of findings) fl.append(el("li", null, findingText(f)));
+    for (const f of findings) {
+      const li = el("li", null, findingText(f));
+      if (f.status === "accepted" && f.reason) li.append(" ", el("span", "sub", t("Accepted: {reason}", { reason: f.reason })));
+      fl.append(li);
+    }
     if (more) fl.append(el("li", "sub", t("and {n} more", { n: more })));
     box.append(fl);
     node.append(box);
-  } else {
-    node.append(el("p", "sub", t("The plan checks found nothing to weigh.")));
   }
   if (card.left_out?.length) node.append(el("p", "sub", t("{n} items moved into the past and are left out.", { n: card.left_out.length })));
   if (card.changed_since_open?.length) node.append(el("p", "sub", t("Your plan changed since this concept was made: {n} items. The concept overwrites or keeps them as it shows.", { n: card.changed_since_open.length })));

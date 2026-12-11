@@ -849,6 +849,8 @@ a.foot-link { display: inline-flex; align-items: center; }
 .fn-card { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); margin-top: var(--space-2); display: grid; gap: var(--space-2); background: var(--surface); min-width: 0; }
 .fn-card h4 { margin: 0; }
 .fn-card p { margin: 0; }
+.fn-card .fn-card-verdict { font-weight: 600; overflow-wrap: anywhere; }
+.chat-questions { display: grid; gap: var(--space-2); }
 .fn-card ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .fn-card .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .fn-card-status:empty { display: none; }
