@@ -26,7 +26,7 @@ mirror or a device until it is submitted.
   concept is marked submitted in the revision's own transaction (one revision per concept).
   Sessions it writes carry ``workout.origin`` ``concept``, so they never count as the
   athlete's own later.
-- ``discard``: the concept is set aside; it stays listed as discarded.
+- ``discard``: the concept is discarded; it stays listed as discarded.
 
 Nothing here decides what the plan should be: the AI session does, with the athlete.
 """

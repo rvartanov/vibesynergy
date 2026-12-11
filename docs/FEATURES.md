@@ -156,7 +156,7 @@ Details: [SOURCES.md](SOURCES.md).
 
 - **Five homes** (#247): **Today · Plan · Training · Health · Coach**. Plan has Week,
   Calendar, Events and Build a plan; Training has Activities, Form,
-  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery, Sleep, Body and
+  Performance, Zones & thresholds and Gear; Today has Today and Diary (#336; the Diary is searchable: words, period, kind of entry); Health has Recovery & sleep, Body and
   Complaints; Coach has Messages, Memory, Working method (with Knowledge) and Log. The tab's name
   in the menu is the page's title.
 - **On a phone** the five homes are a bar at the bottom; the header keeps + (quick add), the
@@ -331,7 +331,7 @@ Details: [SOURCES.md](SOURCES.md).
   from `query/chart_ranges.py`, never from chart code: the safety floor's rules (resting
   heart rate `rhr_up_bpm` above the athlete's own 60-day norm, short sleep, low readiness,
   pain flag and refuse) and the blood-pressure stages of each reading's category. On Health
-  → Recovery (resting heart rate, readiness), Sleep (short nights, per day only), Body
+  → Recovery & sleep (resting heart rate, readiness, short nights per day only), Body
   (blood pressure), Complaints (pain) and the start page's readiness tile. Left one colour,
   for want of a known limit: weight, body composition, sleep score, bedtimes, Body
   Battery, stress, VO2max, volume, the planned-and-done trend, the metric explorer,
@@ -349,7 +349,7 @@ Details: [SOURCES.md](SOURCES.md).
   week and per phase; a week opens that week in the calendar. A share link that shares the
   plan shows it too.
 - **One period picker** (#296): every page with charts (Training → Form and Performance,
-  Health → Recovery, Sleep, Body and Diary, Training → Activities, Insight → Metrics and
+  Health → Recovery & sleep, Body and Diary, Training → Activities, Insight → Metrics and
   Correlations) chooses its period with the same picker: 7 days, this week, 2 weeks, a
   month, 3 or 6 months, year to date, 12 months, all time, a calendar year or your own
   dates. One choice sets every chart on the page; each page remembers its last choice in
@@ -732,15 +732,26 @@ Details: [SOURCES.md](SOURCES.md).
   The AI coach reads the suggestion with `vibesynergy_strength_loads` and stores your baseline
   with `vibesynergy_strength_baseline_set`. Older sessions get their loads after `vibesynergy
   normalise garmin --dataset activities`.
-  In the portal, **Training → Performance → Strength working weights** is the form for a
-  working weight: pick an exercise (the loaded ones first), a weight in kg or bodyweight,
-  the reps, how hard it felt (RPE or reps in reserve, optional) and a date, then Save (never
-  saved while typing). The entries you gave list below per exercise, newest first, and each
-  exercise shows what it now starts from and why (`/api/strength/baselines`, author
-  `portal`); with no history it says to begin at the basics. In a strength session an
-  exercise row names where its weight comes from (last session, older session, a related
-  exercise, your working weight, your initial test, or the basics) once you open the row,
-  never in its main line. Not part of a share link.
+  Every loaded exercise has a max (1RM) its weights follow from (#457): one you know, the
+  initial test (a strength test session for the usual loaded exercises, listed in the article:
+  ramping sets of 8 up to the set with 2 reps in reserve, converted with the article's %1RM
+  table, so nobody lifts a true 1RM), or an estimate (from recent sets, a related exercise or
+  the basic level; written by the AI coach with one line why). A weight is max × %1RM for the
+  reps plus reserve, rounded down to the article's step. An estimate counts in the plan at
+  once and never replaces real history.
+  In the portal, **Training → Zones & thresholds → Starting weights** lists the loaded
+  exercises in your next four weeks of sessions or done in the last three months: one row
+  each with the weight × reps it starts from, its max and the source as a small icon with a
+  name (last session, older session, estimate, your entry, test, from your max). Rows that
+  wait for you (an estimate, or nothing yet) come first; one tap on the tick says "looks
+  right" and makes the value your own entry. A tap on a row opens a sheet (a side panel on a
+  wide screen): weight or bodyweight, reps, how many more reps were possible (optional), the
+  max (optional), the history in a closed row, Save (never saved while typing) and Plan the
+  initial test (asks your AI coach). A done session replaces the value on its own. Not part
+  of a share link (`/api/strength/baselines`, author `portal`).
+  In a strength session an exercise row names where its weight comes from (last session,
+  older session, a related exercise, your working weight, your max, your initial test, an
+  estimate, or the basics) once you open the row, never in its main line.
 - **Fixed moments** (#249) are repeating events since #424: an event with a workout is a
   fixed moment of its date for the plan builder. The first time Build a plan or Races and
   events opens after the update, each stored fixed moment becomes a repeating "Group
@@ -1079,15 +1090,19 @@ Details: [SOURCES.md](SOURCES.md).
 
 ## Health
 
-- **Recovery**: HRV against your own normal band, each night in the colour of where it falls
-  (below the band also marked), resting heart rate, Paraatheid and Body Battery, and the
-  recovery markers your AI coach reads (resting heart rate over 60 days, HRV normal range,
-  HRV this week). Missing days are never drawn as zero.
-- **Sleep**: stages and score per night, bed and wake times and their regularity, hypnograms,
-  the other nightly measurements, and the nights the sleep check marked, with the reason.
-  Badly recorded or incomplete nights stay out of the HRV, sleep and readiness baselines and
-  trends.
-- **Body**: weigh-ins with a smoothed trend, body composition, blood pressure.
+- **Recovery & sleep** (Recovery and Sleep are one page; `#/sleep` opens it on the Sleep
+  chart): the day's advice from your AI coach on top, four chips (HRV against your normal
+  band, resting heart rate, last night's sleep, readiness) and one chart with a switch: HRV
+  against your own normal band (each night in the colour of where it falls, below the band
+  also marked), resting heart rate, sleep per night (stages and score) and readiness with
+  Body Battery. The chart opens on HRV, or on Sleep when the last night was marked bad.
+  Closed rows hold the detail: sleep stages and regularity (bed and wake times, hypnograms),
+  during sleep (the other nightly measurements), the recovery markers your AI coach reads
+  and the nights the sleep check marked, with the reason. Badly recorded or incomplete
+  nights stay out of the HRV, sleep and readiness baselines and trends. Missing days are
+  never drawn as zero.
+- **Body**: the weigh-ins with a smoothed trend are open; body composition and blood
+  pressure are closed rows with their latest value.
 - **Complaints**: the one home of complaints and injuries. Add one on a body map; each
   complaint is a closed row (latest pain, since when, how it goes), one open at a time, with
   fixed warning rules (not a diagnosis), the pain per day next to your training, today's pain
@@ -1176,13 +1191,22 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   read it with `vibesynergy_chat_history`. The chat runs on the **Chat** task's model; making
   a plan runs on **Plan in the chat** from its first turn, and your AI coach moves to that
   model itself when a question needs hard weighing.
-- **Conversations** (Coach → Conversations, #382): next to the one main chat, start a
-  separate conversation, with a title or named by your first message, and open it in the
-  same chat window (the functions, such as making a plan, work there too). The list shows
-  each one with its last activity. The AI coach in the main chat knows what you discussed in
-  them (a short index, and it reads one when it needs to), and a separate conversation knows
-  the main chat. **Set aside** hides one; it stays as it was under Set aside and **Bring
-  back** returns it. Nothing is deleted.
+- **Conversations** (Coach → Conversations, #382, #464): the chats with your AI coach, laid
+  out like a usual chat app. On a computer (from 900 px) the list is on the left and the open
+  chat on the right; on a phone the list comes first and a chat opens full screen with a back
+  link. The main chat is always the first row and opens in the same chat window as the button
+  at the top of every page; it cannot be archived or deleted. The **+** starts a separate
+  conversation, with a title or named by your first message; the functions, such as making a
+  plan, work there too. A row shows the title and the date of the last activity. The AI coach
+  in the main chat knows what you discussed in the open ones (a short index, and it reads one
+  when it needs to), and a separate conversation knows the main chat. The chat's **⋯** menu
+  has **Archive conversation**, which hides one at once with one line "Archived." and Undo; it
+  stays as it was under Archived and **Bring back** returns it. **Delete conversation** in the
+  same menu removes it and its messages for good after one confirmation (a plan change made
+  in it keeps its log and Undo; a concept left open in it goes back to the kept drafts); it
+  waits while the AI coach is still answering. The portal reads the list with
+  `GET /api/chat/sessions` (the main chat as `main`) and deletes with
+  `DELETE /api/chat/sessions/{id}`.
 - **Make my plan in the chat** (#382, one form since #417): Plan → Build a plan is one form.
   First the choices, in closed groups with a one-line summary, one open at a time: Goal (the
   race you train for or none, and how long), Sports (the sports only when you pick no race;
@@ -1193,9 +1217,7 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the tab (`sessionStorage`, the helper of the other forms): after the browser drops the
   page it comes back as you left it, after a reload by hand it asks first, and it goes when
   you make the plan. Choosing a method sets the test weeks, rhythm and taper, and the days
-  you leave out are the rest days the day preferences are checked against. The chat's own
-  plan form and the
-  questions the AI coach asks there are the same form. Pick a race and what VibeSynergy knows
+  you leave out are the rest days the day preferences are checked against. The questions the AI coach asks there are the same form. Pick a race and what VibeSynergy knows
   of it comes with it: its date sets the period, and its sport, distance and goal time show
   under it instead of being asked. Only what you set yourself (in the builder or with your
   races) is filled in; what you leave open, your AI coach works out, and it is told what came
@@ -1245,10 +1267,10 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   in your builder settings, so a later revision starts from them; while the AI coach is
   still answering it waits. **Concept** keeps it: it stays listed under the request block
   and can be shown again. A concept left unfinished (stopped, or a limit reached) is listed
-  as "not finished"; **Opzijzetten** sets any of them aside. A reply in the chat reworks the
-  same concept; a message about something else ends the function. In the chat the menu
-  "What do you want to do?" opens the same form above the message field, and asking in your
-  own words ("maak een schema voor …") works too. The AI coach never applies a concept made
+  as "not finished"; **Weggooien** (Discard) closes any of them without changing the plan. A reply in the chat reworks the
+  same concept; a message about something else ends the function. The chat has no menu for
+  it: ask in your own words ("maak een schema voor …") and the AI coach shows the same
+  form under its answer when it needs your choices; Plan → Build a plan stays. The AI coach never applies a concept made
   in the chat, also not in a scheduled run: only your button does. A build you start
   yourself may take more steps than a normal answer (its own ceilings), and the monthly cap
   still holds. Without an AI coach the block says so and links to the setting; the builder

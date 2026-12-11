@@ -4,11 +4,13 @@ phone. A fake RunSynergy and made-up groups only."""
 
 import json
 import time
+from datetime import timedelta
 
 from browser_helpers import axe_script, portal_server, require_browser, run_axe
-from runsynergy_mcp_fake import BASE, FakeRunSynergy
+from runsynergy_mcp_fake import BASE, FakeRunSynergy, week_item
 
 from vibesynergy.core import config_edit
+from vibesynergy.core.timeutil import today_in
 from vibesynergy.portal import prefs
 from vibesynergy.portal.app import create_portal_app
 from vibesynergy.sources.runsynergy import mcp_link
@@ -100,6 +102,12 @@ def test_role_choice_by_keyboard_brings_the_runner_trainings_in_as_events(runtim
 
     fake = FakeRunSynergy()
     fake.install(monkeypatch)
+    # The sync keeps trainings from today on: put the training on tomorrow, whatever weekday
+    # the test runs on, in the portal's own timezone.
+    soon = today_in(runtime.settings.timezone) + timedelta(days=1)
+    fake.weeks = {
+        (soon - timedelta(days=soon.weekday())).isoformat(): [week_item(41, soon.isoformat())]
+    }
     _linked(runtime, fake)
     runtime.sync.sync("runsynergy")
     prefs.save(runtime.settings.data_dir, {"language": "nl"})

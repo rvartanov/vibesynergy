@@ -593,7 +593,7 @@ def keep(engine: Engine, concept_id: int, *, session_id: int | None = None) -> d
 
 
 def set_aside(engine: Engine, concept_id: int, *, session_id: int | None = None) -> dict[str, Any]:
-    """Set aside: the concept is discarded, nothing changes in the plan."""
+    """Discard: the concept is closed, nothing changes in the plan."""
     concept = _chat_concept(engine, concept_id)
     if concept["status"] != plan_concepts.OPEN:
         raise ResultError(f"This concept is {concept['status']} already.", "not_open")
@@ -608,7 +608,7 @@ def set_aside(engine: Engine, concept_id: int, *, session_id: int | None = None)
 
 def kept(engine: Engine, limit: int = 5) -> list[dict[str, Any]]:
     """The open concepts made in the chat, newest first: the ones he kept (``kept``, to show
-    again) and the ones left unfinished (a stop, an error or a ceiling; only to set aside).
+    again) and the ones left unfinished (a stop, an error or a ceiling; only to discard).
     The ones an active function works on, in any session, are not listed."""
     active = chat_q.active_concepts(engine)
     out = []

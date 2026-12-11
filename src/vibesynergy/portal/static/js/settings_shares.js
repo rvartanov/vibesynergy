@@ -30,7 +30,7 @@ const PAGE_NAMES = {
   zones: N("Zones & thresholds"),
   coach: N("Coach"),
   gear: N("Gear"),
-  recovery: N("Recovery"),
+  recovery: N("Recovery & sleep"),
   injuries: N("Complaints & injuries"),
   "*": N("Everything"),
 };
