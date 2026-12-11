@@ -220,8 +220,8 @@ def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> 
     """Delete an extra session for good (#464): its messages and the session. Refused with
     ``Busy`` while the AI coach answers in it, and ``Main`` for the main session; raises
     LookupError for no such session. Plan changes made in it keep their log and undo (they
-    do not refer to the session); a concept still open on one of its messages is discarded. The audit
-    log keeps one line without any text."""
+    do not refer to the session); a concept still open on one of its messages is discarded.
+    The audit log keeps one line without any text."""
     found = get_session(engine, session_id)
     if found is None:
         raise LookupError(session_id)
