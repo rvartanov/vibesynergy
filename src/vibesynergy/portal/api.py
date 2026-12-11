@@ -447,6 +447,28 @@ class CheckinRequest(BaseModel):
     note: str | None = None
 
 
+class ManualEntry(BaseModel):
+    """A weigh-in, a blood pressure reading or a done activity typed in with quick add; the
+    fields of the kind that is not asked stay empty."""
+
+    model_config = ConfigDict(extra="forbid")
+    date: str = Field(default="", max_length=10)
+    time: str | None = Field(default=None, max_length=5)
+    kg: str | float | None = None
+    systolic: str | int | None = None
+    diastolic: str | int | None = None
+    pulse: str | int | None = None
+    sport: str = Field(default="", max_length=40)
+    name: str = Field(default="", max_length=200)
+    minutes: str | int | None = None
+    distance_km: str | float | None = None
+
+
+class ManualUndo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(max_length=80)
+
+
 class SleepIncompleteRequest(BaseModel):
     """The athlete's choice on a night's sleep check (#53, #100): true = "yes, incomplete",
     false = "no, it's right", null = undo."""

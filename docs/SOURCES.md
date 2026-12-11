@@ -6,6 +6,14 @@ How each source collects, what it stores and what is mapped into the canonical t
 Everything a source returns is kept in the raw archive, mapped or not. Adding a mapper later
 and running `vibesynergy normalise <source>` fills the canonical tables from history.
 
+## Typed in by hand (`manual`)
+
+Quick add in the portal stores a weigh-in, a blood pressure reading or a done activity as
+data of the source `manual`. It is not a plugin: nothing is fetched and nothing is mapped
+again, the rows are written when you save (`query/manual_entries.py`, `POST /api/manual/...`),
+and Undo removes them. For a day's body and blood pressure value `manual` ranks first in the
+default order; for an activity the device's recording wins when both exist.
+
 ## Demo (`demo`)
 
 Synthetic data to try VibeSynergy without an account: `vibesynergy init --demo` (or

@@ -48,8 +48,9 @@ _STRAVA = ("strava", "strava_export")  # the API's copy and the account archive'
 
 DEFAULT_BEST_SOURCE: dict[str, list[str]] = {
     "": ["garmin", "garmin_export", "withings", "strava", "files"],
-    "body.": ["withings", "garmin", "garmin_export"],
-    "bp.": ["withings", "garmin", "garmin_export"],
+    # What the athlete typed in himself (quick add) wins over the device for that day.
+    "body.": ["manual", "withings", "garmin", "garmin_export"],
+    "bp.": ["manual", "withings", "garmin", "garmin_export"],
     "sleep.": ["garmin", "garmin_export", "withings"],
     # Garmin's own models: no other source computes these.
     "training.": ["garmin"],

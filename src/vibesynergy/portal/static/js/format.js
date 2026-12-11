@@ -136,6 +136,15 @@ export function elevation(metres) {
   return loc.elevation === "ft" ? `${number(metres / M_PER_FOOT)} ft` : `${number(metres)} m`;
 }
 
+// The weight unit alone ("kg" / "lb") and the kilograms in one of it, for a typed weight
+// (input stays metric inside).
+export function weightUnit() {
+  return loc.weight;
+}
+export function kgPerWeightUnit() {
+  return loc.weight === "lb" ? KG_PER_LB : 1;
+}
+
 // Body weight: "72,4 kg" or "159.6 lb".
 export function weight(kg) {
   if (!isNum(kg)) return "–";

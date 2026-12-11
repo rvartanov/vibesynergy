@@ -18,6 +18,8 @@ from vibesynergy.portal.api import (
     InjuryEntryRequest,
     InjuryRequest,
     LimitRequest,
+    ManualEntry,
+    ManualUndo,
     NoteRequest,
     PortalKit,
     SleepIncompleteRequest,
@@ -28,6 +30,7 @@ from vibesynergy.query import (
     chart_ranges,
     journal,
     limits,
+    manual_entries,
     periods,
     views,
 )
@@ -256,6 +259,55 @@ def register(kit: PortalKit) -> None:
             raise ValueError("the date is in the future")
         scores = request.model_dump(exclude={"date"})
         return diary_changed(journal.set_checkin(engine, when, **scores))
+
+    def _manual_day(request: ManualEntry) -> str:
+        day = request.date or today().isoformat()
+        if _date(day) > today():
+            raise ValueError("the date is in the future")
+        return day
+
+    @router.post("/manual/weight")
+    def manual_weight(request: ManualEntry) -> dict[str, Any]:
+        """Quick add: a weigh-in typed in by hand; the answer's ``id`` undoes it."""
+        return diary_changed(
+            manual_entries.add_weight(
+                rt, day=_manual_day(request), clock=request.time, kg=request.kg
+            )
+        )
+
+    @router.post("/manual/blood-pressure")
+    def manual_blood_pressure(request: ManualEntry) -> dict[str, Any]:
+        """Quick add: a blood pressure reading (mmHg) with an optional pulse."""
+        return diary_changed(
+            manual_entries.add_blood_pressure(
+                rt,
+                day=_manual_day(request),
+                clock=request.time,
+                systolic=request.systolic,
+                diastolic=request.diastolic,
+                pulse=request.pulse,
+            )
+        )
+
+    @router.post("/manual/activity")
+    def manual_activity(request: ManualEntry) -> dict[str, Any]:
+        """Quick add: an activity that was done, typed in by hand."""
+        return diary_changed(
+            manual_entries.add_activity(
+                rt,
+                day=_manual_day(request),
+                clock=request.time,
+                sport=request.sport,
+                name=request.name,
+                minutes=request.minutes,
+                distance_km=request.distance_km,
+            )
+        )
+
+    @router.post("/manual/undo")
+    def manual_undo(request: ManualUndo) -> dict[str, Any]:
+        """Take a quick-add entry away again."""
+        return diary_changed({"removed": manual_entries.remove(rt, request.id)})
 
     @router.post("/diary/sleep-incomplete")
     def diary_sleep_incomplete(request: SleepIncompleteRequest) -> dict[str, Any]:

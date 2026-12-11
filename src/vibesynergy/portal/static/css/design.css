@@ -768,6 +768,19 @@ a.foot-link { display: inline-flex; align-items: center; }
 .quick-dialog::backdrop { background: rgb(0 0 0 / 40%); }
 .quick-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
 .quick-head h2 { margin: 0; }
+/* Quick add's menu: a few big rows, one per thing to add; then the small forms behind them. */
+.quick-menu { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.quick-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: var(--control); padding: var(--space-3); font: inherit; text-align: left; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); cursor: pointer; }
+.quick-choice:hover { background: var(--subtle); }
+.quick-choice-t { font-weight: 600; }
+.quick-choice-h { font-size: var(--type-secondary); color: var(--secondary); }
+.quick-back { margin: 0 0 var(--space-2); }
+.quick-sub { margin: 0 0 var(--space-2); }
+.quick-form { display: grid; gap: var(--space-2); }
+.quick-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: var(--control); }
+.quick-row .item-k { flex: 1 1 8em; }
+.quick-row input:not([type=date]):not([type=radio]), .quick-row select { min-height: 36px; min-width: 0; flex: 1 1 8em; max-width: 100%; box-sizing: border-box; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--surface); color: var(--ink); font: inherit; }
+.quick-form [hidden] { display: none; }
 /* The chat with the AI coach (#382): one window over every page, from the header. On a phone
    it fills the screen above the keyboard (--chat-height and --chat-top follow the visible
    part, visualViewport); on a wider
