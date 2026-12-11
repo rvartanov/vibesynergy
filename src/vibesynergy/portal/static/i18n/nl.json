@@ -5098,11 +5098,9 @@
  "hatched: behind": "gestreept: achter",
  "on schedule": "op schema",
  "where you would be now": "zo ver zou je nu zijn",
- "{done} / {total} h": "{done} / {total}u",
  "{from} to {to}": "{from} t/m {to}",
  "{list}.": "{list}.",
  "{sport} is {time} behind": "{sport} loopt {time} achter",
- "{sport}: {done} of {total} h done, {expected} h expected by now": "{sport}: {done} van {total} uur gedaan, {expected} uur verwacht tot nu",
  "{time} done this week": "{time} gedaan deze week",
  "Day view, {date}": "Dag, {date}",
  "Planned: {list}.": "Gepland: {list}.",
@@ -5153,5 +5151,10 @@
  "A past day stays as it was.": "Een voorbije dag blijft zoals hij was.",
  "Choose today or a later day.": "Kies vandaag of een latere dag.",
  "Moved: {name} to {date}. The calendar, intervals.icu and Garmin show it within minutes.": "Verplaatst: {name} naar {date}. De kalender, intervals.icu en Garmin tonen het binnen enkele minuten.",
- "Skipped: {name}. It leaves the plan, Garmin and intervals.icu.": "Overgeslagen: {name}. Het gaat uit het schema, Garmin en intervals.icu."
+ "Skipped: {name}. It leaves the plan, Garmin and intervals.icu.": "Overgeslagen: {name}. Het gaat uit het schema, Garmin en intervals.icu.",
+ "Count bars in": "Toon balken in",
+ "This plan sets no distance.": "Dit plan stelt geen afstand.",
+ "shown in time, no distance planned": "getoond in tijd, geen afstand gepland",
+ "{sport}: {done} of {total} {unit} done, {expected} {unit} expected by now": "{sport}: {done} van {total} {unit} gedaan, {expected} {unit} verwacht tot nu",
+ "{done} / {total} {unit}": "{done} / {total} {unit}"
 }

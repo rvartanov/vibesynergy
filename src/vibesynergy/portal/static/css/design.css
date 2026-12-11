@@ -1391,6 +1391,13 @@ button.wv-sport:hover, button.wv-sport[aria-pressed="true"] { background: var(--
 .wv-sports.is-compact .wv-track { height: 8px; }
 .wv-sports.is-compact .is-total .wv-track { height: 10px; }
 .wv-sports.is-compact .wv-tick { top: -3px; bottom: -3px; }
+/* Time / Distance (#518): the key line and the chip pair side by side, the pair under it when narrow. */
+.wv-key-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px var(--space-3, 12px); }
+.wv-unit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.wv-unit .day-chips { margin: 0; padding: 0; border: 0; min-width: 0; }
+.wv-unit-why { margin: 0; }
+.wv-unit-why:empty { display: none; }
+.wv-timemark { flex: none; color: var(--secondary); }
 .sched-bars-week { margin: 0 0 var(--space-2); }
 .sched-bars-week .wv-key { margin-top: var(--space-1); }
 .sched-list-week .wv-sports { margin: 0 0 var(--space-1); }

@@ -400,6 +400,17 @@ def _sports(sessions, activities, used, containers, targets) -> list[dict[str, A
         required = [s for s in planned if not s.get("optional")]
         planned_s = _sum((s["planned"] or {}).get("duration_s") for s in required)
         goal_s = goal_s_of(target_s, planned_s, optional_s)
+        # The same three figures in metres (SI): the plan's distance goal of the sport (the
+        # week target, else the required sessions that carry a distance), and where the
+        # plan says you should be by now. None where the plan sets no distance for the sport.
+        optional_m = _sum(
+            (s["planned"] or {}).get("distance_m") for s in planned if s.get("optional")
+        )
+        planned_m = _sum((s["planned"] or {}).get("distance_m") for s in required)
+        goal_m = goal_s_of(target.get("distance_m"), planned_m, optional_m)
+        expected_m = _sum(
+            (s["planned"] or {}).get("distance_m") for s in required if not s["remaining"]
+        )
         out.append(
             {
                 "family": fam,
@@ -416,6 +427,9 @@ def _sports(sessions, activities, used, containers, targets) -> list[dict[str, A
                 "optional_s": optional_s or None,
                 "planned_load": _sum((s["planned"] or {}).get("load") for s in planned) or None,
                 "goal_s": goal_s or None,
+                "planned_distance_m": planned_m or None,
+                "goal_distance_m": goal_m or None,
+                "expected_distance_m": expected_m if goal_m else None,
                 "basis": "target" if target_s else "planned" if planned_s else None,
                 "done_s": _sum(_seconds(a) for a in done),
                 "done_distance_m": _sum(a.get("distance_m") for a in done) or None,
@@ -455,11 +469,29 @@ def _judge(engine: Engine, sports: list[dict[str, Any]]) -> dict[str, Any]:
     for sport in sports:
         rule = week_on_track.threshold(kb, sport["family"], method)
         sport.update(week_on_track.judge(sport["done_s"], sport["expected_s"], rule))
-    return week_on_track.judge(
-        _sum(s["done_s"] for s in sports),
-        _sum(s["expected_s"] for s in sports),
-        week_on_track.threshold(kb, None, method),
+        if sport["goal_distance_m"]:
+            sport.update(
+                week_on_track.judge_distance(
+                    sport["done_distance_m"], sport["expected_distance_m"], rule
+                )
+            )
+    total_rule = week_on_track.threshold(kb, None, method)
+    out = week_on_track.judge(
+        _sum(s["done_s"] for s in sports), _sum(s["expected_s"] for s in sports), total_rule
     )
+    # The total in metres counts the sports the plan sets a distance for; a sport without
+    # one stays in the time total only.
+    by_distance = [s for s in sports if s["goal_distance_m"]]
+    if by_distance:
+        done_m = _sum(s["done_distance_m"] for s in by_distance)
+        expected_m = _sum(s["expected_distance_m"] for s in by_distance)
+        out.update(
+            goal_distance_m=_sum(s["goal_distance_m"] for s in by_distance),
+            expected_distance_m=expected_m,
+            done_distance_m=done_m,
+            **week_on_track.judge_distance(done_m, expected_m, total_rule),
+        )
+    return out
 
 
 # Context -------------------------------------------------------------------------------
