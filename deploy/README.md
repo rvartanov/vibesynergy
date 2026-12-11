@@ -17,7 +17,9 @@ newest three are kept), applies the migrations with the new code and restarts th
 service (without `--restart` or without a running user service it says to restart it:
 `systemctl --user restart vibesynergy.service`), with a log in `reports/update-*.log`.
 It never commits, tags, pushes or releases anything; the maintainer does that with
-`vibesynergy release`. Settings → System → About this
+the **Release** workflow in the GitHub Actions tab (on `main`) or `vibesynergy release`.
+The release workflow publishes the tagged container image; deploying remains a separate
+step. See [Versions and changelog](../CONTRIBUTING.md#versions-and-changelog). Settings → System → About this
 version shows waiting updates (checked hourly) and has **Update now**, which needs no password when you are logged in
 and runs the same update in its own systemd unit, so the restart doesn't cut it off. Run from a
 git checkout instead: `git pull && uv sync && uv run vibesynergy db upgrade`, then restart.

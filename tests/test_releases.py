@@ -235,7 +235,8 @@ def test_at_most_one_release_a_day_unless_urgent(origin) -> None:
     _add_item(work, "143-later", "Later item.", "Later line (#143).")
     said: list[str] = []
     # A second update the same day installs main without a new number (#205).
-    assert cut_release.cut(str(bare), today=day, say=said.append) is None
+    same_day = cut_release.cut(str(bare), today=day, say=said.append)
+    assert same_day and not same_day["new"] and same_day["to"] == first["to"]
     assert said and first["to"] in said[0] and "--urgent" in said[0]
     _git(work, "pull", "-q", "--tags", "origin", "main")
     assert _git(work, "log", "-1", "--format=%s").strip() == "PR 143-later"
@@ -348,3 +349,91 @@ def test_the_real_ai_item_reaches_ai_apps() -> None:
     texts = [i["text"] for r in release_news.for_ai() for i in r["items"]]
     _release, newest = releases.history("ai")[0]
     assert texts and all(item.text in texts for item in newest)
+
+
+@pytest.mark.parametrize("urgent", [False, True])
+def test_release_cli_explicit_url_and_actions_summary(
+    origin, monkeypatch, tmp_path, urgent
+) -> None:
+    from vibesynergy.core import timeutil
+
+    bare, work = origin
+    day = date(2026, 11, 23)
+    zones = []
+
+    def today(zone):
+        zones.append(zone)
+        return day
+
+    monkeypatch.setattr(timeutil, "today_in", today)
+    monkeypatch.setenv("TZ", "Europe/Amsterdam")
+    monkeypatch.setattr(
+        "vibesynergy.updater.installed", lambda: pytest.fail("explicit URL needs no install")
+    )
+    summary, output = tmp_path / "summary", tmp_path / "output"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    _add_item(work, "532-example", "Example release item.", "Example release line.")
+    args = ["release", "--url", str(bare)]
+    result = CliRunner().invoke(app, args)
+    version = releases.next_version(releases.VERSION)
+    assert result.exit_code == 0, result.output
+    assert f"{releases.VERSION} → {version}" in summary.read_text()
+    assert "- Example release item." in summary.read_text()
+    assert output.read_text() == f"new=true\nversion={version}\n"
+    assert _git(bare, "cat-file", "-t", f"v{version}").strip() == "tag"
+    _git(work, "pull", "-q", "origin", "main")
+    _add_item(work, "533-example", "Next item.", "Next line.")
+    summary.write_text("")
+    output.write_text("")
+    result = CliRunner().invoke(app, [*args, *(["--urgent"] if urgent else [])])
+    assert result.exit_code == 0, result.output
+    if urgent:
+        next_version = releases.next_version(version)
+        assert f"{version} → {next_version}" in summary.read_text()
+        assert output.read_text() == f"new=true\nversion={next_version}\n"
+    else:
+        assert "today's release" in summary.read_text()
+        assert output.read_text() == f"new=false\nversion={version}\n"
+    assert zones == ["Europe/Amsterdam", "Europe/Amsterdam"]
+
+
+@pytest.mark.parametrize("operation", ["clone", "ls-remote", "push"])
+def test_release_cli_failure_is_nonzero_and_public(
+    origin, monkeypatch, tmp_path, operation
+) -> None:
+    from vibesynergy.core import timeutil
+
+    bare, _ = origin
+    original_cut = cut_release.cut
+    calls = []
+
+    def failing_git(args, cwd=None):
+        calls.append(args)
+        if args[0] == operation:
+            return subprocess.CompletedProcess(
+                args,
+                1,
+                "",
+                "GH006: protected branch rejected https://example.test/private /tmp/private",
+            )
+        return cut_release._git(args, cwd)
+
+    monkeypatch.setattr(
+        cut_release, "cut", lambda *a, **kw: original_cut(*a, **kw, git=failing_git)
+    )
+    monkeypatch.setattr(timeutil, "today_in", lambda _: date(2026, 11, 23))
+    summary = tmp_path / "summary"
+    output = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    result = CliRunner().invoke(app, ["release", "--url", str(bare)])
+    assert result.exit_code == 1
+    assert "branch protection" in summary.read_text()
+    assert "example.test" not in result.output + summary.read_text()
+    assert "/tmp/private" not in result.output + summary.read_text()
+    assert not output.exists()
+    if operation == "push":
+        pushes = [args for args in calls if args[0] == "push"]
+        assert len(pushes) == 2
+        assert all(args[1:4] == ["--atomic", "origin", "HEAD:refs/heads/main"] for args in pushes)

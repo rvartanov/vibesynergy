@@ -28,8 +28,6 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from vibesynergy import releases as running
-
 RELEASES_PY = "src/vibesynergy/releases.py"
 CHANGELOG = "CHANGELOG.md"
 AUTHOR = ("-c", "user.name=VibeSynergy", "-c", "user.email=info@vibesynergy.nl")
@@ -46,11 +44,25 @@ def _git(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProces
         return subprocess.CompletedProcess(["git", *args], 1, "", str(exc))
 
 
+def _failure(operation: str, stderr: str) -> str:
+    """Keep git's URLs, credentials and temporary paths out of public logs."""
+    detail = stderr.lower()
+    if any(word in detail for word in ("protected branch", "gh006", "gh013", "repository rule")):
+        reason = "branch protection rejected the push; a pull request is required"
+    elif "permission denied" in detail or "403" in detail or "authentication failed" in detail:
+        reason = "Permission denied; check repository push rights and credentials"
+    elif "rejected" in detail or "fetch first" in detail:
+        reason = "push rejected; main may have moved or branch protection requires a pull request"
+    else:
+        reason = "check repository access and git configuration"
+    return f"git {operation} failed: {reason}"
+
+
 def load(path: Path) -> ModuleType:
     """The releases module of a checkout, without importing the rest of VibeSynergy."""
     spec = importlib.util.spec_from_file_location("_vibesynergy_releases_main", path)
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot read {path}")
+        raise RuntimeError("cannot load the repository releases module")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # dataclasses look their module up while it loads
     try:
@@ -64,7 +76,7 @@ def _tag_at(url: str, head: str, git: Git) -> str | None:
     """The version tagged on ``head``, if any."""
     out = git(["ls-remote", "--tags", url, "v*"], None)
     if out.returncode != 0:
-        raise RuntimeError(f"git ls-remote --tags failed: {out.stderr.strip()[-300:]}")
+        raise RuntimeError(_failure("ls-remote --tags", out.stderr))
     for line in out.stdout.splitlines():
         sha, _, ref = line.partition("\t")
         if sha == head and ref.startswith("refs/tags/v"):
@@ -76,13 +88,18 @@ def _attempt(url: str, today: date, git: Git, work: Path, urgent: bool) -> dict[
     repo = work / "main"
     out = git(["clone", "--quiet", "--depth", "1", "--branch", "main", url, str(repo)], None)
     if out.returncode != 0:
-        raise RuntimeError(f"git clone failed: {out.stderr.strip()[-300:]}")
+        raise RuntimeError(_failure("clone", out.stderr))
     head = git(["rev-parse", "HEAD"], repo).stdout.strip()
     module = load(repo / RELEASES_PY)
     tagged = _tag_at(url, head, git)
     if tagged:
         release = module.RELEASES[0]
-        return {"version": tagged, "new": False, "items": _texts(module, release)}
+        return {
+            "from": module.VERSION,
+            "version": tagged,
+            "new": False,
+            "items": _texts(module, release),
+        }
     if module.RELEASES and module.RELEASES[0].day == today and not urgent:
         raise _AlreadyToday(module.RELEASES[0].version)
     version = module.next_version(module.VERSION)
@@ -98,15 +115,20 @@ def _attempt(url: str, today: date, git: Git, work: Path, urgent: bool) -> dict[
     ):
         out = git(args, repo)
         if out.returncode != 0:
-            raise RuntimeError(f"git {name} failed: {out.stderr.strip()[-300:]}")
+            raise RuntimeError(_failure(name, out.stderr))
     out = git(["push", "--atomic", "origin", "HEAD:refs/heads/main", f"refs/tags/v{version}"], repo)
     if out.returncode != 0:
-        detail = out.stderr.strip()[-300:]
+        detail = _failure("push", out.stderr)
         if "rejected" in out.stderr or "fetch first" in out.stderr:
             raise _Rejected(detail)
-        raise RuntimeError(f"git push failed: {detail}")
+        raise RuntimeError(detail)
     by_id = {item.id: item for item in module.ITEMS}
-    return {"version": version, "new": True, "items": [by_id[i].text for i in ids]}
+    return {
+        "from": module.VERSION,
+        "version": version,
+        "new": True,
+        "items": [by_id[i].text for i in ids],
+    }
 
 
 class _AlreadyToday(RuntimeError):
@@ -131,8 +153,7 @@ def cut(
     urgent: bool = False,
 ) -> dict[str, Any] | None:
     """Make the release for what ``main`` has now. Returns ``{"from", "to", "new", "items"}``,
-    or None when there is none (today has its release, no push right, no network): the update
-    then goes on without one."""
+    or None on failure. An existing release (including today's) is a successful no-op."""
     for attempt in (1, 2):
         work = Path(tempfile.mkdtemp(prefix="vibesynergy-release-"))
         try:
@@ -142,16 +163,19 @@ def cut(
                 f"No new version number: {exc} is today's release. These changes go into the "
                 "next one (vibesynergy release --urgent makes one now, for an urgent fix)."
             )
-            return None
+            return {"from": str(exc), "to": str(exc), "new": False, "items": []}
         except _Rejected as exc:
             if attempt == 2:
-                say(f"No new version number: main kept moving ({exc})")
+                say(f"No new version number: {exc}")
                 return None
             continue
-        except (RuntimeError, OSError, ValueError) as exc:
+        except (OSError, ValueError):
+            say("No new version number: could not read or stamp the release files.")
+            return None
+        except RuntimeError as exc:
             say(f"No new version number: {exc}")
             return None
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        return {"from": running.VERSION, "to": made["version"], **made}
+        return {"to": made["version"], **made}
     return None
