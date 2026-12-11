@@ -78,3 +78,35 @@ def test_manual_activity_shows_in_the_unified_activities(portal) -> None:
     assert _post(client, "undo", {"id": made["id"]}).json()["data"] == {"removed": True}
     with rt.engine.connect() as conn:
         assert conn.execute(select(activity_unified)).first() is None
+
+
+def test_backdated_reading_does_not_replace_the_latest_of_the_day(portal) -> None:
+    rt, client, today = portal
+    late = _post(client, "weight", {"kg": 80.0, "time": "21:00"}).json()["data"]
+    early = _post(client, "weight", {"kg": 82.0, "time": "07:00"}).json()["data"]
+    assert _daily(rt, "body.weight", today).value == 80.0
+    assert _post(client, "undo", {"id": late["id"]}).json()["data"] == {"removed": True}
+    assert _daily(rt, "body.weight", today).value == 82.0
+    assert early["kg"] == 82.0
+    _post(client, "blood-pressure", {"systolic": 130, "diastolic": 85, "time": "20:00"})
+    _post(client, "blood-pressure", {"systolic": 118, "diastolic": 76, "time": "06:00"})
+    assert _daily(rt, "bp.systolic", today).value == 130
+
+
+def test_activity_without_a_time_today_is_not_in_the_future(portal, monkeypatch) -> None:
+    _rt, client, today = portal
+    from datetime import datetime as real
+
+    from vibesynergy.query import manual_entries
+
+    class Morning(real):
+        @classmethod
+        def now(cls, tz=None):
+            return real(today.year, today.month, today.day, 8, 15, 42, tzinfo=tz)
+
+    monkeypatch.setattr(manual_entries, "datetime", Morning)
+    made = _post(client, "activity", {"sport": "run", "name": "Early", "minutes": 20})
+    assert made.status_code == 200
+    # a time the athlete typed that lies ahead is still refused
+    ahead = _post(client, "activity", {"sport": "run", "minutes": 20, "time": "09:30"})
+    assert ahead.status_code == 400
