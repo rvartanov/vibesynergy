@@ -120,6 +120,9 @@ class Runtime:
         handlers[garmin_strength.JOB] = lambda job: garmin_strength.run(
             self, (job.payload or {}).get("session_id")
         )
+        from vibesynergy.query import garmin_rides
+
+        handlers[garmin_rides.JOB] = lambda _job: garmin_rides.run(self)
         from vibesynergy.query import quote_sources
 
         handlers[quote_sources.JOB] = lambda _job: quote_sources.run(self)

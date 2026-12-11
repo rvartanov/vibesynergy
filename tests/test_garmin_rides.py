@@ -1,0 +1,257 @@
+"""Indoor rides from intervals.icu to Garmin: once each, opt-in, nothing for what Garmin has."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fitgen import activity_fit
+from sqlalchemy import select
+
+from vibesynergy.core import timeutil
+from vibesynergy.portal import prefs
+from vibesynergy.query import garmin_rides as gr
+from vibesynergy.sources.garmin import client as garmin_client
+from vibesynergy.sources.intervals_icu import client as icu_client
+from vibesynergy.store.schema import activity, audit_log, garmin_upload_ledger
+
+NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
+SINCE = datetime(2026, 12, 9, 0, 0, tzinfo=UTC)
+START = datetime(2026, 12, 9, 19, 30, tzinfo=UTC)
+
+
+def _item(ident: str, start: datetime = START, **extra) -> dict:
+    return {
+        "id": ident,
+        "type": "VirtualRide",
+        "source": "OAUTH_CLIENT",
+        "oauth_client_name": "MyWhoosh",
+        "start_date": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "elapsed_time": 3600,
+        "name": "Example ride",
+        **extra,
+    }
+
+
+class FakeIcu:
+    def __init__(self, files: dict[str, bytes | None]) -> None:
+        self.files = files
+        self.asked: list[str] = []
+
+    def activity_file(self, ident: str):
+        self.asked.append(ident)
+        return self.files.get(ident)
+
+
+class FakeGarmin:
+    def __init__(self, existing: list[dict] | None = None, refuse: bool = False) -> None:
+        self.activities = list(existing or [])
+        self.refuse = refuse
+        self.uploads: list[bytes] = []
+        self.deleted: list[int] = []
+
+    def get_activities_by_date(self, first, last):
+        return list(self.activities)
+
+    def upload_activity(self, path):
+        from pathlib import Path
+
+        if self.refuse:
+            raise RuntimeError("409 Conflict")
+        self.uploads.append(Path(path).read_bytes())
+        self.activities.append(
+            {
+                "activityId": 7001 + len(self.uploads),
+                "startTimeGMT": START.strftime("%Y-%m-%d %H:%M:%S"),
+                "duration": 3600.0,
+            }
+        )
+        return {"detailedImportResult": {"successes": [{"internalId": 7001 + len(self.uploads)}]}}
+
+    def delete_activity(self, ident):
+        self.deleted.append(ident)
+
+
+def _ride(ident="r1", **kw) -> dict:
+    return {
+        "id": ident,
+        "start": START,
+        "elapsed_s": 3600.0,
+        "name": "Example ride",
+        "strava_only": False,
+        **kw,
+    }
+
+
+FIT = activity_fit(START, 60)
+
+
+def _send(runtime, ride, icu, api) -> str:
+    return gr.send_ride(runtime.engine, ride, None, icu, lambda: api, NOW, sleep=lambda _s: None)
+
+
+def _state(runtime, ident="r1"):
+    with runtime.engine.connect() as conn:
+        return (
+            conn.execute(
+                select(garmin_upload_ledger).where(garmin_upload_ledger.c.icu_activity_id == ident)
+            )
+            .mappings()
+            .first()
+        )
+
+
+def test_a_new_ride_is_uploaded_and_read_back(runtime) -> None:
+    api = FakeGarmin()
+    assert _send(runtime, _ride(), FakeIcu({"r1": FIT}), api) == gr.SENT
+    assert api.uploads == [FIT]
+    row = _state(runtime)
+    assert row["state"] == "sent" and row["garmin_activity_id"] == 7002
+    with runtime.engine.connect() as conn:
+        audits = conn.execute(select(audit_log).where(audit_log.c.action == gr.ACTION)).all()
+    assert len(audits) == 1 and audits[0].outcome == "ok"
+
+
+def test_a_ride_garmin_already_has_is_skipped(runtime) -> None:
+    api = FakeGarmin([{"activityId": 1, "startTimeGMT": "2026-12-09 19:31:00", "duration": 3610.0}])
+    icu = FakeIcu({"r1": FIT})
+    assert _send(runtime, _ride(), icu, api) == gr.SKIPPED
+    assert api.uploads == []
+    assert _state(runtime)["state"] == "skipped"
+
+
+def test_a_ride_already_read_from_garmin_is_skipped_without_a_call(runtime) -> None:
+    stored = runtime.raw.put(
+        source="garmin",
+        dataset="activities",
+        item_key="9",
+        payload=b"{}",
+        content_type="application/json",
+    )
+    with runtime.engine.begin() as conn:
+        conn.execute(
+            activity.insert().values(
+                source="garmin",
+                source_id="9",
+                subject_id=1,
+                start_utc=START + timedelta(seconds=30),
+                local_date=START.date(),
+                sport="cycling",
+                elapsed_s=3590,
+                extra={},
+                raw_item_id=stored.id,
+                updated_at=NOW,
+            )
+        )
+    icu = FakeIcu({"r1": FIT})
+    assert _send(runtime, _ride(), icu, FakeGarmin()) == gr.SKIPPED
+    assert icu.asked == []
+
+
+def test_a_ride_of_another_length_is_not_a_duplicate(runtime) -> None:
+    api = FakeGarmin([{"activityId": 1, "startTimeGMT": "2026-12-09 19:30:00", "duration": 1800.0}])
+    api.activities.clear()
+    assert gr.same_ride(START, 3600, START, 1800) is False
+    assert _send(runtime, _ride(), FakeIcu({"r1": FIT}), api) == gr.SENT
+
+
+def test_garmin_refusing_the_file_as_duplicate_is_a_skip(runtime) -> None:
+    api = FakeGarmin(refuse=True)
+    assert _send(runtime, _ride(), FakeIcu({"r1": FIT}), api) == gr.SKIPPED
+
+
+def test_no_file_on_intervals_icu_is_said_not_sent(runtime) -> None:
+    assert _send(runtime, _ride(), FakeIcu({}), FakeGarmin()) == gr.NO_FILE
+    assert _send(runtime, _ride("r2", strava_only=True), FakeIcu({}), FakeGarmin()) == gr.NO_FILE
+    assert _state(runtime, "r2")["error"]
+
+
+def test_a_file_that_is_not_fit_is_an_error(runtime) -> None:
+    with pytest.raises(gr.RideError):
+        _send(runtime, _ride(), FakeIcu({"r1": b"<html>no</html>" * 4}), FakeGarmin())
+
+
+def test_only_mywhoosh_virtual_rides_count() -> None:
+    assert gr.wanted_ride(_item("a"))
+    assert not gr.wanted_ride(_item("a", type="Ride"))
+    assert not gr.wanted_ride(_item("a", oauth_client_name="Other", source="STRAVA"))
+
+
+def _month(runtime, items) -> None:
+    runtime.raw.put(
+        source="intervals_icu",
+        dataset="activities",
+        item_key="2026-12",
+        payload=json.dumps(items).encode(),
+        content_type="application/json",
+    )
+
+
+def _wire(runtime, monkeypatch, icu, api) -> None:
+    monkeypatch.setattr(timeutil, "utc_now", lambda: NOW)
+    monkeypatch.setattr(gr, "utc_now", lambda: NOW)
+    monkeypatch.setattr(gr, "_connected", lambda rt: True)
+    monkeypatch.setattr(icu_client.IntervalsIcuClient, "from_env", classmethod(lambda c, **k: icu))
+    monkeypatch.setattr(garmin_client, "connect", lambda secrets, **k: api)
+
+
+def test_switch_off_sends_nothing(runtime, monkeypatch) -> None:
+    icu, api = FakeIcu({"r1": FIT}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    _month(runtime, [_item("r1")])
+    assert gr.due(runtime) is False
+    assert gr.run(runtime) == {"skipped": "off"}
+    assert icu.asked == [] and api.uploads == []
+
+
+def test_run_sends_once_and_only_rides_after_the_switch(runtime, monkeypatch) -> None:
+    icu, api = FakeIcu({"r1": FIT, "old": FIT}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, {gr.PREF: True, gr.SINCE_PREF: SINCE.isoformat()})
+    _month(runtime, [_item("r1"), _item("old", SINCE - timedelta(days=2))])
+    assert gr.run(runtime)["sent"] == 1
+    assert len(api.uploads) == 1
+    again = gr.run(runtime)
+    assert again["sent"] == 0 and len(api.uploads) == 1
+
+
+def test_a_switch_without_a_time_starts_now(runtime, monkeypatch) -> None:
+    icu, api = FakeIcu({"r1": FIT}), FakeGarmin()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, {gr.PREF: True})
+    _month(runtime, [_item("r1")])
+    assert gr.run(runtime)["sent"] == 0
+    assert prefs.load(runtime.settings.data_dir)[gr.SINCE_PREF].startswith("2026-12-10")
+
+
+def test_a_failure_is_in_the_ledger_and_retried_later(runtime, monkeypatch) -> None:
+    class Down(FakeGarmin):
+        def upload_activity(self, path):
+            raise RuntimeError("Garmin is down")
+
+    icu, api = FakeIcu({"r1": FIT}), Down()
+    _wire(runtime, monkeypatch, icu, api)
+    prefs.save(runtime.settings.data_dir, {gr.PREF: True, gr.SINCE_PREF: SINCE.isoformat()})
+    _month(runtime, [_item("r1")])
+    assert gr.run(runtime)["failed"] == 1
+    assert "down" in _state(runtime)["error"]
+    assert gr.run(runtime)["failed"] == 0  # not again within the hour
+    monkeypatch.setattr(gr, "utc_now", lambda: NOW + timedelta(hours=2))
+    assert gr.run(runtime)["failed"] == 1
+
+
+def test_the_client_reads_the_file_and_unpacks_it() -> None:
+    import gzip
+
+    def exchange(method, url, query, headers, body):
+        assert url.endswith("/activity/a1/file") and method == "GET"
+        return 200, {}, gzip.compress(FIT)
+
+    client = icu_client.IntervalsIcuClient("key", "i1", exchange=exchange, interval=0)
+    assert client.activity_file("a1") == FIT
+
+    missing = icu_client.IntervalsIcuClient(
+        "key", "i1", exchange=lambda *a: (404, {}, b"no"), interval=0
+    )
+    assert missing.activity_file("a1") is None

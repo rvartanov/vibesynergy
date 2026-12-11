@@ -835,6 +835,7 @@ def serve(
         from vibesynergy.query import (
             agent_events,
             calendar_mirror,
+            garmin_rides,
             garmin_strength,
             kb_editorial,
             media_pull,
@@ -860,6 +861,8 @@ def serve(
                 calendar_mirror.JOB: lambda: calendar_mirror.due(rt),
                 # Strength and pilates with exercise steps to Garmin.
                 garmin_strength.JOB: lambda: garmin_strength.due(rt),
+                # New indoor rides from intervals.icu to Garmin, once each; off until switched on.
+                garmin_rides.JOB: lambda: garmin_rides.due(rt),
                 # Quotes from Wikiquote, Quotable and ZenQuotes when a theme runs low.
                 quote_sources.JOB: lambda: quote_sources.due_service(rt),
                 # Agent events: debounced activity.ready, activity.published and missed runs.

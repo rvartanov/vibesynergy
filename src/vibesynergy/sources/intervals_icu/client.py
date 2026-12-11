@@ -299,6 +299,30 @@ class IntervalsIcuClient:
             raise IntervalsIcuError("intervals.icu activity was not an object")
         return payload
 
+    def activity_file(self, activity_id: str) -> bytes | None:
+        """The file the activity was uploaded as (``/activity/{id}/file``), read only.
+
+        The bytes are gunzipped when intervals.icu sends them compressed. None when
+        intervals.icu keeps no file (an activity that only came in through Strava).
+        """
+        path = f"/activity/{_event_path_id(activity_id)}/file"
+        try:
+            data = self._send("GET", path, None, write=False, raw=True)
+        except IntervalsIcuError as exc:
+            if "HTTP 404" in str(exc) or "HTTP 422" in str(exc):
+                return None
+            raise
+        if not data:
+            return None
+        if data[:2] == b"\x1f\x8b":
+            import gzip
+
+            try:
+                data = gzip.decompress(data)
+            except (OSError, EOFError):
+                raise IntervalsIcuError("intervals.icu file could not be unpacked") from None
+        return data
+
     def _get_list(self, resource: str, params: Mapping[str, str]) -> list[dict[str, Any]]:
         payload = self._request(f"/athlete/{self._athlete_id}/{resource}", params)
         if not isinstance(payload, list):
@@ -316,6 +340,7 @@ class IntervalsIcuClient:
         *,
         params: Mapping[str, str] | None = None,
         write: bool,
+        raw: bool = False,
     ) -> Any:
         _reject_bulk(path)
         if write:
@@ -326,7 +351,7 @@ class IntervalsIcuClient:
         headers = {
             "Authorization": "Basic " + self._secrets[1],
             "User-Agent": USER_AGENT,
-            "Accept": "application/json",
+            "Accept": "*/*" if raw else "application/json",
         }
         payload = None if body is None else json.dumps(body).encode()
         if payload is not None:
@@ -334,24 +359,28 @@ class IntervalsIcuClient:
         query = params or {}
         try:
             if self._exchange is not None:
-                status, response_headers, raw = self._exchange(method, url, query, headers, payload)
+                status, response_headers, raw_body = self._exchange(
+                    method, url, query, headers, payload
+                )
             elif method == "GET" and payload is None:
-                status, response_headers, raw = self._get(url, query, headers)
+                status, response_headers, raw_body = self._get(url, query, headers)
             else:
-                status, response_headers, raw = _default_exchange(self._timeout)(
+                status, response_headers, raw_body = _default_exchange(self._timeout)(
                     method, url, query, headers, payload
                 )
         except IntervalsIcuError:
             raise
         except Exception as exc:
             raise IntervalsIcuError(self._safe(str(exc))) from None
-        text = raw.decode("utf-8", errors="replace")
+        text = (raw_body[:2000] if raw else raw_body).decode("utf-8", errors="replace")
         if status == 429:
             raise IntervalsIcuRateLimited(_retry_at(response_headers))
         if status in {401, 403}:
             raise IntervalsIcuError("intervals.icu refused the API key")
         if status >= 400:
             raise IntervalsIcuError(self._safe(f"intervals.icu HTTP {status}: {text[:200]}"))
+        if raw:
+            return bytes(raw_body)
         if not text:
             return [] if method == "GET" else None
         try:
