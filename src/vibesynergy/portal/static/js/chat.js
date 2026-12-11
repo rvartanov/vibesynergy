@@ -5,9 +5,8 @@
 // device until you send it, also when you close the window, change page or leave the app.
 // The answer streams in (server-sent events); a closed page loses nothing: the turn runs on
 // and its answer is there when you open the chat again.
-// Functions (#382 step 3b, chat_function.js): "What do you want to do?" opens a function's
-// form above the message field (the field stays the athlete's own words); a page's request
-// block sends its form here (askChat); a question of the AI coach shows its form fields
+// Functions (#382 step 3b, chat_function.js): the AI coach recognises "make my plan" from the
+// athlete's words; a page's request block sends its form here (askChat); a question of the AI coach shows its form fields
 // under the answer; a result shows as a card with Doorvoeren and Concept.
 // Extra sessions (#382 step 3c): the same window, made once per session in a page of its own
 // (mountChat); the overlay is always the main session. One component, so a change to the
@@ -131,13 +130,10 @@ function frameHtml(ids, { head }) {
     <div class="chat-log" data-chat-log role="log" aria-live="off" tabindex="0"></div>
     <div class="chat-state" data-chat-state hidden></div>
     <form class="chat-form" data-chat-form novalidate>
-      <section class="chat-fn-panel" data-chat-fn-panel aria-labelledby="${ids}-fn-title" hidden></section>
       <label class="visually-hidden" for="${ids}-input" data-chat-label></label>
       <textarea id="${ids}-input" class="chat-input" data-chat-input rows="2" maxlength="${MAX_CHARS}" autocomplete="off"></textarea>
       <div class="chat-actions">
         <p class="sub chat-status" data-chat-status role="status" aria-live="polite"></p>
-        <details class="chat-menu" name="${ids}-menu" data-chat-menu><summary data-chat-menu-label></summary>
-          <div class="chat-menu-items"><button class="btn small" type="button" data-chat-fn="plan"></button></div></details>
         <button class="btn" type="button" data-chat-stop hidden></button>
         <button class="btn primary" type="submit" data-chat-send></button>
       </div>
@@ -222,7 +218,6 @@ function pageContext() {
 // `root` holds the window; `close` (the overlay only) closes it when a link is followed.
 function createView(root, { session = null, ids = "chat", head = false, close = null } = {}) {
   let state = null; // {running, firstSeq, hasMore, loading, source}
-  let panel = null; // the function form open above the message field: {data, answers}
   const q = (selector) => root.querySelector(selector);
   const params = (more = {}) => (session ? { ...more, session } : more);
   const withSession = (body) => (session ? { ...body, session_id: session } : body);
@@ -244,10 +239,6 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     send();
   });
   q("[data-chat-stop]").addEventListener("click", stop);
-  q("[data-chat-fn]").addEventListener("click", (event) => {
-    q("[data-chat-menu]").open = false;
-    openPanel(event.currentTarget.dataset.chatFn);
-  });
   const log = q("[data-chat-log]");
   log.addEventListener("scroll", () => {
     if (log.scrollTop < OLDER_AT) older();
@@ -272,8 +263,6 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
     q("[data-chat-send]").textContent = t("Send");
     q("[data-chat-stop]").textContent = t("Stop");
     log.setAttribute("aria-label", t("Conversation with the AI coach"));
-    q("[data-chat-menu-label]").textContent = t("What do you want to do?");
-    q("[data-chat-fn]").textContent = t("Make my plan");
   }
 
   function say(text) {
@@ -471,17 +460,13 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
 
   async function send() {
     const text = input.value.trim();
-    // The option state of the last choice first, so what is sent is what the form showed.
-    if (panel) await (await import("./chat_function.js")).settled(q("[data-chat-fn-panel]"));
-    const form = panel ? panelForm() : null;
-    if (!text && !form) {
+    if (!text) {
       say(t("Write a message first."));
       return;
     }
-    if (await sendMessage(text || t("Make my plan with these choices."), form)) {
+    if (await sendMessage(text)) {
       input.value = "";
       keepDraft(session, "");
-      if (form) closePanel();
     }
   }
 
@@ -527,52 +512,6 @@ function createView(root, { session = null, ids = "chat", head = false, close = 
       input.value = "";
       keepDraft(session, "");
     }
-  }
-
-  // --- the function form above the message field ----------------------------------------
-
-  function panelForm() {
-    const host = q("[data-chat-fn-panel]");
-    const answers = panel.read(host);
-    return { function: panel.data.function.id, answers };
-  }
-
-  async function openPanel(id) {
-    const host = q("[data-chat-fn-panel]");
-    const fn = await import("./chat_function.js");
-    let data;
-    try {
-      data = await fn.loadForm(id, session);
-    } catch (error) {
-      say(fn.errorText(error));
-      return;
-    }
-    const prefix = `${pre}panel`;
-    const fields = data.fields.filter((f) => f.kind !== "text").map((f) => f.id);
-    host.innerHTML = `<div class="chat-fn-head"><h3 id="${ids}-fn-title">${esc(t(data.function.title))}</h3>
-        <button class="btn small" type="button" data-chat-fn-close>${esc(t("Without the form"))}</button></div>
-      <p class="sub">${esc(t("Your choices are filled in from your builder settings. What you leave open, your AI coach works out. Add anything else in your own words below."))}</p>
-      ${fn.formHtml(data, data.prefill, { fields, prefix })}`;
-    if (!host.dataset.bound) {
-      host.dataset.bound = "1";
-      host.addEventListener("click", (event) => {
-        if (event.target.closest?.("[data-chat-fn-close]")) closePanel();
-      });
-    }
-    fn.bindForm(host, data, { prefix, base: data.prefill, say });
-    panel = { data, read: (from) => fn.readAnswers(from, data, prefix, data.prefill) };
-    host.hidden = false;
-    input.placeholder = t("Anything else? For example: no pool on Fridays.");
-    host.querySelector("[data-fn-group] > summary, [data-chips] button")?.focus();
-  }
-
-  function closePanel() {
-    const host = q("[data-chat-fn-panel]");
-    panel = null;
-    host.hidden = true;
-    host.replaceChildren();
-    input.placeholder = t("Ask your AI coach");
-    input.focus();
   }
 
   async function stop() {

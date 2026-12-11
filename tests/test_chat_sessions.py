@@ -539,6 +539,11 @@ def test_the_portal_lists_starts_and_sets_aside_sessions(rt):
     listed = client.get("/api/chat/sessions").json()["data"]
     assert [s["title"] for s in listed["sessions"]] == ["Kracht"]
     assert listed["sessions"][0]["messages"] == 0 and listed["aside"] == []
+    # The main chat is always in the list, flagged as such, and cannot be archived.
+    assert listed["main"]["kind"] == "main" and listed["main"]["messages"] == 0
+    main_id = listed["main"]["id"]
+    assert client.post(f"/api/chat/sessions/{main_id}/aside", headers=WRITE).status_code == 404
+    assert [s["id"] for s in listed["sessions"]] == [session_id]
     opened = client.get("/api/chat", params={"session": session_id}).json()["data"]
     assert opened["session"]["id"] == session_id and opened["messages"] == []
     assert client.get("/api/chat", params={"session": 4242}).status_code == 404
