@@ -16,7 +16,7 @@ const tabs = (id) => HOMES.find((h) => h.id === id).tabs.map((x) => x.label);
 assert.deepEqual(tabs("today"), ["Today", "Diary"]);
 assert.deepEqual(tabs("plan"), ["Calendar", "Races", "Build a plan"]); // Week went (#424)
 assert.deepEqual(tabs("training"), ["Activities", "Form", "Performance", "Zones & thresholds", "Gear"]);
-assert.deepEqual(tabs("health"), ["Recovery", "Sleep", "Body", "Complaints"]);
+assert.deepEqual(tabs("health"), ["Recovery & sleep", "Body", "Complaints"]);
 assert.deepEqual(tabs("coach"), ["Messages", "Conversations", "Memory", "Working method", "Log"]);
 for (const home of [...HOMES, INSIGHT]) assert.ok(home.tabs.length <= 5, home.id);
 assert.deepEqual(INSIGHT.tabs.map((x) => x.href), ["metrics", "correlations", "sql"]);
@@ -45,6 +45,8 @@ assert.equal(spot("zones", ["bests"]), "training/bests");
 assert.equal(spot("gear"), "training/gear");
 assert.equal(spot("diary"), "today/diary");
 assert.equal(spot("injuries"), "health/injuries");
+assert.equal(spot("sleep"), null); // Sleep is part of Recovery & sleep (#462); its old address redirects
+assert.equal(REDIRECTS.sleep("?x=1"), "recovery?x=1&chart=sleep");
 assert.equal(spot("coach"), "coach/coach");
 assert.equal(spot("coach", ["report", "7"]), "coach/coach");
 assert.equal(spot("coach", ["knowledge", "x"]), "coach/methods/coach/knowledge");
@@ -85,12 +87,12 @@ assert.equal(REDIRECTS.knowledge("", ["a"]), "coach/knowledge/a");
 assert.ok(START_PAGES.includes("diary") && START_PAGES.includes("calendar"));
 
 // Saved order: homes and tabs move, hidden tabs are flagged; the menu before #247 is ignored.
-const old = layout({ sections: ["insight", "health", "today"], pages: { health: ["sleep", "recovery"] }, hidden: ["sql"] });
+const old = layout({ sections: ["insight", "health", "today"], pages: { health: ["body", "recovery"] }, hidden: ["sql"] });
 assert.deepEqual(old.map((g) => g.id), ["today", "plan", "training", "health", "coach", "insight"]);
 assert.ok(old.find((g) => g.id === "insight").tabs.find((x) => x.id === "sql").hidden);
-const moved = layout({ homes: ["coach", "today"], tabs: { health: ["injuries", "unknown", "sleep"] } });
+const moved = layout({ homes: ["coach", "today"], tabs: { health: ["injuries", "unknown", "body"] } });
 assert.deepEqual(moved.map((g) => g.id), ["coach", "today", "plan", "training", "health", "insight"]);
-assert.deepEqual(moved.find((g) => g.id === "health").tabs.map((x) => x.id), ["injuries", "sleep", "recovery", "body"]);
+assert.deepEqual(moved.find((g) => g.id === "health").tabs.map((x) => x.id), ["injuries", "body", "recovery"]);
 
 // The bar: the current home is marked, and each home opens on its last tab.
 function link(home) {

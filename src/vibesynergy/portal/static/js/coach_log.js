@@ -41,6 +41,9 @@ const FIELDS = {
   language: N("Advice language"),
   detail: N("Explanation detail"),
   tone: N("Feedback style"),
+  profile: N("Profile"),
+  humour: N("Humour"),
+  strictness: N("Strictness"),
 };
 const STYLE_VALUES = {
   auto: N("Follow the question"),
@@ -51,6 +54,13 @@ const STYLE_VALUES = {
   detailed: N("Detailed"),
   direct: N("Direct"),
   supportive: N("Supportive"),
+  profile: N("As the profile says"),
+  none: N("None"),
+  little: N("A little"),
+  often: N("Often"),
+  gentle: N("Gentle"),
+  balanced: N("Balanced"),
+  strict: N("Strict"),
 };
 const AUTHORS = {
   user: N("You"),
@@ -72,7 +82,7 @@ function value(field, raw) {
   if (field === "status") return statusLabel(raw);
   if (field === "evidence_grade" || field === "grade") return gradeLabel(raw);
   if (field === "active") return raw ? t("On") : t("Off");
-  if (STYLE_VALUES[raw] && ["language", "detail", "tone"].includes(field)) return t(STYLE_VALUES[raw]);
+  if (STYLE_VALUES[raw] && ["language", "detail", "tone", "humour", "strictness"].includes(field)) return t(STYLE_VALUES[raw]);
   return String(raw);
 }
 

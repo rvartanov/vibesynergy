@@ -496,15 +496,23 @@ class InjuryEntryRequest(BaseModel):
 
 class StrengthBaselineRequest(BaseModel):
     """A working weight the athlete gives for one exercise (#448): the weight in kg, or none
-    for bodyweight, the reps and how hard it felt (RPE or reps in reserve)."""
+    for bodyweight, the reps and how hard it felt (RPE or reps in reserve). With ``basis``
+    ``max`` the weight is his max (1RM) and the reps do not apply."""
 
     exercise: str
     weight_kg: float | None = None
-    reps: int
+    reps: int = 1
     rpe: float | None = None
     rir: float | None = None
     lifted_on: date | None = None
     note: str | None = None
+    basis: Literal["baseline", "max"] = "baseline"
+
+
+class StrengthConfirmRequest(BaseModel):
+    """One tap on "looks right" for the weight a Starting weights row shows (#457)."""
+
+    exercise: str
 
 
 class LimitRequest(BaseModel):

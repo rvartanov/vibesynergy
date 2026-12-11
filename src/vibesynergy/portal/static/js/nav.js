@@ -56,8 +56,8 @@ export const HOMES = [
     id: "health",
     label: N("Health"),
     tabs: [
-      tab("recovery", N("Recovery"), "recovery"),
-      tab("sleep", N("Sleep"), "sleep"),
+      // Recovery and Sleep are one page (#462); #/sleep opens it on the Sleep chart.
+      tab("recovery", N("Recovery & sleep"), "recovery", ["recovery", "sleep"]),
       tab("body", N("Body"), "body"),
       // The diary's complaints moved here (#247): a link that shares the diary sees them too.
       tab("injuries", N("Complaints"), "injuries", ["injuries", "diary"]),
@@ -121,6 +121,7 @@ export const REDIRECTS = {
   // calendar section keeps opening that section.
   calendar: (query, _args = [], shared = null) =>
     shared && !shared.has("schedule") ? `dashboard${withSection(query, "calendar")}` : `schedule${query}`,
+  sleep: (query) => `recovery${withParam(query, "chart", "sleep")}`,
   data: (query) => `settings/data/sync${query}`,
   sources: (query) => `settings/data/sources${query}`,
   history: (query) => `settings/data/history${query}`,
@@ -142,8 +143,12 @@ export function formQuery(query) {
 }
 
 function withSection(query, section) {
+  return withParam(query, "section", section);
+}
+
+function withParam(query, key, value) {
   const params = new URLSearchParams(query.replace(/^\?/, ""));
-  params.set("section", section);
+  params.set(key, value);
   return `?${params}`;
 }
 
@@ -173,7 +178,6 @@ export function locate(name, args = []) {
     case "gear":
       return at("training", "gear");
     case "recovery":
-    case "sleep":
     case "body":
     case "injuries":
       return at("health", name);

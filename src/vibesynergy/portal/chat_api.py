@@ -14,11 +14,13 @@ kept before (to show it again). ``GET /chat/concepts/{id}`` is a concept's previ
 ``POST /chat/concepts/{id}/apply`` applies it (Doorvoeren: the athlete himself, one plan
 revision with undo; only the version the card showed, never while the AI coach answers),
 ``POST /chat/concepts/{id}/keep`` keeps it (Concept) and ``POST /chat/concepts/{id}/discard``
-sets it aside. Every refusal carries a ``code`` for the page to translate.
+discards it. Every refusal carries a ``code`` for the page to translate.
 
-Extra sessions (#382 step 3c): ``GET /chat/sessions`` lists them (in use and set aside),
-``POST /chat/sessions`` starts one, ``POST /chat/sessions/{id}/aside`` and ``/restore`` set
-one aside and bring it back (never deleted). Every route above takes the session as
+Extra sessions (#382 step 3c): ``GET /chat/sessions`` lists them (in use and archived, with
+the always-present main chat as ``main``),
+``POST /chat/sessions`` starts one, ``POST /chat/sessions/{id}/aside`` and ``/restore`` archive
+one and bring it back; ``DELETE /chat/sessions/{id}`` deletes one for good (#464; the main
+chat refuses with ``main``, a running answer with ``busy``). Every route above takes the session as
 ``session`` (a query parameter of a GET, ``session_id`` in a POST's body); without it, the
 main session.
 """
@@ -194,11 +196,12 @@ def build_chat_router(rt: Runtime) -> APIRouter:
 
     @router.get("/chat/sessions")
     def chat_sessions() -> dict[str, Any]:
-        """The extra sessions in use and those set aside, last used first."""
+        """The main chat and the extra sessions in use and those archived, last used first."""
         return {
             "data": {
                 "state": chat_runner.unavailable(rt),
                 "settings_link": SETTINGS_LINK,
+                "main": chat_q.main_entry(engine),
                 "sessions": chat_q.sessions(engine, aside=False),
                 "aside": chat_q.sessions(engine, aside=True),
             }
@@ -221,13 +224,26 @@ def build_chat_router(rt: Runtime) -> APIRouter:
 
     @router.post("/chat/sessions/{session_id}/aside")
     def chat_session_aside(session_id: int) -> Any:
-        """Set an extra session aside: hidden from the list, restorable, never deleted."""
+        """Archive an extra session: hidden from the list, restorable."""
         return _aside(session_id, True)
 
     @router.post("/chat/sessions/{session_id}/restore")
     def chat_session_restore(session_id: int) -> Any:
-        """Bring a session set aside back into the list."""
+        """Bring an archived session back into the list."""
         return _aside(session_id, False)
+
+    @router.delete("/chat/sessions/{session_id}")
+    def chat_session_delete(session_id: int) -> Any:
+        """Delete an extra session and its messages for good (the page asks first)."""
+        try:
+            chat_q.delete_session(engine, session_id)
+        except LookupError:
+            return _error(*NO_SESSION)
+        except chat_q.Main as exc:
+            return _error(str(exc), 409, "main")
+        except chat_q.Busy as exc:
+            return _error(str(exc), 409, "busy")
+        return {"data": {"deleted": session_id}}
 
     @router.get("/chat/messages/{message_id}/stream")
     def chat_stream(message_id: int) -> Any:
@@ -358,13 +374,13 @@ def build_chat_router(rt: Runtime) -> APIRouter:
             if not chat_results.made_in_chat(found):
                 return _error("There is no such concept.", 404, "no_concept")
             if found["status"] != plan_concepts.OPEN:
-                return _error("This concept was applied or set aside already.", 409, "not_open")
+                return _error("This concept was applied or discarded already.", 409, "not_open")
         try:
             session = _session(body.session_id, create=True) or {}
         except LookupError:
             return _error(*NO_SESSION)
         if session.get("set_aside_at") is not None:
-            return _error("This conversation is set aside: bring it back first.", 409, "set_aside")
+            return _error("This conversation is archived: bring it back first.", 409, "set_aside")
         if chat_q.running(engine, session["id"]) is not None:
             return _error("The AI coach is still answering your previous message.", 409, "busy")
         # The function rests on the concept's own request message, so writing into it and
@@ -453,7 +469,7 @@ def build_chat_router(rt: Runtime) -> APIRouter:
 
     @router.post("/chat/concepts/{concept_id}/discard")
     def chat_concept_discard(concept_id: int, body: SessionRef | None = None) -> Any:
-        """Set aside: the concept is discarded; nothing changes in the plan."""
+        """Discard: the concept is closed; nothing changes in the plan."""
         from vibesynergy.query import chat_results
 
         return _answer(chat_results.set_aside, concept_id, body.session_id if body else None)

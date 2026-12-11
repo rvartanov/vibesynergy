@@ -21,6 +21,7 @@ from vibesynergy.portal.api import (
     PortalKit,
     PublicationRequest,
     StrengthBaselineRequest,
+    StrengthConfirmRequest,
 )
 from vibesynergy.query import (
     analysis,
@@ -40,6 +41,41 @@ def register(kit: PortalKit) -> None:
     engine = kit.engine
     today = kit.today
     envelope = kit.envelope
+
+    @router.get("/coach/profiles")
+    def coach_profiles_route(lang: str = "") -> dict[str, Any]:
+        """The ready-made AI coach profiles in ``lang``, the chosen one and the own versions."""
+        from vibesynergy.coach_runner import report
+        from vibesynergy.query import coach_profiles
+
+        return envelope(coach_profiles.listing(engine, lang or report.language(rt.settings)))
+
+    @router.post("/coach/policy")
+    def coach_policy_set(changes: dict[str, Any]) -> Any:
+        """Choose the profile, humour, strictness or detail; the rest of the policy stays."""
+        from vibesynergy.query import coach_profiles
+
+        try:
+            return envelope(coach_profiles.choose(engine, changes))
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "profile_not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+    @router.put("/coach/profile/custom")
+    def coach_profile_custom(request: dict[str, Any]) -> Any:
+        """Save the athlete's own text of a profile; an empty text resets it."""
+        from vibesynergy.query import coach_profiles
+
+        slug = str(request.get("profile") or "")
+        try:
+            if request.get("reset"):
+                return envelope(coach_profiles.reset_custom(engine, slug))
+            return envelope(coach_profiles.save_custom(engine, slug, request.get("text") or ""))
+        except LookupError:
+            return JSONResponse(status_code=404, content={"error": "profile_not_found"})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
 
     @router.get("/coach/tasks")
     def coach_tasks_route() -> dict[str, Any]:
@@ -172,8 +208,9 @@ def register(kit: PortalKit) -> None:
 
     @router.get("/strength/baselines")
     def strength_baselines_route(lang: str = "en") -> dict[str, Any]:
-        """Per exercise: the working weights the athlete gave (newest first) and the weight
-        the method suggests now with its source (#448)."""
+        """Starting weights (#448, #457): per loaded exercise in the coming sessions or done
+        lately, the weight it starts from now with its source, its max and whether it still
+        waits for the athlete; waiting rows first."""
         from vibesynergy.query import strength_load
 
         return envelope(strength_load.baselines(engine, lang, today()))
@@ -192,10 +229,22 @@ def register(kit: PortalKit) -> None:
                 rpe=request.rpe,
                 rir=request.rir,
                 lifted_on=request.lifted_on or today(),
+                basis=request.basis,
                 note=request.note,
                 author="portal",
                 today=today(),
             )
+        except strength_load.LoadError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+        return envelope(strength_load.baselines(engine, lang, today()))
+
+    @router.post("/strength/baselines/confirm")
+    def strength_baseline_confirm(request: StrengthConfirmRequest, lang: str = "en") -> Any:
+        """One tap on "looks right": the weight the row shows becomes the athlete's own entry."""
+        from vibesynergy.query import strength_load
+
+        try:
+            strength_load.confirm(engine, request.exercise, author="portal", today=today())
         except strength_load.LoadError as exc:
             return JSONResponse(status_code=400, content={"error": str(exc)})
         return envelope(strength_load.baselines(engine, lang, today()))

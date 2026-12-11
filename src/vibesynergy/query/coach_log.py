@@ -38,7 +38,7 @@ _VALUE_FIELDS = {
     "article": ("topic", "evidence_grade", "status"),
     "rule": ("grade", "active", "article"),
     "source": ("doi", "url", "article"),
-    "policy": ("language", "detail", "tone"),
+    "policy": ("language", "detail", "tone", "profile", "humour", "strictness"),
     "context": (),
 }
 _CONTEXT_LINES = 2
@@ -261,7 +261,15 @@ def _from_row(kind: str, row, slugs: dict[str, str]) -> dict[str, Any]:
     payload = row["payload"] if isinstance(row["payload"], dict) else {}
     snap: dict[str, Any] = {"_target": kind, "_title": None, "_author": row["actor"], "_at": at}
     if kind == "policy":
-        for key in ("instructions", "language", "detail", "tone"):
+        for key in (
+            "instructions",
+            "language",
+            "detail",
+            "tone",
+            "profile",
+            "humour",
+            "strictness",
+        ):
             snap[key] = payload.get(key)
     else:
         snap["constraints"] = "\n".join(
