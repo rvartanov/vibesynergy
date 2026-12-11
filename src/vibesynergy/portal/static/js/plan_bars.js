@@ -121,11 +121,18 @@ let nextId = 1;
 export function planBarsHtml(progress, { filter = null, compact = false, key = true, label = "", mode = null } = {}) {
   const shown = mode === "distance" && !progressHasDistance(progress) ? "time" : mode || barsMode(progress);
   const sports = sportsWithPlan(progress, shown);
-  if (!sports.length) return "";
+  // A week that has a plan, but none in this unit (a distance goal only, counted in Time): keep
+  // the list registered and the unit switch, and say why nothing is drawn.
+  const anyPlan = sports.length || sportsWithPlan(progress, "distance").length;
+  if (!anyPlan) return "";
   const options = { filter, compact, key: false, label, mode: null };
   const id = nextId++;
   drawn.set(id, { progress, options });
   if (drawn.size > 300) for (const [k] of drawn) { if (drawn.size <= 200) break; drawn.delete(k); }
+  if (!sports.length) {
+    const none = `<li class="sub wv-none">${esc(t("No time goal this week; this plan sets a distance."))}</li>`;
+    return `<ul class="plain wv-sports${compact ? " is-compact" : ""}" data-bars="${id}" data-bars-mode="${shown}" aria-label="${esc(label || t("Plan against done"))}">${none}</ul>${key ? barsKeyHtml(progress, shown) : ""}`;
+  }
   const interactive = filter !== null;
   const rows = [rowHtml(progress.totals || {}, { filter, interactive, total: true, mode: shown }), ...sports.map((s) => rowHtml(s, { filter, interactive, mode: shown }))].join("");
   return `<ul class="plain wv-sports${compact ? " is-compact" : ""}" data-bars="${id}" data-bars-mode="${shown}" aria-label="${esc(label || t("Plan against done"))}">${rows}</ul>${key ? barsKeyHtml(progress, shown) : ""}`;
@@ -158,8 +165,9 @@ function redrawBars(kept) {
     const found = drawn.get(Number(list.dataset.bars));
     if (!found) continue;
     const html = planBarsHtml(found.progress, { ...found.options, mode: kept });
-    if (html) list.outerHTML = html;
     drawn.delete(Number(list.dataset.bars));
+    if (html) list.outerHTML = html;
+    else list.replaceChildren();
   }
 }
 

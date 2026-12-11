@@ -105,7 +105,7 @@ def week_progress(
     weeks = {w["start"]: w for w in plan.get("weeks") or []}
     this_week = weeks.get(lo)
     targets = {t["family"]: t for t in (this_week or {}).get("targets") or []}
-    sports = _sports(sessions, activities, used, containers, targets)
+    sports = _sports(sessions, activities, used, containers, targets, today > sunday)
     overall = _judge(engine, sports)
     counts = {
         status: sum(1 for s in sessions if s["status"] == status)
@@ -373,7 +373,9 @@ def goal_s_of(target_s, required_s, optional_s) -> float:
     return max(0.0, target_s - optional_s) if target_s else required_s
 
 
-def _sports(sessions, activities, used, containers, targets) -> list[dict[str, Any]]:
+def _sports(
+    sessions, activities, used, containers, targets, week_over: bool = False
+) -> list[dict[str, Any]]:
     families = {s["family"] for s in sessions} | set(targets)
     out = []
     for fam in sorted(families, key=lambda f: SPORT_ORDER.index(f) if f in SPORT_ORDER else 9):
@@ -408,9 +410,19 @@ def _sports(sessions, activities, used, containers, targets) -> list[dict[str, A
         )
         planned_m = _sum((s["planned"] or {}).get("distance_m") for s in required)
         goal_m = goal_s_of(target.get("distance_m"), planned_m, optional_m)
-        expected_m = _sum(
-            (s["planned"] or {}).get("distance_m") for s in required if not s["remaining"]
-        )
+        # Mid-week, sessions without a distance give no intermediate expectation (None, not a
+        # real zero). Once the week is over the whole goal is what should have been done.
+        expected_m: float | None
+        if not goal_m:
+            expected_m = None
+        elif week_over:
+            expected_m = goal_m
+        elif planned_m:
+            expected_m = _sum(
+                (s["planned"] or {}).get("distance_m") for s in required if not s["remaining"]
+            )
+        else:
+            expected_m = None
         out.append(
             {
                 "family": fam,
@@ -429,7 +441,7 @@ def _sports(sessions, activities, used, containers, targets) -> list[dict[str, A
                 "goal_s": goal_s or None,
                 "planned_distance_m": planned_m or None,
                 "goal_distance_m": goal_m or None,
-                "expected_distance_m": expected_m if goal_m else None,
+                "expected_distance_m": expected_m,
                 "basis": "target" if target_s else "planned" if planned_s else None,
                 "done_s": _sum(_seconds(a) for a in done),
                 "done_distance_m": _sum(a.get("distance_m") for a in done) or None,
@@ -484,7 +496,10 @@ def _judge(engine: Engine, sports: list[dict[str, Any]]) -> dict[str, Any]:
     by_distance = [s for s in sports if s["goal_distance_m"]]
     if by_distance:
         done_m = _sum(s["done_distance_m"] for s in by_distance)
-        expected_m = _sum(s["expected_distance_m"] for s in by_distance)
+        known = [
+            s["expected_distance_m"] for s in by_distance if s["expected_distance_m"] is not None
+        ]
+        expected_m = _sum(known) if known else None
         out.update(
             goal_distance_m=_sum(s["goal_distance_m"] for s in by_distance),
             expected_distance_m=expected_m,
