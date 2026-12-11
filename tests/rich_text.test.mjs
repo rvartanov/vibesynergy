@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseRich, richSummary, richTextHtml } from "../src/vibesynergy/portal/static/js/rich_text.js";
+import { coachTextHtml, isStructured, parseRich, richSummary, richTextHtml } from "../src/vibesynergy/portal/static/js/rich_text.js";
 
 const WEEK = `# Adjusted base week
 Easy build-up; Tuesday is the busy day.
@@ -109,4 +109,13 @@ test("the example in the writing-style article renders as the card it describes"
   assert.equal((html.match(/rt-daily/g) || []).length, 3);
   assert.equal((html.match(/rt-warn-icon/g) || []).length, 2);
   assert.match(html, /<h5 class="rt-head"><span class="rt-day">Di<\/span>/);
+});
+
+test("a surface keeps its paragraph for plain text and shows the card for structured text", () => {
+  assert.equal(coachTextHtml("Rest <b>today</b>.", { cls: "verdict-advice", attrs: "data-dash-main" }), '<p class="verdict-advice" data-dash-main>Rest &lt;b&gt;today&lt;/b&gt;.</p>');
+  const card = coachTextHtml("# Rest day\nTake it easy.\n\n## Watch out\n! Sore knee.", { cls: "verdict-advice", card: "advice-rich", attrs: "data-dash-main" });
+  assert.match(card, /^<div class="advice-rich" data-dash-main><div class="rich-text">/);
+  assert.match(card, /rt-watch/);
+  assert.equal(isStructured("Just words. - not a bullet"), false);
+  assert.equal(isStructured("- a bullet"), true);
 });

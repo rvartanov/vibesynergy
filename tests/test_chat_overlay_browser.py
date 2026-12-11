@@ -186,3 +186,60 @@ def test_the_chat_opens_keeps_the_draft_and_answers(rt, monkeypatch) -> None:
         )
         assert not errors, errors
         browser.close()
+
+
+ANSWER = """# Thursday it is
+Moved the long run; keep it easy.
+
+## Per day
+### Thu
+- Run long run 1h30
+  - Z1-Z2 <script>window.pwned = 1</script>
+
+## Let op
+! Sore knee? Skip it."""
+
+
+class CardFake:
+    """Answers once, in the card notation of the coach writing style (#501)."""
+
+    def create(self, request):
+        return {
+            "content": [{"type": "text", "text": ANSWER}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 900, "output_tokens": 40},
+        }
+
+
+def test_an_answer_in_the_card_notation_shows_as_blocks(rt, monkeypatch) -> None:
+    chrome = require_browser()
+    from playwright.sync_api import sync_playwright
+
+    runner_settings.set_api_key(rt, KEY)
+    runner_settings.save(rt, {"enabled": True})
+    prefs.save(rt.settings.data_dir, {"language": "en"})
+    monkeypatch.setattr(runner, "_client", lambda rt, client, provider="anthropic": CardFake())
+    with portal_server(create_portal_app(rt)) as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=chrome, headless=True)
+        context = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
+        context.add_init_script(axe_script())
+        page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(f"{base}/#/dashboard")
+        page.wait_for_function("() => document.querySelector('#view h1')", timeout=20000)
+        _open(page)
+        page.locator("#chat-input").fill("Can the long run go to Thursday?")
+        page.locator("dialog.chat-dialog [data-chat-send]").click()
+        card = page.locator(".chat-coach .chat-rich .rich-text")
+        card.wait_for(timeout=20000)
+        assert card.locator(".rt-title").inner_text() == "Thursday it is"
+        assert card.locator(".rt-daily .rt-day").inner_text() == "Thu"
+        assert card.locator(".rt-warn-icon[aria-label]").count() == 1
+        assert "<script>" in card.inner_text()  # text, never run
+        assert page.evaluate("window.pwned") is None
+        assert card.locator(".zone-badge").count() == 2
+        _fits(page, "card answer")
+        assert run_axe(page) == []
+        assert not errors, errors
+        browser.close()

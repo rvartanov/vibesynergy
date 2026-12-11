@@ -58,6 +58,7 @@ CLEAR_CAUSES = frozenset(
         "comment",
         "trigger",
         "moment",
+        "week_text",
     }
 )
 WEEK_KEYS = ("phase", "kind", "hours", "hours_label", "note")

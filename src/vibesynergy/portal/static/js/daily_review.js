@@ -3,6 +3,7 @@ import { summarySpan } from "./accordion.js";
 import { earlierAdviceStatus, savedAdviceRole } from "./coaching_presentation.js";
 import { esc, longDate, userDateTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { coachTextHtml } from "./rich_text.js";
 
 export const DAILY_LABELS = {
   morning: N("Morning advice"),
@@ -92,9 +93,9 @@ function adviceBodyHtml(kind, entry) {
   const coachIsSafety = advice.summary === safetyText || advice.summary === translated;
   const working = advice.working ? DAILY_WORKING[advice.working] : "";
   const block = advice.block_result ? DAILY_BLOCK[advice.block_result] : "";
-  const coach = `<p class="assessment-summary">${esc(advice.summary)}</p>
-    ${kind === "evening" && advice.tomorrow ? `<p>${esc(advice.tomorrow)}</p>` : ""}
-    ${kind === "weekly" && advice.next_week ? `<p>${esc(advice.next_week)}</p>` : ""}
+  const coach = `${coachTextHtml(advice.summary, { cls: "assessment-summary", card: "assessment-summary advice-rich" })}
+    ${kind === "evening" && advice.tomorrow ? coachTextHtml(advice.tomorrow) : ""}
+    ${kind === "weekly" && advice.next_week ? coachTextHtml(advice.next_week) : ""}
     ${working ? `<p>${esc(t(working))}</p>` : ""}
     ${block ? `<p>${esc(t(block))}</p>` : ""}
     ${advice.caveat ? `<p class="sub">${esc(advice.caveat)}</p>` : ""}

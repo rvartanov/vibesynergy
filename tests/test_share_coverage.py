@@ -53,6 +53,9 @@ OWNER_ONLY = {
     # One event with its repeat rule and workout (#424): only for the edit form, which a
     # shared view never shows.
     ("GET", "/races/x"),
+    # The text card's warning icon comes from calendar_icons.js, which imports the item sheet
+    # (#501); only the owner's calendar opens a sheet, a shared page never calls this.
+    ("GET", "/calendar-items/x"),
     # Undoing the conversion of the fixed moments into events (#424): the owner's.
     ("POST", "/races/fixed-moments/undo"),
     # A running plan revision's progress (#267): the owner's; a shared view shows no line.

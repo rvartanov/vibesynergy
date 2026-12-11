@@ -32,6 +32,11 @@ needs a hook (the portal, the MCP, an approved proposal, an import).
   the portal adds that day here (``queue_moment``) and queues the run at once, action
   ``tune``: the AI coach adjusts that one week (hard-day spacing by the method).
 
+- ``week_texts`` (#501): once, when the plan has notes for this week or the next three that are
+  still plain prose, the run is asked to rewrite them in the shape of the knowledge-base
+  article ``coach-writing-style`` (``add_week_texts``), as one revision with undo; the content
+  stays, only the form changes. A flag in the state keeps it to one time.
+
 ``check`` runs on every scheduler tick, next to the advice triggers (``schedule.due_runs``).
 The first check stores the fingerprint and reports nothing. A change is logged, kept in the
 runner's state (``STATE_DOC``: the fingerprint, when it was checked and the last change) and
@@ -99,7 +104,10 @@ KINDS = (
     "comments",
     "triggers",
     "moment",
+    "week_texts",
 )
+WEEK_TEXTS_DONE = "week_texts_done"  # the one-time rewrite of the week texts was queued (#501)
+WEEK_TEXT_WEEKS = 4  # this week and the next three
 OFF = "replan.triggers_off"  # the KB triggers that are off changed (named, #259)
 # The race fields a revision depends on (#229); notes, links and the like are not.
 RACE_FIELDS = ("date", "end_date", "priority", "distance_m", "sport", "kind")
@@ -531,6 +539,10 @@ def due(rt, cfg, now: datetime | None = None) -> dict[str, Any] | None:
         log.exception("carrying out the held plan changes failed")
     if not enabled(rt) or (cfg.tasks.get(TASK) or {}).get("on") is False:
         return None
+    try:
+        add_week_texts(rt, now)
+    except Exception:  # a failure here never stops the other runs
+        log.exception("adding the week texts rewrite failed")
     pending = state(rt).get("pending")
     if not isinstance(pending, dict) or not pending.get("changes"):
         return None
@@ -615,6 +627,52 @@ def queue_now(
     if job_id:
         queued(rt, item, job_id, now)
     return {"queued": bool(job_id), "job_id": job_id}
+
+
+def add_week_texts(rt, now: datetime | None = None) -> list[str]:
+    """The one-time rewrite of the plan's week texts (#501): once, the replan run rewrites
+    the notes of this week and the next three that are still plain prose in the shape of the
+    knowledge-base article ``coach-writing-style``, as one logged plan revision with undo.
+    The change ``week_texts`` joins the pending changes (the run follows by the usual quiet
+    wait); the flag is set the first time there is a plan to look at, so it never repeats.
+    Returns the Mondays it asked for."""
+    from vibesynergy.coach_runner import runner
+    from vibesynergy.coach_runner import settings as runner_settings
+    from vibesynergy.core.text import is_card_text
+    from vibesynergy.query import plan_model
+
+    now = now or utc_now()
+    store = runner_settings.store(rt)
+    doc = dict(store.get(STATE_DOC) or {})
+    if doc.get(WEEK_TEXTS_DONE):
+        return []
+    plan_id = plan_model.current_plan_id(rt.engine)
+    if plan_id is None:
+        return []
+    today = now.astimezone(runner.zone(rt)).date()
+    monday = today - timedelta(days=today.weekday())
+    notes, _ = plan_model.week_rows(
+        rt.engine, plan_id, monday, monday + timedelta(weeks=WEEK_TEXT_WEEKS - 1)
+    )
+    weeks = [
+        str(n["date"])
+        for n in notes
+        if str(n.get("description") or "").strip() and not is_card_text(n["description"])
+    ]
+    doc[WEEK_TEXTS_DONE] = now.isoformat()
+    if weeks:
+        found = {"week_texts": {"weeks": weeks}}
+        waiting = dict(doc.get("pending") or {})
+        doc["pending"] = {
+            **waiting,
+            "changes": _merge(waiting.get("changes") or {}, found),
+            "first": waiting.get("first") or now.isoformat(),
+            "last": now.isoformat(),
+        }
+        doc["last"] = {"at": now.isoformat(), "changes": found}
+        _audit(rt, now, PENDING, {"changes": found, "kinds": ["week_texts"]})
+    store.set(STATE_DOC, doc)
+    return weeks
 
 
 def queue_moment(rt, *, day: date, name: str, now: datetime | None = None) -> dict[str, Any]:
@@ -792,6 +850,15 @@ def cause_of(
                 ),
             }
         )
+    if found.get("week_texts"):
+        items.append(
+            {
+                "kind": "week_text",
+                "weeks": list(found["week_texts"].get("weeks") or []),
+                "action": "tune",
+                "text": tr("Week texts in the new shape"),
+            }
+        )
     if found.get("comments"):
         items.append(
             {
@@ -809,6 +876,7 @@ def cause_of(
         "disruption",
         "trigger",
         "moment",
+        "week_text",
         "comment",
     )
     kinds = [k for k in order if any(i["kind"] == k for i in items)]
@@ -1136,6 +1204,19 @@ def start_lines(prepared: dict[str, Any]) -> str:
             "het nooit en houdt er niets voor vrij. Actie tune, alleen voor de week van "
             f"{item['date']}: controleer de spreiding van de harde dagen volgens de methode en "
             "verplaats of verlicht zo nodig een sessie in die week. Andere weken blijven staan."
+        )
+    for item in prepared["cause"].get("items") or []:
+        if item.get("kind") != "week_text":
+            continue
+        lines.append(
+            "Eenmalig (writing-style): de weeknotities van de weken met maandag "
+            f"{', '.join(item.get('weeks') or [])} zijn nog gewone alinea's. Schrijf elke van "
+            "die notities opnieuw in de opzet van het kennisbankartikel coach-writing-style "
+            "(titel, kern, Totalen, Per dag, Let op, Daarna), met vibesynergy_revision_tune "
+            "(weeks: monday en note). Verander niets aan de inhoud: dezelfde uren, dagen, "
+            "sessies en waarschuwingen, alleen de vorm. Gebruik alleen wat in de oude notitie "
+            "en het plan staat. Noem het in je reason in één zin. Wijzig verder niets; het "
+            "komt als één herziening in het log en is te herstellen."
         )
     rerender = prepared.get("rerender") or {}
     if rerender:

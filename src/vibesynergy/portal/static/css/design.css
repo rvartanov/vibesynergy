@@ -1463,3 +1463,5 @@ button.wv-open, a.wv-open, summary.wv-open { cursor: pointer; }
 .rt-more > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 .rt-more[open] > summary { margin-bottom: var(--space-3); }
 .rt-more > .rt-block + .rt-block { margin-top: var(--space-4); }
+.advice-rich, .chat-rich { overflow-wrap: anywhere; margin: 0 0 var(--space-2); }
+.advice-rich .rt-title > * { font-size: var(--type-h2, 1.15em); }

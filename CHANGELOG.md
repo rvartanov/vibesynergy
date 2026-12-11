@@ -34,6 +34,7 @@ The short "What changed" the portal shows after an update is in
 - Plan concepts in the chat: your AI coach fixes what the plan checks find before it shows the plan, asks you only real choices as short questions with options (at most three at once), and the preview leads with "Ready to apply" or "2 choices for you"; the technical points sit under Details. AI apps get `vibesynergy_plan_concept_mark` to record what they did with each finding (#465).
 - Coach and plan texts can be written as an ordered card: a title, a lead line and short blocks (Totals, Per day, Watch out, Next) with the sport icons, zone badges, day chips and a warning icon; the week's text uses it first, longer texts keep the rest behind "More", and old prose still shows as paragraphs (#501).
 - The AI coach now writes every text you read (week text, advice, chat answers, plan explanations) in one clear shape from the knowledge-base article `coach-writing-style`: a short title, a lead line, then blocks for totals, per day, watch out and next, with a warning on its own line (#501).
+- Today's advice, chat answers, coach messages and answers to your comments on a plan change now show in the same ordered card; once, your AI coach rewrites this week's and the next weeks' plain week texts in the new shape as a logged plan revision you can undo, and a push or notice shows the lead line instead of the markers (#501).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

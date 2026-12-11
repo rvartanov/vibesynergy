@@ -190,3 +190,15 @@ export function richSummary(text) {
   const first = doc.title || doc.lead.find((i) => !i.bullet)?.text || doc.lead[0]?.text || doc.sections[0]?.head || "";
   return first.replaceAll("**", "").split("\n")[0].trim();
 }
+
+/** True when the text uses the card notation (a title, a head, a bullet or a `!` line). */
+export const isStructured = (text) => parseRich(text).structured;
+
+/** A coach text where the page used to show one escaped paragraph: the ordered card when
+ * the text has structure, else exactly the paragraph it was (`cls` and `attrs` stay on it). */
+export function coachTextHtml(text, { cls = "", attrs = "", level = 4, card = cls } = {}) {
+  const value = String(text ?? "");
+  const a = attrs ? ` ${attrs}` : "";
+  if (!isStructured(value)) return `<p${cls ? ` class="${esc(cls)}"` : ""}${a}>${esc(value)}</p>`;
+  return `<div${card ? ` class="${esc(card)}"` : ""}${a}>${richTextHtml(value, { level })}</div>`;
+}
