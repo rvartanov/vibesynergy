@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      urgent:
+        description: Make a release even when today already has one
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Require main
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Run the Release workflow on main."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Configure git credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh auth setup-git
+      # Direct atomic push; branch protection would require a PR instead.
+      - name: Cut the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          URGENT: ${{ inputs.urgent }}
+          TZ: Europe/Amsterdam
+        run: |
+          args=()
+          if [ "$URGENT" = true ]; then
+            args+=(--urgent)
+          fi
+          uv run --locked vibesynergy release --url "$RELEASE_URL" "${args[@]}"
+      # GITHUB_TOKEN tag pushes do not trigger the container workflow.
+      - name: Publish the release image
+        if: steps.release.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: gh workflow run container.yml --ref "v$VERSION"

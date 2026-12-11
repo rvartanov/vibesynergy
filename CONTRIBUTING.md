@@ -225,7 +225,7 @@ happens next: [docs/REPORTING.md](docs/REPORTING.md).
 says what changed, per version. Both are part of the change itself, in the same pull request.
 
 **Versions** (#140, the model of RunSynergy): `0.1.0-beta.0.1`, `0.1.0-beta.0.2`, … At most
-one release a day (#205): the first deploy of a day that brings merged pull requests makes it,
+one release a day (#205): the first release run of a day that brings merged pull requests makes it,
 and every release adds one to the last number. A next minor (`0.2.0-beta.0.1`) only when the maintainer says so; out of beta it becomes
 `1.0.0`. The numbers live in `src/vibesynergy/releases.py`; `pyproject.toml` keeps a PEP 440
 version for the line (`0.1.0b0`), because `0.1.0-beta.0.1` is not one. Never write a version
@@ -254,8 +254,18 @@ In a pull request:
   `.github/workflows/docs.yml`). The rest needs a reader.
 - **Internal only** (refactor, tests, CI, docs for developers): add the label `no-changelog`.
 
-**A release** is made by the maintainer with `vibesynergy release` (never by `vibesynergy
-update` or **Update now**, which only install a revision on a server): on a fresh clone of
+**A release** is made from GitHub’s **Actions** tab: open **Release**, choose
+**Run workflow** and select `main`, or
+with `gh workflow run release.yml --ref main` (`-f urgent=true` for an urgent fix). The
+workflow uses the Europe/Amsterdam calendar day, commits and pushes atomically, and starts
+the Container workflow on the new tag. Its summary shows the old and new version and items;
+a day that already has a release succeeds without a new number. Errors fail the job.
+Branch protection that rejects direct pushes requires a PR flow instead. If image dispatch
+fails after the release was pushed, run `gh workflow run container.yml --ref v<version>`
+for that existing tag; deployment remains a separate maintainer step.
+
+A maintainer can also run `vibesynergy release`. Neither `vibesynergy update` nor
+**Update now** makes a release; they only install a revision on a server. On a fresh clone of
 `main` it puts the next number with the day's date on top of
 `RELEASES` (with every item no release has yet), renames `## Unreleased` in CHANGELOG.md to
 `## <version> – <dd-mm-yyyy>` under a new empty `## Unreleased`, commits that as
@@ -267,6 +277,10 @@ fix). CI and the container's
 main build skip the `Release <version>` commit, which only stamps the number; its tag builds
 and publishes the image once. If `main` already carries a version
 tag (a release run that failed after pushing), it makes no new number.
+Outside an installed checkout, pass `--url https://github.com/<owner>/<repo>.git`.
+The local command uses the host timezone (or `TZ`, for example `TZ=Europe/Amsterdam`);
+the workflow sets `TZ` explicitly because runners use UTC. In Actions the command also
+writes its result to `GITHUB_STEP_SUMMARY` and `GITHUB_OUTPUT`.
 It needs the right to push to the repository. An open
 pull request may then get a conflict in CHANGELOG.md: keep your line under `## Unreleased`.
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -251,6 +252,9 @@ def update(
 
 @app.command()
 def release(
+    url: Annotated[
+        str | None, typer.Option("--url", help="Repository URL (default: installed repository).")
+    ] = None,
     urgent: Annotated[
         bool,
         typer.Option("--urgent", help="Make a new version even when today has one."),
@@ -262,13 +266,28 @@ def release(
     from vibesynergy import cut_release, updater
     from vibesynergy.core.timeutil import today_in
 
-    url = updater.installed()["url"]
-    made = cut_release.cut(url, today=today_in(detect_timezone()), say=console.print, urgent=urgent)
+    def say(message: str) -> None:
+        console.print(message, markup=False)
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with Path(summary).open("a") as stream:
+                stream.write(message + "\n\n")
+
+    made = cut_release.cut(
+        url or updater.installed()["url"],
+        today=today_in(detect_timezone()),
+        say=say,
+        urgent=urgent,
+    )
     if made is None:
         raise typer.Exit(1)
-    console.print(f"{made['from']} → {made['to']}")
+    if not made["new"]:
+        say("No new release made; main already has a release or today has one.")
+    say(f"{made['from']} → {made['to']}")
     for item in made["items"]:
-        console.print(f"  - {item}")
+        say(f"- {item}")
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with Path(output).open("a") as stream:
+            stream.write(f"new={str(made['new']).lower()}\nversion={made['to']}\n")
 
 
 @app.command()
