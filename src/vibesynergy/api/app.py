@@ -90,6 +90,9 @@ def mcp_allowed_hosts(settings) -> list[str]:
 
 def create_app(rt: Runtime, *, with_mcp: bool = True) -> FastAPI:
     settings = rt.settings
+    from vibesynergy.core import public_address
+
+    public_address.observe(settings)  # a moved public_url opens the portal's one-time notice
     mcp_app = None
     if with_mcp:
         from mcp.server.transport_security import TransportSecuritySettings

@@ -676,6 +676,10 @@ function bind(view, ctx) {
     if (restartHere(settings, ctx.theme) && !banner) {
       view.querySelector(".page-head")?.insertAdjacentHTML("afterend", restartBanner(settings.can_restart));
       view.querySelector("[data-restart]")?.addEventListener("click", restartHandler);
+  view.querySelector("[data-address-notice-dismiss]")?.addEventListener("click", async (event) => {
+    await post("settings/address_notice/dismiss");
+    event.target.closest("[data-address-notice]")?.remove();
+  });
     } else if (!restartHere(settings, ctx.theme) && banner) {
       banner.remove();
     }

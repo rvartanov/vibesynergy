@@ -212,6 +212,28 @@ Other tools can use the cache: as an XYZ tile layer from any tailnet device
 directly from the folder on the server (`file:///home/<you>/.local/share/vibesynergy/tiles/osm/{z}/{x}/{y}.png`).
 Show "© OpenStreetMap contributors" wherever the tiles are displayed.
 
+## Moving to a new public address
+
+Every public address of the install derives from `[server] public_url`: the AI connector and
+its OAuth endpoints, share links, the calendar feed, the Strava and Withings callbacks and
+webhooks. The paths stay `/vibesynergy/...`; only the host changes.
+
+1. Make the new name serve `/vibesynergy/*` the way the old one did (section 4 above). Let the old name answer with a permanent redirect
+   that keeps the method (308), so share links and calendar feeds keep working.
+2. Set `[server] public_url` to the new address (Settings → System → Addresses, or the config
+   file) and restart the service. If `canonical_url`, `[portal] hosts` or `passkey_rp_id`
+   name the old host, change them too.
+3. Run `vibesynergy check urls`. It prints every address the install publishes and warns when
+   they disagree with `public_url`.
+4. Register the AI connector again with the new connector address (`vibesynergy mcp --url`):
+   an OAuth client cannot follow a redirect to another issuer.
+5. Strava: set the Authorization Callback Domain of your Strava app to the new host, then run
+   `vibesynergy webhooks subscribe strava`. Withings: update the callback URL of your Withings
+   app, then `vibesynergy webhooks subscribe withings`.
+6. Passkeys belong to a host name; add a passkey on the new host (a passkey made on a parent
+   domain named in `[portal] passkey_rp_id` keeps working).
+7. Settings → Sources shows a notice once after the address changed; dismiss it when done.
+
 ## Own address and aliases
 
 VibeSynergy has one own (canonical) address. Every link it shows or sends uses it: login and
