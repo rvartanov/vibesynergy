@@ -46,8 +46,9 @@ REWRITES: tuple[tuple[re.Pattern[str], str], ...] = (
 # Bump when HARNESS_RULES, RUNNER_RULES, MCP_RULES, INSIGHT_RULES, REPLAN_RULES or CHAT_RULES
 # change. A test pins the text to this number, so the rules cannot change without a new
 # version (#88). 20: the chat (#382). 21: the chat keeps the complaints log (#461). 22: the chat
-# settles plan-check findings itself (#465).
-RULES_VERSION = 22
+# settles plan-check findings itself (#465). 23: every text the athlete reads follows the
+# writing style article (#501).
+RULES_VERSION = 23
 
 # The rules every AI coach follows, the API runner and an AI app over MCP alike: one text,
 # from here. No model or provider is named in it (#96; tests/test_model_neutral.py), and it
@@ -83,8 +84,10 @@ Volg deze stappen in deze volgorde. Sla er geen over.
 
 ### Het rapport (summary)
 
-Platte tekst, geen markdown. {name} leest het op de telefoon. Schrijf als een coach die
-even appt:
+Platte tekst die {name} op de telefoon leest, in de opzet en de kleine opmaak van het
+kennisbankartikel coach-writing-style (lees het met vibesynergy_kb_get): een kopje is
+`## Kopje`, een regel `- regel`, een waarschuwing begint met `!`. Zonder opmaak leest het ook
+goed. Schrijf als een coach die even appt:
 - Regel 1: het advies in één zin: wat {name} doet en hoe.
 - Daarna hooguit vier korte regels, alleen als ze iets zeggen, met zo'n kopje:
   "Vandaag:", "Herstel:", "Week:", "Let op:".
@@ -93,6 +96,8 @@ even appt:
   hartslagzones, z-scores, CTL/ATL/TSB, readiness of body battery, check-in-scores,
   regel-id's (PLAN-7, HRV-4), event-id's, toolnamen, bronnen of synctijden.
 - Hooguit één voorbehoud, en alleen als het advies ervan afhangt.
+- Een weeknotitie of de toelichting bij een planwijziging die je schrijft, volgt dezelfde
+  opzet (coach-writing-style): titel, kern, Totalen, Per dag, Let op, Daarna.
 {proposal_line}"""
 
 # How the report names a proposal. A plan change goes through on the athlete's 'akkoord'
@@ -401,7 +406,9 @@ REPLAN_RULES = """\
    verander je ze nooit.
 6. Wordt een aanroep geweigerd, lees dan de foutmelding, verbeter precies dat en probeer
    opnieuw.
-7. Je hebt een vast budget per run. Daarna ben je klaar: antwoord met één korte regel.
+7. Een weeknotitie en elke toelichting die je schrijft volgen de opzet en opmaak van het
+   kennisbankartikel coach-writing-style (titel, kern, Totalen, Per dag, Let op, Daarna).
+8. Je hebt een vast budget per run. Daarna ben je klaar: antwoord met één korte regel.
 """
 
 
@@ -449,7 +456,10 @@ CHAT_RULES = """\
 5. Schrijf als een coach die even appt: het antwoord of advies eerst, kort, in gewone
    woorden, cijfers vertaald naar betekenis, hooguit één voorbehoud. Geen toolnamen, id's,
    regel-id's of bronnen van synchronisatie. Zeg wat je deed ("Je duurloop staat nu op
-   zaterdag; terugdraaien kan in het log").
+   zaterdag; terugdraaien kan in het log"). Een korte vraag krijgt een kort antwoord; een
+   antwoord met meer dan twee punten volgt de opzet en opmaak van het kennisbankartikel
+   coach-writing-style (titel, kern, korte blokken met `## kop`, `- regel`, `!` voor een
+   waarschuwing).
 6. Elke sessie die je schrijft of wijzigt is compleet op zichzelf: elke stap met naam en
    cue, materiaal in één regel bovenaan ("Materiaal: pullbuoy"). Verwijs nooit naar een
    andere sessie voor de inhoud.
