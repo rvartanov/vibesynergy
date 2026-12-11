@@ -82,9 +82,14 @@ def test_an_update_run_backs_up_upgrades_migrates_and_restarts(
 
     monkeypatch.setattr(updater, "_run", run)
     for _ in range(4):  # older backups: only the newest three stay
-        record = updater.run(runtime.settings, restart=True, say=lambda text: None)
+        record = updater.run(runtime.settings, restart=True, say=lambda text: None, rev=NEW)
     assert record["result"] == "ok" and record["migrated"] and record["commit"] == NEW
-    assert ["tool", "upgrade"] in calls and ["db", "upgrade"] in calls and ["restart"] in calls
+    assert (
+        ["tool", "install"] in calls
+        and ["tool", "upgrade"] not in calls
+        and ["db", "upgrade"] in calls
+        and ["restart"] in calls
+    )
     backups = list((runtime.settings.data_dir / "backups").glob("before-update-*.sqlite"))
     assert 1 <= len(backups) <= updater.KEEP_BACKUPS
     with sqlite3.connect(backups[0]) as conn:
@@ -112,11 +117,12 @@ def test_a_failed_migration_is_reported_and_keeps_the_backup(
         return run(args, timeout)
 
     monkeypatch.setattr(updater, "_run", run_and_note)
-    record = updater.run(runtime.settings, restart=True, say=lambda text: None)
+    record = updater.run(runtime.settings, restart=True, say=lambda text: None, rev=NEW)
     assert record["result"] == "failed" and not record["migrated"]
     assert Path(record["backup"]).exists()
     # The version that ran before is installed again, and the service is left alone.
     assert record["rolled_back"] is True
+    assert seen[0] == ["/bin/uv", "tool", "install", "--force", f"git+https://github.com/o/r@{NEW}"]
     assert seen[-1] == [
         "/bin/uv",
         "tool",
@@ -239,7 +245,7 @@ def test_a_failed_update_does_not_restore_over_writes_made_meanwhile(
 
     monkeypatch.setattr(updater, "_run", run)
     said: list[str] = []
-    record = updater.run(runtime.settings, restart=True, say=said.append)
+    record = updater.run(runtime.settings, restart=True, say=said.append, rev=NEW)
     assert record["result"] == "failed" and record["restore_refused"] == ["made_up_ledger"]
     assert record["rolled_back"] is True and Path(record["backup"]).exists()
     assert any("not put back" in text for text in said)
@@ -269,5 +275,97 @@ def test_the_backup_is_taken_after_the_upgrade_right_before_the_migration(
 
     monkeypatch.setattr(updater, "backup_database", backup)
     monkeypatch.setattr(updater, "_run", run)
-    updater.run(runtime.settings, restart=False, say=lambda text: None)
-    assert order.index("tool upgrade") < order.index("backup") < order.index("db upgrade")
+    updater.run(runtime.settings, restart=False, say=lambda text: None, rev=NEW)
+    assert order.index("tool install") < order.index("backup") < order.index("db upgrade")
+
+
+def _fake_server(monkeypatch, tmp_path, runtime):
+    """A tool install whose every command is recorded and none runs."""
+    _tool(monkeypatch, tmp_path)
+    _db(runtime.settings.db_path)
+    monkeypatch.setattr(updater, "_uv", lambda: "/bin/uv")
+    monkeypatch.setattr(updater, "_new_commit", lambda: NEW)
+    monkeypatch.setattr(updater, "_service_active", lambda: False)
+    seen: list[list[str]] = []
+
+    def run(args, timeout=30):
+        seen.append(args)
+        return subprocess.CompletedProcess(args, 0, "ok\n", "")
+
+    monkeypatch.setattr(updater, "_run", run)
+    return seen
+
+
+def test_update_installs_the_given_revision_and_never_releases(
+    runtime, monkeypatch, tmp_path
+) -> None:
+    seen = _fake_server(monkeypatch, tmp_path, runtime)
+    said: list[str] = []
+    record = updater.run(runtime.settings, restart=False, say=said.append, rev="v1.2.3")
+    assert record["result"] == "ok" and record["rev"] == "v1.2.3"
+    assert ["/bin/uv", "tool", "install", "--force", "git+https://github.com/o/r@v1.2.3"] in seen
+    flat = [" ".join(args) for args in seen]
+    assert not any("upgrade" in a and "tool" in a for a in flat)
+    assert not any(a.startswith("git ") and ("push" in a or "tag" in a) for a in flat)
+    assert any("systemctl --user restart" in text for text in said)  # the operator is told
+
+
+def test_update_without_a_revision_installs_the_newest_main(runtime, monkeypatch, tmp_path) -> None:
+    seen = _fake_server(monkeypatch, tmp_path, runtime)
+    monkeypatch.setattr(updater, "latest", lambda url: NEW)
+    assert updater.run(runtime.settings, restart=False, say=lambda t: None)["result"] == "ok"
+    assert ["/bin/uv", "tool", "install", "--force", f"git+https://github.com/o/r@{NEW}"] in seen
+
+
+def test_update_stops_when_the_newest_version_is_unknown(runtime, monkeypatch, tmp_path) -> None:
+    seen = _fake_server(monkeypatch, tmp_path, runtime)
+    monkeypatch.setattr(updater, "latest", lambda url: None)
+    with pytest.raises(ValueError, match="--rev"):
+        updater.run(runtime.settings, restart=False, say=lambda t: None)
+    assert not seen
+
+
+@pytest.mark.parametrize("bad", ["--upgrade", "a b", "x;rm", "a..b", "", "-e", "@evil"])
+def test_a_revision_is_a_plain_name(bad) -> None:
+    with pytest.raises(ValueError):
+        updater.check_rev(bad)
+
+
+def test_the_update_command_takes_rev_and_the_release_command_is_separate(
+    runtime, monkeypatch, tmp_path
+) -> None:
+    from typer.testing import CliRunner
+
+    from vibesynergy.cli import main
+
+    _tool(monkeypatch, tmp_path)
+    monkeypatch.setattr(main, "_runtime", lambda _config: runtime)
+    got: dict = {}
+    monkeypatch.setattr(
+        updater, "run", lambda *a, **k: got.update(k) or {"result": "ok", "rev": k["rev"]}
+    )
+    monkeypatch.setattr(
+        "vibesynergy.cut_release.cut", lambda *a, **k: pytest.fail("update must not release")
+    )
+    result = CliRunner().invoke(main.app, ["update", "--rev", "v1.2.3", "--yes", "--force"])
+    assert result.exit_code == 0 and got["rev"] == "v1.2.3"
+    bad = CliRunner().invoke(main.app, ["update", "--rev", "--upgrade"])
+    assert bad.exit_code != 0
+    assert "--release" not in CliRunner().invoke(main.app, ["update", "--help"]).output
+
+
+def test_the_release_command_is_the_only_one_that_cuts(monkeypatch) -> None:
+    from typer.testing import CliRunner
+
+    from vibesynergy.cli import main
+
+    calls: list[dict] = []
+
+    def cut(url, **kwargs):
+        calls.append({"url": url, **kwargs})
+        return {"from": "1", "to": "2", "new": True, "items": ["An item."]}
+
+    monkeypatch.setattr("vibesynergy.cut_release.cut", cut)
+    result = CliRunner().invoke(main.app, ["release", "--urgent"])
+    assert result.exit_code == 0 and calls and calls[0]["urgent"] is True
+    assert "1 → 2" in result.output and "An item." in result.output

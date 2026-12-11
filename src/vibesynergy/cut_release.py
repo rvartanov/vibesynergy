@@ -1,20 +1,18 @@
-"""Making a release when ``vibesynergy update`` installs merged pull requests (#140).
+"""Making a release: the maintainer's ``vibesynergy release`` (#140), never part of a server update.
 
-Before the upgrade, in a fresh shallow clone of ``main``:
+In a fresh shallow clone of ``main``:
 
-1. ``main`` already carries a tag ``v<version>`` (an earlier update made the release and then
-   failed, say): no new number; that version is installed.
+1. ``main`` already carries a tag ``v<version>`` (an earlier release run failed after
+   pushing, say): no new number.
 2. Otherwise the next number (``releases.next_version``) with today's date and every item no
    release has yet goes on top of ``RELEASES`` in ``releases.py``, ``## Unreleased`` in
    CHANGELOG.md gets the version and date as its heading, and that is one commit on ``main``
-   with the tag ``v<version>``, pushed together. ``uv tool upgrade`` then installs that commit.
+   with the tag ``v<version>``, pushed together.
 
-At most one release a day (#205): when the newest release already has today's date, the
-update installs ``main`` without a new number, and what it brings waits for the next day's
-release (``urgent`` makes one anyway, for an urgent fix). Several pull requests merged since
-the last release therefore make one release. Making it
-needs the right to push to the repository (the server's git credentials); an install
-without it updates as before and keeps the number it has.
+At most one release a day (#205): when the newest release already has today's date, nothing
+is made and what is merged waits for the next day's release (``urgent`` makes one anyway, for
+an urgent fix). Several pull requests merged since the last release therefore make one
+release. It needs the right to push to the repository.
 """
 
 from __future__ import annotations
@@ -142,7 +140,7 @@ def cut(
         except _AlreadyToday as exc:
             say(
                 f"No new version number: {exc} is today's release. These changes go into the "
-                "next one (vibesynergy update --release makes one now, for an urgent fix)."
+                "next one (vibesynergy release --urgent makes one now, for an urgent fix)."
             )
             return None
         except _Rejected as exc:

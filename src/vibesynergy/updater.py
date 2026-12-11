@@ -5,8 +5,10 @@ How VibeSynergy was installed decides both:
 - ``tool``: ``uv tool install git+https://github.com/…`` (the README's way). The installed
   commit is in the package's ``direct_url.json``; the newest one comes from ``git ls-remote``,
   which uses the same git access as the install (so a private repository works too).
-  ``vibesynergy update`` runs ``uv tool upgrade vibesynergy``, backs up the database, applies
-  the migrations with the new code and restarts the user service.
+  ``vibesynergy update [--rev <sha|tag>]`` installs that revision (default: the newest commit
+  on ``main``) with ``uv tool install --force``, backs up the database, applies the migrations
+  with the new code and restarts the user service. It never pushes, tags or releases anything;
+  that is ``vibesynergy release``, a maintainer's command (``cut_release``).
 - ``checkout``: a git checkout (a developer's, or a server run from one): ``query.about``
   fetches ``main`` there; updating is ``git pull`` plus ``uv sync`` by hand.
 - ``container``: the image says which commit it holds (``VIBESYNERGY_COMMIT``); updating is
@@ -18,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -305,17 +308,21 @@ def run(
     *,
     restart: bool,
     say: Callable[[str], None] = print,
-    cut: Callable[..., dict[str, Any] | None] | None = None,
+    rev: str | None = None,
 ) -> dict[str, Any]:
-    """Update a tool install: the release (``cut``, #140), backup, ``uv tool upgrade``,
-    migrations, restart. Writes the result to ``deploy.json`` and a log to
-    ``reports/update-*.log``; returns the record."""
+    """Update a tool install: install ``rev`` (default: the newest commit on ``main``), backup,
+    migrations, restart. Nothing is pushed, tagged or released. Writes the result to
+    ``deploy.json`` and a log to ``reports/update-*.log``; returns the record."""
     info = installed()
     if info["kind"] != "tool":
         raise ValueError(how(info["kind"]) or "This install can't update itself.")
     uv = _uv()
     if uv is None:
-        raise ValueError("uv is not found; update with: uv tool upgrade vibesynergy")
+        raise ValueError("uv is not found; update with: uv tool install --force git+" + DEFAULT_URL)
+    target = rev or latest(info["url"])
+    if not target:
+        raise ValueError("Can't reach GitHub to find the newest version; give one with --rev.")
+    check_rev(target)
     lines: list[str] = []
 
     def note(text: str) -> None:
@@ -324,20 +331,16 @@ def run(
 
     record: dict[str, Any] = {"at": utc_now().isoformat(), "result": "failed", "migrated": False}
     try:
-        release = None
-        if cut is not None:
-            # The merged pull requests become the next version before they are installed.
-            from vibesynergy.core.timeutil import today_in
-
-            release = cut(info["url"], today=today_in(settings.timezone), say=note)
-            if release is not None:
-                record["release"] = release
-        upgrade = _run([uv, "tool", "upgrade", "vibesynergy"], timeout=900)
-        if upgrade is None or upgrade.returncode != 0:
+        record["rev"] = target
+        # ``uv tool upgrade`` would put back the revision pinned in the uv receipt, so the
+        # wanted revision is installed explicitly.
+        note(f"Installing {target[:12]}")
+        install = _run([uv, "tool", "install", "--force", f"git+{info['url']}@{target}"], 900)
+        if install is None or install.returncode != 0:
             raise RuntimeError(
-                f"uv tool upgrade failed: {(upgrade.stderr if upgrade else '')[-500:]}"
+                f"uv tool install failed: {(install.stderr if install else '')[-500:]}"
             )
-        note((upgrade.stderr or upgrade.stdout or "upgraded").strip().splitlines()[-1])
+        note((install.stderr or install.stdout or "installed").strip().splitlines()[-1])
         # The backup right before the migration, not before the (minutes long) upgrade: the
         # service keeps writing meanwhile, and every write after the backup is one a restore
         # would have to give up (#305).
@@ -367,11 +370,7 @@ def run(
         note("Database up to date")
         after = _run([str(command), "version"], timeout=60)
         record["commit"] = _new_commit()
-        if release is not None:
-            note(f"{release['from']} → {release['to']}")
-            for item in release["items"]:
-                note(f"  - {item}")
-        elif after is not None:
+        if after is not None:
             note(after.stdout.strip() or "new version installed")
         if restart and _service_active():
             note("Restarting the service")
@@ -382,12 +381,22 @@ def run(
             note("The service runs again")
         elif restart:
             note("No running user service found: restart VibeSynergy yourself.")
+        else:
+            note("Restart the service to run the new version: systemctl --user restart " + SERVICE)
         record["result"] = "ok"
     except (RuntimeError, OSError, sqlite3.Error) as exc:
         note(f"Update failed: {exc}")
     finally:
         _write(settings, record, lines)
     return record
+
+
+def check_rev(rev: str) -> str:
+    """A revision for ``uv tool install git+url@rev``: a commit, tag or branch name, never an
+    option or a URL part."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", rev) or ".." in rev:
+        raise ValueError(f"{rev!r} is not a commit, tag or branch name.")
+    return rev
 
 
 def _reinstall(uv: str, info: dict[str, Any], note: Callable[[str], None]) -> bool:

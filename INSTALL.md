@@ -72,7 +72,8 @@ http://127.0.0.1:8447.
 
 - Settings: `~/.config/vibesynergy/config.toml`. Data: `~/.local/share/vibesynergy`.
 - Keep it running in the background (Linux, systemd): [deploy/README.md](deploy/README.md).
-- **Updating**: `vibesynergy update` (backup, update, database changes, restart), or
+- **Updating**: `vibesynergy update` (install the newest `main`, backup, database changes, restart;
+  `vibesynergy update --rev <commit|tag>` installs that revision; it never pushes or releases), or
   **Update now** in Settings → System → About this version. While your AI coach is writing
   an answer or a report, `update` waits for it (up to 15 minutes; `--no-wait` stops at
   once, `--force` updates anyway) and **Update now** asks you to try again later. A job still
