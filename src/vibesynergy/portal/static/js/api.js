@@ -96,6 +96,13 @@ export async function post(path, body = {}) {
   return reply;
 }
 
+// A delete: the same header and failure log as a post.
+export async function remove(path) {
+  return call("DELETE", url(path), () =>
+    fetch(url(path), { method: "DELETE", headers: { accept: "application/json", "x-vibesynergy": "portal" } }),
+  );
+}
+
 // The login's own API (/auth/…, outside api/): the same failure log (for a bug report)
 // and error messages as every other call.
 export async function auth(method, path, body) {

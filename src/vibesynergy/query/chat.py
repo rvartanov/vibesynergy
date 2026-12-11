@@ -4,10 +4,10 @@ One **main** session, continuous and permanent: the same conversation whatever p
 athlete opens it from. It is made on first use. **Extra** sessions (``kind = extra``, #382
 step 3c) are started on their own page, with a title (given, or the start of the first
 message); they use the same tables, can be archived (hidden, restorable; stored as
-``set_aside_at``); never deleted, because plan concepts and changes refer to their
-messages. A message keeps its text, its order (``seq``), the page it was sent from, and for
-an answer of the AI coach what it did in that turn (tools, in plain labels), its cost and
-its status.
+``set_aside_at``) or deleted for good (#464, ``delete_session``; plan changes made in them
+keep their own log and undo). A message keeps its text, its order (``seq``), the page it
+was sent from, and for an answer of the AI coach what it did in that turn (tools, in plain
+labels), its cost and its status.
 
 The text is the athlete's private data: it stays in the database and is sent only to the
 configured AI provider. The audit log records that a message was sent (session, order,
@@ -18,12 +18,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from vibesynergy.core.timeutil import utc_now
 from vibesynergy.query import chat_changes
-from vibesynergy.store.schema import audit_log, chat_message, chat_session, plan_chat_change
+from vibesynergy.store.schema import (
+    audit_log,
+    chat_message,
+    chat_session,
+    plan_chat_change,
+    plan_concept,
+)
 
 MAIN = "main"
 EXTRA = "extra"
@@ -62,6 +68,13 @@ class ChatError(ValueError):
 
 class Busy(ChatError):
     """The AI coach is still answering the previous message in this session."""
+
+
+class Main(ChatError):
+    """The main session is permanent: it is never archived or deleted (#464)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, "main")
 
 
 ELSEWHERE = "This concept is open in another conversation: go on with it there."
@@ -201,6 +214,52 @@ def set_aside(engine: Engine, session_id: int, aside: bool, *, author: str = "us
             )
         )
     return get_session(engine, found["id"]) or {}
+
+
+def delete_session(engine: Engine, session_id: int, *, author: str = "user") -> None:
+    """Delete an extra session for good (#464): its messages and the session. Refused with
+    ``Busy`` while the AI coach answers in it, and ``Main`` for the main session; raises
+    LookupError for no such session. Plan changes made in it keep their log and undo (they
+    do not refer to the session); a concept still open on one of its messages is discarded.
+    The audit log keeps one line without any text."""
+    found = get_session(engine, session_id)
+    if found is None:
+        raise LookupError(session_id)
+    if found["kind"] == MAIN:
+        raise Main("The main chat cannot be deleted.")
+    if running(engine, found["id"]) is not None:
+        raise Busy("The AI coach is still answering in this conversation.")
+    with engine.begin() as conn:
+        # Message ids can be reused once the rows are gone (no AUTOINCREMENT), so a concept
+        # still open on one of these messages is set aside in the same transaction; it would
+        # otherwise point at an unrelated later message.
+        refs = [
+            f"chat:{row}"
+            for row in conn.execute(
+                select(chat_message.c.id).where(chat_message.c.session_id == found["id"])
+            ).scalars()
+        ]
+        for start in range(0, len(refs), 500):
+            conn.execute(
+                update(plan_concept)
+                .where(
+                    plan_concept.c.status == "open",
+                    plan_concept.c.request_ref.in_(refs[start : start + 500]),
+                )
+                .values(status="discarded", updated_at=utc_now())
+            )
+        conn.execute(delete(chat_message).where(chat_message.c.session_id == found["id"]))
+        conn.execute(delete(chat_session).where(chat_session.c.id == found["id"]))
+        conn.execute(
+            audit_log.insert().values(
+                at=utc_now(),
+                actor="portal",
+                action="chat.session.delete",
+                author=author,
+                target=f"chat_session:{found['id']}",
+                detail={"session_id": found["id"]},
+            )
+        )
 
 
 def main_entry(engine: Engine) -> dict[str, Any]:

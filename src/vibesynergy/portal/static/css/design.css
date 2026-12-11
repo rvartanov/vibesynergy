@@ -786,13 +786,40 @@ a.foot-link { display: inline-flex; align-items: center; }
    session; it keeps a fixed height so its log scrolls and the message field stays in view. */
 .chat-embed { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .chat-embed .chat-frame { height: min(72dvh, 44rem); }
-.chats-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.chats-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding-block: var(--space-2); border-bottom: 1px solid var(--line); }
-.chats-list li > div { min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
-.chats-list .sub { margin: 0; }
+/* Coach → Conversations (#464): the list of chats and the open chat. On a phone the list comes
+   first and a chat opens full screen with a back link; from 900 px they sit side by side. */
+.chats-split { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+.chats-split:not(.has-chat) .chats-pane { display: none; }
+.chats-split.has-chat .chats-side { display: none; }
+.chats-side, .chats-pane { min-width: 0; }
+.chats-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.chats-head h2 { margin: 0; }
+.chats-start { position: relative; }
+.chats-start > summary { list-style: none; cursor: pointer; min-width: var(--control); min-height: var(--control); display: inline-flex; align-items: center; justify-content: center; }
+.chats-start > summary::-webkit-details-marker { display: none; }
+.chats-start[open] > .chats-new { margin-top: var(--space-2); }
+.chats-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.chats-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); border-bottom: 1px solid var(--line); }
+.chats-row { flex: 1 1 auto; min-width: 0; min-height: var(--control); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); padding-block: var(--space-2); color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.chats-row[aria-current="page"] { font-weight: 600; box-shadow: inset 3px 0 0 var(--action); padding-left: var(--space-2); }
+.chats-row .sub { margin: 0; }
 .chats-new { display: grid; gap: var(--space-1); }
 .chats-new input { width: 100%; box-sizing: border-box; }
-.chats-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.chats-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.chats-menu { position: relative; }
+.chats-menu > summary { list-style: none; cursor: pointer; min-width: var(--control); min-height: var(--control); display: inline-flex; align-items: center; justify-content: center; }
+.chats-menu > summary::-webkit-details-marker { display: none; }
+.chats-menu-items { display: grid; gap: var(--space-1); justify-items: start; margin-top: var(--space-1); }
+.chats-confirm { display: grid; gap: var(--space-1); }
+.chats-confirm[hidden] { display: none; }
+.chats-confirm p { margin: 0; }
+.chats-choose { margin: 0; }
+@media (min-width: 900px) {
+  .chats-split { grid-template-columns: 20rem minmax(0, 1fr); align-items: start; }
+  .chats-split:not(.has-chat) .chats-pane, .chats-split.has-chat .chats-side { display: block; }
+  .chats-back { display: none; }
+  .chats-nav { justify-content: flex-end; }
+}
 .fn-card { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); margin-top: var(--space-2); display: grid; gap: var(--space-2); background: var(--surface); min-width: 0; }
 .fn-card h4 { margin: 0; }
 .fn-card p { margin: 0; }
