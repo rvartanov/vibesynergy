@@ -37,6 +37,7 @@ The short "What changed" the portal shows after an update is in
 - Today's advice, chat answers, coach messages and answers to your comments on a plan change now show in the same ordered card; once, your AI coach rewrites this week's and the next weeks' plain week texts in the new shape as a logged plan revision you can undo, and a push or notice shows the lead line instead of the markers (#501).
 - `vibesynergy update` no longer stays blocked for good by a job that a worker on another machine left running (for example after the database moved): the message says so and names `vibesynergy jobs release <id>`, which shows the job, asks to confirm (`--yes` skips) and queues it again without using up an attempt; a job whose worker is alive on this machine needs `--force` (#507).
 - New MyWhoosh rides on intervals.icu can be sent to Garmin Connect once: switch it on under Settings → Sources → intervals.icu (off by default; rides Garmin already has are skipped, "Remove from Garmin" undoes one); this update carries a small database migration (0106) (#477).
+- The bottom navigation bar on a phone now stays fixed at the bottom of the screen while you scroll, also in browsers that moved it along with the page header (#509).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 
