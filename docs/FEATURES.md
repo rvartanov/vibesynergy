@@ -426,6 +426,10 @@ Details: [SOURCES.md](SOURCES.md).
   the same bar at the start of every week, one open at a time. On this week a line leads to
   Waiting for you when a group training waits. Whether your workouts are on your watch is on
   **Today** (#424 phase b).
+  **Plan against done is shown the same way in every calendar view**: the bars described above
+  (total first, then one row per sport) are also under the month grid for the week of the
+  picked day and, in Month + Overview, under each week's bar, in a compact size with the
+  same fill, tick, hatching and status icons; the key line is shown once.
   **The Day view** (`#/schedule?view=day&date=<date>`, #466) is a time line of 48 px per
   hour: on top one sentence (what is planned, or what you did; today with a link to today's
   advice), then the all-day items and sessions without a time in a band, then every timed

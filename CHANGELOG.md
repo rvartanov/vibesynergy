@@ -40,6 +40,7 @@ The short "What changed" the portal shows after an update is in
 - The bottom navigation bar on a phone now stays fixed at the bottom of the screen while you scroll, also in browsers that moved it along with the page header (#509).
 - `vibesynergy update` on a server now only installs the newest `main` (or the revision you give with `--rev`), backs up the database, upgrades it and restarts; before, it reinstalled the revision pinned at install time and tried to make a release and push to GitHub. Making a release is its own maintainer command, `vibesynergy release` ([#512](https://github.com/rvartanov/vibesynergy/issues/512)).
 - Waiting for you now shows when each decision and notice arrived, newest first, and marks the ones that came after you last opened the page with a small "New" icon ([#511](https://github.com/rvartanov/vibesynergy/issues/511)).
+- Plan against done looks the same in every calendar view: the month grid (the picked day's week) and the month's Overview (each week) now show the week view's bars (fill, tick for where you would be now, hatching when behind, total first, a key line) in a compact size, instead of text figures (#516).
 
 ## 0.1.0-beta.0.48 – 09-12-2026
 

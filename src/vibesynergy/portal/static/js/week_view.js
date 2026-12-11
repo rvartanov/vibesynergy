@@ -19,9 +19,9 @@ import { watchRowHtml } from "./garmin_watch.js";
 import { richSummary, richTextHtml } from "./rich_text.js";
 import { workoutHtml } from "./workout_text.js";
 import { PLAN_PREFIX } from "./calendar_item.js";
+import { planBarsHtml, sportsWithPlan } from "./plan_bars.js";
 
 const WEEK_KINDS = { load: N("Load week"), recovery: N("Recovery week"), race: N("Race week"), taper: N("Taper week") };
-const SPORT_STATE = { ahead: N("ahead of schedule"), on_track: N("on schedule"), behind: N("behind schedule") };
 
 /** Monday of the training week of `day` (the plan's weeks run Monday to Sunday). */
 export function mondayOf(day) {
@@ -76,7 +76,6 @@ export function weekBarHtml(start, data, planWeek, { always = false } = {}) {
 
 // Plan against done ------------------------------------------------------------------------
 
-const sportsWithPlan = (progress) => (progress?.sports || []).filter((s) => (s.goal_s || 0) > 0);
 
 /** The conclusion first, in one or two short sentences (advice first, numbers as meaning). */
 export function conclusionText(progress) {
@@ -92,40 +91,6 @@ export function conclusionText(progress) {
   if (totals.state === "behind") return `${t("Behind schedule.")} ${so_far}${lag ? ` ${t("{list}.", { list: lag })}` : ""}`;
   if (behind.length) return `${t("Almost on schedule.")} ${so_far} ${t("Only {list}.", { list: lag })}`;
   return `${t("On schedule.")} ${so_far}`;
-}
-
-function sportRowHtml(s, { filter, total = false }) {
-  const goal = s.goal_s || 0;
-  const done = s.done_s || 0;
-  const expected = s.expected_s || 0;
-  const scale = Math.max(goal, done, 1);
-  const fill = Math.min(100, (done / scale) * 100).toFixed(1);
-  const tick = Math.min(100, (expected / scale) * 100).toFixed(1);
-  const behind = s.state === "behind";
-  const name = total ? t("Total") : sportLabel(s.family);
-  const label = [
-    t("{sport}: {done} of {total} h done, {expected} h expected by now", { sport: name, done: hours(done), total: hours(goal), expected: hours(expected) }),
-    s.state ? t(SPORT_STATE[s.state]) : "",
-  ].filter(Boolean).join(", ");
-  const icon = total ? `<span class="wv-sigma" aria-hidden="true">Σ</span>` : `<span class="sport-icon" aria-hidden="true">${sportIcon(sportKey(s.family))}</span>`;
-  const mark = behind ? statusIcon("behind") : s.state ? calIcon("done", t(SPORT_STATE[s.state]), { cls: "cal-status is-ok" }) : "";
-  const body = `${icon}<span class="wv-track" aria-hidden="true"><span class="wv-fill" style="width:${fill}%"></span><span class="wv-tick" style="left:${tick}%"></span></span>
-    <span class="wv-num">${mark}<span>${esc(t("{done} / {total} h", { done: hours(done), total: hours(goal) }))}</span></span>`;
-  const state = s.state ? ` data-state="${esc(s.state)}"` : "";
-  if (total) return `<li><span class="wv-sport is-total"${state} role="img" aria-label="${esc(label)}">${body}</span></li>`;
-  const key = sportKey(s.family);
-  return `<li><button type="button" class="wv-sport" data-wv-filter="${esc(key)}" data-sport="${esc(key)}"${state} aria-pressed="${filter === key}" aria-label="${esc(label)}">${body}</button></li>`;
-}
-
-function planDoneHtml(progress, filter) {
-  const sports = sportsWithPlan(progress);
-  if (!sports.length) return "";
-  const total = progress.totals || {};
-  return `<ul class="plain wv-sports" aria-label="${esc(t("Plan against done"))}">
-      ${sportRowHtml(total, { filter, total: true })}
-      ${sports.map((s) => sportRowHtml(s, { filter })).join("")}
-    </ul>
-    <p class="sub wv-key"><span class="wv-key-fill" aria-hidden="true"></span> ${esc(t("done"))} <span class="wv-key-tick" aria-hidden="true"></span> ${esc(t("where you would be now"))} <span class="wv-key-hatch" aria-hidden="true"></span> ${esc(t("hatched: behind"))}</p>`;
 }
 
 // What needs attention --------------------------------------------------------------------
@@ -318,7 +283,7 @@ export function weekViewHtml(week, { today, compact = false, list = false, wide 
     <div class="wv-summary">
       ${weekBarHtml(start, data, planWeek)}
       ${conclusion ? `<p class="wv-conclusion">${esc(conclusion)}</p>` : ""}
-      ${planDoneHtml(progress, filter)}
+      ${planBarsHtml(progress, { filter })}
       ${watch}
       ${group}
       ${compact ? "" : iconLegendHtml()}
