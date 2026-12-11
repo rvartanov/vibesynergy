@@ -305,3 +305,15 @@ def test_the_portal_switch_and_undo(runtime, monkeypatch) -> None:
         client.post("/api/garmin_rides/remove", json={"id": "r1"}, headers=WRITE).status_code == 200
     )
     assert api.deleted == [7002]
+
+
+def test_no_share_link_reaches_the_switch_or_the_undo() -> None:
+    from vibesynergy.portal import share
+
+    everything = share.Share("x", "t", (share.ALL,), True)
+    for method, path in (
+        ("POST", "/prefs"),
+        ("POST", "/garmin_rides/remove"),
+        ("GET", "/garmin_rides/remove"),
+    ):
+        assert not everything.allows(method, path), (method, path)
