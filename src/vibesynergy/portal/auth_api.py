@@ -87,15 +87,15 @@ _LOCKED = {
 }
 
 
-def _client(request: Request) -> str:
-    # Behind the local reverse proxy the real address is the LAST X-Forwarded-For entry,
-    # the one that proxy added; earlier entries are whatever the visitor sent, and must not
-    # let them pick an address to dodge the failed-attempt limits.
-    peer = request.client.host if request.client else ""
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded and peer in ("127.0.0.1", "::1"):
-        return forwarded.split(",")[-1].strip()[:64]
-    return peer[:64]
+def _client(request: Request, rt) -> str:
+    """The visitor's address, resolved by ``core.client_ip`` through ``[server]
+    trusted_proxies``; a peer that is not a trusted proxy is taken as it is, so a header a
+    visitor sends cannot pick the address that the failed-attempt limits count."""
+    from vibesynergy.core.client_ip import client_address, trusted_networks
+
+    peer = request.client.host if request.client else None
+    networks = trusted_networks(rt.settings.server)
+    return client_address(peer, request.headers, networks)[:64]
 
 
 def _secure(request: Request) -> bool:
@@ -185,12 +185,12 @@ TEXT = {
     "new_login": {
         "nl": (
             "Nieuwe login bij VibeSynergy",
-            "Er is net ingelogd bij VibeSynergy vanaf {client}.\n\nWas jij dit niet? Kies dan "
+            "Er is net ingelogd bij VibeSynergy. Bron: {client}.\n\nWas jij dit niet? Kies dan "
             "een nieuw wachtwoord en log overal uit (Instellingen → Account).",
         ),
         "en": (
             "New login to VibeSynergy",
-            "Someone just logged in to VibeSynergy from {client}.\n\nWasn't this you? Choose a "
+            "Someone just logged in to VibeSynergy. Source: {client}.\n\nWasn't this you? Choose a "
             "new password and log out everywhere (Settings → Account).",
         ),
     },
@@ -198,13 +198,13 @@ TEXT = {
         "nl": (
             "Nieuwe toegangssleutel bij VibeSynergy",
             "Er is net een toegangssleutel (passkey) toegevoegd aan je VibeSynergy-account: "
-            "{name}, vanaf {client}. Daarmee kun je inloggen zonder wachtwoord en tweede stap."
+            "{name}. Bron: {client}. Daarmee kun je inloggen zonder wachtwoord en tweede stap."
             "\n\nWas jij dit niet? Verwijder hem in Instellingen → Account, kies een nieuw "
             "wachtwoord en log overal uit.",
         ),
         "en": (
             "New passkey for VibeSynergy",
-            "A passkey was just added to your VibeSynergy account: {name}, from {client}. It "
+            "A passkey was just added to your VibeSynergy account: {name}. Source: {client}. It "
             "logs in without the password and the second step.\n\nWasn't this you? Remove it "
             "in Settings → Account, choose a new password and log out everywhere.",
         ),
@@ -213,13 +213,13 @@ TEXT = {
         "nl": (
             "Toegangssleutel verwijderd bij VibeSynergy",
             "Er is net een toegangssleutel (passkey) verwijderd uit je VibeSynergy-account: "
-            "{name}, vanaf {client}. Je wachtwoord en tweede stap werken gewoon."
+            "{name}. Bron: {client}. Je wachtwoord en tweede stap werken gewoon."
             "\n\nWas jij dit niet? Kies een nieuw wachtwoord en log overal uit "
             "(Instellingen → Account).",
         ),
         "en": (
             "Passkey removed from VibeSynergy",
-            "A passkey was just removed from your VibeSynergy account: {name}, from {client}. "
+            "A passkey was just removed from your VibeSynergy account: {name}. Source: {client}. "
             "Your password and second step keep working.\n\nWasn't this you? Choose a new "
             "password and log out everywhere (Settings → Account).",
         ),
@@ -228,7 +228,14 @@ TEXT = {
 
 
 def _send(rt, request: Request, kind: str, to: str, **values: str) -> bool:
-    subject, body = TEXT[kind][_lang(request)]
+    lang = _lang(request)
+    subject, body = TEXT[kind][lang]
+    if "client" in values:  # the address, the device and browser, or "via the proxy"
+        from vibesynergy.core.client_ip import describe_source
+
+        values["client"] = describe_source(
+            values["client"], request.headers.get("user-agent"), lang
+        )
     return _mail(rt, to, subject, body.format(**values))
 
 
@@ -252,7 +259,7 @@ class Refusal:
 
 
 def audit_event(rt, action: str, request: Request, outcome: str = "ok") -> None:
-    auth.audit(rt.engine, action, _client(request), outcome)
+    auth.audit(rt.engine, action, _client(request, rt), outcome)
 
 
 def set_session_cookie(response: Response, request: Request, token: str) -> None:
@@ -283,7 +290,7 @@ def start_session(
     engine = rt.engine
     acc = auth.account(engine)
     assert acc is not None
-    client, agent = _client(request), request.headers.get("user-agent", "")
+    client, agent = _client(request, rt), request.headers.get("user-agent", "")
     if pending_token is None and acc["mfa"] != "none" and not passkey:
         auth.end_session(engine, cookie_value(request.scope))
         token = auth.new_session(engine, account_id, mfa_ok=False, client=client, agent=agent)
@@ -300,14 +307,14 @@ def start_session(
         auth.end_session(engine, cookie_value(request.scope))
         token = auth.new_session(engine, account_id, mfa_ok=True, client=client, agent=agent)
     audit_event(rt, "auth.login.passkey" if passkey else "auth.login", request)
-    _send(rt, request, "new_login", acc["email"], client=client or "?")
+    _send(rt, request, "new_login", acc["email"], client=client)
     return Step("password" if not acc["password_hash"] else "done", token)
 
 
 def check_login(rt, request: Request, email: str, password: str) -> int | Refusal:
     """The password check with the brake on failed attempts: the account id, or why not."""
     engine = rt.engine
-    client = _client(request)
+    client = _client(request, rt)
     if reason := auth.lock_reason(engine, email, client):
         audit_event(rt, "auth.login", request, "locked")
         return Refusal(_LOCKED[reason], 429)
@@ -334,7 +341,7 @@ def check_code(rt, request: Request, pending_token: str | None, code: str) -> in
     acc = auth.account(engine)
     if current is None or current.mfa_ok or acc is None:
         return Refusal("The login has expired. Start again.", 401)
-    client = _client(request)
+    client = _client(request, rt)
     if reason := auth.lock_reason(engine, acc["email"], client):
         return Refusal(_LOCKED[reason], 429)
     ok = auth.check_second_factor(engine, rt.settings, acc["id"], code)
@@ -353,7 +360,7 @@ def send_login_link(rt, request: Request, email: str, url: Callable[[str], str])
     if (
         acc
         and acc["email"] == email.strip().lower()
-        and auth.mail_allowed(engine, "link", _client(request))
+        and auth.mail_allowed(engine, "link", _client(request, rt))
     ):
         token = auth.issue_token(engine, acc["id"], "login", auth.LINK_TTL)
         _send(rt, request, "link", acc["email"], url=url(token))
@@ -378,7 +385,7 @@ def recheck_password(rt, request: Request, password: str | None) -> Refusal | No
     acc = auth.account(engine)
     if acc is None or not acc["password_hash"]:
         return None
-    client = _client(request)
+    client = _client(request, rt)
     if reason := auth.lock_reason(engine, acc["email"], client):
         return Refusal(_LOCKED[reason], 429)
     ok = auth.verify_password(password or "", acc["password_hash"])
@@ -462,7 +469,7 @@ def build_auth_router(rt) -> APIRouter:
         if (
             acc
             and acc["email"] == body.email.strip().lower()
-            and auth.mail_allowed(engine, "reset", _client(request))
+            and auth.mail_allowed(engine, "reset", _client(request, rt))
         ):
             token = auth.issue_token(engine, acc["id"], "reset", auth.LINK_TTL)
             _send(
@@ -601,7 +608,7 @@ def build_auth_router(rt) -> APIRouter:
         one is told to the account's address."""
         acc = auth.account(engine)
         if acc is not None:
-            _send(rt, request, kind, acc["email"], name=name, client=_client(request) or "?")
+            _send(rt, request, kind, acc["email"], name=name, client=_client(request, rt))
 
     def ceremony_done(response: JSONResponse) -> JSONResponse:
         response.delete_cookie(PASSKEY_COOKIE, path=PASSKEY_PATH)
@@ -609,7 +616,7 @@ def build_auth_router(rt) -> APIRouter:
 
     @router.post("/auth/passkey/signin/start")
     def passkey_signin_start(request: Request) -> JSONResponse:
-        client = _client(request)
+        client = _client(request, rt)
         if auth.lock_reason(engine, "", client) == "client" or not auth.ceremony_allowed(
             engine, client
         ):
@@ -629,7 +636,7 @@ def build_auth_router(rt) -> APIRouter:
         acc = auth.account(engine)
         if acc is None:
             return ceremony_done(JSONResponse({"error": passkey.NOT_KNOWN}, 401))
-        client = _client(request)
+        client = _client(request, rt)
         if reason := auth.lock_reason(engine, acc["email"], client):
             audit("auth.login.passkey", request, "locked")
             return ceremony_done(JSONResponse({"error": _LOCKED[reason]}, 429))
