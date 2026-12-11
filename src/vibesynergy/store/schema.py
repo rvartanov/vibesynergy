@@ -1009,6 +1009,25 @@ garmin_strength_delivery = Table(
     Column("updated_at", UTCDateTime, nullable=False),
 )
 
+# Indoor rides VibeSynergy sent to Garmin (#477, migration 0106), one row per intervals.icu
+# activity. state: ``sent`` (Garmin id read back), ``unverified`` (uploaded, not found again),
+# ``skipped`` (Garmin already had it), ``no_file`` (intervals.icu keeps no file), ``failed``,
+# ``removed`` (taken off Garmin again). Only rows with a ``garmin_activity_id`` are deleted.
+garmin_upload_ledger = Table(
+    "garmin_upload_ledger",
+    metadata,
+    Column("icu_activity_id", String, primary_key=True),
+    Column("file_sha256", String(64)),
+    Column("garmin_activity_id", Integer),
+    Column("state", String, nullable=False),
+    Column("error", Text),
+    Column("start_utc", UTCDateTime),
+    Column("elapsed_s", Float),
+    Column("name", String),
+    Column("created_at", UTCDateTime, nullable=False),
+    Column("updated_at", UTCDateTime, nullable=False),
+)
+
 coach_decision_log = Table(
     "coach_decision_log",
     metadata,

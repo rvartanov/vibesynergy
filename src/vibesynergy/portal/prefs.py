@@ -98,6 +98,16 @@ def _sports(value: Any) -> list[str]:
     return sorted(set(value))
 
 
+def _iso_time(value: Any, name: str) -> str:
+    from datetime import datetime
+
+    try:
+        datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name}: a date and time") from None
+    return value
+
+
 def _ids(value: Any, what: str) -> list[str]:
     if not isinstance(value, list) or len(value) > MAX_IDS:
         raise ValueError(f"{what}: a list of at most {MAX_IDS} ids")
@@ -297,6 +307,10 @@ VALIDATORS = {
     "intervals_icu.private_notes": lambda value: _bool(value, "intervals_icu.private_notes"),
     # Sports VibeSynergy delivers to Garmin itself: swim first, run and ride later.
     "garmin_delivery": lambda value: _sports(value),
+    # New indoor rides from intervals.icu to Garmin, once each (#477); off by default. The
+    # time is when the switch went on: only rides after it are sent.
+    "garmin_rides": lambda value: _bool(value, "garmin_rides"),
+    "garmin_rides_since": lambda value: _iso_time(value, "garmin_rides_since"),
     # The mark in front of their names on Garmin; absent = ⚡ (garmin_strength.MARK).
     "garmin_mark": _mark,
     # One mark for everything ("one", the default), a mark per workout type ("per_type"), or

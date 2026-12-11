@@ -622,6 +622,21 @@ period); a wider window is kept. A narrow fetch would otherwise leave only those
 cache and drop races, later weeks and the last days' workouts until the next full sync.
 The raw item stays a complete copy of the plan, so `rebuild` gives the same cache.
 
+### Indoor rides to Garmin
+
+With the preference `garmin_rides` on (off by default), a new `VirtualRide` from MyWhoosh on
+intervals.icu is uploaded to Garmin Connect once (`query/garmin_rides.py`), so Garmin's load,
+recovery and training status include it. The rides come from the activities already in the raw
+archive; the original FIT file is read from `GET /activity/{id}/file` (read only, gunzipped).
+A ride that only came in through Strava has no file there and is skipped. Only rides that start
+after the switch went on (`garmin_rides_since`) are sent. A ride Garmin already has (start within
+2 minutes, duration within 2 percent, checked on the Garmin activities read and on Garmin
+itself, or refused by Garmin as a duplicate) is skipped. After the upload the new Garmin
+activity is read back and its id stored in `garmin_upload_ledger`; every upload is an
+`garmin.ride_upload` line in the audit log, and a failure keeps its reason in the ledger and is
+tried again after an hour for three days. Other indoor apps are one more entry in
+`ICU_SOURCES`.
+
 Each plan workout's `external_id` is `<date>:<sport>`. Brick parts add `:fiets` (bike) or
 `:loop` (run) and share that calendar date as `session_key`. VibeSynergy's own plan writes
 `<plan>:<date>:<slot>`; a slot `ms<n>-<sport>` (`ms1-swim`, `ms2-ride`, `ms3-run`) links the
