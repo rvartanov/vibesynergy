@@ -1664,6 +1664,12 @@ Details: [AI_HARNESS.md](AI_HARNESS.md), [COACH_RUNNER.md](COACH_RUNNER.md),
   the choice stays the athlete's. Settings → Sharing shows the address new links start
   with. OAuth redirects, webhooks and the MCP endpoint stay on the public address. Install
   without Tailscale: [INSTALL.md](../INSTALL.md#own-server-without-tailscale).
+- **Moving the public address** (#530): every public address (connector and OAuth endpoints,
+  share links, calendar feed, Strava and Withings callbacks) follows `[server] public_url`.
+  `vibesynergy check urls` lists them and warns on a mismatch (canonical address, share
+  address, passkey domain). After the address changed, Settings → Sources shows once what to
+  redo: add the AI connector again, update the callback address at Strava (and Withings).
+  Checklist: [INSTALL.md](../INSTALL.md#moving-to-a-new-public-address).
 
 ## Alerts
 
