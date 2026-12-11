@@ -34,6 +34,8 @@ def test_sources_enabled(settings) -> None:
         ('[user]\nunits = "furlongs"\n', "units"),
         ("[sources]\ndemo = 1\n", "must be a table"),
         ("not toml ===", "c.toml"),
+        ('[server]\ntrusted_proxies = ["not a range"]\n', "trusted_proxies"),
+        ('[server]\ntrusted_proxies = "192.0.2.0/24"\n', "trusted_proxies"),
     ],
 )
 def test_invalid_config(tmp_path: Path, body: str, message: str) -> None:

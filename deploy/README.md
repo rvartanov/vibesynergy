@@ -38,6 +38,9 @@ timezone = "Europe/Amsterdam"
 [server]
 public_url = "https://server.your-tailnet.ts.net"     # the Funnel address, no path
 # port = 8448                                         # local port of the service (API, webhooks, MCP)
+# If VibeSynergy runs behind more than one proxy, add each proxy's address range, so the login
+# log, the attempt limits and the security mails show the visitor (default: the local machine):
+# trusted_proxies = ["127.0.0.1/32", "::1/128", "192.0.2.0/24"]
 
 [sources.garmin]
 enabled = true

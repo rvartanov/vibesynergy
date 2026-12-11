@@ -164,6 +164,21 @@ coach apps, the portal and share links (#231).
 
 4. Restart VibeSynergy.
 
+If VibeSynergy runs behind more than one proxy (for example a reverse proxy on the same
+machine and another proxy in front of it, reached over a private network), add each proxy's
+address range, so the login log, the failed-attempt limits and the security mails show the
+visitor and not a proxy:
+
+```toml
+[server]
+trusted_proxies = ["127.0.0.1/32", "::1/128", "192.0.2.0/24"]   # the local proxy + your upstream proxy
+```
+
+The default is the local machine only (`127.0.0.1/32` and `::1/128`). The visitor is the
+right-most `X-Forwarded-For` address that is not a trusted proxy; a request that does not
+come from a trusted proxy is never believed about its own address. Every proxy must add the
+address it saw to `X-Forwarded-For` (or send `X-Real-IP` when it is the only one).
+
 Share links (`/vibesynergy/share/<code>/`) open on both addresses, without a login, so a link
 made earlier keeps working when you switch. When the address you choose for share links is
 only reachable inside your own network (a tailnet name, a private range), Settings warns you

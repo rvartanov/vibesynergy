@@ -34,7 +34,7 @@ Status: beta (version 0.1.0-beta.0.N, see Versions below). The portal is in Dutc
   that step is on; a password login keeps its second step. User verification is required, so a
   passkey that does not check who you are is refused. The same brake on failed attempts, the
   same audit log (`auth.login.passkey`) and the same mail on a new login as the password;
-  adding or removing a passkey is mailed too. Starting passkey sign-ins is limited per visitor.
+  adding or removing a passkey is mailed too, with the address, device and browser it came from ("via your server's proxy (address unknown)" when only a proxy was seen). Behind more than one proxy, `[server] trusted_proxies` lists the proxy ranges whose `X-Forwarded-For` is believed. Starting passkey sign-ins is limited per visitor.
   A passkey works on the address it was added on (INSTALL.md, "Passkeys and the address").
   Not behind share links; linked AI apps and their sign-in are unchanged.
 - **Settings → Account**: change the password and the second step (asks the password again),
