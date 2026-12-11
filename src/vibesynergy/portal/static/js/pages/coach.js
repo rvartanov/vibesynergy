@@ -13,6 +13,7 @@ import {
   dailyKindHtml,
 } from "../daily_review.js";
 import { N, t } from "../i18n.js";
+import { coachTextHtml, isStructured } from "../rich_text.js";
 import { entryTone, sessionsHtml, splitCurrent } from "../coach_message.js";
 import { adviceHtml, adviceLevel, continuityHtml, reportHeadHtml, versionsHtml, viewHeadHtml } from "../daily_advice.js";
 import { isoToday } from "../period_picker.js";
@@ -382,10 +383,12 @@ const CONFIRM_THRESHOLD = N("Confirm threshold");
 const COACH_ADVICE_LABEL = N("AI coach advice");
 
 function coachSummary(entry) {
-  let advice = entry.advice_text || (entry.text || "").split("\n")[0] || "";
+  // A text in the card notation (#501) is shown whole; plain text keeps its first line.
+  const card = isStructured(entry.text || "");
+  let advice = entry.advice_text || (card ? entry.text : (entry.text || "").split("\n")[0]) || "";
   // The calendar's own reasons are fixed English texts ("moved in the calendar").
   if (entry.entry_type === "plan_change") advice = t(advice);
-  let caveat = entry.caveat || (entry.text || "").split("\n")[1] || "";
+  let caveat = entry.caveat || (card ? "" : (entry.text || "").split("\n")[1]) || "";
   // A knowledge-base change (#236): its title in the portal language, then the reason.
   if (entry.entry_type === "kb_change") {
     const kb = entry.meta?.kb || {};
@@ -527,7 +530,7 @@ function coachEntryHtml(entry, names, { head = true } = {}) {
   const applied = entry.change && !String(entry.meta?.action || "").endsWith("_revert")
     ? changeEntryHtml(entry.change)
     : "";
-  const coach = `<p>${esc(advice)}</p>${caveat ? `<p class="sub">${esc(caveat)}</p>` : ""}${sessionsHtml(entry.advice_sessions || entry.meta?.sessions)}${changed}${applied}`;
+  const coach = `${coachTextHtml(advice)}${caveat ? `<p class="sub">${esc(caveat)}</p>` : ""}${sessionsHtml(entry.advice_sessions || entry.meta?.sessions)}${changed}${applied}`;
   const body = entry.advice_mode === "safety_override"
     ? `${safety}<details class="coach-note"><summary>${t("Your AI coach's note")}</summary>${coach}</details>`
     : `${safety}${coach}`;

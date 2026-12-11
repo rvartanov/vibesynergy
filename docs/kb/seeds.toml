@@ -2393,3 +2393,15 @@ used_for = "Gebruikt door de AI-coach (coach_runner/context.py, blok 'coach_prof
 read_by = ["query/coach_profiles.py"]
 read_marker = "coach-profile"
 grade = "C"
+
+# --- The AI coach: how every text the athlete reads is written (#501) ---
+
+[[article]]
+slug = "coach-writing-style"
+file = "kb/coach-writing-style.md"
+title = "Schrijfstijl voor teksten die de atleet leest"
+topic = "coach-loop"
+used_for = "Gebruikt door alle AI-coachtaken (coach_runner/prompts.py, de harnasregels): de opzet en taal van elke tekst die de atleet leest, zodat de portal die als geordende kaart toont: titel, kern, totalen, per dag, let op en daarna."
+read_by = ["coach_runner/prompts.py"]
+read_marker = "coach-writing-style"
+grade = "C"

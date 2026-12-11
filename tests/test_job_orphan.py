@@ -198,3 +198,93 @@ def test_backoff_keeps_released_job_waiting(runtime) -> None:
     assert q.claim("w") is None
     assert _row(q)["run_after"] is not None
     assert timedelta(0) < jobs_module.backoff(1)
+
+
+# --- `vibesynergy jobs release` (#507) ---------------------------------------------------
+
+
+@pytest.fixture
+def jobs_cli(runtime, monkeypatch):
+    from vibesynergy.cli import main
+
+    monkeypatch.setattr(main, "_runtime", lambda _config: runtime)
+    return main
+
+
+def test_update_points_at_release_for_a_job_of_another_machine(runtime, update_cli) -> None:
+    main, ran = update_cli
+    q = runtime.jobs
+    q.enqueue("calendar", {})
+    job = q.claim("otherhost:123")
+    result = CliRunner().invoke(main.app, ["update", "--yes"])
+    assert result.exit_code == 1
+    flat = " ".join(result.output.split())
+    assert "another machine" in flat
+    assert f"vibesynergy jobs release {job.id}" in flat
+    assert not ran
+
+
+def test_update_for_a_local_job_does_not_suggest_release(runtime, update_cli) -> None:
+    main, _ran = update_cli
+    q = runtime.jobs
+    q.enqueue("calendar", {})
+    q.claim(f"{socket.gethostname()}:{os.getppid()}")  # another live process of this host
+    result = CliRunner().invoke(main.app, ["update", "--yes"])
+    assert result.exit_code == 1
+    assert "jobs release" not in result.output
+
+
+def test_release_requeues_a_job_of_another_machine(runtime, jobs_cli) -> None:
+    q = runtime.jobs
+    q.enqueue("calendar", {})
+    job = q.claim("otherhost:123")
+    result = CliRunner().invoke(jobs_cli.app, ["jobs", "release", str(job.id), "--yes"])
+    assert result.exit_code == 0, result.output
+    assert "otherhost:123" in result.output
+    row = _row(q)
+    assert row["status"] == "queued" and row["locked_by"] is None
+    assert row["attempts"] == 0
+    assert row["last_error"] == "Released by the owner"
+    assert q.running() == []
+
+
+def test_release_asks_first_and_stops_on_no(runtime, jobs_cli) -> None:
+    q = runtime.jobs
+    q.enqueue("calendar", {})
+    job = q.claim("otherhost:123")
+    result = CliRunner().invoke(jobs_cli.app, ["jobs", "release", str(job.id)], input="n\n")
+    assert result.exit_code == 0
+    assert _row(q)["status"] == "running"
+    result = CliRunner().invoke(jobs_cli.app, ["jobs", "release", str(job.id)], input="y\n")
+    assert result.exit_code == 0, result.output
+    assert _row(q)["status"] == "queued"
+
+
+def test_release_refuses_a_job_that_is_not_running(runtime, jobs_cli) -> None:
+    q = runtime.jobs
+    q.enqueue("calendar", {})
+    result = CliRunner().invoke(jobs_cli.app, ["jobs", "release", "1", "--yes"])
+    assert result.exit_code == 1
+    assert "not running" in result.output
+    assert _row(q)["status"] == "queued"
+
+
+def test_release_refuses_a_live_local_worker_unless_forced(runtime, jobs_cli) -> None:
+    q = runtime.jobs
+    q.enqueue("calendar", {})
+    job = q.claim(f"{socket.gethostname()}:{os.getppid()}")
+    result = CliRunner().invoke(jobs_cli.app, ["jobs", "release", str(job.id), "--yes"])
+    assert result.exit_code == 1
+    assert _row(q)["status"] == "running"
+    result = CliRunner().invoke(jobs_cli.app, ["jobs", "release", str(job.id), "--yes", "--force"])
+    assert result.exit_code == 0, result.output
+    assert _row(q)["status"] == "queued"
+
+
+def test_release_does_not_touch_a_job_claimed_again(runtime) -> None:
+    q = runtime.jobs
+    q.enqueue("calendar", {})
+    job = q.claim("otherhost:123")
+    assert q.release_running(job.id, "someone-else:1") is False
+    assert q.release_running(job.id, "otherhost:123") is True
+    assert q.release_running(job.id, "otherhost:123") is False

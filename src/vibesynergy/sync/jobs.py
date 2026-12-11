@@ -186,6 +186,32 @@ class JobQueue:
         return [dict(r._mapping) for r in rows]
 
     @retry_locked
+    def release_running(self, job_id: int, owner: str | None) -> bool:
+        """Queue a running job again on the owner's word, without using up an attempt.
+
+        For ``vibesynergy jobs release``: shell access is the proof that the worker is gone.
+        Only a job still running under ``owner`` changes, so a job that finished or was
+        claimed again in the meantime stays as it is. False when nothing changed."""
+        with self._engine.begin() as conn:
+            return bool(
+                conn.execute(
+                    update(job)
+                    .where(
+                        job.c.id == job_id,
+                        job.c.status == "running",
+                        job.c.locked_by.is_(None) if owner is None else job.c.locked_by == owner,
+                    )
+                    .values(
+                        status="queued",
+                        locked_by=None,
+                        run_after=utc_now(),
+                        attempts=func.max(0, job.c.attempts - 1),
+                        last_error="Released by the owner",
+                    )
+                ).rowcount
+            )
+
+    @retry_locked
     def requeue_abandoned(
         self,
         owner_alive: Callable[[str | None], bool | None],

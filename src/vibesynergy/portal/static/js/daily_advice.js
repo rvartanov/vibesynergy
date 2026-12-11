@@ -9,6 +9,7 @@ import { shortText, summarySpan } from "./accordion.js";
 import { get, post } from "./api.js";
 import { esc, userTime } from "./format.js";
 import { N, t } from "./i18n.js";
+import { coachTextHtml } from "./rich_text.js";
 
 const COLOURS = { green: N("Green"), amber: N("Amber"), red: N("Red") };
 const LEVELS = {
@@ -297,7 +298,7 @@ export function adviceHtml(advice, { keyPrefix = "dashboard", refresh = false } 
   const restrictions = lines.length
     ? `<ul class="sub advice-restrictions" data-advice-restrictions>${lines.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>`
     : "";
-  return `${noColour}<p class="verdict-advice" data-dash-main>${esc(advice.advice || "")}</p>${restrictions}${status}${details}${secondOpinionsHtml(advice, { keyPrefix })}`;
+  return `${noColour}${coachTextHtml(advice.advice || "", { cls: "verdict-advice", card: "advice-rich", attrs: "data-dash-main" })}${restrictions}${status}${details}${secondOpinionsHtml(advice, { keyPrefix })}`;
 }
 
 export function refreshButtonHtml() {
