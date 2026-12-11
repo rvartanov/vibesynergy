@@ -94,6 +94,12 @@ def test_starting_weights_list_confirm_and_sheet_on_a_phone(runtime) -> None:
         page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
         page.goto(f"{base}/#/zones")
         card = page.locator("section.sw-card")
+        # The card folds closed like the sport cards; its row says how many exercises it holds.
+        body = card.locator("details.sw-body")
+        body.wait_for(timeout=15000)
+        assert body.get_attribute("open") is None
+        assert "2 exercises" in body.locator(":scope > summary").inner_text()
+        body.locator(":scope > summary").click()
         card.locator(".sw-item").first.wait_for(timeout=15000)
         assert page.evaluate(WIDTH) == PHONE["width"]
         assert "Starting weights" in card.inner_text()
