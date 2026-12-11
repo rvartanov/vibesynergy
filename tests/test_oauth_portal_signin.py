@@ -359,13 +359,16 @@ def _request_from(peer: str, forwarded: str):
 
 
 def test_client_address_is_the_one_the_local_proxy_added() -> None:
+    from types import SimpleNamespace
+
     from vibesynergy.portal.auth_api import _client
 
+    rt = SimpleNamespace(settings=SimpleNamespace(server={}))
     header = "198.51.100.9, 203.0.113.5"
-    assert _client(_request_from("127.0.0.1", header)) == "203.0.113.5"
-    assert _client(_request_from("::1", header)) == "203.0.113.5"
-    assert _client(_request_from("192.0.2.7", header)) == "192.0.2.7"  # not trusted
-    assert _client(_request_from("127.0.0.1", "")) == "127.0.0.1"
+    assert _client(_request_from("127.0.0.1", header), rt) == "203.0.113.5"
+    assert _client(_request_from("::1", header), rt) == "203.0.113.5"
+    assert _client(_request_from("192.0.2.7", header), rt) == "192.0.2.7"  # not trusted
+    assert _client(_request_from("127.0.0.1", ""), rt) == "127.0.0.1"
 
 
 def test_account_without_password_and_login_off_keeps_the_passphrase(runtime) -> None:

@@ -558,3 +558,17 @@ def test_recovery_ends_every_session_and_ceremony_at_once(runtime, app, account)
     )
     assert reply.status_code == 401
     assert passkey.passkeys(runtime.engine, account["id"]) == []
+
+
+def test_the_passkey_mail_names_the_source_not_the_proxy(runtime, account, mail):
+    app = create_portal_app(runtime)
+    agent = "Mozilla/5.0 (Windows NT 10.0; rv:1.0) Gecko/1 Firefox/120.0"
+    visitor = TestClient(app, base_url=ORIGIN, client=("127.0.0.1", 50000))  # the local proxy
+    headers = {**WRITE, "user-agent": agent}
+    visitor.post("/auth/login", json={"email": EMAIL, "password": GOOD}, headers=headers)
+    _register_with(visitor, SoftAuthenticator(ORIGIN), {**headers, "x-forwarded-for": "192.0.2.8"})
+    body = [m for m in mail if m[1] == "New passkey for VibeSynergy"][-1][2]
+    assert "Source: 192.0.2.8 (Windows · Firefox)" in body
+    _register_with(visitor, SoftAuthenticator(ORIGIN), headers)  # no header: only the proxy
+    body = [m for m in mail if m[1] == "New passkey for VibeSynergy"][-1][2]
+    assert "Source: via your server's proxy (address unknown) (Windows · Firefox)" in body

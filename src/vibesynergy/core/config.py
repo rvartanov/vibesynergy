@@ -485,6 +485,19 @@ def _check_addresses(server: dict[str, Any]) -> None:
     redirect = server.get("redirect_aliases")
     if redirect is not None and not isinstance(redirect, bool):
         raise ConfigError("[server] redirect_aliases must be true or false")
+    proxies = server.get("trusted_proxies")
+    if proxies is not None:
+        from vibesynergy.core.client_ip import parse_networks
+
+        try:
+            if not isinstance(proxies, list):
+                raise ValueError("not a list")
+            parse_networks(proxies)
+        except ValueError:
+            raise ConfigError(
+                '[server] trusted_proxies must be a list of address ranges, e.g. ["127.0.0.1/32", '
+                '"::1/128", "192.0.2.0/24"]'
+            ) from None
     if server.get("share_links") not in (None, *SHARE_LINK_BASES):
         raise ConfigError('[server] share_links must be "public" or "own"')
 
